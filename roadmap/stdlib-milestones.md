@@ -30,8 +30,19 @@ Serialization/testing: fixed model, strict JSON field-policy derives, streaming/
 generated test discovery, generic expectations, goldens/properties/fuzz/
 benchmarks, with no reflection runtime.
 
-Dogfood starts when modules/text/collections/failure/args/path/file/format/JSON/
-tests work publicly and repairs canonical owners.
+Phase 5 flagship dogfood is **Rift**, rebuilt from scratch in Buk once
+modules/text/collections/failure/args/path/file/format/JSON/tests work publicly.
+It is a deterministic file/directory comparison CLI that deliberately pressures
+filesystem traversal, native path identity, bytes/text/views, collections and
+ordering, typed failure, explicit storage/resources, formatting, JSON, process
+contracts, deterministic algorithms, and black-box goldens through ordinary
+public APIs. Earlier Rift source is not ported; prior behavior/corpus may serve
+only as product reference. Rift findings repair canonical language/compiler/Std
+owners and never justify app-specific intrinsics or compatibility routes.
+
+Bombaster is later systems stress dogfood after the relevant async, C/FFI,
+concurrency, SIMD/performance, and platform capabilities are implemented; it is
+not a Phase 5 gate.
 
 Initial async core: RuntimeHost, Scope/Child, Operation/ExternalCompleter,
 cancellation/drain, IoBuffer, Deadline, BlockingExecutor, and Select/DrainSet.

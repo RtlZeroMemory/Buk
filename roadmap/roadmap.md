@@ -44,11 +44,26 @@ generic capsules closed over private dependencies, target overlays, tooling
 companions, hostile decoding, authenticated receipts, source-free dependency
 compilation, API diff, and LSP over the compiler service.
 
-## Phase 5 — Std core and dogfood
+## Phase 5 — Std core and Rift dogfood
 
 Deliver String/StringView, Span/MutableSpan, core collections, builders,
 Path/OsString/CString, formatting/sinks, files/process/environment/arguments,
-JSON, testing, Instant/Duration, and the first public-only dogfood application.
+JSON, testing, Instant/Duration, and **Rift**, Buk's first public-only flagship
+dogfood application.
+
+Rift is rebuilt from scratch in Buk as a deterministic file/directory comparison
+CLI. Earlier Rift source is not ported or treated as compiler truth; prior
+behavior contracts/corpora may be used only as product-level reference. Rift
+must build and test through public Buk package, Std, projection, diagnostics,
+and tooling surfaces with no private compiler API or application-specific
+intrinsic. Its purpose is to pressure ordinary native language ergonomics,
+filesystem/path/text/collection behavior, typed failure, explicit storage,
+serialization/JSON, deterministic algorithms/output, and black-box executable
+contracts.
+
+Bombaster remains later high-pressure systems dogfood after the relevant async,
+C/FFI, concurrency, SIMD/performance, and platform capabilities exist. It is not
+a Phase 5 or useful-core-alpha blocker.
 
 ## Phase 6 — async core
 
