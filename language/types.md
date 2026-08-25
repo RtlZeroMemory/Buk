@@ -1,0 +1,146 @@
+# Buk Type System
+
+This document owns type categories, value semantics, products, sums, opaque
+types, numeric rules, arrays, and defaults.
+
+Buk is nominal by default and has no null, inheritance, universal object type,
+implicit allocation, implicit dynamic dispatch, or broad implicit conversion.
+
+| Family | Types |
+| --- | --- |
+| Signed integers | i8, i16, i32, i64 |
+| Unsigned integers | u8, u16, u32, u64 |
+| Index/length | usize |
+| Floating point | f32, f64 |
+| Other | bool, Rune |
+
+u8 is the byte scalar. Unconstrained integer literals default to i32.
+Non-literal conversion is explicit. Checked integer arithmetic panics on overflow;
+wrapping, saturating, truncating, and unchecked behavior use named operations.
+Float types do not implement total-order Ord.
+
+## Products and views
+
+Struct is the nominal owning product. View struct is a nominal non-owning
+product whose backing is the union of its fields.
+
+    export struct User
+    {
+        UserId Id;
+        String Name;
+        usize Retries = 3;
+    }
+
+    export view struct SplitView[T]
+    {
+        Span[T] Left;
+        Span[T] Right;
+    }
+
+Defaults are compile-time-known, effect-free, and noalloc. They cannot create
+a resource or capability. `take original with { ... }` consumes and retires the
+source, transfers every unchanged field, and applies ordinary obligation rules
+to each replacement. Product update never clones implicitly.
+Product fields inherit the containing declaration's visibility. Thus the fields,
+construction, and destructuring of `export struct User` and `export view struct
+SplitView` are public. Mixed public/private fields are absent; an abstraction
+boundary uses `opaque` plus module-owned constructors/views.
+
+Tuples are local structural values and do not promise a stable foreign ABI.
+Fixed inline arrays use Array[T, N], requires N is a compile-time usize.
+Runtime-length owned arrays use OwnedArray[T] and capture storage.
+
+## Sums and identity
+
+Enum is a tag-only nominal sum. Flags enum has an explicit unsigned
+representation and permits combined bits. Union is a checked tagged sum with
+payloads. Cases inherit the containing sum's visibility. Open/closed evolution
+is owned by [evolution.md](evolution.md).
+
+Option[T] and Result[T,E] are ordinary data. Never is uninhabited and joins
+into any expected result position without adding general tail expressions.
+
+Opaque introduces distinct nominal identity over a representation. Construction
+and extraction remain module-owned. Representation equality creates no
+implicit conversion.
+
+Copy is a compiler-known structural property, never an interface or derive.
+It is forbidden when fields carry MoveOnly, MustDrop, capability, or unique
+identity obligations. Clone is explicit duplication with visible storage and
+failure.
+
+`@move_only` is the single explicit opt-out for a structurally copyable type
+that models unique identity. `@must_drop` states a root obligation; both facts
+propagate structurally.
+
+Eq, Hash, and Ord are nominal interfaces. They are explicit rather than
+structurally granted:
+
+```buk
+export interface Eq { func Equals(self, Self other): bool [pure, noalloc]; }
+export interface Hash requires Self: Eq
+{ func Hash(self, HashState state): HashState [pure, noalloc]; }
+export interface Ord requires Self: Eq
+{ func Compare(self, Self other): Ordering [pure, noalloc]; }
+```
+
+`==` uses `Eq`; `!=` is its negation. Relational operators derive from the one
+`Ord.Compare`. `Compare(a,b) == .Equal` iff `a == b`, and equal values hash
+equally. Primitive floats retain IEEE comparison syntax but implement neither
+generic Eq nor Ord; total comparison uses `Float.TotalCompare` or a deliberate
+wrapper. Opaque types never forward these semantics automatically.
+
+`Clone` creates independent ownership of already-owned data in one explicit or
+lexical destination, may fail only through allocation, and is Direct with no
+IO, FFI, process, network, or shared-retain behavior. Resources use named
+domain duplication. See [ownership](ownership.md) and
+[derivation](derivation.md).
+
+```buk
+export interface Clone
+{
+    func Clone(self, using Allocator storage): Self fails AllocError;
+}
+
+export interface ToOwned
+{
+    type Owned;
+    func ToOwned(self, using Allocator storage): Self.Owned fails AllocError;
+}
+```
+
+These allocation-aware protocols live with Allocator in Std.Memory; their
+semantic identities are compiler-known and prelude-visible. Calls use
+`.Clone(in: arena)` and `.ToOwned(in: arena)`.
+
+For equivalent initial HashState values, equal inputs produce equivalent final
+states. HashState/seed are opaque policy and promise no serialized hash or
+iteration order. Resource/capability owners do not derive value semantics from
+native representation; domains expose a stable logical key or named identity
+comparison, and explicit Eq must remain valid for the value's lifetime.
+
+Values frozen from compilation satisfy a structural stage-stability predicate.
+Resources, MustDrop values, pointers, allocator identity, semantic handles,
+runtime callables, and compiler-private IDs are not stage-stable; diagnostics
+name the blocking field path.
+
+Default layout is compiler-owned. Explicit representation, such as @repr(C),
+states ABI intent but not ownership, initialization, or safety.
+
+String/StringView carry valid UTF-8; String is immutable. Their Eq/Hash/Ord are
+ordinal UTF-8 byte identity/order, never normalization, folding, or locale.
+Rune is one scalar. Simd[T,N] identity is logical element/lane count, not a
+physical register; only coherent compiler-known scalar lane domains qualify.
+
+Raw C untagged unions are explicitly unsafe represented storage, distinct from
+Buk tagged unions. The CAbiSafe predicate recursively admits only exact C
+scalars/pointers/function pointers/fixed arrays and explicitly represented
+aggregates. Open C enums default to transparent integer wrappers; foreign bool
+representations remain exact until safe conversion.
+
+Temporal values are nominal: Instant, LocalDate, LocalTime, LocalDateTime,
+Offset, OffsetDateTime, ZonedDateTime, Duration, and Period have no implicit
+conversion among semantic families. LocalDateTime becomes timeline-resolved
+only through explicit AtOffset or TimeZone.Map. Period has structural Eq/Hash
+but no Ord; OffsetDateTime/ZonedDateTime timeline ordering is explicit through
+their Instant.

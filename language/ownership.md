@@ -1,0 +1,167 @@
+# Buk Ownership and Resources
+
+This document owns Look, Change, Take, Copy-aware transfer, MoveOnly, MustDrop,
+StorageReclaim, use, cleanup, consuming finalization, defer, Discharge, and
+resource obligations.
+
+Look reads and creates a shared loan for non-Copy values. Change grants an
+exclusive mutable loan without transfer. Take gives ownership to the callee.
+
+    func Observe(T value) {}
+    func Update(change T value) {}
+    func Consume(take T value) {}
+
+    Update(change value);
+    Consume(take value);
+
+A bare proven-Copy value can satisfy Take and remain live. A named non-Copy or
+unproven generic requires `take` and retires. Explicit `take` always retires,
+including Copy. Temporaries enter Take directly. Consuming receivers use
+`take self` and require no call-site marker.
+
+MustDrop is a transitive semantic obligation, not destruction or memory
+reclamation. A value must be transferred, returned, stored in another
+obligation carrier, explicitly consumed, or bound with use. Plain scope exit
+performs no semantic resource finalization; compiler-owned `StorageReclaim`
+automatically reclaims a final storage owner's backing according to its captured
+policy.
+
+`StorageReclaim` is compiler-defined and not user implementable. It is Direct,
+infallible, noalloc, panic-free, and trap-free; it may specialize to a no-op for
+grouped Arena backing and never recursively discharges semantic obligations in
+elements. String/List/map/OwnedBytes/Path/Box/builder backing therefore does not
+make the nominal value MustDrop merely because System or fixed storage is
+individually reclaimable.
+
+A use-eligible type has one @cleanup role:
+
+    @cleanup
+    func Close(take self)
+    {
+        ...
+    }
+
+Cleanup is consuming, infallible, Direct, noalloc, panic-free, trap-free,
+statically known, abandonment-safe, and may perform ordinary release effects.
+
+    use file = File.OpenWrite(path);
+    file.WriteAll(bytes);
+    file.Finish();
+
+Use arms only after acquisition succeeds. Take, return, storage, or a
+take-self call disarms on that CFG path. Argument evaluation happens first.
+After successful call entry the callee owns the resource on success, typed
+failure, cancellation, and Panic. Before entry, every controlled exit leaves
+ownership with the caller. Trap offers no resumption or ownership-return path.
+A retryable finalizer returns ownership explicitly.
+
+Defer registers an arbitrary synchronous infallible, panic-free, trap-free Unit
+action. It cannot await, fail, or transfer control. Use and defer share one
+compile-time registration stack and run in reverse order on controlled exits,
+including Panic. There is no
+runtime armed flag, universal destructor, or destructor table.
+
+Meaningful consuming `Finish`, `Commit`, `Stop`, `FlushAndClose`, and `Wait`
+operations are distinct from `@cleanup`: they may fail and express domain
+success. Cleanup is only the abandonment-safe semantic fallback.
+
+Every fallible operation accepting a Take owner has one verified disposition
+for that owner on every failure edge: Returned in failure data, Transferred to
+a surviving returned/projected owner, Discharged by an explicit verified
+policy, or Committed before any later failure point. An incomplete or merely
+assumed disposition rejects. This law applies equally to generic bodies,
+foreign/generated wrappers, and imported capsules; public projection preserves
+the disposition and diagnostics name the owner on each edge. Change-based
+`Allocator.Resize` preserves the old Allocation on failure. Inserting values
+into fallible containers returns the rejected value or uses an explicitly
+captured Discharge policy.
+
+The one fallback capability is:
+
+```buk
+export interface Discharge[T]
+{
+    func Discharge(take T value) [noalloc, no_panic, no_trap];
+}
+```
+
+The compiler may synthesize a no-op only for obligation-free T. A container
+holding MustDrop elements is an obligation carrier and may resolve abandoned
+elements only through the concrete `Discharge[T]` policy explicitly captured at
+construction. Pop/Remove transfer ownership. `Drain` takes a `func(T)` consumer
+that is Direct, infallible, panic-free, and trap-free, and transfers every element
+exactly once. StorageReclaim never recursively destroys or discharges elements.
+
+Consuming iteration transfers the carrier obligation to `IntoIter`. Every loop
+exit exhausts or explicitly discharges the residual iterator.
+
+Cancellation drains children and pending operations before cleanup can close
+their backing. Panic performs controlled frame cleanup and a surviving
+containment owner drains its domain work before publishing `Panicked`. Trap
+does not unwind and is not recoverable inside the process.
+
+## Duplication and shared ownership
+
+| Operation | Meaning |
+| --- | --- |
+| Copy | trivial structural duplication; no call |
+| Clone | independent duplication of already-owned data |
+| ToOwned | detach a borrowed/view value into independent ownership |
+| Retain | acquire another claim over the same shared object |
+
+Prefer borrow, then transfer, before duplicating. `Clone(in: storage)` and
+`ToOwned(in: storage)` use the normal explicit/lexical destination.
+`Shared[T].Retain()` preserves identity and never calls `T.Clone`.
+
+`Shared[T]` and `Weak[T]` are explicit MoveOnly MustDrop ownership claims.
+Strong cleanup decrements the strong count; final strong cleanup discharges the
+payload, while final weak cleanup frees the control block after the payload is
+gone. Both are Direct and infallible. Shared is an explicit single-payload
+obligation carrier: a MustDrop T is admitted only with one Direct, infallible,
+abandonment-safe `@cleanup`; graceful finalization occurs earlier explicitly.
+`Weak.Upgrade` atomically increments a nonzero strong count or returns None.
+Shared grants no mutation/locking and has no cycle collector.
+
+```buk
+let captured = config.Clone(in: jobs);
+let job = [take captured] || Run(captured);
+
+let snapshot = config.Clone(in: serviceArena);
+values.Add(take value);
+values.Add(other.Clone(in: valuesStorage));
+
+func Snapshot(Config config, using Allocator storage): Config fails AllocError
+{
+    return config.Clone();
+}
+
+use state = Shared.Create(ServiceState.Create(), in: System);
+use workerState = state.Retain();
+use weak = state.Downgrade();
+if weak.Upgrade() is .Some(owner)
+{
+    use strong = take owner;
+    Use(strong);
+}
+```
+
+Foreign adoption establishes one Buk owner only from treaty-proved transfer.
+Consuming unsafe detach retires that owner and disarms cleanup. Domain handles
+prefer static cleanup identity. Fallback abandonment cleanup is Direct,
+infallible, noalloc, and ownership-resolving; meaningful fallible finalization
+is a separate consuming operation. Registration owners discharge retained
+foreign pointers/callback contexts exactly once.
+
+StringBuilder.Build and ByteBuilder.Build consume and transfer the same
+storage/backing identity and StorageReclaim responsibility into the result,
+without copy or allocation and without losing a semantic obligation.
+ByteBuilder's destination is immutable OwnedBytes; the nominal transfer removes
+mutation authority. Clone duplicates an owner; ToOwned detaches a borrow. These
+are distinct operations.
+
+Native ThreadHandle is an obligation consumed by Join or transferred to a
+structured surviving owner; cleanup never means detach. Channel pending send
+owns its moved payload until enqueue commit, ownership-returning failure, or
+terminal drained containment transfer plus the captured `Discharge[T]` policy.
+Semaphore Permit is MustDrop and may
+cross suspension; its Direct infallible noalloc cleanup returns capacity.

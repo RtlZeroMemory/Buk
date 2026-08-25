@@ -1,0 +1,77 @@
+# Buk Roadmap
+
+This document owns vertical implementation order. The design state of every
+capability is recorded separately in [project state](project-state.json): a
+later milestone means designed and reserved, not absent or rejected.
+
+## Phase 0 — design freeze
+
+Freeze callable and pattern grammar, Panic continuation, StorageReclaim,
+captured capability representation, fallible-Take disposition, the finite
+boundary relation algebra and associated relation descriptors, stable keys,
+the logical `.bki` bundle and trust law, Select/DrainSet, `Discharge[T]`, body
+execution ceilings, interface boundary forms, scratch spelling, and delivery
+dependencies. This corpus is the Phase 0 artifact.
+
+## Phase 1 — native spine
+
+Compile a real `export func Main(): i32 { return 42; }` through source, lossless
+syntax, binding, HIR, the five logical MIR states and their required
+verification, ABI, LLVMSharp, object, link, and run on one host target. Queries
+and diagnostics are active. Identity-like MIR transitions do no fake work.
+
+## Phase 2 — semantic core
+
+Deliver structs/enums/unions, patterns/control, ordinary generics, interfaces,
+associated types, nominal conformance, Look/Change/Take, Copy, typed failure,
+Panic/Trap, StorageReclaim, Allocator and `in:`/`into:`, MustDrop/use/defer, and
+fallible-Take disposition.
+
+## Phase 3 — borrow core
+
+Deliver NLL places/loans, two-phase Change, backing and invalidators, Arena
+generations, boundary relation import/export, associated relation descriptors,
+and lending Iterator basics. Add solver strata only when a vertical feature
+needs them.
+
+## Phase 4 — projection core
+
+Deliver stable cache-boundary keys, declaration index, relation chunks,
+generic capsules closed over private dependencies, target overlays, tooling
+companions, hostile decoding, authenticated receipts, source-free dependency
+compilation, API diff, and LSP over the compiler service.
+
+## Phase 5 — Std core and dogfood
+
+Deliver String/StringView, Span/MutableSpan, core collections, builders,
+Path/OsString/CString, formatting/sinks, files/process/environment/arguments,
+JSON, testing, Instant/Duration, and the first public-only dogfood application.
+
+## Phase 6 — async core
+
+Deliver RuntimeHost, Scope/Child, Operation/ExternalCompleter,
+cancellation/drain, IoBuffer, Deadline, BlockingExecutor, and Select/DrainSet
+without colored function or wrapper families.
+
+## Phase 7 — C/FFI core
+
+Deliver C ABI, native linking, C export/header generation, Clang Raw bindgen,
+and the treaty schema/verifier. Smart wrapper automation waits for treaty proof.
+
+## Phase 8+ — advanced power
+
+Implement, in dependency order: HKT and constructor interfaces; type lambdas
+if dogfood still justifies them; specialization; Shared/Weak; broader channels,
+synchronization, native threads, and lock-order analysis; user meta,
+quotes/expand/ProgramView, cross-package meta and expr providers; open sums;
+generative domains; Smart FFI wrappers and retained complex callbacks; TZDB and
+globalization; portable/ISA SIMD and semantic vector planning; parallel
+iteration; and LTO/PGO. These remain accepted architecture, not Phase 1 scope.
+
+Native Spine begins on one host target. Other Tier targets then land as full
+vertical lanes; portability and release gates retain the final target matrix.
+
+Detailed owners are [compiler](compiler-milestones.md),
+[Std](stdlib-milestones.md),
+[tooling/optimization](tooling-optimization-milestones.md), and
+[alpha](alpha-closure.md).

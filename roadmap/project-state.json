@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "statusVocabulary": [
+    "designed-foundation-required",
+    "designed-implement-later",
+    "implementation-active",
+    "implemented",
+    "validated"
+  ],
+  "designFreeze": "complete",
+  "implementation": "not-started",
+  "features": {
+    "native-spine": "designed-foundation-required",
+    "semantic-core": "designed-foundation-required",
+    "borrow-core": "designed-foundation-required",
+    "projection-core": "designed-foundation-required",
+    "stdlib-core": "designed-foundation-required",
+    "async-core": "designed-implement-later",
+    "c-ffi-core": "designed-implement-later",
+    "hkt": "designed-implement-later",
+    "general-meta": "designed-implement-later",
+    "shared-weak": "designed-implement-later",
+    "smart-ffi": "designed-implement-later",
+    "open-sums": "designed-implement-later",
+    "generative-domains": "designed-implement-later",
+    "advanced-concurrency": "designed-implement-later",
+    "simd": "designed-implement-later",
+    "temporal-globalization": "designed-implement-later",
+    "specialization": "designed-implement-later",
+    "lto-pgo": "designed-implement-later"
+  },
+  "evidenceLaw": "Only executable product evidence may advance implemented to validated."
+}

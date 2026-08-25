@@ -1,0 +1,119 @@
+# Buk C ABI
+
+This document owns C representation, calling conventions, foreign scalars,
+callbacks, direct exports, and durable ABI doctrine. Raw declarations remain
+exact; ergonomics belongs to [FFI treaties](ffi-treaties.md).
+
+## Exact raw types
+
+```text
+C.Void
+C.Char       C.SChar       C.UChar
+C.Short      C.UShort
+C.Int        C.UInt
+C.Long       C.ULong
+C.LongLong   C.ULongLong
+C.Size       C.SSize
+C.Float      C.Double
+C.WChar      C.Bool
+```
+
+`C.LongDouble` exists only for target/classifier combinations with implemented
+lowering and cross-language evidence. Fixed-width typedefs may use Buk `i32`,
+`u64`, and peers. C `long`, `wchar_t`, booleans, enums, and platform typedefs
+are never rewritten using host assumptions.
+
+```buk
+export extern unsafe func SomeCApi(C.Long value): C.Int;
+```
+
+The default convention for `extern unsafe func` is `.C`. `@callconv(.WinApi)` is
+available where the selected target implements it. Further conventions remain
+unsupported until both classifier and conformance evidence exist.
+
+## Layout and C-safe signatures
+
+Default Buk layout is compiler-owned. `@repr(C)` selects the target C layout
+contract. `@repr(transparent)` requires exactly one representation-bearing
+field and preserves it while retaining nominal identity.
+
+```buk
+@repr(C)
+export struct CPoint { C.Int X; C.Int Y; }
+
+@repr(transparent)
+export opaque FileDescriptor: C.Int;
+```
+
+The recursive CAbiSafe predicate admits supported C scalars, raw pointers,
+capture-free function pointers, C-safe fixed arrays, and explicitly represented
+aggregates whose contents are also safe. It rejects default-layout aggregates,
+resources, capabilities, Buk sums, Option, Result, String, collections,
+closures, interfaces/erased values, iterators, allocators, arenas, and runtime
+types. Rejection names the first unsafe type path.
+
+A raw C untagged union is distinct from Buk's checked tagged union:
+
+```buk
+@repr(C)
+export unsafe union CNumber
+{
+    C.LongLong Integer;
+    C.Double Real;
+}
+```
+
+It has no hidden tag and active-member access is unsafe. `Array[T,N]` represents
+a supported fixed C array when T is C-safe. Flexible members, unsupported
+bitfields, vector shapes, and variadics fail closed. Bindgen may produce masked
+bitfield accessors over Clang-modeled raw storage; Buk promises no general C
+bitfield syntax.
+
+`@repr(C, packed: N)` is limited to supported target pack values. Packed fields
+allow by-value and explicit unaligned operations, never an aligned borrow. C
+enums default to transparent open integer wrappers plus constants; closed Buk
+enums require evidence that unknown values cannot occur. Flags may use a
+represented flags enum. Foreign booleans remain exact raw types.
+
+## Callbacks and export
+
+Raw callbacks are capture-free `extern("c") unsafe func(...): ...` pointers
+with an explicit context pointer. They carry no closure state, typed failure,
+allocation, suspension, or unwind. Safe closure adapters use treaty-proved
+ordinary generated Buk trampolines.
+
+Direct C export requires an already C-safe signature:
+
+```buk
+@export(.C)
+export func Hash(Ptr[u8] data, C.Size length): u64
+{
+    unsafe "data names length initialized bytes for this call"
+    {
+        return HashBytes(Span.FromRaw(data, length));
+    }
+}
+```
+
+High-level APIs never acquire hidden representations:
+
+```buk
+export func Parse(ByteSpan input): Document fails ParseError;
+expand CApi.Export(Parse);
+```
+
+The visible adapter supplies pointer/length, status, initialized out values,
+ownership, error retrieval, and cleanup treaties. Typed failure never exports
+its internal representation or Result layout. `buk emit c-header` consumes
+`.bki` plus accepted ABI/Layout plans, not source text.
+
+Buk emits object, static-library, and shared-library products through LLVM.
+Internal Buk ABI is stable only inside one exactly compatible build cohort. A
+long-lived plugin/component ABI is an explicit versioned C treaty using opaque
+handles, sizes/versions, feature negotiation, status/out values, function
+tables, and create/destroy. There is no stable general Buk native ABI and no
+C-source backend:
+
+```text
+CodegenReady MIR -> AbiPlan / LayoutPlan -> Buk.Backend.Llvm -> LLVM
+```

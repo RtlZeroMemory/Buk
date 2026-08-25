@@ -1,0 +1,112 @@
+# Buk Async Execution
+
+This document owns colorless execution, structured concurrency, cancellation,
+selection, crossing, and asynchronous resource semantics.
+
+Every body-bearing function has inferred actual Direct, Suspending, or
+Selectable execution. These are semantic facts, not function colors or type
+parameters. With no clause the inferred actual class is also public; a body may
+deliberately publish `suspends` as a Selectable ceiling or `suspends always` as
+a Suspending-only requirement without changing colorless inference. Bodyless
+declarations use no marker for Direct, `suspends` for Selectable, or `suspends
+always` for Suspending.
+
+Await is explicit at every possible suspension site. It does not unwrap a
+Future or Result. A Direct specialization erases await and all frame/scheduler
+machinery. Runtime-erased Selectable dispatch is rejected.
+
+Direct `for` selects a Direct Next. `await for` accepts Direct, Suspending, or
+unresolved Selectable Next, selects the viable path, and specializes away for a
+Direct producer. There is one iterator protocol.
+
+Concurrent work has an owner. `Scope[E]` owns a bounded heterogeneous set of
+children; each spawn independently returns `Child[T,E]`, so ordinary fan-out
+does not need a union result or multiple scopes. A scope cannot finish with an
+undrained child. Supervisor owns long-lived work through
+ServiceHandle[E]. Detached ownerless work does not exist.
+
+Operation[T] is completion data:
+
+    let op: Operation[Result[usize, SocketError]] =
+        socket.BeginReceive(buffer);
+    let completion = await op;
+    let count = try take completion;
+
+Foreign/domain failure is explicit Result data; an adapter may re-enter typed
+failure with try. `Operation[Result[T,E]]` is permanent public semantics, not a
+temporary lowering shape, and changing it to failure control is an ordinary
+breaking API change. ExternalCompleter[T] holds the one-shot producer authority.
+
+Cancellation is structured diverging control, not typed failure. Catch and
+attempt do not intercept it. A request is followed by terminal drain; loans,
+buffers, children, and registrations remain live until drain completes.
+
+Select chooses source-order priority for an identical ready set. It requests
+loser cancellation, then transfers every still-undrained loser Operation and
+retained loan into a MoveOnly/MustDrop `DrainSet` so the winner becomes
+observable even when a loser never completes. `DrainSet.Finish(take self)`
+waits for terminal drain; `DeferTo(change scope)` may transfer it only to an
+authenticated surviving containment owner whose backing lifetime suffices.
+`Select.TwoAndDrain` is the explicit strict convenience that waits before
+return. Fair rotation is explicit. Queues, channels, scope tracking, select,
+and drain storage are bounded by default; no ownerless loser exists.
+
+Pending operations retain typed loans. Conflicting access, owner movement,
+finalization, arena reset/rewind/drop, and invalid crossings are rejected.
+Raw stack/frame views cannot remain live across await; registered IoBuffer is
+the crossing surface.
+
+Local execution is NoSend by default. NoSend forbids relocation to another
+execution context but may survive local suspension when the executor preserves
+that context. ThreadLocal instead means native OS-thread affinity and may cross
+suspension only under a same-thread-resume guarantee. Cross-context movement
+requires Send.
+Worker topology is runtime configuration, not language semantics. Blocking
+foreign work uses explicit BlockingExecutor; no native async call falls back
+to it.
+
+Native OS threads are distinct structured resources. Thread.Scope joins all
+scoped children; unscoped Thread.Spawn accepts only owned independent crossing
+captures. Thread handles are obligations and never detach when discarded.
+Join and Std.Sync acquisition are Blocking and require an explicit boundary in
+a suspending runtime context.
+
+Scoped borrowing is preferred for child work. Long-lived work may transfer a
+retained `Shared[T]` claim; a Shared-backed view crosses await only while the
+frame retains a strong claim and applicable backing/crossing facts permit it.
+Send is required only when execution actually relocates across contexts.
+
+There is no async destructor or await in defer. Graceful async Finish/Stop is
+explicit consuming behavior. Canonical cleanup remains Direct and infallible.
+HIR/MIR preserve execution, ownership, cancellation, and operation loans until
+specialization and primitive lowering.
+
+Every timeout is a matching-domain monotonic Deadline. DeadlineElapsed remains
+distinct from cancellation, typed failure, success, panic, and trap. Runtime lock,
+channel, semaphore, signal, and timer cancellation requests retain their loans
+and ownership until terminal drain; no race may lose a lock, message, permit,
+or waiter.
+
+One-shot foreign completion callbacks use Operation/ExternalCompleter. Their
+buffers, context, and registration loans live until terminal completion or
+cancellation drain. A raw C call is Direct even when its independent Blocking
+fact requires explicit BlockingExecutor policy.
+Operation is MoveOnly/MustDrop. Await consumes after terminal drain;
+CancelAndDrain requests cancellation then consumes after drain. Direct
+infallible Abandon transfers completion ownership and every pending loan to a
+surviving runtime containment owner, never releases them. Unused,
+cancel-then-drop, failure, cancellation, and Panic exits retain one owner. Trap
+is fatal and offers no continuing ownership state.
+ExternalCompleter is MoveOnly/MustDrop producer authority: generated/runtime
+code proves exactly one consuming Complete or AbandonAfterDrain. Registration
+failure may abandon before handoff; cancellation may abandon only after the
+foreign operation is terminal and drained. A callback that never reaches a
+terminal protocol keeps the Operation unresolved rather than releasing loans.
+
+Panic is a controlled safe-language containment exit. Compiler/runtime-owned
+propagation runs statically known `use`/`defer` cleanup through every exiting
+safe frame and may become a `Panicked`
+outcome at Scope, Supervisor, Operation, or another declared containment
+boundary. It never unwinds across C. Trap is an abrupt low-level fatal exit with no frame-cleanup promise;
+an in-process runtime never converts it to a resumable child result and instead
+terminates the declared trap domain, normally the process.

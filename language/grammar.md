@@ -1,0 +1,313 @@
+# Buk Source Grammar
+
+This document owns the normative syntactic skeleton. Lexical token details,
+precedence, and recovery are compiler-owned refinements that cannot admit a
+shape outside these productions. Semantic restrictions belong to topic owners.
+
+```ebnf
+file          = { attribute }, module_decl, { import_decl | declaration } ;
+module_decl   = "module", path, ";" ;
+import_decl   = "import", path,
+                [ ".", "{", name, { ",", name }, [ "," ], "}" ],
+                [ "as", name ], ";" ;
+
+declaration   = { attribute }, [ visibility ], [ "trusted" ],
+                ( function | type_decl | interface_decl | conform_decl |
+                  capability_decl | const_decl | static_decl | type_alias |
+                  expand_decl ) ;
+visibility    = "export" | "internal" ;
+attribute     = "@", attribute_path,
+                [ "(", named_or_positional_args, ")" ] ;
+attribute_path = attribute_segment, { ".", attribute_segment } ;
+attribute_segment = name | "export" ;
+
+function      = [ "meta" | "extern" ], [ "unsafe" ], "func", name,
+                [ generic_params ], parameters, [ ":", type ],
+                [ "fails", [ type ] ], function_tail ;
+function_tail = [ execution ], [ facts ], [ requires_clause ], ";" |
+                [ execution ], [ facts ], [ requires_clause ],
+                ( block | "=", expression, ";" ) ;
+execution     = "suspends", [ "always" ] ;
+facts         = "[", fact, { ",", fact }, "]" ;
+parameters    = "(", [ parameter, { ",", parameter }, [ "," ] ], ")" ;
+parameter     = receiver |
+                [ "using" ], [ passing_mode ], type, parameter_name,
+                [ "=", expression ] ;
+receiver      = "self" | "change", "self" | "take", "self" ;
+passing_mode  = "change" | "take" ;
+parameter_name = name | "in" | "into" ;
+
+generic_params = "[", generic_param, { ",", generic_param }, [ "," ], "]" ;
+generic_param  = name | "const", name, ":", type |
+                 name, constructor_holes ;
+constructor_holes = "[", "_", { ",", "_" }, "]" ;
+
+type_decl       = struct_decl | view_struct_decl | enum_decl |
+                  flags_enum_decl | union_decl | unsafe_union_decl |
+                  opaque_decl ;
+struct_decl     = "struct", name, [ generic_params ], [ requires_clause ],
+                  struct_body ;
+view_struct_decl = "view", "struct", name, [ generic_params ],
+                  [ requires_clause ], struct_body ;
+struct_body     = "{", { struct_member }, "}" ;
+struct_member   = { attribute },
+                  ( field_decl | method_decl | associated_const_decl ) ;
+field_decl      = type, name, [ "=", expression ], ";" ;
+
+enum_decl       = [ "open" ], "enum", name, [ generic_params ],
+                  [ ":", type ], [ requires_clause ], sum_body ;
+union_decl      = [ "open" ], "union", name, [ generic_params ],
+                  [ requires_clause ], sum_body ;
+sum_body        = "{", { sum_member }, "}" ;
+sum_member      = { attribute },
+                  ( sum_case, [ "," ] | method_decl | associated_const_decl ) ;
+sum_case        = name,
+                  [ "(", [ type, { ",", type } ], ")" |
+                    variant_product | "=", expression ] ;
+variant_product = "{",
+                  [ variant_field, { ",", variant_field }, [ "," ] ],
+                  "}" ;
+variant_field   = { attribute }, type, name, [ "=", expression ] ;
+
+flags_enum_decl = "flags", "enum", name, [ generic_params ],
+                  [ ":", type ], [ requires_clause ], flags_body ;
+flags_body      = "{", { flags_member }, "}" ;
+flags_member    = { attribute },
+                  ( flags_case, [ "," ] | method_decl | associated_const_decl ) ;
+flags_case      = name, [ "=", expression ] ;
+
+unsafe_union_decl = "unsafe", "union", name, [ generic_params ],
+                  [ requires_clause ], struct_body ;
+opaque_decl     = "opaque", name, [ generic_params ], [ ":", type ],
+                  ( ";" | opaque_body ) ;
+opaque_body     = "{", { opaque_member }, "}" ;
+opaque_member   = { attribute }, ( method_decl | associated_const_decl ) ;
+method_decl     = [ visibility ], [ "trusted" ], function ;
+associated_const_decl = [ visibility ], "const", name, ":", type,
+                  [ "=", expression ], ";" ;
+
+capability_decl = "capability", name, ";" ;
+type_alias      = "type", name, [ generic_params ], "=", type, ";" ;
+const_decl      = "const", name, [ ":", type ], "=", expression, ";" ;
+static_decl     = [ "extern" ], "unsafe", "static", [ "var" ],
+                  type, name, [ "=", expression ], ";" ;
+
+interface_decl  = "interface", name, [ generic_params ],
+                  [ requires_clause ],
+                  "{", { interface_member }, "}" ;
+interface_member = { attribute }, ( associated_item | associated_relation |
+                   function ) ;
+conform_decl    = "conform", [ generic_params ], type, "to", type,
+                  [ requires_clause ],
+                  ( ";" | "{", { conform_member }, "}" ) ;
+conform_member  = { attribute }, ( associated_item | associated_relation |
+                  function ) ;
+associated_item = "type", name, [ constructor_holes ], [ "=", type ], ";" |
+                  "const", name, ":", type, [ "=", expression ], ";" ;
+associated_relation = "relation", name, "=", relation_descriptor, ";" ;
+relation_descriptor = balanced_token_subtree ;
+requires_clause = "requires", constraint, { ",", constraint } ;
+constraint      = type, ":", type, { "+", type } ;
+
+type            = type_path | meta_hole | tuple_type | callable_type |
+                  opaque_interface_type | erased_type |
+                  extern_callable_type | type_lambda ;
+type_path       = type_segment, { ".", type_segment } ;
+type_segment    = name, [ generic_arguments ] ;
+generic_arguments = "[", generic_argument,
+                  { ",", generic_argument }, [ "," ], "]" ;
+generic_argument = "_" | [ name, "=" ], generic_argument_syntax ;
+generic_argument_syntax = balanced_token_subtree ;
+type_lambda     = "type", "[", name, { ",", name }, "]", "=>", type ;
+erased_type     = "erased", ( type_path | callable_type ) ;
+opaque_interface_type = "opaque", type_path ;
+extern_callable_type = "extern", "(", string, ")", "unsafe",
+                  callable_signature ;
+callable_type   = [ "unsafe" ], callable_signature ;
+callable_signature = [ "scoped" | "escaping" ],
+                  [ "nonblocking" ], [ "no_panic" ], [ "no_trap" ],
+                  "func", [ passing_mode ],
+                  "(", [ callable_parameter,
+                  { ",", callable_parameter }, [ "," ] ], ")",
+                  [ ":", type ], [ "fails", type ], [ execution ] ;
+callable_parameter = [ passing_mode ], type, [ name ] ;
+
+block           = "{", { statement }, "}" ;
+statement       = binding | resource_binding | expression, ";" |
+                  return_stmt | fail_stmt | break_stmt | continue_stmt |
+                  if_stmt | loop_stmt | defer_stmt | scratch_stmt |
+                  unsafe_statement | block ;
+binding         = ( "let" | "var" ), pattern, [ ":", type ],
+                  "=", expression, ";" ;
+resource_binding = "use", name, "=", expression, ";" ;
+loop_stmt       = [ label, ":" ], ( "while", expression, block |
+                  [ "await" ], "for", pattern, "in", expression, block |
+                  "loop", block ) ;
+return_stmt     = "return", [ expression ], ";" ;
+fail_stmt       = "fail", expression, ";" ;
+break_stmt      = "break", [ label ], ";" ;
+continue_stmt   = "continue", [ label ], ";" ;
+if_stmt         = "if", expression, block,
+                  [ "else", ( block | if_stmt ) ] ;
+defer_stmt      = "defer", block ;
+scratch_stmt    = "scratch", expression, block ;
+
+pattern         = or_pattern ;
+or_pattern      = bind_pattern, { "|", bind_pattern } ;
+bind_pattern    = [ name, "@" ], primary_pattern ;
+primary_pattern = "_" | binding_pattern | literal | tuple_pattern |
+                  case_path, [ product_pattern | tuple_pattern ] |
+                  range_pattern ;
+binding_pattern = [ "take" ], name ;
+
+expression      = assignment ;
+assignment      = catch_expr, [ assign_op, assignment ] ;
+catch_expr      = logical_or, [ "catch", match_body ] ;
+logical_or      = logical_and, { "or", logical_and } ;
+logical_and     = equality, { "and", equality } ;
+equality        = comparison, { ( "==" | "!=" ), comparison } ;
+comparison      = sum, { ( "<" | "<=" | ">" | ">=" ), sum |
+                  "is", pattern } ;
+sum             = product, { ( "+" | "-" ), product } ;
+product         = unary, { ( "*" | "/" | "%" ), unary } ;
+unary           = { "-" | "not" | "change" | "await" | "expr" |
+                    "fail" | "attempt" | "try" | "expand" }, take_expr ;
+take_expr       = postfix | "take", postfix, [ "with", product_update_body ] ;
+postfix         = primary, { call | member | postfix_bracket } ;
+postfix_bracket = "[", neutral_bracket_item,
+                  { ",", neutral_bracket_item }, [ "," ], "]" ;
+neutral_bracket_item = [ name, "=" ], balanced_token_subtree ;
+primary         = literal | ".", name | path | product_literal |
+                  array_literal | tuple_or_group | block |
+                  match_expression | closure | "quote", quote_body |
+                  unsafe_expr | format_expression | meta_hole ;
+product_update_body = "{", [ argument, { ",", argument }, [ "," ] ], "}" ;
+format_expression = interpolated_string_literal ;
+unsafe_expr     = "unsafe", string, unsafe_value_body ;
+unsafe_statement = "unsafe", string, block ;
+unsafe_value_body = "{", { statement }, expression, "}" ;
+quote_body      = "{", [ declaration, { declaration } |
+                  { statement }, expression | { statement } ], "}" ;
+closure         = [ capture_list ], "|", [ closure_param,
+                  { ",", closure_param } ], "|", expression ;
+closure_param   = [ passing_mode ], ( type, name | name ) ;
+capture_list    = "[", capture, { ",", capture }, "]" ;
+capture         = [ "copy" | "change" | "take" ], name ;
+expand_decl     = "expand", expression, ";" ;
+
+match_expression = "match", expression, match_body ;
+match_body      = "{", match_arm, { match_arm }, "}" ;
+match_arm       = pattern, [ "if", expression ], "=>", expression, "," ;
+call            = "(", [ argument, { ",", argument }, [ "," ] ], ")" ;
+argument        = [ argument_label, ":" ], expression ;
+argument_label  = name | "in" | "into" ;
+member          = ".", name ;
+assign_op       = "=" | "+=" | "-=" | "*=" | "/=" ;
+tuple_pattern   = "(", pattern, { ",", pattern }, ")" ;
+product_pattern = "{", [ field_pattern, { ",", field_pattern } ], "}" ;
+field_pattern   = name, [ ":", pattern ] | ".." ;
+range_pattern   = literal, ( ".." | "..=" ), literal ;
+tuple_or_group  = "(", expression,
+                  [ ",", expression, { ",", expression }, [ "," ] ], ")" ;
+product_literal = case_path, { postfix_bracket },
+                  "{", [ argument, { ",", argument }, [ "," ] ], "}" ;
+array_literal   = "[", [ expression, { ",", expression } |
+                  expression, ";", expression ], "]" ;
+named_or_positional_args = argument, { ",", argument } ;
+tuple_type      = "(", type, { ",", type }, ")" ;
+literal         = integer | float | rune | byte | string | "true" | "false" ;
+label           = name ;
+path            = path_segment, { ".", path_segment } ;
+case_path       = [ "." ], path ;
+path_segment    = name | meta_hole ;
+name            = identifier ;
+meta_hole       = "$(", expression, ")" ;
+fact            = name, [ "(", [ expression, { ",", expression } ], ")" ] ;
+identifier      = identifier_start, { identifier_continue } ;
+integer         = decimal_integer | hexadecimal_integer | binary_integer ;
+float           = decimal_float ;
+rune            = rune_literal ;
+byte            = byte_literal ;
+string          = string_literal ;
+interpolated_string_literal = interpolated_literal ;
+interpolated_literal = '$"', { format_text | string_escape |
+                       "{{" | "}}" | format_placeholder }, '"' ;
+format_placeholder = "{", expression, [ ":", format_spec ], "}" ;
+format_spec     = format_alignment, [ ".", decimal_integer ], [ identifier ] |
+                  ".", decimal_integer, [ identifier ] | identifier ;
+format_alignment = ( "<" | ">" | "^" ), decimal_integer ;
+```
+
+Fields and cases inherit the containing type's visibility. Functions inside a
+type independently use default, `internal`, or `export` visibility. A function
+with `self`, `change self`, or `take self` is a method; one without a receiver
+is an associated function. Types cannot be reopened, and foreign packages
+cannot add inherent functions. Opaque bodies expose no representation and admit
+only functions and associated constants; semicolon-only opaques remain legal.
+Associated constants use the same distinct `const` starter in every type body
+and do not expose representation. Semantic checking rejects a declaration that
+has neither a value nor compiler/foreign authority to supply one.
+
+`balanced_token_subtree` is a nonempty lossless token sequence whose nested
+parentheses, brackets, and braces are balanced. A comma or closing bracket at
+depth zero ends it. It is syntax storage, not a type/expression decision.
+An enum/union/flags case may omit its comma only before `}`, `func`, or `const`;
+two consecutive cases require the comma. These distinct starters keep cases,
+functions, and associated constants unambiguous.
+
+`format_text` excludes quote, backslash, and braces; `string_escape` is the
+ordinary string-literal escape set. `{{` and `}}` emit literal braces. The
+placeholder scanner balances nested expression delimiters; only a colon at
+placeholder depth zero begins the static spec. Width and precision are decimal
+tokens, never runtime expressions. Unmatched braces, invalid escapes, empty
+placeholders, and malformed static specs are syntax errors; formatter/type
+agreement is checked semantically.
+
+Array literals are `[value, ...]` or `[value; const_count]`; fixed arrays have
+type `Array[T,N]`. A prefix bracket list is a capture list only when followed by
+`|` and its contents satisfy capture grammar.
+
+Every expression postfix bracket is one lossless neutral syntax node. The
+parser balances delimiters and top-level commas without choosing generic
+application or indexing. Binding classifies each suffix once, left-to-right:
+a generic declaration, constructor, or callable yields generic application; a
+runtime indexable value with one value item yields indexing; two viable
+categories diagnose ambiguity; neither diagnoses against the resolved base.
+The classified HIR is `GenericApply` or `Index`; neutral bracket syntax never
+survives binding. Type contexts classify brackets as generic application.
+Capitalization, whitespace, speculative rewind, and parser name resolution
+never affect the decision.
+
+Recovery balances `()`, `[]`, and `{}` and synchronizes at the matching bracket
+or enclosing comma, parenthesis, brace, semicolon, or declaration boundary.
+Missing and skipped items remain explicit recovered nodes. The formatter prints
+the neutral tree without semantic classification. `<` and `>` are ordinary
+comparison tokens only.
+
+Execution clauses are a dedicated function/callable contract dimension, never
+generic arguments or `requires` constraints. A body-bearing function with no
+clause infers its exact public execution contract. A body-bearing function may
+publish `suspends` as a deliberate Selectable ceiling or `suspends always` as a
+Suspending-only requirement while its actual body execution remains inferred.
+Bodyless declarations and callable types use no clause for Direct, `suspends`
+for a Selectable ceiling, or `suspends always` for Suspending-only.
+
+Pattern precedence is primary, then optional `name @`, then left-associative
+or-pattern. `take` occurs only on binding leaves/payload bindings; whole-subject
+transfer is spelled on the match subject. Alternatives bind identical names,
+modes, and compatible types. `name @ pattern` binds the whole matched value
+with authority derived from the subject and does not implicitly Take it.
+
+Positional generic arguments bind left-to-right and precede labeled arguments.
+Labels name exact remaining generic parameters and may reorder them. Unknown or
+duplicate labels, positional-after-labeled, double binding, missing required
+parameters, and kind mismatch diagnose. `_` is an argument value, not omission.
+
+`conform T to I;` is declaration-only nominal conformance. Omitted interface
+functions use an interface default or exactly one accessible normalized
+inherent member; associated items remain explicit unless defaulted. No wrapper,
+structural satisfaction, conversion, overload ranking, or target reopening is
+created. A `using` parameter has no default. Calls use ordinary positional or
+labeled arguments. The label `in:` selects the remaining `using Allocator`
+destination independently of that parameter's declared name; every other label
+binds the declared parameter name.

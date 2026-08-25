@@ -1,0 +1,197 @@
+# Compiler Testing Strategy
+
+This document owns compiler, runtime, Std, tooling, and optimizer test
+categories. Scheduling belongs to [validation](validation-policy.md).
+
+Test the final production route with the smallest evidence that proves its
+obligation. Exact diagnostics are behavior. Construct invalid internal states
+deliberately. Tests never become alternate owners.
+
+Frontend covers lexer invalidity, parser accept/reject/recovery, lossless round
+trip, formatter idempotence, malformed source, exact spans, and package/import.
+
+Semantics covers types/generics/interfaces, patterns, failure, ownership/use,
+effects, allocation/backing, execution inference, and projection. Every
+accepted shape has negative neighbors. Visibility cases prove inherited public/
+internal/private fields and cases, opaque construction denial, and rejection of
+mixed modifiers. Open sums prove mandatory fallbacks and stable-layout denial;
+generative domains prove nonescape and non-unification.
+Execution fixtures prove body inference, explicit suspension sites, bodyless
+and callable Direct/Selectable/Suspending ceilings, Direct await erasure, and
+rejection of execution keywords, constraints, interfaces, or generic
+parameters. One Iterator serves both `for` and `await for`.
+Ownership fixtures cover `take original with { ... }`, reject product update
+without `take`, prove unchanged-field transfer/replacement obligations, cover
+`take` patterns and receiver calls without a call-site receiver marker, and
+preserve independent outer/callable/parameter modes such as
+`take func take(...)` and `change scoped func change(change T)`.
+
+Control tests reject standalone `guard`, prove if/CFG refinement
+after every Never-producing branch, and keep match-arm conditions scoped and
+non-covering. Parser fixtures cover `Foo[Bar[Baz[Qux]]]`,
+`Result[_,HashMap[String,List[User]]]`, `Array[T,N + 1]`, `F[G[_]]`,
+`Map[Result[_,E],Array[T,N]]`, `Map[K = String,V = User]`, valid positional-
+then-labeled and invalid positional-after-labeled/duplicate/unknown labels,
+HKT holes, `Array[T,(N > 0)]`, `a < b`, and `a < b > c`. Expression fixtures
+cover generic call/member/product-literal commitment, comparison lookalikes
+beside all three continuations, malformed committed lists, missing closes,
+doubled commas, deterministic bounded recovery, and formatter idempotence
+without alternate generic syntax.
+
+Interface tests prove that matching inherent members without an explicit
+conformance do not conform; declaration-only and partial conformances bind
+exactly one visible member; defaults and explicit associated items remain
+deterministic; missing,
+inexact, private-inaccessible, or ambiguous candidates diagnose; HKT and sealed
+specialization retain nominal conformance identity; and `.bki` import never rebinds in
+the consumer.
+Static-interface fixtures distinguish bare parameters, declaration-scoped
+opaque bare returns, and `erased Interface`; prove associated-fact `.bki`
+round-trip and consumer non-reselection; reject invalid erasure and hidden
+materialization; and prove erasure allocates nothing unless separately boxed.
+
+Type-member fixtures cover direct inherent functions on struct, view struct,
+enum, flags enum, union, unsafe union, and opaque declarations; observing,
+changing, consuming, associated, generic, constrained, and visibility forms;
+opaque associated constants; foreign-type ownership rejection; and rejection
+of every attempted reopen block. Derive fixtures prove that generation can add
+conformances and helpers but cannot inject an inherent function into an
+existing type.
+
+Iteration covers Direct/await for, Iter/Mut/IntoIter, adapter execution/failure
+merge, CollectError reductions, residual discharge, and fusion parity. HKT
+covers holes, partial constructors, aliases, type lambdas, associated bindings,
+const arguments, specialization, and `.bki` round trip. Callables cover
+satisfaction, bounded lazy-adapter shared-capture inference, every explicit-
+capture escape edge, and ABI pointers. Using tests cover zero/one/multiple
+direct lexical candidates, same-name shadowing, explicit ordinary overrides,
+nested scopes, nominal interface satisfaction, forbidden factories/chains, and
+rejection of global/import/prelude ambient candidates. Availability cases cover
+a moved candidate, an active conflicting loan, immutable-for-Change, and one
+available candidate alongside one unavailable typed binding.
+
+Meta tests cover evaluator equivalence, stage stability, authority attacks,
+determinism, dynamic dependencies, immutable expansion rounds, hygiene,
+multi-origin maps, derive imitability, cross-package executables, stale receipts,
+cutoff, artifact conflicts, budgets, and malformed generated inputs.
+Typed metadata adds field/variant grammar, independent metadata types, exact
+typed value reads, wrong target/argument/default/duplicate rejection,
+derive imitability including JSON, deterministic public `.bki`, private
+redaction, and proof that no runtime reflection data or MIR operation appears.
+
+HIR/MIR use readable semantic goldens plus adversarial invalid structures:
+syntax-dependent HIR, missing facts, phase-inappropriate MIR, missing cleanup,
+invalid failure/transfer/execution/ABI.
+
+Borrow relation tests cover Look/Change/Take, two-phase Change, branches/loops,
+backing/container provenance, reset/rewind/children, pending operations,
+cross-await, and Send/NoSend, asserting facts and diagnostics.
+
+Projection/ABI covers deterministic .bki, malformed import, API diff,
+layout/calling convention, symbol identity, and private-data exclusion.
+
+LLVM/native covers verification, object/link/run, unsupported fail-closed,
+debug maps, runtime symbols, and no alternate backend.
+
+Every optimization has before/after MIR, proof preconditions, equivalence,
+stale invalidation, and non-fire cases. Optimized/unoptimized are differential.
+
+Queries/services cover dependencies, cutoff, invalidation, cycles,
+cancellation, snapshot isolation, concurrency, LSP parity, and explain reuse.
+
+Std/runtime covers storage/invalidation/resources, collection atomicity,
+Unicode/path round-trip, short IO, serialization, scopes/drain/select/channels,
+and blocking saturation.
+
+Fuzz lexer/parser, .bki importer, IR verifiers, borrow facts, JSON/serialization,
+unsafe wrappers, and query schedules. Minimized failures become regressions.
+
+Unsafe tests attack unsafe-func body loopholes, reasons, trust grants, default-
+deny RawFfi declaration/import/call, attempted unsafe-block bypass, exact-module
+grant drift, pointer escape, Out/Uninit, packed borrows, detach, and unsafe-map
+projection. FFI
+treaty corpora cover SQLite, zlib, SDL, libcurl, and LLVM-C-like shapes,
+including missing/guessed facts, lifecycle failure, errno ordering, retention,
+callbacks, blocking, unknown extern allocation versus evidence-backed noalloc,
+debug checks, and generated-wrapper re-entry.
+Native-link corpora cover Windows system/static/import `.lib` distinctions and
+DLL packaging, Linux/macOS archives and dynamic inputs, Apple frameworks,
+object files, duplicate transitive occurrences, stable order, archive groups,
+whole-archive, missing target entries, root confinement, content/SDK/toolchain
+invalidation, product-boundary propagation, bindgen identity, loader/payload
+pairing, normalized destination escape/collision, final verified LinkPlan, and
+verified RuntimePackagePlan.
+Parser fixtures cover unsafe statement blocks, unsafe-function internal blocks,
+and value-producing unsafe expressions. Relation adversaries cover retention
+without canonical loan/origin, early/wrong-owner/cancel-only retention end,
+registered callback end, duplicate adoption/detach, detach without retirement,
+detach followed by cleanup, unused Operation, cancel-then-drop, containment
+transfer, arena reset, backing cleanup, and terminal drain.
+
+For every supported C classifier, Clang-oracle fixtures call both C -> Buk and
+Buk -> C across integer sign/zero extension, pointers, structs/unions/arrays,
+homogeneous and mixed floating aggregates, nested aggregates, direct register
+split returns, indirect/sret returns, alignment/packing/transparent wrappers,
+callbacks, and function pointers on every Tier-1 target, checking layout and
+runtime values. Tests search for and reject any C-source/alternate backend route.
+
+SIMD validators attack overflow/float/reduction equivalence, tails,
+gather/scatter/shuffle, OOB/alignment/alias/stale proofs, unsupported ISA,
+logical width, hidden dispatch, fallback, and target cache identity. Text
+validators attack invalid UTF-8/revalidation, unchecked conversion, boundaries,
+builder bytes/borrow/Build/Clone/ToOwned/backing, Rune/Grapheme failure/escape,
+Unicode clusters, native paths, NUL, formatting allocation/runtime parsing/
+sink failure/capture escape, and display policy.
+
+Comparison/localization validation attacks byte-different normalized Eq,
+Hash/Ord laws, hidden folding/normalization/comparer state, ASCII protocols,
+Unicode caseless correctness, Turkish I, linguistic/ordinal sort, and locale
+influence on ordinary parsing/formatting. Ordinary String behavior is identical
+across machine, user locale, environment, process/thread state, and presence of
+the globalization package.
+
+Temporal validation attacks every local/offset/zoned/instant conversion,
+unique/ambiguous/skipped DST and resolver policy, TZDB version/provider/replay,
+future intent, Jan 31/leap/DST Period arithmetic, wall-clock jumps, monotonic
+domain mixing, scoped generative fake-clock escape/repeat/concurrency, fake
+clocks, deadline/cancellation races, ISO/RFC precision,
+explicit locale, and durable zoned schema consistency.
+
+Concurrency validation attacks crossing/ThreadLocal/scoped arena captures,
+forgotten Join/no detach, disjoint mutable children, heterogeneous result
+types, worker failure/Panic and fatal-Trap domain behavior,
+guard escape/await/reentrancy/poison/repair, Runtime acquisition cancellation,
+channel/permit ownership, direct/proven/potential lock cycles, every atomic
+order/strength/target/volatile case, Polonius branches/loops, safe data-race
+adversaries, and explicit parallel effects/disjointness/allocator/reduction/
+hidden-worker cases. FakeMonotonicClock replaces sleeps.
+
+## Design-freeze adversarial battery
+
+The Phase 0 corpus reserves one executable battery with these named groups:
+
+- A, fallible Take: returned List input, preserved Resize allocation,
+  Box discharge, generic rejection, and consuming-FFI disposition.
+- B, reclaim: System versus Arena reclaim, builder-plan transfer, and semantic
+  resource elements plus explicit container Discharge.
+- C, boundary relations: one/either/multiple source, mutation/next-call and
+  generation invalidation, bodyless declaration, inferred export, and
+  unrepresentable provenance rejection.
+- D, Iterator: owned/shared/mutable lending, `Next` invalidation, stable backing,
+  generic ItemRelation, rejecting self-referential FlatMap, and Direct
+  `await for` erasure.
+- E, Panic: caller cleanup continuation, `no_panic` elision, containment after
+  cleanup, Trap no-cleanup, and no Panic propagation through C.
+- F, `.bki`: source-free use, closed generic capsules, relation import, lazy
+  overlays, PublicContractHash cutoff, hostile counts/hashes/trust forgery,
+  cohort rebuild, and hover without capsule loading.
+- G, snapshots: private/public/docs edits, stable-product rehydration into new
+  dense IDs, and rejection of cross-snapshot ID mixing.
+- H, execution: Direct/Suspending inference, a Selectable ceiling with Direct
+  body and later suspending implementation, exact-contract API diff, and
+  rejection of colored constraint/keyword spellings.
+- I, callables: all three invocation kinds, outer Take of `func take`, parameter
+  mode independence, target-inferred erasure, and ambiguity rejection.
+- J, Select: observable winner despite a stuck loser, DrainSet loan retention,
+  backing-reuse rejection, Finish/DeferTo disposition, and explicit strict
+  TwoAndDrain behavior.

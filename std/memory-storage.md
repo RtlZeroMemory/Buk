@@ -1,0 +1,156 @@
+# Standard Library Memory and Storage
+
+This document owns public memory owners, Allocator, region operations, and
+destination conventions. Language validity is in
+[memory](../language/memory-allocation.md) and
+[borrowing](../language/borrowing.md).
+
+Storage owner, non-owning Allocator capability, captured storage policy, and
+semantic resource cleanup are distinct. Public families are System, Arena,
+bounded scratch, fixed/caller storage, and Pool/Handle. StorageReclaim is the
+compiler-owned Direct/infallible/noalloc/no-panic/no-trap plan that releases the
+final backing owner; it is not user-implementable and never recursively
+finalizes semantic resources.
+
+Allocator carries provider identity and checked allocate/resize/free behavior.
+Raw Layout operations are advanced trusted infrastructure. Ordinary users use
+typed owners. Provider identity survives MIR for specialization.
+An allocating owner captures a compiler-owned capability reference containing
+the selected provider/context, verified operation plan, backing lifetime,
+identity when known, and crossing/affinity facts. Capture implies no heap and
+does not create an ambient provider graph. A statically known provider may
+specialize away dispatch; runtime allocator identity is not a generic key.
+
+    let name = input.ToOwned(in: arena);
+    Hex.Encode(bytes, into: output);
+
+Repeated allocation may use a lexical `using Allocator storage`. It remains in
+the public contract and explanations; explicit `in:` overrides it.
+
+System is explicit process-root policy and never fallback.
+
+Arena owns grouped lifetime, aligned allocation, child regions, reset,
+mark/rewind, and cleanup. Platform VM mechanics are implementation strategy.
+Child lifetime cannot exceed parent. Marks bind one arena/generation; rewind
+invalidates later dependents and is rejected while loans/obligations/operations
+require them.
+
+Scratch is compile-time-bounded, lexical, no external allocator, no System
+fallback, nonescaping, non-await-crossing, and panics on capacity invariant
+violation. Its frozen spelling is:
+
+```buk
+scratch 8192
+{
+    // bounded lexical allocation
+}
+```
+
+The capacity may be any permitted compile-time expression, for example
+`scratch ScratchCapacity { ... }`. No alternate scratch spelling is open.
+
+Fixed storage is caller-owned and bounded. Callees cannot retain, replace,
+grow, or free it.
+
+Pool handles carry pool, slot, and generation:
+
+    let handle = pool.Insert(take entity);
+    let removed: Option[Entity] = pool.Remove(handle);
+    let stale = pool.Get(handle); // None
+
+Remove transfers ownership. Resource T remains an explicit obligation.
+
+Box[T] is an explicit single-value storage owner with visible backing, not an
+object model. Its backing uses StorageReclaim. `Box.Create` captures the one
+generic `Discharge[T]` payload fallback; the compiler supplies a no-op only for
+obligation-free T. Resource-bearing Box is conditionally MustDrop because of
+T, never because of allocator choice. `IntoInner` reclaims the box backing and
+transfers T. Target-typed `CallableBox.Erase` is the sole allocation-bearing
+route to an erased callable box: the expected `Box[erased func ...]` fixes
+invocation kind, execution, failure, arguments/results, and cleanup contract.
+Insufficient target context diagnoses; no overload ranking or six-method
+Direct/Suspending × invocation-kind family remains. The box stores the
+compiler-verified capture-discharge thunk before erasing the environment.
+
+```buk
+let callback: Box[erased func take(Event): Result suspends always] =
+    CallableBox.Erase(take handler, in: storage);
+```
+
+`OwnedBytes` is the canonical immutable owned-byte value. `OwnedBuffer`,
+`ByteReader`, and `ByteWriter` are the canonical mutable byte owner and cursors.
+OwnedBuffer captures storage and exposes Count/Capacity/AsSpan, AsMutableSpan,
+Reserve, and Clear. ByteReader checks bounds and advances only on success.
+ByteWriter writes existing capacity or grows through captured storage; partial
+sink failure reports the committed count. Views name backing and invalidators.
+
+StringBuilder and ByteBuilder capture growth storage and use automatic
+StorageReclaim rather than semantic MustDrop. Their consuming Build transfers
+the existing allocation/backing identity and StorageReclaim responsibility into
+String or immutable OwnedBytes and is Direct/noalloc/no-copy. The
+nominal transfer removes mutation authority without copying. Builder views
+block Build; mutation invalidates them. A retained-builder snapshot explicitly
+copies through the borrowed view's ToOwned.
+
+```buk
+interface ByteReader
+{
+    func Position(self): usize;
+    func Remaining(self): usize;
+    func Peek(self): Option[u8];
+    func ReadByte(change self): u8 fails EndOfInput;
+    func ReadSpan(change self, usize count): ByteSpan fails EndOfInput;
+}
+
+interface ByteWriter
+{
+    type Error;
+    func Position(self): usize;
+    func WriteByte(change self, u8 value) fails Self.Error;
+    func Write(change self, ByteSpan value) fails Self.Error;
+}
+```
+
+Failed reads do not advance. A returned span is backed by the reader's buffer
+and blocks its invalidation through last use.
+
+`MutCell[T]` accepts only Copy T and provides noalloc `Get(self): T` and
+`Set(self,T)` without a view or runtime borrow flag. It is single-context,
+NoSend, and never Share/Sync. Unsynchronized `CacheCell[T]` is likewise
+single-context, storage-fixed, write-once/idempotent, and failure-atomic.
+Recursive GetOrInit panics as a programmer invariant violation; typed initializer
+failure leaves the cell uninitialized and a later call may retry.
+
+`Shared[T]` is preserved as designed but implemented after raw ownership,
+borrowing, and semantic cleanup mature. It captures explicit control-block storage. Create consumes T, Retain
+adds a strong MustDrop claim, Downgrade creates Weak, and Weak.Upgrade returns
+Option[Shared[T]] by atomic increment-if-nonzero. Every strong and weak claim is
+MustDrop. Final strong release runs the admitted payload cleanup; final weak
+release frees the control block. Shared exposes View only; mutation requires
+an explicitly synchronized wrapper such as Std.Sync/Std.Runtime Mutex. Shared
+does not synchronize T. There is no cycle collector. System is the normal
+destination.
+
+Projection records family, identity, owner, backing, StorageReclaim plan,
+captured capability, semantic cleanup, growth, escape, and invalidators.
+Optimization can erase dispatch but not obligations. System/fixed storage
+reclaims the final backing automatically; Arena specializes reclaim to grouped
+owner/no-op behavior. Neither policy makes the value semantic MustDrop. Nested
+resource payload obligations remain separate and require the captured generic
+Discharge policy on fallback paths.
+
+```buk
+func ReadToken(change ByteReader reader, using Allocator storage): String fails ParseError
+{
+    let length = usize.From(reader.ReadByte());
+    let token = reader.ReadSpan(length);
+    let text = StringView.FromBytes(token) catch
+    {
+        error => fail ParseError.InvalidUtf8(error),
+    };
+    return text.ToOwned() catch
+    {
+        error => fail ParseError.Storage(error),
+    };
+}
+```

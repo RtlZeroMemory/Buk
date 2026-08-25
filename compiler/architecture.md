@@ -1,0 +1,89 @@
+# Compiler Architecture
+
+This document owns the compiler pipeline, layer boundaries, project direction,
+and one-owner rules.
+
+The authoritative compiler is an F# library/service core. CLI, LSP, formatter,
+docs, debugger, explain, maps, and tests are adapters over the same facts.
+
+    WorkspaceSnapshot
+      -> Query Engine
+      -> Source / Lexer / Lossless Syntax
+      -> package/native manifest resolution
+      -> pre-expansion binding and compile-time HIR
+      -> typed evaluation and immutable declaration expansion closure
+      -> final Binding and Typechecking
+      -> autonomous HirBody
+      -> VerifyHIR
+      -> MirBody[SemanticGeneric]
+      -> MirBody[Instantiated]
+      -> MirBody[Specialized]
+      -> MirBody[Primitive]
+      -> MirBody[CodegenReady]
+      -> ABI / Layout / Runtime plans
+      -> LLVMSharp
+      -> LLVM verifier and passes
+      -> object and linker
+
+Expression expansion and const evaluation occur inside typechecking. Generated
+typed declarations/expressions re-enter the same semantic owner through one
+validated declaration/expression-input boundary. There is no plugin binder,
+meta parser, side-channel generator, or runtime meta IR.
+
+C header import is a declared build input to Clang semantic import and the
+typed FFI model. It emits inspectable Raw Buk source, which enters this same
+Source/Lexer/Syntax path. Treaty/meta safe wrappers and C-export adapters enter
+the same generated-input boundary. Clang never produces HIR/MIR/native code.
+
+The first executable uses this path. A phase may initially be an identity
+transition, but no parser-to-LLVM, AST-to-LLVM, interpreter-authority, fake IR,
+or backend semantic recovery route exists.
+
+Native Spine begins with one host target and the real source-to-object path.
+The query engine, diagnostics, HIR/MIR verification, ABI planning, and LLVM
+admission are active from that first slice, although the executor may be
+serial/in-memory and Instantiated/Specialized may initially be identity-like.
+This is delivery staging, not an implementation claim: MetaExecutable import,
+HKT/constructor specialization, advanced runtime/concurrency, persistent cache,
+and Smart FFI wrapper automation remain designed later capabilities.
+
+Production has one source/package loader, lexer/parser, semantic context and
+binder, HIR lowerer, MIR schema, borrow solver, projector, query executor,
+ABI/layout planner, LLVM backend, and diagnostic model.
+The package loader also owns one target-resolved native dependency graph;
+Codegen owns one typed LinkPlan/RuntimePackagePlan and the terminal linker or
+packager only executes those plans. FFI and bindgen attach symbols to that
+identity but never resolve libraries independently.
+Every LinkPlan and RuntimePackagePlan passes its adversarial verifier before a
+terminal adapter may consume it.
+
+## Dependency direction
+
+The initial physical assemblies are deliberately collapsed to `Buk.Base`,
+`Buk.SourceSyntax`, `Buk.Project`, `Buk.Semantics`, `Buk.Mir`, `Buk.Codegen`,
+`Buk.Backend.Llvm`, and `Buk.Compiler`. Query, HIR, Analysis, Projection, Meta,
+FFI, ABI, Diagnostics, services, and CLI remain distinct logical modules and
+owners inside those assemblies. A measured dependency or deployment boundary,
+not a planned feature name, justifies a later physical split.
+
+Base is lowest. SourceSyntax depends only on Base. Project depends on
+SourceSyntax; Semantics owns Query plus binding, HIR, analysis, projection,
+meta/FFI semantic contracts, and diagnostics over Project/SourceSyntax. Mir
+owns CFG and lowering. Codegen consumes verified MIR/analysis and owns ABI and
+layout plans. Backend.Llvm depends on Codegen. Compiler assembles services and
+terminal CLI/LSP adapters.
+
+Project references and F# file order enforce this direction. Query remains
+language-agnostic. Backend cannot import frontend, semantic, or service code.
+
+Syntax preserves source. Binding resolves truth in a query-local typed body.
+[HIR](hir.md) is the first durable semantic body. [MIR](mir.md) is the only
+legalization/optimization IR. [Projection](projection-interface.md) publishes
+contracts. [ABI/layout](abi-layout.md) plans target representation. The
+[LLVM backend](llvm-backend.md) translates verified plans.
+[FFI import](ffi-bindgen.md) owns only Raw generation, treaty views, and wrapper
+receipts; C native calls/exports still converge on the same MIR, plans, and LLVM.
+
+Every durable boundary has an adversarial verifier. Unsupported shapes fail
+closed. Retained products are complete-identity keyed, atomically published,
+and backed by reclaimable generations.

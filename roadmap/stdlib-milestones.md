@@ -1,0 +1,48 @@
+# Standard Library Milestones
+
+This document owns Std delivery order under [the charter](../std/charter.md).
+
+Kernel: Unit/Never/Option/Result, numeric/bits, Eq/Hash/Ord/conversions,
+spans/views, pure algorithms, iterators, and noalloc formatting. No allocation
+or host capability.
+
+Memory foundation: Allocator/System, Arena/children/reset/mark, bounded
+`scratch CAP { ... }`, fixed storage, compiler-owned StorageReclaim,
+buffers/OwnedArray, String/builders, List/StringMap, projection, and
+invalidation. Storage ownership alone never makes a value MustDrop; Box appears
+only for a real consumer.
+
+Platform foundation: Path/OsString/C strings, args/environment, files/dirs/
+console, monotonic time, structured Process, safe handles. Materializers name
+in:/into:.
+
+Collection/text breadth: maps/sets/queues/deque/priority/bitset, one
+`Discharge[T]` fallback for resource payloads, view algorithms,
+iterators/adapters, Unicode scalar/grapheme/width, explicit normalization/case,
+resource discharge, Pool/Handle.
+Text closure includes ByteLength/no indexing, once-validated StringView,
+Direct/Never Rune/Grapheme indices, zero-copy consuming builders, ordinal/
+Ascii/Unicode comparison tiers, typed direct-sink formatting, UnicodeData
+generation/explain, and native path round-trip. Optional Buk.Globalization
+follows only with explicit Locale/Collator/data identity and no ambient state.
+
+Serialization/testing: fixed model, strict JSON field-policy derives, streaming/owned JSON,
+generated test discovery, generic expectations, goldens/properties/fuzz/
+benchmarks, with no reflection runtime.
+
+Dogfood starts when modules/text/collections/failure/args/path/file/format/JSON/
+tests work publicly and repairs canonical owners.
+
+Runtime foundation: Scope/Child, Operation/completer, Supervisor/service,
+IoBuffer, bounded channel, semaphore/signal, deadlines/select,
+BlockingExecutor, and drivers.
+
+Broader terminal/network/async IO/formats/first-party packages are demand-driven
+vertical additions preserving the DAG and charter.
+
+Temporal closure adds exact/civil/offset/period/interval values, explicit clocks
+and monotonic domains, then optional pinned TZDB/zone mapping/replay and explicit
+Globalization presentation. Concurrency closure adds native Thread.Scope/Join,
+blocking Std.Sync locks/Once/atomics, suspending Runtime mutex/channel endpoints/
+semaphore/signal, cancellation ownership, fake time, and explicit
+ParallelExecutor only with solver/compiler evidence.

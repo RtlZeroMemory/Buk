@@ -1,0 +1,65 @@
+# Compiler Milestones
+
+This document owns compiler delivery order and acceptance.
+
+Foundation begins with roughly eight physical F# assemblies: `Buk.Base`,
+`Buk.SourceSyntax`, `Buk.Project`, `Buk.Semantics`, `Buk.Mir`, `Buk.Codegen`,
+`Buk.Backend.Llvm`, and `Buk.Compiler`. Query, HIR, Analysis, Projection, Meta,
+FFI, ABI, and Diagnostics remain distinct logical owners inside that acyclic
+DAG; split another assembly only after measured build/ownership pressure.
+Foundation also creates typed IDs, immutable sources, a serial in-memory query
+executor with real edges/cycles/cancellation/cutoff, diagnostics, toolchain
+discovery, the LLVMSharp firewall, validation entry, and machine truth.
+
+Native Spine compiles:
+
+    func Main(): i32
+    {
+        return 42;
+    }
+
+through lossless syntax, semantic context, autonomous HIR, every verified MIR
+phase, ABI/layout, LLVM, object, link, run. Evidence covers recovery,
+diagnostics, IR goldens/adversaries, verifier, native run, and query identity.
+
+Algebraic Core delivers complete slices: products, tag-only sums, payloads,
+match, is, match-arm conditions, ordinary CFG refinement after diverging
+branches, Never, Option/Result. Each includes projection, layout/native, and
+negatives. Standalone guard is not a language production.
+
+Ownership/Failure/Memory delivers passing/transfers, automatic StorageReclaim,
+semantic MustDrop/use, explicit graceful finalization, typed failure, complete
+fallible-Take disposition, captured capability representation, provenance,
+relations, arena/storage identity, cleanup/failure MIR, diagnostics, and explain.
+
+Packages/Generics/Interfaces delivers dependency/native graph resolution,
+target-aware LinkPlan, authenticated logical `.bki` bundle generation/import,
+stable cache keys, lazy relation/generic/target/tooling companions,
+square-bracket generic identity, coherent nominal conformance with exact
+inherent-member binding, source-free compilation, API diff, and hostile-import
+rejection.
+
+Typed Metaprogramming is a later vertical slice delivering the one typed
+const/meta/derive evaluator,
+nonrepeatable typed field/variant metadata, semantic views, hygienic expand,
+typed generated-input admission directly at
+the common semantic-input boundary without reparsing,
+cross-package executable receipts, resource budgets, HIR erasure, artifacts,
+diagnostics, and deterministic incremental invalidation.
+
+Unsafe/C Interop delivers reasoned unsafe and trusted authority, C declarations
+and call conventions, Clang-based import/oracle evidence, bindgen normalization,
+Smart FFI treaties, resource/callback ownership, Raw bindgen source admission
+through the ordinary syntax frontend,
+HIR/MIR/projection, ABI/layout/header emission, LLVM lowering, diagnostics, and
+native cross-language validation. It adds no second backend.
+
+Callables/iteration delivers function pointers, nonescaping/escaping/scoped
+closures, kinds, provenance, iterators/adapters, and fusion-ready facts.
+
+Runtime lowering delivers execution inference, await, frames, scopes/children,
+Operation, cancellation/drain/select, services, crossing, IO, and Direct
+erasure with zero-link Direct evidence.
+
+Service maturity completes snapshot-isolated formatter, LSP, docs, explain,
+debug maps, and persistent query reuse without alternate semantics.

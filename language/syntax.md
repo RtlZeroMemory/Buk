@@ -1,0 +1,507 @@
+# Buk Syntax
+
+This document is the explanatory source-surface guide. Semantic meaning belongs
+to the linked topic documents; [grammar.md](grammar.md) is the sole normative
+production owner.
+
+Buk files use .buk. Blocks use braces and statements end with semicolons.
+General block-tail returns do not exist; a narrow expression body is allowed.
+
+    func Main(): i32
+    {
+        let answer = 42;
+        return answer;
+    }
+
+    func Double(i32 value): i32 = value * 2;
+
+`$"...{expression}..."` is a typed formatting expression, not an owned String.
+Its normative segment, escaped-brace, width, precision, and specifier grammar
+is in [grammar.md](grammar.md); braces contain ordinary expressions and static
+specifiers, never runtime format parsing.
+
+Functions use `func`, type-first parameters, an optional `: ReturnType`, an
+optional fails clause, an optional execution clause, and one optional trailing
+fact list. Unit success omits the return annotation. A body may omit execution
+and infer its exact public contract, or deliberately publish `suspends` as a
+Selectable ceiling or `suspends always` as a Suspending-only requirement; this
+does not color the body or replace inference of its actual calls.
+
+Declaration order is `attributes visibility modifiers func name generics
+parameters return fails execution facts requires body`. `meta func` is compile-time-only.
+Callable values use `func`, `func change`, or `func take`.
+
+## Bindings and passing
+
+    let name: StringView = "Buk";
+    var index: usize = 0;
+    const HeaderSize: usize = 16;
+
+Let is immutable. Var may be reassigned without changing type. Same-block let
+rebinding creates a new binding when no live loan or obligation is obscured.
+Mut is never binding syntax.
+
+    func Observe(T value) {}
+    func Update(change T value) {}
+    func Consume(take T value) {}
+
+    Update(change value);
+    Consume(take value);
+
+Receivers are self, change self, and take self.
+
+## Declarations
+
+    @derive(Eq, Hash)
+    export struct Point
+    {
+        i32 X;
+        i32 Y;
+
+        export func Offset(
+            change self,
+            i32 dx,
+            i32 dy,
+        )
+        {
+            self.X += dx;
+            self.Y += dy;
+        }
+    }
+
+    let point = Point { X: 40, Y: 2 };
+    let changed = take point with { X: 41 };
+
+Fields and sum cases carry no visibility modifier: they inherit the containing
+declaration. A public ordinary product/sum therefore exposes construction and
+destructuring; use `opaque` for a hidden representation.
+Inherent functions live only inside their owning type declaration. Member
+functions independently use default, `internal`, or `export` visibility. A
+package cannot reopen a type or add apparent inherent methods to a foreign type;
+nominal interface relationships use `conform Type to Interface`.
+
+Enum, flags enum, union, opaque, capability, interface, struct, and view struct
+have distinct meanings. Expected type permits .Case shorthand.
+
+```buk
+export enum Color { Red, Green, Blue }
+export open union Message { Text(String), Quit }
+export flags enum Access: u32 { Read = 1, Write = 2 }
+export opaque UserId: u64;
+export capability FileSystem;
+```
+
+Closures use vertical-bar parameters and an optional explicit capture list:
+
+    [threshold] |value| value > threshold
+
+Canonical callable syntax is defined by [callables](callables.md). Loop grammar
+is `for pattern in expression block` or `await for pattern in expression block`
+as defined by [iteration](iteration.md).
+
+Attributes use `@name(...)`. Structural attributes are compiler-known;
+`@derive(...)` entries resolve typed derive-compatible meta functions, and
+user metadata resolves to a declared `@attribute` compile-time value. Attributes
+may precede fields and variants as well as declarations and functions.
+Exceptional explicit contracts use one trailing fact list:
+
+    func Write(change self, ByteSpan bytes) fails WriteError
+        [uses(Io), noalloc];
+
+The structural attribute vocabulary is `attribute`, `derive`, `repr`, `cleanup`,
+`must_drop`, `move_only`, `no_send`, `no_suspend`, `generative`, `link`,
+`extern_name`, `callconv`, and `export`.
+`@generative(C)` is valid only on a generic function: callers cannot supply C,
+each dynamic invocation creates a fresh scoped nominal identity, and C may
+occur only inside its nonescaping callback boundary.
+Ordinary extern declarations intrinsically carry C ABI, Ffi, and no-unwind;
+redundant ABI/no-unwind restatements are rejected. Their allocation/cost fact is
+unknown unless an audited declaration or treaty supplies evidence such as
+`noalloc`.
+The fact vocabulary is `uses`, `pure`, `noalloc`, `alloc`, `backing`, `prov`,
+`Send`, `Share`, `Sync`, `ThreadLocal`, `NoSuspend`, `NoSend`, `Blocking`,
+`WallClockRead`, `MonotonicClockRead`, `no_panic`, and `no_trap`.
+`suspends` and `suspends always` are
+execution clauses, not fact-list entries.
+
+Callable types may add `nonblocking`, `no_panic`, and `no_trap` ceilings. They participate
+in callable satisfaction/projection; omission does not assert either property.
+
+Imports are explicit and may be grouped:
+
+    import Std.{Args, Path, Result, String};
+
+`import` occurs at module scope. Resource `use name = expression;` occurs only
+inside a body.
+
+Pattern precedence is primary, then optional `name @ pattern`, then
+left-associative `|`. `take` applies only to binding leaves or payload bindings;
+whole-subject transfer is `match take value`. Or-pattern alternatives bind
+identical names, modes, and compatible types. `name @ pattern` binds the whole
+matched value with subject-derived authority and never implies Take.
+Match-arm conditions follow a pattern with `if expression`; matching is source
+ordered and closed sums are checked for exhaustiveness. Buk has no standalone
+guard statement.
+
+Generic parameters and every type or constructor application use square
+brackets: `List[User]`, `Array[u8,64]`, `Result[_,IoError]`, and `F[_]`.
+There is no alternate generic delimiter. Every expression postfix bracket is
+one neutral lossless syntax node; binding classifies it as generic application
+or indexing from the resolved base category. Ambiguous categories diagnose.
+Type contexts classify brackets as generic application. `<` and `>` are only
+comparison operators.
+
+`using` appears only on a parameter declaration. An omitted argument may be
+filled from one unambiguous directly satisfying lexical `using` parameter.
+Allocator destinations use the canonical explicit label `in: arena`; other
+`using` parameters use their declared parameter name.
+
+Ordinary interface abstraction uses an explicit named generic plus `requires`.
+`opaque Reader` returns one hidden static implementer; `erased Reader` requests
+runtime dispatch. Bare ordinary interface parameters and returns are rejected,
+while `using Interface name` remains the dedicated lexical capability form.
+
+Public borrow/backing contracts use only the finite fact algebra (`borrows`,
+`backed_by`, `invalidated_by`, `retained_until`, `generation_bound`,
+`no_suspend_while_live`, and crossing requirements) over receiver, parameters,
+result, fields, and sum payloads. A body may infer a reducible contract or pin it
+explicitly; a bodyless/interface/foreign declaration must supply enough facts.
+Associated `relation Name = ...;` descriptors carry the same compile-time-only
+algebra through generic interfaces without lifetime variables.
+
+Bounded lexical storage is spelled exactly `scratch CAP { ... }`, where CAP is
+a compile-time capacity expression. It has no external/System fallback, cannot
+escape or cross `await`, and panics if its fixed capacity is exceeded.
+
+Meta syntax has one invocation boundary: `expand expression;` in declaration
+context and `expand expression` in expression context. Typed quotation is
+`quote { ... }`; `$(expression)` splices a contextual name, type, declaration,
+expression, or value. See [metaprogramming](metaprogramming.md).
+
+Integer literals are target-typed and support decimal, hexadecimal, binary,
+and separators. Integer suffixes and octal literals do not exist. Byte and
+text literals are distinct.
+
+Failure keywords are fails, fail, catch, attempt, and try. Public functions
+spell E; a private body-bearing helper may infer one identity-only failure
+type. Control syntax is owned by [control-patterns.md](control-patterns.md);
+ownership syntax by [ownership.md](ownership.md).
+
+## Representative source battery
+
+These complete source-shaped snippets pressure-test composition. Their APIs and
+semantics are owned by the linked language and Std documents.
+
+### A. CLI and file loading
+
+```buk
+func InputArgument(): Option[OsStringView]
+{
+    return Args.Current().Get(1);
+}
+
+export opaque Config
+{
+    export func Parse(ByteSpan input, using Allocator storage): Config
+        fails ConfigParseError;
+}
+
+union LoadError
+{
+    Read(ReadAllError),
+    Parse(ConfigParseError),
+}
+
+func Load(Path path, using Allocator storage): Config fails LoadError
+{
+    let bytes = File.ReadAll(path, in: storage)
+        catch { error => fail .Read(error), };
+    return Config.Parse(bytes.AsSpan(), in: storage)
+        catch { error => fail .Parse(error), };
+}
+```
+
+### B. Parser surface
+
+```buk
+export union Primary
+{
+    Integer(i64),
+    Identifier(SymbolId),
+}
+
+export struct Parser
+{
+    Span[Token] Tokens;
+    usize Position;
+
+    func Peek(self): Token
+    {
+        return self.Tokens[self.Position];
+    }
+
+    func Advance(change self)
+    {
+        self.Position += 1;
+    }
+
+    export func ParsePrimary(change self): Primary fails ParseError
+    {
+        match self.Peek()
+        {
+            .Integer(value) =>
+            {
+                self.Advance();
+                return .Integer(value);
+            },
+            .Identifier(symbol) =>
+            {
+                self.Advance();
+                return .Identifier(symbol);
+            },
+            token => fail ParseError.ExpectedPrimary(token),
+        }
+    }
+}
+```
+
+### C. Higher-kinded generic algorithm
+
+```buk
+export interface Functor
+{
+    func Map[A,B](Self[A] value, func(A): B map): Self[B];
+}
+
+func Transform[F[_], A, B](F[A] value, func(A): B map): F[B]
+requires F: Functor
+{
+    return F.Map(value, map);
+}
+```
+
+### D. Iterator-generic algorithm
+
+```buk
+func ProcessAll[I](take I iterator) fails I.Error
+requires I: Iterator
+{
+    await for item in iterator
+    {
+        Process(item);
+    }
+}
+
+func ActiveIds(Span[User] users, using Allocator storage): List[UserId]
+    fails AllocError
+{
+    return users.Iter()
+        .Filter(|user| user.Active)
+        .Map(|user| user.Id)
+        .Collect[List[UserId]](in: storage);
+}
+```
+
+### E. Typed derive
+
+```buk
+export meta func Json(
+    TypeView target,
+    JsonOptions options = JsonOptions {},
+): DeclSet
+{
+    return JsonDerive.Generate(target, options);
+}
+
+@derive(Eq, Hash, Json(options: JsonOptions { Rename: .SnakeCase }))
+export struct User
+{
+    UserId Id;
+    String Name;
+}
+```
+
+### F. Raw FFI and safe wrapper
+
+```buk
+@link(database)
+module Bindings.Database.Raw;
+
+export opaque DatabaseHandle;
+export extern unsafe func database_destroy(Ptr[DatabaseHandle] database);
+```
+
+```buk
+module Bindings.Database;
+import Bindings.Database.Raw as Raw;
+
+@must_drop
+struct Database
+{
+    Ptr[Raw.DatabaseHandle] Handle;
+
+    unsafe func Adopt(Ptr[Raw.DatabaseHandle] handle): Database
+    {
+        return Database { Handle: handle };
+    }
+
+    @cleanup
+    func Release(take self)
+    {
+        unsafe "the treaty proves database_destroy infallibly abandons this owner"
+        {
+            Raw.database_destroy(self.Handle);
+        }
+    }
+}
+```
+
+### G. TCP runtime service
+
+```buk
+union ServerRunError
+{
+    Io(IoOpenError),
+    Config(RuntimeConfigError),
+    Runtime(RuntimeRunError[ServeError]),
+}
+
+func RunServer(using Allocator storage) fails ServerRunError
+{
+    let io = SystemIo.Open() catch { error => fail .Io(error), };
+    let config = RuntimeConfig.Create(
+        workers: 4,
+        queueCapacity: 1024,
+        io: io,
+    ) catch { error => fail .Config(error), };
+    await RuntimeHost.Run(
+        config,
+        |runtime| await Serve(runtime),
+        in: storage,
+    ) catch { error => fail .Runtime(error), };
+}
+```
+
+### H. Scope and heterogeneous children
+
+```buk
+union AppError
+{
+    Allocation(AllocError),
+    ScopeCapacity,
+}
+
+func LoadDashboard[C](Runtime[C] runtime, using Allocator storage)
+    fails AppError
+{
+    use scope = Scope[AppError].Create(
+        runtime.Workers(),
+        .FailFast,
+        capacity: 2,
+        in: storage,
+    ) catch { error => fail .Allocation(error), };
+    use profile = match scope.Spawn(|| GetProfile())
+    {
+        .Started(child) => child,
+        .Capacity { Work } =>
+        {
+            PresentProfile(take (await Work()));
+            fail .ScopeCapacity;
+        },
+    };
+    use activity = match scope.Spawn(|| GetActivity())
+    {
+        .Started(child) => child,
+        .Capacity { Work } =>
+        {
+            PresentActivity(take (await Work()));
+            fail .ScopeCapacity;
+        },
+    };
+
+    let profileOutcome: ChildOutcome[Profile,AppError] = await profile.Join();
+    let activityOutcome: ChildOutcome[Activity,AppError] = await activity.Join();
+    Present(take profileOutcome, take activityOutcome);
+
+    for event in (await scope.Finish()).IntoEvents()
+    {
+        Observe(event);
+    }
+}
+```
+
+### I. Mutex and bounded channel
+
+```buk
+func Publish[C](
+    Std.Runtime.Mutex[State,C] mutex,
+    Sender[Message,C] sender,
+    take Message message,
+)
+{
+    await mutex.WithLock(|change State state| { state.Count += 1; });
+    match sender.TrySend(take message)
+    {
+        .Sent => { },
+        .Full(message) => RetryLater(take message),
+        .Closed(message) => HandleClosed(take message),
+    }
+}
+```
+
+### J. Temporal and DST mapping
+
+```buk
+func ResolveMeeting(
+    TimeZoneDatabase zones,
+    TimeZoneId zoneId,
+    LocalDateTime local,
+): ZonedDateTime fails ScheduleError
+{
+    let zone = match zones.Get(zoneId)
+    {
+        .Some(value) => value,
+        .None => fail .UnknownTimeZone,
+    };
+
+    return match zone.Map(local)
+    {
+        .Unique(value) => value,
+        .Ambiguous { Earlier, Later } => Choose(Earlier, Later),
+        .Skipped { Before, After, .. } =>
+            fail ScheduleError.LocalTimeDoesNotExist(Before, After),
+    };
+}
+```
+
+### K. Portable SIMD kernel
+
+```buk
+export func AddEight(
+    change MutableSpan[i32] output,
+    Span[i32] left,
+    Span[i32] right,
+) fails BoundsError
+{
+    if output.Count() < 8 or left.Count() < 8 or right.Count() < 8
+    {
+        fail .MismatchedLengths;
+    }
+
+    let sum = Simd[i32,8].Load(left) + Simd[i32,8].Load(right);
+    sum.Store(into: change output);
+}
+```
+
+### L. Direct C export
+
+```buk
+@export(.C)
+export func Hash(Ptr[u8] data, C.Size length): u64
+{
+    unsafe "data names length initialized bytes for this call"
+    {
+        return HashBytes(Span.FromRaw(data, length));
+    }
+}
+```

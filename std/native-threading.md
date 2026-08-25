@@ -1,0 +1,104 @@
+# Native Threading
+
+This document owns native OS threads. Runtime Scope/Child owns scheduled work;
+native Thread never hides a pool or changes behavior by ambient context.
+
+`Thread.Scope` is the preferred surface. Its Direct nonescaping callback may
+spawn children with relation-proven borrowed captures. Scope exit joins every
+child on success, typed failure, and contained Panic paths before owner use
+resumes. Immutable scoped reads require Share plus backing proof; moved captures
+require Send; mutable captures require authenticated disjointness. Arena reset,
+rewind/drop, owner movement, and conflicting mutation remain blocked until
+join.
+
+Scope captures `Discharge[Thread.ScopeBody[E]]` before reserving outcome
+storage. Pre-callback allocation failure uses it; invocation commits the
+callable owner. Obligation-free environments receive the synthesized no-op.
+
+```buk
+let (left, right) = values.SplitMut(mid);
+
+let outcome = Thread.Scope(
+    capacity: 2,
+    [change left, change right] |change scope|
+    {
+        HandleScopedSpawn(
+            scope.Spawn([change left] || Sort(change left)),
+        );
+        HandleScopedSpawn(
+            scope.Spawn([change right] || Sort(change right)),
+        );
+    },
+    in: arena,
+);
+
+for event in take outcome.IntoEvents()
+{
+    HandleThreadScopeEvent(event);
+}
+```
+
+Scope reserves caller-named outcome capacity before starting the callback;
+reservation may fail AllocError before any child exists. It uses one shared
+worker failure type and publishes a MoveOnly ordered ThreadScopeOutcome stream
+containing the body outcome, every child Completed/Failed/Panicked outcome, and
+every OS start failure that consumed a reserved slot. A capacity rejection is
+fully observable through `ScopedSpawn.Capacity { Work }` and is not duplicated
+in the bounded outcome stream. It never silently drops secondary causes or
+pretends already-running native children were fail-fast cancelled. ScopedSpawn
+returns the not-started work on OS/capacity failure, preserving captures.
+
+Unscoped `Thread.Spawn` accepts only owned captures satisfying independent Send;
+borrowed scope-only, NoSend, and ThreadLocal captures reject, but for distinct
+reasons: NoSend forbids relocation to another execution context, while
+ThreadLocal carries actual native OS-thread affinity. NoSend may survive local
+suspension when the same execution context is guaranteed; ThreadLocal may cross
+suspension only under a same-native-thread resume guarantee. Returned values and
+typed failures must cross back to the joiner. ThreadSpawn is Started(handle) or
+NotStarted { Work, Error }; OS creation failure returns the moved closure and
+all captures to the caller.
+
+ThreadHandle[T,E] is MoveOnly/MustDrop obligation-bearing. `Join(take self)` is
+Direct and Blocking, consumes the handle, and returns exactly one:
+
+```buk
+union ThreadOutcome[T,E]
+{
+    Completed(T),
+    Failed(E),
+    Panicked(PanicReport),
+}
+```
+
+Worker Panic remains distinct from typed failure. It performs controlled frame
+cleanup before the native thread-root containment trampoline publishes the
+Panicked outcome. Trap performs no frame cleanup and terminates the declared
+fatal domain, normally the process; Thread never converts it into a join result.
+
+A handle must Join or transfer into a Supervisor/Service/other structured owner.
+Dropping/disappearance is never detach. There is no ordinary safe Detach. A
+narrow unsafe platform detach requires an independently proven lifetime,
+containment, cleanup, TLS, and reclamation owner.
+
+Thread.Scope/Spawn/Join use explicit Thread authority; scope/join project
+Blocking. Suspending runtime code uses a chosen BlockingExecutor boundary;
+work is never silently relocated.
+
+HIR/MIR preserve native scope, captures/backing, unscoped handoff, join, root
+Panic containment, fatal Trap policy, outcome, and platform ABI plan. Spawn transfers one owned
+start record to either child or caller on failure. Query identity includes
+threading platform/trampoline/trap policy and public crossing contract; `.bki`
+never exposes OS handle layout.
+
+```buk
+match Thread.Spawn([take state] || Run(take state))
+{
+    .Started(thread) => match thread.Join()
+    {
+        .Completed(value) => Use(take value),
+        .Failed(error) => Report(take error),
+        .Panicked(report) => ContainPanic(report),
+    },
+    .NotStarted { Work, Error } => Recover(take Work, Error),
+}
+```

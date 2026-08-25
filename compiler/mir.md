@@ -1,0 +1,123 @@
+# Mid-Level Intermediate Representation
+
+This document owns the single phase-typed MIR, semantic operations, phase
+transitions, verification, and backend boundary.
+
+    MirBody[SemanticGeneric]
+      -> MirBody[Instantiated]
+      -> MirBody[Specialized]
+      -> MirBody[Primitive]
+      -> MirBody[CodegenReady]
+
+These are states of one schema. MIR has functions, locals, single-assignment
+temporaries, places, basic blocks, and one terminator per block. LLVM owns
+general SSA optimization.
+
+SemanticGeneric retains resolved generic operations, typed success/failure/
+Panic continuations, logical use obligations, ownership/loans/provenance,
+StorageReclaim plans, allocator/storage identity and CapturedCapabilityRef
+operands, callable/dispatch representation identity, execution mode,
+erased-environment cleanup thunk, fallible-Take dispositions, finite boundary
+relations/associated descriptors, and iterator/collection domain operations.
+It also retains resolved static-interface identities and explicit erased-
+interface dispatch; erasure never implies allocation or ownership storage.
+
+The schema owns `BlockId`, ordered basic blocks, typed locals/places,
+single-assignment temporaries, operations, and exactly one terminator. Core
+terminators are Goto, Branch, Switch, Call with success/failure/Panic edges,
+Return, Fail, Await, Cancel, Panic, and Trap. A verified no_panic Call omits the
+Panic edge. Panic propagates through statically elaborated caller cleanup to its
+caller or a declared containment boundary; it is never typed failure. Trap is
+a fatal terminator with no frame-cleanup edge. Phase-indexed operation unions make illegal
+semantic/primitive mixtures unrepresentable.
+
+Iterator creation, Next, adapter composition, Collect, callable invocation,
+constructor applications, Copy/Clone/ToOwned/Retain, and their static call/
+storage identities and Iterator ItemRelation remain semantic operations through specialization. A Call
+carries a selected `using` place as an ordinary argument operand; MIR has no
+implicit-resolution or `using`-specific operation. Fusion preserves item order,
+strict failure merge, execution, backing/relation descriptors, allocation, and
+residual discharge. Lazy FlatMap is rejected unless an inner iterator's backing
+is external/stable, the outer item has an independently stable address, or
+explicit stable storage prevents a movable self-reference.
+
+Catch redirects a failure continuation. Attempt joins it into Result data. Try
+branches Result data back to failure. Typed failure is not immediately lowered
+to a tag.
+
+Ordinary Branch plus Return, Fail, Break/Continue CFG edges, Panic, Trap, and
+other Never-producing terminators own divergence. MIR has no standalone Guard
+operation. Compile-time metadata has already been consumed and creates no
+runtime MIR operation or reflection table.
+
+Instantiated fixes concrete generic/type identities. Specialized consumes
+dispatch, callable, capture, allocator, execution, target-independent
+representation or ModeledTypeLayout facts, ownership, target,
+and profile facts while semantic fusion is still possible.
+Specialization resolves Selectable calls. A Direct selection removes Await and
+all frame/scheduler machinery; a Suspending selection retains the suspension
+path. Unresolved or runtime-erased Selectable execution is rejected before
+Primitive MIR.
+
+Primitive elaborates compiler-owned StorageReclaim at final storage-owner
+death, static LIFO semantic cleanup for armed `use`/`defer` on normal,
+typed-failure, cancellation, and Panic exits, failure/Panic ABI control,
+Suspending state machines, runtime/domain/view operations, captured capability
+representation, and memory/control flow. StorageReclaim is Direct, infallible,
+noalloc, no_panic, no_trap, may specialize to no-op for grouped backing, and
+never recursively discharges semantic elements. There is no runtime semantic
+cleanup armed flag. Trap lowers as a fatal terminator without a cleanup successor.
+
+CodegenReady contains only verified primitive operations and fresh proof facts.
+Only it reaches ABI/layout and backend.
+
+No phase contains meta execution, derive, quotation, splice, or unresolved
+expand. Generated code has already become ordinary verified HIR.
+
+Primitive Shared operations are Create, Retain, ReleaseStrong, Downgrade,
+Upgrade, and ReleaseWeak under SharedControlBlockPlan.
+
+Foreign semantics retain raw-call identity, ownership edges, Out transitions,
+detach, retained loans, callback/trampoline policy, and export provenance until
+Primitive. `ForeignCallWithErrorCapture` is one ordered operation: lowering
+cannot place a clobbering call between the foreign call and errno/GetLastError
+capture. Primitive foreign calls, extern callbacks, exported entries,
+packed/unaligned access, union copies, and completion adapters carry verified
+plans. Generated wrappers are ordinary MIR, never pre-checked injected IR.
+
+Builder Build is a consuming owner transfer with identical storage identity,
+cleanup disarm, and no copy/allocation operation. Text admission/slicing and
+Rune/Grapheme iterators retain UTF-8/backing/data facts. Formatting remains
+typed segments/placeholders and lowers directly to the chosen sink.
+
+Specialized MIR preserves fused loop/range/provenance and checked arithmetic
+through vector planning. Primitive introduces logical vectors, masks,
+full/partial memory operations, gather/scatter, shuffle, reductions, tail
+control, and target-constrained ISA operations. CodegenReady verifies every
+range/bounds/alias/alignment/overflow/dependence/lane/feature proof and fallback.
+
+Every transition verifies phase legality, CFG, facts, generics, ownership,
+complete per-failure Take disposition, relation descriptors, StorageReclaim,
+cleanup, failure/Panic edges, and backend readiness. Passes declare proof preservation or
+invalidation. Generic MIR is body-identity keyed; concrete products include
+instance, target, profile, imported body, and optimizer policy.
+
+The five phase identities remain even when Instantiated or Specialized has no
+transforming work for an early feature. Such a transition validates identity
+and records no fake pass. Strong verification is concentrated at imported
+capsule admission, HIR, relation import, Primitive/CodegenReady, ABI/Layout,
+and LinkPlan; only verified CodegenReady reaches the backend.
+
+Semantic MIR retains TemporalConstruct/ExactArithmetic/CalendarArithmetic,
+ZoneLookup/Map/Resolve, ClockRead, DeadlineCreate/Wait, NativeThreadScope/
+Spawn/Join, heterogeneous ScopeSpawnAccept/Reject with concrete result/`Discharge[T]`
+plan, ChildObserve/Defer, ScopeOutcome/Discharge,
+LockAcquire/CriticalSection/Release/Poison/Repair, ChannelSend/
+Receive commit, PermitAcquire/Release, OncePublish, Atomic operations with exact
+orders, and explicit ParallelPlan/reduction mode. Primitive lowering preserves
+terminal cancellation/drain ownership and the selected platform/runtime plan.
+CodegenReady verifies temporal overflow/domain, generative-domain nonescape,
+exactly one accepted/rejected Scope spawn and child observe/defer/outcome/
+discharge path for every heterogeneous slot, crossing/disjointness, guard
+release, exactly-one pending acquisition/transfer outcome, atomic representation
+and order, happens-before generations, and parallel drain.

@@ -1,0 +1,153 @@
+# Diagnostics
+
+This document owns diagnostic data, error categories, stage ownership,
+ordering, explanations, fix-its, and rendering boundaries.
+
+Every source diagnostic contains stable ID, severity/category, stage owner,
+primary span, concise message, related spans/notes, safe fix-its, structured
+facts, exact unsupported reason, and explanation cause identity.
+
+Generated diagnostics may have no physical primary file. Their origin DAG
+selects a generated node plus expansion/derive site, quotation, splice,
+generator, and reflected target; ordering uses these stable identities.
+
+The compiler distinguishes source diagnostics, unsupported blockers,
+cancellation, capacity/allocation, project/file/package/tool/link/platform
+failure, and compiler invariant failure.
+
+Malformed source never becomes an internal exception. An invariant failure
+names the broken compiler invariant and does not masquerade as user error.
+
+Lexer, parser, project, semantics, HIR, MIR, borrowing, projection, ABI/layout,
+and backend own their diagnostics. Later stages may attach context but cannot
+reinterpret error as success. Unsupported input fails closed.
+
+Meta diagnostics distinguish stage instability, undeclared authority, hygiene,
+category/type mismatch, view/executable schema, imported artifact, cycles,
+budgets, output conflicts, stale receipts, and generated coherence. Derive
+diagnostics name the exact option, field, variant, or competing producer.
+Typed metadata diagnostics name invalid definition shape, target, duplicate
+nonrepeatable attachment, unknown/missing/duplicate argument, wrong type/default,
+unstable payload field path, inaccessible projected definition, or malformed
+imported value.
+
+Conformance diagnostics require an explicit nominal relationship and, for omitted functions,
+name missing/inaccessible/ambiguous inherent candidates or the exact normalized
+receiver, generic, label, disposition, type, result/failure, execution, effect,
+allocation, backing, safety, or crossing mismatch. They never offer accidental
+structural conformance or a generated wrapper.
+Interface-value diagnostics distinguish a bare static parameter, a bare opaque
+static return, and explicit runtime erasure. Ordinary bare-interface parameter
+or return sugar is rejected: diagnostics suggest an explicit named generic,
+`opaque Interface`, or `erased Interface` as appropriate. They reject `erased` on values or
+non-interface types, hidden boxing/materialization, and any attempt to expose or
+reselect a bare return's concrete implementer.
+
+Callable diagnostics render `func`, `func change`, and `func take` invocation
+kinds separately from the outer Look/Change/Take of the callable and from each
+parameter disposition. They reject the obsolete invocation-kind prefix shapes
+and diagnose insufficient target type for erased callable conversion without
+overload ranking.
+
+Execution diagnostics use semantic Direct, Selectable, and Suspending facts. A
+possibly suspending call points to the required explicit `await`; a liveness
+failure points to the exact suspension site and value that cannot cross it.
+Diagnostics never suggest an execution keyword, generic, interface constraint,
+or `requires` clause.
+
+Using diagnostics distinguish a missing directly satisfying lexical candidate,
+multiple visible candidates, and an ownership-disposition-unavailable candidate;
+unavailable candidates are excluded before ambiguity counting. They suggest an
+ordinary labeled explicit argument. There is no cycle
+diagnostic because no recursive search exists.
+
+Parser diagnostics own malformed neutral postfix brackets and bounded recovery.
+After binding, diagnostics distinguish invalid generic application, invalid
+index expression, generic arity/kind mismatch, and genuinely ambiguous bracket
+application. Standalone `guard` is rejected; guidance uses if/match/fail and
+ordinary CFG refinement.
+
+Visibility diagnostics reject field/case modifiers because visibility is
+inherited, and point representation-hiding intent to `opaque` rather than
+silently treating public fields as private.
+
+Unsafe/FFI diagnostics cover missing/vague reasons, unauthorized Raw extern
+declaration/import/call (including attempted unsafe-block bypass), unsafe indirect calls,
+trusted leakage, nullable assumptions, Out/Uninit state, packed alignment,
+missing/conflicting treaty evidence, impossible cleanup, retained-backing
+invalidation, callback escape/thread/containment, error-capture ordering,
+detach/double ownership, unsupported C shapes/classifiers, CAbiSafe field paths,
+unknown foreign allocation under a noalloc ceiling, unknown logical dependency,
+missing/ambiguous target realization, invalid archive group/whole-archive use,
+runtime payload collision, ambient-search attempt, and export/link conflicts.
+They name symbol, module/grant, wrapper, fact/evidence, unsafe
+category, ABI decision, and the shortest typed witness.
+
+Ownership diagnostics reject every fallible Take whose failure edge does not
+prove exactly one Returned, Transferred, Discharged, or Committed disposition.
+They identify the owner, operation, edge, and surviving owner/failure field or
+Discharge plan. Storage diagnostics distinguish compiler-owned automatic
+StorageReclaim from MustDrop semantic cleanup and explicit graceful
+finalization; they never suggest `use` merely to reclaim memory.
+
+Boundary-relation diagnostics render finite source places, backing,
+invalidators, retention, generations, NoSuspend, and crossing requirements.
+Bodyless/interface/foreign contracts missing necessary relations diagnose the
+missing place relation. Irreducible exported provenance suggests returning
+ownership, redesigning the API, or an audited unsafe/trusted boundary. Lending
+Iterator diagnostics carry ItemRelation through adapters; unsafe lazy FlatMap
+reports that it would retain an iterator borrowing movable adapter state and
+suggests stable storage or an explicit loop.
+
+Panic diagnostics distinguish typed failure, compiler-owned cross-frame Panic,
+containment, and fatal Trap. C exports/callbacks without authenticated Panic
+mapping or fatal-domain policy reject; diagnostics never describe Panic as a
+user exception or allow it to unwind across C.
+
+Text diagnostics cover invalid UTF-8, Rune literal, byte boundary, forbidden
+text indexing/Length, builder invalidation/use-after-Build, Grapheme escape,
+path/native leakage, embedded NUL, and ambient/comparison-policy misuse.
+Formatting names placeholder/specifier/type/width/precision/formatter, sink
+failure, hidden materialization, capture escape, and obligation-bearing erased
+captures without canonical cleanup. An inferred shared-capture escape names the
+first carrier edge (return, durable store, spawn, erasure, or FFI retention)
+that exceeded the proven scope; bounded lazy adapter storage is accepted. SIMD names invalid lane/
+shuffle/index, partial extent, stale proof, alias/alignment/overflow blocker,
+unsupported ISA/target, missing feature guard, and fallback/variant mismatch.
+
+Ordering is deterministic by package, file, range, stage, and ID. Cancelled or
+stale snapshot results are not published as current diagnostics.
+
+Explanation records show origin facts, selected declaration/conversion,
+ownership/backing/loan/invalidation chain, allocation/storage, execution,
+optimization proof/blocker, and public .bki contract. Explain tools render
+these facts rather than reanalyze.
+
+Imported-interface diagnostics distinguish bounded decode failure, semantic or
+relation/ownership verification failure, authentication/trust failure, hash or
+companion mismatch, wrong target, and incompatible compiler cohort. They do not
+accept a well-formed artifact as authority for safety facts.
+
+A fix-it is offered only when safe in the exact snapshot. It cannot invent
+conversion bodies, weaken safety, add broad imports, hide allocation, or
+suppress diagnostics.
+
+Tests cover typed structure, related ranges, rendering, CLI/LSP parity,
+malformed input, and explanation chains. Adversarial cases cover silently lost
+fallible owners, StorageReclaim/MustDrop confusion, malformed finite relations,
+lending/FlatMap, cross-frame Panic cleanup and C containment, hostile `.bki`
+counts/hashes/forged safety, snapshot-ID rehydration, lazy companion loading,
+and callable-kind ambiguity.
+
+Temporal diagnostics cover unresolved LocalDateTime (suggest AtOffset/Map),
+invalid fields/offset, unsupported leap second, overflow, Period ordering or
+missing adjustment, unknown/ambiguous/skipped zone, TZDB identity/replay,
+mixed monotonic domain, escaping generative clock domain, wall-clock deadline,
+ambient provider, and inconsistent
+zoned persistence. Concurrency diagnostics show the shortest capture/backing/
+crossing witness, mismatched scope E, missing per-child T discharge, forgotten
+Join/detach attempt, child invalidation, guard
+escape/await/reentrancy, blocking in runtime context, poison repair, definite
+versus potential lock cycle, pending ownership, invalid atomic order/strength/
+target, volatile confusion, data-race access pair, and parallel safety versus
+profitability blocker.

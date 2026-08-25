@@ -1,0 +1,171 @@
+# Buk Generics and Interfaces
+
+This document owns generic parameters, full type-constructor abstraction,
+interfaces, associated items, coherence, and specialization.
+
+Square brackets are the sole parameter and application syntax. `List[User]`,
+`Array[u8,64]`, `Result[_,IoError]`, `F[_]`, and `F[_,_]` use the same grammar;
+Buk has no alternate application form.
+
+One ordered parameter list admits types, typed const values, and constructor
+holes:
+
+```buk
+export struct Buffer[T, const N: usize, F[_]] { ... }
+
+func Transform[F[_], A, B](F[A] value, func(A): B map): F[B]
+requires F: Functor
+{
+    return F.Map(value, map);
+}
+```
+
+`T` is a concrete type, `F[_]` a unary constructor, and `F[_,_]` a binary
+constructor. Hole count determines arity. Partial constructors such as
+`Option[_]`, `Result[_,IoError]`, and `HashMap[String,_]` are first-class
+compile-time identities; application fills holes left-to-right. Arity mismatch
+diagnostics state expected/provided hole counts in ordinary language.
+
+At application, positional arguments bind parameters left-to-right and must
+precede labeled arguments. A label names an exact remaining generic parameter;
+labeled arguments may reorder those remaining parameters. Unknown or duplicate
+labels, positional arguments after a label, binding one parameter twice,
+missing required parameters, and argument/parameter kind mismatch diagnose.
+`_` is an argument value and never means omission.
+
+A rare `@generative(C)` function parameter is compiler-created rather than
+caller-selected. Its fresh nominal C is scoped to one callback invocation and
+cannot occur in the result, failure, durable storage, escaping callable, or
+invocation-created projected value. `.bki` does project the public generative
+binder and its scope/nonescape contract so dependent compilation can check the
+call. It never projects a particular invocation's C identity. This is the
+typed-domain counterpart of a scoped lifetime, not runtime type creation or
+mutable global state.
+
+This design is pressure-tested and accepted, not an open invention. A runtime
+DomainId would detect mixed clocks only after execution; a caller-selected type
+could accidentally unify unrelated runtimes; separate nominal runtime types
+would multiply public APIs. The scoped generative binder gives compile-time
+separation with no runtime type creation. It remains deliberately narrow:
+callback-only introduction, no inference from ordinary calls, no escape in
+result/failure/storage/projection, and no user implementation hook. Those
+restrictions are part of the public stability contract and any widening reopens doctrine.
+
+Aliases may name partial constructors. The rare transparent type lambda is
+exactly `type[T] => Pair[T,T]` and handles constructor reshaping that partial
+application cannot express. Const arguments use the one typed evaluator and
+must freeze to the stage-stable const domain.
+
+## Constructor interfaces
+
+Interfaces may be implemented by constructors:
+
+```buk
+export interface Functor
+{
+    func Map[A,B](Self[A] value, func(A): B map): Self[B];
+}
+
+conform[E] Result[_,E] to Functor
+{
+    func Map[A,B](Result[A,E] value, func(A): B map): Result[B,E]
+    {
+        ...
+    }
+}
+```
+
+`Self[A]` applies the constructor-level conformance target. A parameter `F[_]` may use
+`requires F: Functor`; higher-arity constraints follow the same rule. No witness,
+kind wrapper, or `App[F,T]` encoding exists. Advanced Monad/Traversable-style
+interfaces compose `Self[T]` and `G[_]` through this same model.
+
+## Associated items
+
+Interfaces may declare `type Item;`, `type Error = Never;`,
+`type Family[_];`, and `const Capacity: usize;`. A conformance supplies every item
+without a default and may override a default. Selection is `Self.Item`,
+`Self.Family[T]`, and `Self.Capacity`; normalization occurs after deterministic
+conformance selection and before callable/iterator checking. Recursive normalization,
+arity mismatch, or ambiguous selection diagnoses with the projection chain.
+
+Interfaces contain no state. Bodyless members publish failure, effects,
+allocation, boundary relations, execution, and crossing ceilings. Ordinary
+static abstraction is always a named generic:
+
+```buk
+func Write[W](change W writer)
+requires W: Writer;
+
+func Open(): opaque Reader;
+func Adapt(erased Reader reader);
+```
+
+`opaque Reader` introduces one declaration-scoped hidden static implementer
+chosen by the body. Callers know its projected associated items/contracts and
+required layout token but neither learn nor reselect its concrete type. A bare
+ordinary interface parameter or return is rejected; the dedicated lexical
+`using Interface name` capability form remains legal because it explicitly
+requests deterministic lexical capability selection.
+
+`erased Writer` instead requests verified runtime interface dispatch while
+hiding the concrete static identity. Erasure itself allocates no storage;
+`Box[erased Writer]` is the independent explicit owned-storage form. Fields
+require a named generic or explicit `erased` interface type.
+
+Interface conformance is always explicit and nominal. A matching method set
+without a visible coherence-valid `conform Type to Interface` does not conform.
+The concise declaration `conform File to Writer;` asks the ordinary conformance binder
+to fulfill every required function from exactly one visible inherent member;
+a conformance body may state only associated items or adapted functions and omit the
+rest.
+
+For an omitted function, an interface default wins when present. Otherwise the
+binder may select exactly one same-named inherent member after substituting
+Self, conformance generics, constructor holes, and explicit/defaulted associated items.
+The normalized receiver mode, generic arity/kinds and constraints, parameter
+labels/dispositions/types, result, typed failure, safety, execution, effects,
+capability, allocation/storage, backing, and crossing contract must satisfy the
+ordinary interface callable ceiling. There is no renaming, conversion,
+argument adaptation, wrapper generation, overload ranking, extension search,
+or unrelated-package/extension discovery. Candidate lookup may consume
+accessible inherent declarations already projected with the target type's
+imported `.bki`; it never scans dependency source or rebinds in a consumer.
+Private foreign members remain inaccessible. Missing, inaccessible, or multiple
+matches diagnose the exact mismatch or candidates.
+
+Associated types, constructors, and constants remain explicit unless the
+interface supplies a default; they are never inferred from methods or use.
+Auto-binding records the existing inherent declaration identity as the conformance
+slot target and creates no source, HIR, MIR, thunk, or runtime wrapper.
+
+Conditional conformances require a concrete generic/constructor head. Blanket overlap,
+inheritance, structural satisfaction, variance annotations, implicit boxing,
+and open-ended solver search are absent. Derive-generated conformances use the same
+ordinary constraints.
+
+Specialization is sealed: only the defining module may publish a child conformance.
+The compiler identifies its unique immediate less-specific parent and proves
+strict specificity plus an identical public contract; ambiguity is an error.
+Selection is deterministic and part of query and `.bki` identity.
+Specialization selects nominal conformance identities before omitted members are
+fulfilled. Public projection records the conformance, associated items, exact bound
+member identities, and parent relation without manufacturing forwarding bodies.
+
+`From[Source]` is the sole implicit typed-failure conversion edge: one visible
+direct pure/noalloc/infallible edge. Assignments, arguments, iterator error
+merging, constructor application, and Collect gain no implicit conversion.
+Adding a public From conformance is a semantic API addition that can make
+previously invalid source valid; removal or weakened eligibility is breaking.
+An exported nongeneric body need not project an internally selected From edge,
+but a generic capsule closes over every private selected edge needed downstream.
+Changing only a conversion body under the same contract changes implementation
+identity, and `catch` observes the native failure before ambient conversion.
+
+Higher-kinded constructor parameters, partial constructors, associated
+constructor families, constructor interfaces, type lambdas, and specialization
+remain designed. Implementation follows ordinary/const generics, interfaces,
+associated types/constants, relation polymorphism, and generic capsules. Before
+implementing type lambdas, dogfood must show a constructor reshaping that named
+generic aliases plus partial constructors cannot express equally; this staging
+does not remove any accepted syntax above.

@@ -1,0 +1,92 @@
+# Buk Typed Failure
+
+This document owns typed failure control, propagation, fail, catch, attempt,
+try, Result data, Option absence, Fault, and separation from other exits.
+
+    export func Load(Path path): Config fails LoadError
+    {
+        ...
+    }
+
+The success type is Config and the failure type is LoadError. A function
+returning Result[Config,LoadError] has no failure edge; it succeeds with data.
+
+Public, bodyless, interface, foreign, trusted, and unsafe boundaries spell E.
+A private body-bearing helper may write bare fails only when identity alone
+infers one stable concrete type.
+
+Compatible calls propagate automatically by identity or exactly one visible
+direct From[E1] for E2 whose conversion is infallible, pure, and noalloc.
+There is no chaining, Into search, logging, IO, allocation, or anonymous union.
+Adding a public From is a semantic API addition; removal or weakened eligibility
+is breaking. An exported nongeneric body does not project an internal selected
+edge, while a downstream-instantiated generic capsule closes over every private
+edge it consumed. Same-contract conversion-body edits change implementation
+identity, and query invalidation follows the exact selected edge.
+
+Fail originates failure and has Never type. Catch handles one expression's
+native failure before ambient conversion:
+
+    let config = Load(path) catch
+    {
+        .NotFound => Config.Default(),
+        error     => fail error,
+    };
+
+Attempt materializes a native edge:
+
+    let stored: Result[Config, LoadError] = attempt Load(path);
+
+Try re-enters control from Result data and obeys Copy/Take:
+
+    let config = try take stored;
+
+Result is data for fields, messages, batches, child outcomes, and delayed
+handling. Option is presence/absence and never joins failure propagation.
+
+Postfix call/member/index operators bind first, then unary operators, product,
+sum, comparison, equality, logical `and`, logical `or`, `catch`, and assignment.
+`catch` handles exactly its left expression; parentheses select a wider one.
+Iterator exhaustion is `Option.None`, never failure. Adapter errors obey the
+strict merge rules in [iteration](iteration.md).
+
+Reusable packages expose small typed failures. Applications may use an
+explicit bounded FaultContext with one Wrap operation. It owns storage and an
+exhaustion policy. Propagation never creates context or allocates a Fault.
+
+Cancellation, panic, trap, process exit, and foreign unwind are separate.
+Catch and attempt intercept none of them.
+
+Panic is the safe-language invariant failure and controlled containment exit.
+It runs every statically known armed `use` cleanup and `defer` in every exiting
+safe frame through compiler/runtime-owned Panic continuations, then either terminates the program or becomes
+`Panicked(PanicReport)` at an explicit containment boundary. Bounds/overflow, violated `AddReserved` or
+scratch-capacity invariants, poisoned access, and recursive Once initialization
+Panic rather than masquerading as typed failure.
+Panic is not a source exception/catch system. An implementation may use an
+explicit hidden internal control result or target-native unwind mechanics only
+when they implement identical cleanup semantics. Verified `no_panic` calls may
+erase the internal Panic continuation, and no Panic crosses a C boundary.
+
+Trap is abrupt low-level fatal termination for violated unsafe contracts,
+unrecoverable runtime/compiler invariants, or explicit fatal termination. It
+runs no cleanup in the trapped frame and normally terminates its declared
+domain/process. An in-process Scope, thread, lock, or runtime cannot convert a
+Trap into a continuing observable result. Only a genuinely isolated outer
+domain, such as a parent observing a terminated process, may report it.
+
+A failed use initializer arms nothing. Once armed, typed failure is controlled
+exit and runs static LIFO cleanup. Panic is also a controlled cleanup exit. A
+consuming finalizer transfers ownership at successful call entry after argument
+evaluation; the callee owns it on success, typed failure, cancellation, and
+Panic. Before entry the caller retains it. Trap offers no recovery path on
+which ownership can be returned. Retry returns ownership explicitly.
+
+.bki and explain tools publish the origin, propagation path, selected direct
+conversion, catch/attempt/try boundaries, and final type.
+
+FFI treaties map status, sentinel, null, out, errno, and GetLastError into
+ordinary typed failure while stating ownership and initialization on every
+edge. Foreign call plus required immediate error capture is one ordered
+boundary operation. Cleanup, helpers, allocation, callbacks, and instrumentation
+cannot clobber the source before capture.

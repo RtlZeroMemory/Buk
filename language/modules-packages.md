@@ -1,0 +1,291 @@
+# Buk Modules and Packages
+
+This document owns modules, imports, visibility, manifests, package identity,
+and coherence.
+
+Source files use .buk, manifests use buk.toml, resolved locks use buk.lock, and
+materialized interfaces use .bki.
+
+    module Accounts.Registration;
+
+    import Std.{Arena, List, Path};
+    import Accounts.Users.{UserId, UserStore};
+    import Std.Json as Json;
+
+Resolution is exact. Wildcard lookup and suffix matching are not supported.
+Local scope, current module, explicit imports, qualified paths, and the small
+prelude are searched in that order. Ambiguity is an error.
+This order resolves explicit names only; implicit `using` candidate enumeration
+never leaves lexical `using` parameters.
+
+Declarations are module-private by default. Internal exposes within the
+package. Export visibility projects through .bki. Fields and cases of an ordinary struct, view
+struct, enum, flags enum, or union inherit the containing declaration's
+visibility; construction and destructuring follow that same visibility. Buk has
+no mixed field/case visibility. Use `opaque` when representation, construction,
+or extraction must remain module-owned. Visibility never implies stable raw
+layout, serialization, or export of package-local conformances.
+
+Inherent functions are declared only inside the owning type's declaration and
+cannot be added by another package or a reopening block. An interface conformance is
+legal when the package owns either the type or interface. Two visible conformances for
+the same normalized head are an error.
+
+The manifest owns package name/version, roots, target kind, entry source,
+features, dependencies, workspace membership, profile, target policy, and
+permitted native dependencies. Paths cannot escape the package root. Package
+dependencies form a DAG.
+
+```toml
+[package]
+name = "tool"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+
+[dependencies]
+model = { path = "../model" }
+
+[workspace]
+members = ["packages/*"]
+
+[meta]
+inputs = ["schemas/"]
+scope = "package"
+artifacts = ["protocol-manifest"]
+
+[[meta.pass]]
+name = "routes"
+generator = "App.GenerateRoutes"
+phase = "declarations"
+scope = "package"
+
+[[meta.pass]]
+name = "protocol-artifact"
+generator = "App.GenerateProtocolArtifact"
+phase = "artifacts"
+scope = "package"
+outputs = ["protocol-manifest"]
+
+[native.sqlite]
+headers = ["vendor/sqlite/include/sqlite3.h"]
+include_roots = ["vendor/sqlite/include"]
+defines = []
+clang_options = []
+language = "c"
+clang = "sdk-default"
+treaties = ["ffi/sqlite.treaty"]
+
+[native.sqlite.targets."x86_64-pc-windows-msvc"]
+order = [{ input = "sqlite" }]
+runtime = [
+  { id = "sqlite-runtime", path = "vendor/sqlite/win-x64/sqlite3.dll", destination = "sqlite3.dll", loader = "sqlite3.dll" },
+]
+
+[native.sqlite.targets."x86_64-pc-windows-msvc".inputs.sqlite]
+kind = "import-library"
+path = "vendor/sqlite/win-x64/sqlite3.lib"
+deployment = "packaged"
+loader = "sqlite3.dll"
+runtime = "sqlite-runtime"
+
+[native.sqlite.targets."x86_64-unknown-linux-gnu"]
+order = [{ input = "sqlite" }]
+
+[native.sqlite.targets."x86_64-unknown-linux-gnu".inputs.sqlite]
+kind = "static-archive"
+path = "vendor/sqlite/linux-x64/libsqlite3.a"
+
+[native.kernel32.targets."x86_64-pc-windows-msvc"]
+order = [{ input = "kernel32" }]
+
+[native.kernel32.targets."x86_64-pc-windows-msvc".inputs.kernel32]
+kind = "system-library"
+name = "Kernel32.lib"
+
+[native.zlib.targets."x86_64-pc-windows-msvc"]
+order = [{ input = "zlib" }]
+
+[native.zlib.targets."x86_64-pc-windows-msvc".inputs.zlib]
+kind = "static-archive"
+path = "vendor/zlib/win-x64/zlibstatic.lib"
+
+[native.render.targets."aarch64-apple-darwin"]
+order = [
+  { input = "startup" },
+  { input = "render" },
+  { input = "core-foundation" },
+]
+
+[native.render.targets."aarch64-apple-darwin".inputs.startup]
+kind = "object-file"
+path = "vendor/render/startup.o"
+
+[native.render.targets."aarch64-apple-darwin".inputs.render]
+kind = "dynamic-library"
+path = "vendor/render/librender.dylib"
+deployment = "external"
+loader = "@rpath/librender.dylib"
+
+[native.render.targets."aarch64-apple-darwin".inputs.core-foundation]
+kind = "apple-framework"
+name = "CoreFoundation"
+```
+
+Libraries omit `entry`. Meta inputs/scopes/artifact slots are hashed build
+facts. Exported meta functions publish verified executable companions;
+generated declarations obey ordinary package ownership and coherence.
+
+Passes run in manifest order within immutable rounds; dependency packages expose
+only public `.bki` facts. Phase is `declarations` or `artifacts`; expression
+generation is invoked only by source `expand`. Inputs and output slots stay
+under the package root. Package, dependency, workspace, target/profile/feature,
+meta-authority, and lock fields have schema-checked types/defaults; unknown
+fields reject.
+
+| Field | Type/default |
+| --- | --- |
+| package.name | required canonical identifier |
+| package.kind | `library` (default), `object`, `static-library`, `shared-library`, or `executable` |
+| package.root | relative directory, default `src` |
+| package.entry | required relative `.buk` path for executable |
+| dependencies.name | exact version or root-confined relative path |
+| workspace.members | stable-ordered root-confined path patterns |
+| features | named booleans, false unless selected |
+| target/profile | named policy selected by build request |
+| meta.inputs | relative declared content roots |
+| meta.scope | package default; workspace requires authority |
+| meta.artifacts | unique logical output slots |
+| meta.pass | unique name, generator, phase, scope, ordered outputs |
+| unsafe.reasons | `review` (default) or `strict` |
+| unsafe.raw_ffi | `deny` (default) or `audited`; audited requires resolved-graph authority |
+| unsafe.raw_ffi_modules | exact declaring/calling module names, empty by default; no globs |
+| native.name.headers/include_roots/treaties | stable-ordered root-confined paths, empty by default |
+| native.name.defines/clang_options | stable-ordered typed strings, empty by default |
+| native.name.language | `c` (default) or another implemented Clang mode |
+| native.name.clang | authenticated tool identity, `sdk-default` by default |
+| native.name.targets.triple.inputs.id | exactly one typed native input |
+| native.name.targets.triple.order | ordered input/group/whole-archive items |
+| native.name.targets.triple.runtime | id, hashed path/artifact, loader identity, package destination |
+
+Each native key defines one package-qualified `NativeDependencyId`. A target
+entry's input kind is exactly `system-library`, `static-archive`,
+`import-library`, `dynamic-library`, `object-file`, or `apple-framework`.
+File kinds use a package-root-confined path or authenticated package artifact;
+system libraries/frameworks use `name` and bind to the selected SDK/toolchain
+identity. An import library is the Windows linker input; its DLL is a separate
+runtime payload. A `.lib` suffix never selects static versus import semantics.
+The alpha `apple-framework` kind is system-SDK-only; vendored framework bundles
+remain unsupported until they have a verified runtime-bundle policy.
+An input uses exactly one of `path`, authenticated `artifact`, or SDK `name`.
+The base header/include/define/option/language/Clang/treaty fields apply to every
+target; an exact target table may replace an entire field, never merge it
+implicitly. Unknown fields reject.
+
+Each non-system `import-library` or `dynamic-library` declares `deployment =
+"packaged"` or `"external"` plus its exact loader identity. Packaged inputs also
+reference one runtime entry by id. Resolution verifies the import name, SONAME,
+or install name; architecture; target; content identity; runtime loader value;
+and payload bytes as one pairing. External deployment binds an authenticated
+loader identity and makes no packaging claim. Missing or mismatched pairings
+fail before LinkPlan/RuntimePackagePlan publication.
+
+`order` is semantic and contains `{ input = "id" }`,
+`{ group = ["a", "b"] }`, or `{ whole_archive = "id" }`. Repeated occurrences
+are preserved. Groups contain only static archives and require target linker
+rescan support; whole-archive accepts only a static archive. Unsupported kinds/policies diagnose rather than dropping
+flags. There is no raw linker-argument or ambient search-path field.
+For example, cyclic archives use
+`order = [{ group = ["codec-a", "codec-b"] }]`, while registration archives
+use `order = [{ whole_archive = "registrations" }]`; both names resolve only
+within the same target's `inputs` table.
+
+Native requirements expand recursively at each dependency edge: a package emits
+its selected `NativeDependencyId`s in canonical identity order while preserving
+each dependency's explicit `order` sequence exactly, then expands dependency
+packages in canonical PackageIdentity order. TOML table encounter order is
+never semantic. Every occurrence is preserved; the initial planner performs no
+deduplication. A later normalization requires proof of byte-identical emitted
+order and an explain record. Cycles require an explicit archive group.
+
+Product kind derives propagation and cannot be overridden. `library`, `object`,
+and `static-library` propagate unresolved link/runtime requirements;
+`shared-library` consumes its link closure and propagates its verified output
+and transitive runtime requirements; `executable` consumes the final LinkPlan
+and RuntimePackagePlan. Consumers do not redeclare a dependency package's
+requirement. Missing target entries or product boundaries diagnose.
+
+A shared product creates one target-bound `ProductNativeOutputIdentity` from
+package/product identity. It binds the platform link artifact, packaged runtime
+payload, verified loader identity, and `RuntimeDestinationIdentity`. `.bki`
+projects those symbolic facts; `buk.lock` retains paths, bytes/hashes, SDK, and
+toolchain resolution. Downstream LinkPlan/RuntimePackagePlan verification keys
+and authenticates this identity like a declared native input.
+
+Runtime destinations are target-normalized output-root-relative paths.
+Absolute/parent traversal, separator aliases, target-equivalent case collisions,
+and file/directory prefix collisions reject before packaging. The normalized
+path is `RuntimeDestinationIdentity`.
+
+`buk.lock` records exact package/content/feature/target resolution and, for
+each native dependency, the selected clause, kind, artifact content hash or SDK
+member identity, ordered policy, propagation, runtime payload/destination,
+verified loader pairing and `RuntimeDestinationIdentity`, resolver schema, and
+toolchain target. It is the only dependency identity used
+by a reproducible build; no ambient library search may change a build silently.
+The selected native graph participates in PackageIdentity, WorkspaceSnapshot,
+query/build receipt identity, and package-impact analysis.
+
+The prelude is intentionally small: foundational identities such as Unit,
+Never, Option, Result, Span, ByteSpan, and StringView. It provides no ambient
+services and does not weaken exact module resolution.
+
+An executable selects one Main. Minimal programs need no allocator:
+
+    export func Main(): i32
+    {
+        return 42;
+    }
+
+Programs needing process-root allocation declare it explicitly:
+
+    export func Main(Args args, using Allocator storage): i32 fails StartupError
+    {
+        ...
+    }
+
+Generated startup supplies the System-backed process-root Allocator to that
+declared lexical capability. It is not a global allocator and ordinary APIs
+have no System fallback. Typed startup failure is reported at the runtime
+boundary and maps to a failing process status; Panic is contained/reported by
+startup policy, Trap terminates, and ordinary typed failure/process exit remain
+distinct.
+
+.bki contents and contract identity are owned by
+[compiler projection](../compiler/projection-interface.md).
+
+Native dependency entries declare headers/includes/defines/language mode,
+Clang/tool identity and FFI treaty inputs under the same logical identity;
+manifests also declare `unsafe.reasons = "strict"` and any exact
+requested Raw FFI modules. Trusted
+authority is an authenticated resolved-graph grant, never self-granted source
+metadata. Source `@link(sqlite)` associates a Raw module's declarations with
+the manifest key; it cannot name or override physical inputs. Raw
+modules own exact bindings; safe modules own treaty-generated or
+audited domain APIs. `unsafe.raw_ffi = "deny"` is the default even when unsafe
+blocks are permitted. An audited request becomes effective only through an
+authenticated workspace/lock grant for each exact declaring or calling module;
+generated binding receipts and compiler-owned Std platform grants use the same
+resolved authority. Source and package manifests cannot self-grant RawFfi.
+
+The unsafe-reason setting applies uniformly to every module in the package and
+inherits from workspace policy unless the package selects a stricter value.
+RawFfi authorization is deliberately module-exact and may only narrow the
+authenticated graph grant; it is not a reason-policy override or target/profile-
+dependent safety weakening.
+
+Unicode and optional globalization data roots are declared meta inputs with
+unique artifact slots; normal builds have no network authority. Target policy
+distinguishes baseline-required from permitted specialized ISA features.
+Build-host CPU detection is never an input. Runtime Cpu.Features is explicit
+program behavior, not package resolution.

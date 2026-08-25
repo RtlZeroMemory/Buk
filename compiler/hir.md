@@ -1,0 +1,102 @@
+# High-Level Intermediate Representation
+
+This document owns autonomous body-keyed HIR, semantic content, source origins,
+verification, and the MIR boundary.
+
+HirBody is the first durable representation of an accepted body. It is typed,
+desugared, semantic, independently queryable by BodyId, deterministic,
+reclaimable, verified, and independent of binder/syntax storage.
+
+HIR refers to the semantic context through typed IDs. It contains no syntax
+node, binder table, token text, or numeric convention. Source correlation is a
+structured origin DAG for source, generator, quotation, splice, expansion,
+derive, and generated nodes. Semantic and provenance identities are separate.
+The binder classifies every neutral postfix-bracket syntax node as generic
+application or indexing before HIR construction; no neutral bracket node or
+spelling heuristic survives into HIR.
+
+HIR preserves meaning needed downstream:
+
+- resolved calls, receiver/capture and per-edge ownership disposition, including
+  a complete Returned/Transferred/Discharged/Committed disposition for every
+  fallible Take and the
+  proven scope bound of inferred shared captures through lazy adapter carriers;
+- callable erasure with exact Direct, Selectable, or Suspending invocation kind
+  and verified concrete representation/capture-cleanup thunk identity;
+- compiler-owned CapturedCapabilityRef operands and plans for selected
+  allocator/capability capture, never ambient capability lookup;
+- Fail, Catch, Attempt, TryResult;
+- UseBinding and consuming finalization;
+- products, sums, patterns, typed Take product update with source retirement,
+  unchanged-field transfer, replacement obligations and origins, If/Match,
+  match-arm conditions, and surviving-edge
+  CFG refinements after Never-producing branches;
+- places, loans, moves, transfers, backing and effects;
+- explicit Await, Scope, Spawn, Select, inferred body execution, and selected
+  call execution facts. Await remains explicit through HIR until specialization.
+- iterator creation/Next/adapters/Collect with ownership/failure/execution and
+  normalized ItemRelation carry-through, including next-change invalidation;
+- inferred/asserted finite public boundary relations and associated relation
+  descriptors, while local solver origins and loans remain private;
+- constructor application/HKT binding, explicit nominal conformance/member binding,
+  resolved ordinary using arguments, and callable satisfaction;
+- resolved named static interface generics, declaration-scoped opaque static result
+  identities, and verified runtime-erased interface dispatch;
+- Copy/Clone/ToOwned/Retain and resolved Eq/Hash/Ord operations;
+- derive/generated provenance.
+- typed metadata facts only when consumed by public/compile-time semantics;
+  decorative metadata creates no runtime HIR node.
+- resolved extern symbol/logical native dependency/call-convention,
+  conservative allocation/cost,
+  strengthening evidence, treaty identity, and exact RawFfi graph grant;
+- unsafe reason/category and caller obligation, trusted authority, Out/Uninit state;
+- foreign ownership/retention/backing/invalidators, callback policy, blocking,
+  affinity, export adapter and generated-trampoline provenance.
+- UTF-8 admission/boundary slice, builder borrow/mutation/Build transfer,
+  Rune/Grapheme iterators, Unicode comparison/transform/data identity;
+- typed formatting segments/placeholders/captures/formatter/sink and explicit
+  globalization operations;
+- canonical scalar iteration/range/effect facts, explicit logical SIMD
+  operations, and target-feature requirements without physical-register facts.
+
+Every node is keyed by snapshot-local `HirNodeId`; retained cross-snapshot
+caches use stable body/content keys and rehydrate fresh IDs. Blocks own ordered statements and a
+terminator, expressions name result `TypeId`, and calls name target, argument
+ownership, success/failure/Panic continuations, facts, storage, backing, and
+origin. A verified no_panic call omits its Panic continuation. Panic is not a
+third source failure channel.
+An omitted using argument is already an ordinary argument naming its formal,
+selected lexical place, disposition, direct satisfaction identity, and inserted
+origin. No implicit lookup survives HIR. An auto-bound conformance call names
+the explicit nominal conformance identity and existing inherent declaration;
+no forwarding body is synthesized.
+
+HIR bodies are Runtime or CompileTimeOnly. The latter may use versioned
+semantic-view/output primitives and normalize to MetaExecutable. Runtime HIR
+admits only frozen constants and validated generated expressions; unresolved
+meta operations are rejected.
+
+Spelling-only sugar is canonicalized. Meaning needed by MIR, projection,
+diagnostics, ownership, or optimization is not erased early.
+
+    TypecheckBody(BodyId) -> query-local typed body
+    HirBody(BodyId)       -> HirBody + origin map
+    VerifyHir(BodyId)     -> VerifiedHirBody
+
+Verification rejects unresolved/error types in accepted nodes, missing typed
+identities, syntax/binder storage, malformed control, contradictory contracts,
+unsupported success, and invalid origins. Adversarial tests build illegal HIR.
+
+Projection consumes only public semantic/HIR facts. MIR consumes only verified
+HIR. HIR has no optimization framework.
+
+HIR preserves nominal temporal construction/conversion, exact/calendar
+arithmetic, zone lookup/mapping/resolution, scoped generative clock/deadline
+domain binders and nonescape boundaries, timeout,
+temporal format/schema, native spawn/join, lock/guard/poison/repair, runtime
+  heterogeneous Scope[E] spawn accepted/rejected with returned work and concrete
+  `Discharge[T]` plan identity, child observe/defer, ScopeOutcome[E]/`Discharge[ScopeEvent[E]]`
+ownership, wait/commit, channel ownership, semaphore permit, Once publication, atomic
+operation/order, happens-before and explicit parallel/reduction mode. It does
+not lower these to generic integers, calls, or target intrinsics before semantic
+verification.

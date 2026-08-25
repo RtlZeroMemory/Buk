@@ -1,0 +1,172 @@
+# Buk Unsafe and Foreign Interfaces
+
+This document owns reasoned unsafe operations, unsafe caller obligations,
+trusted authority, raw memory, initialization, statics, and unsafe review
+artifacts. [C ABI](c-abi.md) owns representation and calling conventions;
+[FFI treaties](ffi-treaties.md) own evidence-backed safe adaptation.
+
+## Unsafe is a review obligation
+
+Safe code is the default. An unsafe block states why otherwise-forbidden
+operations are valid; the compiler records what occurred:
+
+```buk
+unsafe "buffer pointer and length originate from the same live MutableByteSpan"
+{
+    Raw.write(fd, buffer.AsPtr(), buffer.Count());
+}
+```
+
+Unsafe never disables ownership, transfers, borrowing, MustDrop, cleanup,
+backing/provenance, initialization, storage/allocation, typed failure, effects,
+execution, crossing, Send/Share, affinity, ABI, or layout checks. Users do not
+spell category lists. Compiler-owned categories include `ffi_call`,
+`raw_pointer_deref`, `raw_pointer_arithmetic`, `pointer_reinterpret`,
+`assume_nonnull`, `out_pointer_take`, `unchecked_index`, `repr_cast`,
+`detach_handle`, `callback_registration`, `extern_callback`,
+`trusted_intrinsic`, `uninit_assume`, and `packed_unaligned_access`.
+SIMD adds `assume_alignment` and `unchecked_simd_index` to the same compiler-
+owned category set.
+
+Every unsafe block has a nonempty reason. A strict package policy rejects the
+normalized reasons `unsafe`, `needed`, `ffi`, `fast`, `todo`, and `trust me`.
+Reasons should name relevant bounds, ownership, initialization, lifetime,
+nullability, alignment, thread context, or foreign guarantees. They are human
+review context, not formal proofs.
+
+## Unsafe functions and trusted declarations
+
+An `unsafe func` places an unproved safety precondition on every caller. Its body
+is not implicitly unsafe: each unsafe operation still needs a reasoned block.
+The obligation is part of callable type identity and survives generic use,
+function-pointer conversion, and `.bki` projection.
+
+```buk
+export unsafe func FromRaw(Ptr[Node] ptr): NodeView
+{
+    unsafe "caller guarantees ptr references one live initialized Node"
+    {
+        return NodeView.FromRaw(ptr);
+    }
+}
+```
+
+`trusted` is separate and more privileged. It admits semantic facts normal
+code cannot prove, but disables no ordinary checks and grants no implicit
+unsafe block. Only compiler-owned packages, Buk.Std.Kernel, Buk.Std.Sys,
+approved runtime/platform packages, or packages granted authority by the
+resolved build graph may declare trusted items. A package cannot self-grant.
+Truth and unsafe maps record every trusted declaration and grant provenance.
+
+## Raw pointers and initialization
+
+The complete raw family is:
+
+```text
+Ptr[T]              non-null raw read pointer
+MutPtr[T]           non-null raw mutable pointer
+NullablePtr[T]      nullable raw read pointer
+NullableMutPtr[T]   nullable raw mutable pointer
+Out[T]              typed out storage for one value
+OutPtr[T]           typed out storage for one pointer result
+Uninit[T]           lower-level initialization-state owner
+```
+
+There is no `NonNullPtr[T]` or `OpaquePtr[T]`. Incomplete pointees use an
+`opaque` type; `void*` uses a pointer over `C.Void`. Non-nullness proves no
+initialization, alignment, extent, provenance, ownership, cleanup, backing, or
+thread safety. Unannotated imported C pointers are nullable unless Clang,
+recognized annotations, or an asserted treaty proves otherwise.
+
+Dereference, write, offset, reinterpretation, pointer-to-view construction,
+nullable assumption, ownership adoption, and detach are unsafe. A constructed
+view still carries normal extent, provenance, backing, and invalidators.
+
+`Out[T]` and `OutPtr[T]` cannot be read before an initialization transition.
+A foreign success treaty may prove the transition; otherwise taking the value
+requires a reasoned `out_pointer_take`. `Uninit[T]` becomes initialized through
+a tracked complete write; `AssumeInit` is `uninit_assume`. Abandoning Uninit
+never pretends a T existed.
+
+Volatile preserves a requested access but proves no synchronization, atomicity,
+ordering, ownership, or lifetime. Atomics are separate typed operations with
+operation-specific LoadOrder, StoreOrder, RmwOrder, and CompareFailureOrder as
+defined by [concurrency](concurrency.md). Packed fields permit supported by-value or explicit
+unaligned access, never an aligned borrow or falsely aligned pointer—even
+inside unsafe.
+
+## Raw foreign declarations
+
+C is the one first-class foreign ABI. An ordinary `extern unsafe func`
+intrinsically means C ABI, Ffi effect, and no foreign unwind. Its allocation and
+cost are conservatively unknown: the foreign implementation may allocate
+internal state, call a foreign allocator, or return foreign-owned memory.
+`noalloc` is admitted only from audited declaration evidence, a treaty, or a
+trusted platform contract, and that evidence enters projection/query identity.
+Generated code does not repeat `@abi("c")`, `@no_unwind`, or `[uses(Ffi)]`.
+A different implemented convention uses `@callconv`.
+
+```buk
+@link(sqlite)
+module Bindings.Sqlite.Raw;
+
+export opaque sqlite3;
+
+export extern unsafe func sqlite3_close(
+    Ptr[sqlite3] db,
+): C.Int;
+```
+
+Raw FFI is a build-graph authority, not a power granted by `unsafe`. Declaring
+an extern item, importing/calling a Raw extern callable, or performing a raw
+callback registration requires `RawFfi` authority for the exact module.
+Generated bindings receive it from their authenticated generation receipt;
+Buk.Std.Sys/Platform and audited wrapper modules receive it from the resolved
+workspace/lock grant. Ordinary application modules default to denied and an
+unsafe block cannot bypass the denial. The manifest may request audited exact
+modules, but a package cannot self-grant the authority.
+
+`@link(sqlite)` resolves `sqlite` as one declared package-local logical native
+dependency. It associates foreign declarations with that dependency; it is not
+a filename, search name, linker flag, framework spelling, or physical
+resolution. The manifest/lock graph selects exact target inputs, order, runtime
+payloads, and toolchain identity. Matching Buk and
+foreign symbol names need no alias. `@extern_name` names an exceptional
+symbol. No C++ exception, Rust panic, or other foreign unwind crosses Buk. C++
+uses an upstream C API or a small audited `extern "C"` shim that catches
+exceptions and exposes explicit handles/status. Direct C++ and unstable Rust
+ABIs are rejected.
+
+Safe wrappers expose narrow scoped raw access only for implementation. Detach
+is consuming unsafe transfer:
+
+```buk
+let raw = unsafe "ownership is transferred permanently to the foreign library"
+{
+    take handle.Detach()
+};
+```
+
+After detach Buk owns no cleanup. Unsafe cannot manufacture ownership,
+retention, or lifecycle facts.
+
+## Review products
+
+`buk unsafe-map` and `buk unsafe-map --json` report source/generated origin,
+reason, compiler categories, enclosing declaration, trusted authority, and
+expansion provenance. Diagnostics, LSP, explain, and review tooling consume the
+same typed unsafe facts; none rescans source to rediscover operations.
+
+StringView.FromUtf8Unchecked is `uninit_assume`-like invariant admission and
+AssumeAligned[A] asserts a positive power-of-two byte alignment for the span's
+base address: both operations require a reason and preserve bounds, backing,
+provenance, initialization, alias, loans, and ownership. Unchecked SIMD
+gather/scatter require in-bounds initialized storage for every participating
+lane and likewise cannot weaken other safety obligations. A false assertion
+violates the unsafe contract and has undefined behavior.
+
+Raw pointers do not acquire Send, Share, AtomicValue, or safe reclamation by
+shape. Foreign atomic interoperability requires an exact treaty covering
+representation, alignment, target order model, lifetime, provenance, and
+reclamation; otherwise it remains trusted/unsafe. Volatile preserves an
+observable access but provides neither atomicity nor happens-before.
