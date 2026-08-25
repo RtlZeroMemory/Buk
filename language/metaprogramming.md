@@ -6,8 +6,8 @@ quotation, expansion, authority, staging, hygiene, and generated artifacts.
 Delivery is staged without deleting the final model: const evaluation;
 compiler-known derives; typed metadata; restricted one-subject user derive with
 precise reads and no ProgramView/artifacts/cross-package executable; then typed
-quote/expand plus general meta, ProgramView, ArtifactSet, target-sensitive
-generation, and cross-package executable companions. Later identities and
+quote/expand plus general meta. ProgramView, ArtifactSet, target-sensitive
+generation, and cross-package executable companions are the following stage. Later identities and
 artifact classes are reserved now, but none is an initial readiness claim.
 Resource-bearing generated structures require verified partial-construction
 rollback or remain rejected.

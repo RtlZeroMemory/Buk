@@ -11,9 +11,12 @@ Foundation also creates typed IDs, immutable sources, a serial in-memory query
 executor with real edges/cycles/cancellation/cutoff, diagnostics, toolchain
 discovery, the LLVMSharp firewall, validation entry, and machine truth.
 
-Native Spine compiles:
+Native Spine compiles one real package rooted by `buk.toml` and
+`src/main.buk`; it does not expose a file-to-LLVM route. The source is:
 
-    func Main(): i32
+    module Main;
+
+    export func Main(): i32
     {
         return 42;
     }
@@ -39,13 +42,13 @@ square-bracket generic identity, coherent nominal conformance with exact
 inherent-member binding, source-free compilation, API diff, and hostile-import
 rejection.
 
-Typed Metaprogramming is a later vertical slice delivering the one typed
-const/meta/derive evaluator,
-nonrepeatable typed field/variant metadata, semantic views, hygienic expand,
-typed generated-input admission directly at
-the common semantic-input boundary without reparsing,
-cross-package executable receipts, resource budgets, HIR erasure, artifacts,
-diagnostics, and deterministic incremental invalidation.
+Typed Metaprogramming is staged over one evaluator: const evaluation, then
+compiler-known derives, typed metadata, restricted user derive over TypeView,
+typed quote/expand and general meta, and finally ProgramView, artifacts, and
+cross-package meta executables. Each admitted stage uses typed generated-input
+admission at the common semantic boundary without reparsing, with the matching
+authority, budgets, diagnostics, provenance, HIR erasure, and deterministic
+invalidation. Later stages are not prerequisites for earlier ones.
 
 Unsafe/C Interop delivers reasoned unsafe and trusted authority, C declarations
 and call conventions, Clang-based import/oracle evidence, bindgen normalization,

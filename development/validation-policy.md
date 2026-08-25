@@ -24,17 +24,18 @@ dynamic invalidation, hygiene, expansion cycles, cross-package executables,
 artifact conflicts, generated-source maps, and derive-imitability evidence.
 
 S3 terminal: exactly one selected root profile after adversarial review, root
-fixes, and targeted rereview have settled the tracked identity. Receipt and
-truth reconciliation follow that run; then the writer commits and publishes by
-pushing `origin/main`. Bootstrap uses no PR, merge queue, or CI gate. Later CI
+fixes, targeted rereview, and truth reconciliation have settled the tracked
+identity. The receipt follows that run; then the writer commits and publishes
+by pushing `origin/main`. Bootstrap uses no PR, merge queue, or CI gate. Later CI
 must consume these same profiles and receipts rather than becoming another
 truth system.
 
 The ignored JSON receipt binds the settled tracked-content digest, base commit,
 SDK/toolchain, profile, commands, platform, conditional evidence, timestamps,
-and results. The post-S3 publication commit is accepted only when its product-
-input digest is unchanged; receipt/truth files are excluded solely as declared
-gate outputs and cannot change compiler/test inputs.
+and results. Foundation truth settles before S3 and is checked unchanged after;
+only ignored receipt bytes are currently outside the digest. A future profile
+may permit an exact truth-output set only after declaring and implementing that
+digest rule; it may not broadly exclude compiler/test inputs.
 
 A green receipt is reusable only while tracked content, toolchain, platform
 requirements, profile definition, and relevant external inputs are unchanged.

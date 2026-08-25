@@ -28,12 +28,14 @@ Noalias, nonnull, dereferenceable, inbounds, nsw/nuw, range, alignment,
 read/write, and branch promises require fresh verifier-owned facts. LLVM
 verification alone does not prove Buk semantics.
 
-Buk MIR owns every source/semantic loop-vectorization decision. LLVM owns
-general inlining, SCCP, GVN, LICM, vector legalization/splitting/scalarization,
-scheduling, register allocation, instruction selection, and faithful machine
-combines of already verified vector operations. It preserves the supplied MIR
-plan and cannot originate a new semantic vectorization decision, proof,
-capability claim, or canonical optimization explanation.
+Buk MIR owns semantic vector plans, including transformations that depend on
+facts not faithfully represented in ordinary LLVM IR and any promised
+target/guard/fallback plan. LLVM may ordinary-vectorize truthful remaining
+scalar IR and owns general inlining, SCCP, GVN, LICM, vector legalization/
+splitting/scalarization, scheduling, register allocation, instruction
+selection, and faithful machine combines. It cannot invent arithmetic,
+fast-math, alias, alignment, range, tail-safety, or ISA facts, nor claim an LLVM
+choice as a Buk semantic plan or canonical explanation.
 
 A tiny Buk.Native.LlvmBridge is permitted only after an actual LLVMSharp gap is
 demonstrated. Until then it does not exist. A bridge may expose mechanics but

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "buk.capabilities.v1",
+  "capabilities": [
+    { "id": "lang.native-spine-syntax", "state": "ready", "phase": 1, "owner": "Buk.SourceSyntax.Parser", "dependsOn": [], "blockers": [], "evidence": [] },
+    { "id": "lang.semantic-core", "state": "designed-foundation-required", "phase": 2, "owner": "Buk.Semantics.Binding", "dependsOn": ["lang.native-spine-syntax"], "blockers": ["NS-001-native-spine-basic"], "evidence": [] },
+    { "id": "lang.borrow-core", "state": "designed-foundation-required", "phase": 3, "owner": "Buk.Mir.Relations", "dependsOn": ["lang.semantic-core"], "blockers": ["lang.semantic-core"], "evidence": [] },
+    { "id": "lang.projection-core", "state": "designed-foundation-required", "phase": 4, "owner": "Buk.Semantics.Projection", "dependsOn": ["lang.semantic-core", "lang.borrow-core"], "blockers": ["lang.semantic-core", "lang.borrow-core"], "evidence": [] },
+    { "id": "lang.async-core", "state": "designed-implement-later", "phase": 6, "owner": "Buk.Semantics.Execution", "dependsOn": ["lang.borrow-core", "lang.projection-core"], "blockers": ["lang.borrow-core", "lang.projection-core"], "evidence": [] },
+    { "id": "lang.c-ffi-core", "state": "designed-implement-later", "phase": 7, "owner": "Buk.Semantics.Ffi", "dependsOn": ["lang.projection-core"], "blockers": ["lang.projection-core"], "evidence": [] },
+    { "id": "lang.hkt", "state": "designed-implement-later", "phase": 8, "owner": "Buk.Semantics.Binding", "dependsOn": ["lang.semantic-core", "lang.projection-core"], "blockers": ["lang.semantic-core", "lang.projection-core"], "evidence": [] },
+    { "id": "lang.general-meta", "state": "designed-implement-later", "phase": 8, "owner": "Buk.Semantics.Meta", "dependsOn": ["lang.semantic-core", "lang.projection-core"], "blockers": ["lang.semantic-core", "lang.projection-core"], "evidence": [] },
+    { "id": "lang.shared-weak", "state": "designed-implement-later", "phase": 8, "owner": "Buk.Semantics.Ownership", "dependsOn": ["lang.borrow-core"], "blockers": ["lang.borrow-core"], "evidence": [] },
+    { "id": "lang.open-sums", "state": "designed-implement-later", "phase": 8, "owner": "Buk.Semantics.Binding", "dependsOn": ["lang.semantic-core"], "blockers": ["lang.semantic-core"], "evidence": [] },
+    { "id": "lang.generative-domains", "state": "designed-implement-later", "phase": 8, "owner": "Buk.Semantics.Binding", "dependsOn": ["lang.semantic-core", "lang.projection-core"], "blockers": ["lang.semantic-core", "lang.projection-core"], "evidence": [] },
+    { "id": "lang.specialization", "state": "designed-implement-later", "phase": 8, "owner": "Buk.Mir.Specialization", "dependsOn": ["lang.hkt"], "blockers": ["lang.hkt"], "evidence": [] }
+  ]
+}

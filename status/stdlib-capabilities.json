@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "buk.capabilities.v1",
+  "capabilities": [
+    { "id": "std.kernel", "state": "designed-foundation-required", "phase": 2, "owner": "Std.Kernel", "dependsOn": ["lang.semantic-core"], "blockers": ["lang.semantic-core"], "evidence": [] },
+    { "id": "std.memory", "state": "designed-foundation-required", "phase": 3, "owner": "Std.Memory", "dependsOn": ["std.kernel", "lang.borrow-core"], "blockers": ["std.kernel", "lang.borrow-core"], "evidence": [] },
+    { "id": "std.foundation", "state": "designed-foundation-required", "phase": 5, "owner": "Std.Foundation", "dependsOn": ["std.kernel", "std.memory", "lang.projection-core"], "blockers": ["std.kernel", "std.memory", "lang.projection-core"], "evidence": [] },
+    { "id": "std.async-core", "state": "designed-implement-later", "phase": 6, "owner": "Std.Runtime", "dependsOn": ["std.foundation", "lang.async-core"], "blockers": ["std.foundation", "lang.async-core"], "evidence": [] },
+    { "id": "std.ffi-core", "state": "designed-implement-later", "phase": 7, "owner": "Std.Platform", "dependsOn": ["std.foundation", "lang.c-ffi-core"], "blockers": ["std.foundation", "lang.c-ffi-core"], "evidence": [] },
+    { "id": "std.smart-ffi", "state": "designed-implement-later", "phase": 8, "owner": "Std.Platform", "dependsOn": ["std.ffi-core", "lang.general-meta"], "blockers": ["std.ffi-core", "lang.general-meta"], "evidence": [] },
+    { "id": "std.advanced-concurrency", "state": "designed-implement-later", "phase": 8, "owner": "Std.Runtime", "dependsOn": ["std.async-core"], "blockers": ["std.async-core"], "evidence": [] },
+    { "id": "std.temporal-globalization", "state": "designed-implement-later", "phase": 8, "owner": "Std.Globalization", "dependsOn": ["std.foundation"], "blockers": ["std.foundation"], "evidence": [] },
+    { "id": "std.simd", "state": "designed-implement-later", "phase": 8, "owner": "Std.Simd", "dependsOn": ["std.kernel"], "blockers": ["std.kernel"], "evidence": [] },
+    { "id": "std.parallel", "state": "designed-implement-later", "phase": 8, "owner": "Std.Parallel", "dependsOn": ["std.advanced-concurrency", "std.simd"], "blockers": ["std.advanced-concurrency", "std.simd"], "evidence": [] }
+  ]
+}

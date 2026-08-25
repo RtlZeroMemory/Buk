@@ -1,7 +1,7 @@
 # Buk Roadmap
 
 This document owns vertical implementation order. The design state of every
-capability is recorded separately in [project state](project-state.json): a
+capability is recorded separately in [project state](../status/project-state.json): a
 later milestone means designed and reserved, not absent or rejected.
 
 ## Phase 0 — design freeze
@@ -15,10 +15,13 @@ dependencies. This corpus is the Phase 0 artifact.
 
 ## Phase 1 — native spine
 
-Compile a real `export func Main(): i32 { return 42; }` through source, lossless
-syntax, binding, HIR, the five logical MIR states and their required
-verification, ABI, LLVMSharp, object, link, and run on one host target. Queries
-and diagnostics are active. Identity-like MIR transitions do no fake work.
+Compile a real minimal executable package from `buk.toml` and `src/main.buk`.
+The source declares `module Main;` and
+`export func Main(): i32 { return 42; }`. It travels through the one package,
+source, lossless-syntax, binding, HIR, five-state MIR, ABI, LLVMSharp, object,
+link, and run path on one host target. Unsupported manifest/source breadth
+diagnoses; no file-to-LLVM shortcut exists. Queries and diagnostics are active.
+Identity-like MIR transitions do no fake work.
 
 ## Phase 2 — semantic core
 
@@ -62,8 +65,10 @@ and the treaty schema/verifier. Smart wrapper automation waits for treaty proof.
 
 Implement, in dependency order: HKT and constructor interfaces; type lambdas
 if dogfood still justifies them; specialization; Shared/Weak; broader channels,
-synchronization, native threads, and lock-order analysis; user meta,
-quotes/expand/ProgramView, cross-package meta and expr providers; open sums;
+synchronization, native threads, and lock-order analysis; the staged meta path
+from const evaluation through compiler-known derives, typed metadata,
+restricted user derive/TypeView, quote/expand/general meta, and finally
+ProgramView/artifacts/cross-package meta; open sums;
 generative domains; Smart FFI wrappers and retained complex callbacks; TZDB and
 globalization; portable/ISA SIMD and semantic vector planning; parallel
 iteration; and LTO/PGO. These remain accepted architecture, not Phase 1 scope.

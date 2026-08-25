@@ -91,9 +91,10 @@ Type constructors, partial applications, type lambdas, iterator adapters, and
 meta executables have no runtime layout. Authorized meta layout views are
 target-bound query facts.
 
-The alpha baseline is `x86_64-pc-windows-msvc`,
-`x86_64-unknown-linux-gnu`, and `aarch64-apple-darwin`. Native Spine starts on
-the host target; alpha closure requires compile/link/run evidence for all three.
+Native Spine starts on one admitted host target, and a useful core alpha may
+advertise and validate one target. Portability/release closure later adds full
+vertical lanes for `x86_64-pc-windows-msvc`, `x86_64-unknown-linux-gnu`, and
+`aarch64-apple-darwin`; none is deleted from the intended matrix.
 
 AtomicPlan records admitted AtomicValue representation, size/alignment,
 operation support, always-lock-free truth, and verified runtime fallback for the

@@ -53,3 +53,10 @@ exceptional host/tool failures and are classified at the owner boundary.
 
 Warnings are errors. Builds are deterministic. Struct conversion, ValueOption,
 pooling, unsafe, SIMD, and aggressive inline require a measured hot path.
+
+Repository policy pins stable .NET SDK 10.0.303 and `net10.0`, with no preview
+language features. NS-001 reserves the tested backend pair LLVMSharp 20.1.2,
+LLVMSharp.Interop 20.1.2, and exact libLLVM 20.1.2. Only Buk.Backend.Llvm may
+reference those packages; central package versions and lock state arrive with
+the first real backend project. ClangSharp remains absent until the later FFI
+slice.

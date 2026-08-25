@@ -13,8 +13,9 @@ capabilities remain accepted and architecture-reserved.
 
 ## Core promises
 
-- no collector, hidden allocation, hidden dispatch, ambient service, exception
-  runtime, hidden async runtime, or hidden blocking pool;
+- no collector, hidden allocation, hidden dispatch, ambient service, source-level
+  exception model, user catch/unwind system, foreign unwind, hidden async runtime,
+  or hidden blocking pool; Panic remains compiler/runtime-owned internal control;
 - explicit ownership, storage, capability, and unsafe boundaries;
 - query-driven F# compiler with autonomous HIR and phase-typed MIR;
 - relation-based borrow solving and proof-driven LLVM promises;
@@ -88,7 +89,7 @@ capabilities remain accepted and architecture-reserved.
 [Dogfood](development/dogfood.md)
 
 [Roadmap](roadmap/roadmap.md) ·
-[Project state](roadmap/project-state.json) ·
+[Project state](status/project-state.json) ·
 [Design freeze](roadmap/design-freeze.md) ·
 [Compiler milestones](roadmap/compiler-milestones.md) ·
 [Std milestones](roadmap/stdlib-milestones.md) ·

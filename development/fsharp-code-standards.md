@@ -20,11 +20,20 @@ Prefer domain representations such as QueryGraph, MirCfg, and BorrowRelations
 over one generic mega-graph.
 
 Keep source diagnostics, unsupported input, malformed artifact, cancellation,
-infrastructure, and invariant defects distinct. Do not broadly catch
-exceptions into success/user diagnostics.
+capacity, infrastructure, and invariant defects distinct. Expected outcomes
+use typed DUs/results. Exceptions are reserved for broken invariants or
+unavoidable host/framework/tool failures classified at their owner boundary.
+Do not broadly catch exceptions into user diagnostics or use
+`failwith`/`failwithf` for user-controlled invalid source.
 
 F# file order is dependency order; cycles are design defects. Lower projects
 never import higher stages. Shared helpers remain small and domain-neutral.
+Production source lives under `src/`, tests under `tests/`, fixtures under
+`tests/fixtures/`, and local validation/cache/receipts under `.buk/`; create a
+directory only when it has real owned content. Project files list every F#
+compile item explicitly in semantic dependency order: no wildcards, `module
+rec`, or `AutoOpen` semantic magic without a documented irreducible reason.
+Prefer namespaces plus modules, DUs, and records over class hierarchies.
 
 Avoid deep OO, abstract factories, runtime DI/service locator, interface per
 implementation, single-product builders, unproven SRTP, active-pattern mazes,
@@ -42,3 +51,18 @@ pinned F# formatter; editors and adapters do not define another path.
 Start readable. Profile before structs, ValueOption, aggressive inline,
 pooling, unsafe, SIMD, or custom memory. A hotspot receives the smallest
 targeted change and benchmark evidence.
+
+Use BCL/FSharp.Core by default. Do not add DI, logging, parser/graph/CLI/
+serialization/mocking frameworks, source-generator architecture, or F# DSL
+helpers without a concrete active-goal need. System.Text.Json is sufficient for
+small host JSON. LLVMSharp is confined to Buk.Backend.Llvm.
+
+Begin with one ordinary xUnit test project and centrally pinned stable versions;
+do not add FsUnit, FluentAssertions, mocking, or snapshot frameworks. Goldens
+are checked files with small explicit comparison helpers. Split test projects
+only after measured ownership/build pressure.
+
+NS-001 must add the first checked `.fs` formatting fixture and prove
+`tools/buk.ps1 format -Check` over the real implementation workspace. Admit a
+second formatter only if that fixture proves dotnet format insufficient; this
+foundation creates no fake formatter project.

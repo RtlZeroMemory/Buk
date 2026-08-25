@@ -3,20 +3,20 @@
 This document owns agent coordination, context selection, single-writer
 delivery, review, recovery, and handoff.
 
-The future truth plane stays small:
+The machine truth plane stays small:
 
-    docs/status/project-state.json
-    docs/status/language-capabilities.json
-    docs/status/stdlib-capabilities.json
-    docs/status/compiler-architecture.json
-    docs/roadmap/roadmap.md
-    docs/development/agent-workflow-profiles.json
+    status/project-state.json
+    status/language-capabilities.json
+    status/stdlib-capabilities.json
+    status/compiler-architecture.json
+    roadmap/roadmap.md
+    development/agent-workflow-profiles.json
 
 It answers: what is implemented, ready next, blocked, architecturally owned,
 and evidenced.
 
-Foundation creates these files before issue-driven work begins. Each capability
-row has stable ID, state, owner, evidence IDs, blockers, and last tracked input;
+The foundation owns these files before issue-driven work begins. Each capability
+row has stable ID, state, owner, evidence IDs, and blockers;
 project state names current lane/goal; architecture rows name one production
 owner; roadmap rows name prerequisites; profiles name triggers, one root gate,
 conditional lanes, and receipt schema. Missing or contradictory truth blocks
@@ -53,8 +53,9 @@ local main
   -> read-only adversarial review
   -> root fixes
   -> targeted rereview
+  -> truth reconciliation
   -> exactly one S3
-  -> receipt + truth reconciliation
+  -> receipt
   -> commit
   -> push origin/main
 ```
@@ -70,10 +71,11 @@ Findings are confirmed, rejected-with-reason, duplicate, or
 future-design-question. Fix confirmed findings and target re-review.
 
 `future-design-question` is reserved for an explicitly admitted design owner;
-implementation-blocking gaps remain confirmed. Truth states are Proposed,
-Implemented, Evidenced, and Ready. Promotion requires matching code/test proof,
-and reconciliation publishes ledgers, matrices, roadmap, and receipts atomically
-or leaves them unchanged.
+implementation-blocking gaps remain confirmed. Machine truth uses only
+`designed-foundation-required`, `designed-implement-later`, `ready`,
+`implementation-active`, `implemented`, and `validated`. Evidence is a separate
+field. Promotion requires matching code/test proof, and reconciliation publishes
+ledgers, matrices, roadmap, and receipts atomically or leaves them unchanged.
 
 Every replacement follows [greenfield law](greenfield-rules.md). Validation
 follows [policy](validation-policy.md).

@@ -1,16 +1,25 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": "buk.project-state.v1",
   "statusVocabulary": [
     "designed-foundation-required",
     "designed-implement-later",
+    "ready",
     "implementation-active",
     "implemented",
     "validated"
   ],
   "designFreeze": "complete",
   "implementation": "not-started",
+  "currentPhase": 1,
+  "currentLane": "native-spine",
+  "activeGoal": null,
+  "nextGoal": "NS-001-native-spine-basic",
+  "nextGoalProfile": "native-spine",
+  "nextGoalMission": "Compile the minimal real Buk executable package from buk.toml and src/main.buk containing module Main; export func Main(): i32 { return 42; } through the one package/source/query/binding/HIR/MIR/ABI/LLVM/object/link/run route and prove native exit 42.",
+  "rootProfile": "foundation",
+  "blockers": [],
   "features": {
-    "native-spine": "designed-foundation-required",
+    "native-spine": "ready",
     "semantic-core": "designed-foundation-required",
     "borrow-core": "designed-foundation-required",
     "projection-core": "designed-foundation-required",
@@ -29,5 +38,5 @@
     "specialization": "designed-implement-later",
     "lto-pgo": "designed-implement-later"
   },
-  "evidenceLaw": "Only executable product evidence may advance implemented to validated."
+  "evidenceLaw": "State and evidence are separate. Only executable product evidence may advance implemented to validated."
 }

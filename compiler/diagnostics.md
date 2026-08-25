@@ -36,12 +36,12 @@ name missing/inaccessible/ambiguous inherent candidates or the exact normalized
 receiver, generic, label, disposition, type, result/failure, execution, effect,
 allocation, backing, safety, or crossing mismatch. They never offer accidental
 structural conformance or a generated wrapper.
-Interface-value diagnostics distinguish a bare static parameter, a bare opaque
-static return, and explicit runtime erasure. Ordinary bare-interface parameter
-or return sugar is rejected: diagnostics suggest an explicit named generic,
-`opaque Interface`, or `erased Interface` as appropriate. They reject `erased` on values or
-non-interface types, hidden boxing/materialization, and any attempt to expose or
-reselect a bare return's concrete implementer.
+Interface-value diagnostics distinguish a named static generic parameter, an
+`opaque Interface` static return, and an `erased Interface` runtime value.
+Deleted bare-interface parameter/return sugar is rejected with the applicable
+final form. Diagnostics also reject `erased` on non-interface values, hidden
+boxing/materialization, and attempts to expose or reselect an opaque return's
+concrete implementer.
 
 Callable diagnostics render `func`, `func change`, and `func take` invocation
 kinds separately from the outer Look/Change/Take of the callable and from each

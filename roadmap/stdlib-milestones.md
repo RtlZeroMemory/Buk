@@ -33,9 +33,10 @@ benchmarks, with no reflection runtime.
 Dogfood starts when modules/text/collections/failure/args/path/file/format/JSON/
 tests work publicly and repairs canonical owners.
 
-Runtime foundation: Scope/Child, Operation/completer, Supervisor/service,
-IoBuffer, bounded channel, semaphore/signal, deadlines/select,
-BlockingExecutor, and drivers.
+Initial async core: RuntimeHost, Scope/Child, Operation/ExternalCompleter,
+cancellation/drain, IoBuffer, Deadline, BlockingExecutor, and Select/DrainSet.
+Supervisor/services, channels, runtime mutex, semaphore, signal, native-thread
+integration, lock-order analysis, and parallel iteration remain later breadth.
 
 Broader terminal/network/async IO/formats/first-party packages are demand-driven
 vertical additions preserving the DAG and charter.

@@ -13,7 +13,9 @@ Safe Buk guarantees:
 
 - explicit ownership transfer and mutation authority;
 - no hidden allocation, dynamic dispatch, ambient service, blocking pool,
-  exception runtime, or async runtime;
+  source-level exception model, user catch/unwind system, foreign unwind, or
+  hidden async runtime; compiler/runtime-owned Panic may use verified target
+  mechanics while preserving Buk semantics and never unwinds across C;
 - explicit storage, capability, unsafe, and foreign boundaries;
 - deterministic resource obligations rather than implicit destruction;
 - projection-first public contracts and explainable compiler decisions.

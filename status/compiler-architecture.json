@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "buk.compiler-architecture.v1",
+  "owners": [
+    { "id": "source-text", "productionOwner": "Buk.SourceSyntax.Text", "assembly": "Buk.SourceSyntax" },
+    { "id": "lexer", "productionOwner": "Buk.SourceSyntax.Lexer", "assembly": "Buk.SourceSyntax" },
+    { "id": "lossless-syntax-parser", "productionOwner": "Buk.SourceSyntax.Parser", "assembly": "Buk.SourceSyntax" },
+    { "id": "package-loader", "productionOwner": "Buk.Project.Loader", "assembly": "Buk.Project" },
+    { "id": "query-executor", "productionOwner": "Buk.Semantics.Query", "assembly": "Buk.Semantics" },
+    { "id": "binder-typechecker", "productionOwner": "Buk.Semantics.Binding", "assembly": "Buk.Semantics" },
+    { "id": "hir", "productionOwner": "Buk.Semantics.Hir", "assembly": "Buk.Semantics" },
+    { "id": "ownership", "productionOwner": "Buk.Semantics.Ownership", "assembly": "Buk.Semantics" },
+    { "id": "execution", "productionOwner": "Buk.Semantics.Execution", "assembly": "Buk.Semantics" },
+    { "id": "relation-solver", "productionOwner": "Buk.Mir.Relations", "assembly": "Buk.Mir" },
+    { "id": "mir", "productionOwner": "Buk.Mir.Pipeline", "assembly": "Buk.Mir" },
+    { "id": "mir-specialization", "productionOwner": "Buk.Mir.Specialization", "assembly": "Buk.Mir" },
+    { "id": "projection-bki", "productionOwner": "Buk.Semantics.Projection", "assembly": "Buk.Semantics" },
+    { "id": "abi-layout", "productionOwner": "Buk.Codegen.Abi", "assembly": "Buk.Codegen" },
+    { "id": "llvm-backend", "productionOwner": "Buk.Backend.Llvm", "assembly": "Buk.Backend.Llvm" },
+    { "id": "diagnostics", "productionOwner": "Buk.Semantics.Diagnostics", "assembly": "Buk.Semantics" },
+    { "id": "compiler-service", "productionOwner": "Buk.Compiler.Service", "assembly": "Buk.Compiler" },
+    { "id": "terminal-linker-adapter", "productionOwner": "Buk.Compiler.Linker", "assembly": "Buk.Compiler" },
+    { "id": "meta-semantic-owner", "productionOwner": "Buk.Semantics.Meta", "assembly": "Buk.Semantics" },
+    { "id": "ffi-semantic-owner", "productionOwner": "Buk.Semantics.Ffi", "assembly": "Buk.Semantics" },
+    { "id": "stdlib-kernel", "productionOwner": "Std.Kernel", "plannedLocation": "lib/Std.Kernel" },
+    { "id": "stdlib-memory", "productionOwner": "Std.Memory", "plannedLocation": "lib/Std.Memory" },
+    { "id": "stdlib-foundation", "productionOwner": "Std.Foundation", "plannedLocation": "lib/Std.Foundation" },
+    { "id": "stdlib-platform", "productionOwner": "Std.Platform", "plannedLocation": "lib/Std.Platform" },
+    { "id": "stdlib-runtime", "productionOwner": "Std.Runtime", "plannedLocation": "lib/Std.Runtime" },
+    { "id": "stdlib-globalization", "productionOwner": "Std.Globalization", "plannedLocation": "lib/Std.Globalization" },
+    { "id": "stdlib-simd", "productionOwner": "Std.Simd", "plannedLocation": "lib/Std.Simd" },
+    { "id": "stdlib-parallel", "productionOwner": "Std.Parallel", "plannedLocation": "lib/Std.Parallel" }
+  ]
+}

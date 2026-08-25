@@ -6,6 +6,8 @@ categories. Scheduling belongs to [validation](validation-policy.md).
 Test the final production route with the smallest evidence that proves its
 obligation. Exact diagnostics are behavior. Construct invalid internal states
 deliberately. Tests never become alternate owners.
+Documented future-capability suites activate only with their admitted roadmap
+implementation phase; their presence here is not present support or an early gate.
 
 Frontend covers lexer invalidity, parser accept/reject/recovery, lossless round
 trip, formatter idempotence, malformed source, exact spans, and package/import.
@@ -45,8 +47,10 @@ deterministic; missing,
 inexact, private-inaccessible, or ambiguous candidates diagnose; HKT and sealed
 specialization retain nominal conformance identity; and `.bki` import never rebinds in
 the consumer.
-Static-interface fixtures distinguish bare parameters, declaration-scoped
-opaque bare returns, and `erased Interface`; prove associated-fact `.bki`
+Interface-boundary fixtures distinguish named static parameters such as
+`func Write[W](W writer) requires W: Writer`, opaque static returns such as
+`func Open(): opaque Reader`, and runtime `func OpenDynamic(): erased Reader`;
+prove associated-fact `.bki`
 round-trip and consumer non-reselection; reject invalid erasure and hidden
 materialization; and prove erasure allocates nothing unless separately boxed.
 

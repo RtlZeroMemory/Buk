@@ -35,6 +35,10 @@ Complete only when criteria, confirmed review, deletion proof, machine truth,
 and selected validation are green. Blocked means a specific external authority,
 dependency, or unresolved design decision remains after safe alternatives.
 
+Goals use the canonical delivery states from `status/project-state.json` and
+record executable evidence separately; they do not invent proposal/evidence
+state machines.
+
 Every proposed syntax or semantic concept must answer the evolution owner's
 unique-capability, existing-composition, compiler-cost, deletion, and owner
 questions. If deletion changes only spelling length, reject/delete it unless
