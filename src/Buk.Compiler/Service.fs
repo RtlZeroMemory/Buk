@@ -24,7 +24,8 @@ type BuildArtifact =
 type private CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor) =
     let cancellation = CancellationToken.None
     let semantics = SemanticContext.create ()
-    let i32 = (SemanticContext.builtins semantics).I32
+    let builtins = SemanticContext.builtins semantics
+    let i32 = builtins.I32
 
     let query key compute fingerprint =
         match queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint) with
@@ -61,12 +62,7 @@ type private CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor
                     Binding.bindModule semantics tree
                     |> Result.bind (EntryPoint.validateExecutable i32)))
             (function
-             | Ok program ->
-                 let value =
-                     match program.Main.Body.ReturnExpression with
-                     | Int32Constant value -> value
-
-                 ContentHash.ofString $"ok|{program.Module.Name}|{value}|{TypeId.value program.Main.ResultType}"
+             | Ok program -> ContentHash.ofString (sprintf "ok|%A" program)
              | Error diagnostics ->
                  diagnostics
                  |> Diagnostics.order
@@ -103,11 +99,11 @@ type private CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor
             "VerifyHir:Main"
             (fun () ->
                 this.HirBody()
-                |> Result.bind (Hir.verify i32 >> Result.mapError InfrastructureFailure))
+                |> Result.bind (Hir.verify builtins >> Result.mapError InfrastructureFailure))
             (Hir.dump >> ContentHash.ofString)
 
     member this.MirGeneric() =
-        query "MirGeneric:Main" (fun () -> this.Hir() |> Result.map Pipeline.lower) Pipeline.fingerprint
+        query "MirGeneric:Main" (fun () -> this.Hir() |> Result.map (Pipeline.lower builtins)) Pipeline.fingerprint
 
     member this.InstantiatedMir() =
         query

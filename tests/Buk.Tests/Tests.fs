@@ -29,6 +29,7 @@ module private Helpers =
     let semanticContext () = SemanticContext.create ()
 
     let i32 context = (SemanticContext.builtins context).I32
+    let builtins context = SemanticContext.builtins context
 
     let bind text =
         let context = semanticContext ()
@@ -47,12 +48,31 @@ module private Helpers =
         |> Result.bind (EntryPoint.validateExecutable (i32 context))
         |> get
         |> Hir.lower
-        |> Hir.verify (i32 context)
+        |> Hir.verify (builtins context)
         |> get
 
     let codegenReady value =
+        let context = semanticContext ()
+
         verifiedHir value
-        |> Pipeline.lower
+        |> Pipeline.lower (builtins context)
+        |> Pipeline.instantiate
+        |> Result.bind Pipeline.specialize
+        |> Result.bind Pipeline.primitive
+        |> Result.bind Pipeline.codegenReady
+        |> get
+
+    let codegenReadySource text =
+        let context = semanticContext ()
+
+        parse text
+        |> Binding.bindModule context
+        |> Result.bind (EntryPoint.validateExecutable (i32 context))
+        |> get
+        |> Hir.lower
+        |> Hir.verify (builtins context)
+        |> get
+        |> Pipeline.lower (builtins context)
         |> Pipeline.instantiate
         |> Result.bind Pipeline.specialize
         |> Result.bind Pipeline.primitive
@@ -73,6 +93,8 @@ module private Helpers =
                 repositoryRoot parent.FullName
 
     let tempPackage value =
+        let source = $"module Main; export func Main(): i32 {{ return {value}; }}"
+
         let root =
             Path.Combine(Path.GetTempPath(), "buk-test-" + Guid.NewGuid().ToString("N"))
 
@@ -83,10 +105,21 @@ module private Helpers =
             "[package]\nname = \"test\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
         )
 
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
+        root
+
+    let tempSourcePackage (source: string) =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-test-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
         File.WriteAllText(
-            Path.Combine(root, "src", "main.buk"),
-            $"module Main; export func Main(): i32 {{ return {value}; }}"
+            Path.Combine(root, "buk.toml"),
+            "[package]\nname = \"test\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
         )
+
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
 
         root
 
@@ -137,6 +170,8 @@ type SourceSyntaxTests() =
     [<InlineData("module Main; export func Main(): i32 { return 42 }")>]
     [<InlineData("module Main; export func Main(): i32 { return 42;")>]
     [<InlineData("module Main; @")>]
+    [<InlineData("module Main; struct S { , }")>]
+    [<InlineData("module Main; enum E { ; }")>]
     member _.``malformed syntax diagnoses and terminates``(text: string) =
         let tree = Helpers.parse text
         Assert.NotEmpty tree.Diagnostics
@@ -215,9 +250,13 @@ type BindingHirTests() =
     member _.``binding selects Main and HIR is autonomous``() =
         let context = Helpers.semanticContext ()
         let bound = Helpers.bind Helpers.canonical |> Helpers.get
-        Assert.Equal(Int32Constant 42, bound.Main.Body.ReturnExpression)
+
+        match bound.Main.Body.Statements with
+        | [ BoundReturn({ Kind = BoundInt32Constant 42 }, _) ] -> ()
+        | statements -> failwithf "unexpected bound body %A" statements
+
         Assert.Equal(Helpers.i32 context, bound.Main.ResultType)
-        let hir = bound |> Hir.lower |> Hir.verify (Helpers.i32 context) |> Helpers.get
+        let hir = bound |> Hir.lower |> Hir.verify (Helpers.builtins context) |> Helpers.get
         Assert.Contains("return const.i32 42", Hir.dump hir)
 
     [<Theory; Trait("Category", "HIR")>]
@@ -240,33 +279,235 @@ type BindingHirTests() =
         Assert.True(Result.isError result)
 
     [<Fact; Trait("Category", "HIR")>]
-    member _.``HIR verifier rejects invalid type and terminator``() =
+    member _.``HIR verifier rejects invalid types and calls``() =
         let context = Helpers.semanticContext ()
-        let i32 = Helpers.i32 context
+        let valid = Helpers.verifiedHir 1 |> Hir.value
+        let body = valid.Bodies |> List.exactlyOne
 
         let invalidType =
             Hir.createUnchecked
-                (BodyId.create 1)
-                (FunctionId.create 1)
-                (TypeId.create 0)
-                (Some(HirTerminator.ReturnI32 1))
-                (TextRange.create 0 1)
+                valid.ModuleName
+                valid.MainFunctionId
+                valid.Types
+                [ { body with
+                      ResultType = TypeId.create 0 } ]
 
-        let noTerminator =
-            Hir.createUnchecked (BodyId.create 1) (FunctionId.create 1) i32 None (TextRange.create 0 1)
+        Assert.True(Hir.verify (Helpers.builtins context) invalidType |> Result.isError)
 
-        Assert.True(Hir.verify i32 invalidType |> Result.isError)
-        Assert.True(Hir.verify i32 noTerminator |> Result.isError)
+        let badCall: HirExpression =
+            { Kind = HirCall(FunctionId.create 999, [])
+              Type = Helpers.i32 context
+              Origin = TextRange.create 0 1 }
 
-        let invalidOrigin =
+        let invalidCall =
             Hir.createUnchecked
-                (BodyId.create 1)
-                (FunctionId.create 1)
-                i32
-                (Some(HirTerminator.ReturnI32 1))
-                (TextRange.create -1 1)
+                valid.ModuleName
+                valid.MainFunctionId
+                valid.Types
+                [ { body with
+                      Statements = [ HirReturn(badCall, TextRange.create 0 1) ] } ]
 
-        Assert.True(Hir.verify i32 invalidOrigin |> Result.isError)
+        Assert.True(Hir.verify (Helpers.builtins context) invalidCall |> Result.isError)
+
+        let recursiveTypeId = TypeId.create 999
+
+        let recursiveType: HirTypeDefinition =
+            { TypeId = recursiveTypeId
+              Kind = HirStruct
+              Fields =
+                [ { FieldId = FieldId.create 999
+                    Type = recursiveTypeId } ]
+              Cases = [] }
+
+        let invalidRecursive =
+            Hir.createUnchecked valid.ModuleName valid.MainFunctionId [ recursiveType ] valid.Bodies
+
+        Assert.True(Hir.verify (Helpers.builtins context) invalidRecursive |> Result.isError)
+
+type SemanticFoundationTests() =
+    let program =
+        "module Main;\n"
+        + "func Compute(i32 limit): i32 {\n"
+        + "  var total: i32 = 0; var i = 0;\n"
+        + "  while i < limit {\n"
+        + "    i = i + 1;\n"
+        + "    if i == 2 { continue; }\n"
+        + "    total = total + i;\n"
+        + "    if total > 10 { break; }\n"
+        + "  }\n"
+        + "  return total;\n"
+        + "}\n"
+        + "export func Main(): i32 { let answer = Compute(6); return answer; }\n"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``functions locals calls and control cross HIR and MIR``() =
+        let root = Helpers.tempSourcePackage program
+        let manifest = Path.Combine(root, "buk.toml")
+        let hir = Service.emitHir manifest |> Helpers.get
+        let mir = Service.emitMir manifest |> Helpers.get
+        Assert.Contains("call func#", hir)
+        Assert.Contains("local#", hir)
+        Assert.Contains("branch", mir)
+        Assert.Contains("goto", mir)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``functions locals calls and control execute natively``() =
+        let root = Helpers.tempSourcePackage program
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(13, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; export func Main(): i32 { let value = 1; value = 2; return value; }")>]
+    [<InlineData("module Main; export func Main(): i32 { return Missing(); }")>]
+    [<InlineData("module Main; export func Main(): i32 { if 1 { return 1; } return 0; }")>]
+    [<InlineData("module Main; export func Main(): i32 { break; return 0; }")>]
+    [<InlineData("module Main; export func Main(): i32 { if true { return 1; } }")>]
+    [<InlineData("module Main; export func Main(): i32 { if true { let hidden = 1; } return hidden; }")>]
+    [<InlineData("module Main; export func Main(): i32 { if true { let hidden = 1; } else { return hidden; } return 0; }")>]
+    member _.``invalid ordinary semantics fail closed``(source: string) =
+        let root = Helpers.tempSourcePackage source
+
+        Assert.True(
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Result.isError
+        )
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``structs and safe view structs execute through native layout``() =
+        let source =
+            "module Main;\n"
+            + "export struct Pair { i32 Left; i32 Right; }\n"
+            + "view struct PairView { i32 Left; i32 Right; }\n"
+            + "func Sum(Pair value): i32 { return value.Left + value.Right; }\n"
+            + "func SumView(PairView value): i32 { return value.Left + value.Right; }\n"
+            + "export func Main(): i32 {\n"
+            + "  let pair = Pair { Right: 22, Left: 19 };\n"
+            + "  let pairView = PairView { Left: 1, Right: 0 };\n"
+            + "  return Sum(pair) + SumView(pairView);\n"
+            + "}\n"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("field#", Service.emitHir (Path.Combine(root, "buk.toml")) |> Helpers.get)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; struct Pair { i32 Left; i32 Right; } export func Main(): i32 { let p = Pair { Left: 1 }; return 0; }")>]
+    [<InlineData("module Main; struct Pair { i32 Left; } export func Main(): i32 { let p = Pair { Left: true }; return 0; }")>]
+    [<InlineData("module Main; struct Pair { i32 Left; } export func Main(): i32 { let p = Pair { Left: 1, Other: 2 }; return 0; }")>]
+    [<InlineData("module Main; struct Node { Node Next; } export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; struct Pair { i32 Left; i32 Right; } export func Main(): i32 { let p = Pair { Left: 1, Right: 2 }; return match p { Pair { Left } => Left, }; }")>]
+    [<InlineData("module Main; struct Pair { i32 Left; } export func Main(): i32 { let p = Pair { Left: 1 }; return match p { Pair { Other: value, .. } => value, }; }")>]
+    member _.``invalid product layouts and construction fail closed``(source: string) =
+        let root = Helpers.tempSourcePackage source
+
+        Assert.True(
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Result.isError
+        )
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``closed sums patterns and guarded match execute natively``() =
+        let source =
+            "module Main;\n"
+            + "enum Color { Red, Green, Blue }\n"
+            + "union Maybe { None, Some(i32) }\n"
+            + "union Nested { Missing, Present(Maybe) }\n"
+            + "struct Box { Maybe Value; bool Active; }\n"
+            + "func ColorValue(Color color): i32 {\n"
+            + "  return match color { .Red => 1, .Green => 2, .Blue => 3, };\n"
+            + "}\n"
+            + "func Value(Maybe input): i32 {\n"
+            + "  return match input {\n"
+            + "    .None => 0,\n"
+            + "    .Some(value) if value > 40 => value,\n"
+            + "    .Some(_) => 1,\n"
+            + "  };\n"
+            + "}\n"
+            + "func Make(): Maybe { return Maybe.Some(42); }\n"
+            + "func Direct(): i32 {\n"
+            + "  return match Make() { .None => 0, .Some(value) => value, };\n"
+            + "}\n"
+            + "func NestedValue(Nested input): i32 {\n"
+            + "  return match input {\n"
+            + "    .Missing => 0,\n"
+            + "    .Present(candidate) if candidate is .Some(value) => value,\n"
+            + "    .Present(_) => 0,\n"
+            + "  };\n"
+            + "}\n"
+            + "func NestedPattern(Nested input): i32 {\n"
+            + "  return match input {\n"
+            + "    .Missing => 0,\n"
+            + "    .Present(.Some(value)) => value,\n"
+            + "    .Present(_) => 0,\n"
+            + "  };\n"
+            + "}\n"
+            + "func Exact(Maybe input): i32 {\n"
+            + "  let exact = input is .Some(42);\n"
+            + "  if exact { return 42; }\n"
+            + "  return 0;\n"
+            + "}\n"
+            + "func Range(Maybe input): i32 {\n"
+            + "  if input is .Some(40..=50) { return 42; }\n"
+            + "  return 0;\n"
+            + "}\n"
+            + "func Unbox(Box box): i32 {\n"
+            + "  return match box {\n"
+            + "    Box { Value: .Some(value), Active: true } => value,\n"
+            + "    Box { .. } => 0,\n"
+            + "  };\n"
+            + "}\n"
+            + "func UnboxIs(Box box): i32 {\n"
+            + "  if box is Box { Value: .Some(value), Active: true } { return value; }\n"
+            + "  return 0;\n"
+            + "}\n"
+            + "export func Main(): i32 {\n"
+            + "  let input = Maybe.Some(Direct());\n"
+            + "  let nested = Nested.Present(input);\n"
+            + "  let box = Box { Value: input, Active: true };\n"
+            + "  if input is .Some(inner) {\n"
+            + "    return Value(input) + inner - 42 + ColorValue(Color.Red) - 1 + NestedValue(nested) - 42 + NestedPattern(nested) - 42 + Exact(input) - 42 + Range(input) - 42 + Unbox(box) - 42 + UnboxIs(box) - 42;\n"
+            + "  }\n"
+            + "  return 0;\n"
+            + "}\n"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("match", Service.emitHir (Path.Combine(root, "buk.toml")) |> Helpers.get)
+
+        let llvm = Service.emitLlvm (Path.Combine(root, "buk.toml")) |> Helpers.get
+        Assert.Equal(1, llvm.Split("call %buk_type_", StringSplitOptions.None).Length - 1)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; union Maybe { None, Some(i32) } export func Main(): i32 { let value = Maybe.Some(true); return 0; }")>]
+    [<InlineData("module Main; union Maybe { None, Some(i32) } export func Main(): i32 { let value = Maybe.Some(); return 0; }")>]
+    [<InlineData("module Main; enum Bad { Value(i32) } export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; flags enum Access { Read, Write } export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; enum Color { Red, Blue } export func Main(): i32 { return match Color.Red { .Red => 1, }; }")>]
+    [<InlineData("module Main; enum Color { Red, Blue } export func Main(): i32 { return match Color.Red { .Red => 1, .Red => 2, .Blue => 3, }; }")>]
+    [<InlineData("module Main; export func Main(): i32 { return match true { true => 1, true if false => 2, false => 3, }; }")>]
+    [<InlineData("module Main; export func Main(): i32 { return match 1 { 2..2 => 1, _ => 0, }; }")>]
+    [<InlineData("module Main; union Maybe { None, Some(i32) } export func Main(): i32 { let value = Maybe.Some(1); if value is .Some(inner) { let copy = inner; } return inner; }")>]
+    member _.``invalid sum construction and matches fail closed``(source: string) =
+        let root = Helpers.tempSourcePackage source
+
+        Assert.True(
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Result.isError
+        )
 
 type QueryTests() =
     [<Fact; Trait("Category", "Query")>]
@@ -463,89 +704,174 @@ type QueryTests() =
 
 type MirTests() =
     [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR verifier requires case proof before payload projection``() =
+        let builtins = Helpers.semanticContext () |> Helpers.builtins
+
+        let valid =
+            Helpers.codegenReadySource
+                "module Main; union Maybe { None, Some(i32) } export func Main(): i32 { let input = Maybe.Some(42); return match input { .None => 0, .Some(value) => value, }; }"
+            |> Pipeline.value
+
+        let definition = valid.Types |> List.exactlyOne
+        let case = definition.Cases |> List.find (fun value -> not value.Fields.IsEmpty)
+        let field = case.Fields |> List.exactlyOne
+        let function' = valid.Functions |> List.exactlyOne
+        let entry = function'.Blocks.Head
+
+        let subjectLocal =
+            entry.Instructions
+            |> List.choose (function
+                | MirStoreLocal(local, value) when value.Type = definition.TypeId -> Some local
+                | _ -> None)
+            |> List.head
+
+        let forgedPayload =
+            { Kind =
+                MirCasePayload(
+                    { Kind = MirLoadLocal subjectLocal
+                      Type = definition.TypeId },
+                    case.CaseId,
+                    field.FieldId
+                )
+              Type = field.Type }
+
+        let forged =
+            { valid with
+                Functions =
+                    [ { function' with
+                          Blocks =
+                              { entry with
+                                  Instructions = entry.Instructions @ [ MirEvaluate forgedPayload ] }
+                              :: function'.Blocks.Tail } ] }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Result.isError)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR verifier intersects definite assignment at joins``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+        let valid = Helpers.codegenReady 1 |> Pipeline.value
+        let function' = valid.Functions |> List.exactlyOne
+        let local = LocalId.create 999
+
+        let load =
+            { Kind = MirLoadLocal local
+              Type = builtins.I32 }
+
+        let forged =
+            { valid with
+                Functions =
+                    [ { function' with
+                          Blocks =
+                              [ { Id = BlockId.create 0
+                                  Instructions = []
+                                  Terminator =
+                                    Some(
+                                        MirBranch(
+                                            { Kind = MirBooleanConstant true
+                                              Type = builtins.Bool },
+                                            BlockId.create 1,
+                                            BlockId.create 2
+                                        )
+                                    ) }
+                                { Id = BlockId.create 1
+                                  Instructions =
+                                    [ MirDeclareLocal(local, builtins.I32)
+                                      MirStoreLocal(
+                                          local,
+                                          { Kind = MirInt32Constant 1
+                                            Type = builtins.I32 }
+                                      ) ]
+                                  Terminator = Some(MirGoto(BlockId.create 3)) }
+                                { Id = BlockId.create 2
+                                  Instructions = []
+                                  Terminator = Some(MirGoto(BlockId.create 3)) }
+                                { Id = BlockId.create 3
+                                  Instructions = []
+                                  Terminator = Some(MirReturn load) } ] } ] }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Result.isError)
+
+    [<Fact; Trait("Category", "MIR")>]
     member _.``all five MIR states verify into CodegenReady``() =
         let ready = Helpers.codegenReady 42
         Assert.Contains("mir CodegenReady", Pipeline.dump ready)
-        Assert.Contains("return const.i32 42", Pipeline.dump ready)
+        Assert.Contains("MirInt32Constant 42", Pipeline.dump ready)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``MIR verifier rejects phase CFG and result errors``() =
-        let i32 = Helpers.semanticContext () |> Helpers.i32
+        let builtins = Helpers.semanticContext () |> Helpers.builtins
+        let valid = Helpers.codegenReady 1 |> Pipeline.value
+        let function' = valid.Functions |> List.exactlyOne
+        let block = function'.Blocks |> List.exactlyOne
 
-        let block =
-            { Id = BlockId.create 0
-              Terminators = [ MirTerminator.Goto(BlockId.create 2) ] }
+        let badTarget =
+            { valid with
+                Functions =
+                    [ { function' with
+                          Blocks =
+                              [ { block with
+                                    Terminator = Some(MirGoto(BlockId.create 99)) } ] } ] }
 
-        let invalid =
-            { Phase = CodegenReady
-              BodyId = BodyId.create 1
-              ResultType = i32
-              Blocks = [ block ] }
+        Assert.True(Pipeline.tryAdmitUnchecked builtins badTarget |> Result.isError)
+        Assert.True(Pipeline.verifyUnchecked Primitive builtins valid |> Result.isError)
 
-        Assert.True(Pipeline.tryAdmitUnchecked i32 invalid |> Result.isError)
+        let missingTerminator =
+            { valid with
+                Functions =
+                    [ { function' with
+                          Blocks = [ { block with Terminator = None } ] } ] }
 
-        Assert.True(
-            Pipeline.verifyUnchecked Primitive i32 { invalid with Phase = SemanticGeneric }
-            |> Result.isError
-        )
+        Assert.True(Pipeline.tryAdmitUnchecked builtins missingTerminator |> Result.isError)
 
-        Assert.True(
-            Pipeline.tryAdmitUnchecked
-                i32
-                { invalid with
-                    ResultType = TypeId.create 0 }
-            |> Result.isError
-        )
+        let invalidResult =
+            { valid with
+                Functions =
+                    [ { function' with
+                          ResultType = TypeId.create 0 } ] }
 
-        Assert.True(
-            Pipeline.tryAdmitUnchecked
-                i32
-                { invalid with
-                    ResultType = TypeId.create 2 }
-            |> Result.isError
-        )
+        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidResult |> Result.isError)
 
-        Assert.True(
-            Pipeline.tryAdmitUnchecked
-                i32
-                { invalid with
-                    Blocks =
-                        [ { Id = BlockId.create 0
-                            Terminators = [ MirTerminator.Goto(BlockId.create 0) ] } ] }
-            |> Result.isError
-        )
+        let recursiveTypeId = TypeId.create 999
 
-        Assert.True(
-            Pipeline.tryAdmitUnchecked
-                i32
-                { invalid with
-                    Blocks =
-                        [ { Id = BlockId.create 0
-                            Terminators = [ MirTerminator.ReturnI32 1 ] }
-                          { Id = BlockId.create 1
-                            Terminators = [ MirTerminator.ReturnI32 1 ] } ] }
-            |> Result.isError
-        )
+        let invalidRecursive =
+            { valid with
+                Types =
+                    [ { TypeId = recursiveTypeId
+                        Kind = MirStruct
+                        Fields =
+                          [ { FieldId = FieldId.create 999
+                              Type = recursiveTypeId } ]
+                        Cases = [] } ] }
 
-        Assert.True(
-            Pipeline.tryAdmitUnchecked
-                i32
-                { invalid with
-                    Blocks = [ { block with Terminators = [] } ] }
-            |> Result.isError
-        )
-
-        Assert.True(
-            Pipeline.tryAdmitUnchecked
-                i32
-                { invalid with
-                    Blocks =
-                        [ { block with
-                              Terminators = [ MirTerminator.ReturnI32 1; MirTerminator.ReturnI32 2 ] } ] }
-            |> Result.isError
-        )
+        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidRecursive |> Result.isError)
 
 type BackendTests() =
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``layout plan owns aggregate offsets consumed by LLVM``() =
+        let mir =
+            Helpers.codegenReadySource
+                "module Main; struct Padded { bool Flag; i32 Value; } export func Main(): i32 { let value = Padded { Flag: true, Value: 42 }; if value.Flag { return value.Value; } return 0; }"
+
+        let unit = Abi.plan Helpers.target mir |> Helpers.get
+        let layout = unit.Layout.Types |> List.exactlyOne
+        Assert.Equal(8, layout.Size)
+        Assert.Equal(4, layout.Alignment)
+        Assert.Equal<int list>([ 0; 4 ], layout.Fields |> List.map _.Offset)
+        Assert.True(Backend.render unit |> Result.isOk)
+
+        let forgedLayout =
+            { layout with
+                Fields = { layout.Fields.Head with Offset = 1 } :: layout.Fields.Tail }
+
+        let forged =
+            { unit with
+                Layout =
+                    { unit.Layout with
+                        Types = [ forgedLayout ] } }
+
+        Assert.True(Backend.render forged |> Result.isError)
+
     [<Fact; Trait("Category", "LLVM")>]
     member _.``LLVM verifies and emits object from CodegenReady``() =
         let unit = Abi.plan Helpers.target (Helpers.codegenReady 42) |> Helpers.get

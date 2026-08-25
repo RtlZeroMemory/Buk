@@ -14,7 +14,7 @@ param(
     [ValidateSet('S0', 'S1')]
     [string] $Stage,
 
-    [ValidateSet('foundation', 'native-spine')]
+    [ValidateSet('foundation', 'native-spine', 'semantic-algebraic')]
     [string] $Profile
 )
 
@@ -693,7 +693,7 @@ try {
             }
         }
         'validate' {
-            if (-not $Profile) { throw 'validate requires -Profile foundation or native-spine' }
+            if (-not $Profile) { throw 'validate requires -Profile foundation, native-spine, or semantic-algebraic' }
             Invoke-Profile $Profile -EmitReceipt
         }
     }

@@ -1,15 +1,39 @@
 namespace Buk.Codegen
 
 open System
+open System.Collections.Generic
 open System.IO
+open Buk.Base
 open Buk.Project
 open Buk.Mir
+open Buk.Semantics
+
+type PlannedField =
+    { FieldId: FieldId
+      ElementIndex: uint32
+      Offset: int }
+
+type PlannedCase =
+    { CaseId: CaseId
+      Tag: int32
+      Fields: PlannedField list }
+
+type PlannedTypeLayout =
+    { TypeId: TypeId
+      Size: int
+      Alignment: int
+      Elements: TypeId list
+      TagElementIndex: uint32 option
+      TagOffset: int option
+      Fields: PlannedField list
+      Cases: PlannedCase list }
 
 type LayoutPlan =
     { TypeName: string
       Size: int
       Alignment: int
-      Target: TargetIdentity }
+      Target: TargetIdentity
+      Types: PlannedTypeLayout list }
 
 type AbiPlan =
     { Symbol: string
@@ -20,6 +44,7 @@ type AbiPlan =
 type CodegenUnit =
     { ModuleName: string
       Mir: VerifiedCodegenReady
+      Builtins: BuiltinTypes
       Layout: LayoutPlan
       Abi: AbiPlan }
 
@@ -35,23 +60,140 @@ type VerifiedLinkPlan = private VerifiedLinkPlan of LinkPlan
 
 [<RequireQualifiedAccess>]
 module Abi =
+    let private alignUp value alignment =
+        ((value + alignment - 1) / alignment) * alignment
+
+    let private layoutTypes builtins (mir: UncheckedMir) : Result<PlannedTypeLayout list, string> =
+        let definitions =
+            mir.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+        let layouts = Dictionary<TypeId, PlannedTypeLayout>()
+        let visiting = HashSet<TypeId>()
+
+        let rec sizeAndAlignment (typeId: TypeId) : Result<int * int, string> =
+            if typeId = builtins.I32 then
+                Ok(4, 4)
+            elif typeId = builtins.Bool then
+                Ok(1, 1)
+            elif layouts.ContainsKey typeId then
+                let value = layouts[typeId]
+                Ok(value.Size, value.Alignment)
+            else
+                match Map.tryFind typeId definitions with
+                | None -> Error "ABI002 layout references an unknown type"
+                | Some definition -> plan definition |> Result.map (fun value -> value.Size, value.Alignment)
+
+        and plan (definition: MirTypeDefinition) : Result<PlannedTypeLayout, string> =
+            if layouts.ContainsKey definition.TypeId then
+                Ok layouts[definition.TypeId]
+            elif not (visiting.Add definition.TypeId) then
+                Error "ABI003 recursive value layout"
+            else
+                let elements =
+                    match definition.Kind with
+                    | MirStruct
+                    | MirViewStruct -> definition.Fields |> List.map _.Type
+                    | MirEnum -> [ builtins.I32 ]
+                    | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
+                    | MirFlagsEnum -> []
+
+                if definition.Kind = MirFlagsEnum then
+                    visiting.Remove definition.TypeId |> ignore
+                    Error "ABI004 flags enum layout is not admitted"
+                else
+                    let offsets = ResizeArray<int>()
+                    let mutable offset = 0
+                    let mutable alignment = 1
+                    let mutable problem = None
+
+                    for element in elements do
+                        if problem.IsNone then
+                            match sizeAndAlignment element with
+                            | Error value -> problem <- Some value
+                            | Ok(size, elementAlignment) ->
+                                offset <- alignUp offset elementAlignment
+                                offsets.Add offset
+                                offset <- offset + size
+                                alignment <- max alignment elementAlignment
+
+                    match problem with
+                    | Some value ->
+                        visiting.Remove definition.TypeId |> ignore
+                        Error value
+                    | None ->
+                        let fields =
+                            definition.Fields
+                            |> List.mapi (fun index field ->
+                                { FieldId = field.FieldId
+                                  ElementIndex = uint32 index
+                                  Offset = offsets[index] })
+
+                        let mutable elementIndex = 1
+
+                        let cases =
+                            definition.Cases
+                            |> List.mapi (fun tag case ->
+                                let caseFields =
+                                    case.Fields
+                                    |> List.map (fun field ->
+                                        let index = elementIndex
+                                        elementIndex <- elementIndex + 1
+
+                                        { FieldId = field.FieldId
+                                          ElementIndex = uint32 index
+                                          Offset = offsets[index] })
+
+                                { CaseId = case.CaseId
+                                  Tag = int32 tag
+                                  Fields = caseFields })
+
+                        let value: PlannedTypeLayout =
+                            { TypeId = definition.TypeId
+                              Size = alignUp offset alignment
+                              Alignment = alignment
+                              Elements = elements
+                              TagElementIndex = if definition.Cases.IsEmpty then None else Some 0u
+                              TagOffset = if definition.Cases.IsEmpty then None else Some offsets[0]
+                              Fields = fields
+                              Cases = cases }
+
+                        visiting.Remove definition.TypeId |> ignore
+                        layouts.Add(definition.TypeId, value)
+                        Ok value
+
+        mir.Types
+        |> List.fold
+            (fun state definition ->
+                state
+                |> Result.bind (fun values -> plan definition |> Result.map (fun v -> v :: values)))
+            (Ok [])
+        |> Result.map List.rev
+
     let plan target mir =
         if not (Target.isAdmitted target) then
             Error $"ABI001 unsupported target '{target.Triple}'"
         else
-            Ok
-                { ModuleName = "Main"
+            let body = Pipeline.value mir
+            let builtins = Pipeline.builtins mir
+
+            layoutTypes builtins body
+            |> Result.map (fun layouts ->
+                { ModuleName = body.ModuleName
                   Mir = mir
+                  Builtins = builtins
                   Layout =
                     { TypeName = "i32"
                       Size = 4
                       Alignment = 4
-                      Target = target }
+                      Target = target
+                      Types = layouts }
                   Abi =
                     { Symbol = "mainCRTStartup"
                       ReturnType = "i32"
                       CallingConvention = "win64"
-                      Target = target } }
+                      Target = target } })
+
+    let verify unit = plan unit.Abi.Target unit.Mir = Ok unit
 
 [<RequireQualifiedAccess>]
 module LinkPlan =

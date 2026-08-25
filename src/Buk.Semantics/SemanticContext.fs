@@ -2,13 +2,17 @@ namespace Buk.Semantics
 
 open Buk.Base
 
-type BuiltinTypes = { I32: TypeId }
+type BuiltinTypes = { I32: TypeId; Bool: TypeId }
 
 type SemanticContext =
     private
         { NextModule: int
           NextFunction: int
           NextBody: int
+          NextLocal: int
+          NextType: int
+          NextField: int
+          NextCase: int
           Builtins: BuiltinTypes }
 
 [<RequireQualifiedAccess>]
@@ -17,7 +21,13 @@ module SemanticContext =
         { NextModule = 1
           NextFunction = 1
           NextBody = 1
-          Builtins = { I32 = TypeId.create 1 } }
+          NextLocal = 1
+          NextType = 3
+          NextField = 1
+          NextCase = 1
+          Builtins =
+            { I32 = TypeId.create 1
+              Bool = TypeId.create 2 } }
 
     let builtins context = context.Builtins
 
@@ -35,3 +45,23 @@ module SemanticContext =
         BodyId.create context.NextBody,
         { context with
             NextBody = context.NextBody + 1 }
+
+    let addLocal context =
+        LocalId.create context.NextLocal,
+        { context with
+            NextLocal = context.NextLocal + 1 }
+
+    let addType context =
+        TypeId.create context.NextType,
+        { context with
+            NextType = context.NextType + 1 }
+
+    let addField context =
+        FieldId.create context.NextField,
+        { context with
+            NextField = context.NextField + 1 }
+
+    let addCase context =
+        CaseId.create context.NextCase,
+        { context with
+            NextCase = context.NextCase + 1 }
