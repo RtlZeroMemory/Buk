@@ -36,6 +36,7 @@ and HirExpressionKind =
     | HirInt32Constant of int32
     | HirBooleanConstant of bool
     | HirLocal of LocalId
+    | HirPass of PassingMode * bool * HirExpression
     | HirCall of FunctionId * HirExpression list
     | HirInterfaceCall of TypeId * InterfaceId * FunctionId * HirExpression list
     | HirUnary of HirUnaryOperator * HirExpression
@@ -65,6 +66,7 @@ type HirStatement =
 
 type HirParameter =
     { LocalId: LocalId
+      Mode: PassingMode
       Type: TypeId
       Origin: TextRange }
 
@@ -129,6 +131,7 @@ type HirConstraint =
 type HirInterfaceMethod =
     { FunctionId: FunctionId
       Parameters: HirGenericParameter list
+      ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       ResultType: TypeId
       HasDefault: bool }
@@ -183,6 +186,7 @@ module Hir =
             | BoundInt32Constant value -> HirInt32Constant value
             | BoundBooleanConstant value -> HirBooleanConstant value
             | BoundLocal local -> HirLocal local
+            | BoundPass(mode, retires, value) -> HirPass(mode, retires, lowerExpression value)
             | BoundCall(target, arguments) -> HirCall(target, arguments |> List.map lowerExpression)
             | BoundInterfaceCall(subject, interfaceId, target, arguments) ->
                 HirInterfaceCall(subject, interfaceId, target, arguments |> List.map lowerExpression)
@@ -279,6 +283,7 @@ module Hir =
                 function'.Parameters
                 |> List.map (fun parameter ->
                     { LocalId = parameter.LocalId
+                      Mode = parameter.Mode
                       Type = parameter.Type
                       Origin = parameter.Origin })
               ResultType = function'.ResultType
@@ -343,6 +348,7 @@ module Hir =
                           Parameters =
                             method'.GenericParameters
                             |> List.map (fun parameter -> { TypeId = parameter.TypeId })
+                          ParameterModes = method'.ParameterModes
                           ParameterTypes = method'.ParameterTypes
                           ResultType = method'.ResultType
                           HasDefault = method'.HasDefault }) })
@@ -531,8 +537,33 @@ module Hir =
 
         let bodySignatures =
             allBodies
-            |> List.map (fun body -> body.FunctionId, (body.Parameters |> List.map _.Type, body.ResultType))
+            |> List.map (fun body ->
+                body.FunctionId,
+                (body.Parameters |> List.map _.Mode, body.Parameters |> List.map _.Type, body.ResultType))
             |> Map.ofList
+
+        let callSignatures =
+            let templates =
+                program.FunctionTemplates
+                |> List.map (fun template -> template.Body.FunctionId, template)
+                |> Map.ofList
+
+            program.FunctionApplications
+            |> List.choose (fun application ->
+                Map.tryFind application.TemplateFunctionId templates
+                |> Option.map (fun template ->
+                    let substitution =
+                        List.zip template.Parameters application.Arguments
+                        |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                        |> Map.ofList
+
+                    application.FunctionId,
+                    (template.Body.Parameters |> List.map _.Mode,
+                     template.Body.Parameters |> List.map (_.Type >> substitute substitution),
+                     substitute substitution template.Body.ResultType)))
+            |> List.fold
+                (fun signatures (functionId, signature) -> Map.add functionId signature signatures)
+                bodySignatures
 
         let primitiveConst typeId (value: HirExpression) =
             match value.Kind with
@@ -564,6 +595,7 @@ module Hir =
                         |> List.exists (fun method' ->
                             not method'.Parameters.IsEmpty
                             || method'.HasDefault
+                            || method'.ParameterModes.Length <> method'.ParameterTypes.Length
                             || not (validType method'.ResultType)
                             || (method'.ParameterTypes |> List.exists (validType >> not))))))
             || (program.Conformances
@@ -596,6 +628,7 @@ module Hir =
 
                                     Map.tryFind target bodySignatures
                                     <> Some(
+                                        method'.ParameterModes,
                                         method'.ParameterTypes |> List.map (substitute substitution),
                                         substitute substitution method'.ResultType
                                     )
@@ -614,6 +647,7 @@ module Hir =
             match expression.Kind with
             | HirCall(_, arguments) -> arguments |> List.collect expressionDefinitions
             | HirInterfaceCall(_, _, _, arguments) -> arguments |> List.collect expressionDefinitions
+            | HirPass(_, _, operand)
             | HirUnary(_, operand)
             | HirField(operand, _) -> expressionDefinitions operand
             | HirBinary(left, _, right) -> expressionDefinitions left @ expressionDefinitions right
@@ -729,7 +763,7 @@ module Hir =
         let rec verifyPattern subjectType locals pattern =
             match pattern with
             | HirWildcard -> Ok locals
-            | HirBinding local when not (Map.containsKey local locals) -> Ok(Map.add local subjectType locals)
+            | HirBinding local when not (Map.containsKey local locals) -> Ok(Map.add local (subjectType, false) locals)
             | HirInt32Pattern _ when subjectType = builtins.I32 -> Ok locals
             | HirInt32RangePattern(lower, upper, inclusive) when
                 subjectType = builtins.I32 && (lower < upper || (inclusive && lower = upper))
@@ -762,7 +796,7 @@ module Hir =
                 | _ -> Error "HIR021 invalid product pattern"
             | _ -> Error "HIR014 invalid pattern"
 
-        let rec verifyExpression (locals: Map<LocalId, TypeId>) (expression: HirExpression) =
+        let rec verifyExpression (locals: Map<LocalId, TypeId * bool>) (expression: HirExpression) =
             if not (validType expression.Type) then
                 Error "HIR001 invalid or unsupported type identity"
             elif not (validOrigin expression.Origin) then
@@ -771,12 +805,36 @@ module Hir =
                 match expression.Kind with
                 | HirInt32Constant _ when expression.Type = builtins.I32 -> Ok()
                 | HirBooleanConstant _ when expression.Type = builtins.Bool -> Ok()
-                | HirLocal local when Map.containsKey local locals && locals[local] = expression.Type -> Ok()
-                | HirCall(target, arguments) when functions.Contains target ->
-                    arguments
-                    |> List.map (verifyExpression locals)
-                    |> List.tryFind Result.isError
-                    |> Option.defaultValue (Ok())
+                | HirLocal local when Map.tryFind local locals |> Option.exists (fst >> (=) expression.Type) -> Ok()
+                | HirCall(target, arguments) ->
+                    match Map.tryFind target callSignatures with
+                    | Some(parameterModes, parameterTypes, resultType) when
+                        resultType = expression.Type
+                        && parameterModes.Length = arguments.Length
+                        && parameterTypes.Length = arguments.Length
+                        ->
+                        List.zip3 parameterModes parameterTypes arguments
+                        |> List.map (fun (expectedMode, expectedType, argument) ->
+                            match argument.Kind with
+                            | HirPass(mode, retires, passed) when
+                                mode = expectedMode
+                                && (mode = Take || not retires)
+                                && argument.Type = expectedType
+                                && passed.Type = expectedType
+                                && (not retires
+                                    || (match passed.Kind with
+                                        | HirLocal _ -> true
+                                        | _ -> false))
+                                && (mode <> Change
+                                    || (match passed.Kind with
+                                        | HirLocal local -> Map.tryFind local locals |> Option.exists snd
+                                        | _ -> false))
+                                ->
+                                verifyExpression locals passed
+                            | _ -> Error "HIR026 invalid call passing mode")
+                        |> List.tryFind Result.isError
+                        |> Option.defaultValue (Ok())
+                    | _ -> Error "HIR026 invalid call signature"
                 | HirInterfaceCall(subject, interfaceId, target, arguments) when validType subject ->
                     match Map.tryFind target interfaceMethods with
                     | Some(owner, interface', method') when owner = interfaceId ->
@@ -786,18 +844,30 @@ module Hir =
 
                         if
                             resultType <> expression.Type
+                            || method'.ParameterModes.Length <> arguments.Length
                             || parameterTypes.Length <> arguments.Length
-                            || not (
-                                List.forall2
-                                    (fun expected (argument: HirExpression) -> expected = argument.Type)
-                                    parameterTypes
-                                    arguments
-                            )
                         then
                             Error "HIR024 invalid interface call signature"
                         else
-                            arguments
-                            |> List.map (verifyExpression locals)
+                            List.zip3 method'.ParameterModes parameterTypes arguments
+                            |> List.map (fun (expectedMode, expectedType, argument) ->
+                                match argument.Kind with
+                                | HirPass(mode, retires, passed) when
+                                    mode = expectedMode
+                                    && (mode = Take || not retires)
+                                    && argument.Type = expectedType
+                                    && passed.Type = expectedType
+                                    && (not retires
+                                        || (match passed.Kind with
+                                            | HirLocal _ -> true
+                                            | _ -> false))
+                                    && (mode <> Change
+                                        || (match passed.Kind with
+                                            | HirLocal local -> Map.tryFind local locals |> Option.exists snd
+                                            | _ -> false))
+                                    ->
+                                    verifyExpression locals passed
+                                | _ -> Error "HIR024 invalid interface call passing mode")
                             |> List.tryFind Result.isError
                             |> Option.defaultValue (Ok())
                     | _ -> Error "HIR024 invalid interface call signature"
@@ -888,7 +958,7 @@ module Hir =
 
         let rec verifyStatements
             (resultType: TypeId)
-            (locals: Map<LocalId, TypeId>)
+            (locals: Map<LocalId, TypeId * bool>)
             (loopDepth: int)
             (statements: HirStatement list)
             =
@@ -909,13 +979,15 @@ module Hir =
             | statement :: rest ->
                 let next =
                     match statement with
-                    | HirLocalDeclaration(local, _, value, origin) when
+                    | HirLocalDeclaration(local, mutable', value, origin) when
                         validOrigin origin && not (Map.containsKey local locals)
                         ->
                         verifyExpression locals value
-                        |> Result.map (fun () -> Map.add local value.Type locals)
+                        |> Result.map (fun () -> Map.add local (value.Type, mutable') locals)
                     | HirAssignment(local, value, origin) when
-                        validOrigin origin && Map.containsKey local locals && locals[local] = value.Type
+                        validOrigin origin
+                        && (Map.tryFind local locals
+                            |> Option.exists (fun (type', mutable') -> mutable' && type' = value.Type))
                         ->
                         verifyExpression locals value |> Result.map (fun () -> locals)
                     | HirExpressionStatement(value, origin) when validOrigin origin ->
@@ -948,6 +1020,264 @@ module Hir =
 
                 next
                 |> Result.bind (fun nextLocals -> verifyStatements resultType nextLocals loopDepth rest)
+
+        let rec isCopy visiting typeId =
+            if typeId = builtins.I32 || typeId = builtins.Bool then
+                true
+            elif Set.contains typeId visiting then
+                true
+            else
+                match Map.tryFind typeId typeDefinitions with
+                | None -> false
+                | Some definition ->
+                    (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                    |> List.forall (fun field -> isCopy (Set.add typeId visiting) field.Type)
+
+        let rec ownershipExpression
+            (locals: Map<LocalId, TypeId * bool>)
+            (available: Set<LocalId>)
+            (expression: HirExpression)
+            =
+            let fold state (values: HirExpression list) =
+                values
+                |> List.fold
+                    (fun state value ->
+                        state
+                        |> Result.bind (fun available -> ownershipExpression locals available value))
+                    state
+
+            let arguments (values: HirExpression list) =
+                values
+                |> List.fold
+                    (fun state (argument: HirExpression) ->
+                        state
+                        |> Result.bind (fun (available, seen) ->
+                            match argument.Kind with
+                            | HirPass(mode, retires, passed) ->
+                                let directLocal =
+                                    match passed.Kind with
+                                    | HirLocal local -> Some local
+                                    | _ -> None
+
+                                let rec rootLocal (value: HirExpression) =
+                                    match value.Kind with
+                                    | HirLocal local -> Some local
+                                    | HirField(receiver, _) -> rootLocal receiver
+                                    | _ -> None
+
+                                let root = rootLocal passed
+
+                                let conflict =
+                                    root
+                                    |> Option.bind (fun local ->
+                                        Map.tryFind local seen
+                                        |> Option.bind (fun (previousMode, previousRetires, previousCopy) ->
+                                            if
+                                                previousMode = Change
+                                                || previousRetires
+                                                || ((mode = Change || retires) && not previousCopy)
+                                            then
+                                                Some "HIR027 conflicting call authority"
+                                            else
+                                                None))
+
+                                match conflict with
+                                | Some problem -> Error problem
+                                | None ->
+                                    ownershipExpression locals available passed
+                                    |> Result.bind (fun available ->
+                                        match mode, retires, passed.Kind with
+                                        | Take, true, HirLocal local ->
+                                            Ok(Set.remove local available, Map.add local (mode, retires, false) seen)
+                                        | Take, false, HirLocal _ when not (isCopy Set.empty passed.Type) ->
+                                            Error "HIR027 implicit Take requires Copy"
+                                        | Take, _, HirField _ -> Error "HIR027 field Take requires place analysis"
+                                        | Take, true, _ -> Error "HIR027 retiring Take requires a local"
+                                        | Look, true, _
+                                        | Change, true, _ -> Error "HIR027 non-Take argument retires"
+                                        | _ ->
+                                            let add local =
+                                                let copy = isCopy Set.empty passed.Type
+
+                                                match Map.tryFind local seen with
+                                                | Some(previousMode, previousRetires, previousCopy) ->
+                                                    Map.add
+                                                        local
+                                                        ((if mode = Change then Change else previousMode),
+                                                         previousRetires || retires,
+                                                         previousCopy && copy)
+                                                        seen
+                                                | None -> Map.add local (mode, retires, copy) seen
+
+                                            Ok(available, root |> Option.map add |> Option.defaultValue seen))
+                            | _ -> Error "HIR027 call argument has no passing form"))
+                    (Ok(available, Map.empty))
+                |> Result.map fst
+
+            match expression.Kind with
+            | HirLocal local when available.Contains local -> Ok available
+            | HirLocal _ -> Error "HIR027 use of retired local"
+            | HirCall(_, values)
+            | HirInterfaceCall(_, _, _, values) -> arguments values
+            | HirPass _ -> Error "HIR027 passing form outside call"
+            | HirUnary(_, operand)
+            | HirField(operand, _) -> ownershipExpression locals available operand
+            | HirBinary(left, _, right) ->
+                ownershipExpression locals available left
+                |> Result.bind (fun available -> ownershipExpression locals available right)
+            | HirProduct(_, values) -> values |> List.map snd |> fold (Ok available)
+            | HirSumCase(_, _, values) -> values |> fold (Ok available)
+            | HirIs(subject, _, _, _) -> ownershipExpression locals available subject
+            | HirMatch(subject, _, arms, _) ->
+                ownershipExpression locals available subject
+                |> Result.bind (fun initial ->
+                    let outer = locals |> Map.toSeq |> Seq.map fst |> Set.ofSeq
+
+                    arms
+                    |> List.map (fun arm ->
+                        verifyPattern subject.Type locals arm.Pattern
+                        |> Result.bind (fun armLocals ->
+                            let armAvailable =
+                                armLocals |> Map.toSeq |> Seq.map fst |> Set.ofSeq |> Set.union initial
+
+                            let afterCondition =
+                                match arm.Condition with
+                                | Some condition ->
+                                    ownershipExpression armLocals armAvailable condition
+                                    |> Result.bind (fun available ->
+                                        match condition.Kind with
+                                        | HirIs(conditionSubject, _, conditionPattern, _) ->
+                                            verifyPattern conditionSubject.Type armLocals conditionPattern
+                                            |> Result.map (fun conditionLocals ->
+                                                conditionLocals
+                                                |> Map.toSeq
+                                                |> Seq.map fst
+                                                |> Set.ofSeq
+                                                |> Set.union available)
+                                        | _ -> Ok available)
+                                | None -> Ok armAvailable
+
+                            let valueLocals =
+                                match arm.Condition with
+                                | Some { Kind = HirIs(conditionSubject, _, conditionPattern, _) } ->
+                                    verifyPattern conditionSubject.Type armLocals conditionPattern
+                                    |> Result.defaultValue armLocals
+                                | _ -> armLocals
+
+                            afterCondition
+                            |> Result.bind (fun afterCondition ->
+                                if not (Set.isSubset initial afterCondition) then
+                                    Error "HIR027 match condition retires outer local"
+                                else
+                                    ownershipExpression valueLocals afterCondition arm.Value
+                                    |> Result.map (Set.intersect outer))))
+                    |> List.fold
+                        (fun state arm ->
+                            state
+                            |> Result.bind (fun joined ->
+                                arm
+                                |> Result.map (fun available ->
+                                    Some(
+                                        joined
+                                        |> Option.map (Set.intersect available)
+                                        |> Option.defaultValue available
+                                    ))))
+                        (Ok(None: Set<LocalId> option))
+                    |> Result.bind (function
+                        | Some available -> Ok available
+                        | None -> Error "HIR027 match has no ownership exit"))
+            | _ -> Ok available
+
+        let rec ownershipStops statement =
+            match statement with
+            | HirReturn _
+            | HirBreak _
+            | HirContinue _ -> true
+            | HirIf(_, yes, no, _) -> ownershipSequenceStops yes && ownershipSequenceStops no
+            | HirBlock(statements, _) -> ownershipSequenceStops statements
+            | _ -> false
+
+        and ownershipSequenceStops statements =
+            statements |> List.exists ownershipStops
+
+        let rec verifyOwnershipStatements locals available statements =
+            let scoped originalLocals result =
+                result
+                |> Result.map (fun (_, available) ->
+                    originalLocals, Set.intersect available (originalLocals |> Map.toSeq |> Seq.map fst |> Set.ofSeq))
+
+            match statements with
+            | [] -> Ok(locals, available)
+            | statement :: rest ->
+                let next =
+                    match statement with
+                    | HirLocalDeclaration(local, mutable', value, _) ->
+                        ownershipExpression locals available value
+                        |> Result.map (fun available ->
+                            Map.add local (value.Type, mutable') locals, Set.add local available)
+                    | HirAssignment(local, value, _) ->
+                        ownershipExpression locals available value
+                        |> Result.map (fun available -> locals, Set.add local available)
+                    | HirExpressionStatement(value, _)
+                    | HirReturn(value, _) ->
+                        ownershipExpression locals available value
+                        |> Result.map (fun available -> locals, available)
+                    | HirIf(condition, yes, no, _) ->
+                        ownershipExpression locals available condition
+                        |> Result.bind (fun afterCondition ->
+                            let conditionLocals =
+                                match condition.Kind with
+                                | HirIs(subject, _, pattern, _) ->
+                                    verifyPattern subject.Type locals pattern |> Result.defaultValue locals
+                                | _ -> locals
+
+                            let trueAvailable =
+                                conditionLocals
+                                |> Map.toSeq
+                                |> Seq.map fst
+                                |> Set.ofSeq
+                                |> Set.union afterCondition
+
+                            verifyOwnershipStatements conditionLocals trueAvailable yes
+                            |> Result.bind (fun (_, afterTrue) ->
+                                verifyOwnershipStatements locals afterCondition no
+                                |> Result.map (fun (_, afterFalse) ->
+                                    let after =
+                                        match ownershipSequenceStops yes, ownershipSequenceStops no with
+                                        | true, false -> afterFalse
+                                        | false, true -> afterTrue
+                                        | false, false -> Set.intersect afterTrue afterFalse
+                                        | true, true -> afterCondition
+
+                                    locals, Set.intersect after (locals |> Map.toSeq |> Seq.map fst |> Set.ofSeq))))
+                    | HirWhile(condition, body, _) ->
+                        ownershipExpression locals available condition
+                        |> Result.bind (fun afterCondition ->
+                            if not (Set.isSubset available afterCondition) then
+                                Error "HIR027 loop condition retires outer local"
+                            else
+                                verifyOwnershipStatements locals afterCondition body
+                                |> Result.bind (fun (_, afterBody) ->
+                                    if not (Set.isSubset afterCondition afterBody) then
+                                        Error "HIR027 loop body retires outer local"
+                                    else
+                                        Ok(locals, Set.intersect available afterBody)))
+                    | HirLoop(body, _) ->
+                        verifyOwnershipStatements locals available body
+                        |> Result.bind (fun (_, afterBody) ->
+                            if not (Set.isSubset available afterBody) then
+                                Error "HIR027 loop body retires outer local"
+                            else
+                                Ok(locals, Set.intersect available afterBody))
+                    | HirBlock(body, _) -> verifyOwnershipStatements locals available body |> scoped locals
+                    | _ -> Ok(locals, available)
+
+                next
+                |> Result.bind (fun (nextLocals, nextAvailable) ->
+                    if ownershipStops statement then
+                        Ok(nextLocals, nextAvailable)
+                    else
+                        verifyOwnershipStatements nextLocals nextAvailable rest)
 
         let rec hasValueCycle visiting typeId =
             if Set.contains typeId visiting then
@@ -1022,9 +1352,16 @@ module Hir =
                 else
                     let locals =
                         body.Parameters
-                        |> List.fold (fun state parameter -> Map.add parameter.LocalId parameter.Type state) Map.empty
+                        |> List.fold
+                            (fun state parameter ->
+                                Map.add parameter.LocalId (parameter.Type, parameter.Mode = Change) state)
+                            Map.empty
 
-                    verifyStatements body.ResultType locals 0 body.Statements |> Result.map ignore)
+                    let available = body.Parameters |> List.map _.LocalId |> Set.ofList
+
+                    verifyStatements body.ResultType locals 0 body.Statements
+                    |> Result.bind (fun _ -> verifyOwnershipStatements locals available body.Statements)
+                    |> Result.map ignore)
             |> List.tryFind Result.isError
             |> Option.defaultValue (Ok())
             |> Result.map (fun () -> VerifiedHir program)
@@ -1040,6 +1377,9 @@ module Hir =
             | HirInt32Constant number -> $"const.i32 {number}"
             | HirBooleanConstant boolean -> $"const.bool {boolean.ToString().ToLowerInvariant()}"
             | HirLocal local -> $"local#{LocalId.value local}"
+            | HirPass(mode, retires, value) ->
+                let marker = if retires then "!" else ""
+                $"{mode.ToString().ToLowerInvariant()}{marker} ({expression value})"
             | HirCall(target, arguments) ->
                 let rendered = arguments |> List.map expression |> String.concat ", "
                 $"call func#{FunctionId.value target}({rendered})"

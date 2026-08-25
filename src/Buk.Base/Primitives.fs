@@ -1,5 +1,10 @@
 namespace Buk.Base
 
+type PassingMode =
+    | Look
+    | Change
+    | Take
+
 open System
 open System.Security.Cryptography
 open System.Text

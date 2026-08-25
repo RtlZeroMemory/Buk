@@ -36,6 +36,8 @@ type TokenKind =
     | ConformKeyword
     | ToKeyword
     | RequiresKeyword
+    | ChangeKeyword
+    | TakeKeyword
     | Identifier
     | Integer
     | Semicolon
@@ -98,7 +100,8 @@ type GenericParameterSyntax =
     | ConstParameterSyntax of Token * TypeSyntax
 
 type ParameterSyntax =
-    { Type: TypeSyntax
+    { Mode: PassingMode
+      Type: TypeSyntax
       Name: Token option
       Range: TextRange }
 
@@ -136,6 +139,7 @@ and ExpressionSyntax =
     | IntegerExpression of Token
     | BooleanExpression of Token * bool
     | NameExpression of Token
+    | PassingExpression of PassingMode * ExpressionSyntax * TextRange
     | UnaryExpression of UnaryOperator * ExpressionSyntax * TextRange
     | BinaryExpression of ExpressionSyntax * BinaryOperator * ExpressionSyntax * TextRange
     | CallExpression of ExpressionSyntax * ExpressionSyntax list * TextRange
@@ -279,6 +283,8 @@ module Lexer =
         | "conform" -> ConformKeyword
         | "to" -> ToKeyword
         | "requires" -> RequiresKeyword
+        | "change" -> ChangeKeyword
+        | "take" -> TakeKeyword
         | _ -> Identifier
 
     let lex source =
@@ -436,6 +442,7 @@ module Parser =
         | IntegerExpression token
         | BooleanExpression(token, _)
         | NameExpression token -> token.Range.Start
+        | PassingExpression(_, _, range)
         | UnaryExpression(_, _, range)
         | BinaryExpression(_, _, _, range)
         | CallExpression(_, _, range)
@@ -658,7 +665,11 @@ module Parser =
             left
 
         and parseUnary () =
-            if at Minus then
+            if at ChangeKeyword || at TakeKeyword then
+                let token = advance ()
+                let mode = if token.Kind = ChangeKeyword then Change else Take
+                PassingExpression(mode, parseUnary (), rangeFrom token.Range.Start)
+            elif at Minus then
                 let start = (advance ()).Range.Start in UnaryExpression(Negate, parseUnary (), rangeFrom start)
             else
                 parsePrimary ()
@@ -1023,11 +1034,23 @@ module Parser =
 
                 while more && not (at EndOfFile) do
                     let parameterStart = (current ()).Range.Start
+
+                    let mode =
+                        if at ChangeKeyword then
+                            advance () |> ignore
+                            Change
+                        elif at TakeKeyword then
+                            advance () |> ignore
+                            Take
+                        else
+                            Look
+
                     let parameterType = parseType ()
                     let parameterName = expect "SYN016" Identifier "expected parameter name"
 
                     parameters.Add
-                        { Type = parameterType
+                        { Mode = mode
+                          Type = parameterType
                           Name = parameterName
                           Range = rangeFrom parameterStart }
 

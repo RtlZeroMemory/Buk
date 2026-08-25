@@ -43,6 +43,7 @@ type MirValueKind =
     | MirInt32Constant of int32
     | MirBooleanConstant of bool
     | MirLoadLocal of LocalId
+    | MirPass of PassingMode * bool * MirValue
     | MirCall of FunctionId * MirValue list
     | MirInterfaceCall of TypeId * InterfaceId * FunctionId * MirValue list
     | MirUnary of MirUnaryOperator * MirValue
@@ -56,7 +57,7 @@ type MirValueKind =
 and MirValue = { Kind: MirValueKind; Type: TypeId }
 
 type MirInstruction =
-    | MirDeclareLocal of LocalId * TypeId
+    | MirDeclareLocal of LocalId * bool * TypeId
     | MirStoreLocal of LocalId * MirValue
     | MirEvaluate of MirValue
 
@@ -71,7 +72,10 @@ type MirBlock =
       Instructions: MirInstruction list
       Terminator: MirTerminator option }
 
-type MirParameter = { LocalId: LocalId; Type: TypeId }
+type MirParameter =
+    { LocalId: LocalId
+      Mode: PassingMode
+      Type: TypeId }
 
 type MirFunction =
     { FunctionId: FunctionId
@@ -133,6 +137,7 @@ type MirConstraint =
 type MirInterfaceMethod =
     { FunctionId: FunctionId
       Parameters: MirGenericParameter list
+      ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       ResultType: TypeId
       HasDefault: bool }
@@ -183,10 +188,11 @@ module Pipeline =
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fields: Map<FieldId, TypeId * TypeId>)
         (cases: Map<CaseId, TypeId * MirCaseDefinition>)
-        (signatures: Map<FunctionId, TypeId list * TypeId>)
+        (signatures: Map<FunctionId, PassingMode list * TypeId list * TypeId>)
         (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
         (substituteType: Map<TypeId, TypeId> -> TypeId -> TypeId)
         (locals: Map<LocalId, TypeId>)
+        (mutableLocals: Set<LocalId>)
         (assigned: Set<LocalId>)
         (caseFacts: Set<MirValue * CaseId>)
         (value: MirValue)
@@ -201,20 +207,28 @@ module Pipeline =
                 | MirLoadLocal local when Map.tryFind local locals = Some value.Type && assigned.Contains local -> Ok()
                 | MirCall(target, arguments) ->
                     match Map.tryFind target signatures with
-                    | Some(parameterTypes, resultType) when
-                        resultType = value.Type && parameterTypes.Length = arguments.Length
+                    | Some(parameterModes, parameterTypes, resultType) when
+                        resultType = value.Type
+                        && parameterModes.Length = arguments.Length
+                        && parameterTypes.Length = arguments.Length
                         ->
-                        let typesMatch =
-                            List.zip parameterTypes arguments
-                            |> List.forall (fun (expected, argument) -> expected = argument.Type)
-
-                        if not typesMatch then
-                            Error "MIR002 call argument type mismatch"
-                        else
-                            arguments
-                            |> List.map verify
-                            |> List.tryFind Result.isError
-                            |> Option.defaultValue (Ok())
+                        List.zip3 parameterModes parameterTypes arguments
+                        |> List.map (fun (expectedMode, expectedType, argument) ->
+                            match argument.Kind with
+                            | MirPass(mode, retires, passed) when
+                                mode = expectedMode
+                                && (mode = Take || not retires)
+                                && argument.Type = expectedType
+                                && passed.Type = expectedType
+                                && (mode <> Change
+                                    || (match passed.Kind with
+                                        | MirLoadLocal local -> mutableLocals.Contains local
+                                        | _ -> false))
+                                ->
+                                verify passed
+                            | _ -> Error "MIR002 call argument passing mode mismatch")
+                        |> List.tryFind Result.isError
+                        |> Option.defaultValue (Ok())
                     | _ -> Error "MIR003 invalid call target or signature"
                 | MirInterfaceCall(subject, interfaceId, target, arguments) when validTypes.Contains subject ->
                     match Map.tryFind target interfaceMethods with
@@ -228,18 +242,26 @@ module Pipeline =
 
                         if
                             resultType <> value.Type
+                            || method'.ParameterModes.Length <> arguments.Length
                             || parameterTypes.Length <> arguments.Length
-                            || not (
-                                List.forall2
-                                    (fun expected (argument: MirValue) -> expected = argument.Type)
-                                    parameterTypes
-                                    arguments
-                            )
                         then
                             Error "MIR031 invalid interface call signature"
                         else
-                            arguments
-                            |> List.map verify
+                            List.zip3 method'.ParameterModes parameterTypes arguments
+                            |> List.map (fun (expectedMode, expectedType, argument) ->
+                                match argument.Kind with
+                                | MirPass(mode, retires, passed) when
+                                    mode = expectedMode
+                                    && (mode = Take || not retires)
+                                    && argument.Type = expectedType
+                                    && passed.Type = expectedType
+                                    && (mode <> Change
+                                        || (match passed.Kind with
+                                            | MirLoadLocal local -> mutableLocals.Contains local
+                                            | _ -> false))
+                                    ->
+                                    verify passed
+                                | _ -> Error "MIR031 invalid interface call passing mode")
                             |> List.tryFind Result.isError
                             |> Option.defaultValue (Ok())
                     | _ -> Error "MIR031 invalid interface call signature"
@@ -498,6 +520,7 @@ module Pipeline =
                         let kind =
                             match input.Kind with
                             | MirLoadLocal localId -> MirLoadLocal(local localId)
+                            | MirPass(mode, retires, passed) -> MirPass(mode, retires, value passed)
                             | MirCall(functionId, arguments) ->
                                 MirCall(substituteFunction substitution functionId, arguments |> List.map value)
                             | MirInterfaceCall(subject, interfaceId, functionId, arguments) ->
@@ -541,8 +564,8 @@ module Pipeline =
 
                     let instruction =
                         function
-                        | MirDeclareLocal(localId, typeId) ->
-                            MirDeclareLocal(local localId, substituteType substitution typeId)
+                        | MirDeclareLocal(localId, mutable', typeId) ->
+                            MirDeclareLocal(local localId, mutable', substituteType substitution typeId)
                         | MirStoreLocal(localId, stored) -> MirStoreLocal(local localId, value stored)
                         | MirEvaluate evaluated -> MirEvaluate(value evaluated)
 
@@ -558,6 +581,7 @@ module Pipeline =
                         template.Function.Parameters
                         |> List.map (fun parameter ->
                             { LocalId = local parameter.LocalId
+                              Mode = parameter.Mode
                               Type = substituteType substitution parameter.Type })
                       ResultType = substituteType substitution template.Function.ResultType
                       Blocks =
@@ -720,7 +744,10 @@ module Pipeline =
             let signatures =
                 effectiveFunctions
                 |> List.map (fun function' ->
-                    function'.FunctionId, (function'.Parameters |> List.map _.Type, function'.ResultType))
+                    function'.FunctionId,
+                    (function'.Parameters |> List.map _.Mode,
+                     function'.Parameters |> List.map _.Type,
+                     function'.ResultType))
                 |> Map.ofList
 
             let bodyIds = effectiveFunctions |> List.map _.BodyId |> Set.ofList
@@ -733,7 +760,7 @@ module Pipeline =
                        |> List.collect (fun block ->
                            block.Instructions
                            |> List.choose (function
-                               | MirDeclareLocal(local, _) -> Some local
+                               | MirDeclareLocal(local, _, _) -> Some local
                                | _ -> None))))
 
             let interfaceIds = body.Interfaces |> List.map _.InterfaceId |> Set.ofList
@@ -787,6 +814,7 @@ module Pipeline =
                             |> List.exists (fun method' ->
                                 not method'.Parameters.IsEmpty
                                 || method'.HasDefault
+                                || method'.ParameterModes.Length <> method'.ParameterTypes.Length
                                 || not (validTypes.Contains method'.ResultType)
                                 || (method'.ParameterTypes |> List.exists (validTypes.Contains >> not))))))
                 || (body.Conformances
@@ -819,6 +847,7 @@ module Pipeline =
 
                                         Map.tryFind target signatures
                                         <> Some(
+                                            method'.ParameterModes,
                                             method'.ParameterTypes |> List.map (substituteType substitution),
                                             substituteType substitution method'.ResultType
                                         )
@@ -874,7 +903,7 @@ module Pipeline =
                 || bodyIds.Count <> effectiveFunctions.Length
                 || (localIds |> Set.ofList |> Set.count) <> localIds.Length
                 || not (signatures.ContainsKey body.MainFunctionId)
-                || Map.tryFind body.MainFunctionId signatures <> Some([], builtins.I32)
+                || Map.tryFind body.MainFunctionId signatures <> Some([], [], builtins.I32)
             then
                 Error "MIR009 invalid function identity"
             else
@@ -900,20 +929,27 @@ module Pipeline =
                             |> List.collect (fun block ->
                                 block.Instructions
                                 |> List.choose (function
-                                    | MirDeclareLocal(local, type') -> Some(local, type')
+                                    | MirDeclareLocal(local, mutable', type') -> Some(local, mutable', type')
                                     | _ -> None))
 
                         let localEntries =
                             (function'.Parameters
-                             |> List.map (fun parameter -> parameter.LocalId, parameter.Type))
+                             |> List.map (fun parameter -> parameter.LocalId, parameter.Mode = Change, parameter.Type))
                             @ declarations
 
-                        let locals = localEntries |> Map.ofList
+                        let locals =
+                            localEntries |> List.map (fun (local, _, type') -> local, type') |> Map.ofList
+
+                        let mutableLocals =
+                            localEntries
+                            |> List.choose (fun (local, mutable', _) -> if mutable' then Some local else None)
+                            |> Set.ofList
 
                         if
                             ids.Count <> function'.Blocks.Length
                             || locals.Count <> localEntries.Length
-                            || (declarations |> List.exists (fun (_, type') -> not (validTypes.Contains type')))
+                            || (declarations
+                                |> List.exists (fun (_, _, type') -> not (validTypes.Contains type')))
                         then
                             Error "MIR012 duplicate block identity"
                         else
@@ -922,20 +958,25 @@ module Pipeline =
                             let blocks =
                                 function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
 
-                            let incoming = Dictionary<BlockId, Set<LocalId> * Set<MirValue * CaseId>>()
+                            let incoming =
+                                Dictionary<BlockId, Set<LocalId> * Set<LocalId> * Set<MirValue * CaseId>>()
+
                             let queue = Queue<BlockId>()
                             let reached = HashSet<BlockId>()
 
-                            let merge target (assigned, facts) =
+                            let merge target (assigned, available, facts) =
                                 match incoming.TryGetValue target with
-                                | true, (knownAssigned, knownFacts) ->
-                                    let next = Set.intersect knownAssigned assigned, Set.intersect knownFacts facts
+                                | true, (knownAssigned, knownAvailable, knownFacts) ->
+                                    let next =
+                                        Set.intersect knownAssigned assigned,
+                                        Set.intersect knownAvailable available,
+                                        Set.intersect knownFacts facts
 
-                                    if next <> (knownAssigned, knownFacts) then
+                                    if next <> (knownAssigned, knownAvailable, knownFacts) then
                                         incoming[target] <- next
                                         queue.Enqueue target
                                 | _ ->
-                                    incoming.Add(target, (assigned, facts))
+                                    incoming.Add(target, (assigned, available, facts))
                                     queue.Enqueue target
 
                             let verify assigned facts value =
@@ -949,6 +990,7 @@ module Pipeline =
                                     interfaceMethods
                                     substituteType
                                     locals
+                                    mutableLocals
                                     assigned
                                     facts
                                     value
@@ -960,6 +1002,7 @@ module Pipeline =
                                 | MirInterfaceCall(_, _, _, arguments)
                                 | MirSumCase(_, _, arguments) -> arguments |> List.exists (usesLocal local)
                                 | MirUnary(_, operand)
+                                | MirPass(_, _, operand)
                                 | MirField(operand, _)
                                 | MirCaseTest(operand, _)
                                 | MirCasePayload(operand, _, _) -> usesLocal local operand
@@ -967,74 +1010,205 @@ module Pipeline =
                                 | MirProduct(_, values) -> values |> List.exists (snd >> usesLocal local)
                                 | _ -> false
 
-                            let simulate propagate (block: MirBlock) initialAssigned initialFacts =
+                            let rec isCopy visiting typeId =
+                                if typeId = builtins.I32 || typeId = builtins.Bool then
+                                    true
+                                elif Set.contains typeId visiting then
+                                    true
+                                else
+                                    match Map.tryFind typeId typeDefinitions with
+                                    | None -> false
+                                    | Some definition ->
+                                        (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                                        |> List.forall (fun field -> isCopy (Set.add typeId visiting) field.Type)
+
+                            let callAuthority (arguments: MirValue list) =
+                                let seen = Dictionary<LocalId, PassingMode * bool * bool>()
+
+                                let rec rootLocal (value: MirValue) =
+                                    match value.Kind with
+                                    | MirLoadLocal local -> Some local
+                                    | MirField(receiver, _) -> rootLocal receiver
+                                    | _ -> None
+
+                                arguments
+                                |> List.tryPick (fun argument ->
+                                    match argument.Kind with
+                                    | MirPass(mode, retires, passed) ->
+                                        match rootLocal passed with
+                                        | Some local ->
+                                            match seen.TryGetValue local with
+                                            | true, (previousMode, previousRetires, previousCopy) when
+                                                previousMode = Change
+                                                || previousRetires
+                                                || ((mode = Change || retires) && not previousCopy)
+                                                ->
+                                                Some "MIR033 conflicting call authority"
+                                            | _ ->
+                                                let copy = isCopy Set.empty argument.Type
+
+                                                seen[local] <-
+                                                    match seen.TryGetValue local with
+                                                    | true, (previousMode, previousRetires, previousCopy) ->
+                                                        (if mode = Change then Change else previousMode),
+                                                        previousRetires || retires,
+                                                        previousCopy && copy
+                                                    | _ -> mode, retires, copy
+
+                                                None
+                                        | None -> None
+                                    | _ -> None)
+
+                            let rec ownership available (value: MirValue) =
+                                let fold state (values: MirValue list) =
+                                    values
+                                    |> List.fold
+                                        (fun state value ->
+                                            state |> Result.bind (fun available -> ownership available value))
+                                        state
+
+                                let arguments available (values: MirValue list) =
+                                    match callAuthority values with
+                                    | Some problem -> Error problem
+                                    | None ->
+                                        values
+                                        |> List.fold
+                                            (fun state (argument: MirValue) ->
+                                                state
+                                                |> Result.bind (fun available ->
+                                                    match argument.Kind with
+                                                    | MirPass(mode, retires, passed) ->
+                                                        ownership available passed
+                                                        |> Result.bind (fun available ->
+                                                            match mode, retires, passed.Kind with
+                                                            | Take, true, MirLoadLocal local ->
+                                                                Ok(Set.remove local available)
+                                                            | Take, false, MirLoadLocal _ when
+                                                                not (isCopy Set.empty passed.Type)
+                                                                ->
+                                                                Error "MIR032 implicit Take requires Copy"
+                                                            | Take, _, MirField _ ->
+                                                                Error "MIR032 field Take requires place analysis"
+                                                            | Take, true, _ ->
+                                                                Error "MIR032 retiring Take requires a local"
+                                                            | Look, true, _
+                                                            | Change, true, _ ->
+                                                                Error "MIR032 non-Take argument retires"
+                                                            | _ -> Ok available)
+                                                    | _ -> Error "MIR032 call argument has no passing form"))
+                                            (Ok available)
+
+                                match value.Kind with
+                                | MirLoadLocal local when available.Contains local -> Ok available
+                                | MirLoadLocal _ -> Error "MIR032 use of retired local"
+                                | MirCall(_, values)
+                                | MirInterfaceCall(_, _, _, values) -> arguments available values
+                                | MirPass _ -> Error "MIR032 passing form outside call"
+                                | MirUnary(_, operand)
+                                | MirField(operand, _)
+                                | MirCaseTest(operand, _)
+                                | MirCasePayload(operand, _, _) -> ownership available operand
+                                | MirBinary(left, _, right) ->
+                                    ownership available left
+                                    |> Result.bind (fun available -> ownership available right)
+                                | MirProduct(_, values) -> values |> List.map snd |> fold (Ok available)
+                                | MirSumCase(_, _, values) -> values |> fold (Ok available)
+                                | _ -> Ok available
+
+                            let simulate propagate (block: MirBlock) initialAssigned initialAvailable initialFacts =
                                 let mutable assigned = initialAssigned
+                                let mutable available = initialAvailable
                                 let mutable facts = initialFacts
 
                                 for instruction in block.Instructions do
                                     if problem.IsNone then
                                         match instruction with
-                                        | MirDeclareLocal _ -> ()
-                                        | MirStoreLocal(local, value) when Map.tryFind local locals = Some value.Type ->
-                                            match verify assigned facts value with
-                                            | Error value -> problem <- Some value
-                                            | Ok() ->
-                                                assigned <- Set.add local assigned
+                                        | MirDeclareLocal(local, _, _) ->
+                                            assigned <- Set.remove local assigned
+                                            available <- Set.remove local available
 
-                                                facts <-
-                                                    facts
-                                                    |> Set.filter (fun (receiver, _) -> not (usesLocal local receiver))
+                                            facts <-
+                                                facts
+                                                |> Set.filter (fun (receiver, _) -> not (usesLocal local receiver))
+                                        | MirStoreLocal(local, value) when Map.tryFind local locals = Some value.Type ->
+                                            if assigned.Contains local && not (mutableLocals.Contains local) then
+                                                problem <- Some "MIR013 assignment requires mutable local"
+                                            else
+                                                match verify assigned facts value, ownership available value with
+                                                | Error value, _
+                                                | _, Error value -> problem <- Some value
+                                                | Ok(), Ok nextAvailable ->
+                                                    assigned <- Set.add local assigned
+                                                    available <- Set.add local nextAvailable
+
+                                                    facts <-
+                                                        facts
+                                                        |> Set.filter (fun (receiver, _) ->
+                                                            not (usesLocal local receiver))
                                         | MirEvaluate value ->
-                                            match verify assigned facts value with
-                                            | Ok() -> ()
-                                            | Error value -> problem <- Some value
+                                            match verify assigned facts value, ownership available value with
+                                            | Ok(), Ok nextAvailable -> available <- nextAvailable
+                                            | Error value, _
+                                            | _, Error value -> problem <- Some value
                                         | _ -> problem <- Some "MIR013 invalid local instruction"
 
                                 if problem.IsNone then
                                     match block.Terminator with
                                     | Some(MirReturn value) when value.Type = function'.ResultType ->
-                                        match verify assigned facts value with
-                                        | Ok() -> ()
-                                        | Error value -> problem <- Some value
+                                        match verify assigned facts value, ownership available value with
+                                        | Ok(), Ok _ -> ()
+                                        | Error value, _
+                                        | _, Error value -> problem <- Some value
                                     | Some(MirGoto target) when ids.Contains(BlockId.value target) ->
                                         if propagate then
-                                            merge target (assigned, facts)
+                                            merge target (assigned, available, facts)
                                     | Some(MirBranch(condition, whenTrue, whenFalse)) when
                                         condition.Type = builtins.Bool
                                         && ids.Contains(BlockId.value whenTrue)
                                         && ids.Contains(BlockId.value whenFalse)
                                         ->
-                                        match verify assigned facts condition with
-                                        | Error value -> problem <- Some value
-                                        | Ok() when propagate ->
+                                        match verify assigned facts condition, ownership available condition with
+                                        | Error value, _
+                                        | _, Error value -> problem <- Some value
+                                        | Ok(), Ok nextAvailable when propagate ->
                                             match condition.Kind with
                                             | MirCaseTest(receiver, caseId) ->
-                                                merge whenTrue (assigned, Set.add (receiver, caseId) facts)
-                                                merge whenFalse (assigned, Set.remove (receiver, caseId) facts)
+                                                merge
+                                                    whenTrue
+                                                    (assigned, nextAvailable, Set.add (receiver, caseId) facts)
+
+                                                merge
+                                                    whenFalse
+                                                    (assigned, nextAvailable, Set.remove (receiver, caseId) facts)
                                             | _ ->
-                                                merge whenTrue (assigned, facts)
-                                                merge whenFalse (assigned, facts)
-                                        | Ok() -> ()
+                                                merge whenTrue (assigned, nextAvailable, facts)
+                                                merge whenFalse (assigned, nextAvailable, facts)
+                                        | Ok(), Ok _ -> ()
                                     | Some MirUnreachable -> ()
                                     | None -> problem <- Some "MIR014 block has no terminator"
                                     | _ -> problem <- Some "MIR015 invalid terminator"
 
                             let parameterAssignments = parameterLocals
-                            incoming.Add(function'.Blocks.Head.Id, (parameterAssignments, Set.empty))
+
+                            incoming.Add(
+                                function'.Blocks.Head.Id,
+                                (parameterAssignments, parameterAssignments, Set.empty)
+                            )
+
                             queue.Enqueue function'.Blocks.Head.Id
 
                             while queue.Count > 0 && problem.IsNone do
                                 let blockId = queue.Dequeue()
                                 reached.Add blockId |> ignore
-                                let assigned, facts = incoming[blockId]
-                                simulate true blocks[blockId] assigned facts
+                                let assigned, available, facts = incoming[blockId]
+                                simulate true blocks[blockId] assigned available facts
 
                             if problem.IsNone then
                                 let allAssigned = locals |> Map.toSeq |> Seq.map fst |> Set.ofSeq
 
                                 for block in function'.Blocks do
                                     if problem.IsNone && not (reached.Contains block.Id) then
-                                        simulate false block allAssigned Set.empty
+                                        simulate false block allAssigned allAssigned Set.empty
 
                             match problem with
                             | Some value -> Error value
@@ -1109,7 +1283,7 @@ module Pipeline =
             | HirInt32RangePattern _
             | HirBooleanPattern _ -> ()
             | HirBinding local ->
-                block.Instructions.Add(MirDeclareLocal(local, subject.Type))
+                block.Instructions.Add(MirDeclareLocal(local, false, subject.Type))
                 block.Instructions.Add(MirStoreLocal(local, subject))
             | HirCasePattern(_, caseId, payload) ->
                 let definition = cases[caseId]
@@ -1192,6 +1366,12 @@ module Pipeline =
             | HirInt32Constant value -> result (MirInt32Constant value)
             | HirBooleanConstant value -> result (MirBooleanConstant value)
             | HirLocal local -> result (MirLoadLocal local)
+            | HirPass(mode, retires, passed) ->
+                let block, passed = lowerExpression block passed
+
+                block,
+                { Kind = MirPass(mode, retires, passed)
+                  Type = expression.Type }
             | HirCall(target, arguments) ->
                 let block, arguments = lowerExpressions block arguments
 
@@ -1251,9 +1431,9 @@ module Pipeline =
                   Type = expression.Type }
             | HirIs(subject, subjectLocal, pattern, resultLocal) ->
                 let block, subject = lowerExpression block subject
-                block.Instructions.Add(MirDeclareLocal(subjectLocal, subject.Type))
+                block.Instructions.Add(MirDeclareLocal(subjectLocal, false, subject.Type))
                 block.Instructions.Add(MirStoreLocal(subjectLocal, subject))
-                block.Instructions.Add(MirDeclareLocal(resultLocal, builtins.Bool))
+                block.Instructions.Add(MirDeclareLocal(resultLocal, false, builtins.Bool))
                 let whenTrue, whenFalse, joinBlock = createBlock (), createBlock (), createBlock ()
 
                 branchPattern
@@ -1274,14 +1454,14 @@ module Pipeline =
                   Type = builtins.Bool }
             | HirMatch(subject, subjectLocal, arms, resultLocal) ->
                 let block, subject = lowerExpression block subject
-                block.Instructions.Add(MirDeclareLocal(subjectLocal, subject.Type))
+                block.Instructions.Add(MirDeclareLocal(subjectLocal, false, subject.Type))
                 block.Instructions.Add(MirStoreLocal(subjectLocal, subject))
 
                 let subject =
                     { Kind = MirLoadLocal subjectLocal
                       Type = subject.Type }
 
-                block.Instructions.Add(MirDeclareLocal(resultLocal, expression.Type))
+                block.Instructions.Add(MirDeclareLocal(resultLocal, false, expression.Type))
                 let joinBlock = createBlock ()
                 let mutable testBlock = block
 
@@ -1302,7 +1482,7 @@ module Pipeline =
                             match conditionExpression.Kind with
                             | HirIs(subjectExpression, subjectLocal, pattern, _) ->
                                 let conditionEnd, subject = lowerExpression armBlock subjectExpression
-                                conditionEnd.Instructions.Add(MirDeclareLocal(subjectLocal, subject.Type))
+                                conditionEnd.Instructions.Add(MirDeclareLocal(subjectLocal, false, subject.Type))
                                 conditionEnd.Instructions.Add(MirStoreLocal(subjectLocal, subject))
 
                                 let subject =
@@ -1335,9 +1515,9 @@ module Pipeline =
             | Some block, statement :: rest ->
                 let next =
                     match statement with
-                    | HirLocalDeclaration(local, _, value, _) ->
+                    | HirLocalDeclaration(local, mutable', value, _) ->
                         let block, value = lowerExpression block value
-                        block.Instructions.Add(MirDeclareLocal(local, value.Type))
+                        block.Instructions.Add(MirDeclareLocal(local, mutable', value.Type))
                         block.Instructions.Add(MirStoreLocal(local, value))
                         Some block
                     | HirAssignment(local, value, _) ->
@@ -1361,7 +1541,7 @@ module Pipeline =
                         match conditionExpression.Kind with
                         | HirIs(subjectExpression, subjectLocal, pattern, _) ->
                             let conditionEnd, subject = lowerExpression block subjectExpression
-                            conditionEnd.Instructions.Add(MirDeclareLocal(subjectLocal, subject.Type))
+                            conditionEnd.Instructions.Add(MirDeclareLocal(subjectLocal, false, subject.Type))
                             conditionEnd.Instructions.Add(MirStoreLocal(subjectLocal, subject))
 
                             let subject =
@@ -1400,7 +1580,7 @@ module Pipeline =
                         match conditionExpression.Kind with
                         | HirIs(subjectExpression, subjectLocal, pattern, _) ->
                             let conditionEnd, subject = lowerExpression conditionBlock subjectExpression
-                            conditionEnd.Instructions.Add(MirDeclareLocal(subjectLocal, subject.Type))
+                            conditionEnd.Instructions.Add(MirDeclareLocal(subjectLocal, false, subject.Type))
                             conditionEnd.Instructions.Add(MirStoreLocal(subjectLocal, subject))
 
                             let subject =
@@ -1452,6 +1632,7 @@ module Pipeline =
             body.Parameters
             |> List.map (fun parameter ->
                 { LocalId = parameter.LocalId
+                  Mode = parameter.Mode
                   Type = parameter.Type })
           ResultType = body.ResultType
           Blocks =
@@ -1640,6 +1821,7 @@ module Pipeline =
                             { FunctionId = method'.FunctionId
                               Parameters =
                                 method'.Parameters |> List.map (fun parameter -> { TypeId = parameter.TypeId })
+                              ParameterModes = method'.ParameterModes
                               ParameterTypes = method'.ParameterTypes
                               ResultType = method'.ResultType
                               HasDefault = method'.HasDefault }) })
@@ -1682,6 +1864,9 @@ module Pipeline =
             let result kind = Ok { input with Kind = kind }
 
             match input.Kind with
+            | MirPass(mode, retires, passed) ->
+                value passed
+                |> Result.bind (fun passed -> result (MirPass(mode, retires, passed)))
             | MirInterfaceCall(subject, interfaceId, slot, arguments) ->
                 mapResults value arguments
                 |> Result.bind (fun arguments ->

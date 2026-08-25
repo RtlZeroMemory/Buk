@@ -115,7 +115,13 @@ module Backend =
                             LLVMTypeRef.CreateFunction(
                                 llvmType function'.ResultType,
                                 function'.Parameters
-                                |> List.map (fun parameter -> llvmType parameter.Type)
+                                |> List.map (fun parameter ->
+                                    let type' = llvmType parameter.Type
+
+                                    if parameter.Mode = Change then
+                                        LLVMTypeRef.CreatePointer(type', 0u)
+                                    else
+                                        type')
                                 |> List.toArray,
                                 false
                             )
@@ -135,13 +141,20 @@ module Backend =
                             LLVMValueRef.CreateConstInt(context.Int1Type, (if boolean then 1UL else 0UL), false)
                         | MirLoadLocal local ->
                             builder.BuildLoad2(llvmType value.Type, locals[local], $"load_{LocalId.value local}")
+                        | MirPass(_, _, passed) -> emitValue locals passed
                         | MirCall(target, arguments) ->
                             let functionValue, functionType = functions[target]
+
+                            let argument (value: MirValue) =
+                                match value.Kind with
+                                | MirPass(Change, _, { Kind = MirLoadLocal local }) -> locals[local]
+                                | MirPass(_, _, passed) -> emitValue locals passed
+                                | _ -> invalidOp "verified call argument has no passing mode"
 
                             builder.BuildCall2(
                                 functionType,
                                 functionValue,
-                                arguments |> List.map (emitValue locals) |> List.toArray,
+                                arguments |> List.map argument |> List.toArray,
                                 "call"
                             )
                         | MirInterfaceCall _ -> invalidOp "interface call reached LLVM emission"
@@ -223,22 +236,26 @@ module Backend =
                         let locals = Dictionary<LocalId, LLVMValueRef>()
                         builder.PositionAtEnd blocks[function'.Blocks.Head.Id]
 
-                        for parameter in function'.Parameters do
-                            locals.Add(
-                                parameter.LocalId,
-                                builder.BuildAlloca(llvmType parameter.Type, $"local_{LocalId.value parameter.LocalId}")
-                            )
+                        function'.Parameters
+                        |> List.iteri (fun index parameter ->
+                            if parameter.Mode = Change then
+                                locals.Add(parameter.LocalId, functionValue.GetParam(uint32 index))
+                            else
+                                locals.Add(
+                                    parameter.LocalId,
+                                    builder.BuildAlloca(
+                                        llvmType parameter.Type,
+                                        $"local_{LocalId.value parameter.LocalId}"
+                                    )
+                                )
 
-                            builder.BuildStore(
-                                functionValue.GetParam(uint32 locals.Count - 1u),
-                                locals[parameter.LocalId]
-                            )
-                            |> ignore
+                                builder.BuildStore(functionValue.GetParam(uint32 index), locals[parameter.LocalId])
+                                |> ignore)
 
                         for block in function'.Blocks do
                             for instruction in block.Instructions do
                                 match instruction with
-                                | MirDeclareLocal(local, type') when not (locals.ContainsKey local) ->
+                                | MirDeclareLocal(local, _, type') when not (locals.ContainsKey local) ->
                                     locals.Add(
                                         local,
                                         builder.BuildAlloca(llvmType type', $"local_{LocalId.value local}")

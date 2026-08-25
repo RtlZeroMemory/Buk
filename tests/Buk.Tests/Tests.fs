@@ -324,6 +324,120 @@ type BindingHirTests() =
 
         Assert.True(Hir.verify (Helpers.builtins context) invalidRecursive |> Result.isError)
 
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR verifier rejects forged Change authority``() =
+        let context = Helpers.semanticContext ()
+
+        let valid =
+            Helpers.parse
+                "module Main; func Edit(change i32 value): i32 { return value; } export func Main(): i32 { var value = 42; return Edit(change value); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.i32 context))
+            |> Helpers.get
+            |> Hir.lower
+
+        let forged =
+            { valid with
+                Bodies =
+                    valid.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId <> valid.MainFunctionId then
+                            body
+                        else
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.map (function
+                                        | HirLocalDeclaration(local, true, value, origin) ->
+                                            HirLocalDeclaration(local, false, value, origin)
+                                        | statement -> statement) }) }
+
+        Assert.True(Hir.verify (Helpers.builtins context) forged |> Result.isError)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR verifier authenticates Take and retirement``() =
+        let context = Helpers.semanticContext ()
+
+        let valid =
+            Helpers.parse
+                "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let value = 42; let consumed = Consume(take value); return consumed; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.i32 context))
+            |> Helpers.get
+            |> Hir.lower
+
+        let main =
+            valid.Bodies |> List.find (fun body -> body.FunctionId = valid.MainFunctionId)
+
+        let retiredLocal =
+            main.Statements
+            |> List.pick (function
+                | HirLocalDeclaration(local, _, _, _) -> Some local
+                | _ -> None)
+
+        let useAfterTake =
+            { valid with
+                Bodies =
+                    valid.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId <> valid.MainFunctionId then
+                            body
+                        else
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.collect (function
+                                        | HirReturn _ as returned ->
+                                            [ HirExpressionStatement(
+                                                  { Kind = HirLocal retiredLocal
+                                                    Type = Helpers.i32 context
+                                                    Origin = TextRange.create 0 1 },
+                                                  TextRange.create 0 1
+                                              )
+                                              returned ]
+                                        | statement -> [ statement ]) }) }
+
+        Assert.True(Hir.verify (Helpers.builtins context) useAfterTake |> Result.isError)
+
+        let generic =
+            Helpers.parse
+                "module Main; func Consume[T](take T value): T { return value; } func Forward[T](T value): T { return Consume[T](take value); } export func Main(): i32 { return Forward[i32](42); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.i32 context))
+            |> Helpers.get
+            |> Hir.lower
+
+        let implicitNonCopy =
+            { generic with
+                FunctionTemplates =
+                    generic.FunctionTemplates
+                    |> List.map (fun template ->
+                        { template with
+                            Body =
+                                { template.Body with
+                                    Statements =
+                                        template.Body.Statements
+                                        |> List.map (function
+                                            | HirReturn(({ Kind = HirCall(target, arguments) } as call), origin) ->
+                                                HirReturn(
+                                                    { call with
+                                                        Kind =
+                                                            HirCall(
+                                                                target,
+                                                                arguments
+                                                                |> List.map (fun argument ->
+                                                                    match argument.Kind with
+                                                                    | HirPass(Take, true, passed) ->
+                                                                        { argument with
+                                                                            Kind = HirPass(Take, false, passed) }
+                                                                    | _ -> argument)
+                                                            ) },
+                                                    origin
+                                                )
+                                            | statement -> statement) } }) }
+
+        Assert.True(Hir.verify (Helpers.builtins context) implicitNonCopy |> Result.isError)
+
 type SemanticFoundationTests() =
     let program =
         "module Main;\n"
@@ -531,6 +645,19 @@ type SemanticFoundationTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``nested generic call arguments discover every application``() =
+        let source =
+            "module Main; func Identity[T](T value): T { return value; } func Outer[T](T value): T { return value; } func Compose[T](T value): T { return Outer[T](Identity[T](value)); } export func Main(): i32 { return Compose[i32](42); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
     member _.``nominal conformance dispatches named static method``() =
         let source =
             "module Main; interface Valued { type Item = i32; const Default: i32 = 1; func Value(Self input): i32; } struct Box { i32 Value; func Value(Box input): i32 { return input.Value; } } conform Box to Valued; func Read[T](T value): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { return Read[Box](Box { Value: 42 }); }"
@@ -555,6 +682,92 @@ type SemanticFoundationTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``look change and take execute with their frozen authority``() =
+        let source =
+            "module Main; func Bump(change i32 value): i32 { value = value + 1; return value; } func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var value = 41; let changed = Bump(change value); let consumed = Consume(take value); return changed + consumed - 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``bare Copy take stays live and assignment reinitializes explicit take``() =
+        let source =
+            "module Main; func Consume(take i32 value): i32 { return value; } func BeforeChange(i32 copy, change i32 value): i32 { value = value + 2; return copy; } export func Main(): i32 { var value = 20; let copy = Consume(value); let ordered = BeforeChange(value, change value); let moved = Consume(take value); value = 2; return copy + ordered + moved + value - 22; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``ownership joins preserve only surviving control edges``() =
+        let source =
+            "module Main; enum Choice { A, B } func Consume(take i32 value): i32 { return value; } func Match(Choice choice): i32 { let value = 21; let selected = match choice { .A => Consume(take value), .B => Consume(take value), }; return selected + 21; } func Diverge(): i32 { let value = 42; if true { let consumed = Consume(take value); return consumed; } return value; } export func Main(): i32 { return Match(Choice.A) + Diverge() - 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic static dispatch preserves Change authority``() =
+        let source =
+            "module Main; interface Bumpable { func Bump(change Self value): i32; } struct Box { i32 Value; func Bump(change Box value): i32 { value = Box { Value: value.Value + 1 }; return value.Value; } } conform Box to Bumpable; func Apply[T](change T value): i32 requires T: Bumpable { return T.Bump(change value); } export func Main(): i32 { var box = Box { Value: 41 }; let changed = Apply[Box](change box); return changed + box.Value - 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; func Edit(change i32 value): i32 { return value; } export func Main(): i32 { var value = 42; return Edit(value); }",
+                 "SEM119")>]
+    [<InlineData("module Main; func Edit(change i32 value): i32 { return value; } export func Main(): i32 { let value = 42; return Edit(change value); }",
+                 "SEM122")>]
+    [<InlineData("module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let value = 42; let consumed = Consume(take value); return value; }",
+                 "SEM117")>]
+    [<InlineData("module Main; func Consume[T](take T value): T { return value; } func Forward[T](T value): T { return Consume[T](value); } export func Main(): i32 { return 42; }",
+                 "SEM120")>]
+    [<InlineData("module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let value = 42; if true { let consumed = Consume(take value); } return value; }",
+                 "SEM117")>]
+    [<InlineData("module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let value = 42; while true { let consumed = Consume(take value); } return 0; }",
+                 "SEM123")>]
+    [<InlineData("module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var value = 42; loop { let consumed = Consume(take value); break; value = 42; } return value; }",
+                 "SEM123")>]
+    [<InlineData("module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var value = 42; let consumed = Consume(take value); while false { value = 42; } return value; }",
+                 "SEM117")>]
+    [<InlineData("module Main; struct Box { i32 Value; } func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let box = Box { Value: 42 }; return Consume(box.Value); }",
+                 "SEM124")>]
+    [<InlineData("module Main; func Both(change i32 left, change i32 right): i32 { return left + right; } export func Main(): i32 { var value = 21; return Both(change value, change value); }",
+                 "SEM125")>]
+    [<InlineData("module Main; func Ordered(change i32 left, i32 right): i32 { return left + right; } export func Main(): i32 { var value = 21; return Ordered(change value, value); }",
+                 "SEM125")>]
+    [<InlineData("module Main; struct Owner[T] { T Value; } func Both[T](change Owner[T] owner, T value): T { return value; } func Forward[T](change Owner[T] owner): T { return Both[T](change owner, owner.Value); } export func Main(): i32 { return 42; }",
+                 "SEM125")>]
+    [<InlineData("module Main; struct Owner[T] { T Value; i32 Count; } func Use[T](T first, i32 second, change Owner[T] third): i32 { return second; } func Forward[T](change Owner[T] owner): i32 { return Use[T](owner.Value, owner.Count, change owner); } export func Main(): i32 { return 42; }",
+                 "SEM125")>]
+    member _.``invalid ownership authority fails closed``(source: string, expected: string) =
+        let root = Helpers.tempSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | result -> failwithf "expected %s diagnostic, got %A" expected result
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("module Main; interface Valued { func Value(Self input): i32 { return 1; } } export func Main(): i32 { return 0; }",
@@ -795,6 +1008,111 @@ type QueryTests() =
 
 type MirTests() =
     [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR verifier rejects forged passing modes``() =
+        let builtins = Helpers.semanticContext () |> Helpers.builtins
+
+        let valid =
+            Helpers.codegenReadySource
+                "module Main; func Identity(i32 value): i32 { return value; } export func Main(): i32 { return Identity(42); }"
+            |> Pipeline.value
+
+        let forged =
+            { valid with
+                Functions =
+                    valid.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Terminator =
+                                            block.Terminator
+                                            |> Option.map (function
+                                                | MirReturn({ Kind = MirCall(target, [ argument ]) } as returned) ->
+                                                    let passed =
+                                                        match argument.Kind with
+                                                        | MirPass(_, _, value) -> value
+                                                        | _ -> argument
+
+                                                    MirReturn
+                                                        { returned with
+                                                            Kind =
+                                                                MirCall(
+                                                                    target,
+                                                                    [ { argument with
+                                                                          Kind = MirPass(Take, false, passed) } ]
+                                                                ) }
+                                                | terminator -> terminator) }) }) }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Result.isError)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR verifier rejects forged retirement and mutable authority``() =
+        let builtins = Helpers.semanticContext () |> Helpers.builtins
+
+        let moved =
+            Helpers.codegenReadySource
+                "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let value = 42; let consumed = Consume(take value); return consumed; }"
+            |> Pipeline.value
+
+        let retiredLocal =
+            moved.Functions
+            |> List.collect _.Blocks
+            |> List.collect _.Instructions
+            |> List.pick (function
+                | MirEvaluate { Kind = MirCall(_, [ { Kind = MirPass(Take, true, { Kind = MirLoadLocal local }) } ]) }
+                | MirStoreLocal(_,
+                                { Kind = MirCall(_, [ { Kind = MirPass(Take, true, { Kind = MirLoadLocal local }) } ]) }) ->
+                    Some local
+                | _ -> None)
+
+        let useAfterTake =
+            { moved with
+                Functions =
+                    moved.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> moved.MainFunctionId then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                @ [ MirEvaluate
+                                                        { Kind = MirLoadLocal retiredLocal
+                                                          Type = builtins.I32 } ] }) }) }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins useAfterTake |> Result.isError)
+
+        let changed =
+            Helpers.codegenReadySource
+                "module Main; func Edit(change i32 value): i32 { return value; } export func Main(): i32 { var value = 42; return Edit(change value); }"
+            |> Pipeline.value
+
+        let immutableChange =
+            { changed with
+                Functions =
+                    changed.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirDeclareLocal(local, true, type') ->
+                                                    MirDeclareLocal(local, false, type')
+                                                | instruction -> instruction) }) }) }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins immutableChange |> Result.isError)
+
+    [<Fact; Trait("Category", "MIR")>]
     member _.``MIR verifier requires case proof before payload projection``() =
         let builtins = Helpers.semanticContext () |> Helpers.builtins
 
@@ -867,7 +1185,7 @@ type MirTests() =
                                     ) }
                                 { Id = BlockId.create 1
                                   Instructions =
-                                    [ MirDeclareLocal(local, builtins.I32)
+                                    [ MirDeclareLocal(local, false, builtins.I32)
                                       MirStoreLocal(
                                           local,
                                           { Kind = MirInt32Constant 1

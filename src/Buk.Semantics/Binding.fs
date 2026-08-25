@@ -40,6 +40,7 @@ and BoundExpressionKind =
     | BoundInt32Constant of int32
     | BoundBooleanConstant of bool
     | BoundLocal of LocalId
+    | BoundPass of PassingMode * bool * BoundExpression
     | BoundCall of FunctionId * BoundExpression list
     | BoundInterfaceCall of TypeId * InterfaceId * FunctionId * BoundExpression list
     | BoundUnary of BoundUnaryOperator * BoundExpression
@@ -70,6 +71,7 @@ type BoundStatement =
 type BoundParameter =
     { LocalId: LocalId
       Name: string
+      Mode: PassingMode
       Type: TypeId
       Origin: TextRange }
 
@@ -153,6 +155,7 @@ type SemanticInterfaceMethod =
     { FunctionId: FunctionId
       Name: string
       GenericParameters: SemanticGenericParameter list
+      ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       ResultType: TypeId
       HasDefault: bool }
@@ -203,6 +206,7 @@ type private FunctionHeader =
       ConformanceId: ConformanceId option
       GenericParameters: SemanticGenericParameter list
       Constraints: SemanticConstraint list
+      ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       ResultType: TypeId }
 
@@ -244,7 +248,9 @@ type private TypeApplicationDraft =
 type private LocalBinding =
     { Id: LocalId
       Type: TypeId
-      Mutable: bool }
+      Mutable: bool
+      mutable Available: bool
+      mutable Retirements: int }
 
 [<RequireQualifiedAccess>]
 module Binding =
@@ -278,6 +284,7 @@ module Binding =
         | IntegerExpression token
         | BooleanExpression(token, _)
         | NameExpression token -> token.Range
+        | PassingExpression(_, _, range)
         | UnaryExpression(_, _, range)
         | BinaryExpression(_, _, _, range)
         | BracketExpression(_, _, range)
@@ -329,6 +336,7 @@ module Binding =
                       ConformanceId = conformanceId
                       GenericParameters = genericParameters
                       Constraints = constraints
+                      ParameterModes = syntax.Parameters |> List.map _.Mode
                       ParameterTypes =
                         parameterTypes
                         |> List.choose (function
@@ -344,7 +352,8 @@ module Binding =
         (resolveType: TypeSyntax option -> Result<TypeId, Diagnostic>)
         (resolveTypeExpression: ExpressionSyntax -> Result<TypeId, Diagnostic>)
         (resolveFunctionExpression: ExpressionSyntax -> Result<FunctionHeader, Diagnostic>)
-        (resolveInterfaceMethod: TypeId -> Token -> Result<InterfaceId * FunctionId * TypeId list * TypeId, Diagnostic>)
+        (resolveInterfaceMethod:
+            TypeId -> Token -> Result<InterfaceId * FunctionId * PassingMode list * TypeId list * TypeId, Diagnostic>)
         (initialContext: SemanticContext)
         (header: FunctionHeader)
         =
@@ -352,6 +361,18 @@ module Binding =
         let locals = Dictionary<string, LocalBinding>(StringComparer.Ordinal)
         let errors = ResizeArray<Diagnostic>()
         let mutable context = initialContext
+
+        let rec isCopy visiting typeId =
+            if typeId = builtins.I32 || typeId = builtins.Bool then
+                true
+            elif Set.contains typeId visiting then
+                true
+            else
+                match Map.tryFind typeId typeDefinitions with
+                | None -> false
+                | Some definition ->
+                    (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                    |> List.forall (fun field -> isCopy (Set.add typeId visiting) field.Type)
 
         let addLocal name type' mutable' range =
             if locals.ContainsKey name then
@@ -365,10 +386,29 @@ module Binding =
                     name,
                     { Id = localId
                       Type = type'
-                      Mutable = mutable' }
+                      Mutable = mutable'
+                      Available = true
+                      Retirements = 0 }
                 )
 
                 Some localId
+
+        let localNames () = locals.Keys |> Seq.toList |> Set.ofList
+
+        let availability (names: Set<string>) =
+            names |> Seq.map (fun name -> name, locals[name].Available) |> Map.ofSeq
+
+        let retirements (names: Set<string>) =
+            names |> Seq.map (fun name -> name, locals[name].Retirements) |> Map.ofSeq
+
+        let restoreAvailability (state: Map<string, bool>) =
+            state |> Map.iter (fun name available -> locals[name].Available <- available)
+
+        let restoreLocals (before: Set<string>) =
+            locals.Keys
+            |> Seq.filter (before.Contains >> not)
+            |> Seq.toList
+            |> List.iter (locals.Remove >> ignore)
 
         let parameters =
             (header.Syntax.Parameters, header.ParameterTypes)
@@ -379,10 +419,11 @@ module Binding =
                     errors.Add(diagnostic "SEM012" tree syntax.Range "parameter name is missing")
                     None
                 | Some name ->
-                    addLocal name.Text type' false syntax.Range
+                    addLocal name.Text type' (syntax.Mode = Change) syntax.Range
                     |> Option.map (fun localId ->
                         { LocalId = localId
                           Name = name.Text
+                          Mode = syntax.Mode
                           Type = type'
                           Origin = syntax.Range }))
 
@@ -664,7 +705,12 @@ module Binding =
                                     $"unknown case '{caseName.Text}' on '{definition.Name}'"
                             )
 
-            let bindArguments (name: Token) (parameterTypes: TypeId list) (arguments: ExpressionSyntax list) =
+            let bindArguments
+                (name: Token)
+                (parameterModes: PassingMode list)
+                (parameterTypes: TypeId list)
+                (arguments: ExpressionSyntax list)
+                =
                 if parameterTypes.Length <> arguments.Length then
                     Error(
                         diagnostic
@@ -674,38 +720,183 @@ module Binding =
                             $"function '{name.Text}' expects {parameterTypes.Length} arguments, found {arguments.Length}"
                     )
                 else
-                    let boundArguments = arguments |> List.map bindExpression
+                    let seen = Dictionary<string, PassingMode * bool * bool>(StringComparer.Ordinal)
 
-                    match
-                        boundArguments
-                        |> List.tryPick (function
-                            | Error value -> Some value
-                            | Ok _ -> None)
-                    with
-                    | Some problem -> Error problem
-                    | None ->
-                        let values: BoundExpression list =
-                            boundArguments
-                            |> List.choose (function
-                                | Ok value -> Some value
-                                | Error _ -> None)
+                    let passing syntax =
+                        match syntax with
+                        | PassingExpression(mode, operand, _) -> Some mode, operand
+                        | _ -> None, syntax
 
-                        match
-                            List.zip values parameterTypes
-                            |> List.tryFindIndex (fun (value, expected) -> value.Type <> expected)
-                        with
-                        | Some index ->
+                    let rec rootLocal syntax =
+                        match syntax with
+                        | NameExpression token -> Some token
+                        | MemberExpression(receiver, _, _) -> rootLocal receiver
+                        | _ -> None
+
+                    let bindArgument index expectedMode expectedType syntax =
+                        let suppliedMode, operand = passing syntax
+
+                        let bind mode retires =
+                            bindExpression operand
+                            |> Result.bind (fun value ->
+                                if value.Type <> expectedType then
+                                    Error(
+                                        diagnostic
+                                            "SEM019"
+                                            tree
+                                            range
+                                            $"argument {index + 1} to '{name.Text}' has the wrong type"
+                                    )
+                                else
+                                    Ok
+                                        { Kind = BoundPass(mode, retires, value)
+                                          Type = value.Type
+                                          Origin = expressionRange syntax })
+
+                        match expectedMode, suppliedMode with
+                        | Look, None -> bind Look false
+                        | Look, Some _ ->
+                            Error(
+                                diagnostic "SEM121" tree (expressionRange syntax) "Look argument has a passing marker"
+                            )
+                        | Change, Some Change ->
+                            match operand with
+                            | NameExpression token ->
+                                match locals.TryGetValue token.Text with
+                                | true, local when local.Available && local.Mutable -> bind Change false
+                                | true, local when not local.Available ->
+                                    Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
+                                | true, _ ->
+                                    Error(
+                                        diagnostic
+                                            "SEM122"
+                                            tree
+                                            token.Range
+                                            $"change requires mutable binding '{token.Text}'"
+                                    )
+                                | _ -> Error(diagnostic "SEM015" tree token.Range $"unknown value '{token.Text}'")
+                            | _ ->
+                                Error(
+                                    diagnostic
+                                        "SEM122"
+                                        tree
+                                        (expressionRange operand)
+                                        "change requires a mutable local binding"
+                                )
+                        | Change, _ ->
                             Error(
                                 diagnostic
-                                    "SEM019"
+                                    "SEM119"
                                     tree
-                                    range
-                                    $"argument {index + 1} to '{name.Text}' has the wrong type"
+                                    (expressionRange syntax)
+                                    $"argument {index + 1} to '{name.Text}' requires 'change'"
                             )
-                        | None -> Ok values
+                        | Take, Some Change ->
+                            Error(diagnostic "SEM121" tree (expressionRange syntax) "Take argument uses 'change'")
+                        | Take, Some Take ->
+                            match operand with
+                            | MemberExpression _ ->
+                                Error(
+                                    diagnostic
+                                        "SEM124"
+                                        tree
+                                        (expressionRange operand)
+                                        "field transfer requires Phase 3 place analysis"
+                                )
+                            | _ ->
+                                bind
+                                    Take
+                                    (match operand with
+                                     | NameExpression _ -> true
+                                     | _ -> false)
+                            |> Result.map (fun value ->
+                                match operand with
+                                | NameExpression token ->
+                                    let local = locals[token.Text]
+                                    local.Available <- false
+                                    local.Retirements <- local.Retirements + 1
+                                | _ -> ()
+
+                                value)
+                        | Take, None ->
+                            match operand with
+                            | MemberExpression _ ->
+                                Error(
+                                    diagnostic
+                                        "SEM124"
+                                        tree
+                                        (expressionRange operand)
+                                        "field transfer requires Phase 3 place analysis"
+                                )
+                            | NameExpression token ->
+                                match locals.TryGetValue token.Text with
+                                | true, local when not local.Available ->
+                                    Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
+                                | true, local when not (isCopy Set.empty local.Type) ->
+                                    Error(
+                                        diagnostic
+                                            "SEM120"
+                                            tree
+                                            token.Range
+                                            $"Take argument '{token.Text}' requires explicit 'take'"
+                                    )
+                                | _ -> bind Take false
+                            | _ -> bind Take false
+                        | _, Some Look -> Error(diagnostic "SEM121" tree (expressionRange syntax) "invalid Look marker")
+
+                    let rec bindAll index modes types syntax =
+                        match modes, types, syntax with
+                        | [], [], [] -> Ok []
+                        | mode :: remainingModes, type' :: remainingTypes, value :: remaining ->
+                            let suppliedMode, operand = passing value
+                            let retires = mode = Take && suppliedMode = Some Take
+
+                            let conflict =
+                                match rootLocal operand with
+                                | Some token ->
+                                    match seen.TryGetValue token.Text with
+                                    | true, (previousMode, previousRetires, previousCopy) when
+                                        previousMode = Change
+                                        || previousRetires
+                                        || ((mode = Change || retires) && not previousCopy)
+                                        ->
+                                        Some token
+                                    | _ -> None
+                                | _ -> None
+
+                            match conflict with
+                            | Some token ->
+                                Error(
+                                    diagnostic
+                                        "SEM125"
+                                        tree
+                                        token.Range
+                                        $"conflicting call authority for binding '{token.Text}'"
+                                )
+                            | None ->
+                                bindArgument index mode type' value
+                                |> Result.bind (fun bound ->
+                                    match rootLocal operand with
+                                    | Some token ->
+                                        let copy = isCopy Set.empty type'
+
+                                        seen[token.Text] <-
+                                            match seen.TryGetValue token.Text with
+                                            | true, (previousMode, previousRetires, previousCopy) ->
+                                                (if mode = Change then Change else previousMode),
+                                                previousRetires || retires,
+                                                previousCopy && copy
+                                            | _ -> mode, retires, copy
+                                    | _ -> ()
+
+                                    bindAll (index + 1) remainingModes remainingTypes remaining
+                                    |> Result.map (fun rest -> bound :: rest))
+                        | _ -> Error(diagnostic "SEM018" tree range $"invalid call to '{name.Text}'")
+
+                    bindAll 0 parameterModes parameterTypes arguments
 
             let bindCall (name: Token) (target: FunctionHeader) arguments =
-                bindArguments name target.ParameterTypes arguments
+                bindArguments name target.ParameterModes target.ParameterTypes arguments
                 |> Result.map (fun values ->
                     { Kind = BoundCall(target.FunctionId, values)
                       Type = target.ResultType
@@ -727,12 +918,15 @@ module Binding =
                       Origin = token.Range }
             | NameExpression token ->
                 match locals.TryGetValue token.Text with
-                | true, local ->
+                | true, local when local.Available ->
                     Ok
                         { Kind = BoundLocal local.Id
                           Type = local.Type
                           Origin = token.Range }
+                | true, _ -> Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
                 | _ -> Error(diagnostic "SEM015" tree token.Range $"unknown value '{token.Text}'")
+            | PassingExpression _ ->
+                Error(diagnostic "SEM118" tree range "change/take is only valid on a call argument")
             | UnaryExpression(Negate, operand, _) ->
                 match bindExpression operand with
                 | Ok operand when operand.Type = builtins.I32 ->
@@ -774,8 +968,8 @@ module Binding =
                 | Error problem -> Error problem
                 | Ok subjectType ->
                     resolveInterfaceMethod subjectType methodName
-                    |> Result.bind (fun (interfaceId, functionId, parameterTypes, resultType) ->
-                        bindArguments methodName parameterTypes arguments
+                    |> Result.bind (fun (interfaceId, functionId, parameterModes, parameterTypes, resultType) ->
+                        bindArguments methodName parameterModes parameterTypes arguments
                         |> Result.map (fun values ->
                             { Kind = BoundInterfaceCall(subjectType, interfaceId, functionId, values)
                               Type = resultType
@@ -935,6 +1129,9 @@ module Binding =
                     let coveredCases = HashSet<CaseId>()
                     let mutable wildcardCovered = false
                     let mutable productCovered = false
+                    let outer = localNames ()
+                    let initial = availability outer
+                    let armStates = ResizeArray<Map<string, bool>>()
 
                     let rec coverageKey pattern =
                         match pattern with
@@ -976,7 +1173,7 @@ module Binding =
                         | _ -> None
 
                     for arm in arms do
-                        let before = locals.Keys |> Seq.toList |> Set.ofList
+                        restoreAvailability initial
 
                         match bindPattern subject.Type true arm.Pattern with
                         | Error problem -> errors.Add problem
@@ -1001,6 +1198,16 @@ module Binding =
                                 | _ -> bindExpression syntax
 
                             let condition = arm.Condition |> Option.map bindArmCondition
+                            let afterCondition = availability outer
+
+                            if
+                                initial
+                                |> Map.exists (fun name available -> available && not afterCondition[name])
+                            then
+                                errors.Add(
+                                    diagnostic "SEM126" tree arm.Range "match condition cannot retire an outer binding"
+                                )
+
                             let value = bindExpression arm.Value
 
                             match condition with
@@ -1012,6 +1219,7 @@ module Binding =
                             match value with
                             | Error problem -> errors.Add problem
                             | Ok value ->
+                                armStates.Add(availability outer)
                                 let key = coverageKey pattern
                                 let caseCovered = caseIdentity pattern |> Option.exists coveredCases.Contains
 
@@ -1041,10 +1249,14 @@ module Binding =
                                           Origin = arm.Range }
                                     )
 
-                        locals.Keys
-                        |> Seq.filter (fun name -> not (before.Contains name))
-                        |> Seq.toList
-                        |> List.iter (locals.Remove >> ignore)
+                        restoreLocals outer
+
+                    restoreAvailability initial
+
+                    if armStates.Count > 0 then
+                        initial
+                        |> Map.iter (fun name _ ->
+                            locals[name].Available <- armStates |> Seq.forall (fun state -> state[name]))
 
                     if boundArms.Count = 0 then
                         Error(diagnostic "SEM063" tree range "match must have at least one valid arm")
@@ -1083,6 +1295,16 @@ module Binding =
                                       Origin = range }
             | InvalidExpression _ -> Error(diagnostic "SEM020" tree range "invalid expression")
 
+        let rec statementDiverges statement =
+            match statement with
+            | BoundReturn _ -> true
+            | BoundIf(_, whenTrue, whenFalse, _) -> sequenceDiverges whenTrue && sequenceDiverges whenFalse
+            | BoundBlock(statements, _) -> sequenceDiverges statements
+            | _ -> false
+
+        and sequenceDiverges statements =
+            statements |> List.exists statementDiverges
+
         let rec bindStatements (loopDepth: int) (statements: StatementSyntax list) : BoundStatement list =
             statements |> List.choose (bindStatement loopDepth)
 
@@ -1115,12 +1337,6 @@ module Binding =
                               Type = builtins.Bool
                               Origin = expressionRange syntax })
                 | _ -> bindExpression syntax
-
-            let restoreLocals (before: Set<string>) =
-                locals.Keys
-                |> Seq.filter (before.Contains >> not)
-                |> Seq.toList
-                |> List.iter (locals.Remove >> ignore)
 
             match statement with
             | BindingStatement(kind, name, annotation, value, range) ->
@@ -1155,7 +1371,9 @@ module Binding =
                 | (true, local), Ok value when local.Type <> value.Type ->
                     errors.Add(diagnostic "SEM025" tree range $"assignment to '{name.Text}' has the wrong type")
                     None
-                | (true, local), Ok value -> Some(BoundAssignment(local.Id, value, range))
+                | (true, local), Ok value ->
+                    local.Available <- true
+                    Some(BoundAssignment(local.Id, value, range))
                 | (false, _), _ ->
                     errors.Add(diagnostic "SEM015" tree name.Range $"unknown value '{name.Text}'")
                     None
@@ -1185,9 +1403,24 @@ module Binding =
 
                 match bindCondition condition with
                 | Ok condition when condition.Type = builtins.Bool ->
+                    let initial = availability before
                     let boundTrue = bindStatements loopDepth whenTrue
+                    let afterTrue = availability before
                     restoreLocals before
-                    let boundFalse = bindScopedStatements loopDepth whenFalse
+                    restoreAvailability initial
+                    let boundFalse = bindStatements loopDepth whenFalse
+                    let afterFalse = availability before
+                    restoreLocals before
+
+                    initial
+                    |> Map.iter (fun name available ->
+                        locals[name].Available <-
+                            match sequenceDiverges boundTrue, sequenceDiverges boundFalse with
+                            | true, false -> afterFalse[name]
+                            | false, true -> afterTrue[name]
+                            | false, false -> afterTrue[name] && afterFalse[name]
+                            | true, true -> available)
+
                     Some(BoundIf(condition, boundTrue, boundFalse, range))
                 | Ok condition ->
                     restoreLocals before
@@ -1199,11 +1432,35 @@ module Binding =
                     None
             | WhileStatement(condition, body, range) ->
                 let before = locals.Keys |> Seq.toList |> Set.ofList
+                let beforeCondition = availability before
+                let beforeRetirements = retirements before
 
                 match bindCondition condition with
                 | Ok condition when condition.Type = builtins.Bool ->
+                    let afterCondition = availability before
+                    let afterConditionRetirements = retirements before
+
+                    if
+                        beforeRetirements
+                        |> Map.exists (fun name count -> afterConditionRetirements[name] > count)
+                    then
+                        errors.Add(diagnostic "SEM123" tree condition.Origin "loop condition cannot retire a binding")
+
                     let boundBody = bindStatements (loopDepth + 1) body
+                    let afterBody = availability before
+                    let afterBodyRetirements = retirements before
+
+                    if
+                        afterConditionRetirements
+                        |> Map.exists (fun name count -> afterBodyRetirements[name] > count)
+                    then
+                        errors.Add(diagnostic "SEM123" tree range "loop body cannot retire an outer binding")
+
                     restoreLocals before
+
+                    beforeCondition
+                    |> Map.iter (fun name available -> locals[name].Available <- available && afterBody[name])
+
                     Some(BoundWhile(condition, boundBody, range))
                 | Ok condition ->
                     restoreLocals before
@@ -1213,7 +1470,26 @@ module Binding =
                     restoreLocals before
                     errors.Add problem
                     None
-            | LoopStatement(body, range) -> Some(BoundLoop(bindScopedStatements (loopDepth + 1) body, range))
+            | LoopStatement(body, range) ->
+                let before = locals.Keys |> Seq.toList |> Set.ofList
+                let initial = availability before
+                let beforeRetirements = retirements before
+                let bound = bindStatements (loopDepth + 1) body
+                let afterBody = availability before
+                let afterRetirements = retirements before
+
+                if
+                    beforeRetirements
+                    |> Map.exists (fun name count -> afterRetirements[name] > count)
+                then
+                    errors.Add(diagnostic "SEM123" tree range "loop body cannot retire an outer binding")
+
+                restoreLocals before
+
+                initial
+                |> Map.iter (fun name available -> locals[name].Available <- available && afterBody[name])
+
+                Some(BoundLoop(bound, range))
             | BreakStatement range when loopDepth > 0 -> Some(BoundBreak range)
             | ContinueStatement range when loopDepth > 0 -> Some(BoundContinue range)
             | BreakStatement range ->
@@ -1225,15 +1501,6 @@ module Binding =
             | BlockStatement(body, range) -> Some(BoundBlock(bindScopedStatements loopDepth body, range))
 
         let statements = bindStatements 0 header.Syntax.Body
-
-        let rec diverges statement =
-            match statement with
-            | BoundReturn _ -> true
-            | BoundIf(_, whenTrue, whenFalse, _) -> sequenceDiverges whenTrue && sequenceDiverges whenFalse
-            | BoundBlock(statements, _) -> sequenceDiverges statements
-            | _ -> false
-
-        and sequenceDiverges statements = statements |> List.exists diverges
 
         if not (sequenceDiverges statements) then
             errors.Add(diagnostic "SEM030" tree header.Syntax.Range $"function '{header.Name}' may not return a value")
@@ -1875,6 +2142,7 @@ module Binding =
                                     { FunctionId = functionId
                                       Name = name.Text
                                       GenericParameters = parameters
+                                      ParameterModes = syntax.Parameters |> List.map _.Mode
                                       ParameterTypes = parameterTypes
                                       ResultType = resultType
                                       HasDefault = not syntax.DeclarationOnly }
@@ -2499,6 +2767,7 @@ module Binding =
                                                 Some(
                                                     interface'.InterfaceId,
                                                     method'.FunctionId,
+                                                    method'.ParameterModes,
                                                     method'.ParameterTypes
                                                     |> List.map (substituteType typeSubstitution Set.empty),
                                                     substituteType typeSubstitution Set.empty method'.ResultType
@@ -2557,6 +2826,7 @@ module Binding =
                         | BoundCall(target, arguments) -> target :: (arguments |> List.collect expressionCalls)
                         | BoundInterfaceCall(_, _, _, arguments)
                         | BoundSumCase(_, _, arguments) -> arguments |> List.collect expressionCalls
+                        | BoundPass(_, _, operand)
                         | BoundUnary(_, operand)
                         | BoundField(operand, _) -> expressionCalls operand
                         | BoundBinary(left, _, right) -> expressionCalls left @ expressionCalls right
@@ -2840,10 +3110,11 @@ module Binding =
                                                 (fun state (source, target) -> Map.add source target state)
                                                 substitution
 
-                                        candidate.ParameterTypes = (method.ParameterTypes
-                                                                    |> List.map (
-                                                                        substituteType methodSubstitution Set.empty
-                                                                    ))
+                                        candidate.ParameterModes = method.ParameterModes
+                                        && candidate.ParameterTypes = (method.ParameterTypes
+                                                                       |> List.map (
+                                                                           substituteType methodSubstitution Set.empty
+                                                                       ))
                                         && candidate.ResultType = substituteType
                                             methodSubstitution
                                             Set.empty

@@ -30,9 +30,10 @@ associated types, nominal conformance, Look/Change/Take, Copy, typed failure,
 Panic/Trap, StorageReclaim, Allocator and `in:`/`into:`, MustDrop/use/defer, and
 fallible-Take disposition.
 
-Validated checkpoint: ordinary functions/control and the closed algebraic core
-through native layout. Next: canonical generics and interfaces; Phase 2 remains
-active.
+Validated checkpoints: ordinary functions/control, the closed algebraic core,
+ordinary generics and named static interfaces, and Look/Change/Take with
+structural Copy and move retirement through native execution. Next: typed
+failure as a distinct control edge; Phase 2 remains active.
 
 ## Phase 3 — borrow core
 
