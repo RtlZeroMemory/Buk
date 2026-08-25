@@ -32,7 +32,7 @@
       "conditionalLanes": []
     },
     "native-spine": {
-      "implemented": false,
+      "implemented": true,
       "rootSteps": [
         "doctor",
         "format-check",

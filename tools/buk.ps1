@@ -2,10 +2,14 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('doctor', 'truth', 'format', 'build', 'test', 'check', 'validate')]
+    [ValidateSet('doctor', 'truth', 'restore', 'format', 'build', 'test', 'check', 'validate')]
     [string] $Command,
 
     [switch] $Check,
+
+    [switch] $Locked,
+
+    [string] $Filter,
 
     [ValidateSet('S0', 'S1')]
     [string] $Stage,
@@ -66,7 +70,7 @@ function Assert-ImplementationWorkspace {
 }
 
 function Get-LinkerCommand {
-    $candidates = if ($IsWindows) { @('lld-link', 'link') } else { @('cc', 'clang', 'gcc') }
+    $candidates = if ($IsWindows) { @('lld-link') } else { @('cc', 'clang', 'gcc') }
     foreach ($candidate in $candidates) {
         $found = Get-Command $candidate -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($found) { return $found }
@@ -79,7 +83,7 @@ function Get-LinkerVersionArgument([string] $Name) {
     return '--version'
 }
 
-function Get-DoctorErrors([string] $Root = $script:RepositoryRoot, [switch] $PolicyOnly) {
+function Get-DoctorErrors([string] $Root = $script:RepositoryRoot, [switch] $PolicyOnly, [switch] $LinkerUnavailable) {
     $errors = [System.Collections.Generic.List[string]]::new()
     if (-not (Test-Path -LiteralPath (Join-Path $Root '.git'))) { $errors.Add('repository root has no .git') }
     if ($PSVersionTable.PSVersion.Major -lt 7) { $errors.Add('PowerShell 7 or newer is required') }
@@ -145,9 +149,9 @@ function Get-DoctorErrors([string] $Root = $script:RepositoryRoot, [switch] $Pol
             if ($selectedSdk -ne '10.0.303') { $errors.Add("selected .NET SDK must be exact stable 10.0.303, found '$selectedSdk'") }
             if ($selectedSdk -match '(?i)preview|rc') { $errors.Add('preview .NET SDK selection is forbidden') }
         }
-        $linker = Get-LinkerCommand
+        $linker = if ($LinkerUnavailable) { $null } else { Get-LinkerCommand }
         if (-not $linker) {
-            $errors.Add('no admitted host linker found (lld-link/link on Windows; cc/clang/gcc elsewhere)')
+            $errors.Add('no admitted host linker found (lld-link on Windows; cc/clang/gcc elsewhere)')
         }
         else {
             $versionArgument = Get-LinkerVersionArgument $linker.Name
@@ -219,7 +223,8 @@ function Get-TruthErrors([string] $Root = $script:RepositoryRoot) {
 
     $activeFeatures = @($project.features.PSObject.Properties | Where-Object Value -EQ 'implementation-active')
     if ($null -eq $project.activeGoal -and $activeFeatures.Count -gt 0) { $errors.Add('active feature exists while activeGoal is null') }
-    if ($null -ne $project.activeGoal -and $project.implementation -ne 'implementation-active') { $errors.Add('activeGoal requires implementation=implementation-active') }
+    if ($null -ne $project.activeGoal -and $activeFeatures.Count -ne 1) { $errors.Add('activeGoal requires exactly one implementation-active feature') }
+    if ($project.PSObject.Properties.Name -contains 'implementation') { $errors.Add('redundant project-level implementation field exists') }
     if ($project.features.'native-spine' -eq 'ready' -and @($project.blockers).Count -gt 0) { $errors.Add('ready native-spine has project blockers') }
 
     $knownSteps = @($profiles.knownStepIds)
@@ -330,6 +335,15 @@ function New-SelfTestRoot {
     return $root
 }
 
+function Remove-GeneratedDirectory([string] $Path, [string] $AllowedParent, [string] $NamePattern) {
+    $resolved = [IO.Path]::GetFullPath($Path)
+    $allowedPrefix = [IO.Path]::GetFullPath($AllowedParent).TrimEnd('\') + '\'
+    if (-not $resolved.StartsWith($allowedPrefix, [StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($resolved) -notlike $NamePattern) {
+        throw "unsafe generated-directory cleanup target '$resolved'"
+    }
+    if (Test-Path -LiteralPath $resolved) { Remove-Item -LiteralPath $resolved -Recurse -Force }
+}
+
 function Assert-SelfTestDetection([string] $Name, [string] $Expected, [scriptblock] $Mutation, [switch] $Doctor) {
     $root = New-SelfTestRoot
     try {
@@ -337,7 +351,7 @@ function Assert-SelfTestDetection([string] $Name, [string] $Expected, [scriptblo
         $errors = if ($Doctor) { Get-DoctorErrors -Root $root -PolicyOnly } else { Get-TruthErrors -Root $root }
         if (-not (@($errors) -match [regex]::Escape($Expected))) { throw "self-test '$Name' was not rejected as '$Expected': $($errors -join '; ')" }
     }
-    finally { Remove-Item -LiteralPath $root -Recurse -Force }
+    finally { Remove-GeneratedDirectory $root ([IO.Path]::GetTempPath()) 'buk-harness-*' }
 }
 
 function Test-Harness {
@@ -357,12 +371,14 @@ function Test-Harness {
     Assert-SelfTestDetection 'wrong SDK' 'exact SDK 10.0.303' { param($r) $p=Join-Path $r 'global.json'; $j=Read-Json $p; $j.sdk.version='9.0.100'; Write-TestJson $p $j } -Doctor
     Assert-SelfTestDetection 'ambient NuGet' 'only nuget.org' { param($r) $p=Join-Path $r 'NuGet.Config'; $s=Get-Content -Raw $p; $s=$s.Replace('</packageSources>', '<add key="ambient" value="https://example.invalid/v3/index.json" /></packageSources>'); Set-Content -LiteralPath $p -Value $s } -Doctor
     Assert-SelfTestDetection 'unknown profile step' 'unknown step' { param($r) $p=Join-Path $r 'development/agent-workflow-profiles.json'; $j=Read-Json $p; $j.profiles.foundation.rootSteps=@($j.profiles.foundation.rootSteps)+@('unknown-step'); Write-TestJson $p $j }
+    if (-not (@(Get-DoctorErrors -LinkerUnavailable) -match 'no admitted host linker found')) { throw 'doctor self-test did not detect a missing linker' }
 
     $profiles = Read-Json (Join-Path $script:RepositoryRoot 'development/agent-workflow-profiles.json')
-    if ($profiles.profiles.'native-spine'.implemented -ne $false -or (Get-ImplementationWorkspace)) { throw 'native-spine pre-implementation guard is not active' }
-    $nativeRejected = $false
-    try { Invoke-Profile native-spine } catch { $nativeRejected = $_.Exception.Message -like 'NOT IMPLEMENTED:*' }
-    if (-not $nativeRejected) { throw 'native-spine profile did not return NOT IMPLEMENTED before workspace initialization' }
+    if ($profiles.profiles.'native-spine'.implemented -eq $false) {
+        $nativeRejected = $false
+        try { Invoke-Profile native-spine } catch { $nativeRejected = $_.Exception.Message -like 'NOT IMPLEMENTED:*' }
+        if (-not $nativeRejected) { throw 'native-spine profile did not return NOT IMPLEMENTED before its routes were activated' }
+    }
     & git -C $script:RepositoryRoot check-ignore -q '.buk/receipts/foundation/test.json'
     if ($LASTEXITCODE -ne 0) { throw '.buk receipt directory is not ignored' }
     $paths = Get-ProspectiveTrackedFiles
@@ -381,7 +397,7 @@ function Test-Harness {
         if ($emptyDigest -eq $missingDigest) { throw 'tracked-content digest does not distinguish missing from empty content' }
     }
     finally {
-        if (Test-Path -LiteralPath $digestTestDirectory) { Remove-Item -LiteralPath $digestTestDirectory -Recurse -Force }
+        Remove-GeneratedDirectory $digestTestDirectory (Join-Path $script:RepositoryRoot '.buk') 'selftest'
     }
     Write-Host 'PASS harness-self-test'
 }
@@ -407,18 +423,174 @@ function Invoke-DiffCheck {
     Write-Host 'PASS diff-check'
 }
 
-function Invoke-WorkspaceCommand([string] $Operation, [switch] $VerifyFormat) {
+function Invoke-WorkspaceCommand([string] $Operation, [switch] $VerifyFormat, [switch] $LockedRestore, [string] $TestFilter) {
     $workspace = Assert-ImplementationWorkspace
     switch ($Operation) {
         'format' {
-            $arguments = @('format', $workspace)
-            if ($VerifyFormat) { $arguments += '--verify-no-changes' }
+            & dotnet tool restore *> $null
+            if ($LASTEXITCODE -ne 0) { throw 'dotnet tool restore failed' }
+            foreach ($relative in @('src', 'tests/Buk.Tests')) {
+                $arguments = @('tool', 'run', 'fantomas', '--', (Join-Path $script:RepositoryRoot $relative))
+                if ($VerifyFormat) { $arguments += '--check' }
+                & dotnet @arguments
+                if ($LASTEXITCODE -ne 0) { throw "Fantomas failed for '$relative'" }
+            }
+        }
+        'restore' {
+            & dotnet tool restore
+            if ($LASTEXITCODE -ne 0) { throw 'dotnet tool restore failed' }
+            $arguments = @('restore', $workspace)
+            if ($LockedRestore) { $arguments += '--locked-mode' }
             & dotnet @arguments
         }
         'build' { & dotnet build $workspace --configuration Release --no-restore }
-        'test' { & dotnet test $workspace --configuration Release --no-build }
+        'test' {
+            $arguments = @('test', $workspace, '--configuration', 'Release', '--no-build')
+            if ($TestFilter) { $arguments += @('--filter', $TestFilter) }
+            & dotnet @arguments
+        }
     }
     if ($LASTEXITCODE -ne 0) { throw "dotnet $Operation failed" }
+}
+
+function Test-Architecture([string] $Root = $script:RepositoryRoot) {
+    $expected = @(
+        'Buk.Base', 'Buk.SourceSyntax', 'Buk.Project', 'Buk.Semantics',
+        'Buk.Mir', 'Buk.Codegen', 'Buk.Backend.Llvm', 'Buk.Compiler'
+    )
+    $rank = @{}
+    for ($index = 0; $index -lt $expected.Count; $index++) { $rank[$expected[$index]] = $index }
+
+    $projects = @(Get-ChildItem -LiteralPath (Join-Path $Root 'src') -Filter '*.fsproj' -File -Recurse)
+    $names = @($projects.BaseName | Sort-Object)
+    if (@(Compare-Object ($expected | Sort-Object) $names).Count -gt 0) {
+        throw "production project set differs from architecture: $($names -join ', ')"
+    }
+
+    foreach ($project in $projects) {
+        [xml] $xml = Get-Content -Raw -LiteralPath $project.FullName
+        $compileItems = @($xml.Project.ItemGroup.Compile | Where-Object Include)
+        if ($compileItems.Count -eq 0) { throw "empty placeholder production project '$($project.BaseName)'" }
+        foreach ($item in $compileItems) {
+            $sourcePath = Join-Path $project.DirectoryName $item.Include
+            if (-not (Test-Path -LiteralPath $sourcePath)) { throw "missing compiled source '$sourcePath'" }
+            $source = Get-Content -Raw -LiteralPath $sourcePath
+            if ($source -notmatch '(?m)^\s*(type|module|let|namespace)\b') { throw "compiled source has no production behavior '$sourcePath'" }
+        }
+
+        foreach ($reference in @($xml.Project.ItemGroup.ProjectReference | Where-Object Include)) {
+            $targetPath = [IO.Path]::GetFullPath((Join-Path $project.DirectoryName $reference.Include))
+            $targetName = [IO.Path]::GetFileNameWithoutExtension($targetPath)
+            if (-not $rank.ContainsKey($targetName)) { throw "unknown production project reference '$targetName' from '$($project.BaseName)'" }
+            if ($rank[$targetName] -ge $rank[$project.BaseName]) { throw "illegal project direction '$($project.BaseName)' -> '$targetName'" }
+        }
+
+        $llvmReferences = @($xml.Project.ItemGroup.PackageReference | Where-Object { $_.Include -like 'LLVMSharp*' -or $_.Include -eq 'libLLVM' })
+        if ($llvmReferences.Count -gt 0 -and $project.BaseName -ne 'Buk.Backend.Llvm') {
+            throw "LLVMSharp dependency leaked into '$($project.BaseName)'"
+        }
+    }
+
+    $sources = @(Get-ChildItem -LiteralPath (Join-Path $Root 'src') -Filter '*.fs' -File -Recurse)
+    $allSource = $sources | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName }
+    if (@($allSource | Select-String -Pattern '(?m)^\s*module\s+Parser\s*=' -AllMatches).Matches.Count -ne 1) { throw 'production must contain exactly one Parser owner' }
+    if (@($allSource | Select-String -Pattern '(?m)^\s*module\s+Backend\s*=' -AllMatches).Matches.Count -ne 1) { throw 'production must contain exactly one LLVM Backend owner' }
+    if (@($allSource | Select-String -Pattern '(?m)^\s*module\s+Loader\s*=' -AllMatches).Matches.Count -ne 1) { throw 'production must contain exactly one package Loader owner' }
+    if (@($allSource | Select-String -Pattern '(?m)^\s*module\s+(?:(?:Bootstrap|Mini|Phase1|Legacy|Old|New|V2|Compat)\w*(?:Parser|Backend|Loader)|(?:Parser|Backend|Loader)\w*(?:Bootstrap|Mini|Phase1|Legacy|Old|New|V2|Compat))\s*=' -AllMatches).Matches.Count -gt 0) { throw 'production contains an alternate parser/backend/package owner' }
+
+    foreach ($path in @($sources.FullName) + @($projects.FullName)) {
+        $relative = [IO.Path]::GetRelativePath($Root, $path)
+        if ($relative -match '(^|[\\.])(Legacy|Old|New|V2|Compat|Deprecated|Temporary|Fallback|Shim)([\\.]|$)') {
+            throw "stale production owner name '$relative'"
+        }
+    }
+
+    $bindingPath = Join-Path $Root 'src/Buk.Semantics/Binding.fs'
+    $binding = Get-Content -Raw -LiteralPath $bindingPath
+    if ($binding -match '(FunctionId|BodyId|TypeId|ModuleId)\.create') { throw 'binding assigns numeric semantic ID meaning instead of using SemanticContext' }
+    if ($binding -notmatch '(?m)^module\s+EntryPoint\s*=' -or $binding -notmatch '\bbindModule\b') { throw 'binding and executable entry policy are not separated' }
+    if ($binding -match 'SEM099') { throw 'impossible binding state is represented as a user diagnostic' }
+    if (($allSource -join "`n") -match 'TypeId\.value[^\r\n]*(?:=|<>)\s*1\b') { throw 'production assigns numeric meaning to TypeId outside SemanticContext' }
+    Write-Host 'PASS architecture'
+}
+
+function New-ArchitectureTestRoot {
+    $root = Join-Path ([IO.Path]::GetTempPath()) ('buk-architecture-' + [guid]::NewGuid().ToString('N'))
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $script:RepositoryRoot 'src') -File -Recurse | Where-Object { $_.Extension -in '.fs', '.fsproj' -and $_.FullName -notmatch '[\\/](bin|obj)[\\/]' }) {
+        $relative = [IO.Path]::GetRelativePath($script:RepositoryRoot, $file.FullName)
+        $destination = Join-Path $root $relative
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+        Copy-Item -LiteralPath $file.FullName -Destination $destination
+    }
+    return $root
+}
+
+function Assert-ArchitectureRejects([string] $Name, [string] $Expected, [scriptblock] $Mutation) {
+    $root = New-ArchitectureTestRoot
+    try {
+        & $Mutation $root
+        $rejected = $false
+        try { Test-Architecture -Root $root } catch { $rejected = $_.Exception.Message -like "*$Expected*" }
+        if (-not $rejected) { throw "architecture self-test '$Name' was not rejected as '$Expected'" }
+    }
+    finally {
+        Remove-GeneratedDirectory $root ([IO.Path]::GetTempPath()) 'buk-architecture-*'
+    }
+}
+
+function Test-ArchitectureSelfTest {
+    Assert-ArchitectureRejects 'upward reference' 'illegal project direction' {
+        param($root)
+        $path = Join-Path $root 'src/Buk.Base/Buk.Base.fsproj'
+        $content = Get-Content -Raw -LiteralPath $path
+        Set-Content -LiteralPath $path -Encoding utf8NoBOM -Value $content.Replace('</Project>', '<ItemGroup><ProjectReference Include="..\Buk.Compiler\Buk.Compiler.fsproj" /></ItemGroup></Project>')
+    }
+    Assert-ArchitectureRejects 'LLVM leak' 'LLVMSharp dependency leaked' {
+        param($root)
+        $path = Join-Path $root 'src/Buk.Base/Buk.Base.fsproj'
+        $content = Get-Content -Raw -LiteralPath $path
+        Set-Content -LiteralPath $path -Encoding utf8NoBOM -Value $content.Replace('</Project>', '<ItemGroup><PackageReference Include="LLVMSharp" /></ItemGroup></Project>')
+    }
+    foreach ($owner in @('Parser', 'Backend', 'Loader')) {
+        $mutation = {
+            param($root)
+            Add-Content -LiteralPath (Join-Path $root 'src/Buk.Base/Primitives.fs') -Encoding utf8NoBOM -Value "`nmodule $owner =`n    let duplicate = true`n"
+        }.GetNewClosure()
+        Assert-ArchitectureRejects "second $owner" 'exactly one' $mutation
+
+        $alternate = {
+            param($root)
+            Add-Content -LiteralPath (Join-Path $root 'src/Buk.Base/Primitives.fs') -Encoding utf8NoBOM -Value "`nmodule Bootstrap$owner =`n    let duplicate = true`n"
+        }.GetNewClosure()
+        Assert-ArchitectureRejects "alternate $owner" 'alternate parser/backend/package owner' $alternate
+    }
+    Write-Host 'PASS architecture-self-test'
+}
+
+function Invoke-TestCategory([string] $Category) {
+    Invoke-WorkspaceCommand test -TestFilter "Category=$Category"
+}
+
+function Invoke-NativeRun {
+    $bukc = Join-Path $script:RepositoryRoot 'src/Buk.Compiler/bin/Release/net10.0/win-x64/bukc.exe'
+    if (-not (Test-Path -LiteralPath $bukc)) { throw "release bukc does not exist: $bukc" }
+    $manifest = Join-Path $script:RepositoryRoot 'tests/fixtures/native-spine/basic/buk.toml'
+    $output = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot '.buk/native-spine'))
+    $allowed = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot '.buk')).TrimEnd('\') + '\'
+    if (-not $output.StartsWith($allowed, [StringComparison]::OrdinalIgnoreCase)) { throw "native output escaped .buk: $output" }
+    if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output -Recurse -Force }
+    New-Item -ItemType Directory -Path $output | Out-Null
+
+    & $bukc build $manifest --out $output
+    if ($LASTEXITCODE -ne 0) { throw "bukc build failed with exit $LASTEXITCODE" }
+    $object = Join-Path $output 'native-spine-basic.obj'
+    $executable = Join-Path $output 'native-spine-basic.exe'
+    if (-not (Test-Path -LiteralPath $object)) { throw 'native object was not emitted' }
+    if (-not (Test-Path -LiteralPath $executable)) { throw 'native executable was not linked' }
+    & $executable
+    $exitCode = $LASTEXITCODE
+    if ($exitCode -ne 42) { throw "generated Buk executable exited $exitCode, expected 42" }
+    Write-Host 'PASS native-run: generated executable exit 42'
 }
 
 function Invoke-Step([string] $Step) {
@@ -429,9 +601,14 @@ function Invoke-Step([string] $Step) {
         'stale-contracts' { Test-StaleContracts }
         'harness-self-test' { Test-Harness }
         'format-check' { Invoke-WorkspaceCommand format -VerifyFormat }
-        'locked-restore' { $w=Assert-ImplementationWorkspace; & dotnet restore $w --locked-mode; if ($LASTEXITCODE -ne 0) { throw 'locked restore failed' } }
+        'locked-restore' { Invoke-WorkspaceCommand restore -LockedRestore }
         'release-build' { Invoke-WorkspaceCommand build }
         'tests' { Invoke-WorkspaceCommand test }
+        'architecture' { Test-Architecture; Test-ArchitectureSelfTest }
+        'hir-verifier' { Invoke-TestCategory HIR }
+        'mir-verifier' { Invoke-TestCategory MIR }
+        'llvm-verifier' { Invoke-TestCategory LLVM }
+        'native-run' { Invoke-NativeRun }
         'diff-check' { Invoke-DiffCheck }
         default { throw "NOT IMPLEMENTED: validation step '$Step' has no production route yet." }
     }
@@ -455,6 +632,7 @@ function Invoke-Profile([string] $Name, [switch] $EmitReceipt) {
     if ($null -eq $profileData) { throw "unknown validation profile '$Name'" }
     if ($profileData.implemented -ne $true) { throw "NOT IMPLEMENTED: validation profile '$Name' is not runnable until its production workspace exists." }
 
+    $settledDigest = Get-TrackedContentDigest
     $results = [System.Collections.Generic.List[object]]::new()
     foreach ($step in @($profileData.rootSteps)) {
         Invoke-Step $step
@@ -462,6 +640,7 @@ function Invoke-Profile([string] $Name, [switch] $EmitReceipt) {
     }
     if ($EmitReceipt) {
         $digest = Get-TrackedContentDigest
+        if ($digest -ne $settledDigest) { throw "tracked content changed during validation: $settledDigest -> $digest" }
         $receiptDirectory = Join-Path $script:RepositoryRoot ".buk/receipts/$Name"
         New-Item -ItemType Directory -Force -Path $receiptDirectory | Out-Null
         $receipt = [ordered]@{
@@ -487,18 +666,31 @@ try {
     switch ($Command) {
         'doctor' { Invoke-Doctor }
         'truth' { Invoke-Truth }
+        'restore' { Invoke-WorkspaceCommand restore -LockedRestore:$Locked }
         'format' { Invoke-WorkspaceCommand format -VerifyFormat:$Check }
         'build' { Invoke-WorkspaceCommand build }
-        'test' { Invoke-WorkspaceCommand test }
+        'test' { Invoke-WorkspaceCommand test -TestFilter $Filter }
         'check' {
             if (-not $Stage) { throw 'check requires -Stage S0 or S1' }
             if ($Stage -eq 'S0') {
                 Invoke-Truth
-                Test-DocumentLinks
-                Test-StaleContracts
-                Test-Harness
+                Invoke-WorkspaceCommand format -VerifyFormat
+                Invoke-WorkspaceCommand restore
+                Invoke-WorkspaceCommand build
+                Invoke-TestCategory NativeSpine
             }
-            else { Invoke-Profile foundation }
+            else {
+                Invoke-Doctor
+                Invoke-Truth
+                Test-Harness
+                Invoke-WorkspaceCommand format -VerifyFormat
+                Invoke-WorkspaceCommand restore -LockedRestore
+                Invoke-WorkspaceCommand build
+                Invoke-WorkspaceCommand test
+                Test-Architecture
+                Test-ArchitectureSelfTest
+                Invoke-DiffCheck
+            }
         }
         'validate' {
             if (-not $Profile) { throw 'validate requires -Profile foundation or native-spine' }

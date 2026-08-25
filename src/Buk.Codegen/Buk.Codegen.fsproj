@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Buk.Mir\Buk.Mir.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Codegen.fs" />
+  </ItemGroup>
+</Project>

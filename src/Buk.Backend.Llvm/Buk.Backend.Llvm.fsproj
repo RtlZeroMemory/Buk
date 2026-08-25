@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Buk.Codegen\Buk.Codegen.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="LLVMSharp" />
+    <PackageReference Include="LLVMSharp.Interop" />
+    <PackageReference Include="libLLVM" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Backend.fs" />
+  </ItemGroup>
+</Project>

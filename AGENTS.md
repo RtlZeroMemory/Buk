@@ -11,6 +11,10 @@ for the active `/goal`.
   backend, or package routes.
 - Use `pwsh ./tools/buk.ps1 ...` as the only repository command entry point.
 - Keep F# boring and dependency ordered. Create no empty future projects.
+- Keep binding language-generic inside the active subset: bind modules,
+  declarations, signatures, primitive types, and bodies before executable-entry
+  policy selects `Main`. IDs come only from their semantic-context owner; no
+  numeric ID convention or impossible-state user diagnostic belongs in binding.
 - `origin/main` is the bootstrap publication boundary. Broad work uses one
   writer and read-only reviewers, then exactly one S3 root validation.
 - Reconcile machine truth only from real implementation and evidence. Deferred

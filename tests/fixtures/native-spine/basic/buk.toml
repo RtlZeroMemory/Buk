@@ -1,0 +1,5 @@
+[package]
+name = "native-spine-basic"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"

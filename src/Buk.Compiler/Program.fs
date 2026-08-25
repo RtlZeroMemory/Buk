@@ -1,0 +1,42 @@
+namespace Buk.Compiler
+
+open System
+
+module Program =
+    let private printFailure failure =
+        match failure with
+        | UserDiagnostics diagnostics ->
+            diagnostics
+            |> Buk.Semantics.Diagnostics.order
+            |> List.iter (Buk.Semantics.Diagnostics.render >> Console.Error.WriteLine)
+
+            1
+        | InfrastructureFailure message ->
+            Console.Error.WriteLine($"infrastructure: {message}")
+            2
+
+    let private printResult (result: Result<string, CompilerFailure>) =
+        match result with
+        | Ok value ->
+            Console.Write value
+            0
+        | Error failure -> printFailure failure
+
+    [<EntryPoint>]
+    let main arguments =
+        match arguments with
+        | [| "build"; manifest; "--out"; output |] ->
+            match Service.build manifest output with
+            | Ok artifact ->
+                Console.WriteLine artifact.ExecutablePath
+                0
+            | Error failure -> printFailure failure
+        | [| "emit"; "hir"; manifest |] -> Service.emitHir manifest |> printResult
+        | [| "emit"; "mir"; manifest |] -> Service.emitMir manifest |> printResult
+        | [| "emit"; "llvm"; manifest |] -> Service.emitLlvm manifest |> printResult
+        | _ ->
+            Console.Error.WriteLine(
+                "usage: bukc build <buk.toml> --out <directory> | bukc emit <hir|mir|llvm> <buk.toml>"
+            )
+
+            2

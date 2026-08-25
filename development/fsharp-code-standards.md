@@ -19,6 +19,13 @@ should use readable mutation rather than clever recursion/combinators.
 Prefer domain representations such as QueryGraph, MirCfg, and BorrowRelations
 over one generic mega-graph.
 
+Keep package/entry policy outside general binding. The binder may implement a
+tiny active language surface, but it binds modules, declarations, signatures,
+types, and bodies before an entry-point owner selects and validates `Main`.
+Semantic IDs are allocated by owning context tables and builtins are retrieved
+by named context facts; binder code never assigns numeric ID meaning. Exhaustive
+matches do not add catch-all source diagnostics for impossible compiler states.
+
 Keep source diagnostics, unsupported input, malformed artifact, cancellation,
 capacity, infrastructure, and invariant defects distinct. Expected outcomes
 use typed DUs/results. Exceptions are reserved for broken invariants or
@@ -40,13 +47,14 @@ implementation, single-product builders, unproven SRTP, active-pattern mazes,
 computation-expression/operator DSLs, point-free obscurity, reflection
 semantics, and speculative frameworks.
 
-Baseline tooling is warnings-as-errors, dotnet format, deterministic builds,
+Baseline tooling is warnings-as-errors, deterministic builds,
 project-DAG checks, useful dead-code checks, and no blanket analyzer disable.
-Add no formatter dependency without demonstrated need.
+The pinned repository-local Fantomas 7.0.6 tool formats F# because .NET SDK
+10.0.303 `dotnet format` reports that F# projects are unsupported. Add no
+second formatter dependency.
 
-A checked `.fs` fixture proves the repository format command formats F#. If
-dotnet format cannot satisfy the pinned style, that one command may use one
-pinned F# formatter; editors and adapters do not define another path.
+A checked `.fs` fixture proves the repository format command formats F#.
+Editors and adapters do not define another path.
 
 Start readable. Profile before structs, ValueOption, aggressive inline,
 pooling, unsafe, SIMD, or custom memory. A hotspot receives the smallest

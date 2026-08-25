@@ -1,0 +1,56 @@
+namespace Buk.Base
+
+open System
+open System.Security.Cryptography
+open System.Text
+
+type TextRange = { Start: int; Length: int }
+
+[<RequireQualifiedAccess>]
+module TextRange =
+    let create start length = { Start = start; Length = length }
+    let finish range = range.Start + range.Length
+
+type ContentHash = private ContentHash of string
+
+[<RequireQualifiedAccess>]
+module ContentHash =
+    let ofBytes (bytes: byte array) =
+        ContentHash(Convert.ToHexString(SHA256.HashData bytes).ToLowerInvariant())
+
+    let ofString (value: string) =
+        value |> Encoding.UTF8.GetBytes |> ofBytes
+
+    let value (ContentHash value) = value
+
+type SourceFileId = private SourceFileId of int
+type ModuleId = private ModuleId of int
+type BodyId = private BodyId of int
+type TypeId = private TypeId of int
+type FunctionId = private FunctionId of int
+
+[<RequireQualifiedAccess>]
+module SourceFileId =
+    let create value = SourceFileId value
+    let value (SourceFileId value) = value
+
+[<RequireQualifiedAccess>]
+module ModuleId =
+    let create value = ModuleId value
+    let value (ModuleId value) = value
+
+[<RequireQualifiedAccess>]
+module BodyId =
+    let create value = BodyId value
+    let value (BodyId value) = value
+
+[<RequireQualifiedAccess>]
+module TypeId =
+    let create value = TypeId value
+    let value (TypeId value) = value
+    let isValid (TypeId value) = value > 0
+
+[<RequireQualifiedAccess>]
+module FunctionId =
+    let create value = FunctionId value
+    let value (FunctionId value) = value

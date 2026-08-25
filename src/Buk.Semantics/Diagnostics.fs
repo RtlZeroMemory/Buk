@@ -1,0 +1,41 @@
+namespace Buk.Semantics
+
+open Buk.Base
+
+type DiagnosticCategory =
+    | Syntax
+    | Semantic
+    | Project
+    | Unsupported
+    | Infrastructure
+    | Invariant
+
+type Diagnostic =
+    { Id: string
+      Category: DiagnosticCategory
+      Stage: string
+      FileId: SourceFileId option
+      Range: TextRange option
+      Message: string
+      Related: TextRange list
+      Notes: string list }
+
+[<RequireQualifiedAccess>]
+module Diagnostics =
+    let render diagnostic =
+        let location =
+            match diagnostic.FileId, diagnostic.Range with
+            | Some fileId, Some range -> $"file{SourceFileId.value fileId}:{range.Start}+{range.Length}: "
+            | _ -> ""
+
+        $"{diagnostic.Id} [{diagnostic.Stage}] {location}{diagnostic.Message}"
+
+    let order diagnostics =
+        diagnostics
+        |> List.sortBy (fun value ->
+            value.FileId
+            |> Option.map SourceFileId.value
+            |> Option.defaultValue System.Int32.MaxValue,
+            value.Range |> Option.map _.Start |> Option.defaultValue System.Int32.MaxValue,
+            value.Stage,
+            value.Id)

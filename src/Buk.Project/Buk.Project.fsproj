@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Buk.SourceSyntax\Buk.SourceSyntax.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Project.fs" />
+  </ItemGroup>
+</Project>

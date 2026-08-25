@@ -1,0 +1,80 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net10.0": {
+      "libLLVM": {
+        "type": "Direct",
+        "requested": "[20.1.2, )",
+        "resolved": "20.1.2",
+        "contentHash": "fKGHH+a/z2amRo7WislrWZxAIJ+25QGDOEwIcEzacNYgu27nBFNv5gudQzPZjGKBD0EwEYmTuiFb7hz4KgiqVQ=="
+      },
+      "LLVMSharp": {
+        "type": "Direct",
+        "requested": "[20.1.2, )",
+        "resolved": "20.1.2",
+        "contentHash": "Y335JTJAcIJNFBtsP2n3q2KDXISVGoDSL0wW60FFZhPJVrsfsGlo8Hy1W30hXbVnOXN2orPQpMPEBrNTXtxbWQ==",
+        "dependencies": {
+          "LLVMSharp.Interop": "20.1.2"
+        }
+      },
+      "LLVMSharp.Interop": {
+        "type": "Direct",
+        "requested": "[20.1.2, )",
+        "resolved": "20.1.2",
+        "contentHash": "cHMef03EWJYxrKskQahCYUs4o9GPdChKb/mleQ/XoNkp9t31Ub9e0H/NdwsLvNluSF/9FgoRlvU/q4iOityIlA==",
+        "dependencies": {
+          "libLLVM": "20.1.2"
+        }
+      },
+      "buk.base": {
+        "type": "Project"
+      },
+      "buk.codegen": {
+        "type": "Project",
+        "dependencies": {
+          "Buk.Mir": "[1.0.0, )"
+        }
+      },
+      "buk.mir": {
+        "type": "Project",
+        "dependencies": {
+          "Buk.Semantics": "[1.0.0, )"
+        }
+      },
+      "buk.project": {
+        "type": "Project",
+        "dependencies": {
+          "Buk.SourceSyntax": "[1.0.0, )"
+        }
+      },
+      "buk.semantics": {
+        "type": "Project",
+        "dependencies": {
+          "Buk.Project": "[1.0.0, )"
+        }
+      },
+      "buk.sourcesyntax": {
+        "type": "Project",
+        "dependencies": {
+          "Buk.Base": "[1.0.0, )"
+        }
+      }
+    },
+    "net10.0/win-x64": {
+      "libLLVM": {
+        "type": "Direct",
+        "requested": "[20.1.2, )",
+        "resolved": "20.1.2",
+        "contentHash": "fKGHH+a/z2amRo7WislrWZxAIJ+25QGDOEwIcEzacNYgu27nBFNv5gudQzPZjGKBD0EwEYmTuiFb7hz4KgiqVQ==",
+        "dependencies": {
+          "libLLVM.runtime.win-x64": "20.1.2"
+        }
+      },
+      "libLLVM.runtime.win-x64": {
+        "type": "Transitive",
+        "resolved": "20.1.2",
+        "contentHash": "ofp+5RmvxJyuyho6tPvo7GBe4CLvHkIpiyrq93M4gEzzJxcwCsxbCIBkJYehgbJoVnh6RNmgFrdUjBiSDTKYkA=="
+      }
+    }
+  }
+}

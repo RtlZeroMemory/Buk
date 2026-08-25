@@ -22,6 +22,9 @@ owner; roadmap rows name prerequisites; profiles name triggers, one root gate,
 conditional lanes, and receipt schema. Missing or contradictory truth blocks
 promotion rather than falling back to prose.
 
+`activeGoal` plus the capability delivery states own implementation lifecycle.
+Project state has no redundant project-level `implementation` field.
+
 The Manager is a read-only coordination role. It asks exactly those five
 questions, selects one bounded goal, and never edits owners or invents readiness.
 

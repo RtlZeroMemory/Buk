@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Buk.Semantics\Buk.Semantics.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Mir.fs" />
+  </ItemGroup>
+</Project>
