@@ -491,6 +491,93 @@ type SemanticFoundationTests() =
         let llvm = Service.emitLlvm (Path.Combine(root, "buk.toml")) |> Helpers.get
         Assert.Equal(1, llvm.Split("call %buk_type_", StringSplitOptions.None).Length - 1)
 
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic union application reaches native execution``() =
+        let source =
+            "module Main; union Maybe[T] { None, Some(T) } func Value(Maybe[i32] input): i32 { return match input { .None => 0, .Some(value) => value, }; } export func Main(): i32 { return Value(Maybe[i32].Some(42)); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic function applications instantiate distinct bodies``() =
+        let source =
+            "module Main; func Identity[T](T value): T { return value; } func Through[T](T value): T { return Identity[T](value); } export func Main(): i32 { let flag = Through[bool](true); if flag { return Through[i32](42); } return 0; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic function substitutes product identities``() =
+        let source =
+            "module Main; struct Box[T] { T Value; } func Unbox[T](Box[T] box): T { return box.Value; } export func Main(): i32 { return Unbox[i32](Box[i32] { Value: 42 }); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``nominal conformance dispatches named static method``() =
+        let source =
+            "module Main; interface Valued { type Item = i32; const Default: i32 = 1; func Value(Self input): i32; } struct Box { i32 Value; func Value(Box input): i32 { return input.Value; } } conform Box to Valued; func Read[T](T value): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { return Read[Box](Box { Value: 42 }); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``explicit conformance binds associated items and adaptation body``() =
+        let source =
+            "module Main; interface Valued { type Item; const Default: i32; func Value(Self input): Self.Item; } struct Box { i32 Value; } conform Box to Valued { type Item = i32; const Default: i32 = 42; func Value(Box input): i32 { return input.Value; } } func Keep[T](T value): T requires T: Valued { return value; } export func Main(): i32 { let box = Keep[Box](Box { Value: 42 }); return box.Value; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; interface Valued { func Value(Self input): i32 { return 1; } } export func Main(): i32 { return 0; }",
+                 "SEM109")>]
+    [<InlineData("module Main; interface Convert[T] { } export func Main(): i32 { return 0; }", "SEM108")>]
+    [<InlineData("module Main; interface Factory { func Make[T](T value): T; } export func Main(): i32 { return 0; }",
+                 "SEM110")>]
+    [<InlineData("module Main; interface Marker { } struct Box[T] { T Value; } conform[T] Box[T] to Marker; export func Main(): i32 { return 0; }",
+                 "SEM111")>]
+    [<InlineData("module Main; interface A { } interface B { } struct Box { } conform Box to A requires Box: B; export func Main(): i32 { return 0; }",
+                 "SEM113")>]
+    [<InlineData("module Main; interface A { func Value(Self input): i32 requires Self: A; } export func Main(): i32 { return 0; }",
+                 "SEM116")>]
+    [<InlineData("module Main; interface Valued { type Item; func Value(Self input): Self.Item; } struct Box { i32 Value; } conform Box to Valued { type Item = i32; func Value(Box input): i32 { return input.Value; } } func Read[T](T value): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { return 0; }",
+                 "SEM105")>]
+    member _.``unimplemented interface variants fail closed``(source: string, expected: string) =
+        let root = Helpers.tempSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) ->
+            Assert.True(diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = expected))
+        | result -> failwithf "expected %s diagnostic, got %A" expected result
+
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("module Main; union Maybe { None, Some(i32) } export func Main(): i32 { let value = Maybe.Some(true); return 0; }")>]
     [<InlineData("module Main; union Maybe { None, Some(i32) } export func Main(): i32 { let value = Maybe.Some(); return 0; }")>]
@@ -501,6 +588,10 @@ type SemanticFoundationTests() =
     [<InlineData("module Main; export func Main(): i32 { return match true { true => 1, true if false => 2, false => 3, }; }")>]
     [<InlineData("module Main; export func Main(): i32 { return match 1 { 2..2 => 1, _ => 0, }; }")>]
     [<InlineData("module Main; union Maybe { None, Some(i32) } export func Main(): i32 { let value = Maybe.Some(1); if value is .Some(inner) { let copy = inner; } return inner; }")>]
+    [<InlineData("module Main; interface Marker { } struct Box { i32 Value; } func Keep[T](T value): T requires T: Marker { return value; } export func Main(): i32 { let box = Keep[Box](Box { Value: 42 }); return box.Value; }")>]
+    [<InlineData("module Main; interface Valued { func Value(Self input): i32; } struct Box { func Value(Box input): bool { return true; } } conform Box to Valued; export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; interface HasItem { type Item; } struct Box { i32 Value; } conform Box to HasItem; export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; interface Marker { } struct Box { i32 Value; } conform Box to Marker; conform Box to Marker; export func Main(): i32 { return 0; }")>]
     member _.``invalid sum construction and matches fail closed``(source: string) =
         let root = Helpers.tempSourcePackage source
 

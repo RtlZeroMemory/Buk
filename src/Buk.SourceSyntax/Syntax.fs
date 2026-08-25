@@ -30,6 +30,12 @@ type TokenKind =
     | UnionKeyword
     | MatchKeyword
     | IsKeyword
+    | ConstKeyword
+    | TypeKeyword
+    | InterfaceKeyword
+    | ConformKeyword
+    | ToKeyword
+    | RequiresKeyword
     | Identifier
     | Integer
     | Semicolon
@@ -40,6 +46,8 @@ type TokenKind =
     | DotDotEqual
     | LeftParen
     | RightParen
+    | LeftBracket
+    | RightBracket
     | LeftBrace
     | RightBrace
     | Plus
@@ -77,7 +85,17 @@ type MissingToken =
       Range: TextRange }
 
 type TypeSyntax =
-    { Name: Token option; Range: TextRange }
+    { Name: Token option
+      Arguments: BracketItemSyntax list
+      Associated: Token option
+      Range: TextRange }
+
+and BracketItemSyntax =
+    { Tokens: Token list; Range: TextRange }
+
+type GenericParameterSyntax =
+    | TypeParameterSyntax of Token
+    | ConstParameterSyntax of Token * TypeSyntax
 
 type ParameterSyntax =
     { Type: TypeSyntax
@@ -122,7 +140,8 @@ and ExpressionSyntax =
     | BinaryExpression of ExpressionSyntax * BinaryOperator * ExpressionSyntax * TextRange
     | CallExpression of ExpressionSyntax * ExpressionSyntax list * TextRange
     | MemberExpression of ExpressionSyntax * Token option * TextRange
-    | ProductExpression of Token * (Token option * ExpressionSyntax) list * TextRange
+    | BracketExpression of ExpressionSyntax * BracketItemSyntax list * TextRange
+    | ProductExpression of ExpressionSyntax * (Token option * ExpressionSyntax) list * TextRange
     | MatchExpression of ExpressionSyntax * MatchArmSyntax list * TextRange
     | IsExpression of ExpressionSyntax * PatternSyntax * TextRange
     | InvalidExpression of TextRange
@@ -146,9 +165,17 @@ type StatementSyntax =
 type FunctionSyntax =
     { ExportKeyword: Token option
       Name: Token option
+      GenericParameters: GenericParameterSyntax list
       Parameters: ParameterSyntax list
       ReturnType: TypeSyntax option
+      Constraints: ConstraintSyntax list
+      DeclarationOnly: bool
       Body: StatementSyntax list
+      Range: TextRange }
+
+and ConstraintSyntax =
+    { Subject: TypeSyntax
+      Interfaces: TypeSyntax list
       Range: TextRange }
 
 type FieldSyntax =
@@ -160,8 +187,10 @@ type TypeDeclarationSyntax =
     { ExportKeyword: Token option
       Kind: TypeDeclarationKindSyntax
       Name: Token option
+      GenericParameters: GenericParameterSyntax list
       Fields: FieldSyntax list
       Cases: CaseSyntax list
+      Methods: FunctionSyntax list
       Range: TextRange }
 
 and TypeDeclarationKindSyntax =
@@ -176,11 +205,45 @@ and CaseSyntax =
       Payload: TypeSyntax list
       Range: TextRange }
 
+type AssociatedTypeSyntax =
+    { Name: Token option
+      Value: TypeSyntax option
+      Range: TextRange }
+
+type AssociatedConstSyntax =
+    { Name: Token option
+      Type: TypeSyntax
+      Value: ExpressionSyntax option
+      Range: TextRange }
+
+type InterfaceSyntax =
+    { ExportKeyword: Token option
+      Name: Token option
+      GenericParameters: GenericParameterSyntax list
+      Constraints: ConstraintSyntax list
+      AssociatedTypes: AssociatedTypeSyntax list
+      AssociatedConsts: AssociatedConstSyntax list
+      Methods: FunctionSyntax list
+      Range: TextRange }
+
+type ConformanceSyntax =
+    { GenericParameters: GenericParameterSyntax list
+      Target: TypeSyntax
+      Interface: TypeSyntax
+      Constraints: ConstraintSyntax list
+      AssociatedTypes: AssociatedTypeSyntax list
+      AssociatedConsts: AssociatedConstSyntax list
+      Methods: FunctionSyntax list
+      DeclarationOnly: bool
+      Range: TextRange }
+
 type SyntaxTree =
     { FileId: SourceFileId
       ModulePath: Token list
       Functions: FunctionSyntax list
       Types: TypeDeclarationSyntax list
+      Interfaces: InterfaceSyntax list
+      Conformances: ConformanceSyntax list
       Lexemes: Lexeme array
       Missing: MissingToken list
       Diagnostics: SyntaxDiagnostic list }
@@ -210,6 +273,12 @@ module Lexer =
         | "union" -> UnionKeyword
         | "match" -> MatchKeyword
         | "is" -> IsKeyword
+        | "const" -> ConstKeyword
+        | "type" -> TypeKeyword
+        | "interface" -> InterfaceKeyword
+        | "conform" -> ConformKeyword
+        | "to" -> ToKeyword
+        | "requires" -> RequiresKeyword
         | _ -> Identifier
 
     let lex source =
@@ -316,6 +385,8 @@ module Lexer =
                 | '.' -> addSingle Dot start
                 | '(' -> addSingle LeftParen start
                 | ')' -> addSingle RightParen start
+                | '[' -> addSingle LeftBracket start
+                | ']' -> addSingle RightBracket start
                 | '{' -> addSingle LeftBrace start
                 | '}' -> addSingle RightBrace start
                 | '+' -> addSingle Plus start
@@ -369,6 +440,7 @@ module Parser =
         | BinaryExpression(_, _, _, range)
         | CallExpression(_, _, range)
         | MemberExpression(_, _, range)
+        | BracketExpression(_, _, range)
         | ProductExpression(_, _, range)
         | MatchExpression(_, _, range)
         | IsExpression(_, _, range)
@@ -387,6 +459,8 @@ module Parser =
         let missing = ResizeArray<MissingToken>()
         let functions = ResizeArray<FunctionSyntax>()
         let types = ResizeArray<TypeDeclarationSyntax>()
+        let interfaces = ResizeArray<InterfaceSyntax>()
+        let conformances = ResizeArray<ConformanceSyntax>()
         let mutable position = 0
 
         let current () =
@@ -421,11 +495,94 @@ module Parser =
         let rangeFrom start =
             TextRange.create start (Math.Max(0, TextRange.finish (previous ()).Range - start))
 
-        let parseType () =
+        let parseBracketItems () =
+            let items = ResizeArray<BracketItemSyntax>()
+            expect "SYN051" LeftBracket "expected '['" |> ignore
+            let currentTokens = ResizeArray<Token>()
+            let mutable parentheses = 0
+            let mutable brackets = 0
+            let mutable braces = 0
+
+            let finishItem () =
+                if currentTokens.Count > 0 then
+                    let values = currentTokens |> Seq.toList
+                    let first, last = values.Head, values |> List.last
+
+                    items.Add(
+                        { Tokens = values
+                          Range = TextRange.create first.Range.Start (TextRange.finish last.Range - first.Range.Start) }
+                    )
+
+                    currentTokens.Clear()
+
+            while not (at EndOfFile)
+                  && not (at RightBracket && parentheses = 0 && brackets = 0 && braces = 0) do
+                if at Comma && parentheses = 0 && brackets = 0 && braces = 0 then
+                    finishItem ()
+                    advance () |> ignore
+                else
+                    let token = advance ()
+                    currentTokens.Add token
+
+                    match token.Kind with
+                    | LeftParen -> parentheses <- parentheses + 1
+                    | RightParen -> parentheses <- Math.Max(0, parentheses - 1)
+                    | LeftBracket -> brackets <- brackets + 1
+                    | RightBracket -> brackets <- Math.Max(0, brackets - 1)
+                    | LeftBrace -> braces <- braces + 1
+                    | RightBrace -> braces <- Math.Max(0, braces - 1)
+                    | _ -> ()
+
+            finishItem ()
+            expect "SYN052" RightBracket "expected ']' after bracket items" |> ignore
+            items |> Seq.toList
+
+        let rec parseType () =
             let start = (current ()).Range.Start
             let name = expect "SYN009" Identifier "expected type"
+            let arguments = if at LeftBracket then parseBracketItems () else []
 
-            { Name = name; Range = rangeFrom start }
+            let associated =
+                if at Dot then
+                    advance () |> ignore
+                    expect "SYN077" Identifier "expected associated type name"
+                else
+                    None
+
+            { Name = name
+              Arguments = arguments
+              Associated = associated
+              Range = rangeFrom start }
+
+        let parseGenericParameters () =
+            let parameters = ResizeArray<GenericParameterSyntax>()
+
+            if at LeftBracket then
+                advance () |> ignore
+                let mutable more = not (at RightBracket)
+
+                while more && not (at EndOfFile) do
+                    if at ConstKeyword then
+                        advance () |> ignore
+                        let name = expect "SYN053" Identifier "expected const parameter name"
+                        expect "SYN054" Colon "expected ':' after const parameter name" |> ignore
+                        let type' = parseType ()
+
+                        name
+                        |> Option.iter (fun name -> parameters.Add(ConstParameterSyntax(name, type')))
+                    else
+                        expect "SYN053" Identifier "expected type parameter"
+                        |> Option.iter (TypeParameterSyntax >> parameters.Add)
+
+                    if at Comma then
+                        advance () |> ignore
+                        more <- not (at RightBracket)
+                    else
+                        more <- false
+
+                expect "SYN052" RightBracket "expected ']' after generic parameters" |> ignore
+
+            parameters |> Seq.toList
 
         let rec parseExpression () = parseComparison ()
 
@@ -619,7 +776,10 @@ module Parser =
             let mutable running = true
 
             while running do
-                if at LeftParen then
+                if at LeftBracket then
+                    let start = expressionStart value
+                    value <- BracketExpression(value, parseBracketItems (), rangeFrom start)
+                elif at LeftParen then
                     let start = expressionStart value
                     advance () |> ignore
                     let arguments = ResizeArray<ExpressionSyntax>()
@@ -647,7 +807,8 @@ module Parser =
                     && tokens[position + 2].Kind = Colon
                 then
                     match value with
-                    | NameExpression typeName ->
+                    | NameExpression _
+                    | BracketExpression(NameExpression _, _, _) ->
                         let start = expressionStart value
                         advance () |> ignore
                         let fields = ResizeArray<Token option * ExpressionSyntax>()
@@ -667,7 +828,7 @@ module Parser =
                                 )
 
                         expect "SYN026" RightBrace "expected '}' after product literal" |> ignore
-                        value <- ProductExpression(typeName, fields |> Seq.toList, rangeFrom start)
+                        value <- ProductExpression(value, fields |> Seq.toList, rangeFrom start)
                     | _ -> running <- false
                 else
                     running <- false
@@ -823,6 +984,121 @@ module Parser =
                 expect "SYN013" Semicolon "expected ';' after expression" |> ignore
                 ExpressionStatement(expression, rangeFrom start)
 
+        let parseConstraints () =
+            let constraints = ResizeArray<ConstraintSyntax>()
+
+            if at RequiresKeyword then
+                advance () |> ignore
+                let mutable more = true
+
+                while more && not (at EndOfFile) do
+                    let start = (current ()).Range.Start
+                    let subject = parseType ()
+                    expect "SYN058" Colon "expected ':' in constraint" |> ignore
+                    let required = ResizeArray<TypeSyntax>()
+                    required.Add(parseType ())
+
+                    while at Plus do
+                        advance () |> ignore
+                        required.Add(parseType ())
+
+                    constraints.Add
+                        { Subject = subject
+                          Interfaces = required |> Seq.toList
+                          Range = rangeFrom start }
+
+                    if at Comma then advance () |> ignore else more <- false
+
+            constraints |> Seq.toList
+
+        let parseFunction exportKeyword start =
+            expect "SYN059" FuncKeyword "expected 'func'" |> ignore
+            let name = expect "SYN005" Identifier "expected function name"
+            let genericParameters = parseGenericParameters ()
+            expect "SYN006" LeftParen "expected '('" |> ignore
+            let parameters = ResizeArray<ParameterSyntax>()
+
+            if not (at RightParen) then
+                let mutable more = true
+
+                while more && not (at EndOfFile) do
+                    let parameterStart = (current ()).Range.Start
+                    let parameterType = parseType ()
+                    let parameterName = expect "SYN016" Identifier "expected parameter name"
+
+                    parameters.Add
+                        { Type = parameterType
+                          Name = parameterName
+                          Range = rangeFrom parameterStart }
+
+                    if at Comma then
+                        advance () |> ignore
+                        more <- not (at RightParen)
+                    else
+                        more <- false
+
+            expect "SYN007" RightParen "expected ')'" |> ignore
+            expect "SYN008" Colon "expected ':' before return type" |> ignore
+            let returnType = Some(parseType ())
+            let constraints = parseConstraints ()
+            let declarationOnly = at Semicolon
+
+            let body =
+                if declarationOnly then
+                    advance () |> ignore
+                    []
+                else
+                    parseBlock ()
+
+            { ExportKeyword = exportKeyword
+              Name = name
+              GenericParameters = genericParameters
+              Parameters = parameters |> Seq.toList
+              ReturnType = returnType
+              Constraints = constraints
+              DeclarationOnly = declarationOnly
+              Body = body
+              Range = rangeFrom start }
+
+        let parseAssociatedType () =
+            let start = (current ()).Range.Start
+            advance () |> ignore
+            let name = expect "SYN060" Identifier "expected associated type name"
+
+            let value =
+                if at Equal then
+                    advance () |> ignore
+                    Some(parseType ())
+                else
+                    None
+
+            expect "SYN061" Semicolon "expected ';' after associated type" |> ignore
+
+            { Name = name
+              Value = value
+              Range = rangeFrom start }
+
+        let parseAssociatedConst () =
+            let start = (current ()).Range.Start
+            advance () |> ignore
+            let name = expect "SYN062" Identifier "expected associated const name"
+            expect "SYN063" Colon "expected ':' after associated const name" |> ignore
+            let type' = parseType ()
+
+            let value =
+                if at Equal then
+                    advance () |> ignore
+                    Some(parseExpression ())
+                else
+                    None
+
+            expect "SYN064" Semicolon "expected ';' after associated const" |> ignore
+
+            { Name = name
+              Type = type'
+              Value = value
+              Range = rangeFrom start }
+
         let modulePath =
             if at ModuleKeyword then
                 advance () |> ignore
@@ -861,24 +1137,132 @@ module Parser =
                 else
                     false
 
-            if at StructKeyword then
+            if not view && at InterfaceKeyword then
+                advance () |> ignore
+                let name = expect "SYN065" Identifier "expected interface name"
+                let genericParameters = parseGenericParameters ()
+                let constraints = parseConstraints ()
+                expect "SYN066" LeftBrace "expected '{' after interface" |> ignore
+                let associatedTypes = ResizeArray<AssociatedTypeSyntax>()
+                let associatedConsts = ResizeArray<AssociatedConstSyntax>()
+                let methods = ResizeArray<FunctionSyntax>()
+
+                while not (at RightBrace) && not (at EndOfFile) do
+                    let memberStart = (current ()).Range.Start
+                    let memberExport = if at ExportKeyword then Some(advance ()) else None
+
+                    if at FuncKeyword then
+                        methods.Add(parseFunction memberExport memberStart)
+                    elif memberExport.IsSome then
+                        diagnostics.Add
+                            { Id = "SYN067"
+                              Range = (current ()).Range
+                              Message = "only interface functions may be exported" }
+                    elif at TypeKeyword then
+                        associatedTypes.Add(parseAssociatedType ())
+                    elif at ConstKeyword then
+                        associatedConsts.Add(parseAssociatedConst ())
+                    else
+                        diagnostics.Add
+                            { Id = "SYN068"
+                              Range = (current ()).Range
+                              Message = "expected interface member" }
+
+                        advance () |> ignore
+
+                expect "SYN069" RightBrace "expected '}' after interface" |> ignore
+
+                interfaces.Add
+                    { ExportKeyword = exportKeyword
+                      Name = name
+                      GenericParameters = genericParameters
+                      Constraints = constraints
+                      AssociatedTypes = associatedTypes |> Seq.toList
+                      AssociatedConsts = associatedConsts |> Seq.toList
+                      Methods = methods |> Seq.toList
+                      Range = rangeFrom start }
+            elif not view && at ConformKeyword then
+                if exportKeyword.IsSome then
+                    diagnostics.Add
+                        { Id = "SYN070"
+                          Range = exportKeyword.Value.Range
+                          Message = "conformance visibility follows its owners" }
+
+                advance () |> ignore
+                let genericParameters = parseGenericParameters ()
+                let target = parseType ()
+                expect "SYN071" ToKeyword "expected 'to' in conformance" |> ignore
+                let interface' = parseType ()
+                let constraints = parseConstraints ()
+                let associatedTypes = ResizeArray<AssociatedTypeSyntax>()
+                let associatedConsts = ResizeArray<AssociatedConstSyntax>()
+                let methods = ResizeArray<FunctionSyntax>()
+                let declarationOnly = at Semicolon
+
+                if declarationOnly then
+                    advance () |> ignore
+                else
+                    expect "SYN072" LeftBrace "expected '{' in conformance" |> ignore
+
+                    while not (at RightBrace) && not (at EndOfFile) do
+                        let memberStart = (current ()).Range.Start
+
+                        if at FuncKeyword then
+                            methods.Add(parseFunction None memberStart)
+                        elif at TypeKeyword then
+                            associatedTypes.Add(parseAssociatedType ())
+                        elif at ConstKeyword then
+                            associatedConsts.Add(parseAssociatedConst ())
+                        else
+                            diagnostics.Add
+                                { Id = "SYN073"
+                                  Range = (current ()).Range
+                                  Message = "expected conformance member" }
+
+                            advance () |> ignore
+
+                    expect "SYN074" RightBrace "expected '}' after conformance" |> ignore
+
+                conformances.Add
+                    { GenericParameters = genericParameters
+                      Target = target
+                      Interface = interface'
+                      Constraints = constraints
+                      AssociatedTypes = associatedTypes |> Seq.toList
+                      AssociatedConsts = associatedConsts |> Seq.toList
+                      Methods = methods |> Seq.toList
+                      DeclarationOnly = declarationOnly
+                      Range = rangeFrom start }
+            elif at StructKeyword then
                 advance () |> ignore
                 let name = expect "SYN027" Identifier "expected struct name"
+                let genericParameters = parseGenericParameters ()
                 expect "SYN028" LeftBrace "expected '{' after struct name" |> ignore
                 let fields = ResizeArray<FieldSyntax>()
+                let methods = ResizeArray<FunctionSyntax>()
 
                 while not (at RightBrace) && not (at EndOfFile) do
                     let before = position
                     let fieldStart = (current ()).Range.Start
-                    let fieldType = parseType ()
-                    let fieldName = expect "SYN029" Identifier "expected field name"
-                    expect "SYN030" Semicolon "expected ';' after field" |> ignore
+                    let memberExport = if at ExportKeyword then Some(advance ()) else None
 
-                    fields.Add(
-                        { Type = fieldType
-                          Name = fieldName
-                          Range = rangeFrom fieldStart }
-                    )
+                    if at FuncKeyword then
+                        methods.Add(parseFunction memberExport fieldStart)
+                    else
+                        if memberExport.IsSome then
+                            diagnostics.Add
+                                { Id = "SYN075"
+                                  Range = memberExport.Value.Range
+                                  Message = "fields inherit type visibility" }
+
+                        let fieldType = parseType ()
+                        let fieldName = expect "SYN029" Identifier "expected field name"
+                        expect "SYN030" Semicolon "expected ';' after field" |> ignore
+
+                        fields.Add
+                            { Type = fieldType
+                              Name = fieldName
+                              Range = rangeFrom fieldStart }
 
                     if position = before then
                         advance () |> ignore
@@ -889,8 +1273,10 @@ module Parser =
                     { ExportKeyword = exportKeyword
                       Kind = if view then ViewStructDeclaration else StructDeclaration
                       Name = name
+                      GenericParameters = genericParameters
                       Fields = fields |> Seq.toList
                       Cases = []
+                      Methods = methods |> Seq.toList
                       Range = rangeFrom start }
                 )
             elif not view && (at EnumKeyword || at UnionKeyword || at FlagsKeyword) then
@@ -907,43 +1293,54 @@ module Parser =
                         EnumDeclaration
 
                 let name = expect "SYN041" Identifier "expected sum type name"
+                let genericParameters = parseGenericParameters ()
                 expect "SYN042" LeftBrace "expected '{' after sum type name" |> ignore
                 let cases = ResizeArray<CaseSyntax>()
+                let methods = ResizeArray<FunctionSyntax>()
 
                 while not (at RightBrace) && not (at EndOfFile) do
                     let before = position
                     let caseStart = (current ()).Range.Start
-                    let caseName = expect "SYN043" Identifier "expected case name"
-                    let payload = ResizeArray<TypeSyntax>()
+                    let memberExport = if at ExportKeyword then Some(advance ()) else None
 
-                    if at LeftParen then
-                        advance () |> ignore
+                    if at FuncKeyword then
+                        methods.Add(parseFunction memberExport caseStart)
+                    else
+                        if memberExport.IsSome then
+                            diagnostics.Add
+                                { Id = "SYN076"
+                                  Range = memberExport.Value.Range
+                                  Message = "cases inherit type visibility" }
 
-                        if not (at RightParen) then
-                            payload.Add(parseType ())
+                        let caseName = expect "SYN043" Identifier "expected case name"
+                        let payload = ResizeArray<TypeSyntax>()
 
-                            while at Comma do
-                                advance () |> ignore
+                        if at LeftParen then
+                            advance () |> ignore
 
-                                if not (at RightParen) then
-                                    payload.Add(parseType ())
+                            if not (at RightParen) then
+                                payload.Add(parseType ())
 
-                        expect "SYN044" RightParen "expected ')' after case payload" |> ignore
+                                while at Comma do
+                                    advance () |> ignore
 
-                    cases.Add(
-                        { Name = caseName
-                          Payload = payload |> Seq.toList
-                          Range = rangeFrom caseStart }
-                    )
+                                    if not (at RightParen) then
+                                        payload.Add(parseType ())
 
-                    if at Comma then
-                        advance () |> ignore
-                    elif not (at RightBrace) then
-                        diagnostics.Add(
-                            { Id = "SYN045"
-                              Range = (current ()).Range
-                              Message = "expected ',' between cases" }
-                        )
+                            expect "SYN044" RightParen "expected ')' after case payload" |> ignore
+
+                        cases.Add
+                            { Name = caseName
+                              Payload = payload |> Seq.toList
+                              Range = rangeFrom caseStart }
+
+                        if at Comma then
+                            advance () |> ignore
+                        elif not (at RightBrace) && not (at FuncKeyword) && not (at ExportKeyword) then
+                            diagnostics.Add
+                                { Id = "SYN045"
+                                  Range = (current ()).Range
+                                  Message = "expected ',' between cases" }
 
                     if position = before then
                         advance () |> ignore
@@ -954,8 +1351,10 @@ module Parser =
                     { ExportKeyword = exportKeyword
                       Kind = kind
                       Name = name
+                      GenericParameters = genericParameters
                       Fields = []
                       Cases = cases |> Seq.toList
+                      Methods = methods |> Seq.toList
                       Range = rangeFrom start }
                 )
             elif view then
@@ -973,49 +1372,14 @@ module Parser =
 
                 advance () |> ignore
             else
-                advance () |> ignore
-                let name = expect "SYN005" Identifier "expected function name"
-                expect "SYN006" LeftParen "expected '('" |> ignore
-                let parameters = ResizeArray<ParameterSyntax>()
-
-                if not (at RightParen) then
-                    let mutable more = true
-
-                    while more && not (at EndOfFile) do
-                        let parameterStart = (current ()).Range.Start
-                        let parameterType = parseType ()
-                        let parameterName = expect "SYN016" Identifier "expected parameter name"
-
-                        parameters.Add(
-                            { Type = parameterType
-                              Name = parameterName
-                              Range = rangeFrom parameterStart }
-                        )
-
-                        if at Comma then
-                            advance () |> ignore
-                            more <- not (at RightParen)
-                        else
-                            more <- false
-
-                expect "SYN007" RightParen "expected ')'" |> ignore
-                expect "SYN008" Colon "expected ':' before return type" |> ignore
-                let returnType = Some(parseType ())
-                let body = parseBlock ()
-
-                functions.Add(
-                    { ExportKeyword = exportKeyword
-                      Name = name
-                      Parameters = parameters |> Seq.toList
-                      ReturnType = returnType
-                      Body = body
-                      Range = rangeFrom start }
-                )
+                functions.Add(parseFunction exportKeyword start)
 
         { FileId = Text.fileId source
           ModulePath = modulePath
           Functions = functions |> Seq.toList
           Types = types |> Seq.toList
+          Interfaces = interfaces |> Seq.toList
+          Conformances = conformances |> Seq.toList
           Lexemes = lexemes
           Missing = missing |> Seq.toList
           Diagnostics = diagnostics |> Seq.toList }

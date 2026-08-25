@@ -144,6 +144,7 @@ module Backend =
                                 arguments |> List.map (emitValue locals) |> List.toArray,
                                 "call"
                             )
+                        | MirInterfaceCall _ -> invalidOp "interface call reached LLVM emission"
                         | MirUnary(MirNegate, operand) ->
                             builder.BuildSub(
                                 LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false),

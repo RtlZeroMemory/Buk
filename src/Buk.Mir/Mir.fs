@@ -44,6 +44,7 @@ type MirValueKind =
     | MirBooleanConstant of bool
     | MirLoadLocal of LocalId
     | MirCall of FunctionId * MirValue list
+    | MirInterfaceCall of TypeId * InterfaceId * FunctionId * MirValue list
     | MirUnary of MirUnaryOperator * MirValue
     | MirBinary of MirValue * MirBinaryOperator * MirValue
     | MirProduct of TypeId * (FieldId * MirValue) list
@@ -98,11 +99,72 @@ type MirTypeDefinition =
       Fields: MirFieldDefinition list
       Cases: MirCaseDefinition list }
 
+type MirGenericParameter = { TypeId: TypeId }
+
+type MirTypeTemplate =
+    { Definition: MirTypeDefinition
+      Parameters: MirGenericParameter list }
+
+type MirTypeApplication =
+    { TypeId: TypeId
+      TemplateTypeId: TypeId
+      Arguments: TypeId list
+      FieldIds: (FieldId * FieldId) list
+      CaseIds: (CaseId * CaseId) list
+      Concrete: bool }
+
+type MirFunctionTemplate =
+    { Function: MirFunction
+      Parameters: MirGenericParameter list }
+
+type MirFunctionApplication =
+    { FunctionId: FunctionId
+      BodyId: BodyId
+      TemplateFunctionId: FunctionId
+      Arguments: TypeId list
+      LocalIds: (LocalId * LocalId) list
+      Concrete: bool }
+
+type MirConstraint =
+    { Subject: TypeId
+      InterfaceId: InterfaceId
+      Arguments: TypeId list }
+
+type MirInterfaceMethod =
+    { FunctionId: FunctionId
+      Parameters: MirGenericParameter list
+      ParameterTypes: TypeId list
+      ResultType: TypeId
+      HasDefault: bool }
+
+type MirInterface =
+    { InterfaceId: InterfaceId
+      SelfTypeId: TypeId
+      Parameters: MirGenericParameter list
+      Constraints: MirConstraint list
+      AssociatedTypes: (TypeId * TypeId option) list
+      AssociatedConsts: (TypeId * MirValue option) list
+      Methods: MirInterfaceMethod list }
+
+type MirConformance =
+    { ConformanceId: ConformanceId
+      TargetTypeId: TypeId
+      InterfaceId: InterfaceId
+      AssociatedTypes: TypeId list
+      AssociatedConsts: MirValue list
+      MethodBindings: (FunctionId * FunctionId) list }
+
 type UncheckedMir =
     { Phase: MirPhase
       ModuleName: string
       MainFunctionId: FunctionId
       Types: MirTypeDefinition list
+      TypeTemplates: MirTypeTemplate list
+      TypeApplications: MirTypeApplication list
+      FunctionTemplates: MirFunctionTemplate list
+      FunctionApplications: MirFunctionApplication list
+      Interfaces: MirInterface list
+      Conformances: MirConformance list
       Functions: MirFunction list }
 
 type MirBody<'phase> = private MirBody of BuiltinTypes * UncheckedMir
@@ -122,6 +184,8 @@ module Pipeline =
         (fields: Map<FieldId, TypeId * TypeId>)
         (cases: Map<CaseId, TypeId * MirCaseDefinition>)
         (signatures: Map<FunctionId, TypeId list * TypeId>)
+        (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
+        (substituteType: Map<TypeId, TypeId> -> TypeId -> TypeId)
         (locals: Map<LocalId, TypeId>)
         (assigned: Set<LocalId>)
         (caseFacts: Set<MirValue * CaseId>)
@@ -152,6 +216,33 @@ module Pipeline =
                             |> List.tryFind Result.isError
                             |> Option.defaultValue (Ok())
                     | _ -> Error "MIR003 invalid call target or signature"
+                | MirInterfaceCall(subject, interfaceId, target, arguments) when validTypes.Contains subject ->
+                    match Map.tryFind target interfaceMethods with
+                    | Some(owner, interface', method') when owner = interfaceId ->
+                        let substitution = Map.ofList [ interface'.SelfTypeId, subject ]
+
+                        let parameterTypes =
+                            method'.ParameterTypes |> List.map (substituteType substitution)
+
+                        let resultType = substituteType substitution method'.ResultType
+
+                        if
+                            resultType <> value.Type
+                            || parameterTypes.Length <> arguments.Length
+                            || not (
+                                List.forall2
+                                    (fun expected (argument: MirValue) -> expected = argument.Type)
+                                    parameterTypes
+                                    arguments
+                            )
+                        then
+                            Error "MIR031 invalid interface call signature"
+                        else
+                            arguments
+                            |> List.map verify
+                            |> List.tryFind Result.isError
+                            |> Option.defaultValue (Ok())
+                    | _ -> Error "MIR031 invalid interface call signature"
                 | MirUnary(MirNegate, operand) when value.Type = builtins.I32 && operand.Type = builtins.I32 ->
                     verify operand
                 | MirBinary(left, operation, right) when left.Type = right.Type ->
@@ -234,48 +325,408 @@ module Pipeline =
 
         verify value
 
+    let private materializeApplications concreteOnly (body: UncheckedMir) =
+        let templates =
+            body.TypeTemplates
+            |> List.map (fun template -> template.Definition.TypeId, template)
+            |> Map.ofList
+
+        let applications =
+            body.TypeApplications
+            |> List.map (fun application -> application.TypeId, application)
+            |> Map.ofList
+
+        let applicationsByKey =
+            body.TypeApplications
+            |> List.map (fun application -> (application.TemplateTypeId, application.Arguments), application)
+            |> Map.ofList
+
+        let rec substitute substitution typeId =
+            match Map.tryFind typeId substitution with
+            | Some replacement -> replacement
+            | None ->
+                match Map.tryFind typeId applications with
+                | None -> typeId
+                | Some application ->
+                    let arguments = application.Arguments |> List.map (substitute substitution)
+
+                    applicationsByKey
+                    |> Map.tryFind (application.TemplateTypeId, arguments)
+                    |> Option.map _.TypeId
+                    |> Option.defaultValue typeId
+
+        body.TypeApplications
+        |> List.filter (fun application -> not concreteOnly || application.Concrete)
+        |> List.choose (fun application ->
+            templates
+            |> Map.tryFind application.TemplateTypeId
+            |> Option.bind (fun template ->
+                let fields =
+                    template.Definition.Fields
+                    @ (template.Definition.Cases |> List.collect _.Fields)
+                    |> List.map _.FieldId
+                    |> Set.ofList
+
+                let cases = template.Definition.Cases |> List.map _.CaseId |> Set.ofList
+                let fieldIds = application.FieldIds |> Map.ofList
+                let caseIds = application.CaseIds |> Map.ofList
+
+                if
+                    application.Arguments.Length <> template.Parameters.Length
+                    || fieldIds.Count <> fields.Count
+                    || caseIds.Count <> cases.Count
+                    || (fields |> Set.exists (fieldIds.ContainsKey >> not))
+                    || (cases |> Set.exists (caseIds.ContainsKey >> not))
+                then
+                    None
+                else
+                    let substitution =
+                        List.zip template.Parameters application.Arguments
+                        |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                        |> Map.ofList
+
+                    let lowerField (field: MirFieldDefinition) =
+                        { field with
+                            FieldId = fieldIds[field.FieldId]
+                            Type = substitute substitution field.Type }
+
+                    { template.Definition with
+                        TypeId = application.TypeId
+                        Fields = template.Definition.Fields |> List.map lowerField
+                        Cases =
+                            template.Definition.Cases
+                            |> List.map (fun case ->
+                                { case with
+                                    CaseId = caseIds[case.CaseId]
+                                    Fields = case.Fields |> List.map lowerField }) }
+                    |> Some))
+
+    let private materializeFunctions concreteOnly (body: UncheckedMir) =
+        let typeApplications =
+            body.TypeApplications
+            |> List.map (fun application -> application.TypeId, application)
+            |> Map.ofList
+
+        let typeApplicationsByKey =
+            body.TypeApplications
+            |> List.map (fun application -> (application.TemplateTypeId, application.Arguments), application)
+            |> Map.ofList
+
+        let functionTemplates =
+            body.FunctionTemplates
+            |> List.map (fun template -> template.Function.FunctionId, template)
+            |> Map.ofList
+
+        let functionApplications =
+            body.FunctionApplications
+            |> List.map (fun application -> application.FunctionId, application)
+            |> Map.ofList
+
+        let functionApplicationsByKey =
+            body.FunctionApplications
+            |> List.map (fun application -> (application.TemplateFunctionId, application.Arguments), application)
+            |> Map.ofList
+
+        let rec substituteType substitution typeId =
+            match Map.tryFind typeId substitution with
+            | Some replacement -> replacement
+            | None ->
+                match Map.tryFind typeId typeApplications with
+                | None -> typeId
+                | Some application ->
+                    let arguments = application.Arguments |> List.map (substituteType substitution)
+
+                    typeApplicationsByKey
+                    |> Map.tryFind (application.TemplateTypeId, arguments)
+                    |> Option.map _.TypeId
+                    |> Option.defaultValue typeId
+
+        let substituteFunction substitution functionId =
+            match Map.tryFind functionId functionApplications with
+            | None -> functionId
+            | Some application ->
+                let arguments = application.Arguments |> List.map (substituteType substitution)
+
+                functionApplicationsByKey
+                |> Map.tryFind (application.TemplateFunctionId, arguments)
+                |> Option.map _.FunctionId
+                |> Option.defaultValue functionId
+
+        let substituteField originalOwner replacementOwner fieldId =
+            match Map.tryFind originalOwner typeApplications, Map.tryFind replacementOwner typeApplications with
+            | Some original, Some replacement ->
+                original.FieldIds
+                |> List.tryFind (snd >> (=) fieldId)
+                |> Option.bind (fun (templateField, _) ->
+                    replacement.FieldIds |> List.tryFind (fst >> (=) templateField))
+                |> Option.map snd
+                |> Option.defaultValue fieldId
+            | _ -> fieldId
+
+        let substituteCase originalOwner replacementOwner caseId =
+            match Map.tryFind originalOwner typeApplications, Map.tryFind replacementOwner typeApplications with
+            | Some original, Some replacement ->
+                original.CaseIds
+                |> List.tryFind (snd >> (=) caseId)
+                |> Option.bind (fun (templateCase, _) -> replacement.CaseIds |> List.tryFind (fst >> (=) templateCase))
+                |> Option.map snd
+                |> Option.defaultValue caseId
+            | _ -> caseId
+
+        body.FunctionApplications
+        |> List.filter (fun application -> not concreteOnly || application.Concrete)
+        |> List.choose (fun application ->
+            functionTemplates
+            |> Map.tryFind application.TemplateFunctionId
+            |> Option.bind (fun template ->
+                if application.Arguments.Length <> template.Parameters.Length then
+                    None
+                else
+                    let substitution =
+                        List.zip template.Parameters application.Arguments
+                        |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                        |> Map.ofList
+
+                    let locals = application.LocalIds |> Map.ofList
+
+                    let local localId =
+                        Map.tryFind localId locals |> Option.defaultValue localId
+
+                    let rec value (input: MirValue) =
+                        let replacementType = substituteType substitution input.Type
+
+                        let kind =
+                            match input.Kind with
+                            | MirLoadLocal localId -> MirLoadLocal(local localId)
+                            | MirCall(functionId, arguments) ->
+                                MirCall(substituteFunction substitution functionId, arguments |> List.map value)
+                            | MirInterfaceCall(subject, interfaceId, functionId, arguments) ->
+                                MirInterfaceCall(
+                                    substituteType substitution subject,
+                                    interfaceId,
+                                    functionId,
+                                    arguments |> List.map value
+                                )
+                            | MirUnary(operation, operand) -> MirUnary(operation, value operand)
+                            | MirBinary(left, operation, right) -> MirBinary(value left, operation, value right)
+                            | MirProduct(typeId, fields) ->
+                                let owner = substituteType substitution typeId
+
+                                MirProduct(
+                                    owner,
+                                    fields
+                                    |> List.map (fun (fieldId, fieldValue) ->
+                                        substituteField typeId owner fieldId, value fieldValue)
+                                )
+                            | MirField(receiver, fieldId) ->
+                                let replacement = value receiver
+                                MirField(replacement, substituteField receiver.Type replacement.Type fieldId)
+                            | MirSumCase(typeId, caseId, payload) ->
+                                let owner = substituteType substitution typeId
+                                MirSumCase(owner, substituteCase typeId owner caseId, payload |> List.map value)
+                            | MirCaseTest(receiver, caseId) ->
+                                let replacement = value receiver
+                                MirCaseTest(replacement, substituteCase receiver.Type replacement.Type caseId)
+                            | MirCasePayload(receiver, caseId, fieldId) ->
+                                let replacement = value receiver
+
+                                MirCasePayload(
+                                    replacement,
+                                    substituteCase receiver.Type replacement.Type caseId,
+                                    substituteField receiver.Type replacement.Type fieldId
+                                )
+                            | constant -> constant
+
+                        { Kind = kind; Type = replacementType }
+
+                    let instruction =
+                        function
+                        | MirDeclareLocal(localId, typeId) ->
+                            MirDeclareLocal(local localId, substituteType substitution typeId)
+                        | MirStoreLocal(localId, stored) -> MirStoreLocal(local localId, value stored)
+                        | MirEvaluate evaluated -> MirEvaluate(value evaluated)
+
+                    let terminator =
+                        function
+                        | MirReturn returned -> MirReturn(value returned)
+                        | MirBranch(condition, yes, no) -> MirBranch(value condition, yes, no)
+                        | other -> other
+
+                    { FunctionId = application.FunctionId
+                      BodyId = application.BodyId
+                      Parameters =
+                        template.Function.Parameters
+                        |> List.map (fun parameter ->
+                            { LocalId = local parameter.LocalId
+                              Type = substituteType substitution parameter.Type })
+                      ResultType = substituteType substitution template.Function.ResultType
+                      Blocks =
+                        template.Function.Blocks
+                        |> List.map (fun block ->
+                            { block with
+                                Instructions = block.Instructions |> List.map instruction
+                                Terminator = block.Terminator |> Option.map terminator }) }
+                    |> Some))
+
     let verifyUnchecked (expectedPhase: MirPhase) (builtins: BuiltinTypes) (body: UncheckedMir) =
         if body.Phase <> expectedPhase then
             Error $"MIR007 phase mismatch: expected {expectedPhase}, found {body.Phase}"
         elif body.ModuleName = "" || body.Functions.IsEmpty then
             Error "MIR008 module has no functions"
         else
+            let effectiveTypes =
+                if expectedPhase = SemanticGeneric then
+                    body.Types @ materializeApplications false body
+                else
+                    body.Types
+
+            let effectiveFunctions =
+                if expectedPhase = SemanticGeneric then
+                    body.Functions
+                    @ (body.FunctionTemplates |> List.map _.Function)
+                    @ materializeFunctions false body
+                else
+                    body.Functions
+
+            let invalidGenericMetadata =
+                let validMapping expected mappings =
+                    List.length mappings = List.length expected
+                    && (mappings |> List.map fst |> Set.ofList) = (expected |> Set.ofList)
+                    && (mappings |> List.map snd |> Set.ofList |> Set.count) = List.length mappings
+
+                let typeTemplates =
+                    body.TypeTemplates
+                    |> List.map (fun template -> template.Definition.TypeId, template)
+                    |> Map.ofList
+
+                let functionTemplates =
+                    body.FunctionTemplates
+                    |> List.map (fun template -> template.Function.FunctionId, template)
+                    |> Map.ofList
+
+                (expectedPhase <> SemanticGeneric
+                 && (not body.TypeTemplates.IsEmpty
+                     || not body.TypeApplications.IsEmpty
+                     || not body.FunctionTemplates.IsEmpty
+                     || not body.FunctionApplications.IsEmpty))
+                || typeTemplates.Count <> body.TypeTemplates.Length
+                || functionTemplates.Count <> body.FunctionTemplates.Length
+                || (body.TypeApplications |> List.map _.TypeId |> Set.ofList |> Set.count)
+                   <> body.TypeApplications.Length
+                || (body.TypeApplications
+                    |> List.map (fun application -> application.TemplateTypeId, application.Arguments)
+                    |> Set.ofList
+                    |> Set.count)
+                   <> body.TypeApplications.Length
+                || (body.TypeApplications
+                    |> List.exists (fun application ->
+                        match Map.tryFind application.TemplateTypeId typeTemplates with
+                        | None -> true
+                        | Some template ->
+                            let fields =
+                                template.Definition.Fields
+                                @ (template.Definition.Cases |> List.collect _.Fields)
+                                |> List.map _.FieldId
+
+                            application.Arguments.Length <> template.Parameters.Length
+                            || not (validMapping fields application.FieldIds)
+                            || not (validMapping (template.Definition.Cases |> List.map _.CaseId) application.CaseIds)))
+                || (body.FunctionApplications |> List.map _.FunctionId |> Set.ofList |> Set.count)
+                   <> body.FunctionApplications.Length
+                || (body.FunctionApplications
+                    |> List.map (fun application -> application.TemplateFunctionId, application.Arguments)
+                    |> Set.ofList
+                    |> Set.count)
+                   <> body.FunctionApplications.Length
+                || (body.FunctionApplications
+                    |> List.exists (fun application ->
+                        match Map.tryFind application.TemplateFunctionId functionTemplates with
+                        | None -> true
+                        | Some template ->
+                            application.Arguments.Length <> template.Parameters.Length
+                            || (application.LocalIds |> List.map fst |> Set.ofList |> Set.count)
+                               <> application.LocalIds.Length
+                            || (application.LocalIds |> List.map snd |> Set.ofList |> Set.count)
+                               <> application.LocalIds.Length))
+
+            let typeApplications =
+                body.TypeApplications
+                |> List.map (fun application -> application.TypeId, application)
+                |> Map.ofList
+
+            let typeApplicationsByKey =
+                body.TypeApplications
+                |> List.map (fun application -> (application.TemplateTypeId, application.Arguments), application)
+                |> Map.ofList
+
+            let rec substituteType substitution typeId =
+                match Map.tryFind typeId substitution with
+                | Some replacement -> replacement
+                | None ->
+                    match Map.tryFind typeId typeApplications with
+                    | None -> typeId
+                    | Some application ->
+                        let arguments = application.Arguments |> List.map (substituteType substitution)
+
+                        typeApplicationsByKey
+                        |> Map.tryFind (application.TemplateTypeId, arguments)
+                        |> Option.map _.TypeId
+                        |> Option.defaultValue typeId
+
             let validTypes =
-                body.Types
+                effectiveTypes
                 |> List.map _.TypeId
                 |> Set.ofList
                 |> Set.add builtins.I32
                 |> Set.add builtins.Bool
 
+            let validTypes =
+                if expectedPhase = SemanticGeneric || expectedPhase = Instantiated then
+                    (body.TypeTemplates
+                     |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+                    @ (body.FunctionTemplates
+                       |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+                    @ (body.TypeApplications |> List.map _.TypeId)
+                    @ (body.Interfaces
+                       |> List.collect (fun interface' ->
+                           interface'.SelfTypeId
+                           :: ((interface'.Parameters |> List.map _.TypeId)
+                               @ (interface'.AssociatedTypes |> List.map fst)
+                               @ (interface'.Methods
+                                  |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId)))))
+                    |> List.fold (fun types typeId -> Set.add typeId types) validTypes
+                else
+                    validTypes
+
             let typeDefinitions =
-                body.Types
+                effectiveTypes
                 |> List.map (fun definition -> definition.TypeId, definition)
                 |> Map.ofList
 
             let fields =
-                body.Types
+                effectiveTypes
                 |> List.collect (fun definition ->
                     (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                     |> List.map (fun field -> field.FieldId, (definition.TypeId, field.Type)))
                 |> Map.ofList
 
             let cases =
-                body.Types
+                effectiveTypes
                 |> List.collect (fun definition ->
                     definition.Cases
                     |> List.map (fun case -> case.CaseId, (definition.TypeId, case)))
                 |> Map.ofList
 
             let signatures =
-                body.Functions
+                effectiveFunctions
                 |> List.map (fun function' ->
                     function'.FunctionId, (function'.Parameters |> List.map _.Type, function'.ResultType))
                 |> Map.ofList
 
-            let bodyIds = body.Functions |> List.map _.BodyId |> Set.ofList
+            let bodyIds = effectiveFunctions |> List.map _.BodyId |> Set.ofList
 
             let localIds =
-                body.Functions
+                effectiveFunctions
                 |> List.collect (fun function' ->
                     (function'.Parameters |> List.map _.LocalId)
                     @ (function'.Blocks
@@ -284,6 +735,94 @@ module Pipeline =
                            |> List.choose (function
                                | MirDeclareLocal(local, _) -> Some local
                                | _ -> None))))
+
+            let interfaceIds = body.Interfaces |> List.map _.InterfaceId |> Set.ofList
+            let conformanceIds = body.Conformances |> List.map _.ConformanceId |> Set.ofList
+
+            let interfacesById =
+                body.Interfaces
+                |> List.map (fun value -> value.InterfaceId, value)
+                |> Map.ofList
+
+            let interfaceMethods =
+                body.Interfaces
+                |> List.collect (fun interface' ->
+                    interface'.Methods
+                    |> List.map (fun method' -> method'.FunctionId, (interface'.InterfaceId, interface', method')))
+                |> Map.ofList
+
+            let primitiveConst typeId (value: MirValue) =
+                match value.Kind with
+                | MirInt32Constant _ -> typeId = builtins.I32 && value.Type = typeId
+                | MirBooleanConstant _ -> typeId = builtins.Bool && value.Type = typeId
+                | _ -> false
+
+            let invalidInterfaceMetadata =
+                ((expectedPhase = Specialized
+                  || expectedPhase = Primitive
+                  || expectedPhase = CodegenReady)
+                 && (not body.Interfaces.IsEmpty || not body.Conformances.IsEmpty))
+                || interfaceIds.Count <> body.Interfaces.Length
+                || conformanceIds.Count <> body.Conformances.Length
+                || (body.Conformances
+                    |> List.map (fun conformance -> conformance.TargetTypeId, conformance.InterfaceId)
+                    |> Set.ofList
+                    |> Set.count)
+                   <> body.Conformances.Length
+                || interfaceMethods.Count
+                   <> (body.Interfaces |> List.sumBy (fun interface' -> interface'.Methods.Length))
+                || (body.Interfaces
+                    |> List.exists (fun interface' ->
+                        not interface'.Parameters.IsEmpty
+                        || not interface'.Constraints.IsEmpty
+                        || (interface'.AssociatedTypes
+                            |> List.exists (fun (identity, defaultType) ->
+                                not (validTypes.Contains identity)
+                                || defaultType |> Option.exists (validTypes.Contains >> not)))
+                        || (interface'.AssociatedConsts
+                            |> List.exists (fun (typeId, value) ->
+                                not (validTypes.Contains typeId)
+                                || value |> Option.exists (primitiveConst typeId >> not)))
+                        || (interface'.Methods
+                            |> List.exists (fun method' ->
+                                not method'.Parameters.IsEmpty
+                                || method'.HasDefault
+                                || not (validTypes.Contains method'.ResultType)
+                                || (method'.ParameterTypes |> List.exists (validTypes.Contains >> not))))))
+                || (body.Conformances
+                    |> List.exists (fun conformance ->
+                        match Map.tryFind conformance.InterfaceId interfacesById with
+                        | None -> true
+                        | Some interface' ->
+                            let slots = conformance.MethodBindings |> List.map fst
+
+                            not (validTypes.Contains conformance.TargetTypeId)
+                            || conformance.AssociatedTypes.Length <> interface'.AssociatedTypes.Length
+                            || conformance.AssociatedConsts.Length <> interface'.AssociatedConsts.Length
+                            || slots.Length <> interface'.Methods.Length
+                            || (slots |> Set.ofList)
+                               <> (interface'.Methods |> List.map _.FunctionId |> Set.ofList)
+                            || (conformance.AssociatedTypes |> List.exists (validTypes.Contains >> not))
+                            || (conformance.AssociatedConsts
+                                |> List.exists (fun value ->
+                                    not (validTypes.Contains value.Type) || not (primitiveConst value.Type value)))
+                            || (conformance.MethodBindings
+                                |> List.exists (fun (slot, target) ->
+                                    match Map.tryFind slot interfaceMethods with
+                                    | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
+                                        let substitution =
+                                            List.zip
+                                                (interface'.AssociatedTypes |> List.map fst)
+                                                conformance.AssociatedTypes
+                                            |> Map.ofList
+                                            |> Map.add interface'.SelfTypeId conformance.TargetTypeId
+
+                                        Map.tryFind target signatures
+                                        <> Some(
+                                            method'.ParameterTypes |> List.map (substituteType substitution),
+                                            substituteType substitution method'.ResultType
+                                        )
+                                    | _ -> true))))
 
             let rec hasValueCycle visiting typeId =
                 if Set.contains typeId visiting then
@@ -295,23 +834,25 @@ module Pipeline =
                         (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                         |> List.exists (fun field -> hasValueCycle (Set.add typeId visiting) field.Type)
 
-            if
-                typeDefinitions.Count <> body.Types.Length
-                || (body.Types
+            if invalidGenericMetadata then
+                Error "MIR030 invalid generic application metadata"
+            elif
+                typeDefinitions.Count <> effectiveTypes.Length
+                || (effectiveTypes
                     |> List.exists (fun definition ->
                         definition.TypeId = builtins.I32 || definition.TypeId = builtins.Bool))
                 || cases.Count
-                   <> (body.Types |> List.sumBy (fun definition -> definition.Cases.Length))
+                   <> (effectiveTypes |> List.sumBy (fun definition -> definition.Cases.Length))
                 || fields.Count
-                   <> (body.Types
+                   <> (effectiveTypes
                        |> List.sumBy (fun definition ->
                            definition.Fields.Length
                            + (definition.Cases |> List.sumBy (fun case -> case.Fields.Length))))
-                || (body.Types
+                || (effectiveTypes
                     |> List.exists (fun definition ->
                         (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                         |> List.exists (fun field -> not (validTypes.Contains field.Type))))
-                || (body.Types
+                || (effectiveTypes
                     |> List.exists (fun definition ->
                         match definition.Kind with
                         | MirStruct
@@ -322,13 +863,15 @@ module Pipeline =
                             || (definition.Cases |> List.exists (fun case -> not case.Fields.IsEmpty))
                         | MirFlagsEnum -> true
                         | MirUnion -> not definition.Fields.IsEmpty || definition.Cases.IsEmpty))
-                || (body.Types
+                || (effectiveTypes
                     |> List.exists (fun definition -> hasValueCycle Set.empty definition.TypeId))
             then
                 Error "MIR019 invalid type definitions"
+            elif invalidInterfaceMetadata then
+                Error "MIR027 invalid interface or conformance identity"
             elif
-                signatures.Count <> body.Functions.Length
-                || bodyIds.Count <> body.Functions.Length
+                signatures.Count <> effectiveFunctions.Length
+                || bodyIds.Count <> effectiveFunctions.Length
                 || (localIds |> Set.ofList |> Set.count) <> localIds.Length
                 || not (signatures.ContainsKey body.MainFunctionId)
                 || Map.tryFind body.MainFunctionId signatures <> Some([], builtins.I32)
@@ -403,6 +946,8 @@ module Pipeline =
                                     fields
                                     cases
                                     signatures
+                                    interfaceMethods
+                                    substituteType
                                     locals
                                     assigned
                                     facts
@@ -412,6 +957,7 @@ module Pipeline =
                                 match value.Kind with
                                 | MirLoadLocal candidate -> candidate = local
                                 | MirCall(_, arguments)
+                                | MirInterfaceCall(_, _, _, arguments)
                                 | MirSumCase(_, _, arguments) -> arguments |> List.exists (usesLocal local)
                                 | MirUnary(_, operand)
                                 | MirField(operand, _)
@@ -494,7 +1040,7 @@ module Pipeline =
                             | Some value -> Error value
                             | None -> Ok()
 
-                body.Functions
+                effectiveFunctions
                 |> List.map verifyFunction
                 |> List.tryFind Result.isError
                 |> Option.defaultValue (Ok())
@@ -651,6 +1197,12 @@ module Pipeline =
 
                 block,
                 { Kind = MirCall(target, arguments)
+                  Type = expression.Type }
+            | HirInterfaceCall(subject, interfaceId, target, arguments) ->
+                let block, arguments = lowerExpressions block arguments
+
+                block,
+                { Kind = MirInterfaceCall(subject, interfaceId, target, arguments)
                   Type = expression.Type }
             | HirUnary(HirNegate, operand) ->
                 let block, operand = lowerExpression block operand
@@ -914,21 +1466,91 @@ module Pipeline =
     let lower builtins (verifiedHir: VerifiedHir) =
         let hir = Hir.value verifiedHir
 
+        let templates =
+            hir.TypeTemplates
+            |> List.map (fun template -> template.Definition.TypeId, template)
+            |> Map.ofList
+
+        let applications =
+            hir.TypeApplications
+            |> List.map (fun application -> application.TypeId, application)
+            |> Map.ofList
+
+        let applicationsByKey =
+            hir.TypeApplications
+            |> List.map (fun application -> (application.TemplateTypeId, application.Arguments), application)
+            |> Map.ofList
+
+        let rec substitute substitution typeId =
+            match Map.tryFind typeId substitution with
+            | Some replacement -> replacement
+            | None ->
+                match Map.tryFind typeId applications with
+                | None -> typeId
+                | Some application ->
+                    let arguments = application.Arguments |> List.map (substitute substitution)
+
+                    applicationsByKey
+                    |> Map.tryFind (application.TemplateTypeId, arguments)
+                    |> Option.map _.TypeId
+                    |> Option.defaultValue typeId
+
+        let materializedApplications =
+            hir.TypeApplications
+            |> List.choose (fun application ->
+                templates
+                |> Map.tryFind application.TemplateTypeId
+                |> Option.map (fun template ->
+                    let substitution =
+                        List.zip template.Parameters application.Arguments
+                        |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                        |> Map.ofList
+
+                    let fieldIds = application.FieldIds |> Map.ofList
+                    let caseIds = application.CaseIds |> Map.ofList
+
+                    let lowerField (field: HirFieldDefinition) =
+                        { field with
+                            FieldId = fieldIds[field.FieldId]
+                            Type = substitute substitution field.Type }
+
+                    { template.Definition with
+                        TypeId = application.TypeId
+                        Fields = template.Definition.Fields |> List.map lowerField
+                        Cases =
+                            template.Definition.Cases
+                            |> List.map (fun case ->
+                                { case with
+                                    CaseId = caseIds[case.CaseId]
+                                    Fields = case.Fields |> List.map lowerField }) }))
+
+        let allTypes = hir.Types @ materializedApplications
+
         let cases =
-            hir.Types
+            allTypes
             |> List.collect _.Cases
             |> List.map (fun case -> case.CaseId, case)
             |> Map.ofList
 
         let fieldDefinitions =
-            hir.Types
-            |> List.collect _.Fields
+            allTypes
+            |> List.collect (fun definition -> definition.Fields @ (definition.Cases |> List.collect _.Fields))
             |> List.map (fun field -> field.FieldId, field)
             |> Map.ofList
 
         let lowerField (field: HirFieldDefinition) : MirFieldDefinition =
             { FieldId = field.FieldId
               Type = field.Type }
+
+        let lowerConstant (value: HirExpression) =
+            match value.Kind with
+            | HirInt32Constant number ->
+                { Kind = MirInt32Constant number
+                  Type = value.Type }
+            | HirBooleanConstant boolean ->
+                { Kind = MirBooleanConstant boolean
+                  Type = value.Type }
+            | _ -> failwith "verified associated const is not primitive"
 
         MirBody(
             builtins,
@@ -952,6 +1574,84 @@ module Pipeline =
                         |> List.map (fun case ->
                             { CaseId = case.CaseId
                               Fields = case.Fields |> List.map lowerField }) })
+              TypeTemplates =
+                hir.TypeTemplates
+                |> List.map (fun template ->
+                    { Definition =
+                        { TypeId = template.Definition.TypeId
+                          Kind =
+                            match template.Definition.Kind with
+                            | HirStruct -> MirStruct
+                            | HirViewStruct -> MirViewStruct
+                            | HirEnum -> MirEnum
+                            | HirFlagsEnum -> MirFlagsEnum
+                            | HirUnion -> MirUnion
+                          Fields = template.Definition.Fields |> List.map lowerField
+                          Cases =
+                            template.Definition.Cases
+                            |> List.map (fun case ->
+                                { CaseId = case.CaseId
+                                  Fields = case.Fields |> List.map lowerField }) }
+                      Parameters = template.Parameters |> List.map (fun parameter -> { TypeId = parameter.TypeId }) })
+              TypeApplications =
+                hir.TypeApplications
+                |> List.map (fun application ->
+                    { TypeId = application.TypeId
+                      TemplateTypeId = application.TemplateTypeId
+                      Arguments = application.Arguments
+                      FieldIds = application.FieldIds
+                      CaseIds = application.CaseIds
+                      Concrete = application.Concrete })
+              FunctionTemplates =
+                hir.FunctionTemplates
+                |> List.map (fun template ->
+                    { Function = lowerFunction builtins fieldDefinitions cases template.Body
+                      Parameters = template.Parameters |> List.map (fun parameter -> { TypeId = parameter.TypeId }) })
+              FunctionApplications =
+                hir.FunctionApplications
+                |> List.map (fun application ->
+                    { FunctionId = application.FunctionId
+                      BodyId = application.BodyId
+                      TemplateFunctionId = application.TemplateFunctionId
+                      Arguments = application.Arguments
+                      LocalIds = application.LocalIds
+                      Concrete = application.Concrete })
+              Interfaces =
+                hir.Interfaces
+                |> List.map (fun interface' ->
+                    { InterfaceId = interface'.InterfaceId
+                      SelfTypeId = interface'.SelfTypeId
+                      Parameters =
+                        interface'.Parameters
+                        |> List.map (fun parameter -> { TypeId = parameter.TypeId })
+                      Constraints =
+                        interface'.Constraints
+                        |> List.map (fun constraint' ->
+                            { Subject = constraint'.Subject
+                              InterfaceId = constraint'.InterfaceId
+                              Arguments = constraint'.Arguments })
+                      AssociatedTypes = interface'.AssociatedTypes
+                      AssociatedConsts =
+                        interface'.AssociatedConsts
+                        |> List.map (fun (typeId, value) -> typeId, (value |> Option.map lowerConstant))
+                      Methods =
+                        interface'.Methods
+                        |> List.map (fun method' ->
+                            { FunctionId = method'.FunctionId
+                              Parameters =
+                                method'.Parameters |> List.map (fun parameter -> { TypeId = parameter.TypeId })
+                              ParameterTypes = method'.ParameterTypes
+                              ResultType = method'.ResultType
+                              HasDefault = method'.HasDefault }) })
+              Conformances =
+                hir.Conformances
+                |> List.map (fun conformance ->
+                    { ConformanceId = conformance.ConformanceId
+                      TargetTypeId = conformance.TargetTypeId
+                      InterfaceId = conformance.InterfaceId
+                      AssociatedTypes = conformance.AssociatedTypes
+                      AssociatedConsts = conformance.AssociatedConsts |> List.map lowerConstant
+                      MethodBindings = conformance.MethodBindings })
               Functions = hir.Bodies |> List.map (lowerFunction builtins fieldDefinitions cases) }
         )
 
@@ -963,11 +1663,133 @@ module Pipeline =
             verifyUnchecked next builtins nextBody
             |> Result.map (fun verified -> MirBody(builtins, verified)))
 
+    let private resolveInterfaceCalls (body: UncheckedMir) =
+        let conformances =
+            body.Conformances
+            |> List.map (fun conformance -> (conformance.TargetTypeId, conformance.InterfaceId), conformance)
+            |> Map.ofList
+
+        let rec mapResults transform values =
+            match values with
+            | [] -> Ok []
+            | value :: rest ->
+                transform value
+                |> Result.bind (fun transformed ->
+                    mapResults transform rest
+                    |> Result.map (fun transformedRest -> transformed :: transformedRest))
+
+        let rec value (input: MirValue) =
+            let result kind = Ok { input with Kind = kind }
+
+            match input.Kind with
+            | MirInterfaceCall(subject, interfaceId, slot, arguments) ->
+                mapResults value arguments
+                |> Result.bind (fun arguments ->
+                    match Map.tryFind (subject, interfaceId) conformances with
+                    | None ->
+                        Error(
+                            $"MIR028 no exact conformance for type #{TypeId.value subject} and interface #{InterfaceId.value interfaceId}"
+                        )
+                    | Some conformance ->
+                        match conformance.MethodBindings |> List.tryFind (fst >> (=) slot) with
+                        | Some(_, target) -> result (MirCall(target, arguments))
+                        | None -> Error $"MIR029 conformance has no binding for method #{FunctionId.value slot}")
+            | MirCall(target, arguments) ->
+                mapResults value arguments
+                |> Result.bind (fun arguments -> result (MirCall(target, arguments)))
+            | MirUnary(operation, operand) ->
+                value operand
+                |> Result.bind (fun operand -> result (MirUnary(operation, operand)))
+            | MirBinary(left, operation, right) ->
+                value left
+                |> Result.bind (fun left ->
+                    value right
+                    |> Result.bind (fun right -> result (MirBinary(left, operation, right))))
+            | MirProduct(typeId, fields) ->
+                fields
+                |> mapResults (fun (fieldId, fieldValue) ->
+                    value fieldValue |> Result.map (fun fieldValue -> fieldId, fieldValue))
+                |> Result.bind (fun fields -> result (MirProduct(typeId, fields)))
+            | MirField(receiver, fieldId) ->
+                value receiver
+                |> Result.bind (fun receiver -> result (MirField(receiver, fieldId)))
+            | MirSumCase(typeId, caseId, payload) ->
+                mapResults value payload
+                |> Result.bind (fun payload -> result (MirSumCase(typeId, caseId, payload)))
+            | MirCaseTest(receiver, caseId) ->
+                value receiver
+                |> Result.bind (fun receiver -> result (MirCaseTest(receiver, caseId)))
+            | MirCasePayload(receiver, caseId, fieldId) ->
+                value receiver
+                |> Result.bind (fun receiver -> result (MirCasePayload(receiver, caseId, fieldId)))
+            | _ -> Ok input
+
+        let instruction =
+            function
+            | MirStoreLocal(local, stored) -> value stored |> Result.map (fun stored -> MirStoreLocal(local, stored))
+            | MirEvaluate evaluated -> value evaluated |> Result.map MirEvaluate
+            | declaration -> Ok declaration
+
+        let terminator =
+            function
+            | MirReturn returned -> value returned |> Result.map MirReturn
+            | MirBranch(condition, yes, no) ->
+                value condition |> Result.map (fun condition -> MirBranch(condition, yes, no))
+            | other -> Ok other
+
+        body.Functions
+        |> mapResults (fun function' ->
+            function'.Blocks
+            |> mapResults (fun block ->
+                mapResults instruction block.Instructions
+                |> Result.bind (fun instructions ->
+                    match block.Terminator with
+                    | None ->
+                        Ok
+                            { block with
+                                Instructions = instructions }
+                    | Some current ->
+                        terminator current
+                        |> Result.map (fun current ->
+                            { block with
+                                Instructions = instructions
+                                Terminator = Some current })))
+            |> Result.map (fun blocks -> { function' with Blocks = blocks }))
+
     let instantiate body : Result<MirBody<InstantiatedState>, string> =
-        transition SemanticGeneric Instantiated body
+        let (MirBody(builtins, generic)) = body
+
+        verifyUnchecked SemanticGeneric builtins generic
+        |> Result.bind (fun _ ->
+            let instantiated =
+                { generic with
+                    Phase = Instantiated
+                    Types = generic.Types @ materializeApplications true generic
+                    TypeTemplates = []
+                    TypeApplications = []
+                    Functions = generic.Functions @ materializeFunctions true generic
+                    FunctionTemplates = []
+                    FunctionApplications = [] }
+
+            verifyUnchecked Instantiated builtins instantiated
+            |> Result.map (fun verified -> MirBody(builtins, verified)))
 
     let specialize body : Result<MirBody<SpecializedState>, string> =
-        transition Instantiated Specialized body
+        let (MirBody(builtins, instantiated)) = body
+
+        verifyUnchecked Instantiated builtins instantiated
+        |> Result.bind (fun _ ->
+            resolveInterfaceCalls instantiated
+            |> Result.bind (fun functions ->
+                let specialized =
+                    { instantiated with
+                        Phase = Specialized
+                        Interfaces = []
+                        Conformances = []
+                        Functions = functions }
+
+                verifyUnchecked Specialized builtins specialized
+                |> Result.map (fun verified -> MirBody(builtins, verified))))
 
     let primitive body : Result<MirBody<PrimitiveState>, string> = transition Specialized Primitive body
 

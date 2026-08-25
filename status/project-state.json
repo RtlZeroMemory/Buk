@@ -12,9 +12,9 @@
   "currentPhase": 2,
   "currentLane": "semantic-core",
   "activeGoal": null,
-  "nextGoal": "SC-002-generics-interfaces",
-  "nextGoalProfile": "semantic-algebraic",
-  "nextGoalMission": "Extend the validated ordinary and algebraic core with canonical neutral bracket syntax, MIR-owned ordinary generic instantiation, interfaces, associated types, and nominal conformance.",
+  "nextGoal": "SC-003-ownership-failure",
+  "nextGoalProfile": "semantic-generics-interfaces",
+  "nextGoalMission": "Extend the validated generics and named-static interface core with Look / Change / Take ownership modes and typed failure control without introducing a temporary borrow checker.",
   "rootProfile": "native-spine",
   "blockers": [],
   "features": {

@@ -41,6 +41,7 @@ and BoundExpressionKind =
     | BoundBooleanConstant of bool
     | BoundLocal of LocalId
     | BoundCall of FunctionId * BoundExpression list
+    | BoundInterfaceCall of TypeId * InterfaceId * FunctionId * BoundExpression list
     | BoundUnary of BoundUnaryOperator * BoundExpression
     | BoundBinary of BoundExpression * BoundBinaryOperator * BoundExpression
     | BoundProduct of TypeId * (FieldId * BoundExpression) list
@@ -82,6 +83,8 @@ type BoundFunction =
       BodyId: BodyId
       Name: string
       Exported: bool
+      OwnerTypeId: TypeId option
+      ConformanceId: ConformanceId option
       Parameters: BoundParameter list
       ResultType: TypeId
       Body: BoundBody
@@ -115,12 +118,76 @@ and SemanticCase =
       Fields: SemanticField list
       Origin: TextRange }
 
+type SemanticGenericParameter = { TypeId: TypeId; Name: string }
+
+type SemanticTypeTemplate =
+    { Definition: SemanticTypeDefinition
+      Parameters: SemanticGenericParameter list }
+
+type SemanticTypeApplication =
+    { TypeId: TypeId
+      TemplateTypeId: TypeId
+      Arguments: TypeId list
+      FieldIds: (FieldId * FieldId) list
+      CaseIds: (CaseId * CaseId) list
+      Concrete: bool }
+
+type SemanticFunctionTemplate =
+    { Function: BoundFunction
+      Parameters: SemanticGenericParameter list }
+
+type SemanticFunctionApplication =
+    { FunctionId: FunctionId
+      BodyId: BodyId
+      TemplateFunctionId: FunctionId
+      Arguments: TypeId list
+      LocalIds: (LocalId * LocalId) list
+      Concrete: bool }
+
+type SemanticConstraint =
+    { Subject: TypeId
+      InterfaceId: InterfaceId
+      Arguments: TypeId list }
+
+type SemanticInterfaceMethod =
+    { FunctionId: FunctionId
+      Name: string
+      GenericParameters: SemanticGenericParameter list
+      ParameterTypes: TypeId list
+      ResultType: TypeId
+      HasDefault: bool }
+
+type SemanticInterface =
+    { InterfaceId: InterfaceId
+      SelfTypeId: TypeId
+      Name: string
+      Exported: bool
+      Parameters: SemanticGenericParameter list
+      Constraints: SemanticConstraint list
+      AssociatedTypes: (string * TypeId * TypeId option) list
+      AssociatedConsts: (string * TypeId * BoundExpression option) list
+      Methods: SemanticInterfaceMethod list }
+
+type SemanticConformance =
+    { ConformanceId: ConformanceId
+      TargetTypeId: TypeId
+      InterfaceId: InterfaceId
+      AssociatedTypes: (string * TypeId) list
+      AssociatedConsts: (string * BoundExpression) list
+      MethodBindings: (FunctionId * FunctionId) list }
+
 type BoundModule =
     { ModuleId: ModuleId
       Name: string
       FileId: SourceFileId
       Types: SemanticTypeDefinition list
-      Functions: BoundFunction list }
+      TypeTemplates: SemanticTypeTemplate list
+      TypeApplications: SemanticTypeApplication list
+      Functions: BoundFunction list
+      FunctionTemplates: SemanticFunctionTemplate list
+      FunctionApplications: SemanticFunctionApplication list
+      Interfaces: SemanticInterface list
+      Conformances: SemanticConformance list }
 
 type ExecutableProgram =
     { Module: BoundModule
@@ -132,13 +199,47 @@ type private FunctionHeader =
       BodyId: BodyId
       Name: string
       Exported: bool
+      OwnerTypeId: TypeId option
+      ConformanceId: ConformanceId option
+      GenericParameters: SemanticGenericParameter list
+      Constraints: SemanticConstraint list
       ParameterTypes: TypeId list
       ResultType: TypeId }
+
+type private FunctionApplicationDraft =
+    { FunctionId: FunctionId
+      BodyId: BodyId
+      Template: FunctionHeader
+      Arguments: TypeId list
+      mutable LocalIds: (LocalId * LocalId) list }
 
 type private TypeHeader =
     { Syntax: TypeDeclarationSyntax
       TypeId: TypeId
-      Name: string }
+      Name: string
+      Parameters: SemanticGenericParameter list }
+
+type private InterfaceHeader =
+    { Syntax: InterfaceSyntax
+      InterfaceId: InterfaceId
+      SelfTypeId: TypeId
+      Name: string
+      Parameters: SemanticGenericParameter list }
+
+type private ConformanceDraft =
+    { ConformanceId: ConformanceId
+      Syntax: ConformanceSyntax
+      TargetTypeId: TypeId
+      Interface: InterfaceHeader
+      InterfaceArguments: TypeId list
+      Parameters: SemanticGenericParameter list }
+
+type private TypeApplicationDraft =
+    { TypeId: TypeId
+      Template: TypeHeader
+      Arguments: TypeId list
+      mutable FieldIds: (FieldId * FieldId) list
+      mutable CaseIds: (CaseId * CaseId) list }
 
 type private LocalBinding =
     { Id: LocalId
@@ -172,21 +273,6 @@ module Binding =
     let private typeRange (syntax: TypeSyntax option) =
         syntax |> Option.map _.Range |> Option.defaultValue (TextRange.create 0 0)
 
-    let private bindType
-        (knownTypes: Map<string, TypeId>)
-        (context: SemanticContext)
-        (tree: SyntaxTree)
-        (syntax: TypeSyntax option)
-        =
-        let builtins = SemanticContext.builtins context
-
-        match syntax |> Option.bind _.Name |> Option.map _.Text with
-        | Some "i32" -> Ok builtins.I32
-        | Some "bool" -> Ok builtins.Bool
-        | Some name when knownTypes.ContainsKey name -> Ok knownTypes[name]
-        | Some name -> Error(diagnostic "SEM005" tree (typeRange syntax) $"unknown type '{name}'")
-        | None -> Error(diagnostic "SEM005" tree (typeRange syntax) "missing type")
-
     let private expressionRange (expression: ExpressionSyntax) =
         match expression with
         | IntegerExpression token
@@ -194,6 +280,7 @@ module Binding =
         | NameExpression token -> token.Range
         | UnaryExpression(_, _, range)
         | BinaryExpression(_, _, _, range)
+        | BracketExpression(_, _, range)
         | CallExpression(_, _, range)
         | MemberExpression(_, _, range)
         | ProductExpression(_, _, range)
@@ -202,9 +289,13 @@ module Binding =
         | InvalidExpression range -> range
 
     let private bindHeader
-        (knownTypes: Map<string, TypeId>)
         (tree: SyntaxTree)
-        (context: SemanticContext)
+        (ownerTypeId: TypeId option)
+        (conformanceId: ConformanceId option)
+        (genericParameters: SemanticGenericParameter list)
+        (constraints: SemanticConstraint list)
+        (resolveType: TypeSyntax option -> Result<TypeId, Diagnostic>)
+        (allocate: unit -> FunctionId * BodyId)
         (syntax: FunctionSyntax)
         =
         match syntax.Name with
@@ -212,9 +303,9 @@ module Binding =
         | Some name ->
             let parameterTypes =
                 syntax.Parameters
-                |> List.map (fun (parameter: ParameterSyntax) -> bindType knownTypes context tree (Some parameter.Type))
+                |> List.map (fun (parameter: ParameterSyntax) -> resolveType (Some parameter.Type))
 
-            let resultType = bindType knownTypes context tree syntax.ReturnType
+            let resultType = resolveType syntax.ReturnType
 
             let errors =
                 parameterTypes
@@ -226,29 +317,34 @@ module Binding =
             | problem :: _, _ -> Error problem
             | [], Error problem -> Error problem
             | [], Ok resultType ->
-                let functionId, context = SemanticContext.addFunction context
-                let bodyId, context = SemanticContext.addBody context
+                let functionId, bodyId = allocate ()
 
-                Ok(
+                Ok
                     { Syntax = syntax
                       FunctionId = functionId
                       BodyId = bodyId
                       Name = name.Text
                       Exported = syntax.ExportKeyword.IsSome
+                      OwnerTypeId = ownerTypeId
+                      ConformanceId = conformanceId
+                      GenericParameters = genericParameters
+                      Constraints = constraints
                       ParameterTypes =
                         parameterTypes
                         |> List.choose (function
                             | Ok value -> Some value
                             | Error _ -> None)
-                      ResultType = resultType },
-                    context
-                )
+                      ResultType = resultType }
 
     let private bindBody
         (tree: SyntaxTree)
         (knownTypes: Map<string, TypeId>)
         (typeDefinitions: Map<TypeId, SemanticTypeDefinition>)
         (headers: Map<string, FunctionHeader>)
+        (resolveType: TypeSyntax option -> Result<TypeId, Diagnostic>)
+        (resolveTypeExpression: ExpressionSyntax -> Result<TypeId, Diagnostic>)
+        (resolveFunctionExpression: ExpressionSyntax -> Result<FunctionHeader, Diagnostic>)
+        (resolveInterfaceMethod: TypeId -> Token -> Result<InterfaceId * FunctionId * TypeId list * TypeId, Diagnostic>)
         (initialContext: SemanticContext)
         (header: FunctionHeader)
         =
@@ -544,29 +640,76 @@ module Binding =
                                   Type = definition.TypeId
                                   Origin = range }
 
-            let bindEmptyCase (typeName: Token) (caseName: Token) =
-                match
-                    Map.tryFind typeName.Text knownTypes
-                    |> Option.bind (fun id -> Map.tryFind id typeDefinitions)
-                with
-                | None -> Error(diagnostic "SEM055" tree range "case selection requires a sum type")
-                | Some definition ->
-                    match definition.Cases |> List.tryFind (fun case -> case.Name = caseName.Text) with
-                    | Some case when case.Fields.IsEmpty ->
-                        Ok
-                            { Kind = BoundSumCase(definition.TypeId, case.CaseId, [])
-                              Type = definition.TypeId
-                              Origin = range }
-                    | Some case ->
-                        Error(diagnostic "SEM060" tree range $"case '{case.Name}' requires payload arguments")
+            let bindEmptyCase typeExpression (caseName: Token) =
+                match resolveTypeExpression typeExpression with
+                | Error problem -> Error problem
+                | Ok typeId ->
+                    match Map.tryFind typeId typeDefinitions with
+                    | None -> Error(diagnostic "SEM055" tree range "case selection requires a sum type")
+                    | Some definition ->
+                        match definition.Cases |> List.tryFind (fun case -> case.Name = caseName.Text) with
+                        | Some case when case.Fields.IsEmpty ->
+                            Ok
+                                { Kind = BoundSumCase(definition.TypeId, case.CaseId, [])
+                                  Type = definition.TypeId
+                                  Origin = range }
+                        | Some case ->
+                            Error(diagnostic "SEM060" tree range $"case '{case.Name}' requires payload arguments")
+                        | None ->
+                            Error(
+                                diagnostic
+                                    "SEM056"
+                                    tree
+                                    caseName.Range
+                                    $"unknown case '{caseName.Text}' on '{definition.Name}'"
+                            )
+
+            let bindArguments (name: Token) (parameterTypes: TypeId list) (arguments: ExpressionSyntax list) =
+                if parameterTypes.Length <> arguments.Length then
+                    Error(
+                        diagnostic
+                            "SEM018"
+                            tree
+                            range
+                            $"function '{name.Text}' expects {parameterTypes.Length} arguments, found {arguments.Length}"
+                    )
+                else
+                    let boundArguments = arguments |> List.map bindExpression
+
+                    match
+                        boundArguments
+                        |> List.tryPick (function
+                            | Error value -> Some value
+                            | Ok _ -> None)
+                    with
+                    | Some problem -> Error problem
                     | None ->
-                        Error(
-                            diagnostic
-                                "SEM056"
-                                tree
-                                caseName.Range
-                                $"unknown case '{caseName.Text}' on '{definition.Name}'"
-                        )
+                        let values: BoundExpression list =
+                            boundArguments
+                            |> List.choose (function
+                                | Ok value -> Some value
+                                | Error _ -> None)
+
+                        match
+                            List.zip values parameterTypes
+                            |> List.tryFindIndex (fun (value, expected) -> value.Type <> expected)
+                        with
+                        | Some index ->
+                            Error(
+                                diagnostic
+                                    "SEM019"
+                                    tree
+                                    range
+                                    $"argument {index + 1} to '{name.Text}' has the wrong type"
+                            )
+                        | None -> Ok values
+
+            let bindCall (name: Token) (target: FunctionHeader) arguments =
+                bindArguments name target.ParameterTypes arguments
+                |> Result.map (fun values ->
+                    { Kind = BoundCall(target.FunctionId, values)
+                      Type = target.ResultType
+                      Origin = range })
 
             match syntax with
             | IntegerExpression token ->
@@ -600,67 +743,59 @@ module Binding =
                 | Ok _ -> Error(diagnostic "SEM016" tree range "negation requires i32")
                 | Error problem -> Error problem
             | BinaryExpression(left, operator, right, _) -> binary left operator right
-            | CallExpression(MemberExpression(NameExpression typeName, Some caseName, _), arguments, _) when
-                knownTypes.ContainsKey typeName.Text
-                ->
-                match Map.tryFind knownTypes[typeName.Text] typeDefinitions with
-                | None -> Error(diagnostic "SEM055" tree range "sum construction requires a sum type")
-                | Some definition -> bindSumCase definition caseName arguments
+            | CallExpression(MemberExpression((NameExpression typeName as typeExpression), Some caseName, _),
+                             arguments,
+                             _) when knownTypes.ContainsKey typeName.Text ->
+                match
+                    resolveTypeExpression typeExpression
+                    |> Result.bind (fun id ->
+                        match Map.tryFind id typeDefinitions with
+                        | Some definition -> Ok definition
+                        | None -> Error(diagnostic "SEM055" tree range "sum construction requires a sum type"))
+                with
+                | Error _ -> Error(diagnostic "SEM055" tree range "sum construction requires a sum type")
+                | Ok definition -> bindSumCase definition caseName arguments
+            | CallExpression(MemberExpression((BracketExpression(NameExpression _, _, _) as typeExpression),
+                                              Some caseName,
+                                              _),
+                             arguments,
+                             _) ->
+                match
+                    resolveTypeExpression typeExpression
+                    |> Result.bind (fun id ->
+                        match Map.tryFind id typeDefinitions with
+                        | Some definition -> Ok definition
+                        | None -> Error(diagnostic "SEM055" tree range "sum construction requires a sum type"))
+                with
+                | Error _ -> Error(diagnostic "SEM055" tree range "sum construction requires a sum type")
+                | Ok definition -> bindSumCase definition caseName arguments
+            | CallExpression(MemberExpression((NameExpression _ as subjectSyntax), Some methodName, _), arguments, _) ->
+                match resolveTypeExpression subjectSyntax with
+                | Error problem -> Error problem
+                | Ok subjectType ->
+                    resolveInterfaceMethod subjectType methodName
+                    |> Result.bind (fun (interfaceId, functionId, parameterTypes, resultType) ->
+                        bindArguments methodName parameterTypes arguments
+                        |> Result.map (fun values ->
+                            { Kind = BoundInterfaceCall(subjectType, interfaceId, functionId, values)
+                              Type = resultType
+                              Origin = range }))
             | CallExpression(NameExpression name, arguments, _) ->
                 match headers |> Map.tryFind name.Text with
                 | None -> Error(diagnostic "SEM017" tree name.Range $"unknown function '{name.Text}'")
-                | Some target when target.ParameterTypes.Length <> arguments.Length ->
-                    Error(
-                        diagnostic
-                            "SEM018"
-                            tree
-                            range
-                            $"function '{name.Text}' expects {target.ParameterTypes.Length} arguments, found {arguments.Length}"
-                    )
-                | Some target ->
-                    let boundArguments = arguments |> List.map bindExpression
-
-                    let problem =
-                        boundArguments
-                        |> List.tryPick (function
-                            | Error value -> Some value
-                            | Ok _ -> None)
-
-                    match problem with
-                    | Some problem -> Error problem
-                    | None ->
-                        let values =
-                            boundArguments
-                            |> List.choose (function
-                                | Ok value -> Some value
-                                | Error _ -> None)
-
-                        let mismatch =
-                            List.zip values target.ParameterTypes
-                            |> List.tryFindIndex (fun (value, expected) -> value.Type <> expected)
-
-                        match mismatch with
-                        | Some index ->
-                            Error(
-                                diagnostic
-                                    "SEM019"
-                                    tree
-                                    range
-                                    $"argument {index + 1} to '{name.Text}' has the wrong type"
-                            )
-                        | None ->
-                            Ok
-                                { Kind = BoundCall(target.FunctionId, values)
-                                  Type = target.ResultType
-                                  Origin = range }
+                | Some target when not target.GenericParameters.IsEmpty ->
+                    Error(diagnostic "SEM083" tree name.Range $"generic function '{name.Text}' requires type arguments")
+                | Some target -> bindCall name target arguments
+            | CallExpression((BracketExpression(NameExpression name, _, _) as targetSyntax), arguments, _) ->
+                resolveFunctionExpression targetSyntax
+                |> Result.bind (fun target -> bindCall name target arguments)
             | CallExpression(_, _, _) -> Error(diagnostic "SEM031" tree range "call target must be a function name")
-            | ProductExpression(typeName, fields, _) ->
-                match Map.tryFind typeName.Text knownTypes with
-                | None -> Error(diagnostic "SEM032" tree typeName.Range $"unknown product type '{typeName.Text}'")
-                | Some typeId ->
+            | ProductExpression(typeExpression, fields, _) ->
+                match resolveTypeExpression typeExpression with
+                | Error problem -> Error problem
+                | Ok typeId ->
                     match Map.tryFind typeId typeDefinitions with
-                    | None ->
-                        Error(diagnostic "SEM033" tree typeName.Range $"type '{typeName.Text}' is not constructible")
+                    | None -> Error(diagnostic "SEM033" tree range "type is not constructible")
                     | Some definition when not definition.Cases.IsEmpty ->
                         Error(diagnostic "SEM059" tree range $"sum case construction requires '{definition.Name}.Case'")
                     | Some definition ->
@@ -753,8 +888,12 @@ module Binding =
                                                     )
                                                   Type = typeId
                                                   Origin = range }
-            | MemberExpression(NameExpression typeName, Some caseName, _) when knownTypes.ContainsKey typeName.Text ->
-                bindEmptyCase typeName caseName
+            | MemberExpression((NameExpression typeName as typeExpression), Some caseName, _) when
+                knownTypes.ContainsKey typeName.Text
+                ->
+                bindEmptyCase typeExpression caseName
+            | MemberExpression((BracketExpression(NameExpression _, _, _) as typeExpression), Some caseName, _) ->
+                bindEmptyCase typeExpression caseName
             | MemberExpression(receiver, name, _) ->
                 match name, bindExpression receiver with
                 | None, _ -> Error(diagnostic "SEM038" tree range "member name is missing")
@@ -771,6 +910,8 @@ module Binding =
                             { Kind = BoundField(receiver, field.FieldId)
                               Type = field.Type
                               Origin = range }
+            | BracketExpression(_, _, _) ->
+                Error(diagnostic "SEM079" tree range "bracket suffix is neither a generic application nor an index")
             | IsExpression(subject, pattern, _) ->
                 match bindExpression subject with
                 | Error problem -> Error problem
@@ -985,9 +1126,7 @@ module Binding =
             | BindingStatement(kind, name, annotation, value, range) ->
                 match name, bindExpression value with
                 | Some name, Ok value ->
-                    let declared =
-                        annotation
-                        |> Option.map (fun syntax -> bindType knownTypes context tree (Some syntax))
+                    let declared = annotation |> Option.map (fun syntax -> resolveType (Some syntax))
 
                     match declared with
                     | Some(Error problem) ->
@@ -1107,6 +1246,8 @@ module Binding =
                   BodyId = header.BodyId
                   Name = header.Name
                   Exported = header.Exported
+                  OwnerTypeId = header.OwnerTypeId
+                  ConformanceId = header.ConformanceId
                   Parameters = parameters
                   ResultType = header.ResultType
                   Body =
@@ -1128,6 +1269,7 @@ module Binding =
                 let moduleId, mutableContext = SemanticContext.addModule context
                 let mutable currentContext = mutableContext
                 let typeHeaders = ResizeArray<TypeHeader>()
+                let interfaceHeaders = ResizeArray<InterfaceHeader>()
                 let headers = ResizeArray<FunctionHeader>()
                 let errors = ResizeArray<Diagnostic>()
 
@@ -1137,11 +1279,43 @@ module Binding =
                     | Some name ->
                         let typeId, next = SemanticContext.addType currentContext
                         currentContext <- next
+                        let parameters = ResizeArray<SemanticGenericParameter>()
+                        let parameterNames = HashSet<string>(StringComparer.Ordinal)
+
+                        for parameter in syntax.GenericParameters do
+                            match parameter with
+                            | ConstParameterSyntax(token, _) ->
+                                errors.Add(
+                                    diagnostic
+                                        "SEM081"
+                                        tree
+                                        token.Range
+                                        "const generic parameters require the admitted usize const domain"
+                                )
+                            | TypeParameterSyntax token when
+                                token.Text = "i32" || token.Text = "bool" || not (parameterNames.Add token.Text)
+                                ->
+                                errors.Add(
+                                    diagnostic
+                                        "SEM077"
+                                        tree
+                                        token.Range
+                                        $"invalid or duplicate type parameter '{token.Text}'"
+                                )
+                            | TypeParameterSyntax token ->
+                                let parameterId, next = SemanticContext.addType currentContext
+                                currentContext <- next
+
+                                parameters.Add(
+                                    { TypeId = parameterId
+                                      Name = token.Text }
+                                )
 
                         typeHeaders.Add(
                             { Syntax = syntax
                               TypeId = typeId
-                              Name = name.Text }
+                              Name = name.Text
+                              Parameters = parameters |> Seq.toList }
                         )
 
                 let duplicateTypes =
@@ -1159,119 +1333,1069 @@ module Binding =
                             $"duplicate type '{name}'"
                     )
 
+                for syntax in tree.Interfaces do
+                    match syntax.Name with
+                    | None -> errors.Add(diagnostic "SEM084" tree syntax.Range "interface name is missing")
+                    | Some name ->
+                        let interfaceId, next = SemanticContext.addInterface currentContext
+                        currentContext <- next
+                        let selfTypeId, next = SemanticContext.addType currentContext
+                        currentContext <- next
+                        let parameters = ResizeArray<SemanticGenericParameter>()
+                        let names = HashSet<string>(StringComparer.Ordinal)
+
+                        for parameter in syntax.GenericParameters do
+                            match parameter with
+                            | ConstParameterSyntax(token, _) ->
+                                errors.Add(
+                                    diagnostic
+                                        "SEM081"
+                                        tree
+                                        token.Range
+                                        "const generic parameters require the admitted usize const domain"
+                                )
+                            | TypeParameterSyntax token when token.Text = "Self" || not (names.Add token.Text) ->
+                                errors.Add(
+                                    diagnostic
+                                        "SEM077"
+                                        tree
+                                        token.Range
+                                        $"invalid or duplicate type parameter '{token.Text}'"
+                                )
+                            | TypeParameterSyntax token ->
+                                let typeId, next = SemanticContext.addType currentContext
+                                currentContext <- next
+                                parameters.Add { TypeId = typeId; Name = token.Text }
+
+                        interfaceHeaders.Add
+                            { Syntax = syntax
+                              InterfaceId = interfaceId
+                              SelfTypeId = selfTypeId
+                              Name = name.Text
+                              Parameters = parameters |> Seq.toList }
+
+                let duplicateInterfaces =
+                    interfaceHeaders
+                    |> Seq.groupBy _.Name
+                    |> Seq.filter (fun (_, values) -> Seq.length values > 1)
+
+                for name, values in duplicateInterfaces do
+                    errors.Add(
+                        diagnostic
+                            "SEM085"
+                            tree
+                            (values |> Seq.skip 1 |> Seq.head).Syntax.Range
+                            $"duplicate interface '{name}'"
+                    )
+
+                let uniqueHeaders = typeHeaders |> Seq.distinctBy _.Name |> Seq.toList
+                let uniqueInterfaceHeaders = interfaceHeaders |> Seq.distinctBy _.Name |> Seq.toList
+
+                let interfacesByName =
+                    uniqueInterfaceHeaders
+                    |> List.map (fun header -> header.Name, header)
+                    |> Map.ofList
+
+                let headersByName =
+                    uniqueHeaders |> Seq.map (fun header -> header.Name, header) |> Map.ofSeq
+
                 let knownTypes =
-                    typeHeaders
-                    |> Seq.distinctBy _.Name
-                    |> Seq.map (fun header -> header.Name, header.TypeId)
-                    |> Map.ofSeq
+                    uniqueHeaders |> Seq.map (fun header -> header.Name, header.TypeId) |> Map.ofSeq
 
-                let typeDefinitions = ResizeArray<SemanticTypeDefinition>()
+                let builtins = SemanticContext.builtins currentContext
+                let applications = ResizeArray<TypeApplicationDraft>()
+                let applicationsByKey = Dictionary<TypeId * TypeId list, TypeApplicationDraft>()
+                let applicationsById = Dictionary<TypeId, TypeApplicationDraft>()
 
-                if errors.Count = 0 then
-                    for header in typeHeaders do
-                        let fields = ResizeArray<SemanticField>()
-                        let cases = ResizeArray<SemanticCase>()
-                        let seen = HashSet<string>(StringComparer.Ordinal)
+                let splitArguments (tokens: Token list) =
+                    let result = ResizeArray<Token list>()
+                    let current = ResizeArray<Token>()
+                    let mutable depth = 0
 
-                        if header.Syntax.Kind = FlagsEnumDeclaration then
-                            errors.Add(
-                                diagnostic
-                                    "SEM067"
-                                    tree
-                                    header.Syntax.Range
-                                    "flags enum requires unsigned bit-value semantics not yet admitted"
-                            )
+                    for token in tokens do
+                        match token.Kind with
+                        | LeftBracket ->
+                            depth <- depth + 1
+                            current.Add token
+                        | RightBracket ->
+                            depth <- depth - 1
+                            current.Add token
+                        | Comma when depth = 0 ->
+                            result.Add(current |> Seq.toList)
+                            current.Clear()
+                        | _ -> current.Add token
 
-                        for field in header.Syntax.Fields do
-                            match field.Name, bindType knownTypes currentContext tree (Some field.Type) with
-                            | None, _ -> errors.Add(diagnostic "SEM042" tree field.Range "field name is missing")
-                            | _, Error problem -> errors.Add problem
-                            | Some name, Ok type' when not (seen.Add name.Text) ->
-                                errors.Add(diagnostic "SEM043" tree name.Range $"duplicate field '{name.Text}'")
-                            | Some name, Ok type' ->
-                                let fieldId, next = SemanticContext.addField currentContext
-                                currentContext <- next
+                    result.Add(current |> Seq.toList)
+                    result |> Seq.toList
 
-                                fields.Add(
-                                    { FieldId = fieldId
-                                      Name = name.Text
-                                      Type = type'
-                                      Origin = field.Range }
-                                )
+                let rec resolveTokens substitution (tokens: Token list) =
+                    match tokens with
+                    | [ name ] when name.Kind = Identifier -> resolveName substitution name []
+                    | name :: rest when
+                        name.Kind = Identifier
+                        && rest.Length >= 2
+                        && rest.Head.Kind = LeftBracket
+                        && rest[rest.Length - 1].Kind = RightBracket
+                        ->
+                        resolveName substitution name (rest.Tail |> List.take (rest.Length - 2) |> splitArguments)
+                    | _ ->
+                        let range =
+                            tokens
+                            |> List.tryHead
+                            |> Option.map _.Range
+                            |> Option.defaultValue (TextRange.create 0 0)
 
-                        let seenCases = HashSet<string>(StringComparer.Ordinal)
+                        Error(diagnostic "SEM078" tree range "generic argument must be a type")
 
-                        for case in header.Syntax.Cases do
-                            match case.Name with
-                            | None -> errors.Add(diagnostic "SEM045" tree case.Range "case name is missing")
-                            | Some name when not (seenCases.Add name.Text) ->
-                                errors.Add(diagnostic "SEM046" tree name.Range $"duplicate case '{name.Text}'")
-                            | Some name ->
-                                let caseId, next = SemanticContext.addCase currentContext
-                                currentContext <- next
-                                let payload = ResizeArray<SemanticField>()
+                and resolveName substitution (name: Token) arguments =
+                    match Map.tryFind name.Text substitution, Map.tryFind name.Text headersByName with
+                    | Some parameter, _ when arguments.IsEmpty -> Ok parameter
+                    | Some _, _ ->
+                        Error(diagnostic "SEM075" tree name.Range $"type parameter '{name.Text}' takes no arguments")
+                    | None, None when name.Text = "i32" && arguments.IsEmpty -> Ok builtins.I32
+                    | None, None when name.Text = "bool" && arguments.IsEmpty -> Ok builtins.Bool
+                    | None, None -> Error(diagnostic "SEM010" tree name.Range $"unknown type '{name.Text}'")
+                    | None, Some header when header.Parameters.IsEmpty && arguments.IsEmpty -> Ok header.TypeId
+                    | None, Some header when header.Parameters.IsEmpty ->
+                        Error(diagnostic "SEM075" tree name.Range $"type '{name.Text}' is not generic")
+                    | None, Some header when header.Parameters.Length <> arguments.Length ->
+                        Error(
+                            diagnostic
+                                "SEM076"
+                                tree
+                                name.Range
+                                $"type '{name.Text}' expects {header.Parameters.Length} arguments, found {arguments.Length}"
+                        )
+                    | None, Some header ->
+                        arguments
+                        |> List.map (resolveTokens substitution)
+                        |> collectResults
+                        |> Result.map (requestApplication header)
 
-                                if header.Syntax.Kind <> UnionDeclaration && not case.Payload.IsEmpty then
-                                    errors.Add(
-                                        diagnostic "SEM068" tree case.Range "only union cases may carry payloads"
-                                    )
+                and requestApplication header arguments =
+                    match applicationsByKey.TryGetValue((header.TypeId, arguments)) with
+                    | true, application -> application.TypeId
+                    | _ ->
+                        let typeId, next = SemanticContext.addType currentContext
+                        currentContext <- next
 
-                                for index, syntax in
-                                    (if header.Syntax.Kind = UnionDeclaration then
-                                         case.Payload
-                                     else
-                                         [])
-                                    |> List.indexed do
-                                    match bindType knownTypes currentContext tree (Some syntax) with
-                                    | Error problem -> errors.Add problem
-                                    | Ok type' ->
-                                        let fieldId, next = SemanticContext.addField currentContext
-                                        currentContext <- next
+                        let application =
+                            { TypeId = typeId
+                              Template = header
+                              Arguments = arguments
+                              FieldIds = []
+                              CaseIds = [] }
 
-                                        payload.Add(
-                                            { FieldId = fieldId
-                                              Name = $"Item{index + 1}"
-                                              Type = type'
-                                              Origin = syntax.Range }
-                                        )
+                        applications.Add application
+                        applicationsByKey.Add((header.TypeId, arguments), application)
+                        applicationsById.Add(typeId, application)
+                        typeId
 
-                                cases.Add(
-                                    { CaseId = caseId
-                                      Name = name.Text
-                                      Fields = payload |> Seq.toList
-                                      Origin = case.Range }
-                                )
-
-                        typeDefinitions.Add(
-                            { TypeId = header.TypeId
-                              Name = header.Name
-                              Exported = header.Syntax.ExportKeyword.IsSome
-                              Kind =
-                                match header.Syntax.Kind with
-                                | StructDeclaration -> StructType
-                                | ViewStructDeclaration -> ViewStructType
-                                | EnumDeclaration -> EnumType
-                                | FlagsEnumDeclaration -> FlagsEnumType
-                                | UnionDeclaration -> UnionType
-                              Fields = fields |> Seq.toList
-                              Cases = cases |> Seq.toList
-                              Origin = header.Syntax.Range }
+                and collectResults values =
+                    match
+                        values
+                        |> List.tryPick (function
+                            | Error problem -> Some problem
+                            | Ok _ -> None)
+                    with
+                    | Some problem -> Error problem
+                    | None ->
+                        Ok(
+                            values
+                            |> List.choose (function
+                                | Ok value -> Some value
+                                | Error _ -> None)
                         )
 
-                for syntax in tree.Functions do
-                    match bindHeader knownTypes tree currentContext syntax with
-                    | Ok(header, next) ->
-                        headers.Add header
-                        currentContext <- next
+                let resolveType (substitution: Map<string, TypeId>) (syntax: TypeSyntax option) =
+                    match syntax with
+                    | None -> Error(diagnostic "SEM009" tree (TextRange.create 0 0) "type is missing")
+                    | Some syntax ->
+                        match syntax.Name, syntax.Associated with
+                        | None, _ -> Error(diagnostic "SEM009" tree syntax.Range "type is missing")
+                        | Some name, Some associated when syntax.Arguments.IsEmpty ->
+                            match Map.tryFind $"{name.Text}.{associated.Text}" substitution with
+                            | Some typeId -> Ok typeId
+                            | None ->
+                                Error(
+                                    diagnostic
+                                        "SEM103"
+                                        tree
+                                        syntax.Range
+                                        $"associated type '{name.Text}.{associated.Text}' cannot be normalized"
+                                )
+                        | Some _, Some _ ->
+                            Error(
+                                diagnostic
+                                    "SEM104"
+                                    tree
+                                    syntax.Range
+                                    "associated constructor application is not implemented"
+                            )
+                        | Some name, None -> resolveName substitution name (syntax.Arguments |> List.map _.Tokens)
+
+                let definitionFor (header: TypeHeader) =
+                    let substitution =
+                        header.Parameters
+                        |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
+                        |> Map.ofList
+
+                    let fields = ResizeArray<SemanticField>()
+                    let cases = ResizeArray<SemanticCase>()
+                    let seen = HashSet<string>(StringComparer.Ordinal)
+
+                    if header.Syntax.Kind = FlagsEnumDeclaration then
+                        errors.Add(
+                            diagnostic
+                                "SEM067"
+                                tree
+                                header.Syntax.Range
+                                "flags enum requires unsigned bit-value semantics not yet admitted"
+                        )
+
+                    for field in header.Syntax.Fields do
+                        match field.Name, resolveType substitution (Some field.Type) with
+                        | None, _ -> errors.Add(diagnostic "SEM042" tree field.Range "field name is missing")
+                        | _, Error problem -> errors.Add problem
+                        | Some name, Ok _ when not (seen.Add name.Text) ->
+                            errors.Add(diagnostic "SEM043" tree name.Range $"duplicate field '{name.Text}'")
+                        | Some name, Ok type' ->
+                            let fieldId, next = SemanticContext.addField currentContext
+                            currentContext <- next
+
+                            fields.Add
+                                { FieldId = fieldId
+                                  Name = name.Text
+                                  Type = type'
+                                  Origin = field.Range }
+
+                    let seenCases = HashSet<string>(StringComparer.Ordinal)
+
+                    for case in header.Syntax.Cases do
+                        match case.Name with
+                        | None -> errors.Add(diagnostic "SEM045" tree case.Range "case name is missing")
+                        | Some name when not (seenCases.Add name.Text) ->
+                            errors.Add(diagnostic "SEM046" tree name.Range $"duplicate case '{name.Text}'")
+                        | Some name ->
+                            let caseId, next = SemanticContext.addCase currentContext
+                            currentContext <- next
+                            let payload = ResizeArray<SemanticField>()
+
+                            if header.Syntax.Kind <> UnionDeclaration && not case.Payload.IsEmpty then
+                                errors.Add(diagnostic "SEM068" tree case.Range "only union cases may carry payloads")
+
+                            for index, syntax in
+                                (if header.Syntax.Kind = UnionDeclaration then
+                                     case.Payload
+                                 else
+                                     [])
+                                |> List.indexed do
+                                match resolveType substitution (Some syntax) with
+                                | Error problem -> errors.Add problem
+                                | Ok type' ->
+                                    let fieldId, next = SemanticContext.addField currentContext
+                                    currentContext <- next
+
+                                    payload.Add
+                                        { FieldId = fieldId
+                                          Name = $"Item{index + 1}"
+                                          Type = type'
+                                          Origin = syntax.Range }
+
+                            cases.Add
+                                { CaseId = caseId
+                                  Name = name.Text
+                                  Fields = payload |> Seq.toList
+                                  Origin = case.Range }
+
+                    { TypeId = header.TypeId
+                      Name = header.Name
+                      Exported = header.Syntax.ExportKeyword.IsSome
+                      Kind =
+                        match header.Syntax.Kind with
+                        | StructDeclaration -> StructType
+                        | ViewStructDeclaration -> ViewStructType
+                        | EnumDeclaration -> EnumType
+                        | FlagsEnumDeclaration -> FlagsEnumType
+                        | UnionDeclaration -> UnionType
+                      Fields = fields |> Seq.toList
+                      Cases = cases |> Seq.toList
+                      Origin = header.Syntax.Range }
+
+                let allDefinitions =
+                    uniqueHeaders |> List.map (fun header -> header, definitionFor header)
+
+                let ordinaryTypes =
+                    allDefinitions
+                    |> List.choose (fun (header, definition) ->
+                        if header.Parameters.IsEmpty then Some definition else None)
+
+                let templates =
+                    allDefinitions
+                    |> List.choose (fun (header, definition) ->
+                        if header.Parameters.IsEmpty then
+                            None
+                        else
+                            Some
+                                { Definition = definition
+                                  Parameters = header.Parameters })
+
+                let templateDefinitions =
+                    templates
+                    |> List.map (fun template -> template.Definition.TypeId, template.Definition)
+                    |> Map.ofList
+
+                let resolveInterfaceType substitution (syntax: TypeSyntax) =
+                    match syntax.Name with
+                    | None -> Error(diagnostic "SEM086" tree syntax.Range "interface name is missing")
+                    | Some name ->
+                        match Map.tryFind name.Text interfacesByName with
+                        | None -> Error(diagnostic "SEM086" tree name.Range $"unknown interface '{name.Text}'")
+                        | Some header when header.Parameters.Length <> syntax.Arguments.Length ->
+                            Error(
+                                diagnostic
+                                    "SEM087"
+                                    tree
+                                    name.Range
+                                    $"interface '{name.Text}' expects {header.Parameters.Length} arguments, found {syntax.Arguments.Length}"
+                            )
+                        | Some header ->
+                            syntax.Arguments
+                            |> List.map (_.Tokens >> resolveTokens substitution)
+                            |> collectResults
+                            |> Result.map (fun arguments -> header, arguments)
+
+                let resolveConstraints (substitution: Map<string, TypeId>) (constraints: ConstraintSyntax list) =
+                    let values =
+                        constraints
+                        |> List.collect (fun constraint' ->
+                            constraint'.Interfaces
+                            |> List.map (fun interfaceSyntax ->
+                                match
+                                    resolveType substitution (Some constraint'.Subject),
+                                    resolveInterfaceType substitution interfaceSyntax
+                                with
+                                | Ok subject, Ok(interface', arguments) ->
+                                    Ok
+                                        { Subject = subject
+                                          InterfaceId = interface'.InterfaceId
+                                          Arguments = arguments }
+                                | Error problem, _
+                                | _, Error problem -> Error problem))
+
+                    match
+                        values
+                        |> List.tryPick (function
+                            | Error problem -> Some problem
+                            | Ok _ -> None)
+                    with
+                    | Some problem -> Error problem
+                    | None ->
+                        Ok(
+                            values
+                            |> List.choose (function
+                                | Ok value -> Some value
+                                | Error _ -> None)
+                        )
+
+                let bindConst typeId syntax =
+                    match syntax with
+                    | IntegerExpression token when typeId = builtins.I32 ->
+                        match Int32.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
+                        | true, value ->
+                            Ok
+                                { Kind = BoundInt32Constant value
+                                  Type = typeId
+                                  Origin = token.Range }
+                        | _ -> Error(diagnostic "SEM006" tree token.Range "integer literal is outside i32 range")
+                    | BooleanExpression(token, value) when typeId = builtins.Bool ->
+                        Ok
+                            { Kind = BoundBooleanConstant value
+                              Type = typeId
+                              Origin = token.Range }
+                    | _ ->
+                        Error(
+                            diagnostic
+                                "SEM088"
+                                tree
+                                (expressionRange syntax)
+                                "associated const default must be a matching primitive constant"
+                        )
+
+                let semanticInterfaces = ResizeArray<SemanticInterface>()
+
+                for header in uniqueInterfaceHeaders do
+                    if not header.Parameters.IsEmpty then
+                        errors.Add(
+                            diagnostic
+                                "SEM108"
+                                tree
+                                header.Syntax.Range
+                                "generic interfaces are not admitted by the named-static checkpoint"
+                        )
+
+                    if not header.Syntax.Constraints.IsEmpty then
+                        errors.Add(
+                            diagnostic
+                                "SEM112"
+                                tree
+                                header.Syntax.Range
+                                "interface prerequisites are not admitted by the named-static checkpoint"
+                        )
+
+                    let baseSubstitution =
+                        ("Self", header.SelfTypeId)
+                        :: (header.Parameters
+                            |> List.map (fun parameter -> parameter.Name, parameter.TypeId))
+                        |> Map.ofList
+
+                    let mutable interfaceSubstitution = baseSubstitution
+                    let associatedTypes = ResizeArray<string * TypeId * TypeId option>()
+                    let associatedConsts = ResizeArray<string * TypeId * BoundExpression option>()
+                    let methods = ResizeArray<SemanticInterfaceMethod>()
+                    let memberNames = HashSet<string>(StringComparer.Ordinal)
+
+                    for associated in header.Syntax.AssociatedTypes do
+                        match associated.Name with
+                        | None ->
+                            errors.Add(diagnostic "SEM089" tree associated.Range "associated type name is missing")
+                        | Some name when not (memberNames.Add name.Text) ->
+                            errors.Add(diagnostic "SEM090" tree name.Range $"duplicate interface member '{name.Text}'")
+                        | Some name ->
+                            let associatedTypeId, next = SemanticContext.addType currentContext
+                            currentContext <- next
+                            interfaceSubstitution <- Map.add $"Self.{name.Text}" associatedTypeId interfaceSubstitution
+
+                            let value =
+                                associated.Value
+                                |> Option.map (fun syntax -> resolveType interfaceSubstitution (Some syntax))
+
+                            match value with
+                            | Some(Error problem) -> errors.Add problem
+                            | _ ->
+                                associatedTypes.Add(name.Text, associatedTypeId, value |> Option.bind Result.toOption)
+
+                    for associated in header.Syntax.AssociatedConsts do
+                        match associated.Name, resolveType interfaceSubstitution (Some associated.Type) with
+                        | None, _ ->
+                            errors.Add(diagnostic "SEM091" tree associated.Range "associated const name is missing")
+                        | _, Error problem -> errors.Add problem
+                        | Some name, Ok _ when not (memberNames.Add name.Text) ->
+                            errors.Add(diagnostic "SEM090" tree name.Range $"duplicate interface member '{name.Text}'")
+                        | Some name, Ok typeId ->
+                            let value = associated.Value |> Option.map (bindConst typeId)
+
+                            match value with
+                            | Some(Error problem) -> errors.Add problem
+                            | _ -> associatedConsts.Add(name.Text, typeId, value |> Option.bind Result.toOption)
+
+                    for syntax in header.Syntax.Methods do
+                        if not syntax.DeclarationOnly then
+                            errors.Add(
+                                diagnostic
+                                    "SEM109"
+                                    tree
+                                    syntax.Range
+                                    "interface default bodies are not admitted by the named-static checkpoint"
+                            )
+
+                        if not syntax.GenericParameters.IsEmpty then
+                            errors.Add(
+                                diagnostic
+                                    "SEM110"
+                                    tree
+                                    syntax.Range
+                                    "generic interface methods are not admitted by the named-static checkpoint"
+                            )
+
+                        if not syntax.Constraints.IsEmpty then
+                            errors.Add(
+                                diagnostic
+                                    "SEM116"
+                                    tree
+                                    syntax.Range
+                                    "interface method prerequisites are not admitted by the named-static checkpoint"
+                            )
+
+                        match syntax.Name with
+                        | None -> errors.Add(diagnostic "SEM092" tree syntax.Range "interface function name is missing")
+                        | Some name when not (memberNames.Add name.Text) ->
+                            errors.Add(diagnostic "SEM090" tree name.Range $"duplicate interface member '{name.Text}'")
+                        | Some name ->
+                            let parameters = ResizeArray<SemanticGenericParameter>()
+                            let names = HashSet<string>(StringComparer.Ordinal)
+
+                            for parameter in syntax.GenericParameters do
+                                match parameter with
+                                | ConstParameterSyntax(token, _) ->
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM081"
+                                            tree
+                                            token.Range
+                                            "const generic parameters require the admitted usize const domain"
+                                    )
+                                | TypeParameterSyntax token when
+                                    not (names.Add token.Text) || interfaceSubstitution.ContainsKey token.Text
+                                    ->
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM077"
+                                            tree
+                                            token.Range
+                                            $"invalid or duplicate type parameter '{token.Text}'"
+                                    )
+                                | TypeParameterSyntax token ->
+                                    let typeId, next = SemanticContext.addType currentContext
+                                    currentContext <- next
+                                    parameters.Add { TypeId = typeId; Name = token.Text }
+
+                            let parameters = parameters |> Seq.toList
+
+                            let substitution =
+                                parameters
+                                |> List.fold
+                                    (fun state parameter -> Map.add parameter.Name parameter.TypeId state)
+                                    interfaceSubstitution
+
+                            let parameterTypes =
+                                syntax.Parameters
+                                |> List.map (fun parameter -> resolveType substitution (Some parameter.Type))
+
+                            let resultType = resolveType substitution syntax.ReturnType
+
+                            match collectResults parameterTypes, resultType with
+                            | Error problem, _
+                            | _, Error problem -> errors.Add problem
+                            | Ok parameterTypes, Ok resultType ->
+                                let functionId, next = SemanticContext.addFunction currentContext
+                                currentContext <- next
+
+                                methods.Add
+                                    { FunctionId = functionId
+                                      Name = name.Text
+                                      GenericParameters = parameters
+                                      ParameterTypes = parameterTypes
+                                      ResultType = resultType
+                                      HasDefault = not syntax.DeclarationOnly }
+
+                    match resolveConstraints interfaceSubstitution header.Syntax.Constraints with
                     | Error problem -> errors.Add problem
+                    | Ok constraints ->
+                        semanticInterfaces.Add
+                            { InterfaceId = header.InterfaceId
+                              SelfTypeId = header.SelfTypeId
+                              Name = header.Name
+                              Exported = header.Syntax.ExportKeyword.IsSome
+                              Parameters = header.Parameters
+                              Constraints = constraints
+                              AssociatedTypes = associatedTypes |> Seq.toList
+                              AssociatedConsts = associatedConsts |> Seq.toList
+                              Methods = methods |> Seq.toList }
+
+                let semanticInterfacesById =
+                    semanticInterfaces
+                    |> Seq.map (fun interface' -> interface'.InterfaceId, interface')
+                    |> Map.ofSeq
+
+                let resolveClosedType syntax = resolveType Map.empty syntax
+
+                let pendingFunctionApplications =
+                    ResizeArray<Map<string, TypeId> * ExpressionSyntax>()
+
+                let functionDeclarations =
+                    (tree.Functions |> List.map (fun syntax -> None, syntax))
+                    @ (uniqueHeaders
+                       |> List.collect (fun owner ->
+                           owner.Syntax.Methods |> List.map (fun syntax -> Some owner, syntax)))
+
+                for owner, syntax in functionDeclarations do
+                    let parameters = ResizeArray<SemanticGenericParameter>()
+                    let names = HashSet<string>(StringComparer.Ordinal)
+
+                    owner
+                    |> Option.iter (fun owner ->
+                        for parameter in owner.Parameters do
+                            names.Add parameter.Name |> ignore)
+
+                    for parameter in syntax.GenericParameters do
+                        match parameter with
+                        | ConstParameterSyntax(token, _) ->
+                            errors.Add(
+                                diagnostic
+                                    "SEM081"
+                                    tree
+                                    token.Range
+                                    "const generic parameters require the admitted usize const domain"
+                            )
+                        | TypeParameterSyntax token when
+                            token.Text = "i32" || token.Text = "bool" || not (names.Add token.Text)
+                            ->
+                            errors.Add(
+                                diagnostic
+                                    "SEM077"
+                                    tree
+                                    token.Range
+                                    $"invalid or duplicate type parameter '{token.Text}'"
+                            )
+                        | TypeParameterSyntax token ->
+                            let typeId, next = SemanticContext.addType currentContext
+                            currentContext <- next
+                            parameters.Add { TypeId = typeId; Name = token.Text }
+
+                    let parameters =
+                        (owner |> Option.map _.Parameters |> Option.defaultValue [])
+                        @ (parameters |> Seq.toList)
+
+                    let substitution =
+                        parameters
+                        |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
+                        |> Map.ofList
+
+                    let substitution =
+                        owner
+                        |> Option.map (fun owner -> Map.add "Self" owner.TypeId substitution)
+                        |> Option.defaultValue substitution
+
+                    let allocate () =
+                        let functionId, next = SemanticContext.addFunction currentContext
+                        currentContext <- next
+                        let bodyId, next = SemanticContext.addBody currentContext
+                        currentContext <- next
+                        functionId, bodyId
+
+                    if syntax.DeclarationOnly then
+                        errors.Add(diagnostic "SEM093" tree syntax.Range "only interface functions may omit a body")
+
+                    match resolveConstraints substitution syntax.Constraints with
+                    | Error problem -> errors.Add problem
+                    | Ok constraints ->
+                        match
+                            bindHeader
+                                tree
+                                (owner |> Option.map _.TypeId)
+                                None
+                                parameters
+                                constraints
+                                (resolveType substitution)
+                                allocate
+                                syntax
+                        with
+                        | Ok header -> headers.Add header
+                        | Error problem -> errors.Add problem
+
+                let rec discoverExpression substitution expression =
+                    match expression with
+                    | BracketExpression(NameExpression name, arguments, _) ->
+                        resolveName substitution name (arguments |> List.map _.Tokens) |> ignore
+                    | UnaryExpression(_, operand, _) -> discoverExpression substitution operand
+                    | BinaryExpression(left, _, right, _) ->
+                        discoverExpression substitution left
+                        discoverExpression substitution right
+                    | CallExpression(target, arguments, _) ->
+                        match target with
+                        | BracketExpression(NameExpression _, _, _) ->
+                            pendingFunctionApplications.Add(substitution, target)
+                        | _ -> ()
+
+                        discoverExpression substitution target
+                        arguments |> List.iter (discoverExpression substitution)
+                    | MemberExpression(receiver, _, _) -> discoverExpression substitution receiver
+                    | ProductExpression(target, fields, _) ->
+                        discoverExpression substitution target
+                        fields |> List.iter (snd >> discoverExpression substitution)
+                    | MatchExpression(subject, arms, _) ->
+                        discoverExpression substitution subject
+
+                        arms
+                        |> List.iter (fun arm ->
+                            arm.Condition |> Option.iter (discoverExpression substitution)
+                            discoverExpression substitution arm.Value)
+                    | IsExpression(subject, _, _) -> discoverExpression substitution subject
+                    | _ -> ()
+
+                let rec discoverStatement substitution statement =
+                    match statement with
+                    | BindingStatement(_, _, _, value, _)
+                    | AssignmentStatement(_, value, _)
+                    | ExpressionStatement(value, _)
+                    | ReturnStatement(Some value, _) -> discoverExpression substitution value
+                    | IfStatement(condition, yes, no, _) ->
+                        discoverExpression substitution condition
+                        yes |> List.iter (discoverStatement substitution)
+                        no |> List.iter (discoverStatement substitution)
+                    | WhileStatement(condition, body, _) ->
+                        discoverExpression substitution condition
+                        body |> List.iter (discoverStatement substitution)
+                    | LoopStatement(body, _)
+                    | BlockStatement(body, _) -> body |> List.iter (discoverStatement substitution)
+                    | _ -> ()
+
+                for header in headers do
+                    let substitution =
+                        header.GenericParameters
+                        |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
+                        |> Map.ofList
+
+                    header.Syntax.Body |> List.iter (discoverStatement substitution)
+
+                let rec substituteType substitution visiting typeId =
+                    match Map.tryFind typeId substitution with
+                    | Some replacement -> replacement
+                    | None ->
+                        match applicationsById.TryGetValue typeId with
+                        | false, _ -> typeId
+                        | true, symbolic ->
+                            let arguments =
+                                symbolic.Arguments |> List.map (substituteType substitution visiting)
+
+                            let key = symbolic.Template.TypeId, arguments
+
+                            match applicationsByKey.TryGetValue key with
+                            | true, application -> application.TypeId
+                            | _ when Set.contains symbolic.Template.TypeId visiting ->
+                                errors.Add(
+                                    diagnostic
+                                        "SEM080"
+                                        tree
+                                        symbolic.Template.Syntax.Range
+                                        "generic application has expanding recursive value layout"
+                                )
+
+                                symbolic.TypeId
+                            | _ -> requestApplication symbolic.Template arguments
+
+                let headersByFunctionName =
+                    headers
+                    |> Seq.filter (fun header -> header.OwnerTypeId.IsNone)
+                    |> Seq.map (fun header -> header.Name, header)
+                    |> Map.ofSeq
+
+                let conformanceDrafts = ResizeArray<ConformanceDraft>()
+                let functionApplications = ResizeArray<FunctionApplicationDraft>()
+
+                let functionApplicationsByKey =
+                    Dictionary<FunctionId * TypeId list, FunctionHeader>()
+
+                let requestFunctionApplication (template: FunctionHeader) arguments =
+                    match functionApplicationsByKey.TryGetValue((template.FunctionId, arguments)) with
+                    | true, application -> Ok application
+                    | _ ->
+                        let mutable substitution =
+                            List.zip template.GenericParameters arguments
+                            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                            |> Map.ofList
+
+                        let unsatisfied =
+                            template.Constraints
+                            |> List.tryFind (fun constraint' ->
+                                let subject = substituteType substitution Set.empty constraint'.Subject
+
+                                let interfaceArguments =
+                                    constraint'.Arguments |> List.map (substituteType substitution Set.empty)
+
+                                conformanceDrafts
+                                |> Seq.exists (fun conformance ->
+                                    conformance.TargetTypeId = subject
+                                    && conformance.Interface.InterfaceId = constraint'.InterfaceId
+                                    && conformance.InterfaceArguments = interfaceArguments)
+                                |> not)
+
+                        match unsatisfied with
+                        | Some constraint' ->
+                            Error(
+                                diagnostic
+                                    "SEM095"
+                                    tree
+                                    template.Syntax.Range
+                                    $"type argument does not satisfy interface constraint #{InterfaceId.value constraint'.InterfaceId}"
+                            )
+                        | None ->
+                            let functionId, next = SemanticContext.addFunction currentContext
+                            currentContext <- next
+                            let bodyId, next = SemanticContext.addBody currentContext
+                            currentContext <- next
+
+                            let application =
+                                { template with
+                                    FunctionId = functionId
+                                    BodyId = bodyId
+                                    GenericParameters = []
+                                    ParameterTypes =
+                                        template.ParameterTypes |> List.map (substituteType substitution Set.empty)
+                                    ResultType = substituteType substitution Set.empty template.ResultType }
+
+                            functionApplications.Add
+                                { FunctionId = functionId
+                                  BodyId = bodyId
+                                  Template = template
+                                  Arguments = arguments
+                                  LocalIds = [] }
+
+                            functionApplicationsByKey.Add((template.FunctionId, arguments), application)
+                            Ok application
+
+                let resolveFunctionExpression substitution expression =
+                    match expression with
+                    | NameExpression name ->
+                        match Map.tryFind name.Text headersByFunctionName with
+                        | Some header when header.GenericParameters.IsEmpty -> Ok header
+                        | Some _ ->
+                            Error(
+                                diagnostic
+                                    "SEM083"
+                                    tree
+                                    name.Range
+                                    $"generic function '{name.Text}' requires type arguments"
+                            )
+                        | None -> Error(diagnostic "SEM017" tree name.Range $"unknown function '{name.Text}'")
+                    | BracketExpression(NameExpression name, arguments, _) ->
+                        match Map.tryFind name.Text headersByFunctionName with
+                        | None -> Error(diagnostic "SEM017" tree name.Range $"unknown function '{name.Text}'")
+                        | Some header when header.GenericParameters.IsEmpty ->
+                            Error(diagnostic "SEM075" tree name.Range $"function '{name.Text}' is not generic")
+                        | Some header when header.GenericParameters.Length <> arguments.Length ->
+                            Error(
+                                diagnostic
+                                    "SEM076"
+                                    tree
+                                    name.Range
+                                    $"function '{name.Text}' expects {header.GenericParameters.Length} arguments, found {arguments.Length}"
+                            )
+                        | Some header ->
+                            arguments
+                            |> List.map (_.Tokens >> resolveTokens substitution)
+                            |> collectResults
+                            |> Result.bind (requestFunctionApplication header)
+                    | _ ->
+                        Error(
+                            diagnostic "SEM031" tree (expressionRange expression) "call target must be a function name"
+                        )
+
+                for syntax in tree.Conformances do
+                    if not syntax.Constraints.IsEmpty then
+                        errors.Add(
+                            diagnostic
+                                "SEM113"
+                                tree
+                                syntax.Range
+                                "conformance prerequisites are not admitted by the named-static checkpoint"
+                        )
+
+                    if not syntax.GenericParameters.IsEmpty then
+                        errors.Add(
+                            diagnostic
+                                "SEM111"
+                                tree
+                                syntax.Range
+                                "generic conformances are not admitted by the named-static checkpoint"
+                        )
+
+                    let parameters = ResizeArray<SemanticGenericParameter>()
+                    let names = HashSet<string>(StringComparer.Ordinal)
+
+                    for parameter in syntax.GenericParameters do
+                        match parameter with
+                        | ConstParameterSyntax(token, _) ->
+                            errors.Add(
+                                diagnostic
+                                    "SEM081"
+                                    tree
+                                    token.Range
+                                    "const generic parameters require the admitted usize const domain"
+                            )
+                        | TypeParameterSyntax token when not (names.Add token.Text) ->
+                            errors.Add(
+                                diagnostic
+                                    "SEM077"
+                                    tree
+                                    token.Range
+                                    $"invalid or duplicate type parameter '{token.Text}'"
+                            )
+                        | TypeParameterSyntax token ->
+                            let typeId, next = SemanticContext.addType currentContext
+                            currentContext <- next
+                            parameters.Add { TypeId = typeId; Name = token.Text }
+
+                    let parameters = parameters |> Seq.toList
+
+                    let substitution =
+                        parameters
+                        |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
+                        |> Map.ofList
+
+                    match
+                        resolveType substitution (Some syntax.Target),
+                        resolveInterfaceType substitution syntax.Interface
+                    with
+                    | Error problem, _
+                    | _, Error problem -> errors.Add problem
+                    | Ok targetTypeId, Ok(interface', interfaceArguments) ->
+                        let conformanceId, next = SemanticContext.addConformance currentContext
+                        currentContext <- next
+
+                        conformanceDrafts.Add
+                            { ConformanceId = conformanceId
+                              Syntax = syntax
+                              TargetTypeId = targetTypeId
+                              Interface = interface'
+                              InterfaceArguments = interfaceArguments
+                              Parameters = parameters }
+
+                        let conformanceSubstitution = Map.add "Self" targetTypeId substitution
+
+                        for methodSyntax in syntax.Methods do
+                            let methodParameters = ResizeArray<SemanticGenericParameter>()
+                            let methodNames = HashSet<string>(names, StringComparer.Ordinal)
+
+                            for parameter in methodSyntax.GenericParameters do
+                                match parameter with
+                                | ConstParameterSyntax(token, _) ->
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM081"
+                                            tree
+                                            token.Range
+                                            "const generic parameters require the admitted usize const domain"
+                                    )
+                                | TypeParameterSyntax token when not (methodNames.Add token.Text) ->
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM077"
+                                            tree
+                                            token.Range
+                                            $"invalid or duplicate type parameter '{token.Text}'"
+                                    )
+                                | TypeParameterSyntax token ->
+                                    let typeId, next = SemanticContext.addType currentContext
+                                    currentContext <- next
+                                    methodParameters.Add { TypeId = typeId; Name = token.Text }
+
+                            let allParameters = parameters @ (methodParameters |> Seq.toList)
+
+                            let methodSubstitution =
+                                methodParameters
+                                |> Seq.fold
+                                    (fun state parameter -> Map.add parameter.Name parameter.TypeId state)
+                                    conformanceSubstitution
+
+                            let allocate () =
+                                let functionId, next = SemanticContext.addFunction currentContext
+                                currentContext <- next
+                                let bodyId, next = SemanticContext.addBody currentContext
+                                currentContext <- next
+                                functionId, bodyId
+
+                            match resolveConstraints methodSubstitution methodSyntax.Constraints with
+                            | Error problem -> errors.Add problem
+                            | Ok constraints ->
+                                match
+                                    bindHeader
+                                        tree
+                                        (Some targetTypeId)
+                                        (Some conformanceId)
+                                        allParameters
+                                        constraints
+                                        (resolveType methodSubstitution)
+                                        allocate
+                                        methodSyntax
+                                with
+                                | Error problem -> errors.Add problem
+                                | Ok methodHeader ->
+                                    headers.Add methodHeader
+                                    methodSyntax.Body |> List.iter (discoverStatement methodSubstitution)
+
+                for (_, values) in
+                    conformanceDrafts
+                    |> Seq.groupBy (fun conformance -> conformance.TargetTypeId, conformance.Interface.InterfaceId)
+                    |> Seq.filter (fun (_, values) -> Seq.length values > 1) do
+                    errors.Add(
+                        diagnostic
+                            "SEM094"
+                            tree
+                            (values |> Seq.skip 1 |> Seq.head).Syntax.Range
+                            "overlapping nominal conformance"
+                    )
+
+                for substitution, target in pendingFunctionApplications do
+                    resolveFunctionExpression substitution target |> ignore
+
+                let applicationDefinitions = Dictionary<TypeId, SemanticTypeDefinition>()
+                let mutable applicationIndex = 0
+
+                while applicationIndex < applications.Count do
+                    let application = applications[applicationIndex]
+                    let template = templateDefinitions[application.Template.TypeId]
+
+                    let substitution =
+                        List.zip application.Template.Parameters application.Arguments
+                        |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                        |> Map.ofList
+
+                    let fieldMappings = ResizeArray<FieldId * FieldId>()
+                    let caseMappings = ResizeArray<CaseId * CaseId>()
+
+                    let cloneField field =
+                        let fieldId, next = SemanticContext.addField currentContext
+                        currentContext <- next
+                        fieldMappings.Add(field.FieldId, fieldId)
+
+                        { field with
+                            FieldId = fieldId
+                            Type = substituteType substitution (Set.singleton application.Template.TypeId) field.Type }
+
+                    let fields = template.Fields |> List.map cloneField
+
+                    let cases =
+                        template.Cases
+                        |> List.map (fun case ->
+                            let caseId, next = SemanticContext.addCase currentContext
+                            currentContext <- next
+                            caseMappings.Add(case.CaseId, caseId)
+
+                            { case with
+                                CaseId = caseId
+                                Fields = case.Fields |> List.map cloneField })
+
+                    application.FieldIds <- fieldMappings |> Seq.toList
+                    application.CaseIds <- caseMappings |> Seq.toList
+
+                    applicationDefinitions.Add(
+                        application.TypeId,
+                        { template with
+                            TypeId = application.TypeId
+                            Fields = fields
+                            Cases = cases }
+                    )
+
+                    applicationIndex <- applicationIndex + 1
+
+                let definitionsById =
+                    Seq.append ordinaryTypes applicationDefinitions.Values
+                    |> Seq.map (fun definition -> definition.TypeId, definition)
+                    |> Map.ofSeq
+
+                let resolveTypeExpression substitution expression =
+                    match expression with
+                    | NameExpression name -> resolveName substitution name []
+                    | BracketExpression(NameExpression name, arguments, _) ->
+                        resolveName substitution name (arguments |> List.map _.Tokens)
+                    | _ ->
+                        Error(
+                            diagnostic
+                                "SEM079"
+                                tree
+                                (expressionRange expression)
+                                "bracket suffix is neither a generic application nor an index"
+                        )
 
                 let duplicates =
                     headers
-                    |> Seq.groupBy _.Name
+                    |> Seq.groupBy (fun header -> header.OwnerTypeId, header.ConformanceId, header.Name)
                     |> Seq.filter (fun (_, values) -> Seq.length values > 1)
                     |> Seq.toList
 
-                for name, values in duplicates do
+                for (_, _, name), values in duplicates do
                     errors.Add(
                         diagnostic
                             "SEM003"
@@ -1279,11 +2403,6 @@ module Binding =
                             (values |> Seq.skip 1 |> Seq.head).Syntax.Range
                             $"duplicate function '{name}'"
                     )
-
-                let definitionsById =
-                    typeDefinitions
-                    |> Seq.map (fun definition -> definition.TypeId, definition)
-                    |> Map.ofSeq
 
                 let rec hasValueCycle visiting typeId =
                     if Set.contains typeId visiting then
@@ -1295,7 +2414,7 @@ module Binding =
                             (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                             |> List.exists (fun field -> hasValueCycle (Set.add typeId visiting) field.Type)
 
-                for definition in typeDefinitions do
+                for definition in Seq.append ordinaryTypes applicationDefinitions.Values do
                     if hasValueCycle Set.empty definition.TypeId then
                         errors.Add(
                             diagnostic
@@ -1305,18 +2424,468 @@ module Binding =
                                 $"type '{definition.Name}' has recursive value layout"
                         )
 
+                let genericParameterIds =
+                    (uniqueHeaders |> List.collect _.Parameters |> List.map _.TypeId)
+                    @ (headers |> Seq.collect _.GenericParameters |> Seq.map _.TypeId |> Seq.toList)
+                    |> Set.ofList
+
+                let rec isConcrete visiting typeId =
+                    if genericParameterIds.Contains typeId then
+                        false
+                    elif Set.contains typeId visiting then
+                        true
+                    else
+                        match applicationsById.TryGetValue typeId with
+                        | false, _ -> true
+                        | true, application ->
+                            application.Arguments |> List.forall (isConcrete (Set.add typeId visiting))
+
                 if errors.Count > 0 then
                     Error(errors |> Seq.toList)
                 else
-                    let byName = headers |> Seq.map (fun header -> header.Name, header) |> Map.ofSeq
+                    let byName = headersByFunctionName
                     let functions = ResizeArray<BoundFunction>()
+                    let functionTemplates = ResizeArray<SemanticFunctionTemplate>()
 
                     for header in headers do
-                        match bindBody tree knownTypes definitionsById byName currentContext header with
+                        let substitution =
+                            header.GenericParameters
+                            |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
+                            |> Map.ofList
+
+                        let resolveInterfaceMethod subjectType (name: Token) =
+                            let matches =
+                                header.Constraints
+                                |> List.choose (fun constraint' ->
+                                    if constraint'.Subject <> subjectType then
+                                        None
+                                    else
+                                        let interface' = semanticInterfacesById[constraint'.InterfaceId]
+
+                                        interface'.Methods
+                                        |> List.tryFind (fun method' -> method'.Name = name.Text)
+                                        |> Option.bind (fun method' ->
+                                            let associatedTypes =
+                                                interface'.AssociatedTypes
+                                                |> List.map (fun (_, typeId, _) -> typeId)
+                                                |> Set.ofList
+
+                                            let rec containsAssociated visiting typeId =
+                                                if associatedTypes.Contains typeId then
+                                                    true
+                                                elif Set.contains typeId visiting then
+                                                    false
+                                                else
+                                                    match applicationsById.TryGetValue typeId with
+                                                    | false, _ -> false
+                                                    | true, application ->
+                                                        application.Arguments
+                                                        |> List.exists (containsAssociated (Set.add typeId visiting))
+
+                                            if
+                                                containsAssociated Set.empty method'.ResultType
+                                                || (method'.ParameterTypes
+                                                    |> List.exists (containsAssociated Set.empty))
+                                            then
+                                                None
+                                            else
+                                                let typeSubstitution =
+                                                    List.zip interface'.Parameters constraint'.Arguments
+                                                    |> List.map (fun (parameter, argument) ->
+                                                        parameter.TypeId, argument)
+                                                    |> Map.ofList
+                                                    |> Map.add interface'.SelfTypeId subjectType
+
+                                                Some(
+                                                    interface'.InterfaceId,
+                                                    method'.FunctionId,
+                                                    method'.ParameterTypes
+                                                    |> List.map (substituteType typeSubstitution Set.empty),
+                                                    substituteType typeSubstitution Set.empty method'.ResultType
+                                                )))
+
+                            match matches with
+                            | [ result ] -> Ok result
+                            | [] ->
+                                Error(
+                                    diagnostic
+                                        "SEM105"
+                                        tree
+                                        name.Range
+                                        $"type has no constrained interface method '{name.Text}'"
+                                )
+                            | _ ->
+                                Error(
+                                    diagnostic
+                                        "SEM106"
+                                        tree
+                                        name.Range
+                                        $"constrained interface method '{name.Text}' is ambiguous"
+                                )
+
+                        match
+                            bindBody
+                                tree
+                                knownTypes
+                                definitionsById
+                                byName
+                                (resolveType substitution)
+                                (resolveTypeExpression substitution)
+                                (resolveFunctionExpression substitution)
+                                resolveInterfaceMethod
+                                currentContext
+                                header
+                        with
                         | Ok(function', next) ->
-                            functions.Add function'
+                            if header.GenericParameters.IsEmpty then
+                                functions.Add function'
+                            else
+                                functionTemplates.Add
+                                    { Function = function'
+                                      Parameters = header.GenericParameters }
+
                             currentContext <- next
                         | Error problems -> errors.AddRange problems
+
+                    let templatesByFunctionId =
+                        functionTemplates
+                        |> Seq.map (fun template -> template.Function.FunctionId, template.Function)
+                        |> Map.ofSeq
+
+                    let rec expressionCalls (expression: BoundExpression) =
+                        match expression.Kind with
+                        | BoundCall(target, arguments) -> target :: (arguments |> List.collect expressionCalls)
+                        | BoundInterfaceCall(_, _, _, arguments)
+                        | BoundSumCase(_, _, arguments) -> arguments |> List.collect expressionCalls
+                        | BoundUnary(_, operand)
+                        | BoundField(operand, _) -> expressionCalls operand
+                        | BoundBinary(left, _, right) -> expressionCalls left @ expressionCalls right
+                        | BoundProduct(_, fields) -> fields |> List.collect (snd >> expressionCalls)
+                        | BoundMatch(subject, _, arms, _) ->
+                            expressionCalls subject
+                            @ (arms
+                               |> List.collect (fun arm ->
+                                   (arm.Condition |> Option.map expressionCalls |> Option.defaultValue [])
+                                   @ expressionCalls arm.Value))
+                        | BoundIs(subject, _, _, _) -> expressionCalls subject
+                        | _ -> []
+
+                    let rec statementCalls statement =
+                        match statement with
+                        | BoundLocalDeclaration(_, _, value, _)
+                        | BoundAssignment(_, value, _)
+                        | BoundExpressionStatement(value, _)
+                        | BoundReturn(value, _) -> expressionCalls value
+                        | BoundIf(condition, yes, no, _) ->
+                            expressionCalls condition
+                            @ (yes |> List.collect statementCalls)
+                            @ (no |> List.collect statementCalls)
+                        | BoundWhile(condition, body, _) ->
+                            expressionCalls condition @ (body |> List.collect statementCalls)
+                        | BoundLoop(body, _)
+                        | BoundBlock(body, _) -> body |> List.collect statementCalls
+                        | _ -> []
+
+                    let mutable functionApplicationIndex = 0
+
+                    while functionApplicationIndex < functionApplications.Count do
+                        let caller = functionApplications[functionApplicationIndex]
+
+                        if caller.Arguments |> List.forall (isConcrete Set.empty) then
+                            match Map.tryFind caller.Template.FunctionId templatesByFunctionId with
+                            | None -> ()
+                            | Some template ->
+                                let substitution =
+                                    List.zip caller.Template.GenericParameters caller.Arguments
+                                    |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                                    |> Map.ofList
+
+                                let applicationsByFunctionId =
+                                    functionApplications
+                                    |> Seq.map (fun application -> application.FunctionId, application)
+                                    |> Map.ofSeq
+
+                                template.Body.Statements
+                                |> List.collect statementCalls
+                                |> List.choose (fun target -> Map.tryFind target applicationsByFunctionId)
+                                |> List.iter (fun nested ->
+                                    let arguments =
+                                        nested.Arguments |> List.map (substituteType substitution Set.empty)
+
+                                    match requestFunctionApplication nested.Template arguments with
+                                    | Ok _ -> ()
+                                    | Error problem -> errors.Add problem)
+
+                        functionApplicationIndex <- functionApplicationIndex + 1
+
+                    let rec patternLocals (pattern: BoundPattern) =
+                        match pattern with
+                        | BoundBinding local -> [ local ]
+                        | BoundCasePattern(_, _, payload) -> payload |> List.collect patternLocals
+                        | BoundProductPattern(_, fields) -> fields |> List.collect (snd >> patternLocals)
+                        | _ -> []
+
+                    let rec expressionLocals (expression: BoundExpression) =
+                        match expression.Kind with
+                        | BoundLocal local -> [ local ]
+                        | BoundCall(_, arguments)
+                        | BoundInterfaceCall(_, _, _, arguments)
+                        | BoundSumCase(_, _, arguments) -> arguments |> List.collect expressionLocals
+                        | BoundUnary(_, operand)
+                        | BoundField(operand, _) -> expressionLocals operand
+                        | BoundBinary(left, _, right) -> expressionLocals left @ expressionLocals right
+                        | BoundProduct(_, fields) -> fields |> List.collect (snd >> expressionLocals)
+                        | BoundMatch(subject, subjectLocal, arms, resultLocal) ->
+                            subjectLocal :: resultLocal :: expressionLocals subject
+                            @ (arms
+                               |> List.collect (fun arm ->
+                                   patternLocals arm.Pattern
+                                   @ (arm.Condition |> Option.map expressionLocals |> Option.defaultValue [])
+                                   @ expressionLocals arm.Value))
+                        | BoundIs(subject, subjectLocal, pattern, resultLocal) ->
+                            subjectLocal :: resultLocal :: patternLocals pattern @ expressionLocals subject
+                        | _ -> []
+
+                    let rec statementLocals (statement: BoundStatement) =
+                        match statement with
+                        | BoundLocalDeclaration(local, _, value, _)
+                        | BoundAssignment(local, value, _) -> local :: expressionLocals value
+                        | BoundExpressionStatement(value, _)
+                        | BoundReturn(value, _) -> expressionLocals value
+                        | BoundIf(condition, yes, no, _) ->
+                            expressionLocals condition
+                            @ (yes |> List.collect statementLocals)
+                            @ (no |> List.collect statementLocals)
+                        | BoundWhile(condition, body, _) ->
+                            expressionLocals condition @ (body |> List.collect statementLocals)
+                        | BoundLoop(body, _)
+                        | BoundBlock(body, _) -> body |> List.collect statementLocals
+                        | _ -> []
+
+                    for application in functionApplications do
+                        match Map.tryFind application.Template.FunctionId templatesByFunctionId with
+                        | None -> ()
+                        | Some template ->
+                            let locals =
+                                (template.Parameters |> List.map _.LocalId)
+                                @ (template.Body.Statements |> List.collect statementLocals)
+                                |> List.distinct
+
+                            application.LocalIds <-
+                                locals
+                                |> List.map (fun local ->
+                                    let replacement, next = SemanticContext.addLocal currentContext
+                                    currentContext <- next
+                                    local, replacement)
+
+                    let semanticInterfacesById =
+                        semanticInterfaces
+                        |> Seq.map (fun interface' -> interface'.InterfaceId, interface')
+                        |> Map.ofSeq
+
+                    let semanticConformances = ResizeArray<SemanticConformance>()
+
+                    for conformance in conformanceDrafts do
+                        let interface' = semanticInterfacesById[conformance.Interface.InterfaceId]
+
+                        let mutable substitution =
+                            List.zip interface'.Parameters conformance.InterfaceArguments
+                            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                            |> Map.ofList
+                            |> Map.add interface'.SelfTypeId conformance.TargetTypeId
+
+                        let mutable nameSubstitution =
+                            conformance.Parameters
+                            |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
+                            |> Map.ofList
+                            |> Map.add "Self" conformance.TargetTypeId
+
+                        match resolveConstraints nameSubstitution conformance.Syntax.Constraints with
+                        | Error problem -> errors.Add problem
+                        | Ok _ -> ()
+
+                        let suppliedTypes =
+                            conformance.Syntax.AssociatedTypes
+                            |> List.choose (fun item -> item.Name |> Option.map (fun name -> name.Text, item))
+
+                        let suppliedConsts =
+                            conformance.Syntax.AssociatedConsts
+                            |> List.choose (fun item -> item.Name |> Option.map (fun name -> name.Text, item))
+
+                        suppliedTypes
+                        |> List.groupBy fst
+                        |> List.filter (snd >> List.length >> (<) 1)
+                        |> List.iter (fun (name, items) ->
+                            let _, duplicate = items[1]
+                            errors.Add(diagnostic "SEM114" tree duplicate.Range $"duplicate associated type '{name}'"))
+
+                        suppliedConsts
+                        |> List.groupBy fst
+                        |> List.filter (snd >> List.length >> (<) 1)
+                        |> List.iter (fun (name, items) ->
+                            let _, duplicate = items[1]
+                            errors.Add(diagnostic "SEM115" tree duplicate.Range $"duplicate associated const '{name}'"))
+
+                        let associatedTypes = ResizeArray<string * TypeId>()
+                        let associatedConsts = ResizeArray<string * BoundExpression>()
+
+                        for name, associatedTypeId, defaultType in interface'.AssociatedTypes do
+                            let selected =
+                                match suppliedTypes |> List.tryFind (fst >> (=) name) with
+                                | Some(_, item) ->
+                                    match resolveType nameSubstitution item.Value with
+                                    | Ok typeId -> Some typeId
+                                    | Error problem ->
+                                        errors.Add problem
+                                        None
+                                | None ->
+                                    match defaultType with
+                                    | Some typeId -> Some(substituteType substitution Set.empty typeId)
+                                    | None ->
+                                        errors.Add(
+                                            diagnostic
+                                                "SEM096"
+                                                tree
+                                                conformance.Syntax.Range
+                                                $"conformance must define associated type '{name}'"
+                                        )
+
+                                        None
+
+                            selected
+                            |> Option.iter (fun typeId ->
+                                associatedTypes.Add(name, typeId)
+                                substitution <- Map.add associatedTypeId typeId substitution
+                                nameSubstitution <- Map.add $"Self.{name}" typeId nameSubstitution)
+
+                        for name, typeId, defaultValue in interface'.AssociatedConsts do
+                            let typeId = substituteType substitution Set.empty typeId
+
+                            match suppliedConsts |> List.tryFind (fst >> (=) name) with
+                            | Some(_, item) ->
+                                match item.Value with
+                                | None ->
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM097"
+                                            tree
+                                            item.Range
+                                            $"associated const '{name}' requires a value"
+                                    )
+                                | Some value ->
+                                    match bindConst typeId value with
+                                    | Ok value -> associatedConsts.Add(name, value)
+                                    | Error problem -> errors.Add problem
+                            | None ->
+                                match defaultValue with
+                                | Some value -> associatedConsts.Add(name, { value with Type = typeId })
+                                | None ->
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM097"
+                                            tree
+                                            conformance.Syntax.Range
+                                            $"conformance must define associated const '{name}'"
+                                    )
+
+                        let knownAssociatedTypes =
+                            interface'.AssociatedTypes |> List.map (fun (name, _, _) -> name) |> Set.ofList
+
+                        let knownAssociatedConsts =
+                            interface'.AssociatedConsts |> List.map (fun (name, _, _) -> name) |> Set.ofList
+
+                        suppliedTypes
+                        |> List.filter (fst >> knownAssociatedTypes.Contains >> not)
+                        |> List.iter (fun (name, item) ->
+                            errors.Add(diagnostic "SEM098" tree item.Range $"unknown associated type '{name}'"))
+
+                        suppliedConsts
+                        |> List.filter (fst >> knownAssociatedConsts.Contains >> not)
+                        |> List.iter (fun (name, item) ->
+                            errors.Add(diagnostic "SEM107" tree item.Range $"unknown associated const '{name}'"))
+
+                        let bindings = ResizeArray<FunctionId * FunctionId>()
+
+                        for method in interface'.Methods do
+                            let explicit =
+                                headers
+                                |> Seq.filter (fun header ->
+                                    header.ConformanceId = Some conformance.ConformanceId
+                                    && header.Name = method.Name)
+                                |> Seq.toList
+
+                            let inherent =
+                                headers
+                                |> Seq.filter (fun header ->
+                                    header.ConformanceId.IsNone
+                                    && header.OwnerTypeId = Some conformance.TargetTypeId
+                                    && header.Name = method.Name)
+                                |> Seq.toList
+
+                            let candidates = if explicit.IsEmpty then inherent else explicit
+
+                            let exact =
+                                candidates
+                                |> List.filter (fun candidate ->
+                                    if
+                                        not candidate.Constraints.IsEmpty
+                                        || candidate.GenericParameters.Length <> method.GenericParameters.Length
+                                    then
+                                        false
+                                    else
+                                        let methodSubstitution =
+                                            List.zip method.GenericParameters candidate.GenericParameters
+                                            |> List.map (fun (source, target) -> source.TypeId, target.TypeId)
+                                            |> List.fold
+                                                (fun state (source, target) -> Map.add source target state)
+                                                substitution
+
+                                        candidate.ParameterTypes = (method.ParameterTypes
+                                                                    |> List.map (
+                                                                        substituteType methodSubstitution Set.empty
+                                                                    ))
+                                        && candidate.ResultType = substituteType
+                                            methodSubstitution
+                                            Set.empty
+                                            method.ResultType)
+
+                            match exact with
+                            | [ candidate ] -> bindings.Add(method.FunctionId, candidate.FunctionId)
+                            | [] when method.HasDefault -> bindings.Add(method.FunctionId, method.FunctionId)
+                            | [] ->
+                                errors.Add(
+                                    diagnostic
+                                        "SEM100"
+                                        tree
+                                        conformance.Syntax.Range
+                                        $"no exact inherent member satisfies '{method.Name}'"
+                                )
+                            | _ ->
+                                errors.Add(
+                                    diagnostic
+                                        "SEM101"
+                                        tree
+                                        conformance.Syntax.Range
+                                        $"multiple exact members satisfy '{method.Name}'"
+                                )
+
+                        let knownMethods = interface'.Methods |> List.map _.Name |> Set.ofList
+
+                        conformance.Syntax.Methods
+                        |> List.choose _.Name
+                        |> List.filter (_.Text >> knownMethods.Contains >> not)
+                        |> List.iter (fun name ->
+                            errors.Add(
+                                diagnostic "SEM102" tree name.Range $"unknown conformance function '{name.Text}'"
+                            ))
+
+                        semanticConformances.Add
+                            { ConformanceId = conformance.ConformanceId
+                              TargetTypeId = conformance.TargetTypeId
+                              InterfaceId = interface'.InterfaceId
+                              AssociatedTypes = associatedTypes |> Seq.toList
+                              AssociatedConsts = associatedConsts |> Seq.toList
+                              MethodBindings = bindings |> Seq.toList }
 
                     if errors.Count > 0 then
                         Error(errors |> Seq.toList)
@@ -1325,8 +2894,32 @@ module Binding =
                             { ModuleId = moduleId
                               Name = moduleName
                               FileId = tree.FileId
-                              Types = typeDefinitions |> Seq.toList
-                              Functions = functions |> Seq.toList }
+                              Types = ordinaryTypes
+                              TypeTemplates = templates
+                              TypeApplications =
+                                applications
+                                |> Seq.map (fun application ->
+                                    { TypeId = application.TypeId
+                                      TemplateTypeId = application.Template.TypeId
+                                      Arguments = application.Arguments
+                                      FieldIds = application.FieldIds
+                                      CaseIds = application.CaseIds
+                                      Concrete = isConcrete Set.empty application.TypeId })
+                                |> Seq.toList
+                              Functions = functions |> Seq.toList
+                              FunctionTemplates = functionTemplates |> Seq.toList
+                              FunctionApplications =
+                                functionApplications
+                                |> Seq.map (fun application ->
+                                    { FunctionId = application.FunctionId
+                                      BodyId = application.BodyId
+                                      TemplateFunctionId = application.Template.FunctionId
+                                      Arguments = application.Arguments
+                                      LocalIds = application.LocalIds
+                                      Concrete = application.Arguments |> List.forall (isConcrete Set.empty) })
+                                |> Seq.toList
+                              Interfaces = semanticInterfaces |> Seq.toList
+                              Conformances = semanticConformances |> Seq.toList }
 
 [<RequireQualifiedAccess>]
 module EntryPoint =
@@ -1344,7 +2937,10 @@ module EntryPoint =
         if module'.Name <> "Main" then
             Error [ diagnostic "SEM007" module' (TextRange.create 0 0) "entry source must declare module Main" ]
         else
-            match module'.Functions |> List.filter (fun function' -> function'.Name = "Main") with
+            match
+                module'.Functions
+                |> List.filter (fun function' -> function'.OwnerTypeId.IsNone && function'.Name = "Main")
+            with
             | [] -> Error [ diagnostic "SEM001" module' (TextRange.create 0 0) "entry module has no Main function" ]
             | _ :: second :: _ ->
                 Error [ diagnostic "SEM003" module' second.Origin "entry module has duplicate Main functions" ]

@@ -31,6 +31,8 @@ type FunctionId = private FunctionId of int
 type LocalId = private LocalId of int
 type FieldId = private FieldId of int
 type CaseId = private CaseId of int
+type InterfaceId = private InterfaceId of int
+type ConformanceId = private ConformanceId of int
 
 [<RequireQualifiedAccess>]
 module SourceFileId =
@@ -72,3 +74,13 @@ module FieldId =
 module CaseId =
     let create value = CaseId value
     let value (CaseId value) = value
+
+[<RequireQualifiedAccess>]
+module InterfaceId =
+    let create value = InterfaceId value
+    let value (InterfaceId value) = value
+
+[<RequireQualifiedAccess>]
+module ConformanceId =
+    let create value = ConformanceId value
+    let value (ConformanceId value) = value

@@ -13,6 +13,8 @@ type SemanticContext =
           NextType: int
           NextField: int
           NextCase: int
+          NextInterface: int
+          NextConformance: int
           Builtins: BuiltinTypes }
 
 [<RequireQualifiedAccess>]
@@ -25,6 +27,8 @@ module SemanticContext =
           NextType = 3
           NextField = 1
           NextCase = 1
+          NextInterface = 1
+          NextConformance = 1
           Builtins =
             { I32 = TypeId.create 1
               Bool = TypeId.create 2 } }
@@ -65,3 +69,13 @@ module SemanticContext =
         CaseId.create context.NextCase,
         { context with
             NextCase = context.NextCase + 1 }
+
+    let addInterface context =
+        InterfaceId.create context.NextInterface,
+        { context with
+            NextInterface = context.NextInterface + 1 }
+
+    let addConformance context =
+        ConformanceId.create context.NextConformance,
+        { context with
+            NextConformance = context.NextConformance + 1 }
