@@ -5883,6 +5883,72 @@ type BorrowRelationTests() =
         Assert.Contains("call i32 @HeapFree", artifact.LlvmText)
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``List AddReserved initializes address backed Span elements``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func Shape(Option[View[Cell]] item): i32 { return 0; } func Run(using Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); let selected = span.GetChecked(1); return match selected { .None => 0, .Some(value) => value.Value, }; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("list_add_reserved", artifact.LlvmText)
+        Assert.Contains("span_checked", artifact.LlvmText)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``List mutation waits for checked View last use``() =
+        let prefix =
+            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func Shape(Option[View[Cell]] item): i32 { return 0; }"
+
+        let accepted =
+            prefix
+            + " func Run(using Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 42 }); let item = values.GetChecked(0); let snapshot = match item { .None => 0, .Some(borrowed) => borrowed.Value, }; values.AddReserved(Cell { Value: 1 }); return snapshot; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+
+        let acceptedRoot = Helpers.tempSourcePackage accepted
+
+        let artifact =
+            Service.build (Path.Combine(acceptedRoot, "buk.toml")) (Path.Combine(acceptedRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let rejected =
+            prefix
+            + " func Run(using Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 42 }); let item = values.GetChecked(0); values.AddReserved(Cell { Value: 1 }); return match item { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+
+        let rejectedRoot = Helpers.tempSourcePackage rejected
+
+        match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
+        | Error _ -> ()
+        | Ok _ -> failwith "List.AddReserved accepted while a checked View remained live"
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``MutableSpan checked mutation writes original backing``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func MutableShape(Option[MutView[Cell]] item): i32 { return 0; } func SharedShape(Option[View[Cell]] item): i32 { return 0; } func Write(MutView[Cell] item): i32 { item.Value = 42; return item.Value; } func Run(using Allocator storage): i32 fails AllocError { var values = List[Cell].Create(1); values.AddReserved(Cell { Value: 1 }); var span = values.AsMutableSpan(); let selected = span.GetMutChecked(0); let changed = match selected { .None => 0, .Some(borrowed) => Write(borrowed), }; let shared = values.GetChecked(0); return match shared { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("span_element", artifact.LlvmText)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``source Span iterator lends address backed Views``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } interface Iterator { type Item; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)]; } view struct CellSpanIterator { Span[Cell] Values; usize Index; func Next(change self): Option[View[Cell]] { let values = self.Values; let index = self.Index; let item = values.GetChecked(index); self.Index = index + 1; return item; } } conform CellSpanIterator to Iterator { type Item = View[Cell]; relation ItemRelation = .StableShared; } func Run(using Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); var iterator = CellSpanIterator { Values: span, Index: 0 }; let first = iterator.Next(); let second = iterator.Next(); return match first { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(20, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``nested Copy fields mutate through Change places``() =
         let root =
             Helpers.tempSourcePackage

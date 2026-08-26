@@ -645,6 +645,70 @@ module Backend =
                                 tagged none,
                                 "span_checked"
                             )
+                        | MirBinary(({ Kind = MirLoadLocal local } as list), MirListAddReserved, payload) ->
+                            let owner =
+                                unit.Layout.StorageOwners |> List.find (fun owner -> owner.TypeId = list.Type)
+
+                            let listAddress = locals[local]
+
+                            let listValue =
+                                builder.BuildLoad2(llvmType list.Type, listAddress, "list_add_owner")
+
+                            let count =
+                                builder.BuildExtractValue(listValue, owner.CountIndex.Value, "list_add_count")
+
+                            let capacity =
+                                builder.BuildExtractValue(listValue, owner.CapacityIndex.Value, "list_add_capacity")
+
+                            let inBounds =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "list_add_in_bounds")
+
+                            let overflow =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "list_add_overflow")
+
+                            let continuation =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "list_add_continue")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, count, capacity, "list_add_reserved"),
+                                inBounds,
+                                overflow
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd overflow
+                            builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+                            builder.BuildUnreachable() |> ignore
+
+                            builder.PositionAtEnd inBounds
+
+                            let address =
+                                builder.BuildExtractValue(listValue, owner.BackingPointerIndex, "list_add_address")
+
+                            builder.BuildStore(
+                                emitValue locals payload,
+                                builder.BuildGEP2(llvmType payload.Type, address, [| count |], "list_add_element")
+                            )
+                            |> ignore
+
+                            builder.BuildStore(
+                                builder.BuildAdd(
+                                    count,
+                                    LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                    "list_add_next"
+                                ),
+                                builder.BuildStructGEP2(
+                                    llvmType list.Type,
+                                    listAddress,
+                                    owner.CountIndex.Value,
+                                    "list_add_count_address"
+                                )
+                            )
+                            |> ignore
+
+                            builder.BuildBr continuation |> ignore
+                            builder.PositionAtEnd continuation
+                            LLVMValueRef.CreateConstNamedStruct(unitType, [||])
                         | MirBinary(left, operation, right) ->
                             let unsigned = left.Type = unit.Builtins.U8 || left.Type = unit.Builtins.USize
                             let left, right = emitValue locals left, emitValue locals right
@@ -710,6 +774,7 @@ module Backend =
                             | MirMutableSpanGetChecked
                             | MirMutableSpanGetMutChecked
                             | MirListGetChecked -> invalidOp "verified span access missed intrinsic lowering"
+                            | MirListAddReserved -> invalidOp "verified List.AddReserved missed intrinsic lowering"
                         | MirProduct(typeId, fields) ->
                             fields
                             |> List.fold

@@ -158,6 +158,47 @@ module RelationDescriptor =
 
     let relations (RelationDescriptor relations) = relations
 
+    let refines (RelationDescriptor expected) (RelationDescriptor actual) =
+        let covers broader narrower =
+            broader.Root = narrower.Root
+            && broader.Path.Length <= narrower.Path.Length
+            && List.take broader.Path.Length narrower.Path = broader.Path
+
+        let sourcesCover broader narrower =
+            narrower
+            |> List.forall (fun source -> broader |> List.exists (fun candidate -> covers candidate source))
+
+        let eventCovers broader narrower =
+            match broader, narrower with
+            | NextChange left, NextChange right
+            | Reset left, Reset right
+            | Rewind left, Rewind right
+            | Release left, Release right -> covers left right
+            | _ -> false
+
+        let matches broader narrower =
+            match broader, narrower with
+            | Owned left, Owned right
+            | NoSuspendWhileLive left, NoSuspendWhileLive right -> covers left right
+            | SharedBorrow(leftTarget, leftSources), SharedBorrow(rightTarget, rightSources)
+            | BackedBy(leftTarget, leftSources), BackedBy(rightTarget, rightSources) ->
+                covers leftTarget rightTarget && sourcesCover leftSources rightSources
+            | ExclusiveBorrow(leftTarget, leftSource), ExclusiveBorrow(rightTarget, rightSource)
+            | GenerationBound(leftTarget, leftSource), GenerationBound(rightTarget, rightSource) ->
+                covers leftTarget rightTarget && covers leftSource rightSource
+            | InvalidatedBy(leftTarget, leftEvent), InvalidatedBy(rightTarget, rightEvent)
+            | RetainedUntil(leftTarget, leftEvent), RetainedUntil(rightTarget, rightEvent) ->
+                covers leftTarget rightTarget && eventCovers leftEvent rightEvent
+            | CrossingRequirement(left, leftFact), CrossingRequirement(right, rightFact) ->
+                leftFact = rightFact && covers left right
+            | _ -> false
+
+        expected.Length = actual.Length
+        && (actual
+            |> List.forall (fun relation -> expected |> List.exists (fun value -> matches value relation)))
+        && (expected
+            |> List.forall (fun relation -> actual |> List.exists (matches relation)))
+
     let validateSignature hasReceiver parameterModes (RelationDescriptor relations) =
         let receiverOffset = if hasReceiver then 1 else 0
         let parameterCount = List.length parameterModes - receiverOffset

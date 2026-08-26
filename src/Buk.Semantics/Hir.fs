@@ -40,6 +40,7 @@ type HirBinaryOperator =
     | HirMutableSpanGetChecked
     | HirMutableSpanGetMutChecked
     | HirListGetChecked
+    | HirListAddReserved
 
 type HirPattern =
     | HirWildcard
@@ -343,6 +344,7 @@ module Hir =
                     | BoundMutableSpanGetChecked -> HirMutableSpanGetChecked
                     | BoundMutableSpanGetMutChecked -> HirMutableSpanGetMutChecked
                     | BoundListGetChecked -> HirListGetChecked
+                    | BoundListAddReserved -> HirListAddReserved
 
                 HirBinary(lowerExpression left, operation, lowerExpression right)
             | BoundProduct(typeId, fields) ->
@@ -903,6 +905,12 @@ module Hir =
                         |> Option.bind (fun (place, mode) ->
                             Map.tryFind field fieldNames
                             |> Option.map (fun name ->
+                                let mode =
+                                    match Map.tryFind expression.Type typeDefinitions with
+                                    | Some { Kind = HirView _ }
+                                    | Some { Kind = HirSpan _ } -> Look
+                                    | _ -> mode
+
                                 { place with
                                     Path = place.Path @ [ name ] },
                                 mode))
@@ -1533,6 +1541,32 @@ module Hir =
                 else
                     let inferredFacts = resolved |> List.choose id |> List.collect id |> List.distinct
 
+                    let rec boundaryType typeId path =
+                        match path, Map.tryFind typeId typeDefinitions with
+                        | [], _ -> Some typeId
+                        | name :: rest, Some definition ->
+                            match definition.Fields |> List.tryFind (fun field -> field.Name = name) with
+                            | Some field -> boundaryType field.Type rest
+                            | None ->
+                                definition.Cases
+                                |> List.tryFind (fun case -> case.Name = name && case.Fields.Length = 1)
+                                |> Option.bind (fun case -> boundaryType case.Fields.Head.Type rest)
+                        | _ -> None
+
+                    let addressBacked target =
+                        match target.Root with
+                        | ResultRoot ->
+                            boundaryType body.ResultType target.Path
+                            |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
+                            |> Option.exists (fun definition ->
+                                match definition.Kind with
+                                | HirView _
+                                | HirMutView _
+                                | HirSpan _
+                                | HirMutableSpan _ -> true
+                                | _ -> false)
+                        | _ -> false
+
                     let inferred =
                         if inferredFacts.IsEmpty then
                             Some [ Owned result ]
@@ -1546,13 +1580,29 @@ module Hir =
                                         let sources = values |> List.map snd |> List.distinct
 
                                         if sources |> List.forall (snd >> (=) Look) then
-                                            Some(SharedBorrow(target, sources |> List.map fst) :: accumulated)
+                                            let places = sources |> List.map fst
+                                            let borrow = SharedBorrow(target, places) :: accumulated
+
+                                            Some(
+                                                if addressBacked target then
+                                                    BackedBy(target, places) :: borrow
+                                                else
+                                                    borrow
+                                            )
                                         elif
                                             sources.Length = 1
                                             && snd sources.Head = Change
                                             && not (changes body.Statements)
                                         then
-                                            Some(ExclusiveBorrow(target, fst sources.Head) :: accumulated)
+                                            let source = fst sources.Head
+                                            let borrow = ExclusiveBorrow(target, source) :: accumulated
+
+                                            Some(
+                                                if addressBacked target then
+                                                    BackedBy(target, [ source ]) :: borrow
+                                                else
+                                                    borrow
+                                            )
                                         else
                                             None))
                                 (Some [])
@@ -1615,6 +1665,15 @@ module Hir =
                                             match relation with
                                             | ExclusiveBorrow(inferredTarget, inferredSource) ->
                                                 covers target inferredTarget && covers source inferredSource
+                                            | _ -> false
+                                        | BackedBy(target, declaredSources) ->
+                                            match relation with
+                                            | BackedBy(inferredTarget, inferredSources) ->
+                                                covers target inferredTarget
+                                                && (inferredSources
+                                                    |> List.forall (fun source ->
+                                                        declaredSources
+                                                        |> List.exists (fun declared -> covers declared source)))
                                             | _ -> false
                                         | _ -> false))
 
@@ -2820,7 +2879,9 @@ module Hir =
                                             else
                                                 Some expected)
                                         |> Option.forall (fun expected ->
-                                            Map.tryFind target bodyRelations <> Some expected))
+                                            Map.tryFind target bodyRelations
+                                            |> Option.exists (RelationDescriptor.refines expected)
+                                            |> not))
                                     || ((method'.Pure || method'.NoAlloc) && not (effectBodySafe Set.empty target))
                                     || ((method'.NoPanic || method'.NoTrap) && not (cleanupBodySafe Set.empty target))
                                     || Map.tryFind target bodySignatures
@@ -3482,6 +3543,14 @@ module Hir =
                         verifyExpression locals left
                         |> Result.bind (fun () -> verifyExpression locals right)
                     | _ -> Error "HIR055 invalid Span checked access"
+                | HirBinary(left, HirListAddReserved, right) ->
+                    match Map.tryFind left.Type typeDefinitions, right.Kind with
+                    | Some { Kind = HirList payload }, HirPass(0, Take, _, _, passed) when
+                        right.Type = payload && passed.Type = payload && expression.Type = builtins.Unit
+                        ->
+                        verifyExpression locals left
+                        |> Result.bind (fun () -> verifyExpression locals passed)
+                    | _ -> Error "HIR056 invalid List.AddReserved"
                 | HirBinary(left, operation, right) ->
                     let integer typeId =
                         typeId = builtins.I32 || typeId = builtins.U8 || typeId = builtins.USize
@@ -3793,9 +3862,21 @@ module Hir =
                         && dispositionCopy Set.empty value.Type
                         && not (isBox value.Type)
                         && not (isMustDrop Set.empty value.Type)
-                        && (fieldRoot target
-                            |> Option.bind (fun local -> Map.tryFind local locals)
-                            |> Option.exists snd)
+                        && (let rec writesThroughMutView (expression: HirExpression) =
+                                match expression.Kind with
+                                | HirField(receiver, _) ->
+                                    (Map.tryFind receiver.Type typeDefinitions
+                                     |> Option.exists (fun definition ->
+                                         match definition.Kind with
+                                         | HirMutView _ -> true
+                                         | _ -> false))
+                                    || writesThroughMutView receiver
+                                | _ -> false
+
+                            writesThroughMutView target
+                            || (fieldRoot target
+                                |> Option.bind (fun local -> Map.tryFind local locals)
+                                |> Option.exists snd))
                         ->
                         verifyExpression locals target
                         |> Result.bind (fun () -> verifyExpression locals value)
@@ -4143,6 +4224,9 @@ module Hir =
             | HirPass _ -> Error "HIR027 passing form outside call"
             | HirUnary(_, operand)
             | HirField(operand, _) -> ownershipExpression required locals available operand
+            | HirBinary(left, HirListAddReserved, right) ->
+                ownershipExpression required locals available left
+                |> Result.bind (fun available -> arguments [ right ] |> Result.map (fun next -> next))
             | HirBinary(left, _, right) ->
                 ownershipExpression required locals available left
                 |> Result.bind (fun available -> ownershipExpression required locals available right)

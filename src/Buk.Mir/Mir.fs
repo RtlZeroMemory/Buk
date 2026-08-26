@@ -54,6 +54,7 @@ type MirBinaryOperator =
     | MirMutableSpanGetChecked
     | MirMutableSpanGetMutChecked
     | MirListGetChecked
+    | MirListAddReserved
 
 type MirValueKind =
     | MirInt32Constant of int32
@@ -504,6 +505,12 @@ module Pipeline =
                 |> Option.bind (fun (boundary, mode) ->
                     projectionNames source.Projections
                     |> Option.map (fun path ->
+                        let mode =
+                            match Map.tryFind value.Type typeDefinitions with
+                            | Some { Kind = MirView _ }
+                            | Some { Kind = MirSpan _ } -> Look
+                            | _ -> mode
+
                         { boundary with
                             Path = boundary.Path @ path },
                         mode))
@@ -607,6 +614,12 @@ module Pipeline =
                     |> Option.map (fun path ->
                         values
                         |> List.map (fun (boundary, mode) ->
+                            let mode =
+                                match Map.tryFind value.Type typeDefinitions with
+                                | Some { Kind = MirView _ }
+                                | Some { Kind = MirSpan _ } -> Look
+                                | _ -> mode
+
                             { boundary with
                                 Path = boundary.Path @ path },
                             mode)))
@@ -1159,6 +1172,17 @@ module Pipeline =
         let blocks =
             function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
 
+        let localTypes =
+            (function'.Parameters
+             |> List.map (fun parameter -> parameter.LocalId, parameter.Type))
+            @ (function'.Blocks
+               |> List.collect (fun block ->
+                   block.Instructions
+                   |> List.choose (function
+                       | MirDeclareLocal(local, _, typeId) -> Some(local, typeId)
+                       | _ -> None)))
+            |> Map.ofList
+
         let pointIds = Dictionary<BlockId * int, PointId>()
         let mutable nextPoint = 0
 
@@ -1470,6 +1494,17 @@ module Pipeline =
         let mutable nextLoan = 0
         let mutable problem = None
 
+        let isCompilerKnownBorrow (value: MirValue) =
+            match value.Kind with
+            | MirUnary((MirBoxGet | MirBoxGetMut | MirMutableSpanAsSpan | MirListAsSpan | MirListAsMutableSpan), _) ->
+                true
+            | MirBinary(_, operation, _) ->
+                operation = MirSpanGetChecked
+                || operation = MirMutableSpanGetChecked
+                || operation = MirMutableSpanGetMutChecked
+                || operation = MirListGetChecked
+            | _ -> false
+
         let startsWith (prefix: PlaceProjection list) (value: PlaceProjection list) =
             prefix.Length <= value.Length && List.take prefix.Length value = prefix
 
@@ -1482,10 +1517,18 @@ module Pipeline =
                 let compilerKnownLoan =
                     match value.Kind with
                     | MirUnary((MirBoxGet | MirBoxGetMut as operation), operand) ->
-                        Some(operand, if operation = MirBoxGet then SharedLoan else ExclusiveLoan)
-                    | MirUnary(MirMutableSpanAsSpan, operand) -> Some(operand, SharedLoan)
-                    | MirUnary(MirListAsSpan, operand) -> Some(operand, SharedLoan)
-                    | MirUnary(MirListAsMutableSpan, operand) -> Some(operand, ExclusiveLoan)
+                        Some(
+                            operand,
+                            [ if operation = MirBoxGet then
+                                  SharedLoan
+                              else
+                                  ExclusiveLoan
+                                  BackingLoan ],
+                            []
+                        )
+                    | MirUnary(MirMutableSpanAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+                    | MirUnary(MirListAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+                    | MirUnary(MirListAsMutableSpan, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
                     | MirBinary(operand, operation, _) when
                         operation = MirSpanGetChecked
                         || operation = MirMutableSpanGetChecked
@@ -1494,29 +1537,32 @@ module Pipeline =
                         ->
                         Some(
                             operand,
-                            if operation = MirMutableSpanGetMutChecked then
-                                ExclusiveLoan
-                            else
-                                SharedLoan
+                            [ if operation = MirMutableSpanGetMutChecked then
+                                  ExclusiveLoan
+                              else
+                                  SharedLoan
+                              BackingLoan ],
+                            [ "Some" ]
                         )
                     | _ -> None
 
                 match compilerKnownLoan, afterPoint with
-                | Some(operand, kind), Some issuePoint ->
-                    match place [] operand with
-                    | Some source ->
-                        let loan = LoanId.create nextLoan
-                        nextLoan <- nextLoan + 1
+                | Some(operand, kinds, targetPath), Some issuePoint ->
+                    match place [] operand, appendPath value.Type targetPath { Root = local; Projections = [] } with
+                    | Some source, Some carrier ->
+                        for kind in kinds do
+                            let loan = LoanId.create nextLoan
+                            nextLoan <- nextLoan + 1
 
-                        issues.Add(
-                            { Loan = loan
-                              Origin = OriginId.create (LoanId.value loan)
-                              Place = source
-                              Kind = kind
-                              Point = issuePoint },
-                            ResizeArray [ { Root = local; Projections = [] } ]
-                        )
-                    | None -> problem <- Some "MIR061 invalid compiler-known view source"
+                            issues.Add(
+                                { Loan = loan
+                                  Origin = OriginId.create (LoanId.value loan)
+                                  Place = source
+                                  Kind = kind
+                                  Point = issuePoint },
+                                ResizeArray [ carrier ]
+                            )
+                    | _ -> problem <- Some "MIR061 invalid compiler-known view source"
                 | _ -> ()
 
                 match resolvedCall value with
@@ -1609,6 +1655,28 @@ module Pipeline =
 
             for _, _, instruction, _ in entries do
                 match instruction with
+                | Some(MirStoreLocal(target, ({ Kind = MirProduct(_, fields) } as value))) when
+                    Map.tryFind value.Type typeDefinitions
+                    |> Option.exists (fun definition -> definition.Kind = MirViewStruct)
+                    ->
+                    for field, nested in fields do
+                        match place [] nested with
+                        | Some source ->
+                            for _, carriers in issues do
+                                for carrier in carriers |> Seq.toList do
+                                    if
+                                        carrier.Root = source.Root && startsWith source.Projections carrier.Projections
+                                    then
+                                        let rebased =
+                                            { Root = target
+                                              Projections =
+                                                FieldProjection field
+                                                :: List.skip source.Projections.Length carrier.Projections }
+
+                                        if not (carriers.Contains rebased) then
+                                            carriers.Add rebased
+                                            changed <- true
+                        | None -> ()
                 | Some(MirStoreLocal(target, value)) when not (mutableLocals.Contains target) ->
                     match place [] value with
                     | Some source ->
@@ -1830,6 +1898,11 @@ module Pipeline =
 
             match instruction with
             | Some(MirStoreLocal(target, value)) when mutableLocals.Contains target ->
+                let targetIsViewStruct =
+                    Map.tryFind target localTypes
+                    |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
+                    |> Option.exists (fun definition -> definition.Kind = MirViewStruct)
+
                 match place [] value with
                 | Some source when
                     issues
@@ -1840,13 +1913,21 @@ module Pipeline =
                     let stored = valuePlaces value
 
                     if
-                        issues
-                        |> Seq.exists (fun (_, carriers) ->
-                            carriers |> Seq.exists (fun carrier -> stored |> List.exists (carries carrier)))
+                        not targetIsViewStruct
+                        && issues
+                           |> Seq.exists (fun (_, carriers) ->
+                               carriers |> Seq.exists (fun carrier -> stored |> List.exists (carries carrier)))
                     then
                         problem <- Some "MIR061 borrowed result cannot escape into aggregate storage"
                 | _ -> ()
-            | Some(MirStoreLocal(_, value)) when (place [] value).IsNone && (resolvedCall value).IsNone ->
+            | Some(MirStoreLocal(_, value)) when
+                (place [] value).IsNone
+                && (resolvedCall value).IsNone
+                && not (isCompilerKnownBorrow value)
+                && (Map.tryFind value.Type typeDefinitions
+                    |> Option.exists (fun definition -> definition.Kind = MirViewStruct)
+                    |> not)
+                ->
                 let stored = valuePlaces value
 
                 if
@@ -2032,10 +2113,16 @@ module Pipeline =
 
         let authenticatesReturnedLoan returnedValue carrier (issue: LoanIssue) =
             let sourceCovered boundary =
-                functionBoundaryPlace boundary
-                |> Option.exists (fun declared ->
-                    declared.Root = issue.Place.Root
-                    && startsWith declared.Projections issue.Place.Projections)
+                match callerBoundary issue.Place with
+                | Some actual ->
+                    boundary.Root = actual.Root
+                    && boundary.Path.Length <= actual.Path.Length
+                    && List.take boundary.Path.Length actual.Path = boundary.Path
+                | None ->
+                    functionBoundaryPlace boundary
+                    |> Option.exists (fun declared ->
+                        declared.Root = issue.Place.Root
+                        && startsWith declared.Projections issue.Place.Projections)
 
             let targetCovered target =
                 place [] returnedValue
@@ -2093,9 +2180,37 @@ module Pipeline =
 
         let accesses = ResizeArray<Access>()
 
-        let addArgumentAccesses pointId (arguments: MirValue list) =
+        let addArgumentAccesses pointId call (arguments: MirValue list) =
+            let stableReceiver =
+                call
+                |> Option.exists (fun (hasReceiver, _, relations, _) ->
+                    if not hasReceiver then
+                        false
+                    else
+                        let relations = RelationDescriptor.relations relations
+
+                        (relations
+                         |> List.exists (function
+                             | SharedBorrow({ Root = ResultRoot }, sources) ->
+                                 sources
+                                 |> List.exists (fun source -> source.Root = ReceiverRoot && not source.Path.IsEmpty)
+                             | _ -> false))
+                        && (relations
+                            |> List.exists (function
+                                | BackedBy({ Root = ResultRoot }, sources) ->
+                                    sources
+                                    |> List.exists (fun source ->
+                                        source.Root = ReceiverRoot && not source.Path.IsEmpty)
+                                | _ -> false))
+                        && (relations
+                            |> List.exists (function
+                                | InvalidatedBy({ Root = ResultRoot }, NextChange { Root = ReceiverRoot }) -> true
+                                | _ -> false)
+                            |> not))
+
             for argument in arguments do
                 match argument.Kind with
+                | MirPass(0, Change, _, _, _) when stableReceiver -> ()
                 | MirPass(_, Change, _, _, passed) ->
                     place [] passed
                     |> Option.iter (fun place ->
@@ -2154,10 +2269,18 @@ module Pipeline =
                             { Point = pointId
                               Place = source
                               Kind = WriteAccess })
+                | MirBinary(operand, MirListAddReserved, _) ->
+                    place [] operand
+                    |> Option.iter (fun source ->
+                        accesses.Add
+                            { Point = pointId
+                              Place = source
+                              Kind = WriteAccess })
                 | MirCall(_, arguments)
                 | MirInterfaceCall(_, _, _, arguments) ->
-                    addArgumentAccesses pointId arguments
-                    directCall value |> Option.iter (addBoundaryEventAccesses pointId)
+                    let call = directCall value
+                    addArgumentAccesses pointId call arguments
+                    call |> Option.iter (addBoundaryEventAccesses pointId)
                 | _ -> ()
 
             if instruction.IsNone then
@@ -2165,8 +2288,8 @@ module Pipeline =
                 |> Map.values
                 |> Seq.tryFind (fun block -> point block.Id block.Instructions.Length = pointId)
                 |> Option.iter (fun block ->
-                    terminatorCall block.Terminator
-                    |> Option.iter (addBoundaryEventAccesses pointId)
+                    let call = terminatorCall block.Terminator
+                    call |> Option.iter (addBoundaryEventAccesses pointId)
 
                     match block.Terminator with
                     | Some(MirInvoke(_, arguments, _, _))
@@ -2174,9 +2297,10 @@ module Pipeline =
                     | Some(MirInvokePanic(_, arguments, _, _))
                     | Some(MirInvokeFailurePanic(_, arguments, _, _, _))
                     | Some(MirInterfaceInvoke(_, _, _, arguments, _, _))
-                    | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _)) -> addArgumentAccesses pointId arguments
+                    | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _)) ->
+                        addArgumentAccesses pointId call arguments
                     | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _)) ->
-                        addArgumentAccesses pointId arguments
+                        addArgumentAccesses pointId call arguments
                     | _ -> ())
 
             match instruction with
@@ -2441,6 +2565,13 @@ module Pipeline =
                     | Some payload when right.Type = builtins.USize && validOption payload ->
                         verify left |> Result.bind (fun () -> verify right)
                     | _ -> Error "MIR071 invalid Span checked access"
+                | MirBinary(left, MirListAddReserved, right) ->
+                    match Map.tryFind left.Type typeDefinitions, right.Kind with
+                    | Some { Kind = MirList payload }, MirPass(0, Take, _, _, passed) when
+                        right.Type = payload && passed.Type = payload && value.Type = builtins.Unit
+                        ->
+                        verify left |> Result.bind (fun () -> verify passed)
+                    | _ -> Error "MIR072 invalid List.AddReserved"
                 | MirBinary(left, operation, right) when left.Type = right.Type ->
                     let arithmetic =
                         match operation with
@@ -5093,7 +5224,9 @@ module Pipeline =
                                                     |> Result.toOption
                                                 | _ -> Some expected)
                                             |> Option.forall (fun expected ->
-                                                Map.tryFind target functionRelations <> Some expected))
+                                                Map.tryFind target functionRelations
+                                                |> Option.exists (RelationDescriptor.refines expected)
+                                                |> not))
                                         || ((method'.Pure || method'.NoAlloc)
                                             && not (effectFunctionSafe Set.empty target))
                                         || ((method'.NoPanic || method'.NoTrap)
@@ -6004,6 +6137,9 @@ module Pipeline =
                                 | MirField(operand, _)
                                 | MirCaseTest(operand, _)
                                 | MirCasePayload(operand, _, _) -> ownership available operand
+                                | MirBinary(left, MirListAddReserved, right) ->
+                                    ownership available left
+                                    |> Result.bind (fun available -> arguments available [ right ])
                                 | MirBinary(left, _, right) ->
                                     ownership available left
                                     |> Result.bind (fun available -> ownership available right)
@@ -6109,7 +6245,15 @@ module Pipeline =
                                                 path.IsEmpty
                                                 || not (assigned.Contains local)
                                                 || not (available.Contains local)
-                                                || not (mutableLocals.Contains local)
+                                                || (not (mutableLocals.Contains local)
+                                                    && (Map.tryFind local locals
+                                                        |> Option.bind (fun typeId ->
+                                                            Map.tryFind typeId typeDefinitions)
+                                                        |> Option.exists (fun definition ->
+                                                            match definition.Kind with
+                                                            | MirMutView _ -> true
+                                                            | _ -> false)
+                                                        |> not))
                                                 || (Map.tryFind local locals
                                                     |> Option.exists (fun root -> validPath root path)
                                                     |> not)
@@ -7338,6 +7482,7 @@ module Pipeline =
                     | HirMutableSpanGetChecked -> MirMutableSpanGetChecked
                     | HirMutableSpanGetMutChecked -> MirMutableSpanGetMutChecked
                     | HirListGetChecked -> MirListGetChecked
+                    | HirListAddReserved -> MirListAddReserved
 
                 block,
                 { Kind = MirBinary(left, operation, right)

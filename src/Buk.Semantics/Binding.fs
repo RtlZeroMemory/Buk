@@ -50,6 +50,7 @@ type BoundBinaryOperator =
     | BoundMutableSpanGetChecked
     | BoundMutableSpanGetMutChecked
     | BoundListGetChecked
+    | BoundListAddReserved
 
 type BoundPattern =
     | BoundWildcard
@@ -2477,6 +2478,16 @@ module Binding =
                     match requestNamedApplication "Option" viewType with
                     | Some resultType -> bindSpanAccess BoundListGetChecked resultType index
                     | None -> Error(diagnostic "SEM206" tree range "List.GetChecked requires Option[T]")
+                | Some { Kind = ListType _ }, "AddReserved", _ when not locals[receiverName.Text].Mutable ->
+                    Error(diagnostic "SEM202" tree range "List.AddReserved requires a mutable list")
+                | Some { Kind = ListType payloadType }, "AddReserved", [ value ] ->
+                    bindExpression receiverSyntax
+                    |> Result.bind (fun receiver ->
+                        bindArguments methodName [ "value" ] [ false ] [ Take ] [ payloadType ] [ value ]
+                        |> Result.map (fun values ->
+                            { Kind = BoundBinary(receiver, BoundListAddReserved, values.Head)
+                              Type = builtins.Unit
+                              Origin = range }))
                 | _ ->
                     match Map.tryFind (receiverType, methodName.Text) methods with
                     | Some target ->
@@ -3296,6 +3307,17 @@ module Binding =
 
                     find expression
 
+                let rec writesThroughMutView (expression: BoundExpression) =
+                    match expression.Kind with
+                    | BoundField(receiver, _) ->
+                        (tryDefinition receiver.Type
+                         |> Option.exists (fun definition ->
+                             match definition.Kind with
+                             | MutViewType _ -> true
+                             | _ -> false))
+                        || writesThroughMutView receiver
+                    | _ -> false
+
                 let boundValue =
                     match boundTarget with
                     | Ok target -> bindExpected target.Type bindExpression value
@@ -3310,7 +3332,7 @@ module Binding =
                     match target.Kind, rootLocal target with
                     | BoundField _, Some localId ->
                         match locals.Values |> Seq.tryFind (fun local -> local.Id = localId) with
-                        | Some local when not local.Mutable ->
+                        | Some local when not local.Mutable && not (writesThroughMutView target) ->
                             errors.Add(diagnostic "SEM202" tree range "field assignment requires a mutable root")
                             None
                         | Some local when not local.Available ->
