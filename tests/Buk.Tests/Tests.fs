@@ -5514,6 +5514,140 @@ type BorrowRelationTests() =
         )
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``boundary return loans import into MIR NLL``() =
+        let accepted =
+            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let snapshot = borrowed.Value; Edit(change cell); return snapshot + cell.Value; }"
+
+        let root = Helpers.tempSourcePackage accepted
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let lower source =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let assertConflict source =
+            match source |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
+            | Error problem -> Assert.StartsWith("MIR061", problem)
+            | Ok _ -> failwith "expected imported boundary conflict"
+
+        accepted.Replace(
+            "let snapshot = borrowed.Value; Edit(change cell); return snapshot + cell.Value;",
+            "Edit(change cell); return borrowed.Value + cell.Value;"
+        )
+        |> assertConflict
+
+        accepted.Replace(
+            "let snapshot = borrowed.Value; Edit(change cell); return snapshot + cell.Value;",
+            "let alias = borrowed; Edit(change cell); return alias.Value + cell.Value;"
+        )
+        |> assertConflict
+
+        accepted.Replace(
+            "let snapshot = borrowed.Value; Edit(change cell); return snapshot + cell.Value;",
+            "var alias = borrowed; Edit(change cell); return alias.Value + cell.Value;"
+        )
+        |> assertConflict
+
+        accepted
+            .Replace(", no_panic, no_trap", "")
+            .Replace(
+                "let snapshot = borrowed.Value; Edit(change cell); return snapshot + cell.Value;",
+                "Edit(change cell); return borrowed.Value + cell.Value;"
+            )
+        |> assertConflict
+
+        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(change Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(change cell); return cell.Value + borrowed.Value; }"
+        |> assertConflict
+
+        "module Main; view struct View { i32 Value; } interface Lending { func Borrow(Self source): View [borrows(result, source)]; func Edit(change Self source); } struct Cell { i32 Value; } conform Cell to Lending { func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Edit(change Cell source) { source.Value = 42; } } func Use[T](change T source): i32 requires T: Lending { let borrowed = T.Borrow(source); T.Edit(change source); return borrowed.Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; return Use[Cell](change cell); }"
+        |> assertConflict
+
+        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Read(View borrowed, change Cell source): i32 [pure, noalloc, no_panic, no_trap] { return borrowed.Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; return Read(Borrow(cell), change cell); }"
+        |> assertConflict
+
+        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Forward(Cell source): View [pure, noalloc, no_panic, no_trap] { return Borrow(source); } export func Main(): i32 { return 42; }"
+        |> assertConflict
+
+        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Forward(Cell source): View [pure, noalloc, no_panic, no_trap] { let borrowed = Borrow(source); return borrowed; } export func Main(): i32 { return 42; }"
+        |> assertConflict
+
+        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Identity(View value): View [pure, noalloc, no_panic, no_trap] { return value; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Identity(borrowed); Edit(change cell); return forwarded.Value; }"
+        |> assertConflict
+
+        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Forward(View source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return source; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Forward(borrowed); Edit(change cell); return forwarded.Value; }"
+        |> assertConflict
+
+        "module Main; view struct View { i32 Value; } struct Holder { View Item; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Wrap(View value): Holder [pure, noalloc, no_panic, no_trap] { return Holder { Item: value }; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let holder = Wrap(borrowed); Edit(change cell); return holder.Item.Value; }"
+        |> assertConflict
+
+        "module Main; view struct View { i32 Value; } union Holder { Empty, Item(View) } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Wrap(View value): Holder [pure, noalloc, no_panic, no_trap] { return Holder.Item(value); } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let holder = Wrap(borrowed); Edit(change cell); return match holder { .Empty => cell.Value, .Item(item) => item.Value + cell.Value, }; }"
+        |> assertConflict
+
+        "module Main; view struct View { i32 Value; } view struct Holder { View Item; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Observe(Holder holder, change Cell source): i32 [pure, noalloc, no_panic, no_trap] { return holder.Item.Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); return Observe(Holder { Item: borrowed }, change cell); }"
+        |> assertConflict
+
+        "module Main; view struct View { i32 Value; } view struct Holder { View Item; } struct Store { Holder Saved; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Save(Holder holder, change Store store): i32 [pure, noalloc, no_panic, no_trap] { store.Saved = holder; return 0; } export func Main(): i32 { let cell = Cell { Value: 0 }; var store = Store { Saved: Holder { Item: View { Value: 0 } } }; let borrowed = Borrow(cell); return Save(Holder { Item: borrowed }, change store); }"
+        |> assertConflict
+
+        for binding in [ "let"; "var" ] do
+            $"module Main; view struct View {{ i32 Value; }} view struct Holder {{ View Item; }} struct Cell {{ i32 Value; }} func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] {{ return View {{ Value: source.Value }}; }} func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] {{ source.Value = 42; }} export func Main(): i32 {{ var cell = Cell {{ Value: 0 }}; let borrowed = Borrow(cell); {binding} holder = Holder {{ Item: borrowed }}; Edit(change cell); return holder.Item.Value; }}"
+            |> assertConflict
+
+        "module Main; view struct View { i32 Value; } struct Holder { View Item; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } export func Main(): i32 { let cell = Cell { Value: 0 }; var holder = Holder { Item: View { Value: 0 } }; holder.Item = Borrow(cell); return holder.Item.Value; }"
+        |> assertConflict
+
+        let backingOnly =
+            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, backed_by(result, source)] { return View { Value: source.Value }; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Edit(change cell); return borrowed.Value + cell.Value; }"
+
+        Assert.True(
+            backingOnly
+            |> lower
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+            |> Result.isOk
+        )
+
+        let disjointChange =
+            "module Main; view struct View { i32 Value; } view struct Holder { View Item; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Observe(Holder holder, change Cell other): i32 [pure, noalloc, no_panic, no_trap] { other.Value = 42; return holder.Item.Value; } export func Main(): i32 { let cell = Cell { Value: 0 }; var other = Cell { Value: 0 }; let borrowed = Borrow(cell); let observed = Observe(Holder { Item: borrowed }, change other); return observed + borrowed.Value + other.Value; }"
+
+        Assert.True(
+            disjointChange
+            |> lower
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+            |> Result.isOk
+        )
+
+        let projected =
+            "module Main; view struct View { i32 Value; } view struct Pair { View Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [pure, noalloc, no_panic, no_trap, borrows(result.Borrowed, source)] { return Pair { Borrowed: View { Value: source.Value }, Other: 0 }; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let pair = Borrow(cell); let other = pair.Other; Edit(change cell); return other + cell.Value; }"
+
+        Assert.True(
+            projected
+            |> lower
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+            |> Result.isOk
+        )
+
+        projected.Replace(
+            "let other = pair.Other; Edit(change cell); return other + cell.Value;",
+            "Edit(change cell); return pair.Borrowed.Value + cell.Value;"
+        )
+        |> assertConflict
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``associated independent relation crosses native compilation``() =
         let root =
             Helpers.tempSourcePackage

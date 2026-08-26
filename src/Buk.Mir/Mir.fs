@@ -253,6 +253,506 @@ type private BlockDraft =
 
 [<RequireQualifiedAccess>]
 module Pipeline =
+    let private verifyBoundaryLoans
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (functions: Map<FunctionId, MirFunction>)
+        (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
+        (mutableLocals: Set<LocalId>)
+        (function': MirFunction)
+        =
+        let blocks =
+            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+        let pointIds = Dictionary<BlockId * int, PointId>()
+        let mutable nextPoint = 0
+
+        for block in function'.Blocks do
+            for index = 0 to block.Instructions.Length do
+                pointIds[(block.Id, index)] <- PointId.create nextPoint
+                nextPoint <- nextPoint + 1
+
+        let point block index = pointIds[(block, index)]
+        let firstPoint block = point block 0
+
+        let successors =
+            function
+            | Some(MirInvoke(_, _, success, failure))
+            | Some(MirBoxCreate(_, _, _, success, failure))
+            | Some(MirSystemBoxAllocate(_, _, _, success, failure))
+            | Some(MirTryResult(_, _, success, _, failure))
+            | Some(MirBranch(_, success, failure)) -> [ success; failure ]
+            | Some(MirInvokeNoPanic(_, _, success))
+            | Some(MirGoto success) -> [ success ]
+            | Some(MirInvokePanic(_, _, success, panic)) -> [ success; panic ]
+            | Some(MirInvokeFailurePanic(_, _, success, failure, panic)) -> [ success; failure; panic ]
+            | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic)) -> [ success; panic ]
+            | _ -> []
+
+        let edges =
+            [ for block in function'.Blocks do
+                  for index = 0 to block.Instructions.Length - 1 do
+                      yield point block.Id index, point block.Id (index + 1)
+
+                  for target in successors block.Terminator do
+                      match pointIds.TryGetValue((target, 0)) with
+                      | true, targetPoint -> yield point block.Id block.Instructions.Length, targetPoint
+                      | _ -> () ]
+
+        let rec place projections (value: MirValue) =
+            match value.Kind with
+            | MirLoadLocal local ->
+                Some
+                    { Root = local
+                      Projections = projections }
+            | MirField(receiver, field) -> place (FieldProjection field :: projections) receiver
+            | MirCasePayload(receiver, caseId, field) ->
+                place (CaseFieldProjection(caseId, field) :: projections) receiver
+            | MirPass(_, _, _, _, nested)
+            | MirOpaquePack(_, nested)
+            | MirErasedPack(_, _, nested) -> place projections nested
+            | _ -> None
+
+        let rec appendPath typeId names place' =
+            match names with
+            | [] -> Some place'
+            | name :: rest ->
+                match Map.tryFind typeId typeDefinitions with
+                | Some definition when definition.Kind = MirStruct || definition.Kind = MirViewStruct ->
+                    definition.Fields
+                    |> List.tryFind (fun field -> field.Name = name)
+                    |> Option.bind (fun field ->
+                        appendPath
+                            field.Type
+                            rest
+                            { place' with
+                                Projections = place'.Projections @ [ FieldProjection field.FieldId ] })
+                | Some definition when definition.Kind = MirUnion || definition.Kind = MirEnum ->
+                    definition.Cases
+                    |> List.tryFind (fun case -> case.Name = name)
+                    |> Option.bind (fun case ->
+                        match rest with
+                        | [] -> Some place'
+                        | fieldName :: fieldRest ->
+                            case.Fields
+                            |> List.tryFind (fun field -> field.Name = fieldName)
+                            |> Option.bind (fun field ->
+                                appendPath
+                                    field.Type
+                                    fieldRest
+                                    { place' with
+                                        Projections =
+                                            place'.Projections @ [ CaseFieldProjection(case.CaseId, field.FieldId) ] }))
+                | _ -> None
+
+        let boundaryPlace hasReceiver arguments boundary =
+            let index =
+                match boundary.Root with
+                | ReceiverRoot when hasReceiver -> Some 0
+                | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+                | _ -> None
+
+            index
+            |> Option.bind (fun index -> List.tryItem index arguments)
+            |> Option.bind (fun (argument: MirValue) ->
+                let passed =
+                    match argument.Kind with
+                    | MirPass(_, _, _, _, nested) -> nested
+                    | _ -> argument
+
+                place [] passed |> Option.bind (appendPath passed.Type boundary.Path))
+
+        let directCall (value: MirValue) =
+            match value.Kind with
+            | MirCall(target, arguments) ->
+                Map.tryFind target functions
+                |> Option.map (fun callee -> callee.HasReceiver, callee.ResultType, callee.Relations, arguments)
+            | MirInterfaceCall(_, interfaceId, target, arguments) ->
+                match Map.tryFind target interfaceMethods with
+                | Some(owner, _, method') when owner = interfaceId ->
+                    Some(method'.HasReceiver, method'.ResultType, method'.Relations, arguments)
+                | _ -> None
+            | _ -> None
+
+        let terminatorCall =
+            function
+            | Some(MirInvoke(target, arguments, _, _))
+            | Some(MirInvokeNoPanic(target, arguments, _))
+            | Some(MirInvokePanic(target, arguments, _, _))
+            | Some(MirInvokeFailurePanic(target, arguments, _, _, _)) ->
+                Map.tryFind target functions
+                |> Option.map (fun callee -> callee.HasReceiver, callee.ResultType, callee.Relations, arguments)
+            | Some(MirInterfaceInvokePanic(_, interfaceId, target, arguments, _, _)) ->
+                match Map.tryFind target interfaceMethods with
+                | Some(owner, _, method') when owner = interfaceId ->
+                    Some(method'.HasReceiver, method'.ResultType, method'.Relations, arguments)
+                | _ -> None
+            | _ -> None
+
+        let invokedCall predecessor =
+            Map.tryFind predecessor blocks
+            |> Option.bind (fun block -> terminatorCall block.Terminator)
+
+        let resolvedCall (value: MirValue) =
+            match value.Kind with
+            | MirInvokeSuccess predecessor -> invokedCall predecessor
+            | _ -> directCall value
+
+        let borrowsResult (_, _, relations, _) =
+            RelationDescriptor.relations relations
+            |> List.exists (function
+                | SharedBorrow({ Root = ResultRoot }, _)
+                | ExclusiveBorrow({ Root = ResultRoot }, _) -> true
+                | _ -> false)
+
+        let rec values (value: MirValue) : MirValue list =
+            value
+            :: (match value.Kind with
+                | MirCall(_, arguments)
+                | MirInterfaceCall(_, _, _, arguments)
+                | MirSumCase(_, _, arguments) -> arguments |> List.collect values
+                | MirPass(_, _, _, _, nested)
+                | MirTransfer(_, _, nested)
+                | MirOpaquePack(_, nested)
+                | MirErasedPack(_, _, nested)
+                | MirUnary(_, nested)
+                | MirField(nested, _)
+                | MirCaseTest(nested, _)
+                | MirCasePayload(nested, _, _) -> values nested
+                | MirBinary(left, _, right) -> values left @ values right
+                | MirProduct(_, fields) -> fields |> List.collect (snd >> values)
+                | _ -> [])
+
+        let instructionValues =
+            function
+            | MirStoreLocal(_, value)
+            | MirStoreField(_, _, value)
+            | MirEvaluate value -> [ value ]
+            | _ -> []
+
+        let terminatorValues =
+            function
+            | Some(MirReturn value)
+            | Some(MirFail value)
+            | Some(MirBranch(value, _, _))
+            | Some(MirTryResult(value, _, _, _, _)) -> [ value ]
+            | Some(MirInvoke(_, values, _, _))
+            | Some(MirInvokeNoPanic(_, values, _))
+            | Some(MirInvokePanic(_, values, _, _))
+            | Some(MirInvokeFailurePanic(_, values, _, _, _))
+            | Some(MirInterfaceInvokePanic(_, _, _, values, _, _))
+            | Some(MirBoxCreate(_, _, values, _, _))
+            | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values
+            | _ -> []
+
+        let entries =
+            [ for block in function'.Blocks do
+                  for index, instruction in block.Instructions |> List.indexed do
+                      yield
+                          point block.Id index,
+                          Some(point block.Id (index + 1)),
+                          Some instruction,
+                          instructionValues instruction
+
+                  yield point block.Id block.Instructions.Length, None, None, terminatorValues block.Terminator ]
+
+        let issues = ResizeArray<LoanIssue * ResizeArray<Place>>()
+        let mutable nextLoan = 0
+        let mutable problem = None
+
+        for _, afterPoint, instruction, _ in entries do
+            match instruction with
+            | Some(MirStoreLocal(local, value)) ->
+                match resolvedCall value with
+                | Some(hasReceiver, resultType, relations, arguments) ->
+                    let add kind target sourceBoundary =
+                        match
+                            boundaryPlace hasReceiver arguments sourceBoundary,
+                            appendPath resultType target.Path { Root = local; Projections = [] }
+                        with
+                        | Some source, Some carrier when not (mutableLocals.Contains local) && afterPoint.IsSome ->
+                            let loan = LoanId.create nextLoan
+                            nextLoan <- nextLoan + 1
+
+                            issues.Add(
+                                { Loan = loan
+                                  Origin = OriginId.create (LoanId.value loan)
+                                  Place = source
+                                  Kind = kind
+                                  Point = afterPoint.Value },
+                                ResizeArray [ carrier ]
+                            )
+                        | Some _, Some _ -> problem <- Some "MIR061 borrowed result requires immutable storage"
+                        | _ -> problem <- Some "MIR061 invalid imported boundary place"
+
+                    for relation in RelationDescriptor.relations relations do
+                        match relation with
+                        | SharedBorrow(({ Root = ResultRoot } as target), sources) ->
+                            sources |> List.iter (add SharedLoan target)
+                        | ExclusiveBorrow(({ Root = ResultRoot } as target), source) -> add ExclusiveLoan target source
+                        | _ -> ()
+                | _ -> ()
+            | _ -> ()
+
+        let rec valuePlaces (value: MirValue) =
+            match place [] value with
+            | Some place -> [ place ]
+            | None ->
+                match value.Kind with
+                | MirCall(_, arguments)
+                | MirInterfaceCall(_, _, _, arguments)
+                | MirSumCase(_, _, arguments) -> arguments |> List.collect valuePlaces
+                | MirTransfer(_, _, nested)
+                | MirPass(_, _, _, _, nested)
+                | MirOpaquePack(_, nested)
+                | MirErasedPack(_, _, nested)
+                | MirUnary(_, nested)
+                | MirField(nested, _)
+                | MirCaseTest(nested, _)
+                | MirCasePayload(nested, _, _) -> valuePlaces nested
+                | MirBinary(left, _, right) -> valuePlaces left @ valuePlaces right
+                | MirProduct(_, fields) -> fields |> List.collect (snd >> valuePlaces)
+                | _ -> []
+
+        let startsWith (prefix: PlaceProjection list) (value: PlaceProjection list) =
+            prefix.Length <= value.Length && List.take prefix.Length value = prefix
+
+        let carries (carrier: Place) (stored: Place) =
+            carrier.Root = stored.Root && startsWith stored.Projections carrier.Projections
+
+        let mutable changed = true
+
+        while changed do
+            changed <- false
+
+            for _, _, instruction, _ in entries do
+                match instruction with
+                | Some(MirStoreLocal(target, value)) when not (mutableLocals.Contains target) ->
+                    match place [] value with
+                    | Some source ->
+                        for _, carriers in issues do
+                            for carrier in carriers |> Seq.toList do
+                                if carrier.Root = source.Root && startsWith source.Projections carrier.Projections then
+                                    let rebased =
+                                        { Root = target
+                                          Projections = List.skip source.Projections.Length carrier.Projections }
+
+                                    if not (carriers.Contains rebased) then
+                                        carriers.Add rebased
+                                        changed <- true
+                    | None -> ()
+                | _ -> ()
+
+        let carriesImportedLoan value =
+            let stored = valuePlaces value
+
+            issues
+            |> Seq.exists (fun (_, carriers) ->
+                carriers |> Seq.exists (fun carrier -> stored |> List.exists (carries carrier)))
+
+        let rec canCarryView visiting typeId =
+            if Set.contains typeId visiting then
+                false
+            else
+                match Map.tryFind typeId typeDefinitions with
+                | Some definition when definition.Kind = MirViewStruct -> true
+                | Some definition ->
+                    (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                    |> List.exists (fun field -> canCarryView (Set.add typeId visiting) field.Type)
+                | None -> false
+
+        let callDropsProvenance (hasReceiver, resultType, relations, arguments: MirValue list) =
+            let borrowedArguments = arguments |> List.filter carriesImportedLoan
+
+            not borrowedArguments.IsEmpty
+            && (borrowsResult (hasReceiver, resultType, relations, arguments)
+                || canCarryView Set.empty resultType
+                || (borrowedArguments |> List.exists (fun argument -> argument.Type = resultType))
+                || (arguments
+                    |> List.exists (fun argument ->
+                        canCarryView Set.empty argument.Type
+                        && (match argument.Kind with
+                            | MirPass(_, Change, _, _, _)
+                            | MirPass(_, Take, _, _, _) -> true
+                            | _ -> false))))
+
+        for _, _, _, roots in entries do
+            if
+                roots
+                |> List.collect values
+                |> List.choose directCall
+                |> List.exists callDropsProvenance
+            then
+                problem <- Some "MIR061 borrowed argument forwarding is not yet admitted"
+
+        for block in function'.Blocks do
+            if terminatorCall block.Terminator |> Option.exists callDropsProvenance then
+                problem <- Some "MIR061 borrowed argument forwarding is not yet admitted"
+
+        for _, _, instruction, roots in entries do
+            let borrowedCalls =
+                roots
+                |> List.collect values
+                |> List.choose (fun value ->
+                    resolvedCall value |> Option.filter borrowsResult |> Option.map (fun _ -> value))
+
+            let exactMaterialization =
+                match instruction, borrowedCalls with
+                | Some(MirStoreLocal(local, value)), [ borrowed ] ->
+                    not (mutableLocals.Contains local) && borrowed = value
+                | _ -> false
+
+            if not borrowedCalls.IsEmpty && not exactMaterialization then
+                problem <- Some "MIR061 borrowed result requires direct immutable storage"
+
+            match instruction with
+            | Some(MirStoreLocal(target, value)) when mutableLocals.Contains target ->
+                match place [] value with
+                | Some source when
+                    issues
+                    |> Seq.exists (fun (_, carriers) -> carriers |> Seq.exists (fun carrier -> carries carrier source))
+                    ->
+                    problem <- Some "MIR061 borrowed result requires immutable storage"
+                | None ->
+                    let stored = valuePlaces value
+
+                    if
+                        issues
+                        |> Seq.exists (fun (_, carriers) ->
+                            carriers |> Seq.exists (fun carrier -> stored |> List.exists (carries carrier)))
+                    then
+                        problem <- Some "MIR061 borrowed result cannot escape into aggregate storage"
+                | _ -> ()
+            | Some(MirStoreLocal(_, value)) when (place [] value).IsNone && (resolvedCall value).IsNone ->
+                let stored = valuePlaces value
+
+                if
+                    issues
+                    |> Seq.exists (fun (_, carriers) ->
+                        carriers |> Seq.exists (fun carrier -> stored |> List.exists (carries carrier)))
+                then
+                    problem <- Some "MIR061 borrowed result cannot escape into aggregate storage"
+            | Some(MirStoreField(_, _, value)) ->
+                let stored = valuePlaces value
+
+                if
+                    issues
+                    |> Seq.exists (fun (_, carriers) ->
+                        carriers |> Seq.exists (fun carrier -> stored |> List.exists (carries carrier)))
+                then
+                    problem <- Some "MIR061 borrowed result cannot escape into field storage"
+            | _ -> ()
+
+        for block in function'.Blocks do
+            match block.Terminator with
+            | Some(MirReturn value)
+            | Some(MirFail value) ->
+                let returned = valuePlaces value
+
+                if
+                    issues
+                    |> Seq.exists (fun (_, carriers) ->
+                        carriers
+                        |> Seq.exists (fun carrier -> returned |> List.exists (carries carrier)))
+                then
+                    problem <- Some "MIR061 borrowed result cannot escape without an authenticated relation"
+            | _ -> ()
+
+        let loanUses =
+            [ for issue, carriers in issues do
+                  for pointId, _, _, roots in entries do
+                      let used = roots |> List.collect valuePlaces
+
+                      if
+                          carriers
+                          |> Seq.exists (fun carrier -> used |> List.exists (Relations.placeOverlaps carrier))
+                      then
+                          yield issue.Loan, pointId ]
+
+        let accesses = ResizeArray<Access>()
+
+        let addArgumentAccesses pointId (arguments: MirValue list) =
+            for argument in arguments do
+                match argument.Kind with
+                | MirPass(_, Change, _, _, passed) ->
+                    place [] passed
+                    |> Option.iter (fun place ->
+                        accesses.Add
+                            { Point = pointId
+                              Place = place
+                              Kind = WriteAccess })
+                | MirPass(_, Take, _, _, passed) ->
+                    place [] passed
+                    |> Option.iter (fun place ->
+                        accesses.Add
+                            { Point = pointId
+                              Place = place
+                              Kind = MoveAccess })
+                | _ -> ()
+
+        for pointId, _, instruction, roots in entries do
+            for place in roots |> List.collect valuePlaces do
+                accesses.Add
+                    { Point = pointId
+                      Place = place
+                      Kind = ReadAccess }
+
+            for value in roots |> List.collect values do
+                match value.Kind with
+                | MirCall(_, arguments)
+                | MirInterfaceCall(_, _, _, arguments) -> addArgumentAccesses pointId arguments
+                | _ -> ()
+
+            if instruction.IsNone then
+                blocks
+                |> Map.values
+                |> Seq.tryFind (fun block -> point block.Id block.Instructions.Length = pointId)
+                |> Option.iter (fun block ->
+                    match block.Terminator with
+                    | Some(MirInvoke(_, arguments, _, _))
+                    | Some(MirInvokeNoPanic(_, arguments, _))
+                    | Some(MirInvokePanic(_, arguments, _, _))
+                    | Some(MirInvokeFailurePanic(_, arguments, _, _, _))
+                    | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _)) -> addArgumentAccesses pointId arguments
+                    | _ -> ())
+
+            match instruction with
+            | Some(MirStoreField(local, path, _)) ->
+                accesses.Add
+                    { Point = pointId
+                      Place =
+                        { Root = local
+                          Projections = path |> List.map (snd >> FieldProjection) }
+                      Kind = WriteAccess }
+            | Some(MirStoreLocal(local, _)) ->
+                accesses.Add
+                    { Point = pointId
+                      Place = { Root = local; Projections = [] }
+                      Kind = WriteAccess }
+            | _ -> ()
+
+        if problem.IsNone && issues.Count > 0 then
+            let solution =
+                Relations.solve
+                    { Points = pointIds.Values |> Seq.toList
+                      Edges = edges
+                      Loans = issues |> Seq.map fst |> Seq.toList
+                      LoanUses = loanUses
+                      LoanKills = []
+                      ChangeReservations = []
+                      Accesses = accesses |> Seq.toList
+                      Backings = []
+                      PlaceBackings = []
+                      Invalidations = []
+                      RegionChildren = []
+                      Marks = []
+                      BackingsAfterMarks = []
+                      Rewinds = [] }
+
+            if not solution.Errors.IsEmpty then
+                problem <- Some "MIR061 conflicting imported boundary relation"
+
+        problem
+
     let private verifyValue
         (builtins: BuiltinTypes)
         (validTypes: Set<TypeId>)
@@ -3053,7 +3553,13 @@ module Pipeline =
                         then
                             Error "MIR012 duplicate block identity"
                         else
-                            let mutable problem: string option = None
+                            let mutable problem =
+                                verifyBoundaryLoans
+                                    typeDefinitions
+                                    functionsById
+                                    interfaceMethods
+                                    mutableLocals
+                                    function'
 
                             let blocks =
                                 function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
