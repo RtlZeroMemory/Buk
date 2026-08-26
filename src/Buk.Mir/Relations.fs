@@ -55,12 +55,23 @@ type LoanKind =
     | ExclusiveLoan
     | BackingLoan
     | InvalidationLoan
+    | NextChangeRetentionLoan
+    | ResetInvalidationLoan
+    | ResetRetentionLoan
+    | GenerationBoundLoan
+    | RewindInvalidationLoan
+    | RewindRetentionLoan
+    | ReleaseInvalidationLoan
+    | ReleaseRetentionLoan
 
 type AccessKind =
     | ReadAccess
     | WriteAccess
     | MoveAccess
     | InvalidateAccess
+    | ResetAccess
+    | RewindAccess
+    | ReleaseAccess
 
 type LoanIssue =
     { Loan: LoanId
@@ -335,7 +346,16 @@ module Relations =
                             let rightIssuedExclusive = rightKind = ExclusiveLoan && not rightReserved
 
                             let passive kind =
-                                kind = BackingLoan || kind = InvalidationLoan
+                                kind = BackingLoan
+                                || kind = InvalidationLoan
+                                || kind = NextChangeRetentionLoan
+                                || kind = ResetInvalidationLoan
+                                || kind = ResetRetentionLoan
+                                || kind = GenerationBoundLoan
+                                || kind = RewindInvalidationLoan
+                                || kind = RewindRetentionLoan
+                                || kind = ReleaseInvalidationLoan
+                                || kind = ReleaseRetentionLoan
 
                             if
                                 (leftActive && not (passive rightKind))
@@ -371,8 +391,28 @@ module Relations =
                                 || kind = SharedLoan
                                 || kind = ExclusiveLoan
                                 || kind = InvalidationLoan
+                                || kind = NextChangeRetentionLoan
                             | MoveAccess
-                            | InvalidateAccess -> true)
+                            | InvalidateAccess -> true
+                            | ResetAccess ->
+                                kind = SharedLoan
+                                || kind = ExclusiveLoan
+                                || kind = BackingLoan
+                                || kind = ResetInvalidationLoan
+                                || kind = ResetRetentionLoan
+                                || kind = GenerationBoundLoan
+                            | RewindAccess ->
+                                kind = SharedLoan
+                                || kind = ExclusiveLoan
+                                || kind = BackingLoan
+                                || kind = RewindInvalidationLoan
+                                || kind = RewindRetentionLoan
+                            | ReleaseAccess ->
+                                kind = SharedLoan
+                                || kind = ExclusiveLoan
+                                || kind = BackingLoan
+                                || kind = ReleaseInvalidationLoan
+                                || kind = ReleaseRetentionLoan)
 
                     if conflict then
                         errors.Add(ConflictingAccess(access.Point, loan, access.Kind))))

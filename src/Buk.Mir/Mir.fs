@@ -243,7 +243,14 @@ type UncheckedMir =
       ErasedInterfaces: MirErasedInterface list
       Functions: MirFunction list }
 
-type MirBody<'phase> = private MirBody of BuiltinTypes * UncheckedMir
+type private EventEffectAuthority =
+    { Rows: Map<FunctionId, BoundaryRelation list>
+      FunctionIds: Set<FunctionId>
+      TemplateIds: Set<FunctionId>
+      ApplicationIds: Set<FunctionId>
+      InterfaceIds: Set<FunctionId> }
+
+type MirBody<'phase> = private MirBody of BuiltinTypes * EventEffectAuthority * UncheckedMir
 type VerifiedCodegenReady = private VerifiedCodegenReady of MirBody<CodegenReadyState>
 
 type private BlockDraft =
@@ -253,6 +260,98 @@ type private BlockDraft =
 
 [<RequireQualifiedAccess>]
 module Pipeline =
+
+    let private eventEffects relations =
+        RelationDescriptor.relations relations
+        |> List.filter (function
+            | InvalidatedBy _
+            | RetainedUntil _
+            | GenerationBound _ -> true
+            | _ -> false)
+
+    let private captureEventEffectAuthority (body: UncheckedMir) : EventEffectAuthority =
+        let direct =
+            [ yield!
+                  body.Functions
+                  |> List.map (fun function' -> function'.FunctionId, eventEffects function'.Relations)
+              yield!
+                  body.FunctionTemplates
+                  |> List.map (fun template -> template.Function.FunctionId, eventEffects template.Function.Relations)
+              yield!
+                  body.Interfaces
+                  |> List.collect _.Methods
+                  |> List.map (fun method' -> method'.FunctionId, eventEffects method'.Relations) ]
+            |> Map.ofList
+
+        let rows =
+            body.FunctionApplications
+            |> List.filter _.Concrete
+            |> List.fold
+                (fun authority application ->
+                    Map.add
+                        application.FunctionId
+                        (Map.tryFind application.TemplateFunctionId direct |> Option.defaultValue [])
+                        authority)
+                direct
+
+        { Rows = rows
+          FunctionIds = body.Functions |> List.map _.FunctionId |> Set.ofList
+          TemplateIds = body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList
+          ApplicationIds =
+            body.FunctionApplications
+            |> List.filter _.Concrete
+            |> List.map _.FunctionId
+            |> Set.ofList
+          InterfaceIds = body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId |> Set.ofList }
+
+    let private verifyEventEffectAuthority (authority: EventEffectAuthority) (body: UncheckedMir) =
+        let valid functionId relations =
+            authority.Rows
+            |> Map.tryFind functionId
+            |> Option.exists ((=) (eventEffects relations))
+
+        let functionIds = body.Functions |> List.map _.FunctionId |> Set.ofList
+
+        let templateIds =
+            body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList
+
+        let interfaceIds =
+            body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId |> Set.ofList
+
+        let expectedFunctionIds =
+            if body.Phase = SemanticGeneric then
+                authority.FunctionIds
+            else
+                Set.union authority.FunctionIds authority.ApplicationIds
+
+        let validIdentityDomain =
+            functionIds = expectedFunctionIds
+            && templateIds = (if body.Phase = SemanticGeneric then
+                                  authority.TemplateIds
+                              else
+                                  Set.empty)
+            && (if body.Phase = SemanticGeneric || body.Phase = Instantiated then
+                    interfaceIds = authority.InterfaceIds
+                else
+                    Set.isSubset interfaceIds authority.InterfaceIds)
+
+        let validFunctions =
+            body.Functions
+            |> List.forall (fun function' -> valid function'.FunctionId function'.Relations)
+
+        let validTemplates =
+            body.FunctionTemplates
+            |> List.forall (fun template -> valid template.Function.FunctionId template.Function.Relations)
+
+        let validInterfaces =
+            body.Interfaces
+            |> List.collect _.Methods
+            |> List.forall (fun method' -> valid method'.FunctionId method'.Relations)
+
+        if validIdentityDomain && validFunctions && validTemplates && validInterfaces then
+            Ok body
+        else
+            Error "MIR063 boundary event effect authority mismatch"
 
     let infer (typeDefinitions: Map<TypeId, MirTypeDefinition>) (mutableLocals: Set<LocalId>) (function': MirFunction) =
         let rec carriesView visiting typeId =
@@ -569,6 +668,7 @@ module Pipeline =
             | MirCasePayload(receiver, caseId, field) ->
                 place (CaseFieldProjection(caseId, field) :: projections) receiver
             | MirPass(_, _, _, _, nested)
+            | MirTransfer(_, _, nested)
             | MirOpaquePack(_, nested)
             | MirErasedPack(_, _, nested) -> place projections nested
             | _ -> None
@@ -675,13 +775,44 @@ module Pipeline =
                 | Owned { Root = ResultRoot; Path = [] } -> true
                 | _ -> false)
 
+        let eventPlace =
+            function
+            | NextChange place
+            | Reset place
+            | Rewind place
+            | Release place -> place
+
+        let invalidationLoanKind =
+            function
+            | NextChange _ -> InvalidationLoan
+            | Reset _ -> ResetInvalidationLoan
+            | Rewind _ -> RewindInvalidationLoan
+            | Release _ -> ReleaseInvalidationLoan
+
+        let retentionLoanKind =
+            function
+            | NextChange _ -> NextChangeRetentionLoan
+            | Reset _ -> ResetRetentionLoan
+            | Rewind _ -> RewindRetentionLoan
+            | Release _ -> ReleaseRetentionLoan
+
+        let eventAccessKind =
+            function
+            | NextChange _ -> WriteAccess
+            | Reset _ -> ResetAccess
+            | Rewind _ -> RewindAccess
+            | Release _ -> ReleaseAccess
+
         let unsupportedBoundary (_, _, relations, _) =
             RelationDescriptor.relations relations
             |> List.exists (function
                 | SharedBorrow({ Root = ResultRoot }, _)
                 | ExclusiveBorrow({ Root = ResultRoot }, _)
                 | BackedBy({ Root = ResultRoot }, _)
-                | InvalidatedBy({ Root = ResultRoot }, NextChange _) -> false
+                | InvalidatedBy({ Root = ResultRoot }, _)
+                | RetainedUntil({ Root = ResultRoot }, _)
+                | GenerationBound({ Root = ResultRoot }, _) -> false
+                | InvalidatedBy(target, event) when target = eventPlace event -> false
                 | SharedBorrow _
                 | ExclusiveBorrow _
                 | BackedBy _
@@ -800,13 +931,16 @@ module Pipeline =
                         | ExclusiveBorrow(({ Root = ResultRoot } as target), source) -> add ExclusiveLoan target source
                         | BackedBy(({ Root = ResultRoot } as target), sources) ->
                             sources |> List.iter (add BackingLoan target)
-                        | InvalidatedBy(_, (Reset _ | Rewind _ | Release _))
-                        | RetainedUntil _
-                        | GenerationBound _ -> problem <- Some "MIR061 boundary event requires dedicated backing import"
                         | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) when
                             not (borrowAlreadyBlocks target source)
                             ->
                             add InvalidationLoan target source
+                        | InvalidatedBy(({ Root = ResultRoot } as target), event) ->
+                            add (invalidationLoanKind event) target (eventPlace event)
+                        | RetainedUntil(({ Root = ResultRoot } as target), event) ->
+                            add (retentionLoanKind event) target (eventPlace event)
+                        | GenerationBound(({ Root = ResultRoot } as target), source) ->
+                            add GenerationBoundLoan target source
                         | _ -> ()
                 | _ -> ()
             | _ -> ()
@@ -992,7 +1126,7 @@ module Pipeline =
                 problem <- Some "MIR061 borrowed argument forwarding is not yet admitted"
             | _ -> ()
 
-        for _, _, instruction, roots in entries do
+        for pointId, _, instruction, roots in entries do
             let borrowedCalls =
                 roots
                 |> List.collect values
@@ -1074,6 +1208,112 @@ module Pipeline =
                     { Root = parameter.LocalId
                       Projections = [] })
 
+        let projectionNames =
+            let fieldNames =
+                typeDefinitions
+                |> Map.values
+                |> Seq.collect (fun definition -> definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                |> Seq.map (fun field -> field.FieldId, field.Name)
+                |> Map.ofSeq
+
+            let caseNames =
+                typeDefinitions
+                |> Map.values
+                |> Seq.collect _.Cases
+                |> Seq.map (fun case -> case.CaseId, case.Name)
+                |> Map.ofSeq
+
+            fun projections ->
+                projections
+                |> List.fold
+                    (fun path projection ->
+                        path
+                        |> Option.bind (fun values ->
+                            match projection with
+                            | FieldProjection field ->
+                                Map.tryFind field fieldNames |> Option.map (fun name -> values @ [ name ])
+                            | CaseFieldProjection(case, field) ->
+                                Option.map2
+                                    (fun caseName fieldName -> values @ [ caseName; fieldName ])
+                                    (Map.tryFind case caseNames)
+                                    (Map.tryFind field fieldNames)
+                            | IndexProjection _ -> None))
+                    (Some [])
+
+        let mutable callerOrigins =
+            function'.Parameters
+            |> List.indexed
+            |> List.map (fun (index, parameter) ->
+                let root =
+                    if function'.HasReceiver && index = 0 then
+                        ReceiverRoot
+                    else
+                        ParameterRoot(index - if function'.HasReceiver then 1 else 0)
+
+                parameter.LocalId, { Root = root; Path = [] })
+            |> Map.ofList
+
+        let callerBoundary (source: Place) =
+            Map.tryFind source.Root callerOrigins
+            |> Option.bind (fun boundary ->
+                projectionNames source.Projections
+                |> Option.map (fun path ->
+                    { boundary with
+                        Path = boundary.Path @ path }))
+
+        let mutable callerOriginsChanged = true
+
+        while callerOriginsChanged do
+            callerOriginsChanged <- false
+
+            for _, _, instruction, _ in entries do
+                match instruction with
+                | Some(MirStoreLocal(local, value)) when
+                    not (mutableLocals.Contains local) && not (Map.containsKey local callerOrigins)
+                    ->
+                    match place [] value |> Option.bind callerBoundary with
+                    | Some boundary ->
+                        callerOrigins <- Map.add local boundary callerOrigins
+                        callerOriginsChanged <- true
+                    | None -> ()
+                | _ -> ()
+
+        let rebaseEvent event boundary =
+            match event with
+            | NextChange _ -> NextChange boundary
+            | Reset _ -> Reset boundary
+            | Rewind _ -> Rewind boundary
+            | Release _ -> Release boundary
+
+        let exportsEvent boundary event =
+            let expected = rebaseEvent event boundary
+
+            RelationDescriptor.relations function'.Relations
+            |> List.contains (InvalidatedBy(boundary, expected))
+
+        let authenticateCallEvents (hasReceiver, _, relations, arguments) =
+            RelationDescriptor.relations relations
+            |> List.iter (function
+                | InvalidatedBy(target, event) when target = eventPlace event ->
+                    boundaryPlace hasReceiver arguments target
+                    |> Option.bind callerBoundary
+                    |> Option.iter (fun boundary ->
+                        if not (exportsEvent boundary event) then
+                            problem <- Some "MIR064 boundary event effect was not exported")
+                | _ -> ())
+
+        for pointId, _, instruction, roots in entries do
+            roots
+            |> List.collect values
+            |> List.iter (fun value -> directCall value |> Option.iter authenticateCallEvents)
+
+            if instruction.IsNone then
+                blocks
+                |> Map.values
+                |> Seq.tryFind (fun block -> point block.Id block.Instructions.Length = pointId)
+                |> Option.bind (fun block -> terminatorCall block.Terminator)
+                |> Option.iter authenticateCallEvents
+
         let returned =
             function'.Blocks
             |> List.choose (fun block ->
@@ -1144,6 +1384,12 @@ module Pipeline =
                     targetCovered target && sourceCovered source
                 | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) when issue.Kind = InvalidationLoan ->
                     targetCovered target && sourceCovered source
+                | InvalidatedBy(({ Root = ResultRoot } as target), event) when issue.Kind = invalidationLoanKind event ->
+                    targetCovered target && sourceCovered (eventPlace event)
+                | RetainedUntil(({ Root = ResultRoot } as target), event) when issue.Kind = retentionLoanKind event ->
+                    targetCovered target && sourceCovered (eventPlace event)
+                | GenerationBound(({ Root = ResultRoot } as target), source) when issue.Kind = GenerationBoundLoan ->
+                    targetCovered target && sourceCovered source
                 | _ -> false)
 
         for block in function'.Blocks do
@@ -1196,6 +1442,18 @@ module Pipeline =
                               Kind = MoveAccess })
                 | _ -> ()
 
+        let addBoundaryEventAccesses pointId (hasReceiver, _, relations, arguments) =
+            RelationDescriptor.relations relations
+            |> List.iter (function
+                | InvalidatedBy(target, event) when target = eventPlace event ->
+                    boundaryPlace hasReceiver arguments target
+                    |> Option.iter (fun place ->
+                        accesses.Add
+                            { Point = pointId
+                              Place = place
+                              Kind = eventAccessKind event })
+                | _ -> ())
+
         for pointId, _, instruction, roots in entries do
             for place in roots |> List.collect valuePlaces do
                 accesses.Add
@@ -1206,7 +1464,9 @@ module Pipeline =
             for value in roots |> List.collect values do
                 match value.Kind with
                 | MirCall(_, arguments)
-                | MirInterfaceCall(_, _, _, arguments) -> addArgumentAccesses pointId arguments
+                | MirInterfaceCall(_, _, _, arguments) ->
+                    addArgumentAccesses pointId arguments
+                    directCall value |> Option.iter (addBoundaryEventAccesses pointId)
                 | _ -> ()
 
             if instruction.IsNone then
@@ -1214,6 +1474,9 @@ module Pipeline =
                 |> Map.values
                 |> Seq.tryFind (fun block -> point block.Id block.Instructions.Length = pointId)
                 |> Option.iter (fun block ->
+                    terminatorCall block.Terminator
+                    |> Option.iter (addBoundaryEventAccesses pointId)
+
                     match block.Terminator with
                     | Some(MirInvoke(_, arguments, _, _))
                     | Some(MirInvokeNoPanic(_, arguments, _))
@@ -6446,8 +6709,7 @@ module Pipeline =
                   Type = value.Type }
             | _ -> failwith "verified associated const is not primitive"
 
-        MirBody(
-            builtins,
+        let lowered =
             { Phase = SemanticGeneric
               ModuleName = hir.ModuleName
               MainFunctionId = hir.MainFunctionId
@@ -6598,15 +6860,18 @@ module Pipeline =
               Functions =
                 hir.Bodies
                 |> List.map (lowerFunction builtins fieldDefinitions cases panicFunctions panicInterfaceMethods) }
-        )
 
-    let private transition expected next (MirBody(builtins, body)) =
-        verifyUnchecked expected builtins body
+        MirBody(builtins, captureEventEffectAuthority lowered, lowered)
+
+    let private transition expected next (MirBody(builtins, authority, body)) =
+        verifyEventEffectAuthority authority body
+        |> Result.bind (verifyUnchecked expected builtins)
         |> Result.bind (fun _ ->
             let nextBody = { body with Phase = next } in
 
-            verifyUnchecked next builtins nextBody
-            |> Result.map (fun verified -> MirBody(builtins, verified)))
+            verifyEventEffectAuthority authority nextBody
+            |> Result.bind (verifyUnchecked next builtins)
+            |> Result.map (fun verified -> MirBody(builtins, authority, verified)))
 
     let private resolveInterfaceCalls (body: UncheckedMir) =
         let conformances =
@@ -6905,9 +7170,10 @@ module Pipeline =
                     Blocks = blocks |> List.filter (fun block -> reached.Contains block.Id) }))
 
     let instantiate body : Result<MirBody<InstantiatedState>, string> =
-        let (MirBody(builtins, generic)) = body
+        let (MirBody(builtins, authority, generic)) = body
 
-        verifyUnchecked SemanticGeneric builtins generic
+        verifyEventEffectAuthority authority generic
+        |> Result.bind (verifyUnchecked SemanticGeneric builtins)
         |> Result.bind (fun _ ->
             let instantiated =
                 { generic with
@@ -6917,13 +7183,15 @@ module Pipeline =
                     FunctionTemplates = []
                     FunctionApplications = [] }
 
-            verifyUnchecked Instantiated builtins instantiated
-            |> Result.map (fun verified -> MirBody(builtins, verified)))
+            verifyEventEffectAuthority authority instantiated
+            |> Result.bind (verifyUnchecked Instantiated builtins)
+            |> Result.map (fun verified -> MirBody(builtins, authority, verified)))
 
     let specialize body : Result<MirBody<SpecializedState>, string> =
-        let (MirBody(builtins, instantiated)) = body
+        let (MirBody(builtins, authority, instantiated)) = body
 
-        verifyUnchecked Instantiated builtins instantiated
+        verifyEventEffectAuthority authority instantiated
+        |> Result.bind (verifyUnchecked Instantiated builtins)
         |> Result.bind (fun _ ->
             resolveInterfaceCalls instantiated
             |> Result.bind (fun functions ->
@@ -6942,11 +7210,13 @@ module Pipeline =
                         OpaqueInterfaces = []
                         Functions = functions }
 
-                verifyUnchecked Specialized builtins specialized
-                |> Result.map (fun verified -> MirBody(builtins, verified))))
+                verifyEventEffectAuthority authority specialized
+                |> Result.bind (verifyUnchecked Specialized builtins)
+                |> Result.map (fun verified -> MirBody(builtins, authority, verified))))
 
-    let primitive (MirBody(builtins, body)) : Result<MirBody<PrimitiveState>, string> =
-        verifyUnchecked Specialized builtins body
+    let primitive (MirBody(builtins, authority, body)) : Result<MirBody<PrimitiveState>, string> =
+        verifyEventEffectAuthority authority body
+        |> Result.bind (verifyUnchecked Specialized builtins)
         |> Result.bind (fun _ ->
             let boxTypes =
                 body.Types
@@ -7482,20 +7752,21 @@ module Pipeline =
                         Phase = Primitive
                         Functions = functions |> List.rev |> List.map addReclaims }
 
-                verifyUnchecked Primitive builtins primitive
-                |> Result.map (fun verified -> MirBody(builtins, verified))))
+                verifyEventEffectAuthority authority primitive
+                |> Result.bind (verifyUnchecked Primitive builtins)
+                |> Result.map (fun verified -> MirBody(builtins, authority, verified))))
 
     let codegenReady body =
         transition Primitive CodegenReady body
         |> Result.map (fun verified -> VerifiedCodegenReady verified)
 
-    let value (VerifiedCodegenReady(MirBody(_, body))) = body
-    let builtins (VerifiedCodegenReady(MirBody(builtins, _))) = builtins
+    let value (VerifiedCodegenReady(MirBody(_, _, body))) = body
+    let builtins (VerifiedCodegenReady(MirBody(builtins, _, _))) = builtins
 
-    let fingerprint (MirBody(_, body)) =
+    let fingerprint (MirBody(_, _, body)) =
         ContentHash.ofString (sprintf "%A" body)
 
-    let dump (VerifiedCodegenReady(MirBody(_, body))) =
+    let dump (VerifiedCodegenReady(MirBody(_, _, body))) =
         let value (value: MirValue) = sprintf "%A" value.Kind
 
         let terminator =
@@ -7542,5 +7813,9 @@ module Pipeline =
     let tryAdmitUnchecked builtins body =
         verifyUnchecked CodegenReady builtins body |> Result.map ignore
 
-    let tryAdmitSemanticGenericUnchecked forge (MirBody(builtins, body): MirBody<SemanticGenericState>) =
-        verifyUnchecked SemanticGeneric builtins (forge body) |> Result.map ignore
+    let tryAdmitSemanticGenericUnchecked forge (MirBody(builtins, authority, body): MirBody<SemanticGenericState>) =
+        let forged = forge body
+
+        verifyEventEffectAuthority authority forged
+        |> Result.bind (verifyUnchecked SemanticGeneric builtins)
+        |> Result.map ignore

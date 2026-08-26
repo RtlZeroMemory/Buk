@@ -166,6 +166,13 @@ module RelationDescriptor =
             | ParameterRoot index when index < 0 || index >= parameterCount -> [ InvalidBoundaryParameter index ]
             | _ -> []
 
+        let eventPlace =
+            function
+            | NextChange place
+            | Reset place
+            | Rewind place
+            | Release place -> place
+
         [ for relation in relations do
               for place in places relation do
                   yield! rootErrors place
@@ -176,6 +183,15 @@ module RelationDescriptor =
                       if mode source <> Some Look then
                           yield BoundaryAuthorityMismatch source
               | ExclusiveBorrow(_, source) when mode source <> Some Change -> yield BoundaryAuthorityMismatch source
+              | InvalidatedBy(target, event) when target = eventPlace event ->
+                  let admitted =
+                      match event, mode target with
+                      | Release _, Some Take
+                      | (NextChange _ | Reset _ | Rewind _), Some Change -> true
+                      | _ -> false
+
+                  if not admitted then
+                      yield BoundaryAuthorityMismatch target
               | _ -> () ]
         |> List.distinct
         |> List.sort
