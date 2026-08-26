@@ -185,6 +185,7 @@ type BindingKind =
 type StatementSyntax =
     | BindingStatement of BindingKind * Token option * TypeSyntax option * ExpressionSyntax * TextRange
     | AssignmentStatement of Token * ExpressionSyntax * TextRange
+    | FieldAssignmentStatement of ExpressionSyntax * ExpressionSyntax * TextRange
     | ExpressionStatement of ExpressionSyntax * TextRange
     | ReturnStatement of ExpressionSyntax option * TextRange
     | IfStatement of ExpressionSyntax * StatementSyntax list * StatementSyntax list * TextRange
@@ -1115,8 +1116,15 @@ module Parser =
                 AssignmentStatement(name, value, rangeFrom start)
             | _ ->
                 let expression = parseExpression ()
-                expect "SYN013" Semicolon "expected ';' after expression" |> ignore
-                ExpressionStatement(expression, rangeFrom start)
+
+                if at Equal then
+                    advance () |> ignore
+                    let value = parseExpression ()
+                    expect "SYN013" Semicolon "expected ';' after assignment" |> ignore
+                    FieldAssignmentStatement(expression, value, rangeFrom start)
+                else
+                    expect "SYN013" Semicolon "expected ';' after expression" |> ignore
+                    ExpressionStatement(expression, rangeFrom start)
 
         let parseConstraints () =
             let constraints = ResizeArray<ConstraintSyntax>()
@@ -1252,7 +1260,17 @@ module Parser =
                                 token.Text = "pure"
                                 || token.Text = "noalloc"
                                 || token.Text = "no_panic"
-                                || token.Text = "no_trap")))
+                                || token.Text = "no_trap"
+                                || token.Text = "uses"
+                                || token.Text = "backing"
+                                || token.Text = "applies"
+                                || token.Text = "borrows"
+                                || token.Text = "backed_by"
+                                || token.Text = "invalidated_by"
+                                || token.Text = "retained_until"
+                                || token.Text = "generation_bound"
+                                || token.Text = "no_suspend_while_live"
+                                || token.Text = "crossing_requirement")))
                     ->
                     Some { type' with Arguments = [] }, type'.Arguments
                 | value -> value, []

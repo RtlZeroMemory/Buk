@@ -655,6 +655,33 @@ module Backend =
                                 | MirDeclareLocal _ -> ()
                                 | MirStoreLocal(local, value) ->
                                     builder.BuildStore(emitValue locals value, locals[local]) |> ignore
+                                | MirStoreField(local, path, value) ->
+                                    let stored = emitValue locals value
+
+                                    let rec replace aggregate remaining =
+                                        match remaining with
+                                        | [ _, field ] ->
+                                            builder.BuildInsertValue(
+                                                aggregate,
+                                                stored,
+                                                fieldIndexes[field],
+                                                "field_store"
+                                            )
+                                        | (_, field) :: rest ->
+                                            let nested =
+                                                builder.BuildExtractValue(aggregate, fieldIndexes[field], "field_owner")
+
+                                            builder.BuildInsertValue(
+                                                aggregate,
+                                                replace nested rest,
+                                                fieldIndexes[field],
+                                                "field_store"
+                                            )
+                                        | [] -> invalidOp "verified field store has an empty path"
+
+                                    let owner = path.Head |> fst
+                                    let aggregate = builder.BuildLoad2(llvmType owner, locals[local], "field_root")
+                                    builder.BuildStore(replace aggregate path, locals[local]) |> ignore
                                 | MirEvaluate value -> emitValue locals value |> ignore
                                 | MirRegisterCleanup _
                                 | MirRunCleanups _ -> invalidOp "semantic cleanup reached LLVM emission"

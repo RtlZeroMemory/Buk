@@ -74,6 +74,7 @@ and HirExpression =
 type HirStatement =
     | HirLocalDeclaration of LocalId * bool * HirExpression * TextRange
     | HirAssignment of LocalId * HirExpression * TextRange
+    | HirFieldAssignment of HirExpression * HirExpression * TextRange
     | HirExpressionStatement of HirExpression * TextRange
     | HirReturn of LocalId * HirExpression * TextRange
     | HirIf of HirExpression * HirStatement list * HirStatement list * TextRange
@@ -97,8 +98,10 @@ type HirBody =
       FunctionId: FunctionId
       OwnerTypeId: TypeId option
       IsCleanup: bool
+      HasReceiver: bool
       Pure: bool
       NoAlloc: bool
+      Relations: RelationDescriptor
       Parameters: HirParameter list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
@@ -106,7 +109,10 @@ type HirBody =
       Statements: HirStatement list
       Origin: TextRange }
 
-type HirFieldDefinition = { FieldId: FieldId; Type: TypeId }
+type HirFieldDefinition =
+    { FieldId: FieldId
+      Name: string
+      Type: TypeId }
 
 type HirTypeKind =
     | HirStruct
@@ -165,6 +171,7 @@ type HirConstraint =
 
 type HirInterfaceMethod =
     { FunctionId: FunctionId
+      HasReceiver: bool
       Parameters: HirGenericParameter list
       ParameterNames: string list
       ParameterUsings: bool list
@@ -176,6 +183,7 @@ type HirInterfaceMethod =
       NoAlloc: bool
       NoPanic: bool
       NoTrap: bool
+      Relations: RelationDescriptor
       HasDefault: bool }
 
 type HirInterface =
@@ -338,6 +346,8 @@ module Hir =
         | BoundLocalDeclaration(local, mutable', value, origin) ->
             HirLocalDeclaration(local, mutable', lowerExpression value, origin)
         | BoundAssignment(local, value, origin) -> HirAssignment(local, lowerExpression value, origin)
+        | BoundFieldAssignment(target, value, origin) ->
+            HirFieldAssignment(lowerExpression target, lowerExpression value, origin)
         | BoundExpressionStatement(value, origin) -> HirExpressionStatement(lowerExpression value, origin)
         | BoundReturn(local, value, origin) -> HirReturn(local, lowerExpression value, origin)
         | BoundIf(condition, whenTrue, whenFalse, origin) ->
@@ -376,6 +386,7 @@ module Hir =
             definition.Fields
             |> List.map (fun field ->
                 { FieldId = field.FieldId
+                  Name = field.Name
                   Type = field.Type })
           Cases =
             definition.Cases
@@ -386,6 +397,7 @@ module Hir =
                     case.Fields
                     |> List.map (fun field ->
                         { FieldId = field.FieldId
+                          Name = field.Name
                           Type = field.Type }) }) }
 
     let lower (program: ExecutableProgram) : HirProgram =
@@ -393,9 +405,11 @@ module Hir =
             { BodyId = function'.BodyId
               FunctionId = function'.FunctionId
               OwnerTypeId = function'.OwnerTypeId
+              HasReceiver = function'.HasReceiver
               IsCleanup = function'.IsCleanup
               Pure = function'.Pure
               NoAlloc = function'.NoAlloc
+              Relations = function'.Relations
               Parameters =
                 function'.Parameters
                 |> List.map (fun parameter ->
@@ -467,6 +481,7 @@ module Hir =
                     interface'.Methods
                     |> List.map (fun method' ->
                         { FunctionId = method'.FunctionId
+                          HasReceiver = method'.HasReceiver
                           Parameters =
                             method'.GenericParameters
                             |> List.map (fun parameter -> { TypeId = parameter.TypeId })
@@ -480,6 +495,7 @@ module Hir =
                           NoAlloc = method'.NoAlloc
                           NoPanic = method'.NoPanic
                           NoTrap = method'.NoTrap
+                          Relations = method'.Relations
                           HasDefault = method'.HasDefault }) })
           Conformances =
             program.Module.Conformances
@@ -738,6 +754,47 @@ module Hir =
             |> List.map (fun definition -> definition.TypeId, definition)
             |> Map.ofList
 
+        let rec validBoundaryPath typeId path =
+            match path, Map.tryFind typeId typeDefinitions with
+            | [], _ -> true
+            | name :: rest, Some definition ->
+                match definition.Kind with
+                | HirStruct
+                | HirViewStruct ->
+                    definition.Fields
+                    |> List.tryFind (fun field -> field.Name = name)
+                    |> Option.exists (fun field -> validBoundaryPath field.Type rest)
+                | HirUnion
+                | HirEnum ->
+                    definition.Cases
+                    |> List.tryFind (fun case -> case.Name = name)
+                    |> Option.exists (fun case ->
+                        match rest with
+                        | [] -> true
+                        | fieldName :: fieldRest ->
+                            case.Fields
+                            |> List.tryFind (fun field -> field.Name = fieldName)
+                            |> Option.exists (fun field -> validBoundaryPath field.Type fieldRest))
+                | _ -> false
+            | _ -> false
+
+        let validBoundaryDescriptor hasReceiver parameterTypes resultType descriptor =
+            let offset = if hasReceiver then 1 else 0
+
+            let rootType place =
+                match place.Root with
+                | ReceiverRoot when hasReceiver -> List.tryHead parameterTypes
+                | ParameterRoot index when index >= 0 -> List.tryItem (index + offset) parameterTypes
+                | ResultRoot -> Some resultType
+                | _ -> None
+
+            descriptor
+            |> RelationDescriptor.relations
+            |> List.collect RelationDescriptor.places
+            |> List.forall (fun place ->
+                rootType place
+                |> Option.exists (fun typeId -> validBoundaryPath typeId place.Path))
+
         let isBox typeId =
             Map.tryFind typeId typeDefinitions
             |> Option.exists (fun definition ->
@@ -988,6 +1045,7 @@ module Hir =
                 | HirExpressionStatement(value, _)
                 | HirReturn(_, value, _)
                 | HirUse(_, _, _, value, _) -> expression value
+                | HirFieldAssignment(target, value, _) -> expression target && expression value
                 | HirIf(condition, yes, no, _) -> expression condition && all yes && all no
                 | HirWhile(condition, body, _) -> expression condition && all body
                 | HirLoop(body, _)
@@ -1046,6 +1104,7 @@ module Hir =
             | HirAssignment(_, value, _)
             | HirExpressionStatement(value, _)
             | HirUse(_, _, _, value, _) -> empty value
+            | HirFieldAssignment(target, value, _) -> empty target && empty value
             | HirIf(condition, yes, no, _) -> empty condition && all yes && all no
             | HirWhile(condition, body, _) -> empty condition && all body
             | HirLoop(body, _)
@@ -1227,6 +1286,7 @@ module Hir =
                         | HirAssignment(_, value, _)
                         | HirExpressionStatement(value, _)
                         | HirReturn(_, value, _) -> expressionSafe value
+                        | HirFieldAssignment(target, value, _) -> expressionSafe target && expressionSafe value
                         | HirIf(condition, yes, no, _) ->
                             expressionSafe condition
                             && List.forall statementSafe yes
@@ -1286,6 +1346,7 @@ module Hir =
                         | HirAssignment(_, value, _)
                         | HirExpressionStatement(value, _)
                         | HirReturn(_, value, _) -> expressionSafe value
+                        | HirFieldAssignment(target, value, _) -> expressionSafe target && expressionSafe value
                         | HirIf(condition, yes, no, _) ->
                             expressionSafe condition
                             && List.forall statementSafe yes
@@ -1422,6 +1483,10 @@ module Hir =
                 | HirAssignment(_, value, _)
                 | HirExpressionStatement(value, _)
                 | HirReturn(_, value, _) -> analyzeExpression false value
+                | HirFieldAssignment(target, value, _) ->
+                    let firstRead, firstTake = analyzeExpression false target
+                    let secondRead, secondTake = analyzeExpression false value
+                    Set.union firstRead secondRead, Set.union firstTake secondTake
                 | HirIf(condition, yes, no, _) ->
                     sequence (HirExpressionStatement(condition, condition.Origin) :: yes @ no)
                 | HirWhile(condition, nested, _) ->
@@ -1526,6 +1591,11 @@ module Hir =
             |> List.map (fun body -> body.FunctionId, (body.Parameters |> List.map _.IsUsing))
             |> Map.ofList
 
+        let bodyRelations =
+            allBodies
+            |> List.map (fun body -> body.FunctionId, body.Relations)
+            |> Map.ofList
+
         let callSignatures =
             program.FunctionApplications
             |> List.choose (fun application ->
@@ -1558,7 +1628,22 @@ module Hir =
             | _ -> false
 
         let invalidInterfaceMetadata =
-            interfaceIds.Count <> program.Interfaces.Length
+            (allBodies
+             |> List.exists (fun body ->
+                 RelationDescriptor.validateSignature
+                     body.HasReceiver
+                     (body.Parameters |> List.map _.Mode)
+                     body.Relations
+                 |> List.isEmpty
+                 |> not
+                 || not (
+                     validBoundaryDescriptor
+                         body.HasReceiver
+                         (body.Parameters |> List.map _.Type)
+                         body.ResultType
+                         body.Relations
+                 )))
+            || interfaceIds.Count <> program.Interfaces.Length
             || conformanceIds.Count <> program.Conformances.Length
             || (program.Conformances
                 |> List.map (fun conformance ->
@@ -1604,6 +1689,19 @@ module Hir =
                             || method'.ParameterNames.Length <> method'.ParameterTypes.Length
                             || method'.ParameterUsings.Length <> method'.ParameterTypes.Length
                             || method'.ParameterModes.Length <> method'.ParameterTypes.Length
+                            || (RelationDescriptor.validateSignature
+                                    method'.HasReceiver
+                                    method'.ParameterModes
+                                    method'.Relations
+                                |> List.isEmpty
+                                |> not)
+                            || not (
+                                validBoundaryDescriptor
+                                    method'.HasReceiver
+                                    method'.ParameterTypes
+                                    method'.ResultType
+                                    method'.Relations
+                            )
                             || method'.Pure <> method'.NoAlloc
                             || method'.NoPanic <> method'.NoTrap
                             || (method'.NoPanic && not method'.Pure)
@@ -1662,6 +1760,7 @@ module Hir =
                                 match Map.tryFind slot interfaceMethods with
                                 | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
                                     Map.tryFind target bodyUsings <> Some method'.ParameterUsings
+                                    || Map.tryFind target bodyRelations <> Some method'.Relations
                                     || ((method'.Pure || method'.NoAlloc) && not (effectBodySafe Set.empty target))
                                     || ((method'.NoPanic || method'.NoTrap) && not (cleanupBodySafe Set.empty target))
                                     || Map.tryFind target bodySignatures
@@ -1723,6 +1822,7 @@ module Hir =
             | HirUse(_, local, _, value, _) -> local :: expressionDefinitions value
             | HirAssignment(_, value, _)
             | HirExpressionStatement(value, _) -> expressionDefinitions value
+            | HirFieldAssignment(target, value, _) -> expressionDefinitions target @ expressionDefinitions value
             | HirReturn(local, value, _) -> local :: expressionDefinitions value
             | HirIf(condition, whenTrue, whenFalse, _) ->
                 expressionDefinitions condition
@@ -1938,6 +2038,8 @@ module Hir =
             | HirUse(_, _, _, value, _)
             | HirAssignment(_, value, _)
             | HirExpressionStatement(value, _) -> validTransferExpression false value
+            | HirFieldAssignment(target, value, _) ->
+                validTransferExpression false target && validTransferExpression false value
             | HirIf(condition, yes, no, _) ->
                 validTransferExpression false condition
                 && List.forall validTransferStatement yes
@@ -2220,8 +2322,12 @@ module Hir =
                         |> Option.defaultValue (Ok())
                     | _ -> Error "HIR009 invalid product type"
                 | HirField(receiver, field) ->
-                    match Map.tryFind field fields with
-                    | Some(owner, fieldType) when owner = receiver.Type && fieldType = expression.Type ->
+                    match Map.tryFind receiver.Type typeDefinitions, Map.tryFind field fields with
+                    | Some definition, Some(owner, fieldType) when
+                        (definition.Kind = HirStruct || definition.Kind = HirViewStruct)
+                        && owner = receiver.Type
+                        && fieldType = expression.Type
+                        ->
                         verifyExpression locals receiver
                     | _ -> Error "HIR010 invalid field projection"
                 | HirSumCase(typeId, caseId, payload) when typeId = expression.Type ->
@@ -2353,9 +2459,12 @@ module Hir =
                                     [ okCase; errorCase ]))
                         && okFieldOwner = value.Type
                         && errorFieldOwner = value.Type
-                        && ok.Fields = [ { FieldId = okField; Type = okType } ]
-                        && error.Fields = [ { FieldId = errorField
-                                              Type = errorType } ]
+                        && ok.Fields.Length = 1
+                        && ok.Fields.Head.FieldId = okField
+                        && ok.Fields.Head.Type = okType
+                        && error.Fields.Length = 1
+                        && error.Fields.Head.FieldId = errorField
+                        && error.Fields.Head.Type = errorType
                         && okType = expression.Type
                         && failureType = errorType
                         && (match failure with
@@ -2425,6 +2534,12 @@ module Hir =
                     |> Result.bind (fun () -> verifyPattern subject.Type locals pattern)
                 | _ -> verifyExpression locals condition |> Result.map (fun () -> locals)
 
+            let rec fieldRoot (expression: HirExpression) =
+                match expression.Kind with
+                | HirLocal local -> Some local
+                | HirField(receiver, _) -> fieldRoot receiver
+                | _ -> None
+
             match statements with
             | [] -> Ok locals
             | statement :: rest ->
@@ -2456,6 +2571,23 @@ module Hir =
                             |> Option.exists (fun (type', mutable') -> mutable' && type' = value.Type))
                         ->
                         verifyExpression locals value |> Result.map (fun () -> locals)
+                    | HirFieldAssignment(target, value, origin) when
+                        validOrigin origin
+                        && (match target.Kind with
+                            | HirField _ -> true
+                            | _ -> false)
+                        && target.Type = value.Type
+                        && value.Type <> builtins.Allocator
+                        && dispositionCopy Set.empty value.Type
+                        && not (isBox value.Type)
+                        && not (isMustDrop Set.empty value.Type)
+                        && (fieldRoot target
+                            |> Option.bind (fun local -> Map.tryFind local locals)
+                            |> Option.exists snd)
+                        ->
+                        verifyExpression locals target
+                        |> Result.bind (fun () -> verifyExpression locals value)
+                        |> Result.map (fun () -> locals)
                     | HirExpressionStatement(value, origin) when
                         validOrigin origin
                         && (Map.tryFind value.Type typeDefinitions
@@ -2627,6 +2759,7 @@ module Hir =
                 | HirAssignment(_, value, _)
                 | HirExpressionStatement(value, _)
                 | HirReturn(_, value, _) -> expression value
+                | HirFieldAssignment(target, value, _) -> expression target |> Result.bind (fun () -> expression value)
                 | HirIf(condition, yes, no, _) ->
                     expression condition
                     |> Result.bind (fun () -> verifyFailureStatements ambient yes)
@@ -2915,6 +3048,7 @@ module Hir =
             | HirLocalDeclaration(_, _, value, _)
             | HirAssignment(_, value, _)
             | HirExpressionStatement(value, _) -> expressionStops value
+            | HirFieldAssignment(_, value, _) -> expressionStops value
             | HirIf(_, yes, no, _) -> ownershipSequenceStops yes && ownershipSequenceStops no
             | HirDefer _ -> false
             | HirBlock(statements, _) -> ownershipSequenceStops statements
@@ -3064,6 +3198,9 @@ module Hir =
                     | HirLocalDeclaration(_, _, value, _)
                     | HirAssignment(_, value, _)
                     | HirExpressionStatement(value, _) -> verifyCleanupExpression state value
+                    | HirFieldAssignment(target, value, _) ->
+                        verifyCleanupExpression state target
+                        |> Result.bind (fun state -> verifyCleanupExpression state value)
                     | HirReturn(_, value, _) ->
                         verifyCleanupExpression state value
                         |> Result.bind (fun after ->
@@ -3152,6 +3289,10 @@ module Hir =
                     | HirAssignment(local, value, _) ->
                         ownershipExpression required locals available value
                         |> Result.map (fun available -> locals, Set.add local available)
+                    | HirFieldAssignment(target, value, _) ->
+                        ownershipExpression required locals available target
+                        |> Result.bind (fun available -> ownershipExpression required locals available value)
+                        |> Result.map (fun available -> locals, available)
                     | HirExpressionStatement(value, _) ->
                         ownershipExpression required locals available value
                         |> Result.bind (fun available ->
@@ -3331,6 +3472,10 @@ module Hir =
                     | HirAssignment(_, value, _)
                     | HirExpressionStatement(value, _)
                     | HirReturn(_, value, _) -> check value |> Result.map (fun () -> pinned)
+                    | HirFieldAssignment(target, value, _) ->
+                        check target
+                        |> Result.bind (fun () -> check value)
+                        |> Result.map (fun () -> pinned)
                     | HirIf(condition, yes, no, _) ->
                         check condition
                         |> Result.bind (fun () -> verifyDeferredLiveness pinned yes |> Result.map ignore)
@@ -3645,6 +3790,7 @@ module Hir =
             match value with
             | HirLocalDeclaration(local, _, value, _) -> $"{prefix}local#{LocalId.value local} = {expression value}\n"
             | HirAssignment(local, value, _) -> $"{prefix}local#{LocalId.value local} <- {expression value}\n"
+            | HirFieldAssignment(target, value, _) -> $"{prefix}{expression target} <- {expression value}\n"
             | HirExpressionStatement(value, _) -> $"{prefix}{expression value}\n"
             | HirReturn(_, value, _) -> $"{prefix}return {expression value}\n"
             | HirIf(condition, whenTrue, whenFalse, _) ->

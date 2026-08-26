@@ -583,6 +583,19 @@ type BindingHirTests() =
 
         Assert.True(Hir.verify (Helpers.builtins context) invalidCall |> Result.isError)
 
+        let invalidRelations =
+            RelationDescriptor.create
+                [ SharedBorrow({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 99; Path = [] } ]) ]
+            |> Helpers.get
+
+        let invalidRelationRoot =
+            { valid with
+                Bodies =
+                    [ { body with
+                          Relations = invalidRelations } ] }
+
+        Assert.True(Hir.verify (Helpers.builtins context) invalidRelationRoot |> Result.isError)
+
         let invalidMainParameter =
             Hir.createUnchecked
                 valid.ModuleName
@@ -608,6 +621,7 @@ type BindingHirTests() =
               MustDropRoot = false
               Fields =
                 [ { FieldId = FieldId.create 999
+                    Name = "Self"
                     Type = recursiveTypeId } ]
               Cases = [] }
 
@@ -631,6 +645,7 @@ type BindingHirTests() =
                 Kind = HirOpaque(Helpers.i32 context)
                 Fields =
                     [ { FieldId = FieldId.create 998
+                        Name = "Value"
                         Type = Helpers.i32 context } ]
                 Cases =
                     [ { CaseId = CaseId.create 999
@@ -913,6 +928,7 @@ type BindingHirTests() =
               MustDropRoot = false
               Fields =
                 [ { FieldId = FieldId.create 999
+                    Name = "Value"
                     Type = boxType } ]
               Cases = [] }
 
@@ -3769,6 +3785,7 @@ type MirTests() =
               MustDropRoot = false
               Fields =
                 [ { FieldId = FieldId.create 999
+                    Name = "Value"
                     Type = boxType } ]
               Cases = [] }
 
@@ -4156,6 +4173,7 @@ type MirTests() =
                         MustDropRoot = false
                         Fields =
                           [ { FieldId = FieldId.create 999
+                              Name = "Self"
                               Type = recursiveTypeId } ]
                         Cases = [] } ] }
 
@@ -5175,6 +5193,13 @@ type BorrowRelationTests() =
         Assert.False(RelationDescriptor.flatMapCanStoreInner false invalidatedOnly)
         Assert.False(RelationDescriptor.flatMapCanStoreInner false generationOnly)
 
+        let field = { result with Path = [ "Value" ] }
+
+        Assert.Equal(
+            Error [ ConflictingBoundaryBorrow result ],
+            RelationDescriptor.create [ ExclusiveBorrow(result, receiver); SharedBorrow(field, [ parameter ]) ]
+        )
+
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``associated ItemRelation survives syntax binding HIR and MIR``() =
         let context = Helpers.semanticContext ()
@@ -5208,6 +5233,219 @@ type BorrowRelationTests() =
         with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM198")
         | Ok _ -> failwith "unrecognized relation descriptor reached semantics"
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``function relation contracts bind authority and survive MIR``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let bound =
+            Helpers.parse
+                "module Main; interface Lending { func View(self): i32 [borrows(result, self), backed_by(result, self), invalidated_by(result, next_change(self))]; func Mut(change self): i32 [borrows(result, self)]; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let hir = bound |> Hir.lower |> Hir.verify builtins |> Helpers.get
+
+        let mutable methods = []
+
+        hir
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+            methods <- mir.Interfaces.Head.Methods
+            mir)
+        |> Helpers.get
+        |> ignore
+
+        let receiver = { Root = ReceiverRoot; Path = [] }
+        let result = { Root = ResultRoot; Path = [] }
+
+        Assert.True(
+            RelationDescriptor.relations methods[0].Relations =
+                [ SharedBorrow(result, [ receiver ])
+                  BackedBy(result, [ receiver ])
+                  InvalidatedBy(result, NextChange receiver) ]
+        )
+
+        Assert.True(RelationDescriptor.relations methods[1].Relations = [ ExclusiveBorrow(result, receiver) ])
+
+        match
+            Helpers.bind
+                "module Main; func Bad(i32 value): i32 [borrows(result, missing)] { return value; } export func Main(): i32 { return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM201")
+        | Ok _ -> failwith "malformed boundary contract reached semantics"
+
+        Helpers.bind
+            "module Main; struct Cell { i32 Value; } func View(Cell value): i32 [borrows(result, value.Value)] { return value.Value; } export func Main(): i32 { return 42; }"
+        |> Helpers.get
+        |> ignore
+
+        let casePathHir =
+            Helpers.parse
+                "module Main; union Maybe { None, Some(i32) } func View(Maybe value): Maybe [borrows(result.Some, value.Some)] { return value; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        casePathHir
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        for source in
+            [ "module Main; struct Cell { i32 Value; } func Bad(Cell value): i32 [borrows(result, value.Missing)] { return value.Value; } export func Main(): i32 { return 42; }"
+              "module Main; func Bad(i32 value): i32 [applies(result, value)] { return value; } export func Main(): i32 { return 42; }"
+              "module Main; func Bad(change i32 left, change i32 right): i32 [borrows(result, left), borrows(result, right)] { return left; } export func Main(): i32 { return 42; }" ] do
+            match Helpers.bind source with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM201")
+            | Ok _ -> failwith "invalid boundary contract reached semantics"
+
+        let invalidRelations =
+            RelationDescriptor.create
+                [ SharedBorrow({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 99; Path = [] } ]) ]
+            |> Helpers.get
+
+        let validMir = hir |> Pipeline.lower builtins
+
+        let invalidPathRelations =
+            RelationDescriptor.create
+                [ Owned
+                      { Root = ResultRoot
+                        Path = [ "Missing" ] } ]
+            |> Helpers.get
+
+        let hirProgram = Hir.value hir
+
+        Assert.True(
+            Hir.verify
+                builtins
+                { hirProgram with
+                    Bodies =
+                        hirProgram.Bodies
+                        |> List.map (fun body ->
+                            if body.FunctionId = hirProgram.MainFunctionId then
+                                { body with
+                                    Relations = invalidPathRelations }
+                            else
+                                body) }
+            |> Result.isError
+        )
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun mir ->
+                    { mir with
+                        Functions =
+                            mir.Functions
+                            |> List.map (fun function' ->
+                                if function'.FunctionId = mir.MainFunctionId then
+                                    { function' with
+                                        Relations = invalidRelations }
+                                else
+                                    function') })
+                validMir
+            |> Result.isError
+        )
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun mir ->
+                    { mir with
+                        Functions =
+                            mir.Functions
+                            |> List.map (fun function' ->
+                                if function'.FunctionId = mir.MainFunctionId then
+                                    { function' with
+                                        Relations = invalidPathRelations }
+                                else
+                                    function') })
+                validMir
+            |> Result.isError
+        )
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``nested Copy fields mutate through Change places``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; struct Inner { i32 Value; } struct Outer { Inner Item; } func Set(change Outer value) { value.Item.Value = 42; } export func Main(): i32 { var value = Outer { Item: Inner { Value: 0 } }; Set(change value); return value.Item.Value; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let aliasingRoot =
+            Helpers.tempSourcePackage
+                "module Main; struct Duo { i32 Left; i32 Right; } func Touch(change Duo value): i32 { value.Right = 42; return 1; } export func Main(): i32 { var value = Duo { Left: 0, Right: 0 }; value.Left = Touch(change value); return value.Right; }"
+
+        let aliasingArtifact =
+            Service.build (Path.Combine(aliasingRoot, "buk.toml")) (Path.Combine(aliasingRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run aliasingArtifact.ExecutablePath)
+
+        match
+            Helpers.bind
+                "module Main; struct Cell { i32 Value; } export func Main(): i32 { let value = Cell { Value: 0 }; value.Value = 42; return value.Value; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Ok _ -> failwith "immutable field assignment reached HIR"
+
+        match
+            Helpers.bind
+                "module Main; @move_only struct Token { i32 Value; } struct Holder { Token Item; } func Replace(change Holder holder, take Token item) { holder.Item = item; } export func Main(): i32 { return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM203")
+        | Ok _ -> failwith "non-Copy field replacement reached HIR"
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``HIR and MIR independently reject non-Copy field stores``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; struct Token { i32 Value; } struct Holder { Token Item; } func Replace(change Holder holder, Token item) { holder.Item = item; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let makeTokenMoveOnly (definition: HirTypeDefinition) =
+            if definition.Name = "Token" then
+                { definition with MoveOnlyRoot = true }
+            else
+                definition
+
+        let forgedHir =
+            { hir with
+                Types = hir.Types |> List.map makeTokenMoveOnly }
+
+        Assert.True(Hir.verify builtins forgedHir |> Result.isError)
+
+        let validMir = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun mir ->
+                    { mir with
+                        Types =
+                            mir.Types
+                            |> List.map (fun definition ->
+                                if definition.Name = "Token" then
+                                    { definition with MoveOnlyRoot = true }
+                                else
+                                    definition) })
+                validMir
+            |> Result.isError
+        )
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``associated independent relation crosses native compilation``() =

@@ -35,11 +35,14 @@ type RelationDescriptor = private RelationDescriptor of BoundaryRelation list
 
 type RelationDescriptorError =
     | InvalidBoundaryParameter of int
+    | InvalidBoundaryReceiver
+    | BoundaryAuthorityMismatch of BoundaryPlace
     | EmptyBoundarySources of BoundaryPlace
+    | ConflictingBoundaryBorrow of BoundaryPlace
 
 [<RequireQualifiedAccess>]
 module RelationDescriptor =
-    let private places relation =
+    let places relation =
         match relation with
         | Owned place
         | NoSuspendWhileLive place
@@ -60,13 +63,54 @@ module RelationDescriptor =
             [ place; eventPlace ]
 
     let create relations =
+        let rec prefix left right =
+            match left, right with
+            | [], _ -> true
+            | left :: leftRest, right :: rightRest when left = right -> prefix leftRest rightRest
+            | _ -> false
+
+        let overlaps left right =
+            left.Root = right.Root
+            && (prefix left.Path right.Path || prefix right.Path left.Path)
+
         let normalize =
             function
             | SharedBorrow(place, sources) -> SharedBorrow(place, sources |> List.distinct |> List.sort)
             | BackedBy(place, sources) -> BackedBy(place, sources |> List.distinct |> List.sort)
             | relation -> relation
 
-        let normalized = relations |> List.map normalize |> List.distinct |> List.sort
+        let individuallyNormalized = relations |> List.map normalize
+
+        let combineSources select rebuild =
+            individuallyNormalized
+            |> List.choose select
+            |> List.groupBy fst
+            |> List.map (fun (place, values) ->
+                values |> List.collect snd |> List.distinct |> List.sort |> rebuild place)
+
+        let combinedShared =
+            combineSources
+                (function
+                | SharedBorrow(place, sources) -> Some(place, sources)
+                | _ -> None)
+                (fun place sources -> SharedBorrow(place, sources))
+
+        let combinedBacking =
+            combineSources
+                (function
+                | BackedBy(place, sources) -> Some(place, sources)
+                | _ -> None)
+                (fun place sources -> BackedBy(place, sources))
+
+        let normalized =
+            individuallyNormalized
+            |> List.filter (function
+                | SharedBorrow _
+                | BackedBy _ -> false
+                | _ -> true)
+            |> fun others -> others @ combinedShared @ combinedBacking
+            |> List.distinct
+            |> List.sort
 
         let errors =
             [ for relation in normalized do
@@ -75,10 +119,26 @@ module RelationDescriptor =
                   | BackedBy(place, []) -> yield EmptyBoundarySources place
                   | _ -> ()
 
+                  match relation with
+                  | ExclusiveBorrow(place, source) when
+                      normalized
+                      |> List.exists (function
+                          | SharedBorrow(candidate, _) when overlaps candidate place -> true
+                          | ExclusiveBorrow(candidate, candidateSource) when
+                              overlaps candidate place && candidateSource <> source
+                              ->
+                              true
+                          | _ -> false)
+                      ->
+                      yield ConflictingBoundaryBorrow place
+                  | _ -> ()
+
                   for place in places relation do
                       match place.Root with
                       | ParameterRoot index when index < 0 -> yield InvalidBoundaryParameter index
-                      | _ -> () ]
+                      | _ -> ()
+
+              ]
             |> List.distinct
             |> List.sort
 
@@ -88,6 +148,37 @@ module RelationDescriptor =
             Error errors
 
     let relations (RelationDescriptor relations) = relations
+
+    let validateSignature hasReceiver parameterModes (RelationDescriptor relations) =
+        let receiverOffset = if hasReceiver then 1 else 0
+        let parameterCount = List.length parameterModes - receiverOffset
+
+        let mode place =
+            match place.Root with
+            | ReceiverRoot when hasReceiver -> List.tryHead parameterModes
+            | ParameterRoot index when index >= 0 && index < parameterCount ->
+                parameterModes |> List.tryItem (index + receiverOffset)
+            | _ -> None
+
+        let rootErrors place =
+            match place.Root with
+            | ReceiverRoot when not hasReceiver -> [ InvalidBoundaryReceiver ]
+            | ParameterRoot index when index < 0 || index >= parameterCount -> [ InvalidBoundaryParameter index ]
+            | _ -> []
+
+        [ for relation in relations do
+              for place in places relation do
+                  yield! rootErrors place
+
+              match relation with
+              | SharedBorrow(_, sources) ->
+                  for source in sources do
+                      if mode source <> Some Look then
+                          yield BoundaryAuthorityMismatch source
+              | ExclusiveBorrow(_, source) when mode source <> Some Change -> yield BoundaryAuthorityMismatch source
+              | _ -> () ]
+        |> List.distinct
+        |> List.sort
 
     let independent = RelationDescriptor []
 

@@ -69,6 +69,7 @@ type MirCleanupAction =
 type MirInstruction =
     | MirDeclareLocal of LocalId * bool * TypeId
     | MirStoreLocal of LocalId * MirValue
+    | MirStoreField of LocalId * (TypeId * FieldId) list * MirValue
     | MirEvaluate of MirValue
     | MirRegisterCleanup of CleanupId * MirCleanupAction
     | MirRunCleanups of CleanupId list
@@ -107,15 +108,20 @@ type MirFunction =
       BodyId: BodyId
       OwnerTypeId: TypeId option
       IsCleanup: bool
+      HasReceiver: bool
       Pure: bool
       NoAlloc: bool
+      Relations: RelationDescriptor
       Parameters: MirParameter list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
       FailureType: TypeId option
       Blocks: MirBlock list }
 
-type MirFieldDefinition = { FieldId: FieldId; Type: TypeId }
+type MirFieldDefinition =
+    { FieldId: FieldId
+      Name: string
+      Type: TypeId }
 
 type MirTypeKind =
     | MirStruct
@@ -174,6 +180,7 @@ type MirConstraint =
 
 type MirInterfaceMethod =
     { FunctionId: FunctionId
+      HasReceiver: bool
       Parameters: MirGenericParameter list
       ParameterNames: string list
       ParameterUsings: bool list
@@ -185,6 +192,7 @@ type MirInterfaceMethod =
       NoAlloc: bool
       NoPanic: bool
       NoTrap: bool
+      Relations: RelationDescriptor
       HasDefault: bool }
 
 type MirInterface =
@@ -717,6 +725,15 @@ module Pipeline =
                         | MirDeclareLocal(localId, mutable', typeId) ->
                             MirDeclareLocal(local localId, mutable', substituteType substitution typeId)
                         | MirStoreLocal(localId, stored) -> MirStoreLocal(local localId, value stored)
+                        | MirStoreField(localId, path, stored) ->
+                            MirStoreField(
+                                local localId,
+                                path
+                                |> List.map (fun (owner, field) ->
+                                    let replacement = substituteType substitution owner
+                                    replacement, substituteField owner replacement field),
+                                value stored
+                            )
                         | MirEvaluate evaluated -> MirEvaluate(value evaluated)
                         | MirRegisterCleanup(cleanupId, MirDeferredThunk(target, captures)) ->
                             MirRegisterCleanup(
@@ -814,9 +831,11 @@ module Pipeline =
                     { FunctionId = application.FunctionId
                       BodyId = application.BodyId
                       OwnerTypeId = template.Function.OwnerTypeId |> Option.map (substituteType substitution)
+                      HasReceiver = template.Function.HasReceiver
                       IsCleanup = template.Function.IsCleanup
                       Pure = template.Function.Pure
                       NoAlloc = template.Function.NoAlloc
+                      Relations = template.Function.Relations
                       Parameters =
                         template.Function.Parameters
                         |> List.map (fun parameter ->
@@ -1001,6 +1020,7 @@ module Pipeline =
             let evaluateInstruction stack =
                 function
                 | MirStoreLocal(_, value)
+                | MirStoreField(_, _, value)
                 | MirEvaluate value -> evaluateValue stack value
                 | _ -> stack
 
@@ -1022,6 +1042,7 @@ module Pipeline =
             let instructionRetirements =
                 function
                 | MirStoreLocal(_, value)
+                | MirStoreField(_, _, value)
                 | MirEvaluate value -> retiredLocals value
                 | _ -> []
 
@@ -1053,6 +1074,7 @@ module Pipeline =
                                 match instruction with
                                 | MirStoreLocal(_, value)
                                 | MirEvaluate value -> valueLocals value
+                                | MirStoreField(local, _, value) -> local :: valueLocals value
                                 | _ -> []
 
                             if used |> List.exists cleaned.Contains then
@@ -1325,6 +1347,7 @@ module Pipeline =
                          |> List.exists (function
                              | MirStoreLocal(local, value) ->
                                  not (validTransferValue false value || validReturnSpill local value)
+                             | MirStoreField(_, _, value) -> not (validTransferValue false value)
                              | MirEvaluate value -> not (validTransferValue false value)
                              | _ -> false))
                         || (match block.Terminator with
@@ -1605,6 +1628,47 @@ module Pipeline =
                 |> List.map (fun definition -> definition.TypeId, definition)
                 |> Map.ofList
 
+            let rec validBoundaryPath typeId path =
+                match path, Map.tryFind typeId typeDefinitions with
+                | [], _ -> true
+                | name :: rest, Some definition ->
+                    match definition.Kind with
+                    | MirStruct
+                    | MirViewStruct ->
+                        definition.Fields
+                        |> List.tryFind (fun field -> field.Name = name)
+                        |> Option.exists (fun field -> validBoundaryPath field.Type rest)
+                    | MirUnion
+                    | MirEnum ->
+                        definition.Cases
+                        |> List.tryFind (fun case -> case.Name = name)
+                        |> Option.exists (fun case ->
+                            match rest with
+                            | [] -> true
+                            | fieldName :: fieldRest ->
+                                case.Fields
+                                |> List.tryFind (fun field -> field.Name = fieldName)
+                                |> Option.exists (fun field -> validBoundaryPath field.Type fieldRest))
+                    | _ -> false
+                | _ -> false
+
+            let validBoundaryDescriptor hasReceiver parameterTypes resultType descriptor =
+                let offset = if hasReceiver then 1 else 0
+
+                let rootType place =
+                    match place.Root with
+                    | ReceiverRoot when hasReceiver -> List.tryHead parameterTypes
+                    | ParameterRoot index when index >= 0 -> List.tryItem (index + offset) parameterTypes
+                    | ResultRoot -> Some resultType
+                    | _ -> None
+
+                descriptor
+                |> RelationDescriptor.relations
+                |> List.collect RelationDescriptor.places
+                |> List.forall (fun place ->
+                    rootType place
+                    |> Option.exists (fun typeId -> validBoundaryPath typeId place.Path))
+
             let opaqueTypes =
                 body.OpaqueInterfaces
                 |> List.map (fun opaque -> opaque.TypeId, opaque.ImplementerTypeId)
@@ -1698,6 +1762,11 @@ module Pipeline =
                 |> List.map (fun function' -> function'.FunctionId, function')
                 |> Map.ofList
 
+            let functionRelations =
+                effectiveFunctions
+                |> List.map (fun function' -> function'.FunctionId, function'.Relations)
+                |> Map.ofList
+
             let dispositionInterfaceTargets subject interfaceId slot =
                 let targets exact =
                     body.Conformances
@@ -1785,6 +1854,7 @@ module Pipeline =
                 let instruction failurePayloadLocal =
                     function
                     | MirStoreLocal(local, value) -> analyzeValue (failurePayloadLocal = Some local) value
+                    | MirStoreField(_, _, value) -> analyzeValue false value
                     | MirEvaluate value -> analyzeValue false value
                     | MirRegisterCleanup(_, MirDeferredThunk(target, captures)) when
                         captures
@@ -1989,6 +2059,7 @@ module Pipeline =
                         let instructionSafe =
                             function
                             | MirStoreLocal(_, value)
+                            | MirStoreField(_, _, value)
                             | MirEvaluate value -> valueSafe value
                             | MirRegisterCleanup(_, MirDeferredThunk(target, _)) -> cleanupFunctionSafe visiting target
                             | MirRegisterCleanup(_, MirStaticCleanup(_, _, target)) ->
@@ -2046,6 +2117,7 @@ module Pipeline =
                         let instructionSafe =
                             function
                             | MirStoreLocal(_, value)
+                            | MirStoreField(_, _, value)
                             | MirEvaluate value -> valueSafe value
                             | MirRegisterCleanup(_, MirDeferredThunk(target, _)) -> effectFunctionSafe visiting target
                             | MirRegisterCleanup(_, MirStaticCleanup(_, _, target)) ->
@@ -2272,6 +2344,8 @@ module Pipeline =
                         |> List.choose (fun (index, instruction) ->
                             match instruction with
                             | MirStoreLocal(local, value) when not (empty value) -> Some(index, local, value)
+                            | MirStoreField(_, _, value) when not (empty value) ->
+                                Some(index, LocalId.create -1, value)
                             | MirEvaluate value when not (empty value) -> Some(index, LocalId.create -1, value)
                             | _ -> None)
 
@@ -2280,6 +2354,7 @@ module Pipeline =
                         (block.Instructions
                          |> List.forall (function
                              | MirStoreLocal(_, value)
+                             | MirStoreField(_, _, value)
                              | MirEvaluate value -> empty value
                              | _ -> true))
                         && validTerminator functionId block.Terminator
@@ -2517,6 +2592,7 @@ module Pipeline =
                         (block.Instructions
                          |> List.exists (function
                              | MirStoreLocal(_, value)
+                             | MirStoreField(_, _, value)
                              | MirEvaluate value -> not (validErasedPackExpression false value)
                              | _ -> false))
                         || (match block.Terminator with
@@ -2537,14 +2613,30 @@ module Pipeline =
                 let runtimeInterfaceIds =
                     body.ErasedInterfaces |> List.map _.InterfaceId |> Set.ofList
 
-                ((expectedPhase = Specialized
-                  || expectedPhase = Primitive
-                  || expectedPhase = CodegenReady)
-                 && (not body.OpaqueInterfaces.IsEmpty
-                     || (body.Interfaces
-                         |> List.exists (fun interface' -> not (runtimeInterfaceIds.Contains interface'.InterfaceId)))
-                     || (body.Conformances
-                         |> List.exists (fun conformance -> not (runtimeInterfaceIds.Contains conformance.InterfaceId)))))
+                (effectiveFunctions
+                 |> List.exists (fun function' ->
+                     RelationDescriptor.validateSignature
+                         function'.HasReceiver
+                         (function'.Parameters |> List.map _.Mode)
+                         function'.Relations
+                     |> List.isEmpty
+                     |> not
+                     || not (
+                         validBoundaryDescriptor
+                             function'.HasReceiver
+                             (function'.Parameters |> List.map _.Type)
+                             function'.ResultType
+                             function'.Relations
+                     )))
+                || ((expectedPhase = Specialized
+                     || expectedPhase = Primitive
+                     || expectedPhase = CodegenReady)
+                    && (not body.OpaqueInterfaces.IsEmpty
+                        || (body.Interfaces
+                            |> List.exists (fun interface' -> not (runtimeInterfaceIds.Contains interface'.InterfaceId)))
+                        || (body.Conformances
+                            |> List.exists (fun conformance ->
+                                not (runtimeInterfaceIds.Contains conformance.InterfaceId)))))
                 || interfaceIds.Count <> body.Interfaces.Length
                 || conformanceIds.Count <> body.Conformances.Length
                 || (body.Conformances
@@ -2593,6 +2685,19 @@ module Pipeline =
                                 || method'.ParameterNames.Length <> method'.ParameterTypes.Length
                                 || method'.ParameterUsings.Length <> method'.ParameterTypes.Length
                                 || method'.ParameterModes.Length <> method'.ParameterTypes.Length
+                                || (RelationDescriptor.validateSignature
+                                        method'.HasReceiver
+                                        method'.ParameterModes
+                                        method'.Relations
+                                    |> List.isEmpty
+                                    |> not)
+                                || not (
+                                    validBoundaryDescriptor
+                                        method'.HasReceiver
+                                        method'.ParameterTypes
+                                        method'.ResultType
+                                        method'.Relations
+                                )
                                 || method'.Pure <> method'.NoAlloc
                                 || method'.NoPanic <> method'.NoTrap
                                 || (method'.NoPanic && not method'.Pure)
@@ -2662,6 +2767,7 @@ module Pipeline =
                                     match Map.tryFind slot interfaceMethods with
                                     | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
                                         Map.tryFind target functionUsings <> Some method'.ParameterUsings
+                                        || Map.tryFind target functionRelations <> Some method'.Relations
                                         || ((method'.Pure || method'.NoAlloc)
                                             && not (effectFunctionSafe Set.empty target))
                                         || ((method'.NoPanic || method'.NoTrap)
@@ -3012,6 +3118,8 @@ module Pipeline =
                                                     mutableLocals.Contains local
                                                     && Map.tryFind local locals = Some value.Type
                                                     && validCleanupValue value
+                                                | MirStoreField(local, _, value) ->
+                                                    mutableLocals.Contains local && validCleanupValue value
                                                 | instruction -> validStaticCleanupInstruction instruction)
                                         else
                                             block.Instructions.IsEmpty))
@@ -3502,6 +3610,48 @@ module Pipeline =
                                                         facts
                                                         |> Set.filter (fun (receiver, _) ->
                                                             not (usesLocal local receiver))
+                                        | MirStoreField(local, path, value) ->
+                                            let rec validPath current remaining =
+                                                match remaining with
+                                                | [] -> current = value.Type
+                                                | (owner, field) :: rest ->
+                                                    current = owner
+                                                    && (Map.tryFind owner typeDefinitions
+                                                        |> Option.exists (fun definition ->
+                                                            definition.Kind = MirStruct
+                                                            || definition.Kind = MirViewStruct))
+                                                    && (match Map.tryFind field fields with
+                                                        | Some(fieldOwner, fieldType) when fieldOwner = owner ->
+                                                            validPath fieldType rest
+                                                        | _ -> false)
+
+                                            if
+                                                path.IsEmpty
+                                                || not (assigned.Contains local)
+                                                || not (available.Contains local)
+                                                || not (mutableLocals.Contains local)
+                                                || (Map.tryFind local locals
+                                                    |> Option.exists (fun root -> validPath root path)
+                                                    |> not)
+                                                || value.Type = builtins.Allocator
+                                                || not (isCopy Set.empty value.Type)
+                                                || isBox value.Type
+                                                || isMustDrop Set.empty value.Type
+                                            then
+                                                problem <- Some "MIR057 invalid field store"
+                                            else
+                                                match
+                                                    verify block.Id assigned facts value, ownership available value
+                                                with
+                                                | Ok(), Ok nextAvailable ->
+                                                    available <- nextAvailable
+
+                                                    facts <-
+                                                        facts
+                                                        |> Set.filter (fun (receiver, _) ->
+                                                            not (usesLocal local receiver))
+                                                | Error value, _
+                                                | _, Error value -> problem <- Some value
                                         | MirEvaluate value when not (claimBoxInvokes value) ->
                                             problem <- Some "MIR046 Box invoke result is already materialized"
                                         | MirEvaluate value when
@@ -4778,6 +4928,22 @@ module Pipeline =
                         else
                             block.Instructions.Add(MirStoreLocal(local, value))
                             Some block, nextActive
+                    | HirFieldAssignment(target, expression, _) ->
+                        let rec place path (target: HirExpression) =
+                            match target.Kind with
+                            | HirLocal local -> Some(local, path)
+                            | HirField(receiver, field) -> place ((receiver.Type, field) :: path) receiver
+                            | _ -> None
+
+                        let nextActive = afterExpression active expression
+                        let block, value = lowerExpression block expression
+
+                        match block.Terminator, place [] target with
+                        | Some _, _ -> None, nextActive
+                        | None, Some(local, path) ->
+                            block.Instructions.Add(MirStoreField(local, path, value))
+                            Some block, nextActive
+                        | None, None -> invalidOp "verified HIR field assignment has no local place root"
                     | HirExpressionStatement(expression, _) ->
                         let nextActive = afterExpression active expression
                         let block, value = lowerExpression block expression
@@ -4988,9 +5154,11 @@ module Pipeline =
         { FunctionId = body.FunctionId
           BodyId = body.BodyId
           OwnerTypeId = body.OwnerTypeId
+          HasReceiver = body.HasReceiver
           IsCleanup = body.IsCleanup
           Pure = body.Pure
           NoAlloc = body.NoAlloc
+          Relations = body.Relations
           Parameters =
             body.Parameters
             |> List.map (fun parameter ->
@@ -5083,6 +5251,10 @@ module Pipeline =
             | HirAssignment(_, value, _)
             | HirExpressionStatement(value, _)
             | HirReturn(_, value, _) -> panicFacts value
+            | HirFieldAssignment(target, value, _) ->
+                let firstPanic, firstCalls = panicFacts target
+                let secondPanic, secondCalls = panicFacts value
+                firstPanic || secondPanic, firstCalls @ secondCalls
             | HirIf(condition, yes, no, _) ->
                 sequenceFacts (HirExpressionStatement(condition, condition.Origin) :: yes @ no)
             | HirWhile(condition, body, _) ->
@@ -5217,6 +5389,7 @@ module Pipeline =
 
         let lowerField (field: HirFieldDefinition) : MirFieldDefinition =
             { FieldId = field.FieldId
+              Name = field.Name
               Type = field.Type }
 
         let lowerConstant (value: HirExpression) =
@@ -5338,6 +5511,7 @@ module Pipeline =
                         interface'.Methods
                         |> List.map (fun method' ->
                             { FunctionId = method'.FunctionId
+                              HasReceiver = method'.HasReceiver
                               Parameters =
                                 method'.Parameters |> List.map (fun parameter -> { TypeId = parameter.TypeId })
                               ParameterNames = method'.ParameterNames
@@ -5350,6 +5524,7 @@ module Pipeline =
                               NoAlloc = method'.NoAlloc
                               NoPanic = method'.NoPanic
                               NoTrap = method'.NoTrap
+                              Relations = method'.Relations
                               HasDefault = method'.HasDefault }) })
               Conformances =
                 hir.Conformances
@@ -5486,6 +5661,10 @@ module Pipeline =
             function
             | MirDeclareLocal(local, mutable', typeId) -> Ok(MirDeclareLocal(local, mutable', eraseType typeId))
             | MirStoreLocal(local, stored) -> value stored |> Result.map (fun stored -> MirStoreLocal(local, stored))
+            | MirStoreField(local, path, stored) ->
+                value stored
+                |> Result.map (fun stored ->
+                    MirStoreField(local, path |> List.map (fun (owner, field) -> eraseType owner, field), stored))
             | MirEvaluate evaluated -> value evaluated |> Result.map MirEvaluate
             | MirRegisterCleanup(cleanupId, MirDeferredThunk(target, captures)) ->
                 Ok(
@@ -6024,6 +6203,10 @@ module Pipeline =
                                 let next, value = rewriteValue (failurePayloadLocal = Some local) stack value
                                 stack <- next
                                 instructions.Add(MirStoreLocal(local, value))
+                            | MirStoreField(local, path, value) ->
+                                let next, value = rewriteValue false stack value
+                                stack <- next
+                                instructions.Add(MirStoreField(local, path, value))
                             | MirEvaluate value ->
                                 let next, value = rewriteValue false stack value
                                 stack <- next
@@ -6139,6 +6322,7 @@ module Pipeline =
 
                             if Map.tryFind local localTypes |> Option.exists boxTypes.Contains then
                                 available <- Set.add local available
+                        | MirStoreField(_, _, value) -> available <- retirements available value
                         | MirEvaluate value -> available <- retirements available value
                         | MirStorageReclaim(local, _) -> available <- Set.remove local available
                         | MirRegisterCleanup _

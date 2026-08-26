@@ -84,6 +84,7 @@ and BoundExpression =
 type BoundStatement =
     | BoundLocalDeclaration of LocalId * bool * BoundExpression * TextRange
     | BoundAssignment of LocalId * BoundExpression * TextRange
+    | BoundFieldAssignment of BoundExpression * BoundExpression * TextRange
     | BoundExpressionStatement of BoundExpression * TextRange
     | BoundReturn of LocalId * BoundExpression * TextRange
     | BoundIf of BoundExpression * BoundStatement list * BoundStatement list * TextRange
@@ -117,8 +118,10 @@ type BoundFunction =
       OwnerTypeId: TypeId option
       ConformanceId: ConformanceId option
       IsCleanup: bool
+      HasReceiver: bool
       Pure: bool
       NoAlloc: bool
+      Relations: RelationDescriptor
       Parameters: BoundParameter list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
@@ -193,6 +196,7 @@ type SemanticConstraint =
 type SemanticInterfaceMethod =
     { FunctionId: FunctionId
       Name: string
+      HasReceiver: bool
       GenericParameters: SemanticGenericParameter list
       ParameterNames: string list
       ParameterUsings: bool list
@@ -204,6 +208,7 @@ type SemanticInterfaceMethod =
       NoAlloc: bool
       NoPanic: bool
       NoTrap: bool
+      Relations: RelationDescriptor
       HasDefault: bool }
 
 type SemanticInterface =
@@ -268,6 +273,7 @@ type private FunctionHeader =
       OwnerTypeId: TypeId option
       ConformanceId: ConformanceId option
       IsCleanup: bool
+      HasReceiver: bool
       GenericParameters: SemanticGenericParameter list
       Constraints: SemanticConstraint list
       ParameterNames: string list
@@ -277,7 +283,8 @@ type private FunctionHeader =
       ResultType: TypeId
       FailureType: TypeId option
       Pure: bool
-      NoAlloc: bool }
+      NoAlloc: bool
+      Relations: RelationDescriptor }
 
 type private FunctionApplicationDraft =
     { FunctionId: FunctionId
@@ -346,6 +353,197 @@ module Binding =
               Text = "Independent" } ] -> Ok RelationDescriptor.independent
         | _ -> Error "only the canonical .Independent relation descriptor is currently reducible"
 
+    let private relationNames =
+        set
+            [ "borrows"
+              "backed_by"
+              "invalidated_by"
+              "retained_until"
+              "generation_bound"
+              "no_suspend_while_live"
+              "crossing_requirement" ]
+
+    let private effectNames = set [ "pure"; "noalloc"; "no_panic"; "no_trap" ]
+
+    let private bindEffectNames (items: BracketItemSyntax list) =
+        items
+        |> List.choose (fun item ->
+            match item.Tokens with
+            | [ { Kind = Identifier; Text = name } ] when effectNames.Contains name -> Some name
+            | _ -> None)
+        |> Set.ofList
+
+    let private splitRelationArguments (tokens: Token list) =
+        let rec split depth (current: Token list) arguments (remaining: Token list) =
+            match remaining with
+            | [] -> List.rev (List.rev current :: arguments)
+            | (token: Token) :: rest when token.Kind = TokenKind.Comma && depth = 0 ->
+                split depth [] (List.rev current :: arguments) rest
+            | (token: Token) :: rest ->
+                let nextDepth =
+                    match token.Kind with
+                    | TokenKind.LeftParen -> depth + 1
+                    | TokenKind.RightParen -> depth - 1
+                    | _ -> depth
+
+                split nextDepth (token :: current) arguments rest
+
+        split 0 [] [] tokens
+
+    let private bindFunctionRelations
+        (receiverMode: PassingMode option)
+        (parameters: ParameterSyntax list)
+        (validatePath: BoundaryRoot -> string list -> bool)
+        (items: BracketItemSyntax list)
+        =
+        let map2 mapping left right =
+            match left, right with
+            | Ok left, Ok right -> Ok(mapping left right)
+            | Error message, _
+            | _, Error message -> Error message
+
+        let sequenceResults values =
+            List.foldBack (map2 (fun value rest -> value :: rest)) values (Ok [])
+
+        let parameterNames =
+            parameters
+            |> List.mapi (fun index parameter ->
+                parameter.Name |> Option.map (fun name -> name.Text, index, parameter.Mode))
+            |> List.choose id
+
+        let bindPlace (tokens: Token list) =
+            let rec bindPath path (remaining: Token list) =
+                match remaining with
+                | [] -> Ok(List.rev path)
+                | (dot: Token) :: (name: Token) :: rest when
+                    dot.Kind = TokenKind.Dot && name.Kind = TokenKind.Identifier
+                    ->
+                    bindPath (name.Text :: path) rest
+                | _ -> Error "boundary place must be receiver, parameter, result, or a dotted field"
+
+            match tokens with
+            | (token: Token) :: rest when token.Kind = TokenKind.Identifier ->
+                let root = token.Text
+                let rendered = tokens |> List.map _.Text |> String.concat ""
+
+                let boundaryRoot =
+                    if root = "self" && receiverMode.IsSome then
+                        Some ReceiverRoot
+                    elif root = "result" then
+                        Some ResultRoot
+                    else
+                        parameterNames
+                        |> List.tryPick (fun (name, index, _) ->
+                            if name = root then Some(ParameterRoot index) else None)
+
+                match boundaryRoot, bindPath [] rest with
+                | Some root, Ok path when validatePath root path -> Ok { Root = root; Path = path }
+                | Some _, Ok _ -> Error $"unknown boundary path '{rendered}'"
+                | None, _ -> Error $"unknown boundary place '{root}'"
+                | _, Error message -> Error message
+            | _ -> Error "boundary place is missing"
+
+        let sourceMode place =
+            match place.Root with
+            | ReceiverRoot -> receiverMode
+            | ParameterRoot index -> parameters |> List.tryItem index |> Option.map _.Mode
+            | ResultRoot -> None
+
+        let bindEvent (tokens: Token list) =
+            match tokens with
+            | { Kind = Identifier; Text = name } :: { Kind = LeftParen } :: rest when rest.Length >= 2 ->
+                match List.last rest with
+                | { Kind = RightParen } ->
+                    bindPlace (rest |> List.take (rest.Length - 1))
+                    |> Result.bind (fun place ->
+                        match name with
+                        | "next_change" -> Ok(NextChange place)
+                        | "reset" -> Ok(Reset place)
+                        | "rewind" -> Ok(Rewind place)
+                        | "release" -> Ok(Release place)
+                        | _ -> Error $"unknown boundary event '{name}'")
+                | _ -> Error "boundary event is missing ')'"
+            | _ -> Error "boundary event must be next_change, reset, rewind, or release"
+
+        let bindRelation (item: BracketItemSyntax) =
+            match item.Tokens with
+            | { Kind = Identifier; Text = name } :: { Kind = LeftParen } :: rest when
+                relationNames.Contains name && rest.Length >= 1
+                ->
+                match List.last rest with
+                | { Kind = RightParen } ->
+                    let arguments = rest |> List.take (rest.Length - 1) |> splitRelationArguments
+
+                    let place index =
+                        match arguments |> List.tryItem index with
+                        | Some value -> bindPlace value
+                        | None -> Error "relation argument is missing"
+
+                    let exact count =
+                        if arguments.Length = count then
+                            Ok()
+                        else
+                            Error $"'{name}' expects {count} arguments"
+
+                    match name with
+                    | "borrows" when arguments.Length >= 2 ->
+                        map2
+                            (fun target sources -> target, sources)
+                            (place 0)
+                            (arguments.Tail |> List.map bindPlace |> sequenceResults)
+                        |> Result.bind (fun (target, sources) ->
+                            match sources |> List.filter (sourceMode >> (=) (Some Change)) with
+                            | [ source ] when sources.Length = 1 -> Ok(ExclusiveBorrow(target, source))
+                            | [] when sources |> List.forall (sourceMode >> (=) (Some Look)) ->
+                                Ok(SharedBorrow(target, sources))
+                            | _ -> Error "borrows sources must be Look, or one Change source for an exclusive borrow")
+                    | "backed_by" when arguments.Length >= 2 ->
+                        map2
+                            (fun target sources -> BackedBy(target, sources))
+                            (place 0)
+                            (arguments.Tail |> List.map bindPlace |> sequenceResults)
+                    | "invalidated_by" ->
+                        exact 2
+                        |> Result.bind (fun () ->
+                            map2 (fun target event -> InvalidatedBy(target, event)) (place 0) (bindEvent arguments[1]))
+                    | "retained_until" ->
+                        exact 2
+                        |> Result.bind (fun () ->
+                            map2 (fun target event -> RetainedUntil(target, event)) (place 0) (bindEvent arguments[1]))
+                    | "generation_bound" ->
+                        exact 2
+                        |> Result.bind (fun () ->
+                            map2 (fun target source -> GenerationBound(target, source)) (place 0) (place 1))
+                    | "no_suspend_while_live" ->
+                        exact 1 |> Result.bind (fun () -> place 0 |> Result.map NoSuspendWhileLive)
+                    | "crossing_requirement" ->
+                        exact 2
+                        |> Result.bind (fun () ->
+                            let fact =
+                                match arguments[1] with
+                                | [ { Kind = Identifier; Text = "share" } ] -> Ok ShareRequired
+                                | [ { Kind = Identifier; Text = "send" } ] -> Ok SendRequired
+                                | [ { Kind = Identifier
+                                      Text = "stable_address" } ] -> Ok StableAddressRequired
+                                | _ -> Error "crossing requirement must be share, send, or stable_address"
+
+                            map2 (fun target value -> CrossingRequirement(target, value)) (place 0) fact)
+                    | _ -> Error $"malformed '{name}' relation"
+                | _ -> Error $"'{name}' relation is missing ')'"
+            | _ -> Error "malformed boundary relation"
+
+        items
+        |> List.map (fun item ->
+            match item.Tokens with
+            | [ { Kind = Identifier; Text = name } ] when effectNames.Contains name -> Ok None
+            | { Kind = Identifier; Text = name } :: _ when relationNames.Contains name ->
+                bindRelation item |> Result.map Some
+            | { Text = name } :: _ -> Error $"unsupported function contract '{name}'"
+            | [] -> Error "empty function contract")
+        |> sequenceResults
+        |> Result.map (List.choose id)
+        |> Result.bind (RelationDescriptor.create >> Result.mapError (sprintf "%A"))
+
     let private reservedTypeName name =
         name = "i32"
         || name = "bool"
@@ -410,6 +608,7 @@ module Binding =
         (constraints: SemanticConstraint list)
         (resolveType: TypeSyntax option -> Result<TypeId, Diagnostic>)
         (resolveResultType: TypeSyntax option -> Result<TypeId, Diagnostic>)
+        (validateBoundaryPath: TypeId -> string list -> bool)
         (allocate: unit -> FunctionId * BodyId)
         (syntax: FunctionSyntax)
         =
@@ -449,8 +648,7 @@ module Binding =
             | [], Ok receiverTypes, Ok resultType, failureType ->
                 let functionId, bodyId = allocate ()
 
-                let effects =
-                    syntax.Effects |> List.collect _.Tokens |> List.map _.Text |> Set.ofList
+                let effects = bindEffectNames syntax.Effects
 
                 let pureEffect, noAlloc = effects.Contains "pure", effects.Contains "noalloc"
                 let noPanic, noTrap = effects.Contains "no_panic", effects.Contains "no_trap"
@@ -464,7 +662,20 @@ module Binding =
                             "the Phase-2 effect subset admits pure/noalloc, optionally with no_panic/no_trap"
                     )
                 else
-                    Ok
+                    let explicitTypes = parameterTypes |> List.choose Result.toOption
+
+                    let validatePath root path =
+                        let typeId =
+                            match root with
+                            | ReceiverRoot -> receiverTypes |> List.tryHead
+                            | ParameterRoot index -> explicitTypes |> List.tryItem index
+                            | ResultRoot -> Some resultType
+
+                        typeId |> Option.exists (fun typeId -> validateBoundaryPath typeId path)
+
+                    bindFunctionRelations syntax.Receiver syntax.Parameters validatePath syntax.Effects
+                    |> Result.mapError (fun message -> diagnostic "SEM201" tree syntax.Range message)
+                    |> Result.map (fun relations ->
                         { Syntax = syntax
                           FunctionId = functionId
                           BodyId = bodyId
@@ -472,6 +683,7 @@ module Binding =
                           Exported = syntax.ExportKeyword.IsSome
                           OwnerTypeId = ownerTypeId
                           ConformanceId = conformanceId
+                          HasReceiver = syntax.Receiver.IsSome
                           IsCleanup = syntax.Attributes |> List.exists (fun attribute -> attribute.Text = "cleanup")
                           GenericParameters = genericParameters
                           Constraints = constraints
@@ -495,7 +707,8 @@ module Binding =
                           ResultType = resultType
                           FailureType = failureType |> Option.bind Result.toOption
                           Pure = pureEffect
-                          NoAlloc = noAlloc }
+                          NoAlloc = noAlloc
+                          Relations = relations })
 
     let private bindBody
         (tree: SyntaxTree)
@@ -2499,6 +2712,7 @@ module Binding =
             | BoundLocalDeclaration(_, _, value, _)
             | BoundAssignment(_, value, _)
             | BoundExpressionStatement(value, _) -> expressionDiverges value
+            | BoundFieldAssignment(_, value, _) -> expressionDiverges value
             | BoundIf(_, whenTrue, whenFalse, _) -> sequenceDiverges whenTrue && sequenceDiverges whenFalse
             | BoundDefer _ -> false
             | BoundBlock(statements, _) -> sequenceDiverges statements
@@ -2682,6 +2896,58 @@ module Binding =
                 | _, Error problem ->
                     errors.Add problem
                     None
+            | FieldAssignmentStatement(target, value, range) ->
+                let boundTarget = bindExpression target
+
+                let rootLocal (expression: BoundExpression) =
+                    let rec find (expression: BoundExpression) =
+                        match expression.Kind with
+                        | BoundLocal local -> Some local
+                        | BoundField(receiver, _) -> find receiver
+                        | _ -> None
+
+                    find expression
+
+                let boundValue =
+                    match boundTarget with
+                    | Ok target -> bindExpected target.Type bindExpression value
+                    | Error _ -> bindExpression value
+
+                match boundTarget, boundValue with
+                | Error problem, _
+                | _, Error problem ->
+                    errors.Add problem
+                    None
+                | Ok target, Ok value ->
+                    match target.Kind, rootLocal target with
+                    | BoundField _, Some localId ->
+                        match locals.Values |> Seq.tryFind (fun local -> local.Id = localId) with
+                        | Some local when not local.Mutable ->
+                            errors.Add(diagnostic "SEM202" tree range "field assignment requires a mutable root")
+                            None
+                        | Some local when not local.Available ->
+                            errors.Add(diagnostic "SEM117" tree range "field assignment root was retired")
+                            None
+                        | Some _ when not (isCopy Set.empty target.Type) ->
+                            errors.Add(
+                                diagnostic
+                                    "SEM203"
+                                    tree
+                                    range
+                                    "field owner replacement is not admitted for non-Copy values"
+                            )
+
+                            None
+                        | Some _ when not (Set.isEmpty (armedLocals value)) ->
+                            errors.Add(diagnostic "SEM171" tree range "use owner cannot escape into storage")
+                            None
+                        | Some _ -> Some(BoundFieldAssignment(target, value, range))
+                        | None ->
+                            errors.Add(diagnostic "SEM202" tree range "field assignment requires a local root")
+                            None
+                    | _ ->
+                        errors.Add(diagnostic "SEM202" tree range "assignment target is not a field place")
+                        None
             | ExpressionStatement(value, range) ->
                 match bindExpression value with
                 | Ok value when isMustDrop Set.empty value.Type ->
@@ -2963,6 +3229,9 @@ module Binding =
                     | BoundAssignment(local, value, _) ->
                         capture local Change None
                         captureExpression value
+                    | BoundFieldAssignment(target, value, _) ->
+                        target |> expressionLocals |> List.iter (fun local -> capture local Change None)
+                        captureExpression value
                     | BoundIf(condition, yes, no, _) ->
                         captureExpression condition
                         List.iter captureStatement yes
@@ -3143,6 +3412,8 @@ module Binding =
                             BoundLocalDeclaration(localId, mutable', rewriteExpression value, origin)
                         | BoundAssignment(localId, value, origin) ->
                             BoundAssignment(local localId, rewriteExpression value, origin)
+                        | BoundFieldAssignment(target, value, origin) ->
+                            BoundFieldAssignment(rewriteExpression target, rewriteExpression value, origin)
                         | BoundExpressionStatement(value, origin) ->
                             BoundExpressionStatement(rewriteExpression value, origin)
                         | BoundReturn(localId, value, origin) -> BoundReturn(localId, rewriteExpression value, origin)
@@ -3190,9 +3461,11 @@ module Binding =
                           Exported = false
                           OwnerTypeId = None
                           ConformanceId = None
+                          HasReceiver = false
                           IsCleanup = false
                           Pure = true
                           NoAlloc = true
+                          Relations = RelationDescriptor.independent
                           Parameters = parameters
                           TakeFailureDispositions = []
                           ResultType = builtins.Unit
@@ -3212,6 +3485,7 @@ module Binding =
                             Exported = false
                             OwnerTypeId = None
                             ConformanceId = None
+                            HasReceiver = false
                             IsCleanup = false
                             ParameterNames = parameters |> List.map _.Name
                             ParameterUsings = parameters |> List.map _.IsUsing
@@ -3277,9 +3551,11 @@ module Binding =
                   Exported = header.Exported
                   OwnerTypeId = header.OwnerTypeId
                   ConformanceId = header.ConformanceId
+                  HasReceiver = header.HasReceiver
                   IsCleanup = header.IsCleanup
                   Pure = header.Pure
                   NoAlloc = header.NoAlloc
+                  Relations = header.Relations
                   Parameters = parameters
                   TakeFailureDispositions = []
                   ResultType = header.ResultType
@@ -3793,6 +4069,56 @@ module Binding =
                 let allDefinitions =
                     uniqueHeaders |> List.map (fun header -> header, definitionFor header)
 
+                let definitionsById =
+                    allDefinitions
+                    |> List.map (fun (_, definition) -> definition.TypeId, definition)
+                    |> Map.ofList
+
+                let rec substituteBoundaryType substitution typeId =
+                    match Map.tryFind typeId substitution with
+                    | Some replacement -> replacement
+                    | None ->
+                        match applicationsById.TryGetValue typeId with
+                        | true, application ->
+                            application.Arguments
+                            |> List.map (substituteBoundaryType substitution)
+                            |> requestApplicationCore application.Template
+                        | _ -> typeId
+
+                let rec validateBoundaryPath typeId path =
+                    match path with
+                    | [] -> true
+                    | name :: rest ->
+                        let definition, substitution =
+                            match applicationsById.TryGetValue typeId with
+                            | true,
+                              { Template = DeclaredTemplate template
+                                Arguments = arguments } ->
+                                Map.tryFind template.TypeId definitionsById,
+                                List.zip (template.Parameters |> List.map _.TypeId) arguments |> Map.ofList
+                            | _ -> Map.tryFind typeId definitionsById, Map.empty
+
+                        match definition with
+                        | Some definition when definition.Kind = StructType || definition.Kind = ViewStructType ->
+                            definition.Fields
+                            |> List.tryFind (fun field -> field.Name = name)
+                            |> Option.exists (fun field ->
+                                validateBoundaryPath (substituteBoundaryType substitution field.Type) rest)
+                        | Some definition when definition.Kind = UnionType || definition.Kind = EnumType ->
+                            definition.Cases
+                            |> List.tryFind (fun case -> case.Name = name)
+                            |> Option.exists (fun case ->
+                                match rest with
+                                | [] -> true
+                                | fieldName :: fieldRest ->
+                                    case.Fields
+                                    |> List.tryFind (fun field -> field.Name = fieldName)
+                                    |> Option.exists (fun field ->
+                                        validateBoundaryPath
+                                            (substituteBoundaryType substitution field.Type)
+                                            fieldRest))
+                        | _ -> false
+
                 let ordinaryTypes =
                     allDefinitions
                     |> List.choose (fun (header, definition) ->
@@ -4150,11 +4476,36 @@ module Binding =
                                 let functionId, next = SemanticContext.addFunction currentContext
                                 currentContext <- next
 
-                                let effects =
-                                    syntax.Effects |> List.collect _.Tokens |> List.map _.Text |> Set.ofList
+                                let effects = bindEffectNames syntax.Effects
 
                                 let pureEffect, noAlloc = effects.Contains "pure", effects.Contains "noalloc"
                                 let noPanic, noTrap = effects.Contains "no_panic", effects.Contains "no_trap"
+
+                                let validatePath root path =
+                                    let typeId =
+                                        match root with
+                                        | ReceiverRoot ->
+                                            if syntax.Receiver.IsSome then
+                                                Some header.SelfTypeId
+                                            else
+                                                None
+                                        | ParameterRoot index -> explicitParameterTypes |> List.tryItem index
+                                        | ResultRoot -> Some resultType
+
+                                    typeId |> Option.exists (fun typeId -> validateBoundaryPath typeId path)
+
+                                let relations =
+                                    match
+                                        bindFunctionRelations
+                                            syntax.Receiver
+                                            syntax.Parameters
+                                            validatePath
+                                            syntax.Effects
+                                    with
+                                    | Ok value -> value
+                                    | Error message ->
+                                        errors.Add(diagnostic "SEM201" tree syntax.Range message)
+                                        RelationDescriptor.independent
 
                                 if pureEffect <> noAlloc || noPanic <> noTrap || (noPanic && not pureEffect) then
                                     errors.Add(
@@ -4168,6 +4519,7 @@ module Binding =
                                 methods.Add
                                     { FunctionId = functionId
                                       Name = name.Text
+                                      HasReceiver = syntax.Receiver.IsSome
                                       GenericParameters = parameters
                                       ParameterNames =
                                         (syntax.Receiver |> Option.map (fun _ -> [ "self" ]) |> Option.defaultValue [])
@@ -4187,6 +4539,7 @@ module Binding =
                                       NoAlloc = effects.Contains "noalloc"
                                       NoPanic = effects.Contains "no_panic"
                                       NoTrap = effects.Contains "no_trap"
+                                      Relations = relations
                                       HasDefault = not syntax.DeclarationOnly }
 
                     match resolveConstraints interfaceSubstitution header.Syntax.Constraints with
@@ -4451,6 +4804,7 @@ module Binding =
                                 constraints
                                 resolveParameterType
                                 resolveResultType
+                                validateBoundaryPath
                                 allocate
                                 syntax
                         with
@@ -4514,6 +4868,9 @@ module Binding =
                     | AssignmentStatement(_, value, _)
                     | ExpressionStatement(value, _)
                     | ReturnStatement(Some value, _) -> discoverExpression substitution value
+                    | FieldAssignmentStatement(target, value, _) ->
+                        discoverExpression substitution target
+                        discoverExpression substitution value
                     | IfStatement(condition, yes, no, _) ->
                         discoverExpression substitution condition
                         yes |> List.iter (discoverStatement substitution)
@@ -4823,6 +5180,7 @@ module Binding =
                                         constraints
                                         (resolveType methodSubstitution)
                                         (resolveType methodSubstitution)
+                                        validateBoundaryPath
                                         allocate
                                         methodSyntax
                                 with
@@ -5555,6 +5913,7 @@ module Binding =
                         | BoundAssignment(_, value, _)
                         | BoundExpressionStatement(value, _)
                         | BoundReturn(_, value, _) -> expressionCalls value
+                        | BoundFieldAssignment(target, value, _) -> expressionCalls target @ expressionCalls value
                         | BoundIf(condition, yes, no, _) ->
                             expressionCalls condition
                             @ (yes |> List.collect statementCalls)
@@ -5671,6 +6030,7 @@ module Binding =
                         | BoundLocalDeclaration(local, _, value, _)
                         | BoundAssignment(local, value, _) -> local :: expressionLocals value
                         | BoundExpressionStatement(value, _) -> expressionLocals value
+                        | BoundFieldAssignment(target, value, _) -> expressionLocals target @ expressionLocals value
                         | BoundReturn(local, value, _) -> local :: expressionLocals value
                         | BoundIf(condition, yes, no, _) ->
                             expressionLocals condition
@@ -5906,7 +6266,8 @@ module Binding =
                                         && candidate.FailureType = (method.FailureType
                                                                     |> Option.map (
                                                                         substituteType methodSubstitution Set.empty
-                                                                    )))
+                                                                    ))
+                                        && candidate.Relations = method.Relations)
 
                             match exact with
                             | [ candidate ] -> bindings.Add(method.FunctionId, candidate.FunctionId)
@@ -6073,6 +6434,8 @@ module Binding =
                                     | BoundAssignment(_, value, _)
                                     | BoundExpressionStatement(value, _)
                                     | BoundReturn(_, value, _) -> expressionSafe value
+                                    | BoundFieldAssignment(target, value, _) ->
+                                        expressionSafe target && expressionSafe value
                                     | BoundIf(condition, yes, no, _) ->
                                         expressionSafe condition
                                         && List.forall statementSafe yes
@@ -6141,6 +6504,8 @@ module Binding =
                                     | BoundAssignment(_, value, _)
                                     | BoundExpressionStatement(value, _)
                                     | BoundReturn(_, value, _) -> expressionSafe value
+                                    | BoundFieldAssignment(target, value, _) ->
+                                        expressionSafe target && expressionSafe value
                                     | BoundIf(condition, yes, no, _) ->
                                         expressionSafe condition
                                         && List.forall statementSafe yes
@@ -6309,6 +6674,12 @@ module Binding =
                             | BoundAssignment(_, value, _)
                             | BoundExpressionStatement(value, _)
                             | BoundReturn(_, value, _) -> analyzeExpression false value
+                            | BoundFieldAssignment(target, value, _) ->
+                                let firstDispositions, firstDependencies = analyzeExpression false target
+                                let secondDispositions, secondDependencies = analyzeExpression false value
+
+                                Set.union firstDispositions secondDispositions,
+                                Set.union firstDependencies secondDependencies
                             | BoundIf(condition, yes, no, _) ->
                                 sequence (BoundExpressionStatement(condition, condition.Origin) :: yes @ no)
                             | BoundWhile(condition, body, _) ->
