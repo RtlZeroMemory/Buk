@@ -353,7 +353,13 @@ module Pipeline =
         else
             Error "MIR063 boundary event effect authority mismatch"
 
-    let infer (typeDefinitions: Map<TypeId, MirTypeDefinition>) (mutableLocals: Set<LocalId>) (function': MirFunction) =
+    let infer
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (mutableLocals: Set<LocalId>)
+        resolveCall
+        allowPartial
+        (function': MirFunction)
+        =
         let rec carriesView visiting typeId =
             if Set.contains typeId visiting then
                 false
@@ -387,6 +393,13 @@ module Pipeline =
             |> Seq.map (fun field -> field.FieldId, field.Name)
             |> Map.ofSeq
 
+        let cases =
+            typeDefinitions
+            |> Map.values
+            |> Seq.collect _.Cases
+            |> Seq.map (fun case -> case.CaseId, case)
+            |> Map.ofSeq
+
         let projectionNames projections =
             projections
             |> List.fold
@@ -394,9 +407,13 @@ module Pipeline =
                     names
                     |> Option.bind (fun values ->
                         match projection with
-                        | FieldProjection field
-                        | CaseFieldProjection(_, field) ->
+                        | FieldProjection field ->
                             Map.tryFind field fieldNames |> Option.map (fun name -> values @ [ name ])
+                        | CaseFieldProjection(caseId, field) ->
+                            Option.map2
+                                (fun caseName fieldName -> values @ [ caseName; fieldName ])
+                                (Map.tryFind caseId cases |> Option.map _.Name)
+                                (Map.tryFind field fieldNames)
                         | IndexProjection _ -> None))
                 (Some [])
 
@@ -413,16 +430,45 @@ module Pipeline =
                 parameter.LocalId, ({ Root = root; Path = [] }, parameter.Mode))
             |> Map.ofList
 
-        let origin value =
-            place [] value
-            |> Option.bind (fun source ->
+        let rec origin value =
+            match place [] value with
+            | Some source ->
                 Map.tryFind source.Root origins
                 |> Option.bind (fun (boundary, mode) ->
                     projectionNames source.Projections
                     |> Option.map (fun path ->
                         { boundary with
                             Path = boundary.Path @ path },
-                        mode)))
+                        mode))
+            | None ->
+                match Map.tryFind value.Type typeDefinitions with
+                | Some definition when definition.Kind = MirViewStruct -> resolveCall value |> Option.bind callOrigin
+                | _ -> None
+
+        and callOrigin (hasReceiver, _, relations, arguments) =
+            let source =
+                RelationDescriptor.relations relations
+                |> List.choose (function
+                    | SharedBorrow({ Root = ResultRoot; Path = [] }, [ source ]) -> Some source
+                    | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, source) -> Some source
+                    | _ -> None)
+
+            match source with
+            | [ boundary ] ->
+                let index =
+                    match boundary.Root with
+                    | ReceiverRoot when hasReceiver -> Some 0
+                    | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+                    | _ -> None
+
+                index
+                |> Option.bind (fun index -> List.tryItem index arguments)
+                |> Option.bind origin
+                |> Option.map (fun (place, mode) ->
+                    { place with
+                        Path = place.Path @ boundary.Path },
+                    mode)
+            | _ -> None
 
         let mutable ownedLocals = Set.empty
 
@@ -446,6 +492,15 @@ module Pipeline =
 
         let instructions = function'.Blocks |> List.collect _.Instructions
         let terminators = function'.Blocks |> List.choose _.Terminator
+
+        let storeCounts =
+            instructions
+            |> List.choose (function
+                | MirStoreLocal(local, _) -> Some local
+                | _ -> None)
+            |> List.countBy id
+            |> Map.ofList
+
         let mutable changed = true
 
         while changed do
@@ -455,6 +510,7 @@ module Pipeline =
                 match instruction with
                 | MirStoreLocal(local, value) when
                     not (mutableLocals.Contains local)
+                    && Map.tryFind local storeCounts = Some 1
                     && not (Map.containsKey local origins)
                     && not (Set.contains local ownedLocals)
                     ->
@@ -468,28 +524,402 @@ module Pipeline =
                     | None -> ()
                 | _ -> ()
 
+        let mutable joinedOrigins = origins |> Map.map (fun _ source -> [ source ])
+        let mutable joinedChanged = true
+        let mutable inferenceDiverged = false
+
+        let rec joinedOrigin value =
+            match place [] value with
+            | Some source ->
+                Map.tryFind source.Root joinedOrigins
+                |> Option.bind (fun values ->
+                    projectionNames source.Projections
+                    |> Option.map (fun path ->
+                        values
+                        |> List.map (fun (boundary, mode) ->
+                            { boundary with
+                                Path = boundary.Path @ path },
+                            mode)))
+            | None -> resolveCall value |> Option.bind joinedCallOrigins
+
+        and joinedCallOrigins (hasReceiver, _, relations, arguments) =
+            let boundaryOrigins boundary =
+                let index =
+                    match boundary.Root with
+                    | ReceiverRoot when hasReceiver -> Some 0
+                    | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+                    | _ -> None
+
+                index
+                |> Option.bind (fun index -> List.tryItem index arguments)
+                |> Option.bind joinedOrigin
+                |> Option.map (fun values ->
+                    values
+                    |> List.map (fun (source, mode) ->
+                        { source with
+                            Path = source.Path @ boundary.Path },
+                        mode))
+
+            let exact =
+                RelationDescriptor.relations relations
+                |> List.choose (function
+                    | Owned { Root = ResultRoot; Path = [] } -> Some(Choice1Of3())
+                    | SharedBorrow({ Root = ResultRoot; Path = [] }, sources) -> Some(Choice2Of3 sources)
+                    | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, source) -> Some(Choice3Of3 source)
+                    | _ -> None)
+
+            if exact.IsEmpty then
+                None
+            else
+                exact
+                |> List.fold
+                    (fun state relation ->
+                        state
+                        |> Option.bind (fun accumulated ->
+                            match relation with
+                            | Choice1Of3 _ -> Some accumulated
+                            | Choice2Of3 sources ->
+                                sources
+                                |> List.map boundaryOrigins
+                                |> List.fold (Option.map2 (@)) (Some accumulated)
+                            | Choice3Of3 source -> boundaryOrigins source |> Option.map ((@) accumulated)))
+                    (Some [])
+                |> Option.map (List.distinct >> List.sort)
+
+        let mutable joinedPasses = 0
+
+        while joinedChanged && joinedPasses <= instructions.Length do
+            joinedPasses <- joinedPasses + 1
+            joinedChanged <- false
+
+            for instruction in instructions do
+                match instruction with
+                | MirStoreLocal(local, value) when not (mutableLocals.Contains local) ->
+                    match joinedOrigin value with
+                    | Some values ->
+                        let combined =
+                            values @ (Map.tryFind local joinedOrigins |> Option.defaultValue [])
+                            |> List.distinct
+                            |> List.sort
+
+                        if Map.tryFind local joinedOrigins <> Some combined then
+                            joinedOrigins <- Map.add local combined joinedOrigins
+                            joinedChanged <- true
+                    | None -> ()
+                | _ -> ()
+
+        if joinedChanged then
+            inferenceDiverged <- true
+
+        let mutable localFacts =
+            Map.empty<LocalId, (BoundaryPlace * (BoundaryPlace * PassingMode)) list>
+
+        let mutable unresolvedFactLocals = Set.empty<LocalId>
+
+        let mutable sourceFactsByLocal =
+            Map.empty<LocalId, (BoundaryPlace * (BoundaryPlace * PassingMode)) list>
+
+        let mutable unresolvedSourceLocals = Set.empty<LocalId>
+
+        let projectFacts
+            (target: BoundaryPlace)
+            (path: string list)
+            (values: (BoundaryPlace * (BoundaryPlace * PassingMode)) list)
+            =
+            values
+            |> List.choose (fun (nestedTarget, (source, mode)) ->
+                let shared = min nestedTarget.Path.Length path.Length
+
+                if List.take shared nestedTarget.Path <> List.take shared path then
+                    None
+                elif nestedTarget.Path.Length <= path.Length then
+                    Some(
+                        target,
+                        ({ source with
+                            Path = source.Path @ (path |> List.skip nestedTarget.Path.Length) },
+                         mode)
+                    )
+                else
+                    Some(
+                        { target with
+                            Path = target.Path @ (nestedTarget.Path |> List.skip path.Length) },
+                        (source, mode)
+                    ))
+            |> List.distinct
+            |> List.sort
+
         let rec facts target (value: MirValue) =
-            match origin value with
-            | Some source when carriesView Set.empty value.Type -> Some [ target, source ]
+            match place [] value with
+            | Some source when Set.contains source.Root unresolvedFactLocals -> None
+            | Some source ->
+                match Map.tryFind source.Root localFacts with
+                | Some values ->
+                    projectionNames source.Projections
+                    |> Option.map (fun path -> projectFacts target path values)
+                | None -> factsCore target value
+            | None -> factsCore target value
+
+        and factsCore target (value: MirValue) =
+            match joinedOrigin value with
+            | Some sources when carriesView Set.empty value.Type ->
+                Some(sources |> List.map (fun source -> target, source))
             | Some _ -> Some []
             | None when owned value -> Some []
             | None ->
-                match value.Kind with
-                | MirProduct(_, fields) ->
-                    fields
-                    |> List.fold
-                        (fun state (field, nested) ->
-                            state
-                            |> Option.bind (fun accumulated ->
-                                Map.tryFind field fieldNames
-                                |> Option.bind (fun name ->
-                                    facts
-                                        { target with
-                                            Path = target.Path @ [ name ] }
-                                        nested
-                                    |> Option.map (fun nestedFacts -> accumulated @ nestedFacts))))
-                        (Some [])
-                | _ -> None
+                match resolveCall value with
+                | Some call -> callFacts target call
+                | None ->
+                    match value.Kind with
+                    | MirProduct(_, fields) ->
+                        fields
+                        |> List.fold
+                            (fun state (field, nested) ->
+                                state
+                                |> Option.bind (fun accumulated ->
+                                    Map.tryFind field fieldNames
+                                    |> Option.bind (fun name ->
+                                        facts
+                                            { target with
+                                                Path = target.Path @ [ name ] }
+                                            nested
+                                        |> Option.map (fun nestedFacts -> accumulated @ nestedFacts))))
+                            (Some [])
+                    | MirSumCase(_, caseId, values) ->
+                        Map.tryFind caseId cases
+                        |> Option.bind (fun case ->
+                            List.zip case.Fields values
+                            |> List.fold
+                                (fun state (field, value) ->
+                                    state
+                                    |> Option.bind (fun accumulated ->
+                                        facts
+                                            { target with
+                                                Path = target.Path @ [ case.Name; field.Name ] }
+                                            value
+                                        |> Option.map (fun nested -> accumulated @ nested)))
+                                (Some []))
+                    | MirField(nested, field) ->
+                        Map.tryFind field fieldNames
+                        |> Option.bind (fun name ->
+                            facts { Root = ResultRoot; Path = [] } nested
+                            |> Option.map (projectFacts target [ name ]))
+                    | MirCasePayload(nested, caseId, field) ->
+                        Option.map2
+                            (fun (case: MirCaseDefinition) fieldName -> case.Name, fieldName)
+                            (Map.tryFind caseId cases)
+                            (Map.tryFind field fieldNames)
+                        |> Option.bind (fun (caseName, fieldName) ->
+                            facts { Root = ResultRoot; Path = [] } nested
+                            |> Option.map (projectFacts target [ caseName; fieldName ]))
+                    | _ -> None
+
+        and callFacts target (hasReceiver, _, relations, arguments) =
+            let boundaryOrigins boundary =
+                let index =
+                    match boundary.Root with
+                    | ReceiverRoot when hasReceiver -> Some 0
+                    | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+                    | _ -> None
+
+                index
+                |> Option.bind (fun index -> List.tryItem index arguments)
+                |> Option.bind (fun argument ->
+                    sourceFacts { Root = ResultRoot; Path = [] } argument
+                    |> Option.map (fun values ->
+                        projectFacts { Root = ResultRoot; Path = [] } boundary.Path values
+                        |> List.map snd))
+
+            let resultRelations =
+                RelationDescriptor.relations relations
+                |> List.choose (function
+                    | Owned({ Root = ResultRoot } as result) -> Some(Choice1Of3 result)
+                    | SharedBorrow(({ Root = ResultRoot } as result), sources) -> Some(Choice2Of3(result, sources))
+                    | ExclusiveBorrow(({ Root = ResultRoot } as result), source) -> Some(Choice3Of3(result, source))
+                    | _ -> None)
+
+            if resultRelations.IsEmpty then
+                None
+            else
+                resultRelations
+                |> List.fold
+                    (fun state relation ->
+                        state
+                        |> Option.bind (fun accumulated ->
+                            let targetFor result =
+                                { target with
+                                    Path = target.Path @ result.Path }
+
+                            match relation with
+                            | Choice1Of3 _ -> Some accumulated
+                            | Choice2Of3(result, sources) ->
+                                sources
+                                |> List.map boundaryOrigins
+                                |> List.fold
+                                    (fun values source ->
+                                        Option.map2
+                                            (fun current mapped ->
+                                                (mapped |> List.map (fun value -> targetFor result, value))
+                                                @ current)
+                                            values
+                                            source)
+                                    (Some accumulated)
+                            | Choice3Of3(result, source) ->
+                                boundaryOrigins source
+                                |> Option.map (fun values ->
+                                    (values |> List.map (fun value -> targetFor result, value)) @ accumulated)))
+                    (Some [])
+
+        and sourceFacts target (value: MirValue) =
+            match place [] value with
+            | Some source when Set.contains source.Root unresolvedSourceLocals -> None
+            | Some source ->
+                match Map.tryFind source.Root sourceFactsByLocal with
+                | Some values ->
+                    projectionNames source.Projections
+                    |> Option.map (fun path -> projectFacts target path values)
+                | None -> sourceFactsCore target value
+            | None -> sourceFactsCore target value
+
+        and sourceFactsCore target (value: MirValue) =
+            match joinedOrigin value with
+            | Some sources -> Some(sources |> List.map (fun source -> target, source))
+            | None when owned value -> Some []
+            | None ->
+                match resolveCall value with
+                | Some call -> callFacts target call
+                | None ->
+                    match value.Kind with
+                    | MirProduct(_, fields) ->
+                        fields
+                        |> List.fold
+                            (fun state (field, nested) ->
+                                state
+                                |> Option.bind (fun accumulated ->
+                                    Map.tryFind field fieldNames
+                                    |> Option.bind (fun name ->
+                                        sourceFacts
+                                            { target with
+                                                Path = target.Path @ [ name ] }
+                                            nested
+                                        |> Option.map (fun nestedFacts -> accumulated @ nestedFacts))))
+                            (Some [])
+                    | MirSumCase(_, caseId, values) ->
+                        Map.tryFind caseId cases
+                        |> Option.bind (fun case ->
+                            List.zip case.Fields values
+                            |> List.fold
+                                (fun state (field, nested) ->
+                                    state
+                                    |> Option.bind (fun accumulated ->
+                                        sourceFacts
+                                            { target with
+                                                Path = target.Path @ [ case.Name; field.Name ] }
+                                            nested
+                                        |> Option.map (fun nestedFacts -> accumulated @ nestedFacts)))
+                                (Some []))
+                    | MirField(nested, field) ->
+                        Map.tryFind field fieldNames
+                        |> Option.bind (fun name ->
+                            sourceFacts { Root = ResultRoot; Path = [] } nested
+                            |> Option.map (projectFacts target [ name ]))
+                    | MirCasePayload(nested, caseId, field) ->
+                        Option.map2
+                            (fun (case: MirCaseDefinition) fieldName -> case.Name, fieldName)
+                            (Map.tryFind caseId cases)
+                            (Map.tryFind field fieldNames)
+                        |> Option.bind (fun (caseName, fieldName) ->
+                            sourceFacts { Root = ResultRoot; Path = [] } nested
+                            |> Option.map (projectFacts target [ caseName; fieldName ]))
+                    | _ -> None
+
+        let mutable sourceFactsChanged = true
+        let mutable sourceFactPasses = 0
+
+        while sourceFactsChanged && sourceFactPasses <= instructions.Length do
+            sourceFactPasses <- sourceFactPasses + 1
+            sourceFactsChanged <- false
+
+            for instruction in instructions do
+                match instruction with
+                | MirStoreLocal(local, value) when not (mutableLocals.Contains local) ->
+                    match sourceFacts { Root = ResultRoot; Path = [] } value with
+                    | Some values ->
+                        let combined =
+                            values @ (Map.tryFind local sourceFactsByLocal |> Option.defaultValue [])
+                            |> List.distinct
+                            |> List.sort
+
+                        if Map.tryFind local sourceFactsByLocal <> Some combined then
+                            sourceFactsByLocal <- Map.add local combined sourceFactsByLocal
+                            sourceFactsChanged <- true
+                    | None -> ()
+                | _ -> ()
+
+        if sourceFactsChanged then
+            inferenceDiverged <- true
+
+        let mutable sourcePoisonChanged = true
+
+        while sourcePoisonChanged do
+            let unresolved =
+                instructions
+                |> List.choose (function
+                    | MirStoreLocal(local, value) when
+                        not (mutableLocals.Contains local)
+                        && (sourceFacts { Root = ResultRoot; Path = [] } value).IsNone
+                        ->
+                        Some local
+                    | _ -> None)
+                |> Set.ofList
+                |> Set.union unresolvedSourceLocals
+
+            sourcePoisonChanged <- unresolved <> unresolvedSourceLocals
+            unresolvedSourceLocals <- unresolved
+
+        let mutable localFactsChanged = true
+        let mutable localFactPasses = 0
+
+        while localFactsChanged && localFactPasses <= instructions.Length do
+            localFactPasses <- localFactPasses + 1
+            localFactsChanged <- false
+
+            for instruction in instructions do
+                match instruction with
+                | MirStoreLocal(local, value) when not (mutableLocals.Contains local) ->
+                    match facts { Root = ResultRoot; Path = [] } value with
+                    | Some values ->
+                        let combined =
+                            values @ (Map.tryFind local localFacts |> Option.defaultValue [])
+                            |> List.distinct
+                            |> List.sort
+
+                        if Map.tryFind local localFacts <> Some combined then
+                            localFacts <- Map.add local combined localFacts
+                            localFactsChanged <- true
+                    | None -> ()
+                | _ -> ()
+
+        if localFactsChanged then
+            inferenceDiverged <- true
+
+        let mutable factPoisonChanged = true
+
+        while factPoisonChanged do
+            let unresolved =
+                instructions
+                |> List.choose (function
+                    | MirStoreLocal(local, value) when
+                        not (mutableLocals.Contains local)
+                        && carriesView Set.empty value.Type
+                        && (facts { Root = ResultRoot; Path = [] } value).IsNone
+                        ->
+                        Some local
+                    | _ -> None)
+                |> Set.ofList
+                |> Set.union unresolvedFactLocals
+
+            factPoisonChanged <- unresolved <> unresolvedFactLocals
+            unresolvedFactLocals <- unresolved
 
         let rec values (value: MirValue) =
             value
@@ -561,13 +991,20 @@ module Pipeline =
                 | Some(MirReturn value) -> Some value
                 | _ -> None)
 
-        if not (carriesView Set.empty function'.ResultType) || returned.IsEmpty then
+        if
+            inferenceDiverged
+            || not (carriesView Set.empty function'.ResultType)
+            || returned.IsEmpty
+        then
             None
         else
             let result = { Root = ResultRoot; Path = [] }
             let resolved = returned |> List.map (facts result)
 
-            if resolved |> List.exists Option.isNone then
+            if
+                resolved |> List.forall Option.isNone
+                || (not allowPartial && resolved |> List.exists Option.isNone)
+            then
                 None
             else
                 let inferredFacts = resolved |> List.choose id |> List.collect id |> List.distinct
@@ -705,6 +1142,51 @@ module Pipeline =
                                             place'.Projections @ [ CaseFieldProjection(case.CaseId, field.FieldId) ] }))
                 | _ -> None
 
+        let rec valueBoundary (value: MirValue) path =
+            let passed =
+                match value.Kind with
+                | MirPass(_, _, _, _, nested) -> nested
+                | _ -> value
+
+            match place [] passed |> Option.bind (appendPath passed.Type path) with
+            | Some place -> Some place
+            | None ->
+                let call =
+                    match passed.Kind with
+                    | MirCall(target, arguments) ->
+                        Map.tryFind target functions
+                        |> Option.map (fun callee -> callee.HasReceiver, callee.Relations, arguments)
+                    | MirInterfaceCall(_, interfaceId, target, arguments) ->
+                        match Map.tryFind target interfaceMethods with
+                        | Some(owner, _, method') when owner = interfaceId ->
+                            Some(method'.HasReceiver, method'.Relations, arguments)
+                        | _ -> None
+                    | _ -> None
+
+                call
+                |> Option.bind (fun (hasReceiver, relations, arguments) ->
+                    RelationDescriptor.relations relations
+                    |> List.choose (function
+                        | SharedBorrow(({ Root = ResultRoot } as result), [ source ])
+                        | ExclusiveBorrow(({ Root = ResultRoot } as result), source) when
+                            result.Path.Length <= path.Length
+                            && List.take result.Path.Length path = result.Path
+                            ->
+                            Some(source, path |> List.skip result.Path.Length)
+                        | _ -> None)
+                    |> function
+                        | [ (source, suffix) ] ->
+                            let index =
+                                match source.Root with
+                                | ReceiverRoot when hasReceiver -> Some 0
+                                | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+                                | _ -> None
+
+                            index
+                            |> Option.bind (fun index -> List.tryItem index arguments)
+                            |> Option.bind (fun argument -> valueBoundary argument (source.Path @ suffix))
+                        | _ -> None)
+
         let boundaryPlace hasReceiver arguments boundary =
             let index =
                 match boundary.Root with
@@ -714,13 +1196,7 @@ module Pipeline =
 
             index
             |> Option.bind (fun index -> List.tryItem index arguments)
-            |> Option.bind (fun (argument: MirValue) ->
-                let passed =
-                    match argument.Kind with
-                    | MirPass(_, _, _, _, nested) -> nested
-                    | _ -> argument
-
-                place [] passed |> Option.bind (appendPath passed.Type boundary.Path))
+            |> Option.bind (fun argument -> valueBoundary argument boundary.Path)
 
         let directCall (value: MirValue) =
             match value.Kind with
@@ -1127,11 +1603,24 @@ module Pipeline =
             | _ -> ()
 
         for pointId, _, instruction, roots in entries do
-            let borrowedCalls =
-                roots
-                |> List.collect values
-                |> List.choose (fun value ->
-                    resolvedCall value |> Option.filter borrowsResult |> Option.map (fun _ -> value))
+            let rec materializedBorrowedCalls (value: MirValue) =
+                match resolvedCall value with
+                | Some call when borrowsResult call -> [ value ]
+                | Some(_, _, _, arguments) -> arguments |> List.collect materializedBorrowedCalls
+                | _ ->
+                    match value.Kind with
+                    | MirPass(_, _, _, _, nested)
+                    | MirTransfer(_, _, nested)
+                    | MirOpaquePack(_, nested)
+                    | MirErasedPack(_, _, nested)
+                    | MirField(nested, _)
+                    | MirCasePayload(nested, _, _) -> materializedBorrowedCalls nested
+                    | MirProduct(_, fields) -> fields |> List.collect (snd >> materializedBorrowedCalls)
+                    | MirSumCase(_, _, arguments) -> arguments |> List.collect materializedBorrowedCalls
+                    | MirBinary(left, _, right) -> materializedBorrowedCalls left @ materializedBorrowedCalls right
+                    | _ -> []
+
+            let borrowedCalls = roots |> List.collect materializedBorrowedCalls
 
             let rec scalarProjectionOf borrowed (value: MirValue) =
                 if value = borrowed then
@@ -1144,10 +1633,44 @@ module Pipeline =
                         && (nested = borrowed || scalarProjectionOf borrowed nested)
                     | _ -> false
 
+            let rec directlyCarries (borrowed: MirValue) (value: MirValue) =
+                value = borrowed
+                || (match value.Kind with
+                    | MirPass(_, Look, _, _, nested)
+                    | MirTransfer(_, _, nested)
+                    | MirOpaquePack(_, nested)
+                    | MirErasedPack(_, _, nested) -> directlyCarries borrowed nested
+                    | _ -> false)
+
+            let returnedDirectly borrowed =
+                blocks
+                |> Map.values
+                |> Seq.exists (fun block ->
+                    point block.Id block.Instructions.Length = pointId
+                    && (match block.Terminator with
+                        | Some(MirReturn value) -> directlyCarries borrowed value
+                        | _ -> false))
+
+            let scalarBorrowedSource borrowed =
+                resolvedCall borrowed
+                |> Option.exists (fun (_, _, _, arguments) ->
+                    arguments
+                    |> List.exists (fun argument ->
+                        not (canCarryView Set.empty argument.Type)
+                        && (valuePlaces argument
+                            |> List.exists (fun source ->
+                                issues
+                                |> Seq.exists (fun (_, carriers) ->
+                                    carriers
+                                    |> Seq.exists (fun carrier ->
+                                        carrier.Root = source.Root
+                                        && startsWith carrier.Projections source.Projections))))))
+
             let exactMaterialization =
                 match instruction, borrowedCalls with
                 | Some(MirStoreLocal(local, value)), [ borrowed ] ->
-                    not (mutableLocals.Contains local) && borrowed = value
+                    not (mutableLocals.Contains local) && directlyCarries borrowed value
+                | None, [ borrowed ] when returnedDirectly borrowed && not (scalarBorrowedSource borrowed) -> true
                 | _, [ borrowed ] when roots |> List.forall (scalarProjectionOf borrowed) -> true
                 | _ -> false
 
@@ -1322,12 +1845,8 @@ module Pipeline =
                 | _ -> None)
 
         if canCarryView Set.empty function'.ResultType && not returned.IsEmpty then
-            match infer typeDefinitions mutableLocals function' with
-            | None ->
-                let deferred = returned |> List.forall (fun value -> (resolvedCall value).IsSome)
-
-                if not deferred then
-                    problem <- Some "MIR062 invalid inferred relation summary"
+            match infer typeDefinitions mutableLocals resolvedCall false function' with
+            | None -> problem <- Some "MIR062 invalid inferred relation summary"
             | Some inferred ->
                 let covers broader narrower =
                     broader.Root = narrower.Root
@@ -2150,7 +2669,7 @@ module Pipeline =
                         if not (RelationDescriptor.relations materialized.Relations).IsEmpty then
                             None
                         else
-                            infer concreteTypes mutableLocals materialized
+                            infer concreteTypes mutableLocals (fun _ -> None) false materialized
                             |> Option.bind (RelationDescriptor.create >> Result.toOption)
 
                     inferred
@@ -2159,6 +2678,101 @@ module Pipeline =
                             Relations = relations })
                     |> Option.defaultValue materialized
                     |> Some))
+
+    let private inferMaterializedRelations typeDefinitions (body: UncheckedMir) (materialized: MirFunction list) =
+        let pinned =
+            materialized
+            |> List.choose (fun function' ->
+                if (RelationDescriptor.relations function'.Relations).IsEmpty then
+                    None
+                else
+                    Some function'.FunctionId)
+            |> Set.ofList
+
+        let interfaceMethods =
+            body.Interfaces
+            |> List.collect (fun interface' ->
+                interface'.Methods
+                |> List.map (fun method' -> method'.FunctionId, (interface'.InterfaceId, method')))
+            |> Map.ofList
+
+        let inferPass (current: MirFunction list) =
+            let functions =
+                body.Functions @ current
+                |> List.map (fun function' -> function'.FunctionId, function')
+                |> Map.ofList
+
+            current
+            |> List.map (fun function' ->
+                if Set.contains function'.FunctionId pinned then
+                    function'
+                else
+                    let blocks =
+                        function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+                    let call target arguments =
+                        Map.tryFind target functions
+                        |> Option.map (fun callee ->
+                            callee.HasReceiver, callee.ResultType, callee.Relations, arguments)
+
+                    let interfaceCall interfaceId target arguments =
+                        match Map.tryFind target interfaceMethods with
+                        | Some(owner, method') when owner = interfaceId ->
+                            Some(method'.HasReceiver, method'.ResultType, method'.Relations, arguments)
+                        | _ -> None
+
+                    let terminatorCall =
+                        function
+                        | Some(MirInvoke(target, arguments, _, _))
+                        | Some(MirInvokeNoPanic(target, arguments, _))
+                        | Some(MirInvokePanic(target, arguments, _, _))
+                        | Some(MirInvokeFailurePanic(target, arguments, _, _, _)) -> call target arguments
+                        | Some(MirInterfaceInvokePanic(_, interfaceId, target, arguments, _, _)) ->
+                            interfaceCall interfaceId target arguments
+                        | _ -> None
+
+                    let resolveCall (value: MirValue) =
+                        match value.Kind with
+                        | MirCall(target, arguments) -> call target arguments
+                        | MirInterfaceCall(_, interfaceId, target, arguments) ->
+                            interfaceCall interfaceId target arguments
+                        | MirInvokeSuccess predecessor ->
+                            Map.tryFind predecessor blocks
+                            |> Option.bind (fun block -> terminatorCall block.Terminator)
+                        | _ -> None
+
+                    let mutableLocals =
+                        function'.Blocks
+                        |> List.collect _.Instructions
+                        |> List.choose (function
+                            | MirDeclareLocal(local, true, _) -> Some local
+                            | _ -> None)
+                        |> Set.ofList
+
+                    infer typeDefinitions mutableLocals resolveCall true function'
+                    |> Option.bind (RelationDescriptor.create >> Result.toOption)
+                    |> Option.map (fun relations -> { function' with Relations = relations })
+                    |> Option.defaultValue function')
+
+        let mutable inferred = materialized
+        let mutable changed = true
+
+        let passLimit =
+            max
+                1
+                (materialized.Length
+                 * (materialized |> List.sumBy (fun function' -> function'.Parameters.Length + 1))
+                 + 1)
+
+        let mutable passes = 0
+
+        while changed && passes <= passLimit do
+            passes <- passes + 1
+            let next = inferPass inferred
+            changed <- next <> inferred
+            inferred <- next
+
+        if changed then materialized else inferred
 
     let verifyUnchecked (expectedPhase: MirPhase) (builtins: BuiltinTypes) (body: UncheckedMir) =
         let verifyCleanupFlow (function': MirFunction) =
@@ -2532,9 +3146,13 @@ module Pipeline =
 
             let effectiveFunctions =
                 if expectedPhase = SemanticGeneric then
-                    body.Functions
-                    @ (body.FunctionTemplates |> List.map _.Function)
-                    @ materializeFunctions builtins false body
+                    let applications =
+                        materializeFunctions builtins false body
+                        |> inferMaterializedRelations
+                            (effectiveTypes |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
+                            body
+
+                    body.Functions @ (body.FunctionTemplates |> List.map _.Function) @ applications
                 else
                     body.Functions
 
@@ -7175,11 +7793,19 @@ module Pipeline =
         verifyEventEffectAuthority authority generic
         |> Result.bind (verifyUnchecked SemanticGeneric builtins)
         |> Result.bind (fun _ ->
+            let types = generic.Types @ materializeApplications builtins true generic
+
+            let functions =
+                materializeFunctions builtins true generic
+                |> inferMaterializedRelations
+                    (types |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
+                    generic
+
             let instantiated =
                 { generic with
                     Phase = Instantiated
-                    Types = generic.Types @ materializeApplications builtins true generic
-                    Functions = generic.Functions @ materializeFunctions builtins true generic
+                    Types = types
+                    Functions = generic.Functions @ functions
                     FunctionTemplates = []
                     FunctionApplications = [] }
 
