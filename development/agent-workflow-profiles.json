@@ -35,6 +35,8 @@
       "implemented": true,
       "rootSteps": [
         "doctor",
+        "design-reference-integrity",
+        "stale-contracts",
         "format-check",
         "locked-restore",
         "release-build",
@@ -53,6 +55,8 @@
       "implemented": true,
       "rootSteps": [
         "doctor",
+        "design-reference-integrity",
+        "stale-contracts",
         "format-check",
         "locked-restore",
         "release-build",
@@ -71,6 +75,8 @@
       "implemented": true,
       "rootSteps": [
         "doctor",
+        "design-reference-integrity",
+        "stale-contracts",
         "format-check",
         "locked-restore",
         "release-build",
@@ -89,6 +95,8 @@
       "implemented": true,
       "rootSteps": [
         "doctor",
+        "design-reference-integrity",
+        "stale-contracts",
         "format-check",
         "locked-restore",
         "release-build",
@@ -107,6 +115,8 @@
       "implemented": true,
       "rootSteps": [
         "doctor",
+        "design-reference-integrity",
+        "stale-contracts",
         "format-check",
         "locked-restore",
         "release-build",
@@ -125,6 +135,8 @@
       "implemented": true,
       "rootSteps": [
         "doctor",
+        "design-reference-integrity",
+        "stale-contracts",
         "format-check",
         "locked-restore",
         "release-build",

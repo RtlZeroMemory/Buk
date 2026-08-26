@@ -81,6 +81,7 @@ capabilities remain accepted and architecture-reserved.
 ## Development and roadmap
 
 [Greenfield rules](development/greenfield-rules.md) ·
+[Buk source standards](development/buk-code-standards.md) ·
 [F# standards](development/fsharp-code-standards.md) ·
 [Testing strategy](development/testing-strategy.md) ·
 [Validation](development/validation-policy.md) ·

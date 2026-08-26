@@ -5,6 +5,12 @@ relevant language/Std capability ledger, `roadmap/roadmap.md`, the development
 workflow/validation/F# standards, and the canonical semantic/compiler owners
 for the active `/goal`.
 
+When writing, reviewing, generating, or designing repository-owned Buk source,
+Std, Runtime, dogfood, examples, or public Buk APIs, also read and apply
+[Buk source code standards](development/buk-code-standards.md). Language owners
+define semantics; the source standard defines the paved low-ceremony way
+first-party Buk uses them.
+
 - Treat `/goal` as bounded scope and preserve the frozen design.
 - Follow one-owner greenfield law. Delete replacements; never retain
   Legacy/Old/New/V2/Compat paths or alternate parser, binder, HIR, MIR,
@@ -15,6 +21,15 @@ for the active `/goal`.
   declarations, signatures, primitive types, and bodies before executable-entry
   policy selects `Main`. IDs come only from their semantic-context owner; no
   numeric ID convention or impossible-state user diagnostic belongs in binding.
+- First-party Buk must expose semantic intent, not compiler ceremony. Same-domain
+  failure propagates without forwarding catches; ordinary suspension returns the
+  semantic result rather than an Operation wrapper; relations, erasure,
+  allocation plumbing, cloning, and resource machinery appear only when their
+  unique semantics are actually required.
+- Every settled change containing production Buk/Std/Runtime/dogfood source or
+  public Buk API work gets a read-only **Buk-source ergonomics** adversarial
+  review using the checklist in the code standard. Avoidable ceremony is a
+  confirmed finding, not a stylistic preference.
 - `origin/main` is the bootstrap publication boundary. Broad work uses one
   writer and read-only reviewers, then exactly one S3 root validation.
 - Reconcile machine truth only from real implementation and evidence. Deferred

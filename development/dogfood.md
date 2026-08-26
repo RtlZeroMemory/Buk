@@ -5,6 +5,10 @@ evidence, and feedback.
 
 The F# compiler is not language dogfood. A separate real Buk application from
 scratch proves public language, Std, package, build, diagnostics, and tools.
+All first-party dogfood follows [Buk source code standards](buk-code-standards.md):
+it is a readability/ergonomics test as much as a capability test. Dogfood must
+not become a feature parade whose source is dominated by mechanisms an ordinary
+user should not need.
 
 ## Flagship sequence
 
@@ -35,6 +39,14 @@ regression pressure on language ergonomics, compiler correctness, package
 boundaries, diagnostics, and Std behavior rather than a special compiler test
 route.
 
+Rift's settled source is also reviewed for negative usability signals:
+forwarding-catch noise, per-function error wrappers, explicit relation syntax in
+ordinary code, cloning/materialization only to satisfy borrowing, Operation used
+as a default async wrapper, allocator plumbing after storage capture,
+unnecessary erasure/boxing, or `use` ceremony for storage-only values. Such
+patterns repair canonical language/Std owners before they become examples users
+copy.
+
 After later milestones land, Rift may adopt networking, async, bounded
 parallelism, or native integration only where they improve the real tool. Such
 additions pressure the same public owners and are not prerequisites for the
@@ -50,7 +62,8 @@ platform.
 Evidence includes clean declared-input build, black-box tests, invalid-input
 diagnostics, package/interface reuse, explicit allocator/runtime where needed,
 supported-platform behavior, size/performance baseline, and recorded
-public-surface friction.
+public-surface friction. Ergonomic friction includes code that is legal and
+sound but exposes a power-road mechanism without unique domain value.
 
 Dogfood findings repair canonical owners. They never justify application-only
 recognizers, hidden intrinsics, duplicate APIs, alternate pipelines, or
@@ -58,4 +71,5 @@ compatibility shims.
 
 Dogfood does not prove every feature, broad platform parity, ecosystem
 maturity, peak performance, or compiler architecture by itself. It proves a
-real application can use the public product without private knowledge.
+real application can use the public product without private knowledge and with
+the low-ceremony source style Buk promises.

@@ -17,6 +17,14 @@ A goal states once:
 10. completion/blocked/pivot rules;
 11. evidence and nonclaims for handoff.
 
+Any goal that adds, generates, or materially changes repository-owned Buk,
+Std, Runtime, dogfood, examples, or a public Buk API names
+[Buk source code standards](buk-code-standards.md) as required context and
+includes a settled **Buk-source ergonomics** review lens. The goal does not
+prescribe ceremonial implementations merely to prove features; first-party Buk
+must use the paved low-ceremony composition and retain a power-road mechanism
+only for its unique semantic capability.
+
 Do not author "implement union parser." Author "implement tag-only closed union
 end to end" with syntax, semantics, HIR, MIR, projection, diagnostics,
 ABI/layout, LLVM/native behavior, and negative evidence. Payloads and patterns
@@ -24,6 +32,13 @@ are later complete capabilities.
 
 Criteria are binary: exact diagnostic, deterministic .bki fact, native exit,
 or zero stale references. Avoid percentages and placeholder architecture.
+
+For source-bearing Std/dogfood goals, acceptance also includes readability by a
+fresh Buk user: same-domain failure must not acquire forwarding catches,
+ordinary suspension must not acquire a Future-like `Operation` wrapper,
+borrowing must not grow unnecessary explicit relation/cloning ceremony, and
+storage/resource/erasure mechanisms must remain limited to the ownership or
+runtime semantics that actually require them.
 
 Budget only stage runs, specialists/recovery, performance/size, or context when
 it prevents waste. A budget never silently narrows acceptance.

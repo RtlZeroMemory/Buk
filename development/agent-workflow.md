@@ -30,7 +30,11 @@ questions, selects one bounded goal, and never edits owners or invents readiness
 
 Start by synchronizing base, reading the live issue, selecting one profile/root
 gate, reading canonical owners, naming the final owner, and implementing the
-smallest complete vertical slice.
+smallest complete vertical slice. Any goal that writes, generates, reviews, or
+publishes repository-owned Buk source, Std, Runtime, dogfood, examples, or Buk
+public APIs also reads [Buk source code standards](buk-code-standards.md) before
+editing. The language documents own semantic legality; that standard owns the
+paved low-ceremony first-party composition.
 
 Design review applies the evolution deletion test before scheduling machinery.
 Each touched concept is reported as KEEP, COLLAPSED, or DELETED with one
@@ -70,8 +74,21 @@ transport around this loop, never as a competing truth system.
 
 Review uses orthogonal language, ownership/storage, compiler, failure/async,
 Std usability, F# quality, workflow/deletion, and fresh-reader lenses.
+Additionally, any change containing production Buk source or a first-party Buk
+API requires one explicit **Buk-source ergonomics** lens against
+[Buk source code standards](buk-code-standards.md). The reviewer attacks legal
+but ceremonial Buk: forwarding catches, Result-as-universal-failure, Operation
+as Future, unnecessary relation annotations/clones/erasure/allocator plumbing,
+misused `use`, detached concurrency, hidden allocation/dispatch, and advanced
+features with no unique semantic need. A repeated mechanism that the paved
+language can hide is treated as an API/Std usability defect, not normalized as
+style.
+
 Findings are confirmed, rejected-with-reason, duplicate, or
-future-design-question. Fix confirmed findings and target re-review.
+future-design-question. Fix confirmed findings and target re-review. For a
+Buk-source ergonomics finding, rejection requires the concrete semantic
+capability that makes the explicit mechanism necessary; "the current helper/API
+made this easier" is not enough for first-party Std.
 
 `future-design-question` is reserved for an explicitly admitted design owner;
 implementation-blocking gaps remain confirmed. Machine truth uses only
@@ -81,7 +98,10 @@ field. Promotion requires matching code/test proof, and reconciliation publishes
 ledgers, matrices, roadmap, and receipts atomically or leaves them unchanged.
 
 Every replacement follows [greenfield law](greenfield-rules.md). Validation
-follows [policy](validation-policy.md).
+follows [policy](validation-policy.md). All implemented terminal profiles run
+Markdown reference integrity and stale-contract checks so canonical code-policy
+links are part of the S3 tracked identity; semantic ergonomics itself remains an
+adversarial-review responsibility rather than a brittle regex linter.
 
 After two similar or migrating failures, freeze edits, map facts across stages,
 run bounded read-only inspections, reconcile centrally, change hypothesis, and
@@ -89,4 +109,6 @@ resume focused.
 
 Handoff reports base/final identity, issue/criteria, added/deleted owners,
 implemented surface, diagnostics/tests, safety/projection, receipt,
-blockers/nonclaims, truth/roadmap movement, and exact stale-reference searches.
+blockers/nonclaims, truth/roadmap movement, exact stale-reference searches, and
+for Buk-source changes the ergonomics review result plus any explicit power-road
+mechanisms retained with their semantic justification.
