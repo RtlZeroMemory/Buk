@@ -234,6 +234,25 @@ type PackageTests() =
             |> String.concat "."
         )
 
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``single-source Std Memory library loads through the package owner``() =
+        let manifest =
+            Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, "lib", "Std.Memory", "buk.toml")
+
+        let snapshot =
+            Loader.load manifest Helpers.target "release" "test-toolchain" |> Helpers.get
+
+        Assert.Equal("Buk.Std.Memory", snapshot.Manifest.Name)
+        Assert.Equal("library", snapshot.Manifest.Kind)
+        Assert.True(snapshot.Manifest.Entry.IsNone)
+
+        Assert.Equal(
+            "Std.Memory",
+            (Parser.parse snapshot.EntrySource).ModulePath
+            |> List.map _.Text
+            |> String.concat "."
+        )
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``library source cardinality fails closed``() =
         let root =
@@ -4367,6 +4386,10 @@ type SemanticClosureTests() =
         Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, "lib", "Std.Kernel", "src", "kernel.buk")
         |> File.ReadAllText
 
+    let memorySource () =
+        Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, "lib", "Std.Memory", "src", "memory.buk")
+        |> File.ReadAllText
+
     [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``interface boundary keywords remain lossless typed syntax``() =
         let tree =
@@ -4460,6 +4483,32 @@ type SemanticClosureTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``canonical Std Memory source verifies through the ordinary compiler path``() =
+        let source = memorySource ()
+        let context = Helpers.semanticContext ()
+
+        let module' = source |> Helpers.parse |> Binding.bindModule context |> Helpers.get
+
+        Assert.Equal("Std.Memory", module'.Name)
+        Assert.Equal<string list>([ "BoundsError" ], module'.Types |> List.map _.Name)
+
+        Assert.Equal<string list>(
+            [ "Clone"; "Discharge"; "ToOwned" ],
+            module'.Interfaces |> List.map _.Name |> List.sort
+        )
+
+        source.Replace("module Std.Memory;", "module Main;")
+        + "\nexport func Main(): i32 { return 42; }\n"
+        |> Helpers.parse
+        |> Binding.bindModule context
+        |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify (Helpers.builtins context)
+        |> Helpers.get
+        |> ignore
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("interface Eq { func Equals(self, Self other): bool; }")>]

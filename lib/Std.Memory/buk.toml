@@ -1,0 +1,4 @@
+[package]
+name = "Buk.Std.Memory"
+kind = "library"
+root = "src"

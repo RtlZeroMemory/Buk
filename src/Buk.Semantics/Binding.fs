@@ -764,13 +764,13 @@ module Binding =
                 let pureEffect, noAlloc = effects.Contains "pure", effects.Contains "noalloc"
                 let noPanic, noTrap = effects.Contains "no_panic", effects.Contains "no_trap"
 
-                if pureEffect <> noAlloc || noPanic <> noTrap || (noPanic && not pureEffect) then
+                if (pureEffect && not noAlloc) || noPanic <> noTrap || (noPanic && not noAlloc) then
                     Error(
                         diagnostic
                             "SEM196"
                             tree
                             syntax.Range
-                            "the Phase-2 effect subset admits pure/noalloc, optionally with no_panic/no_trap"
+                            "pure requires noalloc; no_panic/no_trap require noalloc and must be paired"
                     )
                 else
                     let explicitTypes = parameterTypes |> List.choose Result.toOption
@@ -4819,7 +4819,10 @@ module Binding =
                 for header in uniqueInterfaceHeaders do
                     if
                         not header.Parameters.IsEmpty
-                        && not (header.Name = "From" && header.Parameters.Length = 1)
+                        && not (
+                            (header.Name = "From" || header.Name = "Discharge")
+                            && header.Parameters.Length = 1
+                        )
                     then
                         errors.Add(
                             diagnostic
@@ -5088,13 +5091,13 @@ module Binding =
                                         errors.Add(diagnostic "SEM201" tree syntax.Range message)
                                         RelationDescriptor.independent, []
 
-                                if pureEffect <> noAlloc || noPanic <> noTrap || (noPanic && not pureEffect) then
+                                if (pureEffect && not noAlloc) || noPanic <> noTrap || (noPanic && not noAlloc) then
                                     errors.Add(
                                         diagnostic
                                             "SEM196"
                                             tree
                                             syntax.Range
-                                            "the Phase-2 effect subset admits pure/noalloc, optionally with no_panic/no_trap"
+                                            "pure requires noalloc; no_panic/no_trap require noalloc and must be paired"
                                     )
 
                                 methods.Add

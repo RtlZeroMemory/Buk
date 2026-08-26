@@ -5187,19 +5187,23 @@ module Pipeline =
                                 | ForwardedRelation -> false))
                         || (not interface'.Parameters.IsEmpty
                             && not (
-                                interface'.FailureConversion
-                                && interface'.Parameters.Length = 1
+                                interface'.Parameters.Length = 1
                                 && interface'.Constraints.IsEmpty
                                 && interface'.AssociatedTypes.IsEmpty
                                 && interface'.AssociatedConsts.IsEmpty
                                 && interface'.AssociatedRelations.IsEmpty
                                 && interface'.Methods.Length = 1
                                 && interface'.Methods.Head.Parameters.IsEmpty
-                                && interface'.Methods.Head.ParameterModes = [ Look ]
                                 && interface'.Methods.Head.ParameterTypes = [ interface'.Parameters.Head.TypeId ]
-                                && interface'.Methods.Head.ResultType = interface'.SelfTypeId
                                 && interface'.Methods.Head.FailureType.IsNone
                                 && not interface'.Methods.Head.HasDefault
+                                && (if interface'.FailureConversion then
+                                        interface'.Methods.Head.ParameterModes = [ Look ]
+                                        && interface'.Methods.Head.ResultType = interface'.SelfTypeId
+                                    else
+                                        not interface'.Methods.Head.HasReceiver
+                                        && interface'.Methods.Head.ParameterModes = [ Take ]
+                                        && interface'.Methods.Head.ResultType = builtins.Unit)
                             ))
                         || (interface'.Constraints
                             |> List.exists (fun constraint' ->
@@ -5234,9 +5238,9 @@ module Pipeline =
                                         method'.ResultType
                                         method'.Relations
                                 )
-                                || method'.Pure <> method'.NoAlloc
+                                || (method'.Pure && not method'.NoAlloc)
+                                || (method'.NoPanic && not method'.NoAlloc)
                                 || method'.NoPanic <> method'.NoTrap
-                                || (method'.NoPanic && not method'.Pure)
                                 || (List.zip method'.ParameterUsings method'.ParameterModes
                                     |> List.exists (fun (using', mode) -> using' && mode <> Look))
                                 || not (validTypes.Contains method'.ResultType)
@@ -5370,7 +5374,7 @@ module Pipeline =
             elif
                 effectiveFunctions
                 |> List.exists (fun function' ->
-                    function'.Pure <> function'.NoAlloc
+                    (function'.Pure && not function'.NoAlloc)
                     || ((function'.Pure || function'.NoAlloc)
                         && not (effectFunctionSafe Set.empty function'.FunctionId)))
             then

@@ -1,0 +1,23 @@
+module Std.Memory;
+
+export enum BoundsError { OutOfBounds }
+
+// Allocation-aware duplication is explicit and uses the lexical storage
+// capability selected at the ownership boundary.
+export interface Clone
+{
+    func Clone(self, using Allocator storage): Self fails AllocError;
+}
+
+// ToOwned detaches a borrowed representation into its one named owner type.
+export interface ToOwned
+{
+    type Owned;
+    func ToOwned(self, using Allocator storage): Self.Owned fails AllocError;
+}
+
+// Containers capture one exact fallback for residual element ownership.
+export interface Discharge[T]
+{
+    func Discharge(take T value) [noalloc, no_panic, no_trap];
+}

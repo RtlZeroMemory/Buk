@@ -2773,19 +2773,23 @@ module Hir =
                             | ForwardedRelation -> false))
                     || (not interface'.Parameters.IsEmpty
                         && not (
-                            interface'.FailureConversion
-                            && interface'.Parameters.Length = 1
+                            interface'.Parameters.Length = 1
                             && interface'.Constraints.IsEmpty
                             && interface'.AssociatedTypes.IsEmpty
                             && interface'.AssociatedConsts.IsEmpty
                             && interface'.AssociatedRelations.IsEmpty
                             && interface'.Methods.Length = 1
                             && interface'.Methods.Head.Parameters.IsEmpty
-                            && interface'.Methods.Head.ParameterModes = [ Look ]
                             && interface'.Methods.Head.ParameterTypes = [ interface'.Parameters.Head.TypeId ]
-                            && interface'.Methods.Head.ResultType = interface'.SelfTypeId
                             && interface'.Methods.Head.FailureType.IsNone
                             && not interface'.Methods.Head.HasDefault
+                            && (if interface'.FailureConversion then
+                                    interface'.Methods.Head.ParameterModes = [ Look ]
+                                    && interface'.Methods.Head.ResultType = interface'.SelfTypeId
+                                else
+                                    not interface'.Methods.Head.HasReceiver
+                                    && interface'.Methods.Head.ParameterModes = [ Take ]
+                                    && interface'.Methods.Head.ResultType = builtins.Unit)
                         ))
                     || (interface'.Constraints
                         |> List.exists (fun constraint' ->
@@ -2818,9 +2822,9 @@ module Hir =
                                     method'.ResultType
                                     method'.Relations
                             )
-                            || method'.Pure <> method'.NoAlloc
+                            || (method'.Pure && not method'.NoAlloc)
+                            || (method'.NoPanic && not method'.NoAlloc)
                             || method'.NoPanic <> method'.NoTrap
-                            || (method'.NoPanic && not method'.Pure)
                             || (List.zip method'.ParameterUsings method'.ParameterModes
                                 |> List.exists (fun (using', mode) -> using' && mode <> Look))
                             || not (validType method'.ResultType)
@@ -5027,7 +5031,7 @@ module Hir =
         elif
             allBodies
             |> List.exists (fun body ->
-                body.Pure <> body.NoAlloc
+                (body.Pure && not body.NoAlloc)
                 || ((body.Pure || body.NoAlloc) && not (effectBodySafe Set.empty body.FunctionId)))
         then
             Error "HIR051 function exceeds declared effect ceiling"
