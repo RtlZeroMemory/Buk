@@ -2021,6 +2021,298 @@ type MustDropUseTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``fallible Take discharged and committed dispositions execute natively``() =
+        let source =
+            "module Main; union E { Bad } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Commit(take Resource value) { value.Close(); return; } func DischargeOnFailure(take Resource value): i32 fails E { value.Close(); fail E.Bad; } func CommitThenFail(take Resource value): i32 fails E { Commit(take value); fail E.Bad; } export func Main(): i32 { use first = Resource { Value: 1 }; let a = DischargeOnFailure(take first) catch { .Bad => 20, }; use second = Resource { Value: 2 }; let b = CommitThenFail(take second) catch { .Bad => 22, }; return a + b; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``Rejected failure payload returns fallible Take owner``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            "module Main; union E { Bad } struct Rejected[T,F] { T Value; F Error; } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Reject(take Resource value): i32 fails Rejected[Resource,E] { fail Rejected[Resource,E] { Value: take value, Error: E.Bad }; } export func Main(): i32 { return 42; }"
+
+        let bound =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let reject =
+            bound.Module.Functions |> List.find (fun function' -> function'.Name = "Reject")
+
+        Assert.Equal<(int * TakeFailureDisposition list) list>([ 0, [ Returned ] ], reject.TakeFailureDispositions)
+
+        let hir = bound |> Hir.lower
+        let verified = Hir.verify builtins hir |> Helpers.get
+        verified |> Pipeline.lower builtins |> ignore
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Bad(take R value): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } func Bad[T](take T value): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } func Drop[T](take T value) { return; } func Bad[T](take T value): i32 fails E { if true { fail E.Bad; } Drop[T](take value); return 0; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Bad(take R value): i32 fails E { if true { fail E.Bad; } value.Close(); return 0; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Bad(take R value): i32 fails E { let n = Maybe(); value.Close(); return n; } export func Main(): i32 { return 42; }")>]
+    member _.``fallible Take missing generic and late dispositions diagnose``(source: string) =
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM174")
+        | Ok _ -> failwith "fallible Take disposition was assumed"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Bad(take R value): i32 fails E { if true { value.Close(); } let n = Maybe(); return n; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(take R value, i32 code) { value.Close(); return; } func Bad(take R value): i32 fails E { Consume(take value, Maybe()); return 0; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(i32 code, take R value): i32 { value.Close(); return code; } func Bad(take R value): i32 { return Consume(Maybe(), take value) catch { .Bad => 42, }; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } union Result[T,F] { Ok(T), Err(F) } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(i32 code, take R value): i32 { value.Close(); return code; } func Bad(take R value): i32 { let outcome = attempt Consume(Maybe(), take value); return 42; } export func Main(): i32 { return 42; }")>]
+    member _.``conditional and argument-order failure cannot strand Take``(source: string) =
+        match Helpers.bind source with
+        | Error _ -> ()
+        | Ok _ -> failwith "fallible edge stranded a taken owner"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``catch cannot discard a Rejected MustDrop carrier``() =
+        let source =
+            "module Main; union E { Bad } struct Rejected[T,F] { T Value; F Error; } @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Reject(take R value): i32 fails Rejected[R,E] { fail Rejected[R,E] { Value: take value, Error: E.Bad }; } export func Main(): i32 { use value = R { Value: 1 }; return Reject(take value) catch { _ => 42, }; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM175")
+        | Ok _ -> failwith "catch discarded a Rejected MustDrop carrier"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``attempt cannot hide a Rejected MustDrop carrier in Result``() =
+        let source =
+            "module Main; union E { Bad } union Result[T,F] { Ok(T), Err(F) } struct Rejected[T,F] { T Value; F Error; } @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Reject(take R value): i32 fails Rejected[R,E] { fail Rejected[R,E] { Value: take value, Error: E.Bad }; } export func Main(): i32 { use value = R { Value: 1 }; let outcome = attempt Reject(take value); return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM175")
+        | Ok _ -> failwith "attempt hid a Rejected MustDrop carrier"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``Returned disposition supports MoveOnly failure payload``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            "module Main; @move_only struct R { i32 Value; } union E { Bad(R) } func Reject(take R value): i32 fails E { fail E.Bad(take value); } export func Main(): i32 { return 42; }"
+
+        let bound =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let reject =
+            bound.Module.Functions |> List.find (fun function' -> function'.Name = "Reject")
+
+        Assert.Equal<(int * TakeFailureDisposition list) list>([ 0, [ Returned ] ], reject.TakeFailureDispositions)
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let instantiated =
+            generic
+            |> Pipeline.instantiate
+            |> Result.mapError ((+) "instantiate: ")
+            |> Helpers.get
+
+        let specialized =
+            instantiated
+            |> Pipeline.specialize
+            |> Result.mapError ((+) "specialize: ")
+            |> Helpers.get
+
+        let primitive =
+            specialized
+            |> Pipeline.primitive
+            |> Result.mapError ((+) "primitive: ")
+            |> Helpers.get
+
+        primitive
+        |> Pipeline.codegenReady
+        |> Result.mapError ((+) "codegen: ")
+        |> Helpers.get
+        |> ignore
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``HIR and MIR authenticate fallible Take disposition summaries``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            "module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Finish(take R value): i32 fails E { value.Close(); fail E.Bad; } export func Main(): i32 { return 42; }"
+
+        let hir =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let forgedHir =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FailureType.IsSome then
+                            { body with
+                                TakeFailureDispositions = [ 0, [ Returned ] ] }
+                        else
+                            body) }
+
+        Assert.Equal(Error "HIR049 invalid fallible Take disposition", Hir.verify builtins forgedHir)
+
+        let semantic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let forgeMir (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.FailureType.IsSome then
+                            { function' with
+                                TakeFailureDispositions = [ 0, [ Returned ] ] }
+                        else
+                            function') }
+
+        Assert.Equal(
+            Error "MIR057 invalid fallible Take disposition",
+            Pipeline.tryAdmitSemanticGenericUnchecked forgeMir semantic
+        )
+
+        let erased = Helpers.codegenReadySource source |> Pipeline.value
+
+        let missingErasedDisposition =
+            { erased with
+                Functions =
+                    erased.Functions
+                    |> List.map (fun function' ->
+                        if function'.FailureType.IsSome then
+                            { function' with
+                                TakeFailureDispositions = [] }
+                        else
+                            function') }
+
+        Assert.Equal(
+            Error "MIR057 invalid fallible Take disposition",
+            Pipeline.tryAdmitUnchecked builtins missingErasedDisposition
+        )
+
+        let forgedErasedDisposition =
+            { erased with
+                Functions =
+                    erased.Functions
+                    |> List.map (fun function' ->
+                        if function'.FailureType.IsSome then
+                            { function' with
+                                TakeFailureDispositions = [ 0, [ Returned ] ] }
+                        else
+                            function') }
+
+        Assert.Equal(
+            Error "MIR057 invalid fallible Take disposition",
+            Pipeline.tryAdmitUnchecked builtins forgedErasedDisposition
+        )
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``MIR checks each fallible Take failure branch``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let bound =
+            Helpers.parse
+                "module Main; union E { Bad } @move_only struct R { i32 Value; } func Consume(take R value) { return; } func Finish(take R value, bool first): i32 fails E { if first { Consume(take value); fail E.Bad; } Consume(take value); fail E.Bad; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let consume =
+            bound.Module.Functions
+            |> List.find (fun function' -> function'.Name = "Consume")
+            |> _.FunctionId
+
+        let finish =
+            bound.Module.Functions
+            |> List.find (fun function' -> function'.Name = "Finish")
+            |> _.FunctionId
+
+        let semantic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let removeOneDisposition (body: UncheckedMir) =
+            let mutable removed = false
+
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> finish then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        let instructions =
+                                            block.Instructions
+                                            |> List.choose (fun instruction ->
+                                                match instruction with
+                                                | MirEvaluate { Kind = MirCall(target, _) } when
+                                                    not removed && target = consume
+                                                    ->
+                                                    removed <- true
+                                                    None
+                                                | _ -> Some instruction)
+
+                                        if removed then
+                                            { block with
+                                                Instructions = instructions }
+                                        else
+                                            match block.Terminator with
+                                            | Some(MirInvokeNoPanic(target, _, success)) when target = consume ->
+                                                removed <- true
+
+                                                { block with
+                                                    Instructions = instructions
+                                                    Terminator = Some(MirGoto success) }
+                                            | Some(MirInvokePanic(target, _, success, _)) when target = consume ->
+                                                removed <- true
+
+                                                { block with
+                                                    Instructions = instructions
+                                                    Terminator = Some(MirGoto success) }
+                                            | _ ->
+                                                { block with
+                                                    Instructions = instructions }) }) }
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked removeOneDisposition semantic with
+        | Error problem -> Assert.Equal("MIR057 fallible Take owner escapes failure", problem)
+        | Ok _ -> failwith "one valid branch masked a missing fallible Take disposition"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
     member _.``consuming condition disarms and panic-capable call preserves cleanup``() =
         let condition =
             "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } func Consume(take self): bool { self.Close(); return true; } } export func Main(): i32 { use resource = Resource { Value: 1 }; if resource.Consume() { return 42; } return 0; }"

@@ -16,6 +16,12 @@ type BoundCallFailure =
     | BoundPropagate of BoundFailureConversion
     | BoundCapture
 
+type TakeFailureDisposition =
+    | Returned
+    | Transferred of TypeId
+    | Discharged of FunctionId
+    | Committed of FunctionId
+
 type BoundBinaryOperator =
     | BoundAdd
     | BoundSubtract
@@ -110,6 +116,7 @@ type BoundFunction =
       ConformanceId: ConformanceId option
       IsCleanup: bool
       Parameters: BoundParameter list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
       FailureType: TypeId option
       Body: BoundBody
@@ -488,7 +495,12 @@ module Binding =
             result
 
         let rec isCopy visiting typeId =
-            if typeId = builtins.I32 || typeId = builtins.Bool || typeId = builtins.Unit then
+            if
+                typeId = builtins.I32
+                || typeId = builtins.Bool
+                || typeId = builtins.Unit
+                || typeId = builtins.AllocError
+            then
                 true
             elif Set.contains typeId visiting then
                 true
@@ -606,22 +618,28 @@ module Binding =
                           Type = type'
                           Origin = header.Syntax.Range }))
 
-        let validateMustDropExit range =
+        let validateMustDropExit failureEdge range =
             if not header.IsCleanup then
                 parameters
                 |> List.filter (fun parameter ->
                     parameter.Mode = Take
-                    && isMustDrop Set.empty parameter.Type
+                    && (isMustDrop Set.empty parameter.Type
+                        || (failureEdge
+                            && header.FailureType.IsSome
+                            && not (isCopy Set.empty parameter.Type)))
                     && not (deferredLocals.Contains parameter.LocalId)
                     && (locals.Values
                         |> Seq.exists (fun local -> local.Id = parameter.LocalId && local.Available)))
                 |> List.iter (fun parameter ->
                     errors.Add(
                         diagnostic
-                            "SEM170"
+                            (if header.FailureType.IsSome then "SEM174" else "SEM170")
                             tree
                             range
-                            $"MustDrop parameter '{parameter.Name}' is not consumed or transferred"
+                            (if header.FailureType.IsSome then
+                                 $"fallible Take owner '{parameter.Name}' has no Returned, Transferred, Discharged, or Committed disposition on this failure edge"
+                             else
+                                 $"MustDrop parameter '{parameter.Name}' is not consumed or transferred")
                     ))
 
         let rec bindPattern subjectType allowBindings syntax =
@@ -850,7 +868,8 @@ module Binding =
             let any values = values |> List.exists containsTransfer
 
             match expression.Kind with
-            | BoundTransfer _ -> true
+            | BoundTransfer _
+            | BoundPass(_, Take, true, _, _) -> true
             | BoundTransfer(_, _, value)
             | BoundPass(_, _, _, _, value)
             | BoundUnary(_, value)
@@ -903,7 +922,9 @@ module Binding =
             values
             |> List.mapi (fun index value ->
                 containsTransfer value
-                && (values |> List.skip (index + 1) |> List.exists mayExitBeforeStorage))
+                && (values
+                    |> List.mapi (fun otherIndex other -> otherIndex, other)
+                    |> List.exists (fun (otherIndex, other) -> otherIndex <> index && mayExitBeforeStorage other)))
             |> List.exists id
 
         let rec bindExpression (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
@@ -1393,6 +1414,17 @@ module Binding =
                                     bindAll remaining)
 
                     bindAll (resolved |> Seq.toList)
+                    |> Result.bind (fun values ->
+                        if transferPrecedesExit values then
+                            Error(
+                                diagnostic
+                                    "SEM173"
+                                    tree
+                                    range
+                                    "owning call transfer must follow every argument that can exit"
+                            )
+                        else
+                            Ok values)
 
             let bindCall (name: Token) (target: FunctionHeader) arguments =
                 bindArguments
@@ -1427,6 +1459,8 @@ module Binding =
                         | Some ambient ->
                             resolveFailureConversion failureType ambient range
                             |> Result.map (fun conversion ->
+                                validateMustDropExit true range
+
                                 { Kind =
                                     BoundCall(
                                         target.FunctionId,
@@ -1464,6 +1498,8 @@ module Binding =
                         | Some ambient ->
                             resolveFailureConversion builtins.AllocError ambient range
                             |> Result.map (fun conversion ->
+                                validateMustDropExit true range
+
                                 { Kind = BoundBoxCreate(payloadType, BoundPropagate conversion, values)
                                   Type = boxType
                                   Origin = range }))
@@ -1495,7 +1531,7 @@ module Binding =
                 Error(diagnostic "SEM118" tree range "change/take is only valid on a call argument")
             | LabeledExpression _ -> Error(diagnostic "SEM141" tree range "argument label is only valid in a call")
             | PanicExpression _ ->
-                validateMustDropExit range
+                validateMustDropExit false range
 
                 Ok
                     { Kind = BoundPanic
@@ -1520,7 +1556,7 @@ module Binding =
                               Type = successType
                               Origin = range }
                     else
-                        validateMustDropExit range
+                        validateMustDropExit true range
 
                         match header.FailureType with
                         | None -> Error(diagnostic "SEM128" tree range "fail requires a function with 'fails E'")
@@ -1531,15 +1567,21 @@ module Binding =
                                   Type = successType
                                   Origin = range }))
             | CatchExpression(operandSyntax, arms, _) ->
-                let initialUses = armedUses
                 let outer = localNames ()
-                let initialAvailability = availability outer
                 let operand = bindCaptured bindExpression operandSyntax
 
                 operand
                 |> Result.bind (fun (operand: BoundExpression) ->
                     match capturedFailure operand with
                     | None -> Error(diagnostic "SEM129" tree range "catch requires one stable native failure type")
+                    | Some failureType when not (isCopy Set.empty failureType) ->
+                        Error(
+                            diagnostic
+                                "SEM175"
+                                tree
+                                range
+                                "catch of a non-Copy failure requires Phase 3 projected-owner disposition"
+                        )
                     | Some failureType ->
                         let errorLocal, next = SemanticContext.addLocal context
                         context <- next
@@ -1560,7 +1602,7 @@ module Binding =
                               Range = range }
 
                         let afterOperand = availability outer
-                        restoreAvailability initialAvailability
+                        let afterOperandUses = armedUses
 
                         let handler =
                             match expectedType with
@@ -1576,22 +1618,21 @@ module Binding =
                         let afterHandler = availability outer
 
                         if
-                            initialAvailability
+                            afterOperand
                             |> Map.exists (fun name _ ->
                                 isMustDrop Set.empty locals[name].Type
-                                && (afterOperand[name] <> afterHandler[name]
-                                    || afterOperand[name] <> initialAvailability[name]))
+                                && afterOperand[name] <> afterHandler[name])
                         then
                             errors.Add(
                                 diagnostic "SEM169" tree range "catch cannot conditionally consume MustDrop ownership"
                             )
 
-                            restoreAvailability initialAvailability
+                            restoreAvailability afterOperand
 
-                        if armedUses <> initialUses then
+                        if armedUses <> afterOperandUses then
                             errors.Add(diagnostic "SEM169" tree range "catch cannot conditionally consume a resource")
 
-                            armedUses <- initialUses
+                            armedUses <- afterOperandUses
 
                         handler
                         |> Result.bind (fun handler ->
@@ -1622,6 +1663,14 @@ module Binding =
                 |> Result.bind (fun (operand: BoundExpression) ->
                     match capturedFailure operand with
                     | None -> Error(diagnostic "SEM131" tree range "attempt requires one stable native failure type")
+                    | Some failureType when not (isCopy Set.empty failureType) ->
+                        Error(
+                            diagnostic
+                                "SEM175"
+                                tree
+                                range
+                                "attempt of a non-Copy failure requires Phase 3 projected-owner disposition"
+                        )
                     | Some failureType ->
                         typeDefinitions
                         |> Map.toSeq
@@ -1700,7 +1749,9 @@ module Binding =
                                         Error(diagnostic "SEM134" tree range "try requires a function with 'fails E'")
                                     | Some ambient ->
                                         resolveFailureConversion errorField.Type ambient range
-                                        |> Result.map BoundPropagate
+                                        |> Result.map (fun conversion ->
+                                            validateMustDropExit true range
+                                            BoundPropagate conversion)
 
                             failure
                             |> Result.map (fun failure ->
@@ -2203,7 +2254,9 @@ module Binding =
                 |> Result.bind (fun value ->
                     if value.Type <> expectedType then
                         Error(diagnostic "SEM019" tree (expressionRange syntax) "stored value has the wrong type")
-                    elif not (isMustDrop Set.empty expectedType) then
+                    elif not explicitTake && not (isMustDrop Set.empty expectedType) then
+                        Ok value
+                    elif isCopy Set.empty expectedType then
                         Ok value
                     else
                         match operand with
@@ -2481,7 +2534,7 @@ module Binding =
                 | Ok value ->
                     match value.Kind with
                     | BoundFail _
-                    | BoundPanic -> validateMustDropExit range
+                    | BoundPanic -> validateMustDropExit false range
                     | _ -> ()
 
                     Some(BoundExpressionStatement(value, range))
@@ -2491,7 +2544,7 @@ module Binding =
             | ReturnStatement(Some value, range) ->
                 match bindTransfer header.ResultType value with
                 | Ok value when value.Type = header.ResultType ->
-                    validateMustDropExit range
+                    validateMustDropExit false range
                     let returnLocal, next = SemanticContext.addLocal context
                     context <- next
                     Some(BoundReturn(returnLocal, value, range))
@@ -2503,7 +2556,7 @@ module Binding =
                     None
             | ReturnStatement(None, range) ->
                 if header.ResultType = builtins.Unit then
-                    validateMustDropExit range
+                    validateMustDropExit false range
                     let returnLocal, next = SemanticContext.addLocal context
                     context <- next
 
@@ -2974,6 +3027,7 @@ module Binding =
                           ConformanceId = None
                           IsCleanup = false
                           Parameters = parameters
+                          TakeFailureDispositions = []
                           ResultType = builtins.Unit
                           FailureType = None
                           Body =
@@ -3034,10 +3088,13 @@ module Binding =
         |> List.iter (fun parameter ->
             errors.Add(
                 diagnostic
-                    "SEM170"
+                    (if header.FailureType.IsSome then "SEM174" else "SEM170")
                     tree
                     parameter.Origin
-                    $"MustDrop parameter '{parameter.Name}' is not consumed or transferred"
+                    (if header.FailureType.IsSome then
+                         $"fallible Take owner '{parameter.Name}' has no Returned, Transferred, Discharged, or Committed disposition"
+                     else
+                         $"MustDrop parameter '{parameter.Name}' is not consumed or transferred")
             ))
 
         if header.ResultType <> builtins.Unit && not (sequenceDiverges statements) then
@@ -3055,6 +3112,7 @@ module Binding =
                   ConformanceId = header.ConformanceId
                   IsCleanup = header.IsCleanup
                   Parameters = parameters
+                  TakeFailureDispositions = []
                   ResultType = header.ResultType
                   FailureType = header.FailureType
                   Body =
@@ -4457,6 +4515,25 @@ module Binding =
                             || (storedFields definition
                                 |> List.exists (fun field -> isMustDrop (Set.add typeId visiting) field.Type))
 
+                let rec isDispositionCopy visiting typeId =
+                    if
+                        typeId = builtins.I32
+                        || typeId = builtins.Bool
+                        || typeId = builtins.Unit
+                        || typeId = builtins.AllocError
+                    then
+                        true
+                    elif Set.contains typeId visiting then
+                        true
+                    else
+                        match Map.tryFind typeId definitionsById with
+                        | Some definition when definition.MoveOnlyRoot || definition.MustDropRoot -> false
+                        | Some { Kind = BoxType _ } -> false
+                        | Some definition ->
+                            storedFields definition
+                            |> List.forall (fun field -> isDispositionCopy (Set.add typeId visiting) field.Type)
+                        | None -> false
+
                 let validateAttributes (allowed: Set<string>) (_range: TextRange) (attributes: Token list) =
                     attributes
                     |> List.groupBy _.Text
@@ -5418,6 +5495,222 @@ module Binding =
                                 "defer action must be transitively noalloc, no_panic, no_trap, and infallible"
                         ))
 
+                    let exactFunction functionId =
+                        Map.tryFind functionId applicationTemplatesById
+                        |> Option.defaultValue functionId
+                        |> fun target -> Map.tryFind target functionsById
+
+                    let interfaceTargets subject interfaceId slot =
+                        let targets exact =
+                            semanticConformances
+                            |> Seq.filter (fun conformance ->
+                                conformance.InterfaceId = interfaceId
+                                && (not exact || conformance.TargetTypeId = subject))
+                            |> Seq.choose (fun conformance ->
+                                conformance.MethodBindings |> List.tryFind (fst >> (=) slot) |> Option.map snd)
+                            |> Seq.distinct
+                            |> Seq.toList
+
+                        match targets true with
+                        | [] -> targets false
+                        | exact -> exact
+
+                    let directTakenLocal (value: BoundExpression) =
+                        match value with
+                        | { Kind = BoundPass(index, Take, true, _, { Kind = BoundLocal local }) } -> Some(index, local)
+                        | _ -> None
+
+                    let directDisposition target =
+                        match exactFunction target with
+                        | Some function' when function'.FailureType.IsSome -> None
+                        | Some function' when function'.IsCleanup -> Some(Discharged target)
+                        | Some _ -> Some(Committed target)
+                        | None -> None
+
+                    let analyzeParameter (function': BoundFunction) (parameter: BoundParameter) =
+                        let rec analyzeExpression inFailurePayload (value: BoundExpression) =
+                            let many values =
+                                values
+                                |> List.map (analyzeExpression inFailurePayload)
+                                |> List.fold
+                                    (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
+                                        Set.union dispositions nextDispositions,
+                                        Set.union dependencies nextDependencies)
+                                    (Set.empty, Set.empty)
+
+                            let call target values =
+                                let nested = many values
+
+                                values
+                                |> List.choose directTakenLocal
+                                |> List.filter (snd >> (=) parameter.LocalId)
+                                |> List.fold
+                                    (fun (dispositions, dependencies) (index, _) ->
+                                        match directDisposition target with
+                                        | Some disposition -> Set.add disposition dispositions, dependencies
+                                        | None -> dispositions, Set.add (target, index) dependencies)
+                                    nested
+
+                            match value.Kind with
+                            | BoundTransfer(true, _, { Kind = BoundLocal local }) when local = parameter.LocalId ->
+                                if inFailurePayload then
+                                    Set.singleton Returned, Set.empty
+                                else
+                                    Set.empty, Set.empty
+                            | BoundCall(target, _, _, values) -> call target values
+                            | BoundInterfaceCall(subject, interfaceId, slot, values) ->
+                                interfaceTargets subject interfaceId slot
+                                |> List.map (fun target -> call target values)
+                                |> List.fold
+                                    (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
+                                        Set.union dispositions nextDispositions,
+                                        Set.union dependencies nextDependencies)
+                                    (many values)
+                            | BoundBoxCreate(_, _, values) ->
+                                let dispositions, dependencies = many values
+
+                                values
+                                |> List.choose directTakenLocal
+                                |> List.filter (snd >> (=) parameter.LocalId)
+                                |> List.fold
+                                    (fun (dispositions, dependencies) _ -> Set.add Returned dispositions, dependencies)
+                                    (dispositions, dependencies)
+                            | BoundFail(_, nested, _, BoundPropagate _) -> analyzeExpression true nested
+                            | BoundFail(_, nested, _, BoundCapture) -> analyzeExpression false nested
+                            | BoundTransfer(_, _, nested)
+                            | BoundPass(_, _, _, _, nested)
+                            | BoundUnary(_, nested)
+                            | BoundField(nested, _)
+                            | BoundIs(nested, _, _, _) -> analyzeExpression inFailurePayload nested
+                            | BoundBinary(left, _, right) -> many [ left; right ]
+                            | BoundProduct(_, fields) -> fields |> List.map snd |> many
+                            | BoundSumCase(_, _, values) -> many values
+                            | BoundMatch(subject, _, arms, _) ->
+                                subject
+                                :: (arms
+                                    |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
+                                |> many
+                            | BoundCatch(value, _, handler, _) -> many [ value; handler ]
+                            | BoundAttempt(nested, _, _, _, _)
+                            | BoundTryResult(nested, _, _, _, _, _, _, _) -> analyzeExpression inFailurePayload nested
+                            | _ -> Set.empty, Set.empty
+
+                        let rec statement =
+                            function
+                            | BoundLocalDeclaration(_, _, value, _)
+                            | BoundAssignment(_, value, _)
+                            | BoundExpressionStatement(value, _)
+                            | BoundReturn(_, value, _) -> analyzeExpression false value
+                            | BoundIf(condition, yes, no, _) ->
+                                sequence (BoundExpressionStatement(condition, condition.Origin) :: yes @ no)
+                            | BoundWhile(condition, body, _) ->
+                                sequence (BoundExpressionStatement(condition, condition.Origin) :: body)
+                            | BoundLoop(body, _)
+                            | BoundBlock(body, _) -> sequence body
+                            | BoundUse(_, _, target, value, _) ->
+                                let dispositions, dependencies = analyzeExpression false value
+
+                                if value.Kind = BoundLocal parameter.LocalId then
+                                    Set.add (Discharged target) dispositions, dependencies
+                                else
+                                    dispositions, dependencies
+                            | BoundDefer(_, target, captures, _) when
+                                captures
+                                |> List.exists (fun (local, mode, _, _) -> local = parameter.LocalId && mode = Take)
+                                ->
+                                Set.singleton (Discharged target), Set.empty
+                            | _ -> Set.empty, Set.empty
+
+                        and sequence statements =
+                            statements
+                            |> List.map statement
+                            |> List.fold
+                                (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
+                                    Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
+                                (Set.empty, Set.empty)
+
+                        sequence function'.Body.Statements
+
+                    let requiredParameters (function': BoundFunction) =
+                        function'.Parameters
+                        |> List.mapi (fun index parameter -> index, parameter)
+                        |> List.filter (fun (_, parameter) ->
+                            function'.FailureType.IsSome
+                            && parameter.Mode = Take
+                            && not (isDispositionCopy Set.empty parameter.Type))
+
+                    let analyses =
+                        allBoundFunctions
+                        |> List.collect (fun function' ->
+                            requiredParameters function'
+                            |> List.map (fun (index, parameter) ->
+                                (function'.FunctionId, index), analyzeParameter function' parameter))
+                        |> Map.ofList
+
+                    let mutable summaries =
+                        analyses |> Map.map (fun _ (dispositions, _) -> dispositions)
+
+                    let mutable changed = true
+
+                    while changed do
+                        changed <- false
+
+                        for KeyValue(key, (direct, dependencies)) in analyses do
+                            let resolved =
+                                dependencies
+                                |> Seq.fold
+                                    (fun state (target, index) ->
+                                        let target =
+                                            Map.tryFind target applicationTemplatesById |> Option.defaultValue target
+
+                                        Map.tryFind (target, index) summaries
+                                        |> Option.map (Set.union state)
+                                        |> Option.defaultValue state)
+                                    direct
+
+                            if Map.tryFind key summaries <> Some resolved then
+                                summaries <- Map.add key resolved summaries
+                                changed <- true
+
+                    let finalizeFunction (function': BoundFunction) =
+                        let dispositions =
+                            requiredParameters function'
+                            |> List.map (fun (index, parameter) ->
+                                let key = function'.FunctionId, index
+
+                                let values =
+                                    match Map.tryFind key analyses with
+                                    | Some(_, dependencies) when
+                                        dependencies
+                                        |> Set.forall (fun dependency ->
+                                            Map.tryFind dependency summaries |> Option.exists (Set.isEmpty >> not))
+                                        ->
+                                        Map.tryFind key summaries |> Option.defaultValue Set.empty
+                                    | _ -> Set.empty
+
+                                if values.IsEmpty then
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM174"
+                                            tree
+                                            parameter.Origin
+                                            $"fallible Take owner '{parameter.Name}' has no verified Returned, Transferred, Discharged, or Committed disposition"
+                                    )
+
+                                index, values |> Set.toList)
+
+                        { function' with
+                            TakeFailureDispositions = dispositions }
+
+                    let finalizedFunctions = functions |> Seq.map finalizeFunction |> Seq.toList
+
+                    let finalizedFunctionTemplates =
+                        functionTemplates
+                        |> Seq.map (fun template ->
+                            { template with
+                                Function = finalizeFunction template.Function })
+                        |> Seq.toList
+
                     if errors.Count > 0 then
                         Error(errors |> Seq.toList)
                     else
@@ -5437,8 +5730,8 @@ module Binding =
                                       CaseIds = application.CaseIds
                                       Concrete = isConcrete Set.empty application.TypeId })
                                 |> Seq.toList
-                              Functions = functions |> Seq.toList
-                              FunctionTemplates = functionTemplates |> Seq.toList
+                              Functions = finalizedFunctions
+                              FunctionTemplates = finalizedFunctionTemplates
                               FunctionApplications =
                                 functionApplications
                                 |> Seq.map (fun application ->

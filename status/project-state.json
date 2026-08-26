@@ -11,10 +11,10 @@
   "designFreeze": "complete",
   "currentPhase": 2,
   "currentLane": "semantic-core",
-  "activeGoal": "SC-008-fallible-take-disposition",
-  "nextGoal": "SC-008-fallible-take-disposition",
+  "activeGoal": "SC-009-phase2-closure",
+  "nextGoal": "SC-009-phase2-closure",
   "nextGoalProfile": "semantic-core",
-  "nextGoalMission": "Prove exactly one Returned, Transferred, Discharged, or Committed disposition for every fallible Take owner on every failure edge, including Rejected[T,E] where canonical APIs require it.",
+  "nextGoalMission": "Close the remaining honest Phase-2 surface: audit opaque and erased interface forms, implement the dependency-ready Std.Kernel subset, then perform the full Semantic Core review and publication.",
   "rootProfile": "native-spine",
   "blockers": [],
   "features": {

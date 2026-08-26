@@ -106,6 +106,7 @@ type MirFunction =
       OwnerTypeId: TypeId option
       IsCleanup: bool
       Parameters: MirParameter list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
       FailureType: TypeId option
       Blocks: MirBlock list }
@@ -770,6 +771,16 @@ module Pipeline =
                               IsUsing = parameter.IsUsing
                               Mode = parameter.Mode
                               Type = substituteType substitution parameter.Type })
+                      TakeFailureDispositions =
+                        template.Function.TakeFailureDispositions
+                        |> List.map (fun (index, dispositions) ->
+                            index,
+                            dispositions
+                            |> List.map (function
+                                | Transferred typeId -> Transferred(substituteType substitution typeId)
+                                | Discharged target -> Discharged(substituteFunction substitution target)
+                                | Committed target -> Committed(substituteFunction substitution target)
+                                | Returned -> Returned))
                       ResultType = substituteType substitution template.Function.ResultType
                       FailureType = template.Function.FailureType |> Option.map (substituteType substitution)
                       Blocks =
@@ -1157,7 +1168,8 @@ module Pipeline =
                     let many values = values |> List.exists containsTransfer
 
                     match value.Kind with
-                    | MirTransfer _ -> true
+                    | MirTransfer _
+                    | MirPass(_, Take, true, _, _) -> true
                     | MirPass(_, _, _, _, nested)
                     | MirUnary(_, nested)
                     | MirField(nested, _)
@@ -1194,7 +1206,9 @@ module Pipeline =
                     values
                     |> List.mapi (fun index value ->
                         not (containsTransfer value)
-                        || (values |> List.skip (index + 1) |> List.forall (mayExit >> not)))
+                        || (values
+                            |> List.mapi (fun otherIndex other -> otherIndex, other)
+                            |> List.forall (fun (otherIndex, other) -> otherIndex = index || not (mayExit other))))
                     |> List.forall id
 
                 match value.Kind with
@@ -1207,7 +1221,7 @@ module Pipeline =
                         | _ -> false)
                     && validTransferValue false nested
                 | MirCall(_, values)
-                | MirInterfaceCall(_, _, _, values) -> all false values
+                | MirInterfaceCall(_, _, _, values) -> ordered values && all false values
                 | MirSumCase(_, _, values) -> ordered values && all true values
                 | MirPass(_, _, _, _, nested)
                 | MirUnary(_, nested)
@@ -1260,7 +1274,12 @@ module Pipeline =
                             | Some(MirInterfaceInvokePanic(_, _, _, values, _, _))
                             | Some(MirBoxCreate(_, _, values, _, _))
                             | Some(MirSystemBoxAllocate(_, _, values, _, _)) ->
-                                values |> List.forall (validTransferValue false) |> not
+                                not (
+                                    validTransferValue
+                                        false
+                                        { Kind = MirCall(function'.FunctionId, values)
+                                          Type = builtins.Unit }
+                                )
                             | _ -> false)))
 
             let invalidGenericMetadata =
@@ -1453,6 +1472,25 @@ module Pipeline =
                         || ((definition.Fields @ (definition.Cases |> List.collect _.Fields))
                             |> List.exists (fun field -> isMustDrop (Set.add typeId visiting) field.Type))
 
+            let rec dispositionCopy visiting typeId =
+                if
+                    typeId = builtins.I32
+                    || typeId = builtins.Bool
+                    || typeId = builtins.Unit
+                    || typeId = builtins.AllocError
+                then
+                    true
+                elif Set.contains typeId visiting then
+                    true
+                else
+                    match Map.tryFind typeId typeDefinitions with
+                    | Some definition when definition.MoveOnlyRoot || definition.MustDropRoot -> false
+                    | Some { Kind = MirBox _ } -> false
+                    | Some definition ->
+                        (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                        |> List.forall (fun field -> dispositionCopy (Set.add typeId visiting) field.Type)
+                    | None -> false
+
             let validResultApplication typeId =
                 match Map.tryFind typeId typeApplications with
                 | None -> false
@@ -1505,6 +1543,258 @@ module Pipeline =
                 effectiveFunctions
                 |> List.map (fun function' -> function'.FunctionId, function')
                 |> Map.ofList
+
+            let dispositionInterfaceTargets subject interfaceId slot =
+                let targets exact =
+                    body.Conformances
+                    |> List.filter (fun conformance ->
+                        conformance.InterfaceId = interfaceId
+                        && (not exact || conformance.TargetTypeId = subject))
+                    |> List.choose (fun conformance ->
+                        conformance.MethodBindings |> List.tryFind (fst >> (=) slot) |> Option.map snd)
+                    |> List.distinct
+
+                match targets true with
+                | [] -> targets false
+                | exact -> exact
+
+            let dispositionTakenLocal (value: MirValue) =
+                match value.Kind with
+                | MirPass(index, Take, true, _, { Kind = MirLoadLocal local }) -> Some(index, local)
+                | _ -> None
+
+            let directTakeDisposition target =
+                match Map.tryFind target functionsById with
+                | Some function' when function'.FailureType.IsSome -> None
+                | Some function' when function'.IsCleanup -> Some(Discharged target)
+                | Some _ -> Some(Committed target)
+                | None -> None
+
+            let invalidDispositionFailureType (function': MirFunction) =
+                function'.FailureType
+                |> Option.exists (fun typeId ->
+                    typeId = builtins.Allocator
+                    || (Map.tryFind typeId typeDefinitions
+                        |> Option.exists (fun definition ->
+                            match definition.Kind with
+                            | MirBox _ -> true
+                            | _ -> false)))
+
+            let analyzeTakeDisposition (function': MirFunction) parameterLocal =
+                let rec analyzeValue inFailurePayload (value: MirValue) =
+                    let many values =
+                        values
+                        |> List.map (analyzeValue inFailurePayload)
+                        |> List.fold
+                            (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
+                                Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
+                            (Set.empty, Set.empty)
+
+                    let call target values =
+                        values
+                        |> List.choose dispositionTakenLocal
+                        |> List.filter (snd >> (=) parameterLocal)
+                        |> List.fold
+                            (fun (dispositions, dependencies) (index, _) ->
+                                match directTakeDisposition target with
+                                | Some disposition -> Set.add disposition dispositions, dependencies
+                                | None -> dispositions, Set.add (target, index) dependencies)
+                            (many values)
+
+                    match value.Kind with
+                    | MirTransfer(true, _, { Kind = MirLoadLocal local }) when local = parameterLocal ->
+                        if inFailurePayload then
+                            Set.singleton Returned, Set.empty
+                        else
+                            Set.empty, Set.empty
+                    | MirCall(target, values) -> call target values
+                    | MirInterfaceCall(subject, interfaceId, slot, values) ->
+                        dispositionInterfaceTargets subject interfaceId slot
+                        |> List.map (fun target -> call target values)
+                        |> List.fold
+                            (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
+                                Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
+                            (many values)
+                    | MirTransfer(_, _, nested)
+                    | MirPass(_, _, _, _, nested)
+                    | MirUnary(_, nested)
+                    | MirField(nested, _)
+                    | MirCaseTest(nested, _)
+                    | MirCasePayload(nested, _, _) -> analyzeValue inFailurePayload nested
+                    | MirBinary(left, _, right) -> many [ left; right ]
+                    | MirProduct(_, fields) -> fields |> List.map snd |> many
+                    | MirSumCase(_, _, values) -> many values
+                    | _ -> Set.empty, Set.empty
+
+                let instruction failurePayloadLocal =
+                    function
+                    | MirStoreLocal(local, value) -> analyzeValue (failurePayloadLocal = Some local) value
+                    | MirEvaluate value -> analyzeValue false value
+                    | MirRegisterCleanup(_, MirDeferredThunk(target, captures)) when
+                        captures
+                        |> List.exists (fun (local, mode, _, _) -> local = parameterLocal && mode = Take)
+                        ->
+                        Set.singleton (Discharged target), Set.empty
+                    | _ -> Set.empty, Set.empty
+
+                let terminator =
+                    function
+                    | Some(MirReturn value) -> analyzeValue false value
+                    | Some(MirFail value) -> analyzeValue true value
+                    | Some(MirInvoke(target, values, _, _))
+                    | Some(MirInvokeNoPanic(target, values, _))
+                    | Some(MirInvokePanic(target, values, _, _))
+                    | Some(MirInvokeFailurePanic(target, values, _, _, _)) ->
+                        let nested = values |> List.map (analyzeValue false)
+
+                        values
+                        |> List.choose dispositionTakenLocal
+                        |> List.filter (snd >> (=) parameterLocal)
+                        |> List.fold
+                            (fun (dispositions, dependencies) (index, _) ->
+                                match directTakeDisposition target with
+                                | Some disposition -> Set.add disposition dispositions, dependencies
+                                | None -> dispositions, Set.add (target, index) dependencies)
+                            (nested
+                             |> List.fold
+                                 (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
+                                     Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
+                                 (Set.empty, Set.empty))
+                    | Some(MirInterfaceInvokePanic(subject, interfaceId, slot, values, _, _)) ->
+                        dispositionInterfaceTargets subject interfaceId slot
+                        |> List.map (fun target ->
+                            values
+                            |> List.choose dispositionTakenLocal
+                            |> List.filter (snd >> (=) parameterLocal)
+                            |> List.fold
+                                (fun (dispositions, dependencies) (index, _) ->
+                                    match directTakeDisposition target with
+                                    | Some disposition -> Set.add disposition dispositions, dependencies
+                                    | None -> dispositions, Set.add (target, index) dependencies)
+                                (Set.empty, Set.empty))
+                        |> List.fold
+                            (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
+                                Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
+                            (Set.empty, Set.empty)
+                    | Some(MirBoxCreate(_, _, values, _, _))
+                    | Some(MirSystemBoxAllocate(_, _, values, _, _)) ->
+                        values
+                        |> List.choose dispositionTakenLocal
+                        |> List.filter (snd >> (=) parameterLocal)
+                        |> List.fold
+                            (fun (dispositions, dependencies) _ -> Set.add Returned dispositions, dependencies)
+                            (Set.empty, Set.empty)
+                    | Some(MirTryResult(value, _, _, _, _))
+                    | Some(MirBranch(value, _, _)) -> analyzeValue false value
+                    | _ -> Set.empty, Set.empty
+
+                function'.Blocks
+                |> List.collect (fun block ->
+                    let failurePayloadLocal =
+                        match block.Terminator with
+                        | Some(MirFail { Kind = MirLoadLocal local }) -> Some local
+                        | _ -> None
+
+                    (block.Instructions |> List.map (instruction failurePayloadLocal))
+                    @ [ terminator block.Terminator ])
+                |> List.fold
+                    (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
+                        Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
+                    (Set.empty, Set.empty)
+
+            let takeDispositionAnalyses =
+                effectiveFunctions
+                |> List.collect (fun function' ->
+                    function'.Parameters
+                    |> List.mapi (fun index parameter -> index, parameter)
+                    |> List.filter (fun (_, parameter) ->
+                        function'.FailureType.IsSome
+                        && not (invalidDispositionFailureType function')
+                        && parameter.Mode = Take
+                        && not (dispositionCopy Set.empty parameter.Type))
+                    |> List.map (fun (index, parameter) ->
+                        (function'.FunctionId, index), analyzeTakeDisposition function' parameter.LocalId))
+                |> Map.ofList
+
+            let mutable verifiedTakeDispositions =
+                takeDispositionAnalyses |> Map.map (fun _ (dispositions, _) -> dispositions)
+
+            let mutable takeDispositionChanged = true
+
+            while takeDispositionChanged do
+                takeDispositionChanged <- false
+
+                for KeyValue(key, (direct, dependencies)) in takeDispositionAnalyses do
+                    let resolved =
+                        dependencies
+                        |> Seq.fold
+                            (fun state dependency ->
+                                Map.tryFind dependency verifiedTakeDispositions
+                                |> Option.map (Set.union state)
+                                |> Option.defaultValue state)
+                            direct
+
+                    if Map.tryFind key verifiedTakeDispositions <> Some resolved then
+                        verifiedTakeDispositions <- Map.add key resolved verifiedTakeDispositions
+                        takeDispositionChanged <- true
+
+            let invalidTakeDispositions =
+                effectiveFunctions
+                |> List.exists (fun function' ->
+                    let expected =
+                        function'.Parameters
+                        |> List.mapi (fun index parameter -> index, parameter)
+                        |> List.choose (fun (index, parameter) ->
+                            if
+                                function'.FailureType.IsSome
+                                && not (invalidDispositionFailureType function')
+                                && parameter.Mode = Take
+                                && not (dispositionCopy Set.empty parameter.Type)
+                            then
+                                let key = function'.FunctionId, index
+
+                                let values =
+                                    match Map.tryFind key takeDispositionAnalyses with
+                                    | Some(_, dependencies) when
+                                        dependencies
+                                        |> Set.forall (fun dependency ->
+                                            Map.tryFind dependency verifiedTakeDispositions
+                                            |> Option.exists (Set.isEmpty >> not))
+                                        ->
+                                        Map.tryFind key verifiedTakeDispositions |> Option.defaultValue Set.empty
+                                    | _ -> Set.empty
+
+                                Some(index, values |> Set.toList)
+                            else
+                                None)
+
+                    if expected |> List.exists (snd >> List.isEmpty) then
+                        true
+                    elif expectedPhase = Primitive || expectedPhase = CodegenReady then
+                        let requiredIndices = expected |> List.map fst
+
+                        expected <> function'.TakeFailureDispositions
+                        || (function'.TakeFailureDispositions |> List.map fst) <> requiredIndices
+                        || (function'.TakeFailureDispositions
+                            |> List.exists (fun (index, dispositions) ->
+                                index < 0
+                                || index >= function'.Parameters.Length
+                                || dispositions.IsEmpty
+                                || dispositions <> (dispositions |> List.distinct |> List.sort)
+                                || (dispositions
+                                    |> List.exists (function
+                                        | Returned -> false
+                                        | Transferred typeId -> not (validTypes.Contains typeId)
+                                        | Discharged target ->
+                                            Map.tryFind target functionsById
+                                            |> Option.forall (fun target' ->
+                                                not target'.IsCleanup || target'.FailureType.IsSome)
+                                        | Committed target ->
+                                            Map.tryFind target functionsById
+                                            |> Option.forall (fun target' ->
+                                                target'.IsCleanup || target'.FailureType.IsSome)))))
+                    else
+                        expected <> function'.TakeFailureDispositions)
 
             let rec cleanupFunctionSafe visiting functionId =
                 if Set.contains functionId visiting then
@@ -1799,6 +2089,8 @@ module Pipeline =
 
             if invalidTransferPlacement then
                 Error "MIR056 invalid storage transfer placement"
+            elif invalidTakeDispositions then
+                Error "MIR057 invalid fallible Take disposition"
             elif invalidGenericMetadata then
                 Error "MIR030 invalid generic application metadata"
             elif
@@ -2310,7 +2602,12 @@ module Pipeline =
                                 | _ -> false
 
                             let rec isCopy visiting typeId =
-                                if typeId = builtins.I32 || typeId = builtins.Bool || typeId = builtins.Unit then
+                                if
+                                    typeId = builtins.I32
+                                    || typeId = builtins.Bool
+                                    || typeId = builtins.Unit
+                                    || typeId = builtins.AllocError
+                                then
                                     true
                                 elif Set.contains typeId visiting then
                                     true
@@ -2624,12 +2921,15 @@ module Pipeline =
                                                     | MirBox _ -> true
                                                     | _ -> false)))
 
-                                    let hasUnresolvedMustDropOwner (available: Set<LocalId>) =
+                                    let hasUnresolvedOwner failureEdge (available: Set<LocalId>) =
                                         not function'.IsCleanup
                                         && ((function'.Parameters
                                              |> List.exists (fun parameter ->
                                                  parameter.Mode = Take
-                                                 && isMustDrop Set.empty parameter.Type
+                                                 && (isMustDrop Set.empty parameter.Type
+                                                     || (failureEdge
+                                                         && function'.FailureType.IsSome
+                                                         && not (dispositionCopy Set.empty parameter.Type)))
                                                  && available.Contains parameter.LocalId))
                                             || ((expectedPhase = Primitive || expectedPhase = CodegenReady)
                                                 && (available
@@ -2653,7 +2953,7 @@ module Pipeline =
 
                                             if hasUnreclaimedStorage nextAvailable then
                                                 problem <- Some "MIR042 final storage owner was not reclaimed"
-                                            elif hasUnresolvedMustDropOwner nextAvailable then
+                                            elif hasUnresolvedOwner false nextAvailable then
                                                 problem <- Some "MIR055 MustDrop parameter escapes return"
                                         | Error value, _
                                         | _, Error value -> problem <- Some value
@@ -2661,14 +2961,14 @@ module Pipeline =
                                         match verify block.Id assigned facts value, ownership available value with
                                         | Ok(), Ok nextAvailable when hasUnreclaimedStorage nextAvailable ->
                                             problem <- Some "MIR042 final storage owner was not reclaimed"
-                                        | Ok(), Ok nextAvailable when hasUnresolvedMustDropOwner nextAvailable ->
-                                            problem <- Some "MIR055 MustDrop parameter escapes failure"
+                                        | Ok(), Ok nextAvailable when hasUnresolvedOwner true nextAvailable ->
+                                            problem <- Some "MIR057 fallible Take owner escapes failure"
                                         | Ok(), Ok _ -> ()
                                         | Error value, _
                                         | _, Error value -> problem <- Some value
                                     | Some MirPanic when hasUnreclaimedStorage available ->
                                         problem <- Some "MIR042 final storage owner was not reclaimed"
-                                    | Some MirPanic when hasUnresolvedMustDropOwner available ->
+                                    | Some MirPanic when hasUnresolvedOwner false available ->
                                         problem <- Some "MIR055 MustDrop parameter escapes panic"
                                     | Some MirPanic
                                     | Some MirTrap -> ()
@@ -3991,6 +4291,7 @@ module Pipeline =
                   IsUsing = parameter.IsUsing
                   Mode = parameter.Mode
                   Type = parameter.Type })
+          TakeFailureDispositions = body.TakeFailureDispositions
           ResultType = body.ResultType
           FailureType = body.FailureType
           Blocks =
@@ -4646,6 +4947,8 @@ module Pipeline =
             let retirements available (value: MirValue) =
                 let rec visit available (value: MirValue) =
                     match value.Kind with
+                    | MirTransfer(true, _, { Kind = MirLoadLocal local }) -> Set.remove local available
+                    | MirTransfer(_, _, nested) -> visit available nested
                     | MirPass(_, Take, true, _, { Kind = MirLoadLocal local }) -> Set.remove local available
                     | MirPass(_, _, _, _, nested)
                     | MirUnary(_, nested)
@@ -4688,12 +4991,12 @@ module Pipeline =
                         problem <- Some "MIR052 invalid cleanup disarm"
                         stack
 
-                let rec rewriteValue stack (value: MirValue) =
+                let rec rewriteValue preserveTransfers stack (value: MirValue) =
                     let rewriteMany stack (values: MirValue list) =
                         values
                         |> List.fold
                             (fun (stack, values) value ->
-                                let stack, value = rewriteValue stack value
+                                let stack, value = rewriteValue preserveTransfers stack value
                                 stack, value :: values)
                             (stack, [])
                         |> fun (stack, values) -> stack, List.rev values
@@ -4704,7 +5007,7 @@ module Pipeline =
                             (fun (stack, values) (argument: MirValue) ->
                                 match argument.Kind with
                                 | MirPass(index, mode, retires, cleanup, passed) ->
-                                    let stack, passed = rewriteValue stack passed
+                                    let stack, passed = rewriteValue false stack passed
                                     let stack = cleanup |> Option.map (disarm stack) |> Option.defaultValue stack
 
                                     stack,
@@ -4730,37 +5033,43 @@ module Pipeline =
                         stack,
                         { value with
                             Kind = MirInterfaceCall(subject, interfaceId, target, arguments) }
-                    | MirTransfer(_, cleanup, nested) ->
-                        let stack, nested = rewriteValue stack nested
+                    | MirTransfer(retires, cleanup, nested) ->
+                        let stack, nested = rewriteValue preserveTransfers stack nested
                         let stack = cleanup |> Option.map (disarm stack) |> Option.defaultValue stack
-                        stack, nested
+
+                        if preserveTransfers then
+                            stack,
+                            { value with
+                                Kind = MirTransfer(retires, None, nested) }
+                        else
+                            stack, nested
                     | MirPass(index, mode, retires, cleanup, nested) ->
-                        let stack, nested = rewriteValue stack nested
+                        let stack, nested = rewriteValue preserveTransfers stack nested
                         let stack = cleanup |> Option.map (disarm stack) |> Option.defaultValue stack
 
                         stack,
                         { value with
                             Kind = MirPass(index, mode, retires, None, nested) }
                     | MirUnary(operation, nested) ->
-                        let stack, nested = rewriteValue stack nested
+                        let stack, nested = rewriteValue preserveTransfers stack nested
 
                         stack,
                         { value with
                             Kind = MirUnary(operation, nested) }
                     | MirField(nested, field) ->
-                        let stack, nested = rewriteValue stack nested
+                        let stack, nested = rewriteValue preserveTransfers stack nested
 
                         stack,
                         { value with
                             Kind = MirField(nested, field) }
                     | MirCaseTest(nested, caseId) ->
-                        let stack, nested = rewriteValue stack nested
+                        let stack, nested = rewriteValue preserveTransfers stack nested
 
                         stack,
                         { value with
                             Kind = MirCaseTest(nested, caseId) }
                     | MirCasePayload(nested, caseId, fieldId) ->
-                        let stack, nested = rewriteValue stack nested
+                        let stack, nested = rewriteValue preserveTransfers stack nested
 
                         stack,
                         { value with
@@ -4772,8 +5081,8 @@ module Pipeline =
                         { value with
                             Kind = MirSumCase(typeId, caseId, values) }
                     | MirBinary(left, operation, right) ->
-                        let stack, left = rewriteValue stack left
-                        let stack, right = rewriteValue stack right
+                        let stack, left = rewriteValue preserveTransfers stack left
+                        let stack, right = rewriteValue preserveTransfers stack right
 
                         stack,
                         { value with
@@ -4783,7 +5092,7 @@ module Pipeline =
                             fields
                             |> List.fold
                                 (fun (stack, fields) (field, value) ->
-                                    let stack, value = rewriteValue stack value
+                                    let stack, value = rewriteValue preserveTransfers stack value
                                     stack, (field, value) :: fields)
                                 (stack, [])
 
@@ -4794,6 +5103,7 @@ module Pipeline =
 
                 let rewriteArguments stack arguments =
                     rewriteValue
+                        false
                         stack
                         { Kind = MirCall(function'.FunctionId, arguments)
                           Type = builtins.Unit }
@@ -4805,10 +5115,10 @@ module Pipeline =
                 let rewriteTerminator stack =
                     function
                     | Some(MirReturn value) ->
-                        let stack, value = rewriteValue stack value
+                        let stack, value = rewriteValue false stack value
                         stack, Some(MirReturn value)
                     | Some(MirFail value) ->
-                        let stack, value = rewriteValue stack value
+                        let stack, value = rewriteValue true stack value
                         stack, Some(MirFail value)
                     | Some(MirInvoke(target, arguments, success, failure)) ->
                         let stack, arguments = rewriteArguments stack arguments
@@ -4832,10 +5142,10 @@ module Pipeline =
                         let stack, arguments = rewriteArguments stack arguments
                         stack, Some(MirSystemBoxAllocate(payloadType, boxType, arguments, success, failure))
                     | Some(MirTryResult(value, okCase, success, errorCase, failure)) ->
-                        let stack, value = rewriteValue stack value
+                        let stack, value = rewriteValue false stack value
                         stack, Some(MirTryResult(value, okCase, success, errorCase, failure))
                     | Some(MirBranch(condition, yes, no)) ->
-                        let stack, condition = rewriteValue stack condition
+                        let stack, condition = rewriteValue false stack condition
                         stack, Some(MirBranch(condition, yes, no))
                     | terminator -> stack, terminator
 
@@ -4846,6 +5156,12 @@ module Pipeline =
 
                     while queue.Count > 0 && problem.IsNone do
                         let block = blocks[queue.Dequeue()]
+
+                        let failurePayloadLocal =
+                            match block.Terminator with
+                            | Some(MirFail { Kind = MirLoadLocal local }) -> Some local
+                            | _ -> None
+
                         let mutable stack = incoming[block.Id]
                         let instructions = ResizeArray<MirInstruction>()
                         let mutable cleanupDisarmed = Set.empty<CleanupId>
@@ -4914,11 +5230,11 @@ module Pipeline =
                                         | _ -> problem <- Some "MIR049 defer run is not exact LIFO"
                             | MirRunCleanups _ -> problem <- Some "MIR049 cleanup run exceeds active stack"
                             | MirStoreLocal(local, value) ->
-                                let next, value = rewriteValue stack value
+                                let next, value = rewriteValue (failurePayloadLocal = Some local) stack value
                                 stack <- next
                                 instructions.Add(MirStoreLocal(local, value))
                             | MirEvaluate value ->
-                                let next, value = rewriteValue stack value
+                                let next, value = rewriteValue false stack value
                                 stack <- next
                                 instructions.Add(MirEvaluate value)
                             | other -> instructions.Add other

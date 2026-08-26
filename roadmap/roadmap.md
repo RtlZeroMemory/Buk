@@ -40,10 +40,10 @@ captured Allocator plan, real System heap allocation, and automatic final-owner
 StorageReclaim transferred through `take Box[i32]`, plus validated concrete
 MustDrop roots and transitivity, exact `@cleanup` roles, `use`, consuming
 call-entry disarm, Unit/receivers, a unified static cleanup/defer stack, general
-defer thunks, generic cleanup specialization, and MustDrop return/product/sum
-carrier disposition. Next: complete fallible-Take disposition with exactly one
-Returned, Transferred, Discharged, or Committed failure-edge outcome; Phase 2
-remains active.
+defer thunks, generic cleanup specialization, MustDrop return/product/sum
+carrier disposition, and authenticated fallible-Take failure edges with exact
+Returned, Transferred, Discharged, or Committed outcomes. Next: close the
+remaining honest interface-runtime and Std.Kernel surface; Phase 2 remains active.
 
 ## Phase 3 — borrow core
 

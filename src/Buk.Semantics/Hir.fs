@@ -96,6 +96,7 @@ type HirBody =
       OwnerTypeId: TypeId option
       IsCleanup: bool
       Parameters: HirParameter list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
       FailureType: TypeId option
       Statements: HirStatement list
@@ -370,6 +371,7 @@ module Hir =
                       Mode = parameter.Mode
                       Type = parameter.Type
                       Origin = parameter.Origin })
+              TakeFailureDispositions = function'.TakeFailureDispositions
               ResultType = function'.ResultType
               FailureType = function'.FailureType
               Statements = function'.Body.Statements |> List.map lowerStatement
@@ -752,6 +754,14 @@ module Hir =
                                         |> List.map (fun parameter ->
                                             { parameter with
                                                 Type = substitute substitution parameter.Type })
+                                    TakeFailureDispositions =
+                                        template.Body.TakeFailureDispositions
+                                        |> List.map (fun (index, dispositions) ->
+                                            index,
+                                            dispositions
+                                            |> List.map (function
+                                                | Transferred typeId -> Transferred(substitute substitution typeId)
+                                                | disposition -> disposition))
                                     ResultType = substitute substitution template.Body.ResultType
                                     FailureType = template.Body.FailureType |> Option.map (substitute substitution) }))
 
@@ -817,6 +827,226 @@ module Hir =
                         | _ -> true
 
                     body.Statements |> List.forall statementSafe
+
+        let dispositionBodies =
+            (allBodies |> List.map (fun body -> body.FunctionId, body))
+            @ (program.FunctionApplications
+               |> List.choose (fun application ->
+                   effectiveBody application.FunctionId
+                   |> Option.map (fun body -> body.FunctionId, body)))
+            |> Map.ofList
+
+        let rec dispositionCopy visiting typeId =
+            if
+                typeId = builtins.I32
+                || typeId = builtins.Bool
+                || typeId = builtins.Unit
+                || typeId = builtins.AllocError
+            then
+                true
+            elif Set.contains typeId visiting then
+                true
+            else
+                match Map.tryFind typeId typeDefinitions with
+                | Some definition when definition.MoveOnlyRoot || definition.MustDropRoot -> false
+                | Some { Kind = HirBox _ } -> false
+                | Some definition ->
+                    (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                    |> List.forall (fun field -> dispositionCopy (Set.add typeId visiting) field.Type)
+                | None -> false
+
+        let interfaceTargets subject interfaceId slot =
+            let targets exact =
+                program.Conformances
+                |> List.filter (fun conformance ->
+                    conformance.InterfaceId = interfaceId
+                    && (not exact || conformance.TargetTypeId = subject))
+                |> List.choose (fun conformance ->
+                    conformance.MethodBindings |> List.tryFind (fst >> (=) slot) |> Option.map snd)
+                |> List.distinct
+
+            match targets true with
+            | [] -> targets false
+            | exact -> exact
+
+        let directTakenLocal (value: HirExpression) =
+            match value.Kind with
+            | HirPass(index, Take, true, _, { Kind = HirLocal local }) -> Some(index, local)
+            | _ -> None
+
+        let directDisposition target =
+            match effectiveBody target with
+            | Some body when body.FailureType.IsSome -> None
+            | Some body when body.IsCleanup -> Some(Discharged target)
+            | Some _ -> Some(Committed target)
+            | None -> None
+
+        let analyzeDisposition (body: HirBody) parameterLocal =
+            let rec analyzeExpression inFailurePayload (value: HirExpression) =
+                let many values =
+                    values
+                    |> List.map (analyzeExpression inFailurePayload)
+                    |> List.fold
+                        (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
+                            Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
+                        (Set.empty, Set.empty)
+
+                let call target values =
+                    values
+                    |> List.choose directTakenLocal
+                    |> List.filter (snd >> (=) parameterLocal)
+                    |> List.fold
+                        (fun (dispositions, dependencies) (index, _) ->
+                            match directDisposition target with
+                            | Some disposition -> Set.add disposition dispositions, dependencies
+                            | None -> dispositions, Set.add (target, index) dependencies)
+                        (many values)
+
+                match value.Kind with
+                | HirTransfer(true, _, { Kind = HirLocal local }) when local = parameterLocal ->
+                    if inFailurePayload then
+                        Set.singleton Returned, Set.empty
+                    else
+                        Set.empty, Set.empty
+                | HirCall(target, _, _, values) -> call target values
+                | HirInterfaceCall(subject, interfaceId, slot, values) ->
+                    interfaceTargets subject interfaceId slot
+                    |> List.map (fun target -> call target values)
+                    |> List.fold
+                        (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
+                            Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
+                        (many values)
+                | HirBoxCreate(_, _, values) ->
+                    values
+                    |> List.choose directTakenLocal
+                    |> List.filter (snd >> (=) parameterLocal)
+                    |> List.fold
+                        (fun (dispositions, dependencies) _ -> Set.add Returned dispositions, dependencies)
+                        (many values)
+                | HirFail(_, nested, _, HirPropagate _) -> analyzeExpression true nested
+                | HirFail(_, nested, _, HirCapture) -> analyzeExpression false nested
+                | HirTransfer(_, _, nested)
+                | HirPass(_, _, _, _, nested)
+                | HirUnary(_, nested)
+                | HirField(nested, _)
+                | HirIs(nested, _, _, _) -> analyzeExpression inFailurePayload nested
+                | HirBinary(left, _, right) -> many [ left; right ]
+                | HirProduct(_, fields) -> fields |> List.map snd |> many
+                | HirSumCase(_, _, values) -> many values
+                | HirMatch(subject, _, arms, _) ->
+                    subject
+                    :: (arms
+                        |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
+                    |> many
+                | HirCatch(left, _, right, _) -> many [ left; right ]
+                | HirAttempt(nested, _, _, _, _)
+                | HirTryResult(nested, _, _, _, _, _, _, _) -> analyzeExpression inFailurePayload nested
+                | _ -> Set.empty, Set.empty
+
+            let rec statement =
+                function
+                | HirLocalDeclaration(_, _, value, _)
+                | HirAssignment(_, value, _)
+                | HirExpressionStatement(value, _)
+                | HirReturn(_, value, _) -> analyzeExpression false value
+                | HirIf(condition, yes, no, _) ->
+                    sequence (HirExpressionStatement(condition, condition.Origin) :: yes @ no)
+                | HirWhile(condition, nested, _) ->
+                    sequence (HirExpressionStatement(condition, condition.Origin) :: nested)
+                | HirLoop(nested, _)
+                | HirBlock(nested, _) -> sequence nested
+                | HirUse(_, _, target, value, _) ->
+                    let dispositions, dependencies = analyzeExpression false value
+
+                    if value.Kind = HirLocal parameterLocal then
+                        Set.add (Discharged target) dispositions, dependencies
+                    else
+                        dispositions, dependencies
+                | HirDefer(_, target, captures, _) when
+                    captures
+                    |> List.exists (fun (local, mode, _, _) -> local = parameterLocal && mode = Take)
+                    ->
+                    Set.singleton (Discharged target), Set.empty
+                | _ -> Set.empty, Set.empty
+
+            and sequence statements =
+                statements
+                |> List.map statement
+                |> List.fold
+                    (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
+                        Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
+                    (Set.empty, Set.empty)
+
+            sequence body.Statements
+
+        let dispositionAnalyses =
+            dispositionBodies
+            |> Map.toList
+            |> List.collect (fun (functionId, body) ->
+                body.Parameters
+                |> List.mapi (fun index parameter -> index, parameter)
+                |> List.filter (fun (_, parameter) ->
+                    body.FailureType.IsSome
+                    && not (body.FailureType |> Option.exists isBox)
+                    && parameter.Mode = Take
+                    && not (dispositionCopy Set.empty parameter.Type))
+                |> List.map (fun (index, parameter) -> (functionId, index), analyzeDisposition body parameter.LocalId))
+            |> Map.ofList
+
+        let mutable verifiedDispositionSummaries =
+            dispositionAnalyses |> Map.map (fun _ (dispositions, _) -> dispositions)
+
+        let mutable dispositionChanged = true
+
+        while dispositionChanged do
+            dispositionChanged <- false
+
+            for KeyValue(key, (direct, dependencies)) in dispositionAnalyses do
+                let resolved =
+                    dependencies
+                    |> Seq.fold
+                        (fun state dependency ->
+                            Map.tryFind dependency verifiedDispositionSummaries
+                            |> Option.map (Set.union state)
+                            |> Option.defaultValue state)
+                        direct
+
+                if Map.tryFind key verifiedDispositionSummaries <> Some resolved then
+                    verifiedDispositionSummaries <- Map.add key resolved verifiedDispositionSummaries
+                    dispositionChanged <- true
+
+        let invalidTakeFailureDispositions =
+            dispositionBodies
+            |> Map.exists (fun functionId body ->
+                let expected =
+                    body.Parameters
+                    |> List.mapi (fun index parameter -> index, parameter)
+                    |> List.choose (fun (index, parameter) ->
+                        if
+                            body.FailureType.IsSome
+                            && not (body.FailureType |> Option.exists isBox)
+                            && parameter.Mode = Take
+                            && not (dispositionCopy Set.empty parameter.Type)
+                        then
+                            let key = functionId, index
+
+                            let values =
+                                match Map.tryFind key dispositionAnalyses with
+                                | Some(_, dependencies) when
+                                    dependencies
+                                    |> Set.forall (fun dependency ->
+                                        Map.tryFind dependency verifiedDispositionSummaries
+                                        |> Option.exists (Set.isEmpty >> not))
+                                    ->
+                                    Map.tryFind key verifiedDispositionSummaries |> Option.defaultValue Set.empty
+                                | _ -> Set.empty
+
+                            Some(index, values |> Set.toList)
+                        else
+                            None)
+
+                expected <> body.TakeFailureDispositions
+                || expected |> List.exists (snd >> List.isEmpty))
 
         let bodyUsings =
             allBodies
@@ -1114,7 +1344,8 @@ module Hir =
                 let many values = values |> List.exists containsTransfer
 
                 match value.Kind with
-                | HirTransfer _ -> true
+                | HirTransfer _
+                | HirPass(_, Take, true, _, _) -> true
                 | HirPass(_, _, _, _, nested)
                 | HirUnary(_, nested)
                 | HirField(nested, _)
@@ -1161,13 +1392,15 @@ module Hir =
                 values
                 |> List.mapi (fun index value ->
                     not (containsTransfer value)
-                    || (values |> List.skip (index + 1) |> List.forall (mayExit >> not)))
+                    || (values
+                        |> List.mapi (fun otherIndex other -> otherIndex, other)
+                        |> List.forall (fun (otherIndex, other) -> otherIndex = index || not (mayExit other))))
                 |> List.forall id
 
             match expression.Kind with
             | HirTransfer(retires, cleanup, value) ->
                 allowTransfer
-                && isMustDrop Set.empty expression.Type
+                && not (dispositionCopy Set.empty expression.Type)
                 && value.Type = expression.Type
                 && (match retires, cleanup, value.Kind with
                     | true, _, HirLocal _ -> true
@@ -1176,7 +1409,7 @@ module Hir =
                 && validTransferExpression false value
             | HirCall(_, _, _, values)
             | HirBoxCreate(_, _, values)
-            | HirInterfaceCall(_, _, _, values) -> all false values
+            | HirInterfaceCall(_, _, _, values) -> ordered values && all false values
             | HirSumCase(_, _, values) -> ordered values && all true values
             | HirPass(_, _, _, _, value)
             | HirUnary(_, value)
@@ -1320,7 +1553,8 @@ module Hir =
                 | HirLocal local when Map.tryFind local locals |> Option.exists (fst >> (=) expression.Type) -> Ok()
                 | HirTransfer(retires, cleanup, operand) when operand.Type = expression.Type ->
                     match retires, cleanup, operand.Kind with
-                    | true, _, HirLocal _ when isMustDrop Set.empty expression.Type -> verifyExpression locals operand
+                    | true, _, HirLocal _ when not (dispositionCopy Set.empty expression.Type) ->
+                        verifyExpression locals operand
                     | false, None, _ -> verifyExpression locals operand
                     | _ -> Error "HIR048 invalid storage transfer"
                 | HirCall(target, failureType, failure, arguments) ->
@@ -1830,9 +2064,17 @@ module Hir =
                     verifyFailureExpression ambient allowCapture value
                 | _ -> Error "HIR033 invalid function failure edge"
             | HirCatch(value, _, handler, _) ->
-                verifyFailureExpression ambient true value
-                |> Result.bind (fun () -> verifyFailureExpression ambient allowCapture handler)
-            | HirAttempt(value, _, _, _, _) -> verifyFailureExpression ambient true value
+                match capturedFailure value with
+                | Some failureType when not (dispositionCopy Set.empty failureType) ->
+                    Error "HIR050 catch discards a non-Copy failure carrier"
+                | _ ->
+                    verifyFailureExpression ambient true value
+                    |> Result.bind (fun () -> verifyFailureExpression ambient allowCapture handler)
+            | HirAttempt(value, _, _, _, _) ->
+                match capturedFailure value with
+                | Some failureType when not (dispositionCopy Set.empty failureType) ->
+                    Error "HIR050 attempt discards a non-Copy failure carrier"
+                | _ -> verifyFailureExpression ambient true value
             | HirTryResult(value, _, _, _, errorField, _, source, failure) ->
                 match Map.tryFind errorField fields, failure, ambient with
                 | Some(_, errorType), HirCapture, _ when allowCapture && source = errorType ->
@@ -1870,7 +2112,12 @@ module Hir =
             |> Option.defaultValue (Ok())
 
         let rec isCopy visiting typeId =
-            if typeId = builtins.I32 || typeId = builtins.Bool || typeId = builtins.Unit then
+            if
+                typeId = builtins.I32
+                || typeId = builtins.Bool
+                || typeId = builtins.Unit
+                || typeId = builtins.AllocError
+            then
                 true
             elif Set.contains typeId visiting then
                 true
@@ -1891,6 +2138,12 @@ module Hir =
             (available: Set<LocalId>)
             (expression: HirExpression)
             =
+            let mustDropRequired =
+                required
+                |> Set.filter (fun local ->
+                    Map.tryFind local locals
+                    |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId))
+
             let fold state (values: HirExpression list) =
                 values
                 |> List.fold
@@ -1974,11 +2227,23 @@ module Hir =
                 ownershipExpression required locals available operand
                 |> Result.bind (fun available ->
                     match retires, operand.Kind with
-                    | true, HirLocal local when isMustDrop Set.empty operand.Type -> Ok(Set.remove local available)
+                    | true, HirLocal local when not (isCopy Set.empty operand.Type) -> Ok(Set.remove local available)
                     | false, _ -> Ok available
                     | _ -> Error "HIR027 invalid storage transfer")
-            | HirCall(_, _, _, values)
-            | HirBoxCreate(_, _, values)
+            | HirCall(_, _, failure, values) ->
+                arguments values
+                |> Result.bind (fun available ->
+                    match failure with
+                    | Some(HirPropagate _) when not (Set.intersect required available |> Set.isEmpty) ->
+                        Error "HIR046 fallible Take owner escapes call failure"
+                    | _ -> Ok available)
+            | HirBoxCreate(_, failure, values) ->
+                arguments values
+                |> Result.bind (fun available ->
+                    match failure with
+                    | HirPropagate _ when not (Set.intersect required available |> Set.isEmpty) ->
+                        Error "HIR046 fallible Take owner escapes allocation failure"
+                    | _ -> Ok available)
             | HirInterfaceCall(_, _, _, values) -> arguments values
             | HirPass _ -> Error "HIR027 passing form outside call"
             | HirUnary(_, operand)
@@ -2056,7 +2321,7 @@ module Hir =
                         Error "HIR046 MustDrop parameter escapes failure")
             | HirFail(_, value, _, HirCapture) -> ownershipExpression required locals available value
             | HirPanic ->
-                if Set.intersect required available |> Set.isEmpty then
+                if Set.intersect mustDropRequired available |> Set.isEmpty then
                     Ok available
                 else
                     Error "HIR046 MustDrop parameter escapes panic"
@@ -2071,7 +2336,7 @@ module Hir =
                             (Set.add errorLocal available)
                             handler
                         |> Result.bind (fun afterHandler ->
-                            let afterHandler = Set.remove errorLocal afterHandler
+                            let afterHandler = Set.remove errorLocal afterHandler |> Set.intersect available
 
                             if afterHandler = available then
                                 Ok afterHandler
@@ -2138,6 +2403,7 @@ module Hir =
                         Ok(Map.remove cleanupId state)
                     | true, None, HirLocal owner when state |> Map.exists (fun _ active -> active = owner) ->
                         Error "HIR047 active cleanup owner transfers without disarm"
+                    | true, None, HirLocal _ -> Ok state
                     | true, Some _, _ -> Error "HIR047 invalid cleanup transfer disarm"
                     | false, None, _ -> Ok state
                     | _ -> Error "HIR047 invalid storage transfer")
@@ -2195,15 +2461,12 @@ module Hir =
             | HirCatch(value, _, handler, _) ->
                 verifyCleanupExpression state value
                 |> Result.bind (fun valueState ->
-                    if valueState <> state then
-                        Error "HIR047 catch operand conditionally disarms cleanup"
-                    else
-                        verifyCleanupExpression state handler
-                        |> Result.bind (fun handlerState ->
-                            if handlerState <> state then
-                                Error "HIR047 catch handler conditionally disarms cleanup"
-                            else
-                                Ok state))
+                    verifyCleanupExpression valueState handler
+                    |> Result.bind (fun handlerState ->
+                        if handlerState <> valueState then
+                            Error "HIR047 catch handler conditionally disarms cleanup"
+                        else
+                            Ok valueState))
             | HirFail(_, value, _, _)
             | HirTryResult(value, _, _, _, _, _, _, _)
             | HirAttempt(value, _, _, _, _) -> verifyCleanupExpression state value
@@ -2356,7 +2619,15 @@ module Hir =
                                 (match value.Kind with
                                  | HirTrap -> false
                                  | _ -> expressionStops value)
-                                && not (Set.intersect required available |> Set.isEmpty)
+                                && not (
+                                    Set.intersect
+                                        (required
+                                         |> Set.filter (fun local ->
+                                             Map.tryFind local locals
+                                             |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId)))
+                                        available
+                                    |> Set.isEmpty
+                                )
                             then
                                 Error "HIR046 MustDrop parameter escapes a controlled exit"
                             else
@@ -2364,7 +2635,13 @@ module Hir =
                     | HirReturn(_, value, _) ->
                         ownershipExpression required locals available value
                         |> Result.bind (fun available ->
-                            if not (Set.intersect required available |> Set.isEmpty) then
+                            let mustDropRequired =
+                                required
+                                |> Set.filter (fun local ->
+                                    Map.tryFind local locals
+                                    |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId))
+
+                            if not (Set.intersect mustDropRequired available |> Set.isEmpty) then
                                 Error "HIR046 MustDrop parameter escapes return"
                             else
                                 Ok(locals, available))
@@ -2558,6 +2835,8 @@ module Hir =
             Error "HIR025 invalid generic function application metadata"
         elif invalidTransferPlacement then
             Error "HIR048 invalid storage transfer placement"
+        elif invalidTakeFailureDispositions then
+            Error "HIR049 invalid fallible Take disposition"
         elif (declaredTypeNames |> Set.ofList |> Set.count) <> declaredTypeNames.Length then
             Error "HIR011 duplicate type name"
         elif
@@ -2709,7 +2988,9 @@ module Hir =
                         else
                             body.Parameters
                             |> List.filter (fun parameter ->
-                                parameter.Mode = Take && isMustDrop Set.empty parameter.Type)
+                                parameter.Mode = Take
+                                && (isMustDrop Set.empty parameter.Type
+                                    || (body.FailureType.IsSome && not (isCopy Set.empty parameter.Type))))
                             |> List.map _.LocalId
                             |> Set.ofList
 
