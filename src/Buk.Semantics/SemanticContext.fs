@@ -15,6 +15,7 @@ type SemanticContext =
           NextFunction: int
           NextBody: int
           NextLocal: int
+          NextCleanup: int
           NextType: int
           NextField: int
           NextCase: int
@@ -29,6 +30,7 @@ module SemanticContext =
           NextFunction = 1
           NextBody = 1
           NextLocal = 1
+          NextCleanup = 1
           NextType = 6
           NextField = 1
           NextCase = 1
@@ -62,6 +64,11 @@ module SemanticContext =
         LocalId.create context.NextLocal,
         { context with
             NextLocal = context.NextLocal + 1 }
+
+    let addCleanup context =
+        CleanupId.create context.NextCleanup,
+        { context with
+            NextCleanup = context.NextCleanup + 1 }
 
     let addType context =
         TypeId.create context.NextType,

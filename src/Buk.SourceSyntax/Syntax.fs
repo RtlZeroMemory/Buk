@@ -28,6 +28,7 @@ type TokenKind =
     | LoopKeyword
     | BreakKeyword
     | ContinueKeyword
+    | DeferKeyword
     | TrueKeyword
     | FalseKeyword
     | StructKeyword
@@ -180,6 +181,7 @@ type StatementSyntax =
     | LoopStatement of StatementSyntax list * TextRange
     | BreakStatement of TextRange
     | ContinueStatement of TextRange
+    | DeferStatement of StatementSyntax list * TextRange
     | BlockStatement of StatementSyntax list * TextRange
 
 type FunctionSyntax =
@@ -292,6 +294,7 @@ module Lexer =
         | "loop" -> LoopKeyword
         | "break" -> BreakKeyword
         | "continue" -> ContinueKeyword
+        | "defer" -> DeferKeyword
         | "true" -> TrueKeyword
         | "false" -> FalseKeyword
         | "struct" -> StructKeyword
@@ -1055,6 +1058,9 @@ module Parser =
                 advance () |> ignore
                 expect "SYN013" Semicolon "expected ';' after continue" |> ignore
                 ContinueStatement(rangeFrom start)
+            | DeferKeyword ->
+                advance () |> ignore
+                DeferStatement(parseBlock (), rangeFrom start)
             | LeftBrace -> BlockStatement(parseBlock (), rangeFrom start)
             | Identifier when position + 1 < tokens.Length && tokens[position + 1].Kind = Equal ->
                 let name = advance ()

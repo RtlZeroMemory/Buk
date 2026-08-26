@@ -34,6 +34,7 @@ type BodyId = private BodyId of int
 type TypeId = private TypeId of int
 type FunctionId = private FunctionId of int
 type LocalId = private LocalId of int
+type CleanupId = private CleanupId of int
 type FieldId = private FieldId of int
 type CaseId = private CaseId of int
 type InterfaceId = private InterfaceId of int
@@ -69,6 +70,11 @@ module FunctionId =
 module LocalId =
     let create value = LocalId value
     let value (LocalId value) = value
+
+[<RequireQualifiedAccess>]
+module CleanupId =
+    let create value = CleanupId value
+    let value (CleanupId value) = value
 
 [<RequireQualifiedAccess>]
 module FieldId =

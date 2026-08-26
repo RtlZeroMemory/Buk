@@ -59,7 +59,7 @@ and BoundExpressionKind =
     | BoundSumCase of TypeId * CaseId * BoundExpression list
     | BoundMatch of BoundExpression * LocalId * BoundMatchArm list * LocalId
     | BoundIs of BoundExpression * LocalId * BoundPattern * LocalId
-    | BoundFail of BoundExpression * TypeId * BoundCallFailure
+    | BoundFail of LocalId * BoundExpression * TypeId * BoundCallFailure
     | BoundCatch of BoundExpression * LocalId * BoundExpression * LocalId
     | BoundAttempt of BoundExpression * CaseId * CaseId * LocalId * LocalId
     | BoundTryResult of BoundExpression * CaseId * FieldId * CaseId * FieldId * LocalId * TypeId * BoundCallFailure
@@ -75,12 +75,13 @@ type BoundStatement =
     | BoundLocalDeclaration of LocalId * bool * BoundExpression * TextRange
     | BoundAssignment of LocalId * BoundExpression * TextRange
     | BoundExpressionStatement of BoundExpression * TextRange
-    | BoundReturn of BoundExpression * TextRange
+    | BoundReturn of LocalId * BoundExpression * TextRange
     | BoundIf of BoundExpression * BoundStatement list * BoundStatement list * TextRange
     | BoundWhile of BoundExpression * BoundStatement list * TextRange
     | BoundLoop of BoundStatement list * TextRange
     | BoundBreak of TextRange
     | BoundContinue of TextRange
+    | BoundDefer of CleanupId * BoundStatement list * TextRange
     | BoundBlock of BoundStatement list * TextRange
 
 type BoundParameter =
@@ -434,6 +435,7 @@ module Binding =
         let mutable context = initialContext
         let mutable captureFailure = false
         let mutable expectedType = None
+        let mutable deferredLocals = Set.empty<LocalId>
         let mutable ownerScopeDepth = 0
 
         let bindCaptured bind syntax =
@@ -728,7 +730,7 @@ module Binding =
 
             match expression.Kind with
             | BoundCall(_, Some failureType, Some BoundCapture, arguments) -> failureType :: many arguments
-            | BoundFail(value, failureType, BoundCapture) -> failureType :: capturedFailures value
+            | BoundFail(_, value, failureType, BoundCapture) -> failureType :: capturedFailures value
             | BoundTryResult(value, _, _, _, _, _, failureType, BoundCapture) -> failureType :: capturedFailures value
             | BoundCall(_, _, _, arguments)
             | BoundInterfaceCall(_, _, _, arguments)
@@ -1050,6 +1052,19 @@ module Binding =
                             Error(diagnostic "SEM121" tree (expressionRange syntax) "Take argument uses 'change'")
                         | Take, Some Take ->
                             match operand with
+                            | NameExpression token when
+                                locals.TryGetValue token.Text
+                                |> function
+                                    | true, local -> deferredLocals.Contains local.Id
+                                    | _ -> false
+                                ->
+                                Error(
+                                    diagnostic
+                                        "SEM155"
+                                        tree
+                                        token.Range
+                                        $"binding '{token.Text}' is required by an active defer"
+                                )
                             | MemberExpression _ ->
                                 Error(
                                     diagnostic
@@ -1325,9 +1340,12 @@ module Binding =
                 |> Result.bind (fun value ->
                     let successType = expectedType |> Option.defaultValue header.ResultType
 
+                    let failureLocal, next = SemanticContext.addLocal context
+                    context <- next
+
                     if captureFailure then
                         Ok
-                            { Kind = BoundFail(value, value.Type, BoundCapture)
+                            { Kind = BoundFail(failureLocal, value, value.Type, BoundCapture)
                               Type = successType
                               Origin = range }
                     else
@@ -1336,7 +1354,7 @@ module Binding =
                         | Some ambient ->
                             resolveFailureConversion value.Type ambient range
                             |> Result.map (fun conversion ->
-                                { Kind = BoundFail(value, ambient, BoundPropagate conversion)
+                                { Kind = BoundFail(failureLocal, value, ambient, BoundPropagate conversion)
                                   Type = successType
                                   Origin = range }))
             | CatchExpression(operandSyntax, arms, _) ->
@@ -1450,6 +1468,14 @@ module Binding =
                             match explicitTake, operandSyntax with
                             | true, NameExpression token ->
                                 match locals.TryGetValue token.Text with
+                                | true, local when deferredLocals.Contains local.Id ->
+                                    Error(
+                                        diagnostic
+                                            "SEM155"
+                                            tree
+                                            token.Range
+                                            $"binding '{token.Text}' is required by an active defer"
+                                    )
                                 | true, local when local.Available ->
                                     local.Available <- false
                                     local.Retirements <- local.Retirements + 1
@@ -1957,6 +1983,7 @@ module Binding =
             | BoundAssignment(_, value, _)
             | BoundExpressionStatement(value, _) -> expressionDiverges value
             | BoundIf(_, whenTrue, whenFalse, _) -> sequenceDiverges whenTrue && sequenceDiverges whenFalse
+            | BoundDefer _ -> false
             | BoundBlock(statements, _) -> sequenceDiverges statements
             | _ -> false
 
@@ -1968,10 +1995,12 @@ module Binding =
 
         and bindNestedStatements loopDepth statements =
             ownerScopeDepth <- ownerScopeDepth + 1
+            let outerDeferredLocals = deferredLocals
 
             try
                 bindStatements loopDepth statements
             finally
+                deferredLocals <- outerDeferredLocals
                 ownerScopeDepth <- ownerScopeDepth - 1
 
         and bindScopedStatements loopDepth statements =
@@ -2104,7 +2133,10 @@ module Binding =
                     None
             | ReturnStatement(Some value, range) ->
                 match bindExpected header.ResultType bindExpression value with
-                | Ok value when value.Type = header.ResultType -> Some(BoundReturn(value, range))
+                | Ok value when value.Type = header.ResultType ->
+                    let returnLocal, next = SemanticContext.addLocal context
+                    context <- next
+                    Some(BoundReturn(returnLocal, value, range))
                 | Ok _ ->
                     errors.Add(diagnostic "SEM026" tree range "return value has the wrong type")
                     None
@@ -2214,6 +2246,58 @@ module Binding =
             | ContinueStatement range ->
                 errors.Add(diagnostic "SEM029" tree range "continue is only valid inside a loop")
                 None
+            | DeferStatement(actions, range) ->
+                let rec isCopyExpression (expression: BoundExpression) =
+                    (expression.Type = builtins.I32 || expression.Type = builtins.Bool)
+                    && (match expression.Kind with
+                        | BoundInt32Constant _
+                        | BoundBooleanConstant _
+                        | BoundLocal _ -> true
+                        | _ -> false)
+
+                let names = locals.Keys |> Seq.toList |> Set.ofList
+                let beforeActions = availability names
+                let boundActions = actions |> List.choose (bindStatement loopDepth)
+                restoreAvailability beforeActions
+
+                if
+                    actions.IsEmpty
+                    || boundActions.Length <> actions.Length
+                    || (boundActions
+                        |> List.exists (function
+                            | BoundAssignment(_, value, _) -> not (isCopyExpression value)
+                            | _ -> true))
+                then
+                    errors.Add(
+                        diagnostic
+                            "SEM154"
+                            tree
+                            range
+                            "defer currently requires non-empty assignments from Copy i32/bool constants or locals"
+                    )
+
+                    None
+                else
+                    let cleanupId, next = SemanticContext.addCleanup context
+                    context <- next
+
+                    deferredLocals <-
+                        boundActions
+                        |> List.collect (function
+                            | BoundAssignment(local, value, _) ->
+                                let rec reads (expression: BoundExpression) =
+                                    match expression.Kind with
+                                    | BoundLocal source -> [ source ]
+                                    | BoundUnary(_, operand) -> reads operand
+                                    | BoundBinary(left, _, right) -> reads left @ reads right
+                                    | _ -> []
+
+                                local :: reads value
+                            | _ -> [])
+                        |> Set.ofList
+                        |> Set.union deferredLocals
+
+                    Some(BoundDefer(cleanupId, boundActions, range))
             | BlockStatement(body, range) -> Some(BoundBlock(bindScopedStatements loopDepth body, range))
 
         let statements = bindStatements 0 header.Syntax.Body
@@ -3905,9 +3989,9 @@ module Binding =
                                    (arm.Condition |> Option.map expressionCalls |> Option.defaultValue [])
                                    @ expressionCalls arm.Value))
                         | BoundIs(subject, _, _, _) -> expressionCalls subject
-                        | BoundFail(value, _, BoundPropagate BoundFailureIdentity)
-                        | BoundFail(value, _, BoundCapture) -> expressionCalls value
-                        | BoundFail(value, _, BoundPropagate(BoundFailureFrom conversion)) ->
+                        | BoundFail(_, value, _, BoundPropagate BoundFailureIdentity)
+                        | BoundFail(_, value, _, BoundCapture) -> expressionCalls value
+                        | BoundFail(_, value, _, BoundPropagate(BoundFailureFrom conversion)) ->
                             conversion :: expressionCalls value
                         | BoundCatch(value, _, handler, _) -> expressionCalls value @ expressionCalls handler
                         | BoundAttempt(value, _, _, _, _) -> expressionCalls value
@@ -3922,7 +4006,7 @@ module Binding =
                         | BoundLocalDeclaration(_, _, value, _)
                         | BoundAssignment(_, value, _)
                         | BoundExpressionStatement(value, _)
-                        | BoundReturn(value, _) -> expressionCalls value
+                        | BoundReturn(_, value, _) -> expressionCalls value
                         | BoundIf(condition, yes, no, _) ->
                             expressionCalls condition
                             @ (yes |> List.collect statementCalls)
@@ -3930,6 +4014,7 @@ module Binding =
                         | BoundWhile(condition, body, _) ->
                             expressionCalls condition @ (body |> List.collect statementCalls)
                         | BoundLoop(body, _)
+                        | BoundDefer(_, body, _)
                         | BoundBlock(body, _) -> body |> List.collect statementCalls
                         | _ -> []
 
@@ -3991,7 +4076,7 @@ module Binding =
                                    @ expressionLocals arm.Value))
                         | BoundIs(subject, subjectLocal, pattern, resultLocal) ->
                             subjectLocal :: resultLocal :: patternLocals pattern @ expressionLocals subject
-                        | BoundFail(value, _, _) -> expressionLocals value
+                        | BoundFail(local, value, _, _) -> local :: expressionLocals value
                         | BoundCatch(value, errorLocal, handler, resultLocal) ->
                             errorLocal :: resultLocal :: expressionLocals value @ expressionLocals handler
                         | BoundAttempt(value, _, _, resultLocal, errorLocal) ->
@@ -4003,8 +4088,8 @@ module Binding =
                         match statement with
                         | BoundLocalDeclaration(local, _, value, _)
                         | BoundAssignment(local, value, _) -> local :: expressionLocals value
-                        | BoundExpressionStatement(value, _)
-                        | BoundReturn(value, _) -> expressionLocals value
+                        | BoundExpressionStatement(value, _) -> expressionLocals value
+                        | BoundReturn(local, value, _) -> local :: expressionLocals value
                         | BoundIf(condition, yes, no, _) ->
                             expressionLocals condition
                             @ (yes |> List.collect statementLocals)
@@ -4012,6 +4097,7 @@ module Binding =
                         | BoundWhile(condition, body, _) ->
                             expressionLocals condition @ (body |> List.collect statementLocals)
                         | BoundLoop(body, _)
+                        | BoundDefer(_, body, _)
                         | BoundBlock(body, _) -> body |> List.collect statementLocals
                         | _ -> []
 

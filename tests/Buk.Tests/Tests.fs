@@ -264,12 +264,169 @@ type BindingHirTests() =
         let bound = Helpers.bind Helpers.canonical |> Helpers.get
 
         match bound.Main.Body.Statements with
-        | [ BoundReturn({ Kind = BoundInt32Constant 42 }, _) ] -> ()
+        | [ BoundReturn(_, { Kind = BoundInt32Constant 42 }, _) ] -> ()
         | statements -> failwithf "unexpected bound body %A" statements
 
         Assert.Equal(Helpers.i32 context, bound.Main.ResultType)
         let hir = bound |> Hir.lower |> Hir.verify (Helpers.builtins context) |> Helpers.get
         Assert.Contains("return const.i32 42", Hir.dump hir)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR rejects forged defer action shape``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse "module Main; export func Main(): i32 { var value = 0; defer { value = 1; } return value; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirDefer(cleanupId, _, origin) ->
+                                        HirDefer(
+                                            cleanupId,
+                                            [ HirReturn(
+                                                  LocalId.create 999,
+                                                  { Kind = HirInt32Constant 42
+                                                    Type = builtins.I32
+                                                    Origin = origin },
+                                                  origin
+                                              ) ],
+                                            origin
+                                        )
+                                    | statement -> statement) }) }
+
+        Assert.True(Hir.verify builtins forged |> Result.isError)
+
+        let forgedBinary =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirDefer(cleanupId, [ HirAssignment(local, value, actionOrigin) ], origin) ->
+                                        HirDefer(
+                                            cleanupId,
+                                            [ HirAssignment(
+                                                  local,
+                                                  { Kind =
+                                                      HirBinary(
+                                                          value,
+                                                          HirAdd,
+                                                          { Kind = HirInt32Constant 1
+                                                            Type = builtins.I32
+                                                            Origin = actionOrigin }
+                                                      )
+                                                    Type = builtins.I32
+                                                    Origin = actionOrigin },
+                                                  actionOrigin
+                                              ) ],
+                                            origin
+                                        )
+                                    | statement -> statement) }) }
+
+        Assert.True(Hir.verify builtins forgedBinary |> Result.isError)
+
+        let forgedUnknownLocal =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirDefer(cleanupId, [ HirAssignment(local, _, actionOrigin) ], origin) ->
+                                        HirDefer(
+                                            cleanupId,
+                                            [ HirAssignment(
+                                                  local,
+                                                  { Kind = HirLocal(LocalId.create 999)
+                                                    Type = builtins.I32
+                                                    Origin = actionOrigin },
+                                                  actionOrigin
+                                              ) ],
+                                            origin
+                                        )
+                                    | statement -> statement) }) }
+
+        Assert.True(Hir.verify builtins forgedUnknownLocal |> Result.isError)
+
+        let liveHir =
+            Helpers.parse
+                "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var output = 0; let source = 1; defer { output = source; } return output; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let main =
+            liveHir.Bodies
+            |> List.find (fun body -> body.FunctionId = liveHir.MainFunctionId)
+
+        let sourceLocal =
+            main.Statements
+            |> List.choose (function
+                | HirLocalDeclaration(local, false, { Kind = HirInt32Constant 1 }, _) -> Some local
+                | _ -> None)
+            |> List.exactlyOne
+
+        let consume =
+            liveHir.Bodies
+            |> List.find (fun body -> body.FunctionId <> liveHir.MainFunctionId)
+
+        let forgedRetirement =
+            { liveHir with
+                Bodies =
+                    liveHir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId <> liveHir.MainFunctionId then
+                            body
+                        else
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.map (function
+                                        | HirReturn(local, _, origin) ->
+                                            HirReturn(
+                                                local,
+                                                { Kind =
+                                                    HirCall(
+                                                        consume.FunctionId,
+                                                        None,
+                                                        None,
+                                                        [ { Kind =
+                                                              HirPass(
+                                                                  0,
+                                                                  Take,
+                                                                  true,
+                                                                  { Kind = HirLocal sourceLocal
+                                                                    Type = builtins.I32
+                                                                    Origin = origin }
+                                                              )
+                                                            Type = builtins.I32
+                                                            Origin = origin } ]
+                                                    )
+                                                  Type = builtins.I32
+                                                  Origin = origin },
+                                                origin
+                                            )
+                                        | statement -> statement) }) }
+
+        Assert.True(Hir.verify builtins forgedRetirement |> Result.isError)
 
     [<Theory; Trait("Category", "HIR")>]
     [<InlineData("module Main; func Main(): i32 { return 42; }")>]
@@ -319,7 +476,7 @@ type BindingHirTests() =
                 valid.MainFunctionId
                 valid.Types
                 [ { body with
-                      Statements = [ HirReturn(badCall, TextRange.create 0 1) ] } ]
+                      Statements = [ HirReturn(LocalId.create 999, badCall, TextRange.create 0 1) ] } ]
 
         Assert.True(Hir.verify (Helpers.builtins context) invalidCall |> Result.isError)
 
@@ -512,7 +669,7 @@ type BindingHirTests() =
                     |> List.map (fun body ->
                         if body.FunctionId = inspect.FunctionId then
                             { body with
-                                Statements = [ HirReturn(matched, origin) ] }
+                                Statements = [ HirReturn(LocalId.create 995, matched, origin) ] }
                         else
                             body) }
 
@@ -698,8 +855,8 @@ type BindingHirTests() =
                                 Statements =
                                     body.Statements
                                     |> List.map (function
-                                        | HirReturn({ Kind = HirCatch(call, _, _, _) }, origin) ->
-                                            HirReturn(call, origin)
+                                        | HirReturn(local, { Kind = HirCatch(call, _, _, _) }, origin) ->
+                                            HirReturn(local, call, origin)
                                         | statement -> statement) }) }
 
         match Hir.verify (Helpers.builtins context) forged with
@@ -797,9 +954,11 @@ type BindingHirTests() =
                                     Statements =
                                         template.Body.Statements
                                         |> List.map (function
-                                            | HirReturn(({ Kind = HirCall(target, failureType, failure, arguments) } as call),
+                                            | HirReturn(local,
+                                                        ({ Kind = HirCall(target, failureType, failure, arguments) } as call),
                                                         origin) ->
                                                 HirReturn(
+                                                    local,
                                                     { call with
                                                         Kind =
                                                             HirCall(
@@ -855,6 +1014,55 @@ type SemanticFoundationTests() =
             |> Helpers.get
 
         Assert.Equal(13, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``defer runs lexical actions in reverse order on scope and loop exits``() =
+        let source =
+            "module Main; export func Main(): i32 { var marker = false; var lifo = false; { defer { lifo = marker; } defer { marker = true; } } var continued = false; var broken = false; var i = 0; while i < 3 { i = i + 1; defer { continued = true; } if i == 1 { continue; } defer { broken = true; } break; } if lifo { if continued { if broken { return 42; } } } return 0; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``defer rejects actions outside the admitted Copy assignment subset``() =
+        let source =
+            "module Main; func Value(): i32 { return 1; } export func Main(): i32 { var value = 0; defer { value = Value(); } return value; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM154")
+        | Ok _ -> failwith "call-bearing defer action reached HIR"
+
+        let retirement =
+            "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var output = 0; let source = 1; defer { output = source; } let ignored = Consume(take source); return output + ignored; }"
+
+        match Helpers.bind retirement with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM155")
+        | Ok _ -> failwith "active defer local was retired"
+
+        let deferredReinitialization =
+            "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var value = 1; let ignored = Consume(take value); defer { value = 2; } return value + ignored; }"
+
+        match Helpers.bind deferredReinitialization with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
+        | Ok _ -> failwith "deferred assignment reinitialized its target at registration"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``defer preserves Return and Fail payloads before cleanup``() =
+        let source =
+            "module Main; union E { Bad(i32) } func R(): i32 { var value = 1; defer { value = 2; } return value; } func F(): i32 fails E { var value = 1; defer { value = 2; } fail E.Bad(value); } export func Main(): i32 { let failed = F() catch { .Bad(value) => value, }; return R() + failed + 40; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("module Main; export func Main(): i32 { let value = 1; value = 2; return value; }")>]
@@ -2212,6 +2420,210 @@ type MirTests() =
         let ready = Helpers.codegenReady 42
         Assert.Contains("mir CodegenReady", Pipeline.dump ready)
         Assert.Contains("MirInt32Constant 42", Pipeline.dump ready)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``defer MIR enforces LIFO and erases before CodegenReady``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.parse
+                "module Main; export func Main(): i32 { var value = 0; { defer { value = 1; } defer { value = 2; } } return value; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let wrongOrder (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirRunDefers cleanupIds -> MirRunDefers(List.rev cleanupIds)
+                                                | instruction -> instruction) }) }) }
+
+        Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked wrongOrder generic |> Result.isError)
+
+        let forgedCall (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirRegisterDefer(cleanupId, actions) ->
+                                                    MirRegisterDefer(
+                                                        cleanupId,
+                                                        actions
+                                                        |> List.map (fun (local, value) ->
+                                                            local,
+                                                            { value with
+                                                                Kind = MirCall(body.MainFunctionId, []) })
+                                                    )
+                                                | instruction -> instruction) }) }) }
+
+        Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forgedCall generic |> Result.isError)
+
+        let unreachable (body: UncheckedMir) =
+            let function' = body.Functions |> List.exactlyOne
+
+            let actions =
+                function'.Blocks
+                |> List.collect _.Instructions
+                |> List.pick (function
+                    | MirRegisterDefer(_, actions) -> Some actions
+                    | _ -> None)
+
+            { body with
+                Functions =
+                    [ { function' with
+                          Blocks =
+                              function'.Blocks
+                              @ [ { Id = BlockId.create 999
+                                    Instructions = [ MirRegisterDefer(CleanupId.create 999, actions) ]
+                                    Terminator =
+                                      Some(
+                                          MirReturn
+                                              { Kind = MirInt32Constant 42
+                                                Type = builtins.I32 }
+                                      ) } ] } ] }
+
+        Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked unreachable generic |> Result.isError)
+
+        let livenessGeneric =
+            Helpers.parse
+                "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var output = 0; let source = 1; defer { output = source; } return output; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let retireDeferredLocal (body: UncheckedMir) =
+            let consume =
+                body.Functions
+                |> List.find (fun function' -> function'.FunctionId <> body.MainFunctionId)
+
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> body.MainFunctionId then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.collect (function
+                                                    | MirRegisterDefer(_,
+                                                                       [ _, ({ Kind = MirLoadLocal source } as value) ]) as registration ->
+                                                        let argument =
+                                                            { Kind =
+                                                                MirPass(
+                                                                    0,
+                                                                    Take,
+                                                                    true,
+                                                                    { Kind = MirLoadLocal source
+                                                                      Type = value.Type }
+                                                                )
+                                                              Type = value.Type }
+
+                                                        [ registration
+                                                          MirEvaluate
+                                                              { Kind = MirCall(consume.FunctionId, [ argument ])
+                                                                Type = value.Type } ]
+                                                    | instruction -> [ instruction ]) }) }) }
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked retireDeferredLocal livenessGeneric
+            |> Result.isError
+        )
+
+        let ready =
+            generic
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+            |> Pipeline.value
+
+        Assert.DoesNotContain(
+            ready.Functions |> List.collect _.Blocks |> List.collect _.Instructions,
+            fun instruction ->
+                match instruction with
+                | MirRegisterDefer _
+                | MirRunDefers _ -> true
+                | _ -> false
+        )
+
+        let phaseEscape =
+            { ready with
+                Functions =
+                    ready.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.mapi (fun index block ->
+                                    if index = 0 then
+                                        { block with
+                                            Instructions = MirRunDefers [ CleanupId.create 999 ] :: block.Instructions }
+                                    else
+                                        block) }) }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins phaseEscape |> Result.isError)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``defer runs for Fail and Panic but bypasses Trap``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; union E { Bad } func F(): i32 fails E { var marker = 0; defer { marker = 7; } fail E.Bad; } func P(): i32 { var marker = 0; defer { marker = 8; } panic; } func T(): i32 { var marker = 0; defer { marker = 9; } trap; } func Maybe(): i32 { if false { panic; } return 1; } func Across(): i32 { var marker = 0; defer { marker = 6; } return Maybe(); } export func Main(): i32 { return Across() + 41; }"
+            |> Pipeline.value
+
+        let terminalStores predicate value =
+            ready.Functions
+            |> List.collect _.Blocks
+            |> List.filter (fun block -> predicate block.Terminator)
+            |> List.collect _.Instructions
+            |> List.exists (function
+                | MirStoreLocal(_, { Kind = MirInt32Constant candidate }) -> candidate = value
+                | _ -> false)
+
+        Assert.True(
+            terminalStores
+                (function
+                | Some(MirFail _) -> true
+                | _ -> false)
+                7
+        )
+
+        Assert.True(terminalStores ((=) (Some MirPanic)) 8)
+        Assert.True(terminalStores ((=) (Some MirPanic)) 6)
+        Assert.False(terminalStores ((=) (Some MirTrap)) 9)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``CodegenReady requires final Box storage reclaim``() =

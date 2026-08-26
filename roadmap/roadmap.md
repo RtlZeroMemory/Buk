@@ -38,7 +38,8 @@ destination routing through `using`, `in:`, and `into:` with source-order
 evaluation, plus explicit process-root System injection through a compiler-owned
 captured Allocator plan, real System heap allocation, and automatic final-owner
 StorageReclaim transferred through `take Box[i32]`. Next: MustDrop, `use`, and
-`defer`; Phase 2 remains active.
+full `defer`, after the validated lexical Copy-assignment `defer` cleanup-CFG
+spine; Phase 2 remains active.
 
 ## Phase 3 — borrow core
 

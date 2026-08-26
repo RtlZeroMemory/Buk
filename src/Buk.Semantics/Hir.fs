@@ -55,7 +55,7 @@ and HirExpressionKind =
     | HirSumCase of TypeId * CaseId * HirExpression list
     | HirMatch of HirExpression * LocalId * HirMatchArm list * LocalId
     | HirIs of HirExpression * LocalId * HirPattern * LocalId
-    | HirFail of HirExpression * TypeId * HirCallFailure
+    | HirFail of LocalId * HirExpression * TypeId * HirCallFailure
     | HirCatch of HirExpression * LocalId * HirExpression * LocalId
     | HirAttempt of HirExpression * CaseId * CaseId * LocalId * LocalId
     | HirTryResult of HirExpression * CaseId * FieldId * CaseId * FieldId * LocalId * TypeId * HirCallFailure
@@ -71,12 +71,13 @@ type HirStatement =
     | HirLocalDeclaration of LocalId * bool * HirExpression * TextRange
     | HirAssignment of LocalId * HirExpression * TextRange
     | HirExpressionStatement of HirExpression * TextRange
-    | HirReturn of HirExpression * TextRange
+    | HirReturn of LocalId * HirExpression * TextRange
     | HirIf of HirExpression * HirStatement list * HirStatement list * TextRange
     | HirWhile of HirExpression * HirStatement list * TextRange
     | HirLoop of HirStatement list * TextRange
     | HirBreak of TextRange
     | HirContinue of TextRange
+    | HirDefer of CleanupId * HirStatement list * TextRange
     | HirBlock of HirStatement list * TextRange
 
 type HirParameter =
@@ -268,8 +269,8 @@ module Hir =
                 )
             | BoundIs(subject, subjectLocal, pattern, resultLocal) ->
                 HirIs(lowerExpression subject, subjectLocal, lowerPattern pattern, resultLocal)
-            | BoundFail(value, failureType, failure) ->
-                HirFail(lowerExpression value, failureType, lowerCallFailure failure)
+            | BoundFail(local, value, failureType, failure) ->
+                HirFail(local, lowerExpression value, failureType, lowerCallFailure failure)
             | BoundPanic -> HirPanic
             | BoundTrap -> HirTrap
             | BoundCatch(value, errorLocal, handler, resultLocal) ->
@@ -298,7 +299,7 @@ module Hir =
             HirLocalDeclaration(local, mutable', lowerExpression value, origin)
         | BoundAssignment(local, value, origin) -> HirAssignment(local, lowerExpression value, origin)
         | BoundExpressionStatement(value, origin) -> HirExpressionStatement(lowerExpression value, origin)
-        | BoundReturn(value, origin) -> HirReturn(lowerExpression value, origin)
+        | BoundReturn(local, value, origin) -> HirReturn(local, lowerExpression value, origin)
         | BoundIf(condition, whenTrue, whenFalse, origin) ->
             HirIf(
                 lowerExpression condition,
@@ -311,6 +312,7 @@ module Hir =
         | BoundLoop(body, origin) -> HirLoop(List.map lowerStatement body, origin)
         | BoundBreak origin -> HirBreak origin
         | BoundContinue origin -> HirContinue origin
+        | BoundDefer(cleanupId, body, origin) -> HirDefer(cleanupId, List.map lowerStatement body, origin)
         | BoundBlock(body, origin) -> HirBlock(List.map lowerStatement body, origin)
 
     let private lowerTypeDefinition (definition: SemanticTypeDefinition) =
@@ -845,7 +847,7 @@ module Hir =
                 [ subjectLocal; resultLocal ]
                 @ expressionDefinitions subject
                 @ patternDefinitions pattern
-            | HirFail(value, _, _) -> expressionDefinitions value
+            | HirFail(local, value, _, _) -> local :: expressionDefinitions value
             | HirCatch(value, errorLocal, handler, resultLocal) ->
                 errorLocal :: resultLocal :: expressionDefinitions value
                 @ expressionDefinitions handler
@@ -858,8 +860,8 @@ module Hir =
             match statement with
             | HirLocalDeclaration(local, _, value, _) -> local :: expressionDefinitions value
             | HirAssignment(_, value, _)
-            | HirExpressionStatement(value, _)
-            | HirReturn(value, _) -> expressionDefinitions value
+            | HirExpressionStatement(value, _) -> expressionDefinitions value
+            | HirReturn(local, value, _) -> local :: expressionDefinitions value
             | HirIf(condition, whenTrue, whenFalse, _) ->
                 expressionDefinitions condition
                 @ (whenTrue |> List.collect statementDefinitions)
@@ -867,7 +869,19 @@ module Hir =
             | HirWhile(condition, body, _) ->
                 expressionDefinitions condition @ (body |> List.collect statementDefinitions)
             | HirLoop(body, _)
+            | HirDefer(_, body, _)
             | HirBlock(body, _) -> body |> List.collect statementDefinitions
+            | _ -> []
+
+        let rec statementCleanups (statement: HirStatement) =
+            match statement with
+            | HirDefer(cleanupId, body, _) -> cleanupId :: (body |> List.collect statementCleanups)
+            | HirIf(_, whenTrue, whenFalse, _) ->
+                (whenTrue |> List.collect statementCleanups)
+                @ (whenFalse |> List.collect statementCleanups)
+            | HirWhile(_, body, _)
+            | HirLoop(body, _)
+            | HirBlock(body, _) -> body |> List.collect statementCleanups
             | _ -> []
 
         let validFunctionApplicationMetadata =
@@ -948,6 +962,10 @@ module Hir =
                 (body.Parameters |> List.map _.LocalId)
                 @ (body.Statements |> List.collect statementDefinitions))
 
+        let cleanupDefinitions =
+            allBodies
+            |> List.collect (fun body -> body.Statements |> List.collect statementCleanups)
+
         let rec verifyPattern subjectType locals pattern =
             match pattern with
             | HirWildcard -> Ok locals
@@ -1004,7 +1022,7 @@ module Hir =
             match expression.Kind with
             | HirCall(_, Some failureType, Some HirCapture, arguments) -> failureType :: many arguments
             | HirBoxCreate(_, HirCapture, arguments) -> builtins.AllocError :: many arguments
-            | HirFail(value, failureType, HirCapture) -> failureType :: capturedFailures value
+            | HirFail(_, value, failureType, HirCapture) -> failureType :: capturedFailures value
             | HirTryResult(value, _, _, _, _, _, failureType, HirCapture) -> failureType :: capturedFailures value
             | HirCall(_, _, _, arguments)
             | HirBoxCreate(_, _, arguments)
@@ -1247,7 +1265,7 @@ module Hir =
                                 Ok()
                             else
                                 Error "HIR019 is pattern introduces binding"))
-                | HirFail(value, failureType, failure) ->
+                | HirFail(local, value, failureType, failure) when not (Map.containsKey local locals) ->
                     verifyExpression locals value
                     |> Result.bind (fun () ->
                         match failure with
@@ -1333,6 +1351,14 @@ module Hir =
             (loopDepth: int)
             (statements: HirStatement list)
             =
+            let rec validDeferExpression (expression: HirExpression) =
+                (expression.Type = builtins.I32 || expression.Type = builtins.Bool)
+                && (match expression.Kind with
+                    | HirInt32Constant _
+                    | HirBooleanConstant _
+                    | HirLocal _ -> true
+                    | _ -> false)
+
             let verifyCondition (condition: HirExpression) =
                 match condition.Kind with
                 | HirIs(subject, subjectLocal, pattern, resultLocal) when
@@ -1382,7 +1408,11 @@ module Hir =
                         Error "HIR042 owned Box value cannot be discarded"
                     | HirExpressionStatement(value, origin) when validOrigin origin ->
                         verifyExpression locals value |> Result.map (fun () -> locals)
-                    | HirReturn(value, origin) when validOrigin origin && value.Type = resultType ->
+                    | HirReturn(local, value, origin) when
+                        validOrigin origin
+                        && value.Type = resultType
+                        && not (Map.containsKey local locals)
+                        ->
                         verifyExpression locals value |> Result.map (fun () -> locals)
                     | HirIf(condition, whenTrue, whenFalse, origin) when
                         validOrigin origin && condition.Type = builtins.Bool
@@ -1404,6 +1434,20 @@ module Hir =
                         |> Result.map (fun _ -> locals)
                     | HirBreak origin when validOrigin origin && loopDepth > 0 -> Ok locals
                     | HirContinue origin when validOrigin origin && loopDepth > 0 -> Ok locals
+                    | HirDefer(_, actions, origin) when
+                        validOrigin origin
+                        && not actions.IsEmpty
+                        && (actions
+                            |> List.forall (function
+                                | HirAssignment(local, value, actionOrigin) ->
+                                    validOrigin actionOrigin
+                                    && validDeferExpression value
+                                    && (verifyExpression locals value |> Result.isOk)
+                                    && (Map.tryFind local locals
+                                        |> Option.exists (fun (typeId, mutable') -> mutable' && typeId = value.Type))
+                                | _ -> false))
+                        ->
+                        Ok locals
                     | HirBlock(body, origin) when validOrigin origin ->
                         verifyStatements resultType failureType locals loopDepth body
                         |> Result.map (fun _ -> locals)
@@ -1449,7 +1493,7 @@ module Hir =
                     |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ])
                     |> many)
             | HirIs(subject, _, _, _) -> verifyFailureExpression ambient allowCapture subject
-            | HirFail(value, source, failure) ->
+            | HirFail(_, value, source, failure) ->
                 match failure, ambient with
                 | HirCapture, _ when allowCapture && source = value.Type ->
                     verifyFailureExpression ambient allowCapture value
@@ -1482,7 +1526,7 @@ module Hir =
                 | HirLocalDeclaration(_, _, value, _)
                 | HirAssignment(_, value, _)
                 | HirExpressionStatement(value, _)
-                | HirReturn(value, _) -> expression value
+                | HirReturn(_, value, _) -> expression value
                 | HirIf(condition, yes, no, _) ->
                     expression condition
                     |> Result.bind (fun () -> verifyFailureStatements ambient yes)
@@ -1491,6 +1535,7 @@ module Hir =
                     expression condition
                     |> Result.bind (fun () -> verifyFailureStatements ambient body)
                 | HirLoop(body, _)
+                | HirDefer(_, body, _)
                 | HirBlock(body, _) -> verifyFailureStatements ambient body
                 | _ -> Ok())
             |> List.tryFind Result.isError
@@ -1665,7 +1710,7 @@ module Hir =
                     |> Result.bind (function
                         | Some available -> Ok available
                         | None -> Error "HIR027 match has no ownership exit"))
-            | HirFail(value, _, _) -> ownershipExpression locals available value
+            | HirFail(_, value, _, _) -> ownershipExpression locals available value
             | HirCatch(value, errorLocal, handler, _) ->
                 ownershipExpression locals available value
                 |> Result.bind (fun available ->
@@ -1713,6 +1758,7 @@ module Hir =
             | HirAssignment(_, value, _)
             | HirExpressionStatement(value, _) -> expressionStops value
             | HirIf(_, yes, no, _) -> ownershipSequenceStops yes && ownershipSequenceStops no
+            | HirDefer _ -> false
             | HirBlock(statements, _) -> ownershipSequenceStops statements
             | _ -> false
 
@@ -1738,7 +1784,7 @@ module Hir =
                         ownershipExpression locals available value
                         |> Result.map (fun available -> locals, Set.add local available)
                     | HirExpressionStatement(value, _)
-                    | HirReturn(value, _) ->
+                    | HirReturn(_, value, _) ->
                         ownershipExpression locals available value
                         |> Result.map (fun available -> locals, available)
                     | HirIf(condition, yes, no, _) ->
@@ -1788,6 +1834,9 @@ module Hir =
                                 Error "HIR027 loop body retires outer local"
                             else
                                 Ok(locals, Set.intersect available afterBody))
+                    | HirDefer(_, actions, _) ->
+                        verifyOwnershipStatements locals available actions
+                        |> Result.map (fun _ -> locals, available)
                     | HirBlock(body, _) -> verifyOwnershipStatements locals available body |> scoped locals
                     | _ -> Ok(locals, available)
 
@@ -1797,6 +1846,97 @@ module Hir =
                         Ok(nextLocals, nextAvailable)
                     else
                         verifyOwnershipStatements nextLocals nextAvailable rest)
+
+        let rec deferredReads (expression: HirExpression) =
+            let many values = values |> List.collect deferredReads
+
+            match expression.Kind with
+            | HirLocal local -> [ local ]
+            | HirCall(_, _, _, values)
+            | HirBoxCreate(_, _, values)
+            | HirInterfaceCall(_, _, _, values)
+            | HirSumCase(_, _, values) -> many values
+            | HirPass(_, _, _, value)
+            | HirUnary(_, value)
+            | HirField(value, _) -> deferredReads value
+            | HirBinary(left, _, right) -> deferredReads left @ deferredReads right
+            | HirProduct(_, fields) -> fields |> List.collect (snd >> deferredReads)
+            | HirMatch(subject, _, arms, _) ->
+                deferredReads subject
+                @ (arms
+                   |> List.collect (fun arm ->
+                       (arm.Condition |> Option.map deferredReads |> Option.defaultValue [])
+                       @ deferredReads arm.Value))
+            | HirIs(value, _, _, _)
+            | HirFail(_, value, _, _)
+            | HirAttempt(value, _, _, _, _)
+            | HirTryResult(value, _, _, _, _, _, _, _) -> deferredReads value
+            | HirCatch(value, _, handler, _) -> deferredReads value @ deferredReads handler
+            | _ -> []
+
+        let rec retiredLocals (expression: HirExpression) =
+            let many values = values |> List.collect retiredLocals
+
+            match expression.Kind with
+            | HirPass(_, Take, true, { Kind = HirLocal local }) -> [ local ]
+            | HirCall(_, _, _, values)
+            | HirBoxCreate(_, _, values)
+            | HirInterfaceCall(_, _, _, values)
+            | HirSumCase(_, _, values) -> many values
+            | HirPass(_, _, _, value)
+            | HirUnary(_, value)
+            | HirField(value, _) -> retiredLocals value
+            | HirBinary(left, _, right) -> retiredLocals left @ retiredLocals right
+            | HirProduct(_, fields) -> fields |> List.collect (snd >> retiredLocals)
+            | HirMatch(subject, _, arms, _) ->
+                retiredLocals subject
+                @ (arms
+                   |> List.collect (fun arm ->
+                       (arm.Condition |> Option.map retiredLocals |> Option.defaultValue [])
+                       @ retiredLocals arm.Value))
+            | HirIs(value, _, _, _)
+            | HirFail(_, value, _, _)
+            | HirAttempt(value, _, _, _, _)
+            | HirTryResult(value, _, _, _, _, _, _, _) -> retiredLocals value
+            | HirCatch(value, _, handler, _) -> retiredLocals value @ retiredLocals handler
+            | _ -> []
+
+        let rec verifyDeferredLiveness (pinned: Set<LocalId>) (statements: HirStatement list) =
+            let check (expression: HirExpression) =
+                if retiredLocals expression |> List.exists pinned.Contains then
+                    Error "HIR044 active defer local is retired"
+                else
+                    Ok()
+
+            match statements with
+            | [] -> Ok pinned
+            | statement :: rest ->
+                let next =
+                    match statement with
+                    | HirLocalDeclaration(_, _, value, _)
+                    | HirAssignment(_, value, _)
+                    | HirExpressionStatement(value, _)
+                    | HirReturn(_, value, _) -> check value |> Result.map (fun () -> pinned)
+                    | HirIf(condition, yes, no, _) ->
+                        check condition
+                        |> Result.bind (fun () -> verifyDeferredLiveness pinned yes |> Result.map ignore)
+                        |> Result.bind (fun () -> verifyDeferredLiveness pinned no |> Result.map (fun _ -> pinned))
+                    | HirWhile(condition, body, _) ->
+                        check condition
+                        |> Result.bind (fun () -> verifyDeferredLiveness pinned body |> Result.map (fun _ -> pinned))
+                    | HirLoop(body, _)
+                    | HirBlock(body, _) -> verifyDeferredLiveness pinned body |> Result.map (fun _ -> pinned)
+                    | HirDefer(_, actions, _) ->
+                        actions
+                        |> List.collect (function
+                            | HirAssignment(local, value, _) -> local :: deferredReads value
+                            | _ -> [])
+                        |> Set.ofList
+                        |> Set.union pinned
+                        |> Ok
+                    | _ -> Ok pinned
+
+                next |> Result.bind (fun nextPinned -> verifyDeferredLiveness nextPinned rest)
 
         let rec hasValueCycle visiting typeId =
             if Set.contains typeId visiting then
@@ -1844,6 +1984,7 @@ module Hir =
         elif
             bodyIds.Count <> allBodies.Length + program.FunctionApplications.Length
             || (localDefinitions |> Set.ofList |> Set.count) <> localDefinitions.Length
+            || (cleanupDefinitions |> Set.ofList |> Set.count) <> cleanupDefinitions.Length
         then
             Error "HIR020 duplicate semantic identity"
         elif
@@ -1951,6 +2092,7 @@ module Hir =
                     verifyStatements body.ResultType body.FailureType locals 0 body.Statements
                     |> Result.bind (fun _ -> verifyFailureStatements body.FailureType body.Statements)
                     |> Result.bind (fun _ -> verifyOwnershipStatements locals available body.Statements)
+                    |> Result.bind (fun _ -> verifyDeferredLiveness Set.empty body.Statements)
                     |> Result.map ignore)
             |> List.tryFind Result.isError
             |> Option.defaultValue (Ok())
@@ -1995,7 +2137,7 @@ module Hir =
                 $"type#{TypeId.value typeId}.case#{CaseId.value caseId}({rendered})"
             | HirMatch(subject, _, arms, _) -> $"match {expression subject} {{ {arms.Length} arms }}"
             | HirIs(subject, _, pattern, _) -> $"is ({expression subject}) {pattern}"
-            | HirFail(value, _, _) -> $"fail ({expression value})"
+            | HirFail(_, value, _, _) -> $"fail ({expression value})"
             | HirCatch(value, _, handler, _) -> $"catch ({expression value}) ({expression handler})"
             | HirAttempt(value, _, _, _, _) -> $"attempt ({expression value})"
             | HirTryResult(value, _, _, _, _, _, _, _) -> $"try ({expression value})"
@@ -2009,7 +2151,7 @@ module Hir =
             | HirLocalDeclaration(local, _, value, _) -> $"{prefix}local#{LocalId.value local} = {expression value}\n"
             | HirAssignment(local, value, _) -> $"{prefix}local#{LocalId.value local} <- {expression value}\n"
             | HirExpressionStatement(value, _) -> $"{prefix}{expression value}\n"
-            | HirReturn(value, _) -> $"{prefix}return {expression value}\n"
+            | HirReturn(_, value, _) -> $"{prefix}return {expression value}\n"
             | HirIf(condition, whenTrue, whenFalse, _) ->
                 let trueText = whenTrue |> List.map (statement (indent + 1)) |> String.concat ""
                 let falseText = whenFalse |> List.map (statement (indent + 1)) |> String.concat ""
@@ -2022,6 +2164,9 @@ module Hir =
                 $"{prefix}loop\n{bodyText}"
             | HirBreak _ -> $"{prefix}break\n"
             | HirContinue _ -> $"{prefix}continue\n"
+            | HirDefer(cleanupId, body, _) ->
+                let bodyText = body |> List.map (statement (indent + 1)) |> String.concat ""
+                $"{prefix}defer#{CleanupId.value cleanupId}\n{bodyText}"
             | HirBlock(body, _) -> body |> List.map (statement indent) |> String.concat ""
 
         program.Bodies

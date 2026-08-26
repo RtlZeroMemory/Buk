@@ -492,6 +492,8 @@ module Backend =
                                 | MirStoreLocal(local, value) ->
                                     builder.BuildStore(emitValue locals value, locals[local]) |> ignore
                                 | MirEvaluate value -> emitValue locals value |> ignore
+                                | MirRegisterDefer _
+                                | MirRunDefers _ -> invalidOp "semantic defer reached LLVM emission"
                                 | MirStorageReclaim(local, typeId) ->
                                     let owner =
                                         unit.Layout.StorageOwners |> List.find (fun owner -> owner.TypeId = typeId)
