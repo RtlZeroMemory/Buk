@@ -29,6 +29,17 @@ export interface Ord requires Self: Eq
     func Compare(self, Self other): Ordering [pure, noalloc];
 }
 
+// Direct iteration uses the same associated relation contract as later
+// suspending iteration; the execution ceiling is added with async core.
+export interface Iterator
+{
+    type Item;
+    type Error = Never;
+    relation ItemRelation = .Independent;
+    func Next(change self): Option[Self.Item] fails Self.Error
+        [applies(Self.ItemRelation, result.Some, self)];
+}
+
 // From is the one direct explicit conversion identity. Typed failure may use
 // one visible pure/infallible specialization; it never chains conversions.
 export interface From[S]

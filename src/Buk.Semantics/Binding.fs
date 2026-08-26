@@ -394,6 +394,7 @@ module Binding =
         (receiverMode: PassingMode option)
         (parameters: ParameterSyntax list)
         (validatePath: BoundaryRoot -> string list -> bool)
+        (resolveApplied: string -> RelationDescriptor option)
         (items: BracketItemSyntax list)
         =
         let map2 mapping left right =
@@ -532,16 +533,44 @@ module Binding =
                 | _ -> Error $"'{name}' relation is missing ')'"
             | _ -> Error "malformed boundary relation"
 
+        let bindApplied (item: BracketItemSyntax) =
+            match item.Tokens with
+            | { Kind = Identifier; Text = "applies" } :: { Kind = LeftParen } :: rest when rest.Length >= 1 ->
+                match List.last rest with
+                | { Kind = RightParen } ->
+                    let arguments = rest |> List.take (rest.Length - 1) |> splitRelationArguments
+
+                    if arguments.Length < 2 then
+                        Error "'applies' expects a relation and at least one boundary place"
+                    else
+                        let relationName =
+                            match arguments.Head with
+                            | [ { Kind = Identifier; Text = "Self" }; { Kind = Dot }; { Kind = Identifier; Text = name } ] ->
+                                Some name
+                            | _ -> None
+
+                        arguments.Tail
+                        |> List.map bindPlace
+                        |> sequenceResults
+                        |> Result.bind (fun _ ->
+                            match relationName |> Option.bind resolveApplied with
+                            | Some descriptor when RelationDescriptor.relations descriptor |> List.isEmpty -> Ok()
+                            | Some _ -> Error "non-independent associated relation application is not implemented"
+                            | None -> Error "unknown associated relation in 'applies'")
+                | _ -> Error "'applies' contract is missing ')'"
+            | _ -> Error "malformed 'applies' contract"
+
         items
         |> List.map (fun item ->
             match item.Tokens with
-            | [ { Kind = Identifier; Text = name } ] when effectNames.Contains name -> Ok None
+            | [ { Kind = Identifier; Text = name } ] when effectNames.Contains name -> Ok []
             | { Kind = Identifier; Text = name } :: _ when relationNames.Contains name ->
-                bindRelation item |> Result.map Some
+                bindRelation item |> Result.map List.singleton
+            | { Kind = Identifier; Text = "applies" } :: _ -> bindApplied item |> Result.map (fun () -> [])
             | { Text = name } :: _ -> Error $"unsupported function contract '{name}'"
             | [] -> Error "empty function contract")
         |> sequenceResults
-        |> Result.map (List.choose id)
+        |> Result.map List.concat
         |> Result.bind (RelationDescriptor.create >> Result.mapError (sprintf "%A"))
 
     let private reservedTypeName name =
@@ -673,7 +702,7 @@ module Binding =
 
                         typeId |> Option.exists (fun typeId -> validateBoundaryPath typeId path)
 
-                    bindFunctionRelations syntax.Receiver syntax.Parameters validatePath syntax.Effects
+                    bindFunctionRelations syntax.Receiver syntax.Parameters validatePath (fun _ -> None) syntax.Effects
                     |> Result.mapError (fun message -> diagnostic "SEM201" tree syntax.Range message)
                     |> Result.map (fun relations ->
                         { Syntax = syntax
@@ -3756,6 +3785,14 @@ module Binding =
                 let rec resolveTokens substitution (tokens: Token list) =
                     match tokens with
                     | [ name ] when name.Kind = Identifier -> resolveName substitution name []
+                    | [ owner; dot; associated ] when
+                        owner.Kind = Identifier && dot.Kind = Dot && associated.Kind = Identifier
+                        ->
+                        resolveName
+                            substitution
+                            { owner with
+                                Text = $"{owner.Text}.{associated.Text}" }
+                            []
                     | name :: rest when
                         name.Kind = Identifier
                         && rest.Length >= 2
@@ -4500,6 +4537,8 @@ module Binding =
                                             syntax.Receiver
                                             syntax.Parameters
                                             validatePath
+                                            (fun name ->
+                                                associatedRelations |> Seq.tryFind (fst >> (=) name) |> Option.map snd)
                                             syntax.Effects
                                     with
                                     | Ok value -> value
@@ -5542,6 +5581,12 @@ module Binding =
                 let genericParameterIds =
                     (uniqueHeaders |> List.collect _.Parameters |> List.map _.TypeId)
                     @ (headers |> Seq.collect _.GenericParameters |> Seq.map _.TypeId |> Seq.toList)
+                    @ (semanticInterfaces
+                       |> Seq.collect (fun interface' ->
+                           interface'.SelfTypeId
+                           :: ((interface'.Parameters |> List.map _.TypeId)
+                               @ (interface'.AssociatedTypes |> List.map (fun (_, typeId, _) -> typeId))))
+                       |> Seq.toList)
                     |> Set.ofList
 
                 let rec isConcrete visiting typeId =
@@ -5594,6 +5639,7 @@ module Binding =
                                     if
                                         containsAssociated Set.empty method'.ResultType
                                         || (method'.ParameterTypes |> List.exists (containsAssociated Set.empty))
+                                        || (method'.FailureType |> Option.exists (containsAssociated Set.empty))
                                     then
                                         None
                                     else

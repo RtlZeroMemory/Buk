@@ -1858,6 +1858,8 @@ type SemanticFoundationTests() =
                  "SEM116")>]
     [<InlineData("module Main; interface Valued { type Item; func Value(Self input): Self.Item; } struct Cell { i32 Value; } conform Cell to Valued { type Item = i32; func Value(Cell input): i32 { return input.Value; } } func Read[T](T value): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { return 0; }",
                  "SEM105")>]
+    [<InlineData("module Main; interface Fallible { type Error; func Get(Self input): i32 fails Self.Error; } func Read[T](T value): i32 requires T: Fallible { return T.Get(value) catch { _ => 0, }; } export func Main(): i32 { return 0; }",
+                 "SEM105")>]
     member _.``unimplemented interface variants fail closed``(source: string, expected: string) =
         let root = Helpers.tempSourcePackage source
 
@@ -4351,7 +4353,16 @@ type SemanticClosureTests() =
             |> List.sort
         )
 
-        Assert.Equal<string list>([ "Eq"; "From"; "Hash"; "Ord" ], module'.Interfaces |> List.map _.Name |> List.sort)
+        Assert.Equal<string list>(
+            [ "Eq"; "From"; "Hash"; "Iterator"; "Ord" ],
+            module'.Interfaces |> List.map _.Name |> List.sort
+        )
+
+        let iterator =
+            module'.Interfaces |> List.find (fun interface' -> interface'.Name = "Iterator")
+
+        Assert.Single(iterator.AssociatedRelations) |> ignore
+        Assert.Empty(RelationDescriptor.relations iterator.Methods.Head.Relations)
 
         let executableSource =
             source.Replace("module Std.Kernel;", "module Main;")
@@ -5207,7 +5218,7 @@ type BorrowRelationTests() =
 
         let bound =
             Helpers.parse
-                "module Main; interface Iterator { relation ItemRelation = .Independent; func Next(change self): i32; } export func Main(): i32 { return 42; }"
+                "module Main; interface Iterator { relation ItemRelation = .Independent; func Next(change self): i32 [applies(Self.ItemRelation, result, self)]; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -5226,6 +5237,61 @@ type BorrowRelationTests() =
         Assert.Equal(1, (Hir.value hir).Interfaces.Head.AssociatedRelations.Length)
         Assert.Equal(1, mirRelations.Length)
         Assert.Empty(RelationDescriptor.relations mirRelations.Head)
+
+        let unsupportedAssociated =
+            RelationDescriptor.create [ Owned { Root = ResultRoot; Path = [] } ]
+            |> Helpers.get
+
+        let hirProgram = Hir.value hir
+
+        Assert.True(
+            Hir.verify
+                builtins
+                { hirProgram with
+                    Interfaces =
+                        hirProgram.Interfaces
+                        |> List.map (fun interface' ->
+                            { interface' with
+                                AssociatedRelations = [ unsupportedAssociated ] }) }
+            |> Result.isError
+        )
+
+        Assert.True(
+            hir
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    Interfaces =
+                        mir.Interfaces
+                        |> List.map (fun interface' ->
+                            { interface' with
+                                AssociatedRelations = [ unsupportedAssociated ] }) })
+            |> Result.isError
+        )
+
+        for applied in [ "Self.Missing"; "Bogus.ItemRelation"; "ItemRelation"; "Self..ItemRelation" ] do
+            match
+                Helpers.bind
+                    $"module Main; interface Iterator {{ relation ItemRelation = .Independent; func Next(change self): i32 [applies({applied}, result, self)]; }} export func Main(): i32 {{ return 42; }}"
+            with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM201")
+            | Ok _ -> failwith "invalid associated relation application reached HIR"
+
+        let lending =
+            Helpers.parse
+                "module Main; union Never { } union Option[T] { None, Some(T) } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Counter { i32 Value; func Next(change Counter self): Option[i32] fails Never { return Option[i32].None; } } conform Counter to Iterator { type Item = i32; type Error = Never; relation ItemRelation = .Independent; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        lending
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
 
         match
             Helpers.bind

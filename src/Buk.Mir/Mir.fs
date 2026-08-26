@@ -2649,22 +2649,24 @@ module Pipeline =
                    <> (body.Interfaces |> List.sumBy (fun interface' -> interface'.Methods.Length))
                 || (body.Interfaces
                     |> List.exists (fun interface' ->
-                        (not interface'.Parameters.IsEmpty
-                         && not (
-                             interface'.FailureConversion
-                             && interface'.Parameters.Length = 1
-                             && interface'.Constraints.IsEmpty
-                             && interface'.AssociatedTypes.IsEmpty
-                             && interface'.AssociatedConsts.IsEmpty
-                             && interface'.AssociatedRelations.IsEmpty
-                             && interface'.Methods.Length = 1
-                             && interface'.Methods.Head.Parameters.IsEmpty
-                             && interface'.Methods.Head.ParameterModes = [ Look ]
-                             && interface'.Methods.Head.ParameterTypes = [ interface'.Parameters.Head.TypeId ]
-                             && interface'.Methods.Head.ResultType = interface'.SelfTypeId
-                             && interface'.Methods.Head.FailureType.IsNone
-                             && not interface'.Methods.Head.HasDefault
-                         ))
+                        (interface'.AssociatedRelations
+                         |> List.exists (RelationDescriptor.relations >> List.isEmpty >> not))
+                        || (not interface'.Parameters.IsEmpty
+                            && not (
+                                interface'.FailureConversion
+                                && interface'.Parameters.Length = 1
+                                && interface'.Constraints.IsEmpty
+                                && interface'.AssociatedTypes.IsEmpty
+                                && interface'.AssociatedConsts.IsEmpty
+                                && interface'.AssociatedRelations.IsEmpty
+                                && interface'.Methods.Length = 1
+                                && interface'.Methods.Head.Parameters.IsEmpty
+                                && interface'.Methods.Head.ParameterModes = [ Look ]
+                                && interface'.Methods.Head.ParameterTypes = [ interface'.Parameters.Head.TypeId ]
+                                && interface'.Methods.Head.ResultType = interface'.SelfTypeId
+                                && interface'.Methods.Head.FailureType.IsNone
+                                && not interface'.Methods.Head.HasDefault
+                            ))
                         || (interface'.Constraints
                             |> List.exists (fun constraint' ->
                                 constraint'.Subject <> interface'.SelfTypeId
@@ -2744,6 +2746,8 @@ module Pipeline =
                             || conformance.AssociatedTypes.Length <> interface'.AssociatedTypes.Length
                             || conformance.AssociatedConsts.Length <> interface'.AssociatedConsts.Length
                             || conformance.AssociatedRelations.Length <> interface'.AssociatedRelations.Length
+                            || (conformance.AssociatedRelations
+                                |> List.exists (RelationDescriptor.relations >> List.isEmpty >> not))
                             || slots.Length <> interface'.Methods.Length
                             || (slots |> Set.ofList)
                                <> (interface'.Methods |> List.map _.FunctionId |> Set.ofList)
