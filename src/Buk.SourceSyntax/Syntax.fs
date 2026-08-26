@@ -18,6 +18,8 @@ type TokenKind =
     | CatchKeyword
     | AttemptKeyword
     | TryKeyword
+    | PanicKeyword
+    | TrapKeyword
     | LetKeyword
     | VarKeyword
     | IfKeyword
@@ -149,6 +151,8 @@ and ExpressionSyntax =
     | CatchExpression of ExpressionSyntax * MatchArmSyntax list * TextRange
     | AttemptExpression of ExpressionSyntax * TextRange
     | TryExpression of ExpressionSyntax * TextRange
+    | PanicExpression of TextRange
+    | TrapExpression of TextRange
     | UnaryExpression of UnaryOperator * ExpressionSyntax * TextRange
     | BinaryExpression of ExpressionSyntax * BinaryOperator * ExpressionSyntax * TextRange
     | CallExpression of ExpressionSyntax * ExpressionSyntax list * TextRange
@@ -275,6 +279,8 @@ module Lexer =
         | "catch" -> CatchKeyword
         | "attempt" -> AttemptKeyword
         | "try" -> TryKeyword
+        | "panic" -> PanicKeyword
+        | "trap" -> TrapKeyword
         | "let" -> LetKeyword
         | "var" -> VarKeyword
         | "if" -> IfKeyword
@@ -462,6 +468,8 @@ module Parser =
         | CatchExpression(_, _, range)
         | AttemptExpression(_, range)
         | TryExpression(_, range)
+        | PanicExpression range
+        | TrapExpression range
         | UnaryExpression(_, _, range)
         | BinaryExpression(_, _, _, range)
         | CallExpression(_, _, range)
@@ -925,6 +933,12 @@ module Parser =
             | Identifier ->
                 advance () |> ignore
                 NameExpression token
+            | PanicKeyword ->
+                advance () |> ignore
+                PanicExpression token.Range
+            | TrapKeyword ->
+                advance () |> ignore
+                TrapExpression token.Range
             | MatchKeyword ->
                 let start = (advance ()).Range.Start
                 let subject = parseExpression ()

@@ -58,6 +58,8 @@ and HirExpressionKind =
     | HirCatch of HirExpression * LocalId * HirExpression * LocalId
     | HirAttempt of HirExpression * CaseId * CaseId * LocalId * LocalId
     | HirTryResult of HirExpression * CaseId * FieldId * CaseId * FieldId * LocalId * TypeId * HirCallFailure
+    | HirPanic
+    | HirTrap
 
 and HirExpression =
     { Kind: HirExpressionKind
@@ -261,6 +263,8 @@ module Hir =
                 HirIs(lowerExpression subject, subjectLocal, lowerPattern pattern, resultLocal)
             | BoundFail(value, failureType, failure) ->
                 HirFail(lowerExpression value, failureType, lowerCallFailure failure)
+            | BoundPanic -> HirPanic
+            | BoundTrap -> HirTrap
             | BoundCatch(value, errorLocal, handler, resultLocal) ->
                 HirCatch(lowerExpression value, errorLocal, lowerExpression handler, resultLocal)
             | BoundAttempt(value, okCase, errorCase, resultLocal, errorLocal) ->
@@ -967,6 +971,8 @@ module Hir =
                 match expression.Kind with
                 | HirInt32Constant _ when expression.Type = builtins.I32 -> Ok()
                 | HirBooleanConstant _ when expression.Type = builtins.Bool -> Ok()
+                | HirPanic
+                | HirTrap -> Ok()
                 | HirLocal local when Map.tryFind local locals |> Option.exists (fst >> (=) expression.Type) -> Ok()
                 | HirCall(target, failureType, failure, arguments) ->
                     match Map.tryFind target callSignatures with
@@ -1529,6 +1535,8 @@ module Hir =
         let rec expressionStops (expression: HirExpression) =
             match expression.Kind with
             | HirFail _ -> true
+            | HirPanic
+            | HirTrap -> true
             | HirPass(_, _, operand)
             | HirUnary(_, operand)
             | HirField(operand, _)
@@ -1770,6 +1778,8 @@ module Hir =
             | HirCatch(value, _, handler, _) -> $"catch ({expression value}) ({expression handler})"
             | HirAttempt(value, _, _, _, _) -> $"attempt ({expression value})"
             | HirTryResult(value, _, _, _, _, _, _, _) -> $"try ({expression value})"
+            | HirPanic -> "panic"
+            | HirTrap -> "trap"
 
         let rec statement indent (value: HirStatement) =
             let prefix = String.replicate indent "  "

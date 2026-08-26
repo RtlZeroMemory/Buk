@@ -39,13 +39,19 @@ type AbiPlan =
     { Symbol: string
       ReturnType: string
       CallingConvention: string
+      PanicExitCode: int32
       FunctionExits: PlannedFunctionExit list
       Target: TargetIdentity }
 
 and PlannedFunctionExit =
     { FunctionId: FunctionId
       SuccessType: TypeId
-      FailureType: TypeId option }
+      FailureType: TypeId option
+      MayPanic: bool
+      TagBits: int
+      SuccessTag: byte
+      FailureTag: byte option
+      PanicTag: byte option }
 
 type CodegenUnit =
     { ModuleName: string
@@ -182,6 +188,39 @@ module Abi =
             let body = Pipeline.value mir
             let builtins = Pipeline.builtins mir
 
+            let mutable panicFunctions =
+                body.Functions
+                |> List.choose (fun function' ->
+                    if function'.Blocks |> List.exists (fun block -> block.Terminator = Some MirPanic) then
+                        Some function'.FunctionId
+                    else
+                        None)
+                |> Set.ofList
+
+            let mutable changed = true
+
+            while changed do
+                let next =
+                    body.Functions
+                    |> List.fold
+                        (fun state function' ->
+                            if
+                                function'.Blocks
+                                |> List.exists (fun block ->
+                                    match block.Terminator with
+                                    | Some(MirInvokePanic(target, _, _, _))
+                                    | Some(MirInvokeFailurePanic(target, _, _, _, _)) ->
+                                        panicFunctions.Contains target
+                                    | _ -> false)
+                            then
+                                Set.add function'.FunctionId state
+                            else
+                                state)
+                        panicFunctions
+
+                changed <- next <> panicFunctions
+                panicFunctions <- next
+
             layoutTypes builtins body
             |> Result.map (fun layouts ->
                 { ModuleName = body.ModuleName
@@ -197,12 +236,21 @@ module Abi =
                     { Symbol = "mainCRTStartup"
                       ReturnType = "i32"
                       CallingConvention = "win64"
+                      PanicExitCode = 101
                       FunctionExits =
                         body.Functions
                         |> List.map (fun function' ->
+                            let mayPanic = panicFunctions.Contains function'.FunctionId
+
                             { FunctionId = function'.FunctionId
                               SuccessType = function'.ResultType
-                              FailureType = function'.FailureType })
+                              FailureType = function'.FailureType
+                              MayPanic = mayPanic
+                              TagBits = if mayPanic then 8 else 1
+                              SuccessTag = if mayPanic then 0uy else 1uy
+                              FailureTag =
+                                function'.FailureType |> Option.map (fun _ -> if mayPanic then 1uy else 0uy)
+                              PanicTag = if mayPanic then Some 2uy else None })
                       Target = target } })
 
     let verify unit = plan unit.Abi.Target unit.Mir = Ok unit

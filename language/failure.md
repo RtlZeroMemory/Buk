@@ -67,6 +67,8 @@ Panic is not a source exception/catch system. An implementation may use an
 explicit hidden internal control result or target-native unwind mechanics only
 when they implement identical cleanup semantics. Verified `no_panic` calls may
 erase the internal Panic continuation, and no Panic crosses a C boundary.
+The terminal expression `panic` originates this continuation; startup is the
+baseline containment boundary and maps an uncontained Panic to process status.
 
 Trap is abrupt low-level fatal termination for violated unsafe contracts,
 unrecoverable runtime/compiler invariants, or explicit fatal termination. It
@@ -74,6 +76,7 @@ runs no cleanup in the trapped frame and normally terminates its declared
 domain/process. An in-process Scope, thread, lock, or runtime cannot convert a
 Trap into a continuing observable result. Only a genuinely isolated outer
 domain, such as a parent observing a terminated process, may report it.
+The terminal expression `trap` originates this fatal exit.
 
 A failed use initializer arms nothing. Once armed, typed failure is controlled
 exit and runs static LIFO cleanup. Panic is also a controlled cleanup exit. A

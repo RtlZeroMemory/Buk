@@ -111,15 +111,36 @@ module Backend =
                     let functions = Dictionary<FunctionId, LLVMValueRef * LLVMTypeRef>()
                     let exitTypes = Dictionary<FunctionId, LLVMTypeRef>()
 
+                    let exits =
+                        unit.Abi.FunctionExits
+                        |> List.map (fun exit -> exit.FunctionId, exit)
+                        |> Map.ofList
+
+                    let tagType exit =
+                        if exit.TagBits = 8 then
+                            context.Int8Type
+                        else
+                            context.Int1Type
+
+                    let tagValue exit value =
+                        LLVMValueRef.CreateConstInt(tagType exit, uint64 value, false)
+
+                    let trapType = LLVMTypeRef.CreateFunction(context.VoidType, Array.empty, false)
+                    let trapFunction = llvmModule.AddFunction("llvm.trap", trapType)
+
                     for exit in unit.Abi.FunctionExits do
-                        match exit.FailureType with
-                        | None -> ()
-                        | Some failureType ->
+                        match exit.FailureType, exit.MayPanic with
+                        | None, false -> ()
+                        | failureType, _ ->
                             let exitType =
                                 context.CreateNamedStruct($"buk_exit_{FunctionId.value exit.FunctionId}")
 
                             exitType.StructSetBody(
-                                [| context.Int1Type; llvmType exit.SuccessType; llvmType failureType |],
+                                [| yield tagType exit
+                                   yield llvmType exit.SuccessType
+                                   match failureType with
+                                   | Some failure -> yield llvmType failure
+                                   | None -> () |],
                                 false
                             )
 
@@ -306,6 +327,42 @@ module Backend =
                                          $"invoke_failure_{BlockId.value block.Id}"
                                      ))
                                 )
+                            | Some(MirInvokePanic(target, _, _, _)) ->
+                                let target = mirFunctions[target]
+
+                                let success =
+                                    builder.BuildAlloca(
+                                        llvmType target.ResultType,
+                                        $"invoke_success_{BlockId.value block.Id}"
+                                    )
+
+                                invokeSlots.Add(block.Id, (success, success))
+                            | Some(MirInvokeNoPanic(target, _, _)) ->
+                                let target = mirFunctions[target]
+
+                                let success =
+                                    builder.BuildAlloca(
+                                        llvmType target.ResultType,
+                                        $"invoke_success_{BlockId.value block.Id}"
+                                    )
+
+                                invokeSlots.Add(block.Id, (success, success))
+                            | Some(MirInvokeFailurePanic(target, _, _, _, _)) ->
+                                let target = mirFunctions[target]
+
+                                invokeSlots.Add(
+                                    block.Id,
+                                    (builder.BuildAlloca(
+                                        llvmType target.ResultType,
+                                        $"invoke_success_{BlockId.value block.Id}"
+                                     ),
+                                     builder.BuildAlloca(
+                                         llvmType (target.FailureType |> Option.get),
+                                         $"invoke_failure_{BlockId.value block.Id}"
+                                     ))
+                                )
+                            | Some(MirInterfaceInvokePanic _) ->
+                                invalidOp "interface panic invoke reached LLVM emission"
                             | _ -> ()
 
                         for block in function'.Blocks do
@@ -322,15 +379,16 @@ module Backend =
                             | Some(MirReturn value) ->
                                 let returned = emitValue locals value
 
-                                match function'.FailureType with
-                                | None -> builder.BuildRet returned |> ignore
-                                | Some _ ->
+                                match function'.FailureType, exits[function'.FunctionId].MayPanic with
+                                | None, false -> builder.BuildRet returned |> ignore
+                                | _, _ ->
+                                    let exit = exits[function'.FunctionId]
                                     let exitType = exitTypes[function'.FunctionId]
 
                                     let tagged =
                                         builder.BuildInsertValue(
                                             exitType.Undef,
-                                            LLVMValueRef.CreateConstInt(context.Int1Type, 1UL, false),
+                                            tagValue exit exit.SuccessTag,
                                             0u,
                                             "success_tag"
                                         )
@@ -338,12 +396,13 @@ module Backend =
                                     builder.BuildRet(builder.BuildInsertValue(tagged, returned, 1u, "success"))
                                     |> ignore
                             | Some(MirFail value) ->
+                                let exit = exits[function'.FunctionId]
                                 let exitType = exitTypes[function'.FunctionId]
 
                                 let tagged =
                                     builder.BuildInsertValue(
                                         exitType.Undef,
-                                        LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false),
+                                        tagValue exit (exit.FailureTag |> Option.get),
                                         0u,
                                         "failure_tag"
                                     )
@@ -352,6 +411,22 @@ module Backend =
                                     builder.BuildInsertValue(tagged, emitValue locals value, 2u, "failure")
                                 )
                                 |> ignore
+                            | Some MirPanic ->
+                                let exit = exits[function'.FunctionId]
+                                let exitType = exitTypes[function'.FunctionId]
+
+                                let tagged =
+                                    builder.BuildInsertValue(
+                                        exitType.Undef,
+                                        tagValue exit (exit.PanicTag |> Option.get),
+                                        0u,
+                                        "panic_tag"
+                                    )
+
+                                builder.BuildRet tagged |> ignore
+                            | Some MirTrap ->
+                                builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+                                builder.BuildUnreachable() |> ignore
                             | Some(MirInvoke(target, arguments, success, failure)) ->
                                 let functionValue, functionType = functions[target]
 
@@ -386,6 +461,120 @@ module Backend =
                                 |> ignore
 
                                 builder.BuildCondBr(succeeded, blocks[success], blocks[failure]) |> ignore
+                            | Some(MirInvokePanic(target, arguments, success, panic)) ->
+                                let targetFunction, functionType = functions[target]
+                                let targetExit = exits[target]
+
+                                let argument (value: MirValue) =
+                                    match value.Kind with
+                                    | MirPass(Change, _, { Kind = MirLoadLocal local }) -> locals[local]
+                                    | MirPass(_, _, passed) -> emitValue locals passed
+                                    | _ -> invalidOp "verified invoke argument has no passing mode"
+
+                                let outcome =
+                                    builder.BuildCall2(
+                                        functionType,
+                                        targetFunction,
+                                        arguments |> List.map argument |> List.toArray,
+                                        "invoke_panic"
+                                    )
+
+                                let tag = builder.BuildExtractValue(outcome, 0u, "invoke_tag")
+                                let successSlot, _ = invokeSlots[block.Id]
+
+                                builder.BuildStore(
+                                    builder.BuildExtractValue(outcome, 1u, "invoke_success"),
+                                    successSlot
+                                )
+                                |> ignore
+
+                                let succeeded =
+                                    builder.BuildICmp(
+                                        LLVMIntPredicate.LLVMIntEQ,
+                                        tag,
+                                        tagValue targetExit targetExit.SuccessTag,
+                                        "invoke_succeeded"
+                                    )
+
+                                builder.BuildCondBr(succeeded, blocks[success], blocks[panic]) |> ignore
+                            | Some(MirInvokeNoPanic(target, arguments, success)) ->
+                                let targetFunction, functionType = functions[target]
+
+                                let argument (value: MirValue) =
+                                    match value.Kind with
+                                    | MirPass(Change, _, { Kind = MirLoadLocal local }) -> locals[local]
+                                    | MirPass(_, _, passed) -> emitValue locals passed
+                                    | _ -> invalidOp "verified invoke argument has no passing mode"
+
+                                let outcome =
+                                    builder.BuildCall2(
+                                        functionType,
+                                        targetFunction,
+                                        arguments |> List.map argument |> List.toArray,
+                                        "invoke_no_panic"
+                                    )
+
+                                let successSlot, _ = invokeSlots[block.Id]
+                                builder.BuildStore(outcome, successSlot) |> ignore
+                                builder.BuildBr(blocks[success]) |> ignore
+                            | Some(MirInvokeFailurePanic(target, arguments, success, failure, panic)) ->
+                                let targetFunction, functionType = functions[target]
+                                let targetExit = exits[target]
+
+                                let argument (value: MirValue) =
+                                    match value.Kind with
+                                    | MirPass(Change, _, { Kind = MirLoadLocal local }) -> locals[local]
+                                    | MirPass(_, _, passed) -> emitValue locals passed
+                                    | _ -> invalidOp "verified invoke argument has no passing mode"
+
+                                let outcome =
+                                    builder.BuildCall2(
+                                        functionType,
+                                        targetFunction,
+                                        arguments |> List.map argument |> List.toArray,
+                                        "invoke_failure_panic"
+                                    )
+
+                                let tag = builder.BuildExtractValue(outcome, 0u, "invoke_tag")
+                                let successSlot, failureSlot = invokeSlots[block.Id]
+
+                                builder.BuildStore(
+                                    builder.BuildExtractValue(outcome, 1u, "invoke_success"),
+                                    successSlot
+                                )
+                                |> ignore
+
+                                builder.BuildStore(
+                                    builder.BuildExtractValue(outcome, 2u, "invoke_failure"),
+                                    failureSlot
+                                )
+                                |> ignore
+
+                                let dispatch =
+                                    context.AppendBasicBlock(functionValue, $"panic_dispatch_{BlockId.value block.Id}")
+
+                                let succeeded =
+                                    builder.BuildICmp(
+                                        LLVMIntPredicate.LLVMIntEQ,
+                                        tag,
+                                        tagValue targetExit targetExit.SuccessTag,
+                                        "invoke_succeeded"
+                                    )
+
+                                builder.BuildCondBr(succeeded, blocks[success], dispatch) |> ignore
+                                builder.PositionAtEnd dispatch
+
+                                let failed =
+                                    builder.BuildICmp(
+                                        LLVMIntPredicate.LLVMIntEQ,
+                                        tag,
+                                        tagValue targetExit (targetExit.FailureTag |> Option.get),
+                                        "invoke_failed"
+                                    )
+
+                                builder.BuildCondBr(failed, blocks[failure], blocks[panic]) |> ignore
+                            | Some(MirInterfaceInvokePanic _) ->
+                                invalidOp "interface panic invoke reached LLVM emission"
                             | Some(MirTryResult(result, okCase, success, _, failure)) ->
                                 let condition =
                                     { Kind = MirCaseTest(result, okCase)
@@ -406,7 +595,39 @@ module Backend =
                     builder.PositionAtEnd startupEntry
                     let mainFunction, mainType = functions[mir.MainFunctionId]
                     let result = builder.BuildCall2(mainType, mainFunction, Array.empty, "main")
-                    builder.BuildRet result |> ignore
+
+                    if exits[mir.MainFunctionId].MayPanic then
+                        let mainExit = exits[mir.MainFunctionId]
+                        let success = context.AppendBasicBlock(startup, "success")
+                        let panicked = context.AppendBasicBlock(startup, "panicked")
+                        let tag = builder.BuildExtractValue(result, 0u, "main_tag")
+
+                        let succeeded =
+                            builder.BuildICmp(
+                                LLVMIntPredicate.LLVMIntEQ,
+                                tag,
+                                tagValue mainExit mainExit.SuccessTag,
+                                "main_succeeded"
+                            )
+
+                        builder.BuildCondBr(succeeded, success, panicked) |> ignore
+                        builder.PositionAtEnd success
+
+                        builder.BuildRet(builder.BuildExtractValue(result, 1u, "main_success"))
+                        |> ignore
+
+                        builder.PositionAtEnd panicked
+
+                        builder.BuildRet(
+                            LLVMValueRef.CreateConstInt(
+                                context.Int32Type,
+                                uint64 (uint32 unit.Abi.PanicExitCode),
+                                false
+                            )
+                        )
+                        |> ignore
+                    else
+                        builder.BuildRet result |> ignore
 
                     llvmModule.Verify LLVMVerifierFailureAction.LLVMReturnStatusAction
                     action llvmModule

@@ -32,9 +32,9 @@ fallible-Take disposition.
 
 Validated checkpoints: ordinary functions/control, the closed algebraic core,
 ordinary generics and named static interfaces, Look/Change/Take with structural
-Copy and move retirement, and typed failure as a distinct control edge with
-ordinary Result data through native execution. Next: Panic/Trap; Phase 2 remains
-active.
+Copy and move retirement, typed failure as a distinct control edge with ordinary
+Result data, and Panic/Trap as separate fatal continuations through native
+execution. Next: StorageReclaim and allocation placement; Phase 2 remains active.
 
 ## Phase 3 — borrow core
 

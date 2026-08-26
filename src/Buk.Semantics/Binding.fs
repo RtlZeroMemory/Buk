@@ -62,6 +62,8 @@ and BoundExpressionKind =
     | BoundCatch of BoundExpression * LocalId * BoundExpression * LocalId
     | BoundAttempt of BoundExpression * CaseId * CaseId * LocalId * LocalId
     | BoundTryResult of BoundExpression * CaseId * FieldId * CaseId * FieldId * LocalId * TypeId * BoundCallFailure
+    | BoundPanic
+    | BoundTrap
 
 and BoundExpression =
     { Kind: BoundExpressionKind
@@ -306,6 +308,8 @@ module Binding =
         | CatchExpression(_, _, range)
         | AttemptExpression(_, range)
         | TryExpression(_, range)
+        | PanicExpression range
+        | TrapExpression range
         | UnaryExpression(_, _, range)
         | BinaryExpression(_, _, _, range)
         | BracketExpression(_, _, range)
@@ -723,8 +727,8 @@ module Binding =
                     match left, right with
                     | Ok left, Ok right when left.Type <> right.Type ->
                         match left.Kind, right.Kind with
-                        | BoundFail _, _ -> bindExpected right.Type bindExpression leftSyntax, Ok right
-                        | _, BoundFail _ -> Ok left, bindExpected left.Type bindExpression rightSyntax
+                        | (BoundFail _ | BoundPanic | BoundTrap), _ -> Ok { left with Type = right.Type }, Ok right
+                        | _, (BoundFail _ | BoundPanic | BoundTrap) -> Ok left, Ok { right with Type = left.Type }
                         | _ -> Ok left, Ok right
                     | _ -> left, right
 
@@ -1086,6 +1090,16 @@ module Binding =
                 | _ -> Error(diagnostic "SEM015" tree token.Range $"unknown value '{token.Text}'")
             | PassingExpression _ ->
                 Error(diagnostic "SEM118" tree range "change/take is only valid on a call argument")
+            | PanicExpression _ ->
+                Ok
+                    { Kind = BoundPanic
+                      Type = expectedType |> Option.defaultValue header.ResultType
+                      Origin = range }
+            | TrapExpression _ ->
+                Ok
+                    { Kind = BoundTrap
+                      Type = expectedType |> Option.defaultValue header.ResultType
+                      Origin = range }
             | FailExpression(valueSyntax, _) ->
                 bindExpression valueSyntax
                 |> Result.bind (fun value ->
@@ -1260,7 +1274,7 @@ module Binding =
                                   Type = okField.Type
                                   Origin = range })))
             | UnaryExpression(Negate, operand, _) ->
-                match bindExpression operand with
+                match bindExpected builtins.I32 bindExpression operand with
                 | Ok operand when operand.Type = builtins.I32 ->
                     Ok
                         { Kind = BoundUnary(BoundNegate, operand)
@@ -1604,9 +1618,30 @@ module Binding =
                     if boundArms.Count = 0 then
                         Error(diagnostic "SEM063" tree range "match must have at least one valid arm")
                     else
-                        let resultType = boundArms[0].Value.Type
+                        let terminalRoot (expression: BoundExpression) =
+                            match expression.Kind with
+                            | BoundFail _
+                            | BoundPanic
+                            | BoundTrap -> true
+                            | _ -> false
 
-                        if boundArms |> Seq.exists (fun arm -> arm.Value.Type <> resultType) then
+                        let resultType =
+                            boundArms
+                            |> Seq.tryFind (fun arm -> not (terminalRoot arm.Value))
+                            |> Option.map (fun arm -> arm.Value.Type)
+                            |> Option.defaultValue boundArms[0].Value.Type
+
+                        let resultArms =
+                            boundArms
+                            |> Seq.map (fun arm ->
+                                if terminalRoot arm.Value then
+                                    { arm with
+                                        Value = { arm.Value with Type = resultType } }
+                                else
+                                    arm)
+                            |> Seq.toList
+
+                        if resultArms |> List.exists (fun arm -> arm.Value.Type <> resultType) then
                             Error(diagnostic "SEM064" tree range "match arms must have the same result type")
                         else
                             let exhaustive =
@@ -1633,7 +1668,7 @@ module Binding =
                                 context <- next
 
                                 Ok
-                                    { Kind = BoundMatch(subject, subjectLocal, boundArms |> Seq.toList, resultLocal)
+                                    { Kind = BoundMatch(subject, subjectLocal, resultArms, resultLocal)
                                       Type = resultType
                                       Origin = range }
             | InvalidExpression _ -> Error(diagnostic "SEM020" tree range "invalid expression")
@@ -1641,6 +1676,8 @@ module Binding =
         let rec expressionDiverges (expression: BoundExpression) =
             match expression.Kind with
             | BoundFail _ -> true
+            | BoundPanic
+            | BoundTrap -> true
             | BoundPass(_, _, operand)
             | BoundUnary(_, operand)
             | BoundField(operand, _)

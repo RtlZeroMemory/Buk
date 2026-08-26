@@ -779,6 +779,85 @@ type SemanticFoundationTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``panic propagates to startup while trap remains fatal``() =
+        let build source =
+            let root = Helpers.tempSourcePackage source
+
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        let panic =
+            build
+                "module Main; func Deep(): i32 { panic; } func Middle(): i32 { return Deep() + 1; } export func Main(): i32 { return Middle(); }"
+
+        Assert.Equal(101, Helpers.run panic.ExecutablePath)
+
+        let distinct =
+            build
+                "module Main; union E { Bad } func Both(): i32 fails E { panic; } export func Main(): i32 { return Both() catch { .Bad => 42, }; }"
+
+        Assert.Equal(101, Helpers.run distinct.ExecutablePath)
+
+        let interfacePanic =
+            build
+                "module Main; interface Value { func Get(Self value): i32; } struct Box { i32 Item; } conform Box to Value { func Get(Box value): i32 { panic; } } func Use[T](T value): i32 requires T: Value { return T.Get(value); } export func Main(): i32 { return Use[Box](Box { Item: 0 }); }"
+
+        Assert.Equal(101, Helpers.run interfacePanic.ExecutablePath)
+
+        let mixedInterface =
+            "module Main; interface Value { func Get(Self value): i32; } struct Safe { i32 Item; } struct Boom { i32 Item; } conform Safe to Value { func Get(Safe value): i32 { return value.Item; } } conform Boom to Value { func Get(Boom value): i32 { panic; } } func Use[T](T value): i32 requires T: Value { return T.Get(value); } "
+
+        let safe =
+            build (
+                mixedInterface
+                + "export func Main(): i32 { return Use[Safe](Safe { Item: 42 }); }"
+            )
+
+        Assert.Equal(42, Helpers.run safe.ExecutablePath)
+
+        let boom =
+            build (
+                mixedInterface
+                + "export func Main(): i32 { return Use[Boom](Boom { Item: 0 }); }"
+            )
+
+        Assert.Equal(101, Helpers.run boom.ExecutablePath)
+
+        let conversionPanic =
+            build
+                "module Main; union Low { Bad } union High { Low(Low) } interface From[S] { func From(S value): Self; } conform High to From[Low] { func From(Low value): High { panic; } } func LowCall(): i32 fails Low { fail Low.Bad; } func HighCall(): i32 fails High { return LowCall(); } export func Main(): i32 { return HighCall() catch { .Low(_) => 42, }; }"
+
+        Assert.Equal(101, Helpers.run conversionPanic.ExecutablePath)
+
+        let trap =
+            build
+                "module Main; func Deep(): i32 { trap; } func Middle(): i32 { return Deep() + 1; } export func Main(): i32 { return Middle(); }"
+
+        let trapExit = Helpers.run trap.ExecutablePath
+        Assert.NotEqual(42, trapExit)
+        Assert.NotEqual(101, trapExit)
+
+        let contextual =
+            build
+                "module Main; func Match(bool value): i32 { return match value { true => panic, false => 42, }; } func TrapMatch(bool value): bool { return match value { true => trap, false => true, }; } func Equality(): i32 { let value = panic == true; return 0; } func Negate(): i32 { let value = -panic; return 0; } export func Main(): i32 { let ignored = TrapMatch(false); return Match(false); }"
+
+        Assert.Equal(42, Helpers.run contextual.ExecutablePath)
+
+        let takeFailure =
+            build
+                "module Main; union E { Bad(i32) } func Consume(take i32 value): i32 { return value; } func F(): i32 fails E { let resource = 42; let comparison = (fail E.Bad(Consume(take resource))) == true; return 0; } export func Main(): i32 { return F() catch { .Bad(code) => code, }; }"
+
+        Assert.Equal(42, Helpers.run takeFailure.ExecutablePath)
+
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; func Deep(): i32 { panic; } export func Main(): i32 { return Deep(); }"
+
+        Assert.Contains("panic", Service.emitHir (Path.Combine(root, "buk.toml")) |> Helpers.get)
+        Assert.Contains("panic bb", Service.emitMir (Path.Combine(root, "buk.toml")) |> Helpers.get)
+        Assert.Contains("main_tag", Service.emitLlvm (Path.Combine(root, "buk.toml")) |> Helpers.get)
+
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("module Main; union A { Value } union B { Value } func F(): i32 fails A { fail A.Value; } func G(): i32 fails B { return F(); } export func Main(): i32 { return 0; }")>]
     [<InlineData("module Main; union E { Value } func F(): i32 fails E { fail E.Value; } export func Main(): i32 { return F(); }")>]
@@ -1487,6 +1566,157 @@ type MirTests() =
                     :: valid.TypeApplications }
 
         Assert.True(Pipeline.tryAdmitUnchecked builtins builtinApplication |> Result.isError)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR verifier authenticates Panic call continuations``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let panicking =
+            Helpers.codegenReadySource "module Main; func F(): i32 { panic; } export func Main(): i32 { return F(); }"
+            |> Pipeline.value
+
+        let main =
+            panicking.Functions
+            |> List.find (fun function' -> function'.FunctionId = panicking.MainFunctionId)
+
+        let missingEdge =
+            { panicking with
+                Functions =
+                    panicking.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> main.FunctionId then
+                            function'
+                        else
+                            let invoke =
+                                main.Blocks
+                                |> List.pick (fun block ->
+                                    match block.Terminator with
+                                    | Some(MirInvokePanic(target, arguments, _, _)) -> Some(block, target, arguments)
+                                    | _ -> None)
+
+                            let block, target, arguments = invoke
+
+                            { main with
+                                Blocks =
+                                    [ { block with
+                                          Terminator =
+                                              Some(
+                                                  MirReturn
+                                                      { Kind = MirCall(target, arguments)
+                                                        Type = main.ResultType }
+                                              ) } ] }) }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins missingEdge |> Result.isError)
+
+        let swallowed =
+            { panicking with
+                Functions =
+                    panicking.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> main.FunctionId then
+                            function'
+                        else
+                            let panic =
+                                main.Blocks
+                                |> List.pick (fun block ->
+                                    match block.Terminator with
+                                    | Some(MirInvokePanic(_, _, _, panic)) -> Some panic
+                                    | _ -> None)
+
+                            { main with
+                                Blocks =
+                                    main.Blocks
+                                    |> List.map (fun block ->
+                                        if block.Id = panic then
+                                            { block with
+                                                Terminator =
+                                                    Some(
+                                                        MirReturn
+                                                            { Kind = MirInt32Constant 42
+                                                              Type = main.ResultType }
+                                                    ) }
+                                        else
+                                            block) }) }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins swallowed |> Result.isError)
+
+        let nestedCall =
+            Helpers.codegenReadySource
+                "module Main; func F(i32 value): i32 { panic; } export func Main(): i32 { return F(42); }"
+            |> Pipeline.value
+
+        let nestedForgery =
+            { nestedCall with
+                Functions =
+                    nestedCall.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> nestedCall.MainFunctionId then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        match block.Terminator with
+                                        | Some(MirInvokePanic(target, arguments, success, panic)) ->
+                                            let nested =
+                                                { Kind = MirCall(target, arguments)
+                                                  Type = function'.ResultType }
+
+                                            { block with
+                                                Terminator =
+                                                    Some(
+                                                        MirInvokePanic(
+                                                            target,
+                                                            [ { Kind = MirPass(Look, false, nested)
+                                                                Type = nested.Type } ],
+                                                            success,
+                                                            panic
+                                                        )
+                                                    ) }
+                                        | _ -> block) }) }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins nestedForgery |> Result.isError)
+
+        let nonPanicking =
+            Helpers.codegenReadySource
+                "module Main; func F(): i32 { return 42; } export func Main(): i32 { return F(); }"
+            |> Pipeline.value
+
+        let target =
+            nonPanicking.Functions
+            |> List.find (fun function' -> function'.FunctionId <> nonPanicking.MainFunctionId)
+
+        let forgedEdge =
+            { nonPanicking with
+                Functions =
+                    nonPanicking.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> nonPanicking.MainFunctionId then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    [ { Id = BlockId.create 0
+                                        Instructions = []
+                                        Terminator =
+                                          Some(
+                                              MirInvokePanic(target.FunctionId, [], BlockId.create 1, BlockId.create 2)
+                                          ) }
+                                      { Id = BlockId.create 1
+                                        Instructions = []
+                                        Terminator =
+                                          Some(
+                                              MirReturn
+                                                  { Kind = MirInvokeSuccess(BlockId.create 0)
+                                                    Type = function'.ResultType }
+                                          ) }
+                                      { Id = BlockId.create 2
+                                        Instructions = []
+                                        Terminator = Some MirPanic } ] }) }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins forgedEdge |> Result.isError)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``MIR verifier intersects definite assignment at joins``() =

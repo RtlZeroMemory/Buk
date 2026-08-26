@@ -180,7 +180,8 @@ neutral_bracket_item = [ name, "=" ], balanced_token_subtree ;
 primary         = literal | ".", name | path | product_literal |
                   array_literal | tuple_or_group | block |
                   match_expression | closure | "quote", quote_body |
-                  unsafe_expr | format_expression | meta_hole ;
+                  unsafe_expr | format_expression | meta_hole |
+                  "panic" | "trap" ;
 product_update_body = "{", [ argument, { ",", argument }, [ "," ] ], "}" ;
 format_expression = interpolated_string_literal ;
 unsafe_expr     = "unsafe", string, unsafe_value_body ;
