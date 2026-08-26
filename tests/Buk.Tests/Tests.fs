@@ -292,18 +292,8 @@ type BindingHirTests() =
                             Statements =
                                 body.Statements
                                 |> List.map (function
-                                    | HirDefer(cleanupId, _, origin) ->
-                                        HirDefer(
-                                            cleanupId,
-                                            [ HirReturn(
-                                                  LocalId.create 999,
-                                                  { Kind = HirInt32Constant 42
-                                                    Type = builtins.I32
-                                                    Origin = origin },
-                                                  origin
-                                              ) ],
-                                            origin
-                                        )
+                                    | HirDefer(cleanupId, _, captures, origin) ->
+                                        HirDefer(cleanupId, FunctionId.create 999, captures, origin)
                                     | statement -> statement) }) }
 
         Assert.True(Hir.verify builtins forged |> Result.isError)
@@ -317,25 +307,8 @@ type BindingHirTests() =
                             Statements =
                                 body.Statements
                                 |> List.map (function
-                                    | HirDefer(cleanupId, [ HirAssignment(local, value, actionOrigin) ], origin) ->
-                                        HirDefer(
-                                            cleanupId,
-                                            [ HirAssignment(
-                                                  local,
-                                                  { Kind =
-                                                      HirBinary(
-                                                          value,
-                                                          HirAdd,
-                                                          { Kind = HirInt32Constant 1
-                                                            Type = builtins.I32
-                                                            Origin = actionOrigin }
-                                                      )
-                                                    Type = builtins.I32
-                                                    Origin = actionOrigin },
-                                                  actionOrigin
-                                              ) ],
-                                            origin
-                                        )
+                                    | HirDefer(cleanupId, target, captures, origin) ->
+                                        HirDefer(cleanupId, target, captures @ captures, origin)
                                     | statement -> statement) }) }
 
         Assert.True(Hir.verify builtins forgedBinary |> Result.isError)
@@ -349,21 +322,40 @@ type BindingHirTests() =
                             Statements =
                                 body.Statements
                                 |> List.map (function
-                                    | HirDefer(cleanupId, [ HirAssignment(local, _, actionOrigin) ], origin) ->
+                                    | HirDefer(cleanupId, target, captures, origin) ->
                                         HirDefer(
                                             cleanupId,
-                                            [ HirAssignment(
-                                                  local,
-                                                  { Kind = HirLocal(LocalId.create 999)
-                                                    Type = builtins.I32
-                                                    Origin = actionOrigin },
-                                                  actionOrigin
-                                              ) ],
+                                            target,
+                                            captures
+                                            |> List.map (fun (_, mode, typeId, cleanup) ->
+                                                LocalId.create 999, mode, typeId, cleanup),
                                             origin
                                         )
                                     | statement -> statement) }) }
 
         Assert.True(Hir.verify builtins forgedUnknownLocal |> Result.isError)
+
+        let forgedCaptureModeAndType =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirDefer(cleanupId, target, captures, origin) ->
+                                        HirDefer(
+                                            cleanupId,
+                                            target,
+                                            captures
+                                            |> List.map (fun (local, _, _, cleanup) ->
+                                                local, Take, builtins.Bool, cleanup),
+                                            origin
+                                        )
+                                    | statement -> statement) }) }
+
+        Assert.True(Hir.verify builtins forgedCaptureModeAndType |> Result.isError)
 
         let liveHir =
             Helpers.parse
@@ -428,6 +420,79 @@ type BindingHirTests() =
                                         | statement -> statement) }) }
 
         Assert.True(Hir.verify builtins forgedRetirement |> Result.isError)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR and MIR reject transfer outside return or aggregate storage``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Make(): R { use value = R { Value: 1 }; return take value; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let transfer =
+            hir.Bodies
+            |> List.collect _.Statements
+            |> List.pick (function
+                | HirReturn(_, ({ Kind = HirTransfer _ } as value), _) -> Some value
+                | _ -> None)
+
+        let forgedHir =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if
+                            body.Statements
+                            |> List.exists (function
+                                | HirReturn(_, { Kind = HirTransfer _ }, _) -> true
+                                | _ -> false)
+                        then
+                            { body with
+                                Statements = HirExpressionStatement(transfer, transfer.Origin) :: body.Statements }
+                        else
+                            body) }
+
+        Assert.Equal(Error "HIR048 invalid storage transfer placement", Hir.verify builtins forgedHir)
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let forgeMir (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId = body.MainFunctionId then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.mapi (fun index block ->
+                                        if index = 0 then
+                                            { block with
+                                                Instructions =
+                                                    MirEvaluate
+                                                        { Kind =
+                                                            MirTransfer(
+                                                                false,
+                                                                None,
+                                                                { Kind = MirUnitConstant
+                                                                  Type = builtins.Unit }
+                                                            )
+                                                          Type = builtins.Unit }
+                                                    :: block.Instructions }
+                                        else
+                                            block) }) }
+
+        Assert.Equal(
+            Error "MIR056 invalid storage transfer placement",
+            Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic
+        )
 
     [<Theory; Trait("Category", "HIR")>]
     [<InlineData("module Main; func Main(): i32 { return 42; }")>]
@@ -1041,13 +1106,34 @@ type SemanticFoundationTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "SemanticCore")>]
-    member _.``defer rejects actions outside the admitted Copy assignment subset``() =
+    member _.``general defer thunks execute calls arithmetic conditionals and LIFO natively``() =
+        let source =
+            "module Main; func Inc(i32 value): i32 { return value + 1; } export func Main(): i32 { var value = 0; { defer { if true { value = Inc(value) + 1; } } defer { value = 20; } } return value + 20; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; export func Main(): i32 { defer { } return 42; }")>]
+    [<InlineData("module Main; export func Main(): i32 { defer { return; } return 42; }")>]
+    [<InlineData("module Main; export func Main(): i32 { defer { panic; } return 42; }")>]
+    [<InlineData("module Main; export func Main(): i32 { defer { trap; } return 42; }")>]
+    [<InlineData("module Main; export func Main(): i32 { var value = 1; defer { value = value / 1; } return 42; }")>]
+    [<InlineData("module Main; union E { Bad } export func Main(): i32 { defer { fail E.Bad; } return 42; }")>]
+    member _.``defer rejects empty control-transfer and effectful actions``(source: string) =
+        Assert.True(Helpers.bind source |> Result.isError)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``defer admits general safe actions and pins captures``() =
         let source =
             "module Main; func Value(): i32 { return 1; } export func Main(): i32 { var value = 0; defer { value = Value(); } return value; }"
 
-        match Helpers.bind source with
-        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM154")
-        | Ok _ -> failwith "call-bearing defer action reached HIR"
+        Helpers.bind source |> Helpers.get |> ignore
 
         let retirement =
             "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var output = 0; let source = 1; defer { output = source; } let ignored = Consume(take source); return output + ignored; }"
@@ -1772,6 +1858,169 @@ type MustDropUseTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic cleanup specializes for two owners natively``() =
+        let source =
+            "module Main; func Ignore[T](T value) { return; } @must_drop struct Resource[T] { T Value; @cleanup func Close(take self) { Ignore[T](self.Value); return; } } export func Main(): i32 { { use first = Resource[i32] { Value: 1 }; } { use second = Resource[bool] { Value: true }; } return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``HIR and MIR authenticate exact generic cleanup specialization``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            "module Main; @must_drop struct Resource[T] { T Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { { use first = Resource[i32] { Value: 1 }; } { use second = Resource[bool] { Value: true }; } return 42; }"
+
+        let hir =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let uses =
+            hir.Bodies
+            |> List.collect _.Statements
+            |> List.collect (function
+                | HirBlock(body, _) -> body
+                | statement -> [ statement ])
+            |> List.choose (function
+                | HirUse(_, _, target, value, _) -> Some(target, value.Type)
+                | _ -> None)
+
+        let firstTarget, firstType = uses[0]
+        let secondTarget, _ = uses[1]
+        Assert.NotEqual(firstTarget, secondTarget)
+
+        let forgedHir =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirBlock([ HirUse(cleanup, local, target, value, origin) ], blockOrigin) when
+                                        target = firstTarget && value.Type = firstType
+                                        ->
+                                        HirBlock([ HirUse(cleanup, local, secondTarget, value, origin) ], blockOrigin)
+                                    | statement -> statement) }) }
+
+        Assert.True(Hir.verify builtins forgedHir |> Result.isError)
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let forgeMir (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirRegisterCleanup(cleanup, MirStaticCleanup(local, typeId, target)) when
+                                                    target = firstTarget
+                                                    ->
+                                                    MirRegisterCleanup(
+                                                        cleanup,
+                                                        MirStaticCleanup(local, typeId, secondTarget)
+                                                    )
+                                                | instruction -> instruction) }) }) }
+
+        Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic |> Result.isError)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic defer thunk follows its enclosing application``() =
+        let source =
+            "module Main; func Identity[T](T input): T { return input; } func Deferred[T](T input): T { var output = input; defer { output = Identity[T](input); } return output; } export func Main(): i32 { let number = Deferred[i32](42); let flag = Deferred[bool](true); if flag { return number; } return 0; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``defer preserves its internal use cleanup``() =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Make(): Resource { return Resource { Value: 1 }; } export func Main(): i32 { defer { use inner = Make(); inner.Close(); } return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``MustDrop return transfer survives other active cleanup``() =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Make(): Resource { use value = Resource { Value: 42 }; var marker = 0; defer { marker = 1; } return take value; } export func Main(): i32 { use value = Make(); let result = value.Value; return result; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``MustDrop return and aggregate carriers rearm cleanup natively``() =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } @must_drop struct Pair { Resource Item; @cleanup func Close(take self) { return; } } @must_drop union Choice { Item(Resource), @cleanup func Close(take self) { return; } } func Make(): Resource { use value = Resource { Value: 1 }; return take value; } func MakePair(): Pair { use value = Make(); return Pair { Item: take value }; } func MakeChoice(): Choice { use value = Make(); return Choice.Item(take value); } export func Main(): i32 { { use pair = MakePair(); } { use choice = MakeChoice(); } return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``deferred Take consumes its still-readable use owner at cleanup``() =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { use resource = Resource { Value: 42 }; defer { resource.Close(); } let result = resource.Value; return result; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``mutable owner can be reinitialized after deferred Take``() =
+        let source =
+            "module Main; @move_only struct Token { i32 Value; } func Consume(take Token value) { return; } export func Main(): i32 { var token = Token { Value: 1 }; { defer { Consume(take token); } } token = Token { Value: 42 }; let result = token.Value; Consume(take token); return result; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
     member _.``consuming condition disarms and panic-capable call preserves cleanup``() =
         let condition =
             "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } func Consume(take self): bool { self.Close(); return true; } } export func Main(): i32 { use resource = Resource { Value: 1 }; if resource.Consume() { return 42; } return 0; }"
@@ -1848,6 +2097,8 @@ type MustDropUseTests() =
                  "SEM168")>]
     [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self) { trap; } } export func Main(): i32 { return 42; }",
                  "SEM168")>]
+    [<InlineData("module Main; @must_drop struct R[T] { i32 Value; @cleanup func Close[U](take self) { return; } } export func Main(): i32 { use value = R[i32] { Value: 1 }; return 42; }",
+                 "SEM163")>]
     [<InlineData("module Main; func Bad(take self) { return; } export func Main(): i32 { return 42; }", "SEM154")>]
     [<InlineData("module Main; struct R { i32 Value; } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
                  "SEM164")>]
@@ -1856,7 +2107,7 @@ type MustDropUseTests() =
     [<InlineData("module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { use a = R { Value: 1 }; use b = a; return 42; }",
                  "SEM171")>]
     [<InlineData("module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Escape(): R { use a = R { Value: 1 }; return a; } export func Main(): i32 { return 42; }",
-                 "SEM171")>]
+                 "SEM120")>]
     [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self) { return; } } func Leak(take R value) { panic; } export func Main(): i32 { return 42; }",
                  "SEM170")>]
     [<InlineData("module Main; interface I { func Read(self): i32; } export func Main(): i32 { return 42; }", "SEM172")>]
@@ -1864,6 +2115,10 @@ type MustDropUseTests() =
                  "SEM170")>]
     [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { return 1; } func Consume(take R value): i32 { value.Close(); return 1; } func Leak(take R value): i32 { return Maybe() catch { .Bad => Consume(take value), }; } export func Main(): i32 { return 42; }",
                  "SEM169")>]
+    [<InlineData("module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } @must_drop struct Pair { R Item; i32 Code; @cleanup func Close(take self) { return; } } func Maybe(): i32 { return 1; } func Bad(): Pair { use value = R { Value: 1 }; return Pair { Item: take value, Code: Maybe() }; } export func Main(): i32 { return 42; }",
+                 "SEM173")>]
+    [<InlineData("module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } @must_drop struct Pair { R Item; i32 Code; @cleanup func Close(take self) { return; } } func Make(): R { return R { Value: 1 }; } func Maybe(): i32 { return 1; } func Bad(): Pair { return Pair { Item: Make(), Code: Maybe() }; } export func Main(): i32 { return 42; }",
+                 "SEM173")>]
     member _.``MustDrop and cleanup contracts fail closed``(program: string, expected: string) =
         match Helpers.bind program with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
@@ -2943,29 +3198,25 @@ type MirTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirRegisterCleanup(cleanupId, MirDeferredAssignments actions) ->
+                                                | MirRegisterCleanup(cleanupId, MirDeferredThunk(_, captures)) ->
                                                     MirRegisterCleanup(
                                                         cleanupId,
-                                                        MirDeferredAssignments(
-                                                            actions
-                                                            |> List.map (fun (local, value) ->
-                                                                local,
-                                                                { value with
-                                                                    Kind = MirCall(body.MainFunctionId, []) })
-                                                        )
+                                                        MirDeferredThunk(body.MainFunctionId, captures)
                                                     )
                                                 | instruction -> instruction) }) }) }
 
         Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forgedCall generic |> Result.isError)
 
         let unreachable (body: UncheckedMir) =
-            let function' = body.Functions |> List.exactlyOne
+            let function' =
+                body.Functions
+                |> List.find (fun function' -> function'.FunctionId = body.MainFunctionId)
 
-            let actions =
+            let action =
                 function'.Blocks
                 |> List.collect _.Instructions
                 |> List.pick (function
-                    | MirRegisterCleanup(_, MirDeferredAssignments actions) -> Some actions
+                    | MirRegisterCleanup(_, action) -> Some action
                     | _ -> None)
 
             { body with
@@ -2974,8 +3225,7 @@ type MirTests() =
                           Blocks =
                               function'.Blocks
                               @ [ { Id = BlockId.create 999
-                                    Instructions =
-                                      [ MirRegisterCleanup(CleanupId.create 999, MirDeferredAssignments actions) ]
+                                    Instructions = [ MirRegisterCleanup(CleanupId.create 999, action) ]
                                     Terminator =
                                       Some(
                                           MirReturn
@@ -3016,9 +3266,12 @@ type MirTests() =
                                             Instructions =
                                                 block.Instructions
                                                 |> List.collect (function
-                                                    | MirRegisterCleanup(_,
-                                                                         MirDeferredAssignments [ _,
-                                                                                                  ({ Kind = MirLoadLocal source } as value) ]) as registration ->
+                                                    | MirRegisterCleanup(_, MirDeferredThunk(_, captures)) as registration when
+                                                        captures |> List.exists (fun (_, mode, _, _) -> mode = Look)
+                                                        ->
+                                                        let source, _, typeId, _ =
+                                                            captures |> List.find (fun (_, mode, _, _) -> mode = Look)
+
                                                         let argument =
                                                             { Kind =
                                                                 MirPass(
@@ -3027,14 +3280,14 @@ type MirTests() =
                                                                     true,
                                                                     None,
                                                                     { Kind = MirLoadLocal source
-                                                                      Type = value.Type }
+                                                                      Type = typeId }
                                                                 )
-                                                              Type = value.Type }
+                                                              Type = typeId }
 
                                                         [ registration
                                                           MirEvaluate
                                                               { Kind = MirCall(consume.FunctionId, [ argument ])
-                                                                Type = value.Type } ]
+                                                                Type = typeId } ]
                                                     | instruction -> [ instruction ]) }) }) }
 
         Assert.True(
@@ -3085,26 +3338,38 @@ type MirTests() =
                 "module Main; union E { Bad } func F(): i32 fails E { var marker = 0; defer { marker = 7; } fail E.Bad; } func P(): i32 { var marker = 0; defer { marker = 8; } panic; } func T(): i32 { var marker = 0; defer { marker = 9; } trap; } func Maybe(): i32 { if false { panic; } return 1; } func Across(): i32 { var marker = 0; defer { marker = 6; } return Maybe(); } export func Main(): i32 { return Across() + 41; }"
             |> Pipeline.value
 
-        let terminalStores predicate value =
+        let thunk value =
+            ready.Functions
+            |> List.find (fun function' ->
+                function'.Blocks
+                |> List.collect _.Instructions
+                |> List.exists (function
+                    | MirStoreLocal(_, { Kind = MirInt32Constant candidate }) -> candidate = value
+                    | _ -> false))
+            |> _.FunctionId
+
+        let terminalCalls predicate value =
+            let target = thunk value
+
             ready.Functions
             |> List.collect _.Blocks
             |> List.filter (fun block -> predicate block.Terminator)
             |> List.collect _.Instructions
             |> List.exists (function
-                | MirStoreLocal(_, { Kind = MirInt32Constant candidate }) -> candidate = value
+                | MirEvaluate { Kind = MirCall(candidate, _) } -> candidate = target
                 | _ -> false)
 
         Assert.True(
-            terminalStores
+            terminalCalls
                 (function
                 | Some(MirFail _) -> true
                 | _ -> false)
                 7
         )
 
-        Assert.True(terminalStores ((=) (Some MirPanic)) 8)
-        Assert.True(terminalStores ((=) (Some MirPanic)) 6)
-        Assert.False(terminalStores ((=) (Some MirTrap)) 9)
+        Assert.True(terminalCalls ((=) (Some MirPanic)) 8)
+        Assert.True(terminalCalls ((=) (Some MirPanic)) 6)
+        Assert.False(terminalCalls ((=) (Some MirTrap)) 9)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``CodegenReady requires final Box storage reclaim``() =

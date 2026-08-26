@@ -11,10 +11,10 @@
   "designFreeze": "complete",
   "currentPhase": 2,
   "currentLane": "semantic-core",
-  "activeGoal": "SC-007-mustdrop-use-defer",
-  "nextGoal": "SC-007-mustdrop-use-defer",
+  "activeGoal": "SC-008-fallible-take-disposition",
+  "nextGoal": "SC-008-fallible-take-disposition",
   "nextGoalProfile": "semantic-core",
-  "nextGoalMission": "Complete general defer thunks, generic cleanup specialization, and MustDrop return/storage carrier disposition on the validated static cleanup stack.",
+  "nextGoalMission": "Prove exactly one Returned, Transferred, Discharged, or Committed disposition for every fallible Take owner on every failure edge, including Rejected[T,E] where canonical APIs require it.",
   "rootProfile": "native-spine",
   "blockers": [],
   "features": {

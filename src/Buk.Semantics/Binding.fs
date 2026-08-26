@@ -49,6 +49,7 @@ and BoundExpressionKind =
     | BoundBooleanConstant of bool
     | BoundUnitConstant
     | BoundLocal of LocalId
+    | BoundTransfer of bool * CleanupId option * BoundExpression
     | BoundPass of int * PassingMode * bool * CleanupId option * BoundExpression
     | BoundCall of FunctionId * TypeId option * BoundCallFailure option * BoundExpression list
     | BoundBoxCreate of TypeId * BoundCallFailure * BoundExpression list
@@ -82,7 +83,7 @@ type BoundStatement =
     | BoundLoop of BoundStatement list * TextRange
     | BoundBreak of TextRange
     | BoundContinue of TextRange
-    | BoundDefer of CleanupId * BoundStatement list * TextRange
+    | BoundDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
     | BoundUse of CleanupId * LocalId * FunctionId * BoundExpression * TextRange
     | BoundBlock of BoundStatement list * TextRange
 
@@ -462,6 +463,9 @@ module Binding =
         let mutable armedUses = Map.empty<LocalId, CleanupId>
         let mutable ownerScopeDepth = 0
 
+        let deferredThunks =
+            ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>()
+
         let bindCaptured bind syntax =
             let previous = captureFailure
             captureFailure <- true
@@ -519,6 +523,7 @@ module Binding =
             | BoundBoxCreate(_, _, values)
             | BoundInterfaceCall(_, _, _, values)
             | BoundSumCase(_, _, values) -> many values
+            | BoundTransfer(_, _, value)
             | BoundPass(_, _, _, _, value)
             | BoundUnary(_, value)
             | BoundField(value, _)
@@ -607,6 +612,7 @@ module Binding =
                 |> List.filter (fun parameter ->
                     parameter.Mode = Take
                     && isMustDrop Set.empty parameter.Type
+                    && not (deferredLocals.Contains parameter.LocalId)
                     && (locals.Values
                         |> Seq.exists (fun local -> local.Id = parameter.LocalId && local.Available)))
                 |> List.iter (fun parameter ->
@@ -818,6 +824,7 @@ module Binding =
             | BoundCall(_, _, _, arguments)
             | BoundInterfaceCall(_, _, _, arguments)
             | BoundSumCase(_, _, arguments) -> many arguments
+            | BoundTransfer(_, _, operand)
             | BoundPass(_, _, _, _, operand)
             | BoundUnary(_, operand)
             | BoundField(operand, _)
@@ -838,6 +845,66 @@ module Binding =
             match capturedFailures expression |> List.distinct with
             | [ failureType ] -> Some failureType
             | _ -> None
+
+        let rec containsTransfer (expression: BoundExpression) =
+            let any values = values |> List.exists containsTransfer
+
+            match expression.Kind with
+            | BoundTransfer _ -> true
+            | BoundTransfer(_, _, value)
+            | BoundPass(_, _, _, _, value)
+            | BoundUnary(_, value)
+            | BoundField(value, _)
+            | BoundIs(value, _, _, _) -> containsTransfer value
+            | BoundCall(_, _, _, values)
+            | BoundBoxCreate(_, _, values)
+            | BoundInterfaceCall(_, _, _, values)
+            | BoundSumCase(_, _, values) -> any values
+            | BoundBinary(left, _, right) -> containsTransfer left || containsTransfer right
+            | BoundProduct(_, fields) -> fields |> List.exists (snd >> containsTransfer)
+            | BoundMatch(subject, _, arms, _) ->
+                containsTransfer subject
+                || (arms
+                    |> List.exists (fun arm ->
+                        arm.Condition |> Option.exists containsTransfer || containsTransfer arm.Value))
+            | BoundFail(_, value, _, _)
+            | BoundAttempt(value, _, _, _, _)
+            | BoundTryResult(value, _, _, _, _, _, _, _) -> containsTransfer value
+            | BoundCatch(value, _, handler, _) -> containsTransfer value || containsTransfer handler
+            | _ -> false
+
+        let rec mayExitBeforeStorage (expression: BoundExpression) =
+            let any values =
+                values |> List.exists mayExitBeforeStorage
+
+            match expression.Kind with
+            | BoundPanic
+            | BoundTrap
+            | BoundFail _
+            | BoundCall _
+            | BoundBoxCreate _
+            | BoundInterfaceCall _ -> true
+            | BoundBinary(_, (BoundDivide | BoundRemainder), _) -> true
+            | BoundTransfer(_, _, value)
+            | BoundPass(_, _, _, _, value)
+            | BoundUnary(_, value)
+            | BoundField(value, _)
+            | BoundIs(value, _, _, _) -> mayExitBeforeStorage value
+            | BoundBinary(left, _, right) -> mayExitBeforeStorage left || mayExitBeforeStorage right
+            | BoundProduct(_, fields) -> fields |> List.exists (snd >> mayExitBeforeStorage)
+            | BoundSumCase(_, _, values) -> any values
+            | BoundMatch _
+            | BoundCatch _
+            | BoundAttempt _
+            | BoundTryResult _ -> true
+            | _ -> false
+
+        let transferPrecedesExit values =
+            values
+            |> List.mapi (fun index value ->
+                containsTransfer value
+                && (values |> List.skip (index + 1) |> List.exists mayExitBeforeStorage))
+            |> List.exists id
 
         let rec bindExpression (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
             let range = expressionRange syntax
@@ -922,7 +989,7 @@ module Binding =
                 | Some case ->
                     let values =
                         List.zip case.Fields arguments
-                        |> List.map (fun (field, argument) -> bindExpected field.Type bindExpression argument)
+                        |> List.map (fun (field, argument) -> bindTransfer field.Type argument)
 
                     match
                         values
@@ -938,17 +1005,26 @@ module Binding =
                                 | Ok value -> Some value
                                 | Error _ -> None)
 
-                        match
-                            List.zip case.Fields values
-                            |> List.tryFind (fun (field, value) -> field.Type <> value.Type)
-                        with
-                        | Some(field, _) ->
-                            Error(diagnostic "SEM058" tree range $"payload '{field.Name}' has the wrong type")
-                        | None ->
-                            Ok
-                                { Kind = BoundSumCase(definition.TypeId, case.CaseId, values)
-                                  Type = definition.TypeId
-                                  Origin = range }
+                        if transferPrecedesExit values then
+                            Error(
+                                diagnostic
+                                    "SEM173"
+                                    tree
+                                    range
+                                    "owning aggregate transfer must follow every operation that can exit"
+                            )
+                        else
+                            match
+                                List.zip case.Fields values
+                                |> List.tryFind (fun (field, value) -> field.Type <> value.Type)
+                            with
+                            | Some(field, _) ->
+                                Error(diagnostic "SEM058" tree range $"payload '{field.Name}' has the wrong type")
+                            | None ->
+                                Ok
+                                    { Kind = BoundSumCase(definition.TypeId, case.CaseId, values)
+                                      Type = definition.TypeId
+                                      Origin = range }
 
             let bindEmptyCase typeExpression (caseName: Token) =
                 match resolveTypeExpression typeExpression with
@@ -1805,7 +1881,7 @@ module Binding =
                                         definition.Fields
                                         |> List.map (fun field ->
                                             let _, syntax = byName[field.Name]
-                                            field, bindExpected field.Type bindExpression syntax)
+                                            field, bindTransfer field.Type syntax)
 
                                     match
                                         boundFields
@@ -1823,26 +1899,36 @@ module Binding =
                                                 | Ok value -> Some(field, value)
                                                 | Error _ -> None)
 
-                                        match
-                                            values |> List.tryFind (fun (field, value) -> field.Type <> value.Type)
-                                        with
-                                        | Some(field, _) ->
+                                        if transferPrecedesExit (values |> List.map snd) then
                                             Error(
                                                 diagnostic
-                                                    "SEM037"
+                                                    "SEM173"
                                                     tree
                                                     range
-                                                    $"field '{field.Name}' has the wrong type"
+                                                    "owning aggregate transfer must follow every operation that can exit"
                                             )
-                                        | None ->
-                                            Ok
-                                                { Kind =
-                                                    BoundProduct(
-                                                        typeId,
-                                                        values |> List.map (fun (field, value) -> field.FieldId, value)
-                                                    )
-                                                  Type = typeId
-                                                  Origin = range }
+                                        else
+                                            match
+                                                values |> List.tryFind (fun (field, value) -> field.Type <> value.Type)
+                                            with
+                                            | Some(field, _) ->
+                                                Error(
+                                                    diagnostic
+                                                        "SEM037"
+                                                        tree
+                                                        range
+                                                        $"field '{field.Name}' has the wrong type"
+                                                )
+                                            | None ->
+                                                Ok
+                                                    { Kind =
+                                                        BoundProduct(
+                                                            typeId,
+                                                            values
+                                                            |> List.map (fun (field, value) -> field.FieldId, value)
+                                                        )
+                                                      Type = typeId
+                                                      Origin = range }
             | MemberExpression((NameExpression typeName as typeExpression), Some caseName, _) when
                 knownTypes.ContainsKey typeName.Text
                 ->
@@ -2103,11 +2189,81 @@ module Binding =
                                       Origin = range }
             | InvalidExpression _ -> Error(diagnostic "SEM020" tree range "invalid expression")
 
+        and bindTransfer expectedType syntax : Result<BoundExpression, Diagnostic> =
+            let explicitTake, operand =
+                match syntax with
+                | PassingExpression(Take, operand, _) -> true, operand
+                | PassingExpression(_, _, range) -> false, InvalidExpression range
+                | _ -> false, syntax
+
+            match operand with
+            | InvalidExpression range -> Error(diagnostic "SEM121" tree range "storage transfer cannot use 'change'")
+            | _ ->
+                bindExpected expectedType bindExpression operand
+                |> Result.bind (fun value ->
+                    if value.Type <> expectedType then
+                        Error(diagnostic "SEM019" tree (expressionRange syntax) "stored value has the wrong type")
+                    elif not (isMustDrop Set.empty expectedType) then
+                        Ok value
+                    else
+                        match operand with
+                        | MemberExpression _ when explicitTake ->
+                            Error(
+                                diagnostic
+                                    "SEM124"
+                                    tree
+                                    (expressionRange operand)
+                                    "field transfer requires Phase 3 place analysis"
+                            )
+                        | NameExpression token ->
+                            match locals.TryGetValue token.Text with
+                            | true, local when not local.Available ->
+                                Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
+                            | true, local when explicitTake ->
+                                if deferredLocals.Contains local.Id then
+                                    Error(
+                                        diagnostic
+                                            "SEM155"
+                                            tree
+                                            token.Range
+                                            $"binding '{token.Text}' is required by an active defer"
+                                    )
+                                else
+                                    let disarm = Map.tryFind local.Id armedUses
+                                    local.Available <- false
+                                    local.Retirements <- local.Retirements + 1
+                                    armedUses <- Map.remove local.Id armedUses
+
+                                    Ok
+                                        { Kind = BoundTransfer(true, disarm, value)
+                                          Type = value.Type
+                                          Origin = expressionRange syntax }
+                            | true, local when not (isCopy Set.empty local.Type) ->
+                                Error(
+                                    diagnostic
+                                        "SEM120"
+                                        tree
+                                        token.Range
+                                        $"storage transfer of '{token.Text}' requires explicit 'take'"
+                                )
+                            | true, _ ->
+                                Ok
+                                    { Kind = BoundTransfer(false, None, value)
+                                      Type = value.Type
+                                      Origin = expressionRange syntax }
+                            | _ -> Error(diagnostic "SEM015" tree token.Range $"unknown value '{token.Text}'")
+                        | _ ->
+                            Ok
+                                { Kind = BoundTransfer(false, None, value)
+                                  Type = value.Type
+                                  Origin = expressionRange syntax })
+
         let rec expressionDiverges (expression: BoundExpression) =
             match expression.Kind with
             | BoundFail _ -> true
             | BoundPanic
             | BoundTrap -> true
+            | BoundTransfer(_, _, operand)
             | BoundPass(_, _, _, _, operand)
             | BoundUnary(_, operand)
             | BoundField(operand, _)
@@ -2333,10 +2489,7 @@ module Binding =
                     errors.Add problem
                     None
             | ReturnStatement(Some value, range) ->
-                match bindExpected header.ResultType bindExpression value with
-                | Ok value when not (Set.isEmpty (armedLocals value)) ->
-                    errors.Add(diagnostic "SEM171" tree range "use owner cannot escape by return")
-                    None
+                match bindTransfer header.ResultType value with
                 | Ok value when value.Type = header.ResultType ->
                     validateMustDropExit range
                     let returnLocal, next = SemanticContext.addLocal context
@@ -2509,57 +2662,346 @@ module Binding =
                 errors.Add(diagnostic "SEM029" tree range "continue is only valid inside a loop")
                 None
             | DeferStatement(actions, range) ->
-                let rec isCopyExpression (expression: BoundExpression) =
-                    (expression.Type = builtins.I32 || expression.Type = builtins.Bool)
-                    && (match expression.Kind with
-                        | BoundInt32Constant _
-                        | BoundBooleanConstant _
-                        | BoundLocal _ -> true
-                        | _ -> false)
+                let rec transfersControl statement =
+                    match statement with
+                    | ReturnStatement _
+                    | BreakStatement _
+                    | ContinueStatement _ -> true
+                    | IfStatement(_, yes, no, _) -> List.exists transfersControl yes || List.exists transfersControl no
+                    | WhileStatement(_, body, _)
+                    | LoopStatement(body, _)
+                    | DeferStatement(body, _)
+                    | BlockStatement(body, _) -> List.exists transfersControl body
+                    | _ -> false
 
-                let names = locals.Keys |> Seq.toList |> Set.ofList
-                let beforeActions = availability names
-                let boundActions = actions |> List.choose (bindStatement loopDepth)
-                restoreAvailability beforeActions
+                let outerNames = locals.Keys |> Seq.toList |> Set.ofList
+                let beforeActions = availability outerNames
+                let beforeUses = armedUses
+                let boundActions = bindNestedStatements loopDepth actions
+
+                let captureModes = Dictionary<LocalId, PassingMode * bool * CleanupId option>()
+
+                let capture (local: LocalId) (mode: PassingMode) (cleanup: CleanupId option) =
+                    if outerNames |> Seq.exists (fun name -> locals[name].Id = local) then
+                        match captureModes.TryGetValue local with
+                        | true, (previous, conflict, previousCleanup) ->
+                            let conflict =
+                                conflict
+                                || (previous = Change && mode = Take)
+                                || (previous = Take && mode = Change)
+                                || (cleanup.IsSome && previousCleanup.IsSome && cleanup <> previousCleanup)
+
+                            let mode =
+                                if previous = Take || mode = Take then Take
+                                elif previous = Change || mode = Change then Change
+                                else Look
+
+                            captureModes[local] <- mode, conflict, (cleanup |> Option.orElse previousCleanup)
+                        | _ -> captureModes.Add(local, (mode, false, cleanup))
+
+                let rec captureExpression (expression: BoundExpression) =
+                    let many values = values |> List.iter captureExpression
+
+                    match expression.Kind with
+                    | BoundLocal local -> capture local Look None
+                    | BoundTransfer(retires, cleanup, { Kind = BoundLocal local }) ->
+                        capture local (if retires then Take else Look) cleanup
+                    | BoundTransfer(_, _, value) -> captureExpression value
+                    | BoundPass(_, mode, retires, cleanup, { Kind = BoundLocal local }) ->
+                        capture
+                            local
+                            (if retires then Take
+                             elif mode = Change then Change
+                             else Look)
+                            cleanup
+                    | BoundPass(_, _, _, _, value) -> captureExpression value
+                    | BoundCall(_, _, _, values)
+                    | BoundBoxCreate(_, _, values)
+                    | BoundInterfaceCall(_, _, _, values)
+                    | BoundSumCase(_, _, values) -> many values
+                    | BoundUnary(_, value)
+                    | BoundField(value, _)
+                    | BoundIs(value, _, _, _) -> captureExpression value
+                    | BoundBinary(left, _, right) ->
+                        captureExpression left
+                        captureExpression right
+                    | BoundProduct(_, fields) -> fields |> List.iter (snd >> captureExpression)
+                    | BoundMatch(subject, _, arms, _) ->
+                        captureExpression subject
+
+                        arms
+                        |> List.iter (fun arm ->
+                            arm.Condition |> Option.iter captureExpression
+                            captureExpression arm.Value)
+                    | BoundFail(_, value, _, _)
+                    | BoundTryResult(value, _, _, _, _, _, _, _)
+                    | BoundAttempt(value, _, _, _, _) -> captureExpression value
+                    | BoundCatch(value, _, handler, _) ->
+                        captureExpression value
+                        captureExpression handler
+                    | _ -> ()
+
+                let rec captureStatement statement =
+                    match statement with
+                    | BoundLocalDeclaration(_, _, value, _)
+                    | BoundExpressionStatement(value, _)
+                    | BoundReturn(_, value, _) -> captureExpression value
+                    | BoundAssignment(local, value, _) ->
+                        capture local Change None
+                        captureExpression value
+                    | BoundIf(condition, yes, no, _) ->
+                        captureExpression condition
+                        List.iter captureStatement yes
+                        List.iter captureStatement no
+                    | BoundWhile(condition, body, _) ->
+                        captureExpression condition
+                        List.iter captureStatement body
+                    | BoundLoop(body, _)
+                    | BoundBlock(body, _) -> List.iter captureStatement body
+                    | BoundDefer(_, _, captures, _) ->
+                        captures
+                        |> List.iter (fun (local, mode, _, cleanup) -> capture local mode cleanup)
+                    | BoundUse(_, _, _, value, _) -> captureExpression value
+                    | _ -> ()
+
+                boundActions |> List.iter captureStatement
+                restoreLocals outerNames
+
+                let conflicting =
+                    captureModes
+                    |> Seq.tryFind (fun pair ->
+                        let _, conflict, _ = pair.Value
+                        conflict)
 
                 if
                     actions.IsEmpty
                     || boundActions.Length <> actions.Length
-                    || (boundActions
-                        |> List.exists (function
-                            | BoundAssignment(_, value, _) -> not (isCopyExpression value)
-                            | _ -> true))
+                    || List.exists transfersControl actions
                 then
                     errors.Add(
                         diagnostic
                             "SEM154"
                             tree
                             range
-                            "defer currently requires non-empty assignments from Copy i32/bool constants or locals"
+                            "defer requires a non-empty synchronous action without return, break, or continue"
                     )
 
+                    restoreAvailability beforeActions
+                    armedUses <- beforeUses
+                    None
+                elif conflicting.IsSome then
+                    errors.Add(
+                        diagnostic "SEM154" tree range "one defer capture cannot require both Change and Take authority"
+                    )
+
+                    restoreAvailability beforeActions
+                    armedUses <- beforeUses
                     None
                 else
                     let cleanupId, next = SemanticContext.addCleanup context
                     context <- next
+                    let functionId, next = SemanticContext.addFunction context
+                    context <- next
+                    let bodyId, next = SemanticContext.addBody context
+                    context <- next
+
+                    let captures =
+                        captureModes
+                        |> Seq.map (fun pair ->
+                            let local = pair.Key
+                            let mode, _, cleanup = pair.Value
+                            let binding = locals.Values |> Seq.find (fun binding -> binding.Id = local)
+                            local, mode, binding.Type, cleanup)
+                        |> Seq.sortBy (fun (local, _, _, _) -> LocalId.value local)
+                        |> Seq.toList
+
+                    restoreAvailability beforeActions
+                    armedUses <- beforeUses
 
                     deferredLocals <-
-                        boundActions
-                        |> List.collect (function
-                            | BoundAssignment(local, value, _) ->
-                                let rec reads (expression: BoundExpression) =
-                                    match expression.Kind with
-                                    | BoundLocal source -> [ source ]
-                                    | BoundUnary(_, operand) -> reads operand
-                                    | BoundBinary(left, _, right) -> reads left @ reads right
-                                    | _ -> []
-
-                                local :: reads value
-                            | _ -> [])
+                        captures
+                        |> List.map (fun (local, _, _, _) -> local)
                         |> Set.ofList
                         |> Set.union deferredLocals
 
-                    Some(BoundDefer(cleanupId, boundActions, range))
+                    let captureParameters = ResizeArray<LocalId * LocalId>()
+
+                    let parameters =
+                        captures
+                        |> List.map (fun (outerLocal, mode, typeId, _) ->
+                            let parameterLocal, next = SemanticContext.addLocal context
+                            context <- next
+                            captureParameters.Add(outerLocal, parameterLocal)
+
+                            { LocalId = parameterLocal
+                              Name = "$capture"
+                              IsUsing = false
+                              Mode = mode
+                              Type = typeId
+                              Origin = range })
+
+                    let captureParameters = captureParameters |> Seq.toList |> Map.ofList
+
+                    let outerCleanupIds =
+                        captures |> List.choose (fun (_, _, _, cleanup) -> cleanup) |> Set.ofList
+
+                    let transferredCleanup cleanup =
+                        cleanup
+                        |> Option.filter (fun cleanupId -> not (outerCleanupIds.Contains cleanupId))
+
+                    let local localId =
+                        Map.tryFind localId captureParameters |> Option.defaultValue localId
+
+                    let rec rewriteExpression (expression: BoundExpression) =
+                        let rewriteMany values = values |> List.map rewriteExpression
+
+                        let kind =
+                            match expression.Kind with
+                            | BoundLocal localId -> BoundLocal(local localId)
+                            | BoundTransfer(retires, cleanup, value) ->
+                                BoundTransfer(retires, transferredCleanup cleanup, rewriteExpression value)
+                            | BoundPass(index, mode, retires, cleanup, value) ->
+                                BoundPass(index, mode, retires, transferredCleanup cleanup, rewriteExpression value)
+                            | BoundCall(target, failureType, failure, values) ->
+                                BoundCall(target, failureType, failure, rewriteMany values)
+                            | BoundBoxCreate(payloadType, failure, values) ->
+                                BoundBoxCreate(payloadType, failure, rewriteMany values)
+                            | BoundInterfaceCall(subject, interfaceId, target, values) ->
+                                BoundInterfaceCall(subject, interfaceId, target, rewriteMany values)
+                            | BoundUnary(operation, value) -> BoundUnary(operation, rewriteExpression value)
+                            | BoundBinary(left, operation, right) ->
+                                BoundBinary(rewriteExpression left, operation, rewriteExpression right)
+                            | BoundProduct(typeId, fields) ->
+                                BoundProduct(
+                                    typeId,
+                                    fields |> List.map (fun (field, value) -> field, rewriteExpression value)
+                                )
+                            | BoundField(value, field) -> BoundField(rewriteExpression value, field)
+                            | BoundSumCase(typeId, caseId, values) -> BoundSumCase(typeId, caseId, rewriteMany values)
+                            | BoundMatch(subject, subjectLocal, arms, resultLocal) ->
+                                BoundMatch(
+                                    rewriteExpression subject,
+                                    subjectLocal,
+                                    arms
+                                    |> List.map (fun arm ->
+                                        { arm with
+                                            Condition = arm.Condition |> Option.map rewriteExpression
+                                            Value = rewriteExpression arm.Value }),
+                                    resultLocal
+                                )
+                            | BoundIs(subject, subjectLocal, pattern, resultLocal) ->
+                                BoundIs(rewriteExpression subject, subjectLocal, pattern, resultLocal)
+                            | BoundFail(errorLocal, value, failureType, failure) ->
+                                BoundFail(errorLocal, rewriteExpression value, failureType, failure)
+                            | BoundCatch(value, errorLocal, handler, resultLocal) ->
+                                BoundCatch(rewriteExpression value, errorLocal, rewriteExpression handler, resultLocal)
+                            | BoundAttempt(value, okCase, errorCase, resultLocal, errorLocal) ->
+                                BoundAttempt(rewriteExpression value, okCase, errorCase, resultLocal, errorLocal)
+                            | BoundTryResult(value,
+                                             okCase,
+                                             okField,
+                                             errorCase,
+                                             errorField,
+                                             resultLocal,
+                                             failureType,
+                                             failure) ->
+                                BoundTryResult(
+                                    rewriteExpression value,
+                                    okCase,
+                                    okField,
+                                    errorCase,
+                                    errorField,
+                                    resultLocal,
+                                    failureType,
+                                    failure
+                                )
+                            | other -> other
+
+                        { expression with Kind = kind }
+
+                    let rec rewriteStatement statement =
+                        match statement with
+                        | BoundLocalDeclaration(localId, mutable', value, origin) ->
+                            BoundLocalDeclaration(localId, mutable', rewriteExpression value, origin)
+                        | BoundAssignment(localId, value, origin) ->
+                            BoundAssignment(local localId, rewriteExpression value, origin)
+                        | BoundExpressionStatement(value, origin) ->
+                            BoundExpressionStatement(rewriteExpression value, origin)
+                        | BoundReturn(localId, value, origin) -> BoundReturn(localId, rewriteExpression value, origin)
+                        | BoundIf(condition, yes, no, origin) ->
+                            BoundIf(
+                                rewriteExpression condition,
+                                List.map rewriteStatement yes,
+                                List.map rewriteStatement no,
+                                origin
+                            )
+                        | BoundWhile(condition, body, origin) ->
+                            BoundWhile(rewriteExpression condition, List.map rewriteStatement body, origin)
+                        | BoundLoop(body, origin) -> BoundLoop(List.map rewriteStatement body, origin)
+                        | BoundDefer(cleanupId, target, nestedCaptures, origin) ->
+                            BoundDefer(
+                                cleanupId,
+                                target,
+                                nestedCaptures
+                                |> List.map (fun (localId, mode, typeId, cleanup) ->
+                                    local localId, mode, typeId, transferredCleanup cleanup),
+                                origin
+                            )
+                        | BoundUse(cleanupId, localId, target, value, origin) ->
+                            BoundUse(cleanupId, localId, target, rewriteExpression value, origin)
+                        | BoundBlock(body, origin) -> BoundBlock(List.map rewriteStatement body, origin)
+                        | other -> other
+
+                    let returnLocal, next = SemanticContext.addLocal context
+                    context <- next
+
+                    let statements =
+                        (boundActions |> List.map rewriteStatement)
+                        @ [ BoundReturn(
+                                returnLocal,
+                                { Kind = BoundUnitConstant
+                                  Type = builtins.Unit
+                                  Origin = range },
+                                range
+                            ) ]
+
+                    let thunk =
+                        { FunctionId = functionId
+                          BodyId = bodyId
+                          Name = "$defer"
+                          Exported = false
+                          OwnerTypeId = None
+                          ConformanceId = None
+                          IsCleanup = false
+                          Parameters = parameters
+                          ResultType = builtins.Unit
+                          FailureType = None
+                          Body =
+                            { ResultType = builtins.Unit
+                              FailureType = None
+                              Parameters = parameters
+                              Statements = statements }
+                          Origin = range }
+
+                    let thunkHeader =
+                        { header with
+                            FunctionId = functionId
+                            BodyId = bodyId
+                            Name = "$defer"
+                            Exported = false
+                            OwnerTypeId = None
+                            ConformanceId = None
+                            IsCleanup = false
+                            ParameterNames = parameters |> List.map _.Name
+                            ParameterUsings = parameters |> List.map _.IsUsing
+                            ParameterModes = parameters |> List.map _.Mode
+                            ParameterTypes = parameters |> List.map _.Type
+                            ResultType = builtins.Unit
+                            FailureType = None }
+
+                    deferredThunks.Add(thunk, header.GenericParameters, thunkHeader)
+
+                    Some(BoundDefer(cleanupId, functionId, captures, range))
             | BlockStatement(body, range) -> Some(BoundBlock(bindScopedStatements loopDepth body, range))
 
         let statements = bindStatements 0 header.Syntax.Body
@@ -2584,6 +3026,7 @@ module Binding =
         |> List.filter (fun parameter ->
             parameter.Mode = Take
             && isMustDrop Set.empty parameter.Type
+            && not (deferredLocals.Contains parameter.LocalId)
             && not (header.IsCleanup && parameter.Name = "self"))
         |> List.filter (fun parameter ->
             locals.Values
@@ -2620,6 +3063,7 @@ module Binding =
                       Parameters = parameters
                       Statements = statements }
                   Origin = header.Syntax.Range },
+                deferredThunks |> Seq.toList,
                 context
             )
 
@@ -3452,6 +3896,18 @@ module Binding =
                     let parameters = ResizeArray<SemanticGenericParameter>()
                     let names = HashSet<string>(StringComparer.Ordinal)
 
+                    if
+                        (syntax.Attributes |> List.exists (fun attribute -> attribute.Text = "cleanup"))
+                        && not syntax.GenericParameters.IsEmpty
+                    then
+                        errors.Add(
+                            diagnostic
+                                "SEM159"
+                                tree
+                                syntax.Range
+                                "cleanup cannot declare method-local generic parameters"
+                        )
+
                     owner
                     |> Option.iter (fun owner ->
                         for parameter in owner.Parameters do
@@ -3484,6 +3940,14 @@ module Binding =
                         (owner |> Option.map _.Parameters |> Option.defaultValue [])
                         @ (parameters |> Seq.toList)
 
+                    let ownerTypeId =
+                        owner
+                        |> Option.map (fun owner ->
+                            if owner.Parameters.IsEmpty then
+                                owner.TypeId
+                            else
+                                requestApplicationCore (DeclaredTemplate owner) (owner.Parameters |> List.map _.TypeId))
+
                     let substitution =
                         parameters
                         |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
@@ -3491,7 +3955,8 @@ module Binding =
 
                     let substitution =
                         owner
-                        |> Option.map (fun owner -> Map.add "Self" owner.TypeId substitution)
+                        |> Option.bind (fun _ -> ownerTypeId)
+                        |> Option.map (fun ownerType -> Map.add "Self" ownerType substitution)
                         |> Option.defaultValue substitution
 
                     let allocate () =
@@ -3510,7 +3975,7 @@ module Binding =
                         match
                             bindHeader
                                 tree
-                                (owner |> Option.map _.TypeId)
+                                ownerTypeId
                                 None
                                 parameters
                                 constraints
@@ -3569,6 +4034,7 @@ module Binding =
                         |> Option.iter (fun syntax -> resolveType substitution (Some syntax) |> ignore)
 
                         discoverExpression substitution value
+                    | UseStatement(_, value, _) -> discoverExpression substitution value
                     | AssignmentStatement(_, value, _)
                     | ExpressionStatement(value, _)
                     | ReturnStatement(Some value, _) -> discoverExpression substitution value
@@ -3580,6 +4046,7 @@ module Binding =
                         discoverExpression substitution condition
                         body |> List.iter (discoverStatement substitution)
                     | LoopStatement(body, _)
+                    | DeferStatement(body, _)
                     | BlockStatement(body, _) -> body |> List.iter (discoverStatement substitution)
                     | _ -> ()
 
@@ -3699,9 +4166,13 @@ module Binding =
                                         FunctionId = functionId
                                         BodyId = bodyId
                                         GenericParameters = []
+                                        OwnerTypeId =
+                                            template.OwnerTypeId |> Option.map (substituteType substitution Set.empty)
                                         ParameterTypes =
                                             template.ParameterTypes |> List.map (substituteType substitution Set.empty)
-                                        ResultType = substituteType substitution Set.empty template.ResultType }
+                                        ResultType = substituteType substitution Set.empty template.ResultType
+                                        FailureType =
+                                            template.FailureType |> Option.map (substituteType substitution Set.empty) }
 
                                 functionApplications.Add
                                     { FunctionId = functionId
@@ -3965,7 +4436,10 @@ module Binding =
                     applicationIndex <- applicationIndex + 1
 
                 let definitionsById =
-                    Seq.append ordinaryTypes applicationDefinitions.Values
+                    Seq.concat
+                        [ ordinaryTypes :> seq<_>
+                          templateDefinitions.Values
+                          applicationDefinitions.Values ]
                     |> Seq.map (fun definition -> definition.TypeId, definition)
                     |> Map.ofSeq
 
@@ -4003,19 +4477,20 @@ module Binding =
                             diagnostic "SEM158" tree header.Syntax.Range "view types cannot carry MustDrop ownership"
                         )
 
-                    if
-                        not header.Parameters.IsEmpty
-                        && header.Syntax.Attributes |> List.exists (fun a -> a.Text = "must_drop")
-                    then
-                        errors.Add(
-                            diagnostic "SEM159" tree header.Syntax.Range "generic MustDrop owners are not admitted yet"
-                        )
-
                 for header in headers do
                     validateAttributes (Set.singleton "cleanup") header.Syntax.Range header.Syntax.Attributes
 
                 let cleanupGroups =
                     headers |> Seq.filter _.IsCleanup |> Seq.groupBy _.OwnerTypeId |> Seq.toList
+
+                let validCleanupContract (cleanup: FunctionHeader) =
+                    cleanup.ConformanceId.IsNone
+                    && cleanup.Syntax.GenericParameters.IsEmpty
+                    && cleanup.Syntax.Receiver = Some Take
+                    && cleanup.Syntax.Parameters.IsEmpty
+                    && cleanup.ResultType = builtins.Unit
+                    && cleanup.FailureType.IsNone
+                    && not cleanup.Syntax.DeclarationOnly
 
                 for owner, values in cleanupGroups do
                     let values = values |> Seq.toList
@@ -4035,30 +4510,51 @@ module Binding =
                             errors.Add(diagnostic "SEM162" tree cleanup.Syntax.Range "@cleanup owner must be MustDrop")
                         | _ -> ()
 
-                        if
-                            cleanup.ConformanceId.IsSome
-                            || cleanup.Syntax.Receiver <> Some Take
-                            || not cleanup.Syntax.Parameters.IsEmpty
-                            || cleanup.ResultType <> builtins.Unit
-                            || cleanup.FailureType.IsSome
-                            || not cleanup.GenericParameters.IsEmpty
-                            || cleanup.Syntax.DeclarationOnly
-                        then
+                        if not (validCleanupContract cleanup) then
                             errors.Add(
                                 diagnostic
                                     "SEM163"
                                     tree
                                     cleanup.Syntax.Range
-                                    "@cleanup requires one inherent nongeneric 'take self' receiver, Unit result, and no failure"
+                                    "@cleanup requires one inherent 'take self' receiver, Unit result, and no failure"
                             )
 
-                let cleanupByType =
+                let declaredCleanupByType =
                     cleanupGroups
                     |> List.choose (fun (owner, values) ->
                         match owner, values |> Seq.toList with
-                        | Some owner, [ cleanup ] -> Some(owner, cleanup)
+                        | Some owner, [ cleanup ] when validCleanupContract cleanup -> Some(owner, cleanup)
                         | _ -> None)
                     |> Map.ofList
+
+                let declaredCleanupByTemplate =
+                    declaredCleanupByType
+                    |> Map.toSeq
+                    |> Seq.choose (fun (owner, cleanup) ->
+                        match applicationsById.TryGetValue owner with
+                        | true, { Template = DeclaredTemplate template } -> Some(template.TypeId, cleanup)
+                        | _ -> None)
+                    |> Map.ofSeq
+
+                let cleanupByType =
+                    applications
+                    |> Seq.choose (fun application ->
+                        if declaredCleanupByType.ContainsKey application.TypeId then
+                            None
+                        else
+                            match application.Template with
+                            | BuiltinBoxTemplate -> None
+                            | DeclaredTemplate template ->
+                                match Map.tryFind template.TypeId declaredCleanupByTemplate with
+                                | None -> None
+                                | Some cleanup ->
+                                    match requestFunctionApplication cleanup application.Arguments with
+                                    | Ok target -> Some(application.TypeId, target)
+                                    | Error problem ->
+                                        errors.Add problem
+                                        None)
+                    |> Map.ofSeq
+                    |> Map.fold (fun state typeId cleanup -> Map.add typeId cleanup state) declaredCleanupByType
 
                 let resolveTypeExpression substitution expression =
                     match expression with
@@ -4196,6 +4692,7 @@ module Binding =
                     let byName = headersByFunctionName
                     let functions = ResizeArray<BoundFunction>()
                     let functionTemplates = ResizeArray<SemanticFunctionTemplate>()
+                    let syntheticHeaders = ResizeArray<FunctionHeader>()
 
                     for header in headers do
                         let substitution =
@@ -4383,13 +4880,23 @@ module Binding =
                                 currentContext
                                 header
                         with
-                        | Ok(function', next) ->
+                        | Ok(function', thunks, next) ->
                             if header.GenericParameters.IsEmpty then
                                 functions.Add function'
                             else
                                 functionTemplates.Add
                                     { Function = function'
                                       Parameters = header.GenericParameters }
+
+                            for thunk, parameters, thunkHeader in thunks do
+                                syntheticHeaders.Add thunkHeader
+
+                                if parameters.IsEmpty then
+                                    functions.Add thunk
+                                else
+                                    functionTemplates.Add
+                                        { Function = thunk
+                                          Parameters = parameters }
 
                             currentContext <- next
                         | Error problems -> errors.AddRange problems
@@ -4399,11 +4906,17 @@ module Binding =
                         |> Seq.map (fun template -> template.Function.FunctionId, template.Function)
                         |> Map.ofSeq
 
+                    let syntheticHeadersByFunctionId =
+                        syntheticHeaders
+                        |> Seq.map (fun header -> header.FunctionId, header)
+                        |> Map.ofSeq
+
                     let rec expressionCalls (expression: BoundExpression) =
                         match expression.Kind with
                         | BoundCall(target, _, _, arguments) -> target :: (arguments |> List.collect expressionCalls)
                         | BoundInterfaceCall(_, _, _, arguments)
                         | BoundSumCase(_, _, arguments) -> arguments |> List.collect expressionCalls
+                        | BoundTransfer(_, _, operand)
                         | BoundPass(_, _, _, _, operand)
                         | BoundUnary(_, operand)
                         | BoundField(operand, _) -> expressionCalls operand
@@ -4441,8 +4954,20 @@ module Binding =
                         | BoundWhile(condition, body, _) ->
                             expressionCalls condition @ (body |> List.collect statementCalls)
                         | BoundLoop(body, _)
-                        | BoundDefer(_, body, _)
                         | BoundBlock(body, _) -> body |> List.collect statementCalls
+                        | BoundDefer(_, target, _, _) -> [ target ]
+                        | BoundUse(_, _, target, value, _) -> target :: expressionCalls value
+                        | _ -> []
+
+                    let rec statementDeferredTargets statement =
+                        match statement with
+                        | BoundDefer(_, target, _, _) -> [ target ]
+                        | BoundIf(_, yes, no, _) ->
+                            (yes |> List.collect statementDeferredTargets)
+                            @ (no |> List.collect statementDeferredTargets)
+                        | BoundWhile(_, body, _)
+                        | BoundLoop(body, _)
+                        | BoundBlock(body, _) -> body |> List.collect statementDeferredTargets
                         | _ -> []
 
                     let mutable functionApplicationIndex = 0
@@ -4466,14 +4991,36 @@ module Binding =
 
                                 template.Body.Statements
                                 |> List.collect statementCalls
-                                |> List.choose (fun target -> Map.tryFind target applicationsByFunctionId)
-                                |> List.iter (fun nested ->
-                                    let arguments =
-                                        nested.Arguments |> List.map (substituteType substitution Set.empty)
+                                |> List.iter (fun target ->
+                                    match
+                                        Map.tryFind target applicationsByFunctionId,
+                                        Map.tryFind target templatesByFunctionId
+                                    with
+                                    | Some nested, _ ->
+                                        let arguments =
+                                            nested.Arguments |> List.map (substituteType substitution Set.empty)
 
-                                    match requestFunctionApplication nested.Template arguments with
-                                    | Ok _ -> ()
-                                    | Error problem -> errors.Add problem)
+                                        match requestFunctionApplication nested.Template arguments with
+                                        | Ok _ -> ()
+                                        | Error problem -> errors.Add problem
+                                    | None, Some nestedTemplate ->
+                                        let nestedParameters =
+                                            functionTemplates
+                                            |> Seq.find (fun nested -> nested.Function.FunctionId = target)
+                                            |> _.Parameters
+
+                                        let arguments =
+                                            nestedParameters
+                                            |> List.map (fun parameter ->
+                                                substituteType substitution Set.empty parameter.TypeId)
+
+                                        match Map.tryFind nestedTemplate.FunctionId syntheticHeadersByFunctionId with
+                                        | Some nestedHeader ->
+                                            match requestFunctionApplication nestedHeader arguments with
+                                            | Ok _ -> ()
+                                            | Error problem -> errors.Add problem
+                                        | None -> ()
+                                    | _ -> ())
 
                         functionApplicationIndex <- functionApplicationIndex + 1
 
@@ -4524,8 +5071,8 @@ module Binding =
                         | BoundWhile(condition, body, _) ->
                             expressionLocals condition @ (body |> List.collect statementLocals)
                         | BoundLoop(body, _)
-                        | BoundDefer(_, body, _)
                         | BoundBlock(body, _) -> body |> List.collect statementLocals
+                        | BoundDefer(_, _, captures, _) -> captures |> List.map (fun (local, _, _, _) -> local)
                         | _ -> []
 
                     for application in functionApplications do
@@ -4760,16 +5307,28 @@ module Binding =
                               AssociatedConsts = associatedConsts |> Seq.toList
                               MethodBindings = bindings |> Seq.toList }
 
+                    let allBoundFunctions =
+                        Seq.append functions (functionTemplates |> Seq.map _.Function) |> Seq.toList
+
                     let functionsById =
-                        functions
+                        allBoundFunctions
                         |> Seq.map (fun function' -> function'.FunctionId, function')
+                        |> Map.ofSeq
+
+                    let applicationTemplatesById =
+                        functionApplications
+                        |> Seq.map (fun application -> application.FunctionId, application.Template.FunctionId)
                         |> Map.ofSeq
 
                     let rec cleanupSafe visiting functionId =
                         if Set.contains functionId visiting then
                             true
                         else
-                            match Map.tryFind functionId functionsById with
+                            let bodyFunctionId =
+                                Map.tryFind functionId applicationTemplatesById
+                                |> Option.defaultValue functionId
+
+                            match Map.tryFind bodyFunctionId functionsById with
                             | None -> false
                             | Some function' when function'.FailureType.IsSome -> false
                             | Some function' ->
@@ -4786,6 +5345,7 @@ module Binding =
                                     | BoundFail _ -> false
                                     | BoundCall(target, _, _, arguments) ->
                                         many arguments && cleanupSafe visiting target
+                                    | BoundTransfer(_, _, nested)
                                     | BoundPass(_, _, _, _, nested)
                                     | BoundField(nested, _)
                                     | BoundIs(nested, _, _, _) -> expressionSafe nested
@@ -4794,9 +5354,6 @@ module Binding =
                                         expressionSafe left
                                         && expressionSafe right
                                         && (match operation with
-                                            | BoundAdd
-                                            | BoundSubtract
-                                            | BoundMultiply
                                             | BoundDivide
                                             | BoundRemainder -> false
                                             | _ -> true)
@@ -4826,15 +5383,15 @@ module Binding =
                                     | BoundWhile(condition, body, _) ->
                                         expressionSafe condition && List.forall statementSafe body
                                     | BoundLoop(body, _)
-                                    | BoundDefer(_, body, _)
                                     | BoundBlock(body, _) -> List.forall statementSafe body
+                                    | BoundDefer(_, target, _, _) -> cleanupSafe visiting target
                                     | BoundUse(_, _, target, value, _) ->
                                         expressionSafe value && cleanupSafe visiting target
                                     | _ -> true
 
                                 function'.Body.Statements |> List.forall statementSafe
 
-                    functions
+                    allBoundFunctions
                     |> Seq.filter _.IsCleanup
                     |> Seq.filter (fun cleanup -> not (cleanupSafe Set.empty cleanup.FunctionId))
                     |> Seq.iter (fun cleanup ->
@@ -4844,6 +5401,21 @@ module Binding =
                                 tree
                                 cleanup.Origin
                                 "@cleanup must be transitively noalloc, no_panic, no_trap, and infallible"
+                        ))
+
+                    allBoundFunctions
+                    |> Seq.collect (fun function' -> function'.Body.Statements |> List.collect statementDeferredTargets)
+                    |> Seq.distinct
+                    |> Seq.filter (cleanupSafe Set.empty >> not)
+                    |> Seq.iter (fun target ->
+                        let thunk = functionsById[target]
+
+                        errors.Add(
+                            diagnostic
+                                "SEM168"
+                                tree
+                                thunk.Origin
+                                "defer action must be transitively noalloc, no_panic, no_trap, and infallible"
                         ))
 
                     if errors.Count > 0 then

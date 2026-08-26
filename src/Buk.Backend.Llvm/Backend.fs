@@ -303,6 +303,7 @@ module Backend =
                         | MirUnitConstant -> LLVMValueRef.CreateConstNamedStruct(unitType, [||])
                         | MirLoadLocal local ->
                             builder.BuildLoad2(llvmType value.Type, locals[local], $"load_{LocalId.value local}")
+                        | MirTransfer _ -> invalidOp "semantic transfer reached LLVM backend"
                         | MirPass(_, _, _, _, passed) -> emitValue locals passed
                         | MirCall(target, arguments) ->
                             let functionValue, functionType = functions[target]

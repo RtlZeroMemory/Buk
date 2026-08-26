@@ -45,6 +45,7 @@ and HirExpressionKind =
     | HirBooleanConstant of bool
     | HirUnitConstant
     | HirLocal of LocalId
+    | HirTransfer of bool * CleanupId option * HirExpression
     | HirPass of int * PassingMode * bool * CleanupId option * HirExpression
     | HirCall of FunctionId * TypeId option * HirCallFailure option * HirExpression list
     | HirBoxCreate of TypeId * HirCallFailure * HirExpression list
@@ -78,7 +79,7 @@ type HirStatement =
     | HirLoop of HirStatement list * TextRange
     | HirBreak of TextRange
     | HirContinue of TextRange
-    | HirDefer of CleanupId * HirStatement list * TextRange
+    | HirDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
     | HirUse of CleanupId * LocalId * FunctionId * HirExpression * TextRange
     | HirBlock of HirStatement list * TextRange
 
@@ -229,6 +230,7 @@ module Hir =
             | BoundBooleanConstant value -> HirBooleanConstant value
             | BoundUnitConstant -> HirUnitConstant
             | BoundLocal local -> HirLocal local
+            | BoundTransfer(retires, disarm, value) -> HirTransfer(retires, disarm, lowerExpression value)
             | BoundPass(index, mode, retires, disarm, value) ->
                 HirPass(index, mode, retires, disarm, lowerExpression value)
             | BoundCall(target, failureType, failure, arguments) ->
@@ -320,7 +322,7 @@ module Hir =
         | BoundLoop(body, origin) -> HirLoop(List.map lowerStatement body, origin)
         | BoundBreak origin -> HirBreak origin
         | BoundContinue origin -> HirContinue origin
-        | BoundDefer(cleanupId, body, origin) -> HirDefer(cleanupId, List.map lowerStatement body, origin)
+        | BoundDefer(cleanupId, target, captures, origin) -> HirDefer(cleanupId, target, captures, origin)
         | BoundUse(cleanupId, local, target, value, origin) ->
             HirUse(cleanupId, local, target, lowerExpression value, origin)
         | BoundBlock(body, origin) -> HirBlock(List.map lowerStatement body, origin)
@@ -583,6 +585,7 @@ module Hir =
 
         let userTypes =
             (programTypes |> List.map _.TypeId)
+            @ (program.TypeTemplates |> List.map (fun template -> template.Definition.TypeId))
             @ (program.TypeTemplates
                |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
             @ (program.FunctionTemplates
@@ -597,23 +600,28 @@ module Hir =
             |> Set.ofList
 
         let typeIdentityCount =
-            programTypes.Length
-            + (program.TypeTemplates |> List.sumBy (fun template -> template.Parameters.Length))
-            + (program.FunctionTemplates
-               |> List.sumBy (fun template -> template.Parameters.Length))
-            + (program.Interfaces
-               |> List.sumBy (fun interface' ->
-                   1
-                   + interface'.Parameters.Length
-                   + interface'.AssociatedTypes.Length
-                   + (interface'.Methods |> List.sumBy (fun method' -> method'.Parameters.Length))))
+            ((programTypes |> List.map _.TypeId)
+             @ (program.TypeTemplates |> List.map (fun template -> template.Definition.TypeId))
+             @ (program.TypeTemplates
+                |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+             @ (program.FunctionTemplates
+                |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+             @ (program.Interfaces
+                |> List.collect (fun interface' ->
+                    interface'.SelfTypeId
+                    :: ((interface'.Parameters |> List.map _.TypeId)
+                        @ (interface'.AssociatedTypes |> List.map fst)
+                        @ (interface'.Methods
+                           |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId))))))
+            |> Set.ofList
+            |> Set.count
 
         let declaredTypeNames =
             (program.Types |> List.map _.Name)
             @ (program.TypeTemplates |> List.map _.Definition.Name)
 
         let typeDefinitions =
-            programTypes
+            (programTypes @ (program.TypeTemplates |> List.map _.Definition))
             |> List.map (fun definition -> definition.TypeId, definition)
             |> Map.ofList
 
@@ -708,11 +716,50 @@ module Hir =
         let bodiesById =
             allBodies |> List.map (fun body -> body.FunctionId, body) |> Map.ofList
 
+        let applicationTemplates =
+            program.FunctionTemplates
+            |> List.map (fun template -> template.Body.FunctionId, template)
+            |> Map.ofList
+
+        let functionApplicationsById =
+            program.FunctionApplications
+            |> List.map (fun application -> application.FunctionId, application)
+            |> Map.ofList
+
+        let effectiveBody functionId =
+            match Map.tryFind functionId bodiesById with
+            | Some body -> Some body
+            | None ->
+                Map.tryFind functionId functionApplicationsById
+                |> Option.bind (fun application ->
+                    Map.tryFind application.TemplateFunctionId applicationTemplates
+                    |> Option.bind (fun template ->
+                        if template.Parameters.Length <> application.Arguments.Length then
+                            None
+                        else
+                            let substitution =
+                                List.zip template.Parameters application.Arguments
+                                |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                                |> Map.ofList
+
+                            Some
+                                { template.Body with
+                                    FunctionId = application.FunctionId
+                                    BodyId = application.BodyId
+                                    OwnerTypeId = template.Body.OwnerTypeId |> Option.map (substitute substitution)
+                                    Parameters =
+                                        template.Body.Parameters
+                                        |> List.map (fun parameter ->
+                                            { parameter with
+                                                Type = substitute substitution parameter.Type })
+                                    ResultType = substitute substitution template.Body.ResultType
+                                    FailureType = template.Body.FailureType |> Option.map (substitute substitution) }))
+
         let rec cleanupBodySafe visiting functionId =
             if Set.contains functionId visiting then
                 true
             else
-                match Map.tryFind functionId bodiesById with
+                match effectiveBody functionId with
                 | None -> false
                 | Some body when body.FailureType.IsSome -> false
                 | Some body ->
@@ -728,6 +775,7 @@ module Hir =
                         | HirInterfaceCall _
                         | HirFail _ -> false
                         | HirCall(target, _, _, arguments) -> many arguments && cleanupBodySafe visiting target
+                        | HirTransfer(_, _, nested)
                         | HirPass(_, _, _, _, nested)
                         | HirField(nested, _)
                         | HirIs(nested, _, _, _) -> expressionSafe nested
@@ -736,9 +784,6 @@ module Hir =
                             expressionSafe left
                             && expressionSafe right
                             && (match operation with
-                                | HirAdd
-                                | HirSubtract
-                                | HirMultiply
                                 | HirDivide
                                 | HirRemainder -> false
                                 | _ -> true)
@@ -766,8 +811,8 @@ module Hir =
                             && List.forall statementSafe no
                         | HirWhile(condition, nested, _) -> expressionSafe condition && List.forall statementSafe nested
                         | HirLoop(nested, _)
-                        | HirDefer(_, nested, _)
                         | HirBlock(nested, _) -> List.forall statementSafe nested
+                        | HirDefer(_, target, _, _) -> cleanupBodySafe visiting target
                         | HirUse(_, _, target, value, _) -> expressionSafe value && cleanupBodySafe visiting target
                         | _ -> true
 
@@ -776,11 +821,6 @@ module Hir =
         let bodyUsings =
             allBodies
             |> List.map (fun body -> body.FunctionId, (body.Parameters |> List.map _.IsUsing))
-            |> Map.ofList
-
-        let applicationTemplates =
-            program.FunctionTemplates
-            |> List.map (fun template -> template.Body.FunctionId, template)
             |> Map.ofList
 
         let callSignatures =
@@ -926,6 +966,7 @@ module Hir =
             | HirCall(_, _, _, arguments)
             | HirBoxCreate(_, _, arguments) -> arguments |> List.collect expressionDefinitions
             | HirInterfaceCall(_, _, _, arguments) -> arguments |> List.collect expressionDefinitions
+            | HirTransfer(_, _, operand)
             | HirPass(_, _, _, _, operand)
             | HirUnary(_, operand)
             | HirField(operand, _) -> expressionDefinitions operand
@@ -967,13 +1008,13 @@ module Hir =
             | HirWhile(condition, body, _) ->
                 expressionDefinitions condition @ (body |> List.collect statementDefinitions)
             | HirLoop(body, _)
-            | HirDefer(_, body, _)
             | HirBlock(body, _) -> body |> List.collect statementDefinitions
+            | HirDefer _ -> []
             | _ -> []
 
         let rec statementCleanups (statement: HirStatement) =
             match statement with
-            | HirDefer(cleanupId, body, _) -> cleanupId :: (body |> List.collect statementCleanups)
+            | HirDefer(cleanupId, _, _, _) -> [ cleanupId ]
             | HirUse(cleanupId, _, _, _, _) -> [ cleanupId ]
             | HirIf(_, whenTrue, whenFalse, _) ->
                 (whenTrue |> List.collect statementCleanups)
@@ -1065,6 +1106,121 @@ module Hir =
             allBodies
             |> List.collect (fun body -> body.Statements |> List.collect statementCleanups)
 
+        let rec validTransferExpression allowTransfer (expression: HirExpression) =
+            let all allow values =
+                values |> List.forall (validTransferExpression allow)
+
+            let rec containsTransfer (value: HirExpression) =
+                let many values = values |> List.exists containsTransfer
+
+                match value.Kind with
+                | HirTransfer _ -> true
+                | HirPass(_, _, _, _, nested)
+                | HirUnary(_, nested)
+                | HirField(nested, _)
+                | HirIs(nested, _, _, _) -> containsTransfer nested
+                | HirCall(_, _, _, values)
+                | HirBoxCreate(_, _, values)
+                | HirInterfaceCall(_, _, _, values)
+                | HirSumCase(_, _, values) -> many values
+                | HirBinary(left, _, right) -> containsTransfer left || containsTransfer right
+                | HirProduct(_, fields) -> fields |> List.exists (snd >> containsTransfer)
+                | HirMatch _
+                | HirFail _
+                | HirCatch _
+                | HirAttempt _
+                | HirTryResult _ -> false
+                | _ -> false
+
+            let rec mayExit (value: HirExpression) =
+                let many values = values |> List.exists mayExit
+
+                match value.Kind with
+                | HirPanic
+                | HirTrap
+                | HirFail _
+                | HirCall _
+                | HirBoxCreate _
+                | HirInterfaceCall _
+                | HirMatch _
+                | HirCatch _
+                | HirAttempt _
+                | HirTryResult _ -> true
+                | HirBinary(_, (HirDivide | HirRemainder), _) -> true
+                | HirTransfer(_, _, nested)
+                | HirPass(_, _, _, _, nested)
+                | HirUnary(_, nested)
+                | HirField(nested, _)
+                | HirIs(nested, _, _, _) -> mayExit nested
+                | HirBinary(left, _, right) -> mayExit left || mayExit right
+                | HirProduct(_, fields) -> fields |> List.exists (snd >> mayExit)
+                | HirSumCase(_, _, values) -> many values
+                | _ -> false
+
+            let ordered (values: HirExpression list) =
+                values
+                |> List.mapi (fun index value ->
+                    not (containsTransfer value)
+                    || (values |> List.skip (index + 1) |> List.forall (mayExit >> not)))
+                |> List.forall id
+
+            match expression.Kind with
+            | HirTransfer(retires, cleanup, value) ->
+                allowTransfer
+                && isMustDrop Set.empty expression.Type
+                && value.Type = expression.Type
+                && (match retires, cleanup, value.Kind with
+                    | true, _, HirLocal _ -> true
+                    | false, None, _ -> true
+                    | _ -> false)
+                && validTransferExpression false value
+            | HirCall(_, _, _, values)
+            | HirBoxCreate(_, _, values)
+            | HirInterfaceCall(_, _, _, values) -> all false values
+            | HirSumCase(_, _, values) -> ordered values && all true values
+            | HirPass(_, _, _, _, value)
+            | HirUnary(_, value)
+            | HirField(value, _)
+            | HirIs(value, _, _, _) -> validTransferExpression false value
+            | HirBinary(left, _, right) -> validTransferExpression false left && validTransferExpression false right
+            | HirProduct(_, fields) ->
+                let values = fields |> List.map snd
+                ordered values && List.forall (validTransferExpression true) values
+            | HirMatch(subject, _, arms, _) ->
+                validTransferExpression false subject
+                && (arms
+                    |> List.forall (fun arm ->
+                        arm.Condition |> Option.forall (validTransferExpression false)
+                        && validTransferExpression false arm.Value))
+            | HirFail(_, value, _, _)
+            | HirAttempt(value, _, _, _, _)
+            | HirTryResult(value, _, _, _, _, _, _, _) -> validTransferExpression false value
+            | HirCatch(value, _, handler, _) ->
+                validTransferExpression false value && validTransferExpression false handler
+            | _ -> true
+
+        let rec validTransferStatement statement =
+            match statement with
+            | HirReturn(_, value, _) -> validTransferExpression true value
+            | HirLocalDeclaration(_, _, value, _)
+            | HirUse(_, _, _, value, _)
+            | HirAssignment(_, value, _)
+            | HirExpressionStatement(value, _) -> validTransferExpression false value
+            | HirIf(condition, yes, no, _) ->
+                validTransferExpression false condition
+                && List.forall validTransferStatement yes
+                && List.forall validTransferStatement no
+            | HirWhile(condition, body, _) ->
+                validTransferExpression false condition
+                && List.forall validTransferStatement body
+            | HirLoop(body, _)
+            | HirBlock(body, _) -> List.forall validTransferStatement body
+            | _ -> true
+
+        let invalidTransferPlacement =
+            allBodies
+            |> List.exists (fun body -> body.Statements |> List.forall validTransferStatement |> not)
+
         let rec verifyPattern subjectType locals pattern =
             match pattern with
             | HirWildcard -> Ok locals
@@ -1127,6 +1283,7 @@ module Hir =
             | HirBoxCreate(_, _, arguments)
             | HirInterfaceCall(_, _, _, arguments)
             | HirSumCase(_, _, arguments) -> many arguments
+            | HirTransfer(_, _, operand)
             | HirPass(_, _, _, _, operand)
             | HirUnary(_, operand)
             | HirField(operand, _)
@@ -1161,6 +1318,11 @@ module Hir =
                 | HirPanic
                 | HirTrap -> Ok()
                 | HirLocal local when Map.tryFind local locals |> Option.exists (fst >> (=) expression.Type) -> Ok()
+                | HirTransfer(retires, cleanup, operand) when operand.Type = expression.Type ->
+                    match retires, cleanup, operand.Kind with
+                    | true, _, HirLocal _ when isMustDrop Set.empty expression.Type -> verifyExpression locals operand
+                    | false, None, _ -> verifyExpression locals operand
+                    | _ -> Error "HIR048 invalid storage transfer"
                 | HirCall(target, failureType, failure, arguments) ->
                     match Map.tryFind target callSignatures with
                     | Some(parameterModes, parameterTypes, resultType, declaredFailure) when
@@ -1470,6 +1632,7 @@ module Hir =
                 | HirBoxCreate(_, _, values)
                 | HirInterfaceCall(_, _, _, values)
                 | HirSumCase(_, _, values) -> any values
+                | HirTransfer(_, _, value)
                 | HirPass(_, _, _, _, value)
                 | HirUnary(_, value)
                 | HirField(value, _)
@@ -1570,18 +1733,28 @@ module Hir =
                         |> Result.map (fun _ -> locals)
                     | HirBreak origin when validOrigin origin && loopDepth > 0 -> Ok locals
                     | HirContinue origin when validOrigin origin && loopDepth > 0 -> Ok locals
-                    | HirDefer(_, actions, origin) when
+                    | HirDefer(_, target, captures, origin) when
                         validOrigin origin
-                        && not actions.IsEmpty
-                        && (actions
-                            |> List.forall (function
-                                | HirAssignment(local, value, actionOrigin) ->
-                                    validOrigin actionOrigin
-                                    && validDeferExpression value
-                                    && (verifyExpression locals value |> Result.isOk)
-                                    && (Map.tryFind local locals
-                                        |> Option.exists (fun (typeId, mutable') -> mutable' && typeId = value.Type))
-                                | _ -> false))
+                        && (effectiveBody target
+                            |> Option.exists (fun deferred ->
+                                not deferred.IsCleanup
+                                && deferred.ResultType = builtins.Unit
+                                && deferred.FailureType.IsNone
+                                && cleanupBodySafe Set.empty target
+                                && deferred.Parameters.Length = captures.Length
+                                && List.forall2
+                                    (fun parameter (_, mode, typeId, _) ->
+                                        parameter.Mode = mode && parameter.Type = typeId)
+                                    deferred.Parameters
+                                    captures))
+                        && (captures
+                            |> List.forall (fun (local, _, typeId, _) ->
+                                Map.tryFind local locals |> Option.exists (fun (actual, _) -> actual = typeId)))
+                        && (captures |> List.map (fun (local, _, _, _) -> local) |> Set.ofList |> Set.count) = captures.Length
+                        && (captures
+                            |> List.forall (fun (local, mode, _, cleanup) ->
+                                (mode <> Change || (Map.tryFind local locals |> Option.exists snd))
+                                && (mode = Take || cleanup.IsNone)))
                         ->
                         Ok locals
                     | HirUse(_, local, target, value, origin) when
@@ -1589,7 +1762,7 @@ module Hir =
                         && not (Map.containsKey local locals)
                         && not (containsLocal value)
                         && isMustDrop Set.empty value.Type
-                        && (Map.tryFind target bodiesById
+                        && (effectiveBody target
                             |> Option.exists (fun cleanup ->
                                 cleanup.IsCleanup
                                 && cleanup.OwnerTypeId = Some value.Type
@@ -1632,6 +1805,7 @@ module Hir =
             | HirCall _ -> Error "HIR035 captured failure edge escaped its boundary"
             | HirInterfaceCall(_, _, _, arguments)
             | HirSumCase(_, _, arguments) -> many arguments
+            | HirTransfer(_, _, operand)
             | HirPass(_, _, _, _, operand)
             | HirUnary(_, operand)
             | HirField(operand, _) -> verifyFailureExpression ambient allowCapture operand
@@ -1689,8 +1863,8 @@ module Hir =
                     expression condition
                     |> Result.bind (fun () -> verifyFailureStatements ambient body)
                 | HirLoop(body, _)
-                | HirDefer(_, body, _)
                 | HirBlock(body, _) -> verifyFailureStatements ambient body
+                | HirDefer _ -> Ok()
                 | _ -> Ok())
             |> List.tryFind Result.isError
             |> Option.defaultValue (Ok())
@@ -1796,6 +1970,13 @@ module Hir =
             match expression.Kind with
             | HirLocal local when available.Contains local -> Ok available
             | HirLocal _ -> Error "HIR027 use of retired local"
+            | HirTransfer(retires, _, operand) ->
+                ownershipExpression required locals available operand
+                |> Result.bind (fun available ->
+                    match retires, operand.Kind with
+                    | true, HirLocal local when isMustDrop Set.empty operand.Type -> Ok(Set.remove local available)
+                    | false, _ -> Ok available
+                    | _ -> Error "HIR027 invalid storage transfer")
             | HirCall(_, _, _, values)
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, values) -> arguments values
@@ -1906,6 +2087,7 @@ module Hir =
             | HirFail _ -> true
             | HirPanic
             | HirTrap -> true
+            | HirTransfer(_, _, operand)
             | HirPass(_, _, _, _, operand)
             | HirUnary(_, operand)
             | HirField(operand, _)
@@ -1948,6 +2130,17 @@ module Hir =
                     (Ok state)
 
             match expression.Kind with
+            | HirTransfer(retires, cleanup, transferred) ->
+                verifyCleanupExpression state transferred
+                |> Result.bind (fun state ->
+                    match retires, cleanup, transferred.Kind with
+                    | true, Some cleanupId, HirLocal owner when Map.tryFind cleanupId state = Some owner ->
+                        Ok(Map.remove cleanupId state)
+                    | true, None, HirLocal owner when state |> Map.exists (fun _ active -> active = owner) ->
+                        Error "HIR047 active cleanup owner transfers without disarm"
+                    | true, Some _, _ -> Error "HIR047 invalid cleanup transfer disarm"
+                    | false, None, _ -> Ok state
+                    | _ -> Error "HIR047 invalid storage transfer")
             | HirPass(_, mode, retires, cleanup, passed) ->
                 verifyCleanupExpression state passed
                 |> Result.bind (fun state ->
@@ -2026,6 +2219,7 @@ module Hir =
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, values)
             | HirSumCase(_, _, values) -> any values
+            | HirTransfer(_, _, value)
             | HirPass(_, _, _, _, value)
             | HirUnary(_, value)
             | HirField(value, _)
@@ -2067,9 +2261,13 @@ module Hir =
                     | HirLocalDeclaration(_, _, value, _)
                     | HirAssignment(_, value, _)
                     | HirExpressionStatement(value, _) -> verifyCleanupExpression state value
-                    | HirReturn(_, value, _) when cleanupOwnerUsed state value ->
-                        Error "HIR047 active cleanup owner escapes return"
-                    | HirReturn(_, value, _) -> verifyCleanupExpression state value
+                    | HirReturn(_, value, _) ->
+                        verifyCleanupExpression state value
+                        |> Result.bind (fun after ->
+                            if cleanupOwnerUsed after value then
+                                Error "HIR047 active cleanup owner escapes return"
+                            else
+                                Ok after)
                     | HirIf(condition, yes, no, _) ->
                         verifyCleanupExpression state condition
                         |> Result.bind (fun afterCondition ->
@@ -2103,13 +2301,22 @@ module Hir =
                                 Ok state
                             else
                                 Error "HIR047 loop disarms cleanup")
-                    | HirDefer(_, actions, _) ->
-                        verifyCleanupStatements state actions
-                        |> Result.bind (fun after ->
-                            if after = state then
-                                Ok state
-                            else
-                                Error "HIR047 defer changes cleanup state")
+                    | HirDefer(_, _, captures, _) ->
+                        if
+                            captures
+                            |> List.forall (fun (local, mode, _, cleanup) ->
+                                let active = state |> Map.toSeq |> Seq.tryFind (fun (_, owner) -> owner = local)
+
+                                match mode, cleanup, active with
+                                | Take, Some cleanupId, Some(activeId, _) -> cleanupId = activeId
+                                | Take, None, None -> true
+                                | Look, None, _
+                                | Change, None, _ -> true
+                                | _ -> false)
+                        then
+                            Ok state
+                        else
+                            Error "HIR047 invalid deferred cleanup capture"
                     | HirBlock(body, _) -> verifyCleanupStatements state body |> scoped state
                     | _ -> Ok state
 
@@ -2208,9 +2415,18 @@ module Hir =
                                 Error "HIR027 loop body retires outer local"
                             else
                                 Ok(locals, Set.intersect available afterBody))
-                    | HirDefer(_, actions, _) ->
-                        verifyOwnershipStatements required locals available actions
-                        |> Result.map (fun _ -> locals, available)
+                    | HirDefer(_, _, captures, _) ->
+                        captures
+                        |> List.fold
+                            (fun state (local, _, _, _) ->
+                                state
+                                |> Result.bind (fun available ->
+                                    if Set.contains local available then
+                                        Ok available
+                                    else
+                                        Error "HIR027 deferred capture is unavailable"))
+                            (Ok available)
+                        |> Result.map (fun available -> locals, available)
                     | HirBlock(body, _) -> verifyOwnershipStatements required locals available body |> scoped locals
                     | _ -> Ok(locals, available)
 
@@ -2230,6 +2446,7 @@ module Hir =
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, values)
             | HirSumCase(_, _, values) -> many values
+            | HirTransfer(_, _, value)
             | HirPass(_, _, _, _, value)
             | HirUnary(_, value)
             | HirField(value, _) -> deferredReads value
@@ -2252,11 +2469,13 @@ module Hir =
             let many values = values |> List.collect retiredLocals
 
             match expression.Kind with
+            | HirTransfer(true, _, { Kind = HirLocal local })
             | HirPass(_, Take, true, _, { Kind = HirLocal local }) -> [ local ]
             | HirCall(_, _, _, values)
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, values)
             | HirSumCase(_, _, values) -> many values
+            | HirTransfer(_, _, value)
             | HirPass(_, _, _, _, value)
             | HirUnary(_, value)
             | HirField(value, _) -> retiredLocals value
@@ -2300,11 +2519,9 @@ module Hir =
                         |> Result.bind (fun () -> verifyDeferredLiveness pinned body |> Result.map (fun _ -> pinned))
                     | HirLoop(body, _)
                     | HirBlock(body, _) -> verifyDeferredLiveness pinned body |> Result.map (fun _ -> pinned)
-                    | HirDefer(_, actions, _) ->
-                        actions
-                        |> List.collect (function
-                            | HirAssignment(local, value, _) -> local :: deferredReads value
-                            | _ -> [])
+                    | HirDefer(_, _, captures, _) ->
+                        captures
+                        |> List.map (fun (local, _, _, _) -> local)
                         |> Set.ofList
                         |> Set.union pinned
                         |> Ok
@@ -2339,6 +2556,8 @@ module Hir =
             Error "HIR023 invalid generic type application metadata"
         elif not validFunctionApplicationMetadata then
             Error "HIR025 invalid generic function application metadata"
+        elif invalidTransferPlacement then
+            Error "HIR048 invalid storage transfer placement"
         elif (declaredTypeNames |> Set.ofList |> Set.count) <> declaredTypeNames.Length then
             Error "HIR011 duplicate type name"
         elif
@@ -2405,12 +2624,10 @@ module Hir =
         elif invalidInterfaceMetadata then
             Error "HIR022 invalid interface or conformance identity"
         elif
-            (program.FunctionTemplates
-             |> List.exists (fun template -> template.Body.IsCleanup))
-            || (allBodies
-                |> List.exists (fun body ->
-                    body.IsCleanup
-                    && (body.OwnerTypeId |> Option.exists (isMustDrop Set.empty) |> not)))
+            (allBodies
+             |> List.exists (fun body ->
+                 body.IsCleanup
+                 && (body.OwnerTypeId |> Option.exists (isMustDrop Set.empty) |> not)))
             || (allBodies
                 |> List.filter _.IsCleanup
                 |> List.choose _.OwnerTypeId
@@ -2518,6 +2735,15 @@ module Hir =
             | HirBooleanConstant boolean -> $"const.bool {boolean.ToString().ToLowerInvariant()}"
             | HirUnitConstant -> "const.unit"
             | HirLocal local -> $"local#{LocalId.value local}"
+            | HirTransfer(retires, disarm, value) ->
+                let marker = if retires then "!" else ""
+
+                let cleanup =
+                    disarm
+                    |> Option.map (CleanupId.value >> string >> (+) "#")
+                    |> Option.defaultValue ""
+
+                $"transfer{marker}{cleanup} ({expression value})"
             | HirPass(index, mode, retires, disarm, value) ->
                 let marker = if retires then "!" else ""
 
@@ -2579,9 +2805,19 @@ module Hir =
                 $"{prefix}loop\n{bodyText}"
             | HirBreak _ -> $"{prefix}break\n"
             | HirContinue _ -> $"{prefix}continue\n"
-            | HirDefer(cleanupId, body, _) ->
-                let bodyText = body |> List.map (statement (indent + 1)) |> String.concat ""
-                $"{prefix}defer#{CleanupId.value cleanupId}\n{bodyText}"
+            | HirDefer(cleanupId, target, captures, _) ->
+                let captureText =
+                    captures
+                    |> List.map (fun (local, mode, _, cleanup) ->
+                        let cleanupText =
+                            cleanup
+                            |> Option.map (CleanupId.value >> string >> (+) "#")
+                            |> Option.defaultValue ""
+
+                        $"local#{LocalId.value local}:{mode}{cleanupText}")
+                    |> String.concat ","
+
+                $"{prefix}defer#{CleanupId.value cleanupId} func#{FunctionId.value target}({captureText})\n"
             | HirUse(cleanupId, local, target, value, _) ->
                 $"{prefix}use#{CleanupId.value cleanupId} local#{LocalId.value local} func#{FunctionId.value target} = {expression value}\n"
             | HirBlock(body, _) -> body |> List.map (statement indent) |> String.concat ""
