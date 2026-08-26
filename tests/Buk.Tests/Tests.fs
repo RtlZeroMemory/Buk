@@ -36,7 +36,7 @@ module private Helpers =
 
         parse text
         |> Binding.bindModule context
-        |> Result.bind (EntryPoint.validateExecutable (i32 context))
+        |> Result.bind (EntryPoint.validateExecutable (builtins context))
 
     let canonical = "module Main;\n\nexport func Main(): i32\n{\n    return 42;\n}\n"
 
@@ -45,7 +45,7 @@ module private Helpers =
 
         parse $"module Main; export func Main(): i32 {{ return {value}; }}"
         |> Binding.bindModule context
-        |> Result.bind (EntryPoint.validateExecutable (i32 context))
+        |> Result.bind (EntryPoint.validateExecutable (builtins context))
         |> get
         |> Hir.lower
         |> Hir.verify (builtins context)
@@ -67,7 +67,7 @@ module private Helpers =
 
         parse text
         |> Binding.bindModule context
-        |> Result.bind (EntryPoint.validateExecutable (i32 context))
+        |> Result.bind (EntryPoint.validateExecutable (builtins context))
         |> get
         |> Hir.lower
         |> Hir.verify (builtins context)
@@ -274,6 +274,8 @@ type BindingHirTests() =
     [<Theory; Trait("Category", "HIR")>]
     [<InlineData("module Main; func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; export func Main(x): i32 { return 42; }")>]
+    [<InlineData("module Main; export func Main(Allocator storage): i32 { return 42; }")>]
+    [<InlineData("module Main; export func Main(using Allocator first, using Allocator second): i32 { return 42; }")>]
     [<InlineData("module Main; export func Main(): nope { return 42; }")>]
     [<InlineData("module Main;")>]
     member _.``invalid entry contracts fail closed``(text: string) =
@@ -286,7 +288,7 @@ type BindingHirTests() =
 
             Helpers.parse "module Main; export func Main(): i32 { return 1; } export func Main(): i32 { return 2; }"
             |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable (Helpers.i32 context))
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
 
         Assert.True(Result.isError result)
 
@@ -321,6 +323,21 @@ type BindingHirTests() =
 
         Assert.True(Hir.verify (Helpers.builtins context) invalidCall |> Result.isError)
 
+        let invalidMainParameter =
+            Hir.createUnchecked
+                valid.ModuleName
+                valid.MainFunctionId
+                valid.Types
+                [ { body with
+                      Parameters =
+                          [ { LocalId = LocalId.create 999
+                              IsUsing = false
+                              Mode = Look
+                              Type = (Helpers.builtins context).Allocator
+                              Origin = TextRange.create 0 1 } ] } ]
+
+        Assert.True(Hir.verify (Helpers.builtins context) invalidMainParameter |> Result.isError)
+
         let recursiveTypeId = TypeId.create 999
 
         let recursiveType: HirTypeDefinition =
@@ -337,6 +354,114 @@ type BindingHirTests() =
 
         Assert.True(Hir.verify (Helpers.builtins context) invalidRecursive |> Result.isError)
 
+        let builtinType =
+            { recursiveType with
+                TypeId = (Helpers.builtins context).Allocator
+                Fields = [] }
+
+        let invalidBuiltin =
+            Hir.createUnchecked valid.ModuleName valid.MainFunctionId [ builtinType ] valid.Bodies
+
+        Assert.True(Hir.verify (Helpers.builtins context) invalidBuiltin |> Result.isError)
+
+        let allocatorProgram =
+            Helpers.parse "module Main; export func Main(using Allocator storage): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+            |> Hir.lower
+
+        let allocatorBody = allocatorProgram.Bodies |> List.exactlyOne
+        let allocatorParameter = allocatorBody.Parameters |> List.exactlyOne
+
+        let invalidAllocatorLocal =
+            { allocatorProgram with
+                Bodies =
+                    [ { allocatorBody with
+                          Statements =
+                              HirLocalDeclaration(
+                                  LocalId.create 998,
+                                  false,
+                                  { Kind = HirLocal allocatorParameter.LocalId
+                                    Type = (Helpers.builtins context).Allocator
+                                    Origin = TextRange.create 0 1 },
+                                  TextRange.create 0 1
+                              )
+                              :: allocatorBody.Statements } ] }
+
+        Assert.True(Hir.verify (Helpers.builtins context) invalidAllocatorLocal |> Result.isError)
+
+        let transportedAllocatorProgram =
+            Helpers.parse
+                "module Main; func Inspect(using Allocator storage): i32 { return 42; } export func Main(using Allocator storage): i32 { return Inspect(in: storage); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+            |> Hir.lower
+
+        let inspectBody =
+            transportedAllocatorProgram.Bodies
+            |> List.find (fun candidate -> candidate.FunctionId <> transportedAllocatorProgram.MainFunctionId)
+
+        let replaceInspect replacement =
+            { transportedAllocatorProgram with
+                Bodies =
+                    transportedAllocatorProgram.Bodies
+                    |> List.map (fun candidate ->
+                        if candidate.FunctionId = inspectBody.FunctionId then
+                            replacement
+                        else
+                            candidate) }
+
+        let invalidAllocatorParameter =
+            replaceInspect
+                { inspectBody with
+                    Parameters =
+                        inspectBody.Parameters
+                        |> List.map (fun parameter -> { parameter with IsUsing = false }) }
+
+        Assert.True(
+            Hir.verify (Helpers.builtins context) invalidAllocatorParameter
+            |> Result.isError
+        )
+
+        let invalidAllocatorFailure =
+            replaceInspect
+                { inspectBody with
+                    FailureType = Some((Helpers.builtins context).Allocator) }
+
+        Assert.True(Hir.verify (Helpers.builtins context) invalidAllocatorFailure |> Result.isError)
+
+        let applicationContext = Helpers.semanticContext ()
+
+        let applicationProgram =
+            Helpers.parse
+                "module Main; func Entry[T](): i32 { return 42; } export func Main(): i32 { return Entry[i32](); }"
+            |> Binding.bindModule applicationContext
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins applicationContext))
+            |> Helpers.get
+            |> Hir.lower
+
+        let application = applicationProgram.FunctionApplications |> List.exactlyOne
+
+        let invalidApplicationMain =
+            { applicationProgram with
+                MainFunctionId = application.FunctionId }
+
+        Assert.True(
+            Hir.verify (Helpers.builtins applicationContext) invalidApplicationMain
+            |> Result.isError
+        )
+
+        let invalidApplicationArity =
+            { applicationProgram with
+                FunctionApplications = [ { application with Arguments = [] } ] }
+
+        Assert.True(
+            Hir.verify (Helpers.builtins applicationContext) invalidApplicationArity
+            |> Result.isError
+        )
+
     [<Fact; Trait("Category", "HIR")>]
     member _.``HIR verifier rejects forged Change authority``() =
         let context = Helpers.semanticContext ()
@@ -345,7 +470,7 @@ type BindingHirTests() =
             Helpers.parse
                 "module Main; func Edit(change i32 value): i32 { return value; } export func Main(): i32 { var value = 42; return Edit(change value); }"
             |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable (Helpers.i32 context))
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
             |> Helpers.get
             |> Hir.lower
 
@@ -375,7 +500,7 @@ type BindingHirTests() =
             Helpers.parse
                 "module Main; union E { Bad } func F(): i32 fails E { fail E.Bad; } export func Main(): i32 { return F() catch { .Bad => 42, }; }"
             |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable (Helpers.i32 context))
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
             |> Helpers.get
             |> Hir.lower
 
@@ -407,7 +532,7 @@ type BindingHirTests() =
             Helpers.parse
                 "module Main; union E { Bad } union Result[T,E] { Ok(T), Err(E) } func F(): i32 fails E { fail E.Bad; } func G(): Result[i32,E] { return attempt F(); } export func Main(): i32 { return match G() { .Ok(value) => value, .Err(_) => 42, }; }"
             |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable (Helpers.i32 context))
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
             |> Helpers.get
             |> Hir.lower
 
@@ -434,7 +559,7 @@ type BindingHirTests() =
             Helpers.parse
                 "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let value = 42; let consumed = Consume(take value); return consumed; }"
             |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable (Helpers.i32 context))
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
             |> Helpers.get
             |> Hir.lower
 
@@ -475,7 +600,7 @@ type BindingHirTests() =
             Helpers.parse
                 "module Main; func Consume[T](take T value): T { return value; } func Forward[T](T value): T { return Consume[T](take value); } export func Main(): i32 { return Forward[i32](42); }"
             |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable (Helpers.i32 context))
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
             |> Helpers.get
             |> Hir.lower
 
@@ -863,7 +988,7 @@ type SemanticFoundationTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``using Allocator resolves explicit and lexical destinations``() =
         let source =
-            "module Main; struct Allocator { i32 Id; } func Allocate(i32 value, using Allocator storage): i32 { return value + storage.Id; } func Explicit(Allocator storage): i32 { return Allocate(40, in: storage); } func Lexical(using Allocator storage): i32 { return Allocate(41); } func Into(change i32 output): i32 { output = output + 1; return output; } export func Main(): i32 { let system = Allocator { Id: 1 }; var output = 40; let written = Into(into: change output); return Explicit(system) + Lexical(in: system) + written - 82; }"
+            "module Main; func Allocate(i32 value, using Allocator storage): i32 { return value; } func Explicit(using Allocator storage): i32 { return Allocate(40, in: storage); } func Lexical(using Allocator storage): i32 { return Allocate(41); } func Leading(using Allocator storage, i32 value): i32 { return value; } func Into(change i32 output): i32 { output = output + 1; return output; } export func Main(using Allocator system): i32 { var output = 40; let written = Into(into: change output); return Explicit(in: system) + Lexical() + Leading(42) + written - 122; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -872,6 +997,19 @@ type SemanticFoundationTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("%buk_captured_allocator = type { i64, i64 }", artifact.LlvmText)
+        Assert.Contains("%buk_captured_allocator { i64 1, i64 0 }", artifact.LlvmText)
+
+        let allocatorLayout =
+            source
+            |> Helpers.codegenReadySource
+            |> Abi.plan Helpers.target
+            |> Helpers.get
+            |> _.Layout.CapturedCapabilities
+            |> List.exactlyOne
+
+        Assert.Equal(16, allocatorLayout.Size)
+        Assert.Equal(8, allocatorLayout.Alignment)
 
         let ordered =
             Helpers.tempSourcePackage
@@ -885,7 +1023,7 @@ type SemanticFoundationTests() =
 
         let interfaceRouting =
             Helpers.tempSourcePackage
-                "module Main; struct Allocator { i32 Id; } interface Factory { func Make(Self value, using Allocator storage): i32; } struct Box { i32 Value; } conform Box to Factory { func Make(Box value, using Allocator storage): i32 { return value.Value + storage.Id; } } func Explicit[T](T value, using Allocator storage): i32 requires T: Factory { return T.Make(value, in: storage); } func Lexical[T](T value, using Allocator storage): i32 requires T: Factory { return T.Make(value); } export func Main(): i32 { let system = Allocator { Id: 1 }; let box = Box { Value: 20 }; return Explicit[Box](box, in: system) + Lexical[Box](box, in: system); }"
+                "module Main; interface Factory { func Make(Self value, using Allocator storage): i32; } struct Box { i32 Value; } conform Box to Factory { func Make(Box value, using Allocator storage): i32 { return value.Value; } } func Explicit[T](T value, using Allocator storage): i32 requires T: Factory { return T.Make(value, in: storage); } func Lexical[T](T value, using Allocator storage): i32 requires T: Factory { return T.Make(value); } export func Main(using Allocator system): i32 { let box = Box { Value: 21 }; return Explicit[Box](box, in: system) + Lexical[Box](box); }"
 
         let interfaceArtifact =
             Service.build (Path.Combine(interfaceRouting, "buk.toml")) (Path.Combine(interfaceRouting, "out"))
@@ -904,12 +1042,25 @@ type SemanticFoundationTests() =
         Assert.Equal(42, Helpers.run candidateArtifact.ExecutablePath)
 
     [<Theory; Trait("Category", "SemanticCore")>]
-    [<InlineData("module Main; struct Allocator { i32 Id; } func Allocate(using Allocator storage): i32 { return storage.Id; } export func Main(): i32 { let system = Allocator { Id: 42 }; return Allocate(); }")>]
-    [<InlineData("module Main; struct Allocator { i32 Id; } func Allocate(using Allocator storage): i32 { return storage.Id; } func Ambiguous(using Allocator first, using Allocator second): i32 { return Allocate(); } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; struct Allocator { i32 Id; } func Allocate(i32 value, using Allocator storage): i32 { return value; } export func Main(): i32 { let system = Allocator { Id: 0 }; return Allocate(in: system, 42); }")>]
+    [<InlineData("module Main; func Allocate(using Allocator storage): i32 { return 42; } export func Main(): i32 { return Allocate(); }")>]
+    [<InlineData("module Main; func Allocate(using Allocator storage): i32 { return 42; } func Ambiguous(using Allocator first, using Allocator second): i32 { return Allocate(); } export func Main(using Allocator storage): i32 { return 42; }")>]
+    [<InlineData("module Main; func Allocate(i32 value, using Allocator storage): i32 { return value; } export func Main(using Allocator storage): i32 { return Allocate(in: storage, 42); }")>]
     [<InlineData("module Main; func Consume(take i32 first, i32 second): i32 { return first + second; } export func Main(): i32 { let value = 21; return Consume(first: take value, second: value); }")>]
     [<InlineData("module Main; func Route[T](take T consumed, using T storage): T { return storage; } func AllRetired[T](using T only): T { return Route[T](take only); } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; struct Allocator { i32 Id; } interface Factory { func Make(Self value, using Allocator storage): i32; } struct Box { } conform Box to Factory { func Make(Box value, Allocator storage): i32 { return storage.Id; } } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Factory { func Make(Self value, using Allocator storage): i32; } struct Box { } conform Box to Factory { func Make(Box value, Allocator storage): i32 { return 42; } } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; struct Allocator { i32 Id; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Allocator { func Get(Self value): i32; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Consume(take Allocator storage): i32 { return 42; } export func Main(using Allocator storage): i32 { return Consume(storage); }")>]
+    [<InlineData("module Main; func Inspect(Allocator value): i32 { return 42; } export func Main(using Allocator storage): i32 { return Inspect(storage); }")>]
+    [<InlineData("module Main; func Inspect(using Allocator value): i32 { return 42; } export func Main(using Allocator storage): i32 { return Inspect(storage); }")>]
+    [<InlineData("module Main; func Inspect(using Allocator value): i32 { return 42; } export func Main(using Allocator storage): i32 { return Inspect(value: storage); }")>]
+    [<InlineData("module Main; func Inspect(using i32 value): i32 { return value; } export func Main(): i32 { return Inspect(42); }")>]
+    [<InlineData("module Main; func Use(using Allocator value): i32 { return 42; } export func Main(using Allocator storage): i32 { let duplicate = storage; return Use(in: storage) + Use(in: duplicate) - 42; }")>]
+    [<InlineData("module Main; func Identity[T](T value): T { return value; } export func Main(using Allocator storage): i32 { let duplicate = Identity[Allocator](storage); return 42; }")>]
+    [<InlineData("module Main; struct Holder { Allocator Storage; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Return(using Allocator storage): Allocator { return storage; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Fail(using Allocator storage): i32 fails Allocator { fail storage; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface From[S] { func From(using S value): Self; } struct E { } conform E to From[Allocator] { func From(using Allocator value): E { return E { }; } } export func Main(): i32 { return 42; }")>]
     member _.``using selection has no local fallback or ambiguity``(source: string) =
         let root = Helpers.tempSourcePackage source
 
@@ -1864,6 +2015,77 @@ type MirTests() =
 
         Assert.True(Pipeline.tryAdmitUnchecked builtins invalidResult |> Result.isError)
 
+        let invalidMainParameter =
+            { valid with
+                Functions =
+                    [ { function' with
+                          Parameters =
+                              [ { LocalId = LocalId.create 999
+                                  IsUsing = false
+                                  Mode = Look
+                                  Type = builtins.Allocator } ] } ] }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidMainParameter |> Result.isError)
+
+        let allocatorReady =
+            Helpers.codegenReadySource "module Main; export func Main(using Allocator storage): i32 { return 42; }"
+            |> Pipeline.value
+
+        let allocatorFunction = allocatorReady.Functions |> List.exactlyOne
+        let allocatorBlock = allocatorFunction.Blocks |> List.exactlyOne
+        let allocatorParameter = allocatorFunction.Parameters |> List.exactlyOne
+
+        let invalidAllocatorLocal =
+            { allocatorReady with
+                Functions =
+                    [ { allocatorFunction with
+                          Blocks =
+                              [ { allocatorBlock with
+                                    Instructions =
+                                        [ MirDeclareLocal(LocalId.create 998, false, builtins.Allocator)
+                                          MirStoreLocal(
+                                              LocalId.create 998,
+                                              { Kind = MirLoadLocal allocatorParameter.LocalId
+                                                Type = builtins.Allocator }
+                                          ) ] } ] } ] }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidAllocatorLocal |> Result.isError)
+
+        let transportedAllocatorReady =
+            Helpers.codegenReadySource
+                "module Main; func Inspect(using Allocator storage): i32 { return 42; } export func Main(using Allocator storage): i32 { return Inspect(in: storage); }"
+            |> Pipeline.value
+
+        let inspectFunction =
+            transportedAllocatorReady.Functions
+            |> List.find (fun candidate -> candidate.FunctionId <> transportedAllocatorReady.MainFunctionId)
+
+        let replaceInspect replacement =
+            { transportedAllocatorReady with
+                Functions =
+                    transportedAllocatorReady.Functions
+                    |> List.map (fun candidate ->
+                        if candidate.FunctionId = inspectFunction.FunctionId then
+                            replacement
+                        else
+                            candidate) }
+
+        let invalidAllocatorParameter =
+            replaceInspect
+                { inspectFunction with
+                    Parameters =
+                        inspectFunction.Parameters
+                        |> List.map (fun parameter -> { parameter with IsUsing = false }) }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidAllocatorParameter |> Result.isError)
+
+        let invalidAllocatorFailure =
+            replaceInspect
+                { inspectFunction with
+                    FailureType = Some builtins.Allocator }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins invalidAllocatorFailure |> Result.isError)
+
         let recursiveTypeId = TypeId.create 999
 
         let invalidRecursive =
@@ -1904,6 +2126,16 @@ type BackendTests() =
                         Types = [ forgedLayout ] } }
 
         Assert.True(Backend.render forged |> Result.isError)
+
+        let captured = unit.Layout.CapturedCapabilities |> List.exactlyOne
+
+        let forgedCaptured =
+            { unit with
+                Layout =
+                    { unit.Layout with
+                        CapturedCapabilities = [ { captured with Size = 8 } ] } }
+
+        Assert.True(Backend.render forgedCaptured |> Result.isError)
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``LLVM verifies and emits object from CodegenReady``() =

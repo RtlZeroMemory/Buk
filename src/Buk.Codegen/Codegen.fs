@@ -28,11 +28,19 @@ type PlannedTypeLayout =
       Fields: PlannedField list
       Cases: PlannedCase list }
 
+type CapturedCapabilityLayout =
+    { TypeId: TypeId
+      Size: int
+      Alignment: int
+      ProviderWordIndex: uint32
+      ContextWordIndex: uint32 }
+
 type LayoutPlan =
     { TypeName: string
       Size: int
       Alignment: int
       Target: TargetIdentity
+      CapturedCapabilities: CapturedCapabilityLayout list
       Types: PlannedTypeLayout list }
 
 type AbiPlan =
@@ -87,6 +95,8 @@ module Abi =
                 Ok(4, 4)
             elif typeId = builtins.Bool then
                 Ok(1, 1)
+            elif typeId = builtins.Allocator then
+                Ok(16, 8)
             elif layouts.ContainsKey typeId then
                 let value = layouts[typeId]
                 Ok(value.Size, value.Alignment)
@@ -231,6 +241,12 @@ module Abi =
                       Size = 4
                       Alignment = 4
                       Target = target
+                      CapturedCapabilities =
+                        [ { TypeId = builtins.Allocator
+                            Size = 16
+                            Alignment = 8
+                            ProviderWordIndex = 0u
+                            ContextWordIndex = 1u } ]
                       Types = layouts }
                   Abi =
                     { Symbol = "mainCRTStartup"

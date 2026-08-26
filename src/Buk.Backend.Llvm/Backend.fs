@@ -36,6 +36,8 @@ module Backend =
                     llvmModule.DataLayout <- unit.Abi.Target.DataLayout
                     let mir = Pipeline.value unit.Mir
                     let userTypes = Dictionary<TypeId, LLVMTypeRef>()
+                    let allocatorType = context.CreateNamedStruct("buk_captured_allocator")
+                    allocatorType.StructSetBody([| context.Int64Type; context.Int64Type |], false)
 
                     for definition in unit.Layout.Types do
                         userTypes.Add(
@@ -48,6 +50,8 @@ module Backend =
                             context.Int32Type
                         elif type' = unit.Builtins.Bool then
                             context.Int1Type
+                        elif type' = unit.Builtins.Allocator then
+                            allocatorType
                         elif userTypes.ContainsKey type' then
                             userTypes[type']
                         else
@@ -80,6 +84,19 @@ module Backend =
                         LLVMTargetDataRef.FromStringRepresentation(unit.Layout.Target.DataLayout)
 
                     try
+                        let allocatorLayout = unit.Layout.CapturedCapabilities |> List.exactlyOne
+
+                        if
+                            allocatorLayout.TypeId <> unit.Builtins.Allocator
+                            || targetData.ABISizeOfType allocatorType <> uint64 allocatorLayout.Size
+                            || targetData.ABIAlignmentOfType allocatorType <> uint32 allocatorLayout.Alignment
+                            || targetData.OffsetOfElement(allocatorType, allocatorLayout.ProviderWordIndex)
+                               <> 0UL
+                            || targetData.OffsetOfElement(allocatorType, allocatorLayout.ContextWordIndex)
+                               <> 8UL
+                        then
+                            invalidOp "LLVM captured capability layout differs from the verified LayoutPlan"
+
                         for definition in unit.Layout.Types do
                             let llvmDefinition = userTypes[definition.TypeId]
 
@@ -615,7 +632,23 @@ module Backend =
                     let startupEntry = context.AppendBasicBlock(startup, "entry")
                     builder.PositionAtEnd startupEntry
                     let mainFunction, mainType = functions[mir.MainFunctionId]
-                    let result = builder.BuildCall2(mainType, mainFunction, Array.empty, "main")
+
+                    let startupArguments =
+                        match mirFunctions[mir.MainFunctionId].Parameters with
+                        | [] -> Array.empty
+                        | [ parameter ] when
+                            parameter.IsUsing
+                            && parameter.Mode = Look
+                            && parameter.Type = unit.Builtins.Allocator
+                            ->
+                            [| LLVMValueRef.CreateConstNamedStruct(
+                                   allocatorType,
+                                   [| LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false)
+                                      LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false) |]
+                               ) |]
+                        | _ -> invalidOp "verified Main has an unsupported startup signature"
+
+                    let result = builder.BuildCall2(mainType, mainFunction, startupArguments, "main")
 
                     if exits[mir.MainFunctionId].MayPanic then
                         let mainExit = exits[mir.MainFunctionId]

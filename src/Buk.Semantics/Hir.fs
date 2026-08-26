@@ -487,6 +487,7 @@ module Hir =
                             |> List.map _.FieldId
 
                         application.Arguments.Length = template.Parameters.Length
+                        && not (List.contains builtins.Allocator application.Arguments)
                         && validMapping fields application.FieldIds
                         && validMapping (template.Definition.Cases |> List.map _.CaseId) application.CaseIds))
 
@@ -612,7 +613,10 @@ module Hir =
             |> Map.ofList
 
         let validType type' =
-            type' = builtins.I32 || type' = builtins.Bool || userTypes.Contains type'
+            type' = builtins.I32
+            || type' = builtins.Bool
+            || type' = builtins.Allocator
+            || userTypes.Contains type'
 
         let interfaceIds = program.Interfaces |> List.map _.InterfaceId |> Set.ofList
         let conformanceIds = program.Conformances |> List.map _.ConformanceId |> Set.ofList
@@ -644,26 +648,31 @@ module Hir =
             |> List.map (fun body -> body.FunctionId, (body.Parameters |> List.map _.IsUsing))
             |> Map.ofList
 
-        let callSignatures =
-            let templates =
-                program.FunctionTemplates
-                |> List.map (fun template -> template.Body.FunctionId, template)
-                |> Map.ofList
+        let applicationTemplates =
+            program.FunctionTemplates
+            |> List.map (fun template -> template.Body.FunctionId, template)
+            |> Map.ofList
 
+        let callSignatures =
             program.FunctionApplications
             |> List.choose (fun application ->
-                Map.tryFind application.TemplateFunctionId templates
-                |> Option.map (fun template ->
-                    let substitution =
-                        List.zip template.Parameters application.Arguments
-                        |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-                        |> Map.ofList
+                Map.tryFind application.TemplateFunctionId applicationTemplates
+                |> Option.bind (fun template ->
+                    if template.Parameters.Length <> application.Arguments.Length then
+                        None
+                    else
+                        let substitution =
+                            List.zip template.Parameters application.Arguments
+                            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                            |> Map.ofList
 
-                    application.FunctionId,
-                    (template.Body.Parameters |> List.map _.Mode,
-                     template.Body.Parameters |> List.map (_.Type >> substitute substitution),
-                     substitute substitution template.Body.ResultType,
-                     template.Body.FailureType |> Option.map (substitute substitution))))
+                        Some(
+                            application.FunctionId,
+                            (template.Body.Parameters |> List.map _.Mode,
+                             template.Body.Parameters |> List.map (_.Type >> substitute substitution),
+                             substitute substitution template.Body.ResultType,
+                             template.Body.FailureType |> Option.map (substitute substitution))
+                        )))
             |> List.fold
                 (fun signatures (functionId, signature) -> Map.add functionId signature signatures)
                 bodySignatures
@@ -719,7 +728,12 @@ module Hir =
                             || (List.zip method'.ParameterUsings method'.ParameterModes
                                 |> List.exists (fun (using', mode) -> using' && mode <> Look))
                             || not (validType method'.ResultType)
-                            || method'.FailureType |> Option.exists (validType >> not)
+                            || method'.ResultType = builtins.Allocator
+                            || method'.FailureType
+                               |> Option.exists (fun typeId -> not (validType typeId) || typeId = builtins.Allocator)
+                            || List.zip3 method'.ParameterTypes method'.ParameterUsings method'.ParameterModes
+                               |> List.exists (fun (typeId, using', mode) ->
+                                   typeId = builtins.Allocator && (not using' || mode <> Look))
                             || (method'.ParameterTypes |> List.exists (validType >> not))))))
             || (program.Conformances
                 |> List.exists (fun conformance ->
@@ -730,6 +744,7 @@ module Hir =
 
                         not (validType conformance.TargetTypeId)
                         || conformance.InterfaceArguments.Length <> interface'.Parameters.Length
+                        || List.contains builtins.Allocator conformance.InterfaceArguments
                         || (conformance.InterfaceArguments |> List.exists (validType >> not))
                         || conformance.AssociatedTypes.Length <> interface'.AssociatedTypes.Length
                         || conformance.AssociatedConsts.Length <> interface'.AssociatedConsts.Length
@@ -881,6 +896,7 @@ module Hir =
                             |> Set.ofList
 
                         application.Arguments.Length = template.Parameters.Length
+                        && not (List.contains builtins.Allocator application.Arguments)
                         && application.Concrete = (application.Arguments |> List.forall (isConcrete Set.empty))
                         && application.LocalIds.Length = locals.Count
                         && (application.LocalIds |> List.map fst |> Set.ofList) = locals
@@ -1263,12 +1279,15 @@ module Hir =
                 let next =
                     match statement with
                     | HirLocalDeclaration(local, mutable', value, origin) when
-                        validOrigin origin && not (Map.containsKey local locals)
+                        validOrigin origin
+                        && value.Type <> builtins.Allocator
+                        && not (Map.containsKey local locals)
                         ->
                         verifyExpression locals value
                         |> Result.map (fun () -> Map.add local (value.Type, mutable') locals)
                     | HirAssignment(local, value, origin) when
                         validOrigin origin
+                        && value.Type <> builtins.Allocator
                         && (Map.tryFind local locals
                             |> Option.exists (fun (type', mutable') -> mutable' && type' = value.Type))
                         ->
@@ -1698,7 +1717,12 @@ module Hir =
             Error "HIR025 invalid generic function application metadata"
         elif (declaredTypeNames |> Set.ofList |> Set.count) <> declaredTypeNames.Length then
             Error "HIR011 duplicate type name"
-        elif userTypes.Count <> typeIdentityCount then
+        elif
+            userTypes.Count <> typeIdentityCount
+            || (Set.intersect userTypes (Set.ofList [ builtins.I32; builtins.Bool; builtins.Allocator ])
+                |> Set.isEmpty
+                |> not)
+        then
             Error "HIR011 duplicate type identity"
         elif
             bodyIds.Count <> allBodies.Length + program.FunctionApplications.Length
@@ -1723,7 +1747,8 @@ module Hir =
                 allFields.Length <> (allFields |> List.map _.FieldId |> Set.ofList |> Set.count)
                 || definition.Cases.Length
                    <> (definition.Cases |> List.map _.CaseId |> Set.ofList |> Set.count)
-                || (allFields |> List.exists (fun field -> not (validType field.Type)))
+                || (allFields
+                    |> List.exists (fun field -> not (validType field.Type) || field.Type = builtins.Allocator))
                 || (match definition.Kind with
                     | HirStruct
                     | HirViewStruct -> not definition.Cases.IsEmpty
@@ -1745,18 +1770,42 @@ module Hir =
                + program.FunctionApplications.Length
                + (program.Interfaces |> List.sumBy (fun interface' -> interface'.Methods.Length))
             || not (functions.Contains program.MainFunctionId)
+            || (match
+                    program.Bodies
+                    |> List.tryFind (fun body -> body.FunctionId = program.MainFunctionId)
+                with
+                | Some body when body.ResultType = builtins.I32 && body.FailureType.IsNone ->
+                    match body.Parameters with
+                    | [] -> false
+                    | [ parameter ] ->
+                        not (
+                            parameter.IsUsing
+                            && parameter.Mode = Look
+                            && parameter.Type = builtins.Allocator
+                        )
+                    | _ -> true
+                | _ -> true)
         then
             Error "HIR006 invalid function identity"
         else
             allBodies
             |> List.map (fun body ->
-                if not (validType body.ResultType) || not (validOrigin body.Origin) then
+                if
+                    not (validType body.ResultType)
+                    || body.ResultType = builtins.Allocator
+                    || not (validOrigin body.Origin)
+                then
                     Error "HIR007 invalid body"
                 elif
                     body.Parameters
-                    |> List.exists (fun parameter -> parameter.IsUsing && parameter.Mode <> Look)
+                    |> List.exists (fun parameter ->
+                        (parameter.IsUsing && parameter.Mode <> Look)
+                        || (parameter.Type = builtins.Allocator
+                            && (not parameter.IsUsing || parameter.Mode <> Look)))
                 then
                     Error "HIR025 invalid using parameter"
+                elif body.FailureType = Some builtins.Allocator then
+                    Error "HIR007 invalid body"
                 else
                     let locals =
                         body.Parameters

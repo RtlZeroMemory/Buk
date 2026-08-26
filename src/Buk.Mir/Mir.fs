@@ -757,7 +757,8 @@ module Pipeline =
                 let invalidTypeIdentities =
                     (typeIdentities |> Set.ofList |> Set.count) <> typeIdentities.Length
                     || typeIdentities
-                       |> List.exists (fun typeId -> typeId = builtins.I32 || typeId = builtins.Bool)
+                       |> List.exists (fun typeId ->
+                           typeId = builtins.I32 || typeId = builtins.Bool || typeId = builtins.Allocator)
 
                 let typeTemplates =
                     body.TypeTemplates
@@ -793,6 +794,7 @@ module Pipeline =
                                 |> List.map _.FieldId
 
                             application.Arguments.Length <> template.Parameters.Length
+                            || List.contains builtins.Allocator application.Arguments
                             || not (validMapping fields application.FieldIds)
                             || not (validMapping (template.Definition.Cases |> List.map _.CaseId) application.CaseIds)))
                 || (body.FunctionApplications |> List.map _.FunctionId |> Set.ofList |> Set.count)
@@ -808,6 +810,7 @@ module Pipeline =
                         | None -> true
                         | Some template ->
                             application.Arguments.Length <> template.Parameters.Length
+                            || List.contains builtins.Allocator application.Arguments
                             || (application.LocalIds |> List.map fst |> Set.ofList |> Set.count)
                                <> application.LocalIds.Length
                             || (application.LocalIds |> List.map snd |> Set.ofList |> Set.count)
@@ -848,6 +851,7 @@ module Pipeline =
                 |> Set.ofList
                 |> Set.add builtins.I32
                 |> Set.add builtins.Bool
+                |> Set.add builtins.Allocator
 
             let validTypes =
                 if expectedPhase = SemanticGeneric || expectedPhase = Instantiated then
@@ -1058,7 +1062,13 @@ module Pipeline =
                                 || (List.zip method'.ParameterUsings method'.ParameterModes
                                     |> List.exists (fun (using', mode) -> using' && mode <> Look))
                                 || not (validTypes.Contains method'.ResultType)
-                                || method'.FailureType |> Option.exists (validTypes.Contains >> not)
+                                || method'.ResultType = builtins.Allocator
+                                || method'.FailureType
+                                   |> Option.exists (fun typeId ->
+                                       not (validTypes.Contains typeId) || typeId = builtins.Allocator)
+                                || List.zip3 method'.ParameterTypes method'.ParameterUsings method'.ParameterModes
+                                   |> List.exists (fun (typeId, using', mode) ->
+                                       typeId = builtins.Allocator && (not using' || mode <> Look))
                                 || (method'.ParameterTypes |> List.exists (validTypes.Contains >> not))))))
                 || (body.Conformances
                     |> List.exists (fun conformance ->
@@ -1069,6 +1079,7 @@ module Pipeline =
 
                             not (validTypes.Contains conformance.TargetTypeId)
                             || conformance.InterfaceArguments.Length <> interface'.Parameters.Length
+                            || List.contains builtins.Allocator conformance.InterfaceArguments
                             || (conformance.InterfaceArguments |> List.exists (validTypes.Contains >> not))
                             || conformance.AssociatedTypes.Length <> interface'.AssociatedTypes.Length
                             || conformance.AssociatedConsts.Length <> interface'.AssociatedConsts.Length
@@ -1119,7 +1130,9 @@ module Pipeline =
                 typeDefinitions.Count <> effectiveTypes.Length
                 || (effectiveTypes
                     |> List.exists (fun definition ->
-                        definition.TypeId = builtins.I32 || definition.TypeId = builtins.Bool))
+                        definition.TypeId = builtins.I32
+                        || definition.TypeId = builtins.Bool
+                        || definition.TypeId = builtins.Allocator))
                 || cases.Count
                    <> (effectiveTypes |> List.sumBy (fun definition -> definition.Cases.Length))
                 || fields.Count
@@ -1130,7 +1143,8 @@ module Pipeline =
                 || (effectiveTypes
                     |> List.exists (fun definition ->
                         (definition.Fields @ (definition.Cases |> List.collect _.Fields))
-                        |> List.exists (fun field -> not (validTypes.Contains field.Type))))
+                        |> List.exists (fun field ->
+                            not (validTypes.Contains field.Type) || field.Type = builtins.Allocator)))
                 || (effectiveTypes
                     |> List.exists (fun definition ->
                         match definition.Kind with
@@ -1153,7 +1167,15 @@ module Pipeline =
                 || bodyIds.Count <> effectiveFunctions.Length
                 || (localIds |> Set.ofList |> Set.count) <> localIds.Length
                 || not (signatures.ContainsKey body.MainFunctionId)
-                || Map.tryFind body.MainFunctionId signatures <> Some([], [], builtins.I32, None)
+                || (match
+                        Map.tryFind body.MainFunctionId signatures, Map.tryFind body.MainFunctionId functionUsings
+                    with
+                    | Some([], [], result, None), Some [] when result = builtins.I32 -> false
+                    | Some([ Look ], [ allocator ], result, None), Some [ true ] when
+                        allocator = builtins.Allocator && result = builtins.I32
+                        ->
+                        false
+                    | _ -> true)
             then
                 Error "MIR009 invalid function identity"
             else
@@ -1165,12 +1187,20 @@ module Pipeline =
                         || (function'.Parameters
                             |> List.exists (fun parameter ->
                                 not (validTypes.Contains parameter.Type)
-                                || (parameter.IsUsing && parameter.Mode <> Look)))
+                                || (parameter.IsUsing && parameter.Mode <> Look)
+                                || (parameter.Type = builtins.Allocator
+                                    && (not parameter.IsUsing || parameter.Mode <> Look))))
                     then
                         Error "MIR025 invalid parameters"
-                    elif not (validTypes.Contains function'.ResultType) then
+                    elif
+                        not (validTypes.Contains function'.ResultType)
+                        || function'.ResultType = builtins.Allocator
+                    then
                         Error "MIR010 invalid result type"
-                    elif function'.FailureType |> Option.exists (validTypes.Contains >> not) then
+                    elif
+                        function'.FailureType
+                        |> Option.exists (fun typeId -> not (validTypes.Contains typeId) || typeId = builtins.Allocator)
+                    then
                         Error "MIR036 invalid failure type"
                     elif function'.Blocks.IsEmpty then
                         Error "MIR011 function has no basic block"
@@ -1203,7 +1233,8 @@ module Pipeline =
                             ids.Count <> function'.Blocks.Length
                             || locals.Count <> localEntries.Length
                             || (declarations
-                                |> List.exists (fun (_, _, type') -> not (validTypes.Contains type')))
+                                |> List.exists (fun (_, _, type') ->
+                                    not (validTypes.Contains type') || type' = builtins.Allocator))
                         then
                             Error "MIR012 duplicate block identity"
                         else
@@ -1540,7 +1571,10 @@ module Pipeline =
                                             facts <-
                                                 facts
                                                 |> Set.filter (fun (receiver, _) -> not (usesLocal local receiver))
-                                        | MirStoreLocal(local, value) when Map.tryFind local locals = Some value.Type ->
+                                        | MirStoreLocal(local, value) when
+                                            value.Type <> builtins.Allocator
+                                            && Map.tryFind local locals = Some value.Type
+                                            ->
                                             if assigned.Contains local && not (mutableLocals.Contains local) then
                                                 problem <- Some "MIR013 assignment requires mutable local"
                                             else

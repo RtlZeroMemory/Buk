@@ -892,18 +892,18 @@ module Binding =
                         | LabeledExpression(label, value, _) ->
                             labeled <- true
 
+                            let matchesLabel index =
+                                if label.Text = "in" then
+                                    parameterUsings[index] && parameterTypes[index] = builtins.Allocator
+                                elif label.Text = "into" then
+                                    parameterModes[index] = Change
+                                else
+                                    parameterNames[index] = label.Text
+                                    && not (parameterUsings[index] && parameterTypes[index] = builtins.Allocator)
+
                             let candidates =
                                 [ 0 .. parameterTypes.Length - 1 ]
-                                |> List.filter (fun index ->
-                                    slots[index].IsNone
-                                    && (if label.Text = "in" then
-                                            parameterUsings[index]
-                                            && (Map.tryFind parameterTypes[index] typeDefinitions
-                                                |> Option.exists (fun definition -> definition.Name = "Allocator"))
-                                        elif label.Text = "into" then
-                                            parameterModes[index] = Change
-                                        else
-                                            parameterNames[index] = label.Text))
+                                |> List.filter (fun index -> slots[index].IsNone && matchesLabel index)
 
                             match candidates with
                             | [ index ] -> setSlot index value label.Range
@@ -925,7 +925,8 @@ module Binding =
                                         "positional argument follows a label"
                                 )
                         | value ->
-                            while positional < slots.Length && slots[positional].IsSome do
+                            while positional < slots.Length
+                                  && (slots[positional].IsSome || parameterUsings[positional]) do
                                 positional <- positional + 1
 
                             if positional = slots.Length then
@@ -1931,6 +1932,12 @@ module Binding =
                 match name, boundValue with
                 | Some name, Ok value ->
                     match declared with
+                    | _ when value.Type = builtins.Allocator ->
+                        errors.Add(
+                            diagnostic "SEM148" tree range "Allocator can only be transported through using parameters"
+                        )
+
+                        None
                     | Some(Error problem) ->
                         errors.Add problem
                         None
@@ -2139,6 +2146,9 @@ module Binding =
                     match syntax.Name with
                     | None -> errors.Add(diagnostic "SEM040" tree syntax.Range "type name is missing")
                     | Some name ->
+                        if name.Text = "i32" || name.Text = "bool" || name.Text = "Allocator" then
+                            errors.Add(diagnostic "SEM041" tree name.Range $"reserved type '{name.Text}'")
+
                         let typeId, next = SemanticContext.addType currentContext
                         currentContext <- next
                         let parameters = ResizeArray<SemanticGenericParameter>()
@@ -2155,7 +2165,10 @@ module Binding =
                                         "const generic parameters require the admitted usize const domain"
                                 )
                             | TypeParameterSyntax token when
-                                token.Text = "i32" || token.Text = "bool" || not (parameterNames.Add token.Text)
+                                token.Text = "i32"
+                                || token.Text = "bool"
+                                || token.Text = "Allocator"
+                                || not (parameterNames.Add token.Text)
                                 ->
                                 errors.Add(
                                     diagnostic
@@ -2199,6 +2212,9 @@ module Binding =
                     match syntax.Name with
                     | None -> errors.Add(diagnostic "SEM084" tree syntax.Range "interface name is missing")
                     | Some name ->
+                        if name.Text = "i32" || name.Text = "bool" || name.Text = "Allocator" then
+                            errors.Add(diagnostic "SEM085" tree name.Range $"reserved interface '{name.Text}'")
+
                         let interfaceId, next = SemanticContext.addInterface currentContext
                         currentContext <- next
                         let selfTypeId, next = SemanticContext.addType currentContext
@@ -2216,7 +2232,13 @@ module Binding =
                                         token.Range
                                         "const generic parameters require the admitted usize const domain"
                                 )
-                            | TypeParameterSyntax token when token.Text = "Self" || not (names.Add token.Text) ->
+                            | TypeParameterSyntax token when
+                                token.Text = "Self"
+                                || token.Text = "i32"
+                                || token.Text = "bool"
+                                || token.Text = "Allocator"
+                                || not (names.Add token.Text)
+                                ->
                                 errors.Add(
                                     diagnostic
                                         "SEM077"
@@ -2316,6 +2338,7 @@ module Binding =
                         Error(diagnostic "SEM075" tree name.Range $"type parameter '{name.Text}' takes no arguments")
                     | None, None when name.Text = "i32" && arguments.IsEmpty -> Ok builtins.I32
                     | None, None when name.Text = "bool" && arguments.IsEmpty -> Ok builtins.Bool
+                    | None, None when name.Text = "Allocator" && arguments.IsEmpty -> Ok builtins.Allocator
                     | None, None -> Error(diagnostic "SEM010" tree name.Range $"unknown type '{name.Text}'")
                     | None, Some header when header.Parameters.IsEmpty && arguments.IsEmpty -> Ok header.TypeId
                     | None, Some header when header.Parameters.IsEmpty ->
@@ -2335,6 +2358,11 @@ module Binding =
                         |> Result.map (requestApplication header)
 
                 and requestApplication header arguments =
+                    if List.contains builtins.Allocator arguments then
+                        errors.Add(
+                            diagnostic "SEM148" tree header.Syntax.Range "Allocator cannot be stored in a generic type"
+                        )
+
                     match applicationsByKey.TryGetValue((header.TypeId, arguments)) with
                     | true, application -> application.TypeId
                     | _ ->
@@ -2525,7 +2553,17 @@ module Binding =
                             syntax.Arguments
                             |> List.map (_.Tokens >> resolveTokens substitution)
                             |> collectResults
-                            |> Result.map (fun arguments -> header, arguments)
+                            |> Result.bind (fun arguments ->
+                                if List.contains builtins.Allocator arguments then
+                                    Error(
+                                        diagnostic
+                                            "SEM148"
+                                            tree
+                                            syntax.Range
+                                            "Allocator cannot be used as a generic interface argument"
+                                    )
+                                else
+                                    Ok(header, arguments))
 
                 let resolveConstraints (substitution: Map<string, TypeId>) (constraints: ConstraintSyntax list) =
                     let values =
@@ -2745,6 +2783,28 @@ module Binding =
                             | _, Error problem, _
                             | _, _, Some(Error problem) -> errors.Add problem
                             | Ok parameterTypes, Ok resultType, failureType ->
+                                if
+                                    List.zip parameterTypes syntax.Parameters
+                                    |> List.exists (fun (typeId, parameter) ->
+                                        typeId = builtins.Allocator
+                                        && (not parameter.IsUsing || parameter.Mode <> Look))
+                                then
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM148"
+                                            tree
+                                            syntax.Range
+                                            "Allocator parameters require using Look authority"
+                                    )
+
+                                if
+                                    resultType = builtins.Allocator
+                                    || failureType |> Option.bind Result.toOption = Some builtins.Allocator
+                                then
+                                    errors.Add(
+                                        diagnostic "SEM148" tree syntax.Range "Allocator cannot be returned or failed"
+                                    )
+
                                 let functionId, next = SemanticContext.addFunction currentContext
                                 currentContext <- next
 
@@ -2813,7 +2873,10 @@ module Binding =
                                     "const generic parameters require the admitted usize const domain"
                             )
                         | TypeParameterSyntax token when
-                            token.Text = "i32" || token.Text = "bool" || not (names.Add token.Text)
+                            token.Text = "i32"
+                            || token.Text = "bool"
+                            || token.Text = "Allocator"
+                            || not (names.Add token.Text)
                             ->
                             errors.Add(
                                 diagnostic
@@ -2977,62 +3040,71 @@ module Binding =
                     Dictionary<FunctionId * TypeId list, FunctionHeader>()
 
                 let requestFunctionApplication (template: FunctionHeader) arguments =
-                    match functionApplicationsByKey.TryGetValue((template.FunctionId, arguments)) with
-                    | true, application -> Ok application
-                    | _ ->
-                        let mutable substitution =
-                            List.zip template.GenericParameters arguments
-                            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-                            |> Map.ofList
+                    if List.contains builtins.Allocator arguments then
+                        Error(
+                            diagnostic
+                                "SEM148"
+                                tree
+                                template.Syntax.Range
+                                "Allocator cannot be used as a generic function argument"
+                        )
+                    else
+                        match functionApplicationsByKey.TryGetValue((template.FunctionId, arguments)) with
+                        | true, application -> Ok application
+                        | _ ->
+                            let mutable substitution =
+                                List.zip template.GenericParameters arguments
+                                |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                                |> Map.ofList
 
-                        let unsatisfied =
-                            template.Constraints
-                            |> List.tryFind (fun constraint' ->
-                                let subject = substituteType substitution Set.empty constraint'.Subject
+                            let unsatisfied =
+                                template.Constraints
+                                |> List.tryFind (fun constraint' ->
+                                    let subject = substituteType substitution Set.empty constraint'.Subject
 
-                                let interfaceArguments =
-                                    constraint'.Arguments |> List.map (substituteType substitution Set.empty)
+                                    let interfaceArguments =
+                                        constraint'.Arguments |> List.map (substituteType substitution Set.empty)
 
-                                conformanceDrafts
-                                |> Seq.exists (fun conformance ->
-                                    conformance.TargetTypeId = subject
-                                    && conformance.Interface.InterfaceId = constraint'.InterfaceId
-                                    && conformance.InterfaceArguments = interfaceArguments)
-                                |> not)
+                                    conformanceDrafts
+                                    |> Seq.exists (fun conformance ->
+                                        conformance.TargetTypeId = subject
+                                        && conformance.Interface.InterfaceId = constraint'.InterfaceId
+                                        && conformance.InterfaceArguments = interfaceArguments)
+                                    |> not)
 
-                        match unsatisfied with
-                        | Some constraint' ->
-                            Error(
-                                diagnostic
-                                    "SEM095"
-                                    tree
-                                    template.Syntax.Range
-                                    $"type argument does not satisfy interface constraint #{InterfaceId.value constraint'.InterfaceId}"
-                            )
-                        | None ->
-                            let functionId, next = SemanticContext.addFunction currentContext
-                            currentContext <- next
-                            let bodyId, next = SemanticContext.addBody currentContext
-                            currentContext <- next
+                            match unsatisfied with
+                            | Some constraint' ->
+                                Error(
+                                    diagnostic
+                                        "SEM095"
+                                        tree
+                                        template.Syntax.Range
+                                        $"type argument does not satisfy interface constraint #{InterfaceId.value constraint'.InterfaceId}"
+                                )
+                            | None ->
+                                let functionId, next = SemanticContext.addFunction currentContext
+                                currentContext <- next
+                                let bodyId, next = SemanticContext.addBody currentContext
+                                currentContext <- next
 
-                            let application =
-                                { template with
-                                    FunctionId = functionId
-                                    BodyId = bodyId
-                                    GenericParameters = []
-                                    ParameterTypes =
-                                        template.ParameterTypes |> List.map (substituteType substitution Set.empty)
-                                    ResultType = substituteType substitution Set.empty template.ResultType }
+                                let application =
+                                    { template with
+                                        FunctionId = functionId
+                                        BodyId = bodyId
+                                        GenericParameters = []
+                                        ParameterTypes =
+                                            template.ParameterTypes |> List.map (substituteType substitution Set.empty)
+                                        ResultType = substituteType substitution Set.empty template.ResultType }
 
-                            functionApplications.Add
-                                { FunctionId = functionId
-                                  BodyId = bodyId
-                                  Template = template
-                                  Arguments = arguments
-                                  LocalIds = [] }
+                                functionApplications.Add
+                                    { FunctionId = functionId
+                                      BodyId = bodyId
+                                      Template = template
+                                      Arguments = arguments
+                                      LocalIds = [] }
 
-                            functionApplicationsByKey.Add((template.FunctionId, arguments), application)
-                            Ok application
+                                functionApplicationsByKey.Add((template.FunctionId, arguments), application)
+                                Ok application
 
                 let resolveFunctionExpression substitution expression =
                     match expression with
@@ -3314,6 +3386,14 @@ module Binding =
                             |> List.exists (fun field -> hasValueCycle (Set.add typeId visiting) field.Type)
 
                 for definition in Seq.append ordinaryTypes applicationDefinitions.Values do
+                    if
+                        (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                        |> List.exists (fun field -> field.Type = builtins.Allocator)
+                    then
+                        errors.Add(
+                            diagnostic "SEM148" tree definition.Origin "Allocator cannot be stored in a user type"
+                        )
+
                     if hasValueCycle Set.empty definition.TypeId then
                         errors.Add(
                             diagnostic
@@ -3321,6 +3401,28 @@ module Binding =
                                 tree
                                 definition.Origin
                                 $"type '{definition.Name}' has recursive value layout"
+                        )
+
+                for header in headers do
+                    if
+                        header.ResultType = builtins.Allocator
+                        || header.FailureType = Some builtins.Allocator
+                    then
+                        errors.Add(
+                            diagnostic "SEM148" tree header.Syntax.Range "Allocator cannot be returned or failed"
+                        )
+
+                    if
+                        List.zip3 header.ParameterTypes header.ParameterUsings header.ParameterModes
+                        |> List.exists (fun (typeId, using', mode) ->
+                            typeId = builtins.Allocator && (not using' || mode <> Look))
+                    then
+                        errors.Add(
+                            diagnostic
+                                "SEM148"
+                                tree
+                                header.Syntax.Range
+                                "Allocator parameters require using Look authority"
                         )
 
                 let genericParameterIds =
@@ -3939,7 +4041,7 @@ module EntryPoint =
           Related = []
           Notes = [] }
 
-    let validateExecutable i32 (module': BoundModule) =
+    let validateExecutable (builtins: BuiltinTypes) (module': BoundModule) =
         if module'.Name <> "Main" then
             Error [ diagnostic "SEM007" module' (TextRange.create 0 0) "entry source must declare module Main" ]
         else
@@ -3952,9 +4054,19 @@ module EntryPoint =
                 Error [ diagnostic "SEM003" module' second.Origin "entry module has duplicate Main functions" ]
             | [ main ] when not main.Exported ->
                 Error [ diagnostic "SEM002" module' main.Origin "Main must be exported" ]
-            | [ main ] when not main.Parameters.IsEmpty ->
-                Error [ diagnostic "SEM004" module' main.Origin "Main must not declare parameters" ]
-            | [ main ] when main.ResultType <> i32 ->
+            | [ main ] when
+                match main.Parameters with
+                | [] -> false
+                | [ parameter ] ->
+                    not (
+                        parameter.IsUsing
+                        && parameter.Mode = Look
+                        && parameter.Type = builtins.Allocator
+                    )
+                | _ -> true
+                ->
+                Error [ diagnostic "SEM004" module' main.Origin "Main accepts only one 'using Allocator' parameter" ]
+            | [ main ] when main.ResultType <> builtins.I32 ->
                 Error [ diagnostic "SEM005" module' main.Origin "Main must return i32" ]
             | [ main ] when main.FailureType.IsSome ->
                 Error

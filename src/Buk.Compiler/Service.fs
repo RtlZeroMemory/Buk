@@ -25,7 +25,6 @@ type private CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor
     let cancellation = CancellationToken.None
     let semantics = SemanticContext.create ()
     let builtins = SemanticContext.builtins semantics
-    let i32 = builtins.I32
 
     let query key compute fingerprint =
         match queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint) with
@@ -60,7 +59,7 @@ type private CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor
                 this.ModuleHeader()
                 |> Result.map (fun tree ->
                     Binding.bindModule semantics tree
-                    |> Result.bind (EntryPoint.validateExecutable i32)))
+                    |> Result.bind (EntryPoint.validateExecutable builtins)))
             (function
              | Ok program -> ContentHash.ofString (sprintf "ok|%A" program)
              | Error diagnostics ->

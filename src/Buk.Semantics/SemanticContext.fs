@@ -2,7 +2,10 @@ namespace Buk.Semantics
 
 open Buk.Base
 
-type BuiltinTypes = { I32: TypeId; Bool: TypeId }
+type BuiltinTypes =
+    { I32: TypeId
+      Bool: TypeId
+      Allocator: TypeId }
 
 type SemanticContext =
     private
@@ -24,14 +27,15 @@ module SemanticContext =
           NextFunction = 1
           NextBody = 1
           NextLocal = 1
-          NextType = 3
+          NextType = 4
           NextField = 1
           NextCase = 1
           NextInterface = 1
           NextConformance = 1
           Builtins =
             { I32 = TypeId.create 1
-              Bool = TypeId.create 2 } }
+              Bool = TypeId.create 2
+              Allocator = TypeId.create 3 } }
 
     let builtins context = context.Builtins
 
