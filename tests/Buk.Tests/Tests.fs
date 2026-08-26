@@ -5949,6 +5949,56 @@ type BorrowRelationTests() =
         Assert.Equal(20, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``Span Iter advances a stable shared cursor``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func Shape(Option[View[Cell]] item): i32 { return 0; } func Run(using Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); var iterator = span.Iter(); let first = iterator.Next(); let second = iterator.Next(); let left = match first { .None => 0, .Some(item) => item.Value, }; let right = match second { .None => 0, .Some(item) => item.Value, }; return left + right; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(62, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("span_next_cursor_count", artifact.LlvmText)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``MutableSpan Iter lends stable shared Views``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func Shape(Option[View[Cell]] item): i32 { return 0; } func Run(using Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); var span = values.AsMutableSpan(); var iterator = span.Iter(); let first = iterator.Next(); let second = iterator.Next(); let left = match first { .None => 0, .Some(item) => item.Value, }; let right = match second { .None => 0, .Some(item) => item.Value, }; return left + right; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(62, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``MutableSpan Mut advances after exclusive item last use``() =
+        let accepted =
+            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func MutableShape(Option[MutView[Cell]] item): i32 { return 0; } func SharedShape(Option[View[Cell]] item): i32 { return 0; } func Write(MutView[Cell] item, i32 value): i32 { item.Value = value; return item.Value; } func Run(using Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 1 }); values.AddReserved(Cell { Value: 2 }); var span = values.AsMutableSpan(); var iterator = span.Mut(); let first = iterator.Next(); let changed = match first { .None => 0, .Some(item) => Write(item, 20), }; let second = iterator.Next(); let changedAgain = match second { .None => 0, .Some(item) => Write(item, 42), }; let shared = values.AsSpan(); let selected = shared.GetChecked(1); return match selected { .None => 0, .Some(item) => item.Value, }; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+
+        let root = Helpers.tempSourcePackage accepted
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let rejected =
+            accepted.Replace(
+                "let changed = match first { .None => 0, .Some(item) => Write(item, 20), }; let second = iterator.Next();",
+                "let second = iterator.Next(); let changed = match first { .None => 0, .Some(item) => Write(item, 20), };"
+            )
+
+        let rejectedRoot = Helpers.tempSourcePackage rejected
+
+        match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
+        | Error _ -> ()
+        | Ok _ -> failwith "MutableSpan.Mut advanced while an exclusive item remained live"
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``nested Copy fields mutate through Change places``() =
         let root =
             Helpers.tempSourcePackage

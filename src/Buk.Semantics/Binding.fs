@@ -14,6 +14,11 @@ type BoundUnaryOperator =
     | BoundSpanCount
     | BoundMutableSpanCount
     | BoundMutableSpanAsSpan
+    | BoundSpanIter
+    | BoundMutableSpanIter
+    | BoundMutableSpanMut
+    | BoundSpanNext
+    | BoundMutableSpanNext
     | BoundListCount
     | BoundListCapacity
     | BoundListIsEmpty
@@ -2367,6 +2372,52 @@ module Binding =
                         { Kind = BoundUnary(BoundMutableSpanAsSpan, receiver)
                           Type = requestBuiltinApplication BuiltinSpan payloadType
                           Origin = range })
+                | Some { Kind = SpanType _ }, "Iter" ->
+                    bindExpression receiverSyntax
+                    |> Result.map (fun receiver ->
+                        { Kind = BoundUnary(BoundSpanIter, receiver)
+                          Type = receiver.Type
+                          Origin = range })
+                | Some { Kind = MutableSpanType payloadType }, "Iter" ->
+                    bindExpression receiverSyntax
+                    |> Result.map (fun receiver ->
+                        { Kind = BoundUnary(BoundMutableSpanIter, receiver)
+                          Type = requestBuiltinApplication BuiltinSpan payloadType
+                          Origin = range })
+                | Some { Kind = MutableSpanType _ }, "Mut" when not local.Mutable ->
+                    Error(diagnostic "SEM202" tree range "MutableSpan.Mut requires a mutable span")
+                | Some { Kind = MutableSpanType _ }, "Mut" ->
+                    bindExpression receiverSyntax
+                    |> Result.map (fun receiver ->
+                        { Kind = BoundUnary(BoundMutableSpanMut, receiver)
+                          Type = receiver.Type
+                          Origin = range })
+                | Some { Kind = SpanType payloadType }, "Next" when not local.Mutable ->
+                    Error(diagnostic "SEM202" tree range "Span iterator Next requires a mutable iterator")
+                | Some { Kind = SpanType payloadType }, "Next" ->
+                    let viewType = requestBuiltinApplication BuiltinView payloadType
+
+                    match requestNamedApplication "Option" viewType with
+                    | Some resultType ->
+                        bindExpression receiverSyntax
+                        |> Result.map (fun receiver ->
+                            { Kind = BoundUnary(BoundSpanNext, receiver)
+                              Type = resultType
+                              Origin = range })
+                    | None -> Error(diagnostic "SEM206" tree range "Span.Next requires Option[T]")
+                | Some { Kind = MutableSpanType payloadType }, "Next" when not local.Mutable ->
+                    Error(diagnostic "SEM202" tree range "MutableSpan iterator Next requires a mutable iterator")
+                | Some { Kind = MutableSpanType payloadType }, "Next" ->
+                    let viewType = requestBuiltinApplication BuiltinMutView payloadType
+
+                    match requestNamedApplication "Option" viewType with
+                    | Some resultType ->
+                        bindExpression receiverSyntax
+                        |> Result.map (fun receiver ->
+                            { Kind = BoundUnary(BoundMutableSpanNext, receiver)
+                              Type = resultType
+                              Origin = range })
+                    | None -> Error(diagnostic "SEM206" tree range "MutableSpan.Next requires Option[T]")
                 | Some { Kind = ListType _ }, "Count" ->
                     bindExpression receiverSyntax
                     |> Result.map (fun receiver ->

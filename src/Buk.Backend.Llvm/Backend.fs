@@ -543,7 +543,7 @@ module Backend =
                             builder.BuildExtractValue(emitValue locals operand, owner.BackingPointerIndex, "box_view")
                         | MirUnary((MirSpanCount | MirMutableSpanCount), operand) ->
                             builder.BuildExtractValue(emitValue locals operand, 1u, "span_count")
-                        | MirUnary(MirMutableSpanAsSpan, operand) ->
+                        | MirUnary((MirMutableSpanAsSpan | MirMutableSpanIter), operand) ->
                             let mutableSpan = emitValue locals operand
 
                             builder.BuildInsertValue(
@@ -557,6 +557,75 @@ module Backend =
                                 1u,
                                 "span_count"
                             )
+                        | MirUnary((MirSpanIter | MirMutableSpanMut), operand) -> emitValue locals operand
+                        | MirUnary((MirSpanNext | MirMutableSpanNext as operation),
+                                   ({ Kind = MirLoadLocal local } as operand)) ->
+                            let checkedOperation =
+                                if operation = MirSpanNext then
+                                    MirSpanGetChecked
+                                else
+                                    MirMutableSpanGetMutChecked
+
+                            let result =
+                                emitValue
+                                    locals
+                                    { Kind =
+                                        MirBinary(
+                                            operand,
+                                            checkedOperation,
+                                            { Kind = MirUnsignedConstant 0UL
+                                              Type = unit.Builtins.USize }
+                                        )
+                                      Type = value.Type }
+
+                            let span = emitValue locals operand
+                            let address = builder.BuildExtractValue(span, 0u, "span_next_address")
+                            let count = builder.BuildExtractValue(span, 1u, "span_next_count")
+
+                            let hasItem =
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, count, zero64, "span_next_has_item")
+
+                            let one = LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false)
+
+                            let elementType =
+                                match mirTypes[operand.Type].Kind with
+                                | MirSpan payload
+                                | MirMutableSpan payload -> payload
+                                | _ -> invalidOp "verified iterator has no element type"
+
+                            let nextAddress =
+                                builder.BuildSelect(
+                                    hasItem,
+                                    builder.BuildGEP2(llvmType elementType, address, [| one |], "span_next_element"),
+                                    address,
+                                    "span_next_address_value"
+                                )
+
+                            let nextCount =
+                                builder.BuildSelect(
+                                    hasItem,
+                                    builder.BuildSub(count, one, "span_next_remaining"),
+                                    count,
+                                    "span_next_count_value"
+                                )
+
+                            let next =
+                                builder.BuildInsertValue(
+                                    builder.BuildInsertValue(
+                                        (llvmType operand.Type).Undef,
+                                        nextAddress,
+                                        0u,
+                                        "span_next_cursor_address"
+                                    ),
+                                    nextCount,
+                                    1u,
+                                    "span_next_cursor_count"
+                                )
+
+                            builder.BuildStore(next, locals[local]) |> ignore
+                            result
+                        | MirUnary((MirSpanNext | MirMutableSpanNext), _) ->
+                            invalidOp "verified iterator Next has no mutable local"
                         | MirUnary((MirListCount | MirListCapacity | MirListIsEmpty as operation), operand) ->
                             let owner =
                                 unit.Layout.StorageOwners

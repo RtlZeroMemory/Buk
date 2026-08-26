@@ -31,6 +31,11 @@ type MirUnaryOperator =
     | MirSpanCount
     | MirMutableSpanCount
     | MirMutableSpanAsSpan
+    | MirSpanIter
+    | MirMutableSpanIter
+    | MirMutableSpanMut
+    | MirSpanNext
+    | MirMutableSpanNext
     | MirListCount
     | MirListCapacity
     | MirListIsEmpty
@@ -1496,8 +1501,8 @@ module Pipeline =
 
         let isCompilerKnownBorrow (value: MirValue) =
             match value.Kind with
-            | MirUnary((MirBoxGet | MirBoxGetMut | MirMutableSpanAsSpan | MirListAsSpan | MirListAsMutableSpan), _) ->
-                true
+            | MirUnary((MirBoxGet | MirBoxGetMut | MirMutableSpanAsSpan | MirListAsSpan | MirListAsMutableSpan | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirSpanNext | MirMutableSpanNext),
+                       _) -> true
             | MirBinary(_, operation, _) ->
                 operation = MirSpanGetChecked
                 || operation = MirMutableSpanGetChecked
@@ -1529,6 +1534,11 @@ module Pipeline =
                     | MirUnary(MirMutableSpanAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
                     | MirUnary(MirListAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
                     | MirUnary(MirListAsMutableSpan, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
+                    | MirUnary((MirSpanIter | MirMutableSpanIter), operand) ->
+                        Some(operand, [ SharedLoan; BackingLoan ], [])
+                    | MirUnary(MirMutableSpanMut, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
+                    | MirUnary(MirSpanNext, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [ "Some" ])
+                    | MirUnary(MirMutableSpanNext, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [ "Some" ])
                     | MirBinary(operand, operation, _) when
                         operation = MirSpanGetChecked
                         || operation = MirMutableSpanGetChecked
@@ -1757,7 +1767,14 @@ module Pipeline =
                         matching
                         |> List.exists (fun (_, carriers) -> carriers |> Seq.exists ((=) source))
 
-                    (if exact then inherited else source :: inherited) |> List.distinct
+                    (if exact then
+                         if current.Kind = ExclusiveLoan then
+                             [ source ]
+                         else
+                             inherited
+                     else
+                         source :: inherited)
+                    |> List.distinct
 
         issues.Clear()
 
@@ -1914,6 +1931,7 @@ module Pipeline =
 
                     if
                         not targetIsViewStruct
+                        && not (isCompilerKnownBorrow value)
                         && issues
                            |> Seq.exists (fun (_, carriers) ->
                                carriers |> Seq.exists (fun carrier -> stored |> List.exists (carries carrier)))
@@ -2269,6 +2287,13 @@ module Pipeline =
                             { Point = pointId
                               Place = source
                               Kind = WriteAccess })
+                | MirUnary(MirMutableSpanNext, operand) ->
+                    place [] operand
+                    |> Option.iter (fun source ->
+                        accesses.Add
+                            { Point = pointId
+                              Place = source
+                              Kind = WriteAccess })
                 | MirBinary(operand, MirListAddReserved, _) ->
                     place [] operand
                     |> Option.iter (fun source ->
@@ -2508,6 +2533,47 @@ module Pipeline =
                     | Some { Kind = MirMutableSpan payload }, Some { Kind = MirSpan viewed } when payload = viewed ->
                         verify operand
                     | _ -> Error "MIR071 invalid MutableSpan.AsSpan"
+                | MirUnary((MirSpanIter | MirMutableSpanIter | MirMutableSpanMut as operation), operand) ->
+                    match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
+                    | Some source, Some result when
+                        (match operation, source.Kind, result.Kind with
+                         | MirSpanIter, MirSpan payload, MirSpan viewed
+                         | MirMutableSpanIter, MirMutableSpan payload, MirSpan viewed
+                         | MirMutableSpanMut, MirMutableSpan payload, MirMutableSpan viewed -> payload = viewed
+                         | _ -> false)
+                        ->
+                        verify operand
+                    | _ -> Error "MIR071 invalid Span iterator construction"
+                | MirUnary((MirSpanNext | MirMutableSpanNext as operation), operand) ->
+                    let expectedPayload =
+                        match Map.tryFind operand.Type typeDefinitions, operation with
+                        | Some { Kind = MirSpan payload }, MirSpanNext ->
+                            typeDefinitions
+                            |> Map.values
+                            |> Seq.tryFind (fun definition -> definition.Kind = MirView payload)
+                            |> Option.map _.TypeId
+                        | Some { Kind = MirMutableSpan payload }, MirMutableSpanNext ->
+                            typeDefinitions
+                            |> Map.values
+                            |> Seq.tryFind (fun definition -> definition.Kind = MirMutView payload)
+                            |> Option.map _.TypeId
+                        | _ -> None
+
+                    let validOption payload (result: MirTypeDefinition) =
+                        match
+                            result.Cases |> List.tryFind (fun case -> case.Name = "None"),
+                            result.Cases |> List.tryFind (fun case -> case.Name = "Some")
+                        with
+                        | Some none, Some some ->
+                            none.Fields.IsEmpty && some.Fields.Length = 1 && some.Fields.Head.Type = payload
+                        | _ -> false
+
+                    match expectedPayload, Map.tryFind value.Type typeDefinitions, operand.Kind with
+                    | Some payload, Some result, MirLoadLocal local when
+                        mutableLocals.Contains local && validOption payload result
+                        ->
+                        verify operand
+                    | _ -> Error "MIR071 invalid Span iterator Next"
                 | MirUnary((MirListCount | MirListCapacity | MirListIsEmpty as operation), operand) ->
                     match Map.tryFind operand.Type typeDefinitions with
                     | Some { Kind = MirList _ } when
@@ -7439,6 +7505,22 @@ module Pipeline =
 
                 block,
                 { Kind = MirUnary(MirMutableSpanAsSpan, operand)
+                  Type = expression.Type }
+            | HirUnary((HirSpanIter | HirMutableSpanIter | HirMutableSpanMut | HirSpanNext | HirMutableSpanNext as operation),
+                       operand) ->
+                let block, operand = lowerExpression block operand
+
+                let operation =
+                    match operation with
+                    | HirSpanIter -> MirSpanIter
+                    | HirMutableSpanIter -> MirMutableSpanIter
+                    | HirMutableSpanMut -> MirMutableSpanMut
+                    | HirSpanNext -> MirSpanNext
+                    | HirMutableSpanNext -> MirMutableSpanNext
+                    | _ -> invalidOp "unreachable span iterator intrinsic"
+
+                block,
+                { Kind = MirUnary(operation, operand)
                   Type = expression.Type }
             | HirUnary((HirListCount | HirListCapacity | HirListIsEmpty | HirListAsSpan | HirListAsMutableSpan as operation),
                        operand) ->

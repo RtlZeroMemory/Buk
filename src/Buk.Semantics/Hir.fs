@@ -10,6 +10,11 @@ type HirUnaryOperator =
     | HirSpanCount
     | HirMutableSpanCount
     | HirMutableSpanAsSpan
+    | HirSpanIter
+    | HirMutableSpanIter
+    | HirMutableSpanMut
+    | HirSpanNext
+    | HirMutableSpanNext
     | HirListCount
     | HirListCapacity
     | HirListIsEmpty
@@ -321,6 +326,11 @@ module Hir =
             | BoundUnary(BoundSpanCount, operand) -> HirUnary(HirSpanCount, lowerExpression operand)
             | BoundUnary(BoundMutableSpanCount, operand) -> HirUnary(HirMutableSpanCount, lowerExpression operand)
             | BoundUnary(BoundMutableSpanAsSpan, operand) -> HirUnary(HirMutableSpanAsSpan, lowerExpression operand)
+            | BoundUnary(BoundSpanIter, operand) -> HirUnary(HirSpanIter, lowerExpression operand)
+            | BoundUnary(BoundMutableSpanIter, operand) -> HirUnary(HirMutableSpanIter, lowerExpression operand)
+            | BoundUnary(BoundMutableSpanMut, operand) -> HirUnary(HirMutableSpanMut, lowerExpression operand)
+            | BoundUnary(BoundSpanNext, operand) -> HirUnary(HirSpanNext, lowerExpression operand)
+            | BoundUnary(BoundMutableSpanNext, operand) -> HirUnary(HirMutableSpanNext, lowerExpression operand)
             | BoundUnary(BoundListCount, operand) -> HirUnary(HirListCount, lowerExpression operand)
             | BoundUnary(BoundListCapacity, operand) -> HirUnary(HirListCapacity, lowerExpression operand)
             | BoundUnary(BoundListIsEmpty, operand) -> HirUnary(HirListIsEmpty, lowerExpression operand)
@@ -3485,6 +3495,44 @@ module Hir =
                     | Some { Kind = HirMutableSpan payload }, Some { Kind = HirSpan viewed } when payload = viewed ->
                         verifyExpression locals operand
                     | _ -> Error "HIR055 invalid MutableSpan.AsSpan"
+                | HirUnary((HirSpanIter | HirMutableSpanIter | HirMutableSpanMut as operation), operand) ->
+                    match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
+                    | Some source, Some result when
+                        (match operation, source.Kind, result.Kind with
+                         | HirSpanIter, HirSpan payload, HirSpan viewed
+                         | HirMutableSpanIter, HirMutableSpan payload, HirSpan viewed
+                         | HirMutableSpanMut, HirMutableSpan payload, HirMutableSpan viewed -> payload = viewed
+                         | _ -> false)
+                        ->
+                        verifyExpression locals operand
+                    | _ -> Error "HIR055 invalid Span iterator construction"
+                | HirUnary((HirSpanNext | HirMutableSpanNext as operation), operand) ->
+                    let expectedPayload =
+                        match Map.tryFind operand.Type typeDefinitions, operation with
+                        | Some { Kind = HirSpan payload }, HirSpanNext ->
+                            typeDefinitions
+                            |> Map.values
+                            |> Seq.tryFind (fun definition -> definition.Kind = HirView payload)
+                            |> Option.map _.TypeId
+                        | Some { Kind = HirMutableSpan payload }, HirMutableSpanNext ->
+                            typeDefinitions
+                            |> Map.values
+                            |> Seq.tryFind (fun definition -> definition.Kind = HirMutView payload)
+                            |> Option.map _.TypeId
+                        | _ -> None
+
+                    match expectedPayload, Map.tryFind expression.Type typeDefinitions with
+                    | Some payload, Some result when
+                        (match
+                            result.Cases |> List.tryFind (fun case -> case.Name = "None"),
+                            result.Cases |> List.tryFind (fun case -> case.Name = "Some")
+                         with
+                         | Some none, Some some ->
+                             none.Fields.IsEmpty && some.Fields.Length = 1 && some.Fields.Head.Type = payload
+                         | _ -> false)
+                        ->
+                        verifyExpression locals operand
+                    | _ -> Error "HIR055 invalid Span iterator Next"
                 | HirUnary((HirListCount | HirListCapacity | HirListIsEmpty as operation), operand) ->
                     match Map.tryFind operand.Type typeDefinitions with
                     | Some { Kind = HirList _ } when
