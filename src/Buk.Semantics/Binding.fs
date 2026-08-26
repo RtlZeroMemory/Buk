@@ -2450,6 +2450,20 @@ module Binding =
                         { Kind = BoundUnary(BoundListAsMutableSpan, receiver)
                           Type = requestBuiltinApplication BuiltinMutableSpan payloadType
                           Origin = range })
+                | Some { Kind = ListType payloadType }, "Iter" ->
+                    bindExpression receiverSyntax
+                    |> Result.map (fun receiver ->
+                        { Kind = BoundUnary(BoundListAsSpan, receiver)
+                          Type = requestBuiltinApplication BuiltinSpan payloadType
+                          Origin = range })
+                | Some { Kind = ListType _ }, "Mut" when not local.Mutable ->
+                    Error(diagnostic "SEM202" tree range "List.Mut requires a mutable list")
+                | Some { Kind = ListType payloadType }, "Mut" ->
+                    bindExpression receiverSyntax
+                    |> Result.map (fun receiver ->
+                        { Kind = BoundUnary(BoundListAsMutableSpan, receiver)
+                          Type = requestBuiltinApplication BuiltinMutableSpan payloadType
+                          Origin = range })
                 | _ ->
                     match Map.tryFind (local.Type, methodName.Text) methods with
                     | Some target ->

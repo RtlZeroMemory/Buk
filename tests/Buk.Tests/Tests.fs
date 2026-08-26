@@ -5999,6 +5999,18 @@ type BorrowRelationTests() =
         | Ok _ -> failwith "MutableSpan.Mut advanced while an exclusive item remained live"
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``List Iter and Mut use the lending span cursors``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func SharedShape(Option[View[Cell]] item): i32 { return 0; } func MutableShape(Option[MutView[Cell]] item): i32 { return 0; } func Write(MutView[Cell] item): i32 { item.Value = item.Value + 1; return item.Value; } func Run(using Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 41 }); var shared = values.Iter(); let first = shared.Next(); let observed = match first { .None => 0, .Some(item) => item.Value, }; var mutable = values.Mut(); let second = mutable.Next(); let changed = match second { .None => 0, .Some(item) => Write(item), }; return observed + changed; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(41, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``nested Copy fields mutate through Change places``() =
         let root =
             Helpers.tempSourcePackage
