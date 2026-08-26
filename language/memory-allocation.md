@@ -92,6 +92,11 @@ Std.Memory and unsafe implementation code. Specialization may erase abstract
 allocator dispatch but must preserve failure, backing, invalidation, and
 ownership.
 
+The compiler owns a typed, non-source-spellable machine-address primitive for
+authenticated view and contiguous-storage lowering. It flows through HIR, MIR,
+LayoutPlan, AbiPlan, and LLVM pointer representation, and cannot be forged from
+`usize`. This is internal machinery, not the public Raw/FFI pointer family.
+
 Retained callback contexts and CString conversions name stable storage. A
 foreign allocator/free pair is treaty truth, not an interchangeable Allocator.
 Retention of arena/scratch-backed pointers participates in normal backing rules;

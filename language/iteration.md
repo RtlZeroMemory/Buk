@@ -28,12 +28,36 @@ await for packet in socket.Packets() { Process(packet); }
 ```
 
 `ItemRelation` is a compile-time descriptor over the closed public boundary
-relation algebra. Canonical shapes cover independent owned items, stable shared
-borrows, exclusive lending, invalidation by the next Change of the iterator,
-and backing forwarded from a source. Conformances normalize their exact
-descriptor; generic consumers use it without lifetime parameters or runtime
-data. Each loop iteration applies ordinary NLL so a lending item must expire
-before the next conflicting `Next`.
+relation algebra. Its canonical source presets are `.Independent`,
+`.StableShared`, `.SharedLend`, `.ExclusiveLend`, and `.Forwarded`. There is no
+`.Borrowed`: it is underspecified and rejected. Descriptors contain no runtime
+data, and their serialized/hash identity is the normalized finite relation
+truth rather than source spelling.
+
+- `.Independent` adds no item-to-iterator borrow or backing relation.
+- `.StableShared` adds a shared borrow from the Iterator's authenticated source
+  closure and backing from its authenticated backing closure. A later
+  `Next(change self)` does not itself invalidate the item; ordinary source
+  invalidators still do.
+- `.SharedLend` adds the same shared borrow/backing relations plus invalidation on the
+  next successfully activated conflicting Change of the Iterator. Reservation
+  or failure before successful entry does not activate Change.
+- `.ExclusiveLend` adds an exclusive borrow from the authenticated source
+  closure, backing from the authenticated backing closure, and invalidation on
+  the next conflicting Change. NLL must end the item's liveness before that
+  Change can activate.
+- `.Forwarded` introduces no authority. HIR/MIR must authenticate and normalize
+  it to the exact relation already carried through the Iterator layer before
+  public projection or final specialization. Opaque or unauthenticated
+  forwarding fails closed.
+
+Conformances normalize their exact descriptor; generic consumers use it without
+lifetime parameters or runtime data. Each loop iteration applies ordinary NLL
+so a lending item must expire before the next conflicting `Next`. Canonical
+uses are ranges and consuming iteration for `.Independent`, `List[T].Iter()`
+and `Span[T].Iter()` for `.StableShared`, reusable-buffer producers for
+`.SharedLend`, and `List[T].Mut()` and `MutableSpan[T].Mut()` for
+`.ExclusiveLend`.
 
 `Iter` yields shared `View[T]`, `Mut` yields exclusive MoveOnly `MutView[T]`,
 and `IntoIter` consumes its source and yields owned `T`. Custom providers use
@@ -80,7 +104,8 @@ grouping, buffering, lookup construction, or set-backed `Unique(in: ...)`—name
 their destination.
 
 Every adapter forwards or composes `ItemRelation`; it cannot erase backing,
-invalidators, generation bounds, or NoSuspendWhileLive. Lazy `FlatMap` rejects
+invalidators, generation bounds, NoSuspendWhileLive, or crossing requirements.
+Lazy `FlatMap` rejects
 an inner iterator that borrows a movable outer item while the adapter stores and
 moves both. It is admitted only when the inner iterator uses stable external
 backing, the outer item has an independently stable address, or explicit stable

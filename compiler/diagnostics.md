@@ -99,6 +99,13 @@ Iterator diagnostics carry ItemRelation through adapters; unsafe lazy FlatMap
 reports that it would retain an iterator borrowing movable adapter state and
 suggests stable storage or an explicit loop.
 
+Lending diagnostics name the source place, yielded item, authenticated backing,
+invalidator, last use, and conflicting `Next`/Change, including the applicable
+generation, reset, or rewind event. They distinguish Change reservation from
+successful activation. Forged/opaque ItemRelation forwarding, `.Borrowed`, safe
+View fabrication, integer/address fabrication, and taking the underlying value
+through View/MutView fail closed with the source and expected authority named.
+
 Panic diagnostics distinguish typed failure, compiler-owned cross-frame Panic,
 containment, and fatal Trap. C exports/callbacks without authenticated Panic
 mapping or fatal-domain policy reject; diagnostics never describe Panic as a

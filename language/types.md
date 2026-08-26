@@ -14,7 +14,16 @@ implicit allocation, implicit dynamic dispatch, or broad implicit conversion.
 | Floating point | f32, f64 |
 | Other | bool, Rune |
 
-u8 is the byte scalar. Unconstrained integer literals default to i32.
+`u8` is the ordinary safe unsigned exactly-8-bit, one-byte integer type. It is
+not a character, Rune, text type, or automatically `C.UChar`. `usize` is the
+ordinary safe unsigned machine-address-width size/count/index/layout-byte type;
+it is 64 bits on the current admitted 64-bit targets. Matching width does not
+make it an address, and safe integer/address conversions do not exist.
+`usize.From(u8Value)` is exact, pure, noalloc, and infallible. Both otherwise
+follow the ordinary numeric literal, comparison, conversion, and arithmetic
+rules below.
+
+Unconstrained integer literals default to i32.
 Non-literal conversion is explicit. Checked integer arithmetic panics on overflow;
 wrapping, saturating, truncating, and unchecked behavior use named operations.
 Float types do not implement total-order Ord.
@@ -45,6 +54,13 @@ Product fields inherit the containing declaration's visibility. Thus the fields,
 construction, and destructuring of `export struct User` and `export view struct
 SplitView` are public. Mixed public/private fields are absent; an abstraction
 boundary uses `opaque` plus module-owned constructors/views.
+
+The compiler-known Foundation identities `View[T]` and `MutView[T]` are the
+single exception to ordinary source-declared view products: their source
+declarations have no fabricable fields, their one-address payload is hidden
+InternalAbi, and only compiler/trusted-Std authenticated place operations may
+construct them. This exception does not authorize another hidden view-struct
+family.
 
 Tuples are local structural values and do not promise a stable foreign ABI.
 Fixed inline arrays use Array[T, N], requires N is a compile-time usize.

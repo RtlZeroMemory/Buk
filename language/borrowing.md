@@ -7,6 +7,22 @@ Buk has no reference-type constructor or public lifetime glyphs. Loans arise fro
 Look, Change, views, captures, iterators, returned backing, and pending
 operations. Long-lived borrowing is represented by explicit view types.
 
+For ordinary sized `T`, compiler-known `View[T]` is a non-owning shared place
+capability and `MutView[T]` is its non-owning exclusive counterpart. Each has
+one machine-address InternalAbi field hidden from safe source. Neither owns,
+retains, allocates, or stores a runtime lifetime, generation, borrow flag, or
+owner. Safe views are non-null semantic values and safe source cannot fabricate
+their hidden address from integers, bytes, raw addresses, or struct literals.
+Only compiler/trusted-Std place operations may construct them from authenticated
+place, authority, backing, and invalidator facts.
+
+`View[T]` is trivially duplicable and grants Look, not Take. Duplication copies
+the capability and its semantic relation, not the owner. Reading Copy `T` may
+produce an ordinary copy; non-Copy observation remains a loan/place operation.
+`MutView[T]` is MoveOnly and grants Change, not ownership or Take of the viewed
+`T`; moving it transfers only the exclusive capability. Field projection keeps
+the corresponding shared or exclusive place authority.
+
 Compatible shared loans may coexist; one exclusive loan conflicts with
 overlapping reads, writes, moves, and invalidations. Places are field-sensitive
 and projection-aware.
@@ -64,6 +80,14 @@ Iterator express lending generically without runtime data or lifetime variables.
 Containers of borrowed values carry both their storage and element/key/value
 backing. Growth, reset, rewind, release, owner movement, pool generation reuse,
 or pending-operation state may invalidate dependent values.
+
+Backing whose allocation address is independent of movement of its small owner
+handle is address-stable until its declared invalidator; examples include Arena,
+System, Box, fixed external storage, and any owner whose contract proves that
+property. Inline backing embedded in a movable owner is owner-relative: a live
+view blocks owner relocation when relocation would change the addressed place.
+Stability is derived from layout/backing/invalidators; Buk adds no public
+StableAddress annotation and no Pin.
 
 `Iter` produces shared loans, `Mut` one exclusive loan advanced by each
 `Next`, and `IntoIter` ownership. Adapters preserve source provenance;

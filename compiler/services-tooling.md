@@ -53,6 +53,12 @@ allocation/storage/StorageReclaim, MustDrop cleanup, and crossing/affinity. It
 never exposes LoanId, OriginId, RegionId, or PointId outside an explicitly
 expert solver-debug view.
 
+Borrow explain renders a lending Iterator's normalized ItemRelation preset and
+exact finite expansion, source place, yielded item, backing, invalidator, last
+use, conflicting `Next`/Change activation, and generation/reset/rewind witness.
+It consumes solver facts and never infers forwarding or provenance from source
+spelling.
+
 Go-to-definition prefers current source, dependency source, tooling-companion
 mapping, synthesized read-only declaration from the semantic index, generated
 origin, or FFI wrapper/raw/treaty chain in that order. Rename stops honestly at

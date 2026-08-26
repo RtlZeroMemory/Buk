@@ -34,6 +34,17 @@ facts; export normalizes inferred/asserted facts back to it and rejects, owns,
 or requires unsafe/trusted treatment for irreducible provenance. LoanId,
 OriginId, RegionId, and PointId never cross that boundary.
 
+Iterator descriptors have exactly five source presets. `.Independent` expands
+to no item borrow/backing atoms. `.StableShared` expands to SharedBorrow and
+BackedBy from the authenticated iterator source and backing closures,
+respectively, without a next-Change invalidator. `.SharedLend` adds invalidation
+by the next successfully activated conflicting Change. `.ExclusiveLend` expands
+to ExclusiveBorrow from the source closure, BackedBy from the backing closure,
+and the next conflicting Change invalidator, so NLL must kill the item before
+later activation. `.Forwarded` must authenticate and normalize to the exact
+existing finite descriptor before specialization/export. `.Borrowed`, opaque
+forwarded tags, forged closures, and unnormalized descriptors reject.
+
 Canonical inputs include:
 
 ```text
@@ -142,6 +153,12 @@ pending-operation liveness, await validity, and typed error relations.
 Reservation conflicts with transfer, write, invalidation, active exclusive, and
 overlapping reservation; compatible shared reads may occur until activation.
 Successful call entry activates. Failed argument evaluation does not.
+
+For lending Iterator invalidators, a reservation alone is not `next_change`.
+Only successful activation after the yield supplies that event. Direct,
+interface-constrained, specialized, imported, success, failure, and Panic CFG
+forms apply the same normalized descriptor and preserve every backing,
+generation, NoSuspend, crossing, and invalidator atom.
 
 At a loop header the fixed point joins live origins, retains an item loan
 through its last reachable use, kills it before an unused backedge, and rejects

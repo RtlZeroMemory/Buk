@@ -18,11 +18,28 @@ export interface Discharge[T]
 // runtime owners, selection, and erased storage. The compiler synthesizes its
 // no-op provider only when T carries no MustDrop/resource obligation.
 
+// Compiler-known hidden-address place capabilities. Safe source has no field
+// constructor and can obtain them only from authenticated place operations.
+export view struct View[T] { }
+@move_only
+export view struct MutView[T] { }
+
 export view struct Span[T]
 {
     export func Count(self): usize;
     export func GetChecked(self, usize index): Option[View[T]];
     export func Iter(self): opaque Iterator;
+}
+
+@move_only
+export view struct MutableSpan[T]
+{
+    export func Count(self): usize;
+    export func GetChecked(self, usize index): Option[View[T]];
+    export func GetMutChecked(change self, usize index): Option[MutView[T]];
+    export func AsSpan(self): Span[T];
+    export func Iter(self): opaque Iterator;
+    export func Mut(change self): opaque Iterator;
 }
 
 export interface Allocator

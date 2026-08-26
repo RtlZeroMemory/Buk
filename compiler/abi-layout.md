@@ -18,6 +18,20 @@ payload disposition, owner/view/pointer representation, address/storage
 requirements, safe niche choices, and target identity. Internal layout is not
 public; explicit stable/foreign representation is projected.
 
+For ordinary sized `T`, compiler-cohort InternalAbi fixes `View[T]` and
+`MutView[T]` to one typed machine address and fixes `Span[T]` and
+`MutableSpan[T]` to a typed machine address plus `usize` count. The address is a
+compiler-owned primitive produced only by authenticated place operations and
+lowers to the target LLVM pointer representation; it is never recovered from a
+safe integer. `usize` follows target address width and `u8` is exactly one byte.
+Safe view values are semantically non-null. LayoutPlan may use a verified niche
+for an enclosing Option, and may choose a canonical non-dereferenceable address
+for empty/zero-sized spans, without exposing either choice to source.
+
+These view/span forms are InternalAbi/LayoutPlan truth, not stable cross-compiler
+or C ABI. A foreign boundary still requires explicit C-safe representation and
+classification; it cannot pass Buk Span merely by matching its current shape.
+
 Compiler-owned layouts include CapturedCapabilityRef provider/context plus
 verified operation-table/static-plan fields, callable environment/function/
 cleanup representation, runtime-erased interface data/table representation,

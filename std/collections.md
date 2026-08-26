@@ -39,6 +39,12 @@ View[T], exclusive MutView[T], and owned T. Map, Filter, FilterMap, and FlatMap
 are lazy; Collect is the sole materializer and names `in:`. Iterators preserve
 source provenance and strict failure merging.
 
+`Iter` uses `.StableShared`: multiple shared items may coexist until ordinary
+backing invalidation. `Mut` uses `.ExclusiveLend`: NLL must end the current
+MutView before the next conflicting `Next(change self)`. `IntoIter` uses
+`.Independent`. Contiguous `AsSpan`/`AsMutableSpan` preserve the collection's
+authenticated backing and invalidators.
+
 Collections of borrowed values carry collection and element/key/value backing.
 StringMap does not silently own borrowed key bytes.
 

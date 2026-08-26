@@ -52,6 +52,32 @@ The capacity may be any permitted compile-time expression, for example
 Fixed storage is caller-owned and bounded. Callees cannot retain, replace,
 grow, or free it.
 
+`View[T]` and `MutView[T]` are compiler-known non-owning place capabilities,
+not user-constructible storage owners. Their one-address representation is
+InternalAbi truth only. Safe constructors such as Box/List checked access and
+view projection are trusted place operations and preserve the exact backing and
+invalidators; Std exposes no raw-address constructor.
+
+`Span[T]` is the canonical contiguous shared view with compiler-cohort
+`address + usize count` representation. It is trivially duplicable and owns no
+allocator, retention, or runtime provenance. `MutableSpan[T]` has the same
+shape, is MoveOnly, owns no backing, and carries exclusive authority over its
+region. Empty or zero-sized cases may use a compiler-owned non-dereferenceable
+sentinel; safe source cannot observe that address. These shapes are not a C ABI
+promise.
+
+For non-empty non-zero-sized `T`, Span's address denotes aligned readable
+contiguous initialized storage for `count` elements; MutableSpan additionally
+authenticates exclusive mutable authority for the same region. Zero count or a
+zero-sized element creates no dereference requirement.
+
+Checked span access returns `None` when `index >= Count`; otherwise trusted
+internal address arithmetic authenticates and returns an element `View[T]` or
+`MutView[T]` with the source's exact backing relation. Shared iteration yields
+`View[T]` with `.StableShared`; mutable iteration yields `MutView[T]` with
+`.ExclusiveLend`; both `Span.Iter` and `MutableSpan.Iter` use stable shared
+lending.
+
 Pool handles carry pool, slot, and generation:
 
     let handle = pool.Insert(take entity);
