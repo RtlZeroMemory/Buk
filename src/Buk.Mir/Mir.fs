@@ -62,6 +62,7 @@ type MirInstruction =
     | MirDeclareLocal of LocalId * bool * TypeId
     | MirStoreLocal of LocalId * MirValue
     | MirEvaluate of MirValue
+    | MirStorageReclaim of LocalId * TypeId
 
 type MirTerminator =
     | MirReturn of MirValue
@@ -71,6 +72,8 @@ type MirTerminator =
     | MirInvokePanic of FunctionId * MirValue list * BlockId * BlockId
     | MirInvokeFailurePanic of FunctionId * MirValue list * BlockId * BlockId * BlockId
     | MirInterfaceInvokePanic of TypeId * InterfaceId * FunctionId * MirValue list * BlockId * BlockId
+    | MirBoxCreate of TypeId * TypeId * MirValue list * BlockId * BlockId
+    | MirSystemBoxAllocate of TypeId * TypeId * MirValue list * BlockId * BlockId
     | MirTryResult of MirValue * CaseId * BlockId * CaseId * BlockId
     | MirPanic
     | MirTrap
@@ -105,6 +108,7 @@ type MirTypeKind =
     | MirEnum
     | MirFlagsEnum
     | MirUnion
+    | MirBox of TypeId
 
 type MirCaseDefinition =
     { CaseId: CaseId
@@ -399,7 +403,7 @@ module Pipeline =
 
         verify value
 
-    let private materializeApplications concreteOnly (body: UncheckedMir) =
+    let private materializeApplications (builtins: BuiltinTypes) concreteOnly (body: UncheckedMir) =
         let templates =
             body.TypeTemplates
             |> List.map (fun template -> template.Definition.TypeId, template)
@@ -432,48 +436,56 @@ module Pipeline =
         body.TypeApplications
         |> List.filter (fun application -> not concreteOnly || application.Concrete)
         |> List.choose (fun application ->
-            templates
-            |> Map.tryFind application.TemplateTypeId
-            |> Option.bind (fun template ->
-                let fields =
-                    template.Definition.Fields
-                    @ (template.Definition.Cases |> List.collect _.Fields)
-                    |> List.map _.FieldId
-                    |> Set.ofList
+            if application.TemplateTypeId = builtins.Box && application.Arguments.Length = 1 then
+                Some
+                    { TypeId = application.TypeId
+                      Name = "Box"
+                      Kind = MirBox application.Arguments.Head
+                      Fields = []
+                      Cases = [] }
+            else
+                templates
+                |> Map.tryFind application.TemplateTypeId
+                |> Option.bind (fun template ->
+                    let fields =
+                        template.Definition.Fields
+                        @ (template.Definition.Cases |> List.collect _.Fields)
+                        |> List.map _.FieldId
+                        |> Set.ofList
 
-                let cases = template.Definition.Cases |> List.map _.CaseId |> Set.ofList
-                let fieldIds = application.FieldIds |> Map.ofList
-                let caseIds = application.CaseIds |> Map.ofList
+                    let cases = template.Definition.Cases |> List.map _.CaseId |> Set.ofList
+                    let fieldIds = application.FieldIds |> Map.ofList
+                    let caseIds = application.CaseIds |> Map.ofList
 
-                if
-                    application.Arguments.Length <> template.Parameters.Length
-                    || fieldIds.Count <> fields.Count
-                    || caseIds.Count <> cases.Count
-                    || (fields |> Set.exists (fieldIds.ContainsKey >> not))
-                    || (cases |> Set.exists (caseIds.ContainsKey >> not))
-                then
-                    None
-                else
-                    let substitution =
-                        List.zip template.Parameters application.Arguments
-                        |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-                        |> Map.ofList
+                    if
+                        application.Arguments.Length <> template.Parameters.Length
+                        || fieldIds.Count <> fields.Count
+                        || caseIds.Count <> cases.Count
+                        || (fields |> Set.exists (fieldIds.ContainsKey >> not))
+                        || (cases |> Set.exists (caseIds.ContainsKey >> not))
+                    then
+                        None
+                    else
+                        let substitution =
+                            List.zip template.Parameters application.Arguments
+                            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                            |> Map.ofList
 
-                    let lowerField (field: MirFieldDefinition) =
-                        { field with
-                            FieldId = fieldIds[field.FieldId]
-                            Type = substitute substitution field.Type }
+                        let lowerField (field: MirFieldDefinition) =
+                            { field with
+                                FieldId = fieldIds[field.FieldId]
+                                Type = substitute substitution field.Type }
 
-                    { template.Definition with
-                        TypeId = application.TypeId
-                        Fields = template.Definition.Fields |> List.map lowerField
-                        Cases =
-                            template.Definition.Cases
-                            |> List.map (fun case ->
-                                { case with
-                                    CaseId = caseIds[case.CaseId]
-                                    Fields = case.Fields |> List.map lowerField }) }
-                    |> Some))
+                        { template.Definition with
+                            TypeId = application.TypeId
+                            Fields = template.Definition.Fields |> List.map lowerField
+                            Cases =
+                                template.Definition.Cases
+                                |> List.map (fun case ->
+                                    { case with
+                                        CaseId = caseIds[case.CaseId]
+                                        Fields = case.Fields |> List.map lowerField }) }
+                        |> Some))
 
     let private materializeFunctions concreteOnly (body: UncheckedMir) =
         let typeApplications =
@@ -620,6 +632,8 @@ module Pipeline =
                             MirDeclareLocal(local localId, mutable', substituteType substitution typeId)
                         | MirStoreLocal(localId, stored) -> MirStoreLocal(local localId, value stored)
                         | MirEvaluate evaluated -> MirEvaluate(value evaluated)
+                        | MirStorageReclaim(localId, typeId) ->
+                            MirStorageReclaim(local localId, substituteType substitution typeId)
 
                     let terminator =
                         function
@@ -662,6 +676,22 @@ module Pipeline =
                                 success,
                                 panic
                             )
+                        | MirBoxCreate(payloadType, boxType, arguments, success, failure) ->
+                            MirBoxCreate(
+                                substituteType substitution payloadType,
+                                substituteType substitution boxType,
+                                arguments |> List.map value,
+                                success,
+                                failure
+                            )
+                        | MirSystemBoxAllocate(payloadType, boxType, arguments, success, failure) ->
+                            MirSystemBoxAllocate(
+                                substituteType substitution payloadType,
+                                substituteType substitution boxType,
+                                arguments |> List.map value,
+                                success,
+                                failure
+                            )
                         | MirTryResult(result, okCase, success, errorCase, failure) ->
                             let replacement = value result
 
@@ -702,7 +732,7 @@ module Pipeline =
         else
             let effectiveTypes =
                 if expectedPhase = SemanticGeneric then
-                    body.Types @ materializeApplications false body
+                    body.Types @ materializeApplications builtins false body
                 else
                     body.Types
 
@@ -730,7 +760,7 @@ module Pipeline =
                     && ((body.TypeApplications
                          |> List.exists (fun application ->
                              Map.containsKey application.TypeId concreteTypes <> application.Concrete))
-                        || (materializeApplications true body
+                        || (materializeApplications builtins true body
                             |> List.exists (fun definition ->
                                 Map.tryFind definition.TypeId concreteTypes <> Some definition)))
 
@@ -758,7 +788,11 @@ module Pipeline =
                     (typeIdentities |> Set.ofList |> Set.count) <> typeIdentities.Length
                     || typeIdentities
                        |> List.exists (fun typeId ->
-                           typeId = builtins.I32 || typeId = builtins.Bool || typeId = builtins.Allocator)
+                           typeId = builtins.I32
+                           || typeId = builtins.Bool
+                           || typeId = builtins.Allocator
+                           || typeId = builtins.Box
+                           || typeId = builtins.AllocError)
 
                 let typeTemplates =
                     body.TypeTemplates
@@ -786,6 +820,12 @@ module Pipeline =
                 || (body.TypeApplications
                     |> List.exists (fun application ->
                         match Map.tryFind application.TemplateTypeId typeTemplates with
+                        | None when application.TemplateTypeId = builtins.Box ->
+                            application.Arguments.Length <> 1
+                            || (application.Arguments.Head <> builtins.I32
+                                && application.Arguments.Head <> builtins.Bool)
+                            || not application.FieldIds.IsEmpty
+                            || not application.CaseIds.IsEmpty
                         | None -> true
                         | Some template ->
                             let fields =
@@ -795,6 +835,11 @@ module Pipeline =
 
                             application.Arguments.Length <> template.Parameters.Length
                             || List.contains builtins.Allocator application.Arguments
+                            || (application.Arguments
+                                |> List.exists (fun typeId ->
+                                    body.TypeApplications
+                                    |> List.exists (fun nested ->
+                                        nested.TypeId = typeId && nested.TemplateTypeId = builtins.Box)))
                             || not (validMapping fields application.FieldIds)
                             || not (validMapping (template.Definition.Cases |> List.map _.CaseId) application.CaseIds)))
                 || (body.FunctionApplications |> List.map _.FunctionId |> Set.ofList |> Set.count)
@@ -852,6 +897,7 @@ module Pipeline =
                 |> Set.add builtins.I32
                 |> Set.add builtins.Bool
                 |> Set.add builtins.Allocator
+                |> Set.add builtins.AllocError
 
             let validTypes =
                 if expectedPhase = SemanticGeneric || expectedPhase = Instantiated then
@@ -1065,10 +1111,22 @@ module Pipeline =
                                 || method'.ResultType = builtins.Allocator
                                 || method'.FailureType
                                    |> Option.exists (fun typeId ->
-                                       not (validTypes.Contains typeId) || typeId = builtins.Allocator)
+                                       not (validTypes.Contains typeId)
+                                       || typeId = builtins.Allocator
+                                       || (Map.tryFind typeId typeDefinitions
+                                           |> Option.exists (fun definition ->
+                                               match definition.Kind with
+                                               | MirBox _ -> true
+                                               | _ -> false)))
                                 || List.zip3 method'.ParameterTypes method'.ParameterUsings method'.ParameterModes
                                    |> List.exists (fun (typeId, using', mode) ->
-                                       typeId = builtins.Allocator && (not using' || mode <> Look))
+                                       (typeId = builtins.Allocator && (not using' || mode <> Look))
+                                       || (mode <> Take
+                                           && (Map.tryFind typeId typeDefinitions
+                                               |> Option.exists (fun definition ->
+                                                   match definition.Kind with
+                                                   | MirBox _ -> true
+                                                   | _ -> false))))
                                 || (method'.ParameterTypes |> List.exists (validTypes.Contains >> not))))))
                 || (body.Conformances
                     |> List.exists (fun conformance ->
@@ -1124,6 +1182,17 @@ module Pipeline =
                         (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                         |> List.exists (fun field -> hasValueCycle (Set.add typeId visiting) field.Type)
 
+            let rec containsBox visiting typeId =
+                if Set.contains typeId visiting then
+                    false
+                else
+                    match Map.tryFind typeId typeDefinitions with
+                    | Some { Kind = MirBox _ } -> true
+                    | Some definition ->
+                        (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                        |> List.exists (fun field -> containsBox (Set.add typeId visiting) field.Type)
+                    | None -> false
+
             if invalidGenericMetadata then
                 Error "MIR030 invalid generic application metadata"
             elif
@@ -1144,7 +1213,9 @@ module Pipeline =
                     |> List.exists (fun definition ->
                         (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                         |> List.exists (fun field ->
-                            not (validTypes.Contains field.Type) || field.Type = builtins.Allocator)))
+                            not (validTypes.Contains field.Type)
+                            || field.Type = builtins.Allocator
+                            || containsBox Set.empty field.Type)))
                 || (effectiveTypes
                     |> List.exists (fun definition ->
                         match definition.Kind with
@@ -1155,7 +1226,11 @@ module Pipeline =
                             || definition.Cases.IsEmpty
                             || (definition.Cases |> List.exists (fun case -> not case.Fields.IsEmpty))
                         | MirFlagsEnum -> true
-                        | MirUnion -> not definition.Fields.IsEmpty || definition.Cases.IsEmpty))
+                        | MirUnion -> not definition.Fields.IsEmpty || definition.Cases.IsEmpty
+                        | MirBox payload ->
+                            not definition.Fields.IsEmpty
+                            || not definition.Cases.IsEmpty
+                            || (payload <> builtins.I32 && payload <> builtins.Bool)))
                 || (effectiveTypes
                     |> List.exists (fun definition -> hasValueCycle Set.empty definition.TypeId))
             then
@@ -1189,7 +1264,12 @@ module Pipeline =
                                 not (validTypes.Contains parameter.Type)
                                 || (parameter.IsUsing && parameter.Mode <> Look)
                                 || (parameter.Type = builtins.Allocator
-                                    && (not parameter.IsUsing || parameter.Mode <> Look))))
+                                    && (not parameter.IsUsing || parameter.Mode <> Look))
+                                || (Map.tryFind parameter.Type typeDefinitions
+                                    |> Option.exists (fun definition ->
+                                        match definition.Kind with
+                                        | MirBox _ -> parameter.Mode <> Take
+                                        | _ -> false))))
                     then
                         Error "MIR025 invalid parameters"
                     elif
@@ -1199,7 +1279,14 @@ module Pipeline =
                         Error "MIR010 invalid result type"
                     elif
                         function'.FailureType
-                        |> Option.exists (fun typeId -> not (validTypes.Contains typeId) || typeId = builtins.Allocator)
+                        |> Option.exists (fun typeId ->
+                            not (validTypes.Contains typeId)
+                            || typeId = builtins.Allocator
+                            || (Map.tryFind typeId typeDefinitions
+                                |> Option.exists (fun definition ->
+                                    match definition.Kind with
+                                    | MirBox _ -> true
+                                    | _ -> false)))
                     then
                         Error "MIR036 invalid failure type"
                     elif function'.Blocks.IsEmpty then
@@ -1246,13 +1333,22 @@ module Pipeline =
                             let panicContinuation target =
                                 Map.tryFind target blocks
                                 |> Option.exists (fun block ->
-                                    block.Instructions.IsEmpty && block.Terminator = Some MirPanic)
+                                    block.Terminator = Some MirPanic
+                                    && (if expectedPhase = Primitive || expectedPhase = CodegenReady then
+                                            block.Instructions
+                                            |> List.forall (function
+                                                | MirStorageReclaim _ -> true
+                                                | _ -> false)
+                                        else
+                                            block.Instructions.IsEmpty))
 
                             let predecessors =
                                 function'.Blocks
                                 |> List.collect (fun block ->
                                     match block.Terminator with
                                     | Some(MirInvoke(_, _, success, failure))
+                                    | Some(MirBoxCreate(_, _, _, success, failure))
+                                    | Some(MirSystemBoxAllocate(_, _, _, success, failure))
                                     | Some(MirTryResult(_, _, success, _, failure))
                                     | Some(MirBranch(_, success, failure)) -> [ success, block.Id; failure, block.Id ]
                                     | Some(MirInvokePanic(_, _, success, panic)) ->
@@ -1318,6 +1414,9 @@ module Pipeline =
 
                                             Some(block.Id, (successType, builtins.I32, success, success))
                                         | _ -> None
+                                    | Some(MirBoxCreate(_, boxType, _, success, failure))
+                                    | Some(MirSystemBoxAllocate(_, boxType, _, success, failure)) ->
+                                        Some(block.Id, (boxType, builtins.AllocError, success, failure))
                                     | _ -> None)
                                 |> Map.ofList
 
@@ -1327,17 +1426,30 @@ module Pipeline =
                             let queue = Queue<BlockId>()
                             let reached = HashSet<BlockId>()
 
+                            let storageAvailable available =
+                                available
+                                |> Set.filter (fun local ->
+                                    Map.tryFind local locals
+                                    |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
+                                    |> Option.exists (fun definition ->
+                                        match definition.Kind with
+                                        | MirBox _ -> true
+                                        | _ -> false))
+
                             let merge target (assigned, available, facts) =
                                 match incoming.TryGetValue target with
                                 | true, (knownAssigned, knownAvailable, knownFacts) ->
-                                    let next =
-                                        Set.intersect knownAssigned assigned,
-                                        Set.intersect knownAvailable available,
-                                        Set.intersect knownFacts facts
+                                    if storageAvailable knownAvailable <> storageAvailable available then
+                                        problem <- Some "MIR043 storage ownership differs across control-flow join"
+                                    else
+                                        let next =
+                                            Set.intersect knownAssigned assigned,
+                                            Set.intersect knownAvailable available,
+                                            Set.intersect knownFacts facts
 
-                                    if next <> (knownAssigned, knownAvailable, knownFacts) then
-                                        incoming[target] <- next
-                                        queue.Enqueue target
+                                        if next <> (knownAssigned, knownAvailable, knownFacts) then
+                                            incoming[target] <- next
+                                            queue.Enqueue target
                                 | _ ->
                                     incoming.Add(target, (assigned, available, facts))
                                     queue.Enqueue target
@@ -1458,8 +1570,18 @@ module Pipeline =
                                     match Map.tryFind typeId typeDefinitions with
                                     | None -> false
                                     | Some definition ->
-                                        (definition.Fields @ (definition.Cases |> List.collect _.Fields))
-                                        |> List.forall (fun field -> isCopy (Set.add typeId visiting) field.Type)
+                                        match definition.Kind with
+                                        | MirBox _ -> false
+                                        | _ ->
+                                            (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                                            |> List.forall (fun field -> isCopy (Set.add typeId visiting) field.Type)
+
+                            let isBox typeId =
+                                Map.tryFind typeId typeDefinitions
+                                |> Option.exists (fun definition ->
+                                    match definition.Kind with
+                                    | MirBox _ -> true
+                                    | _ -> false)
 
                             let callAuthority (arguments: MirValue list) =
                                 let seen = Dictionary<LocalId, PassingMode * bool * bool>()
@@ -1560,6 +1682,25 @@ module Pipeline =
                                 let mutable assigned = initialAssigned
                                 let mutable available = initialAvailable
                                 let mutable facts = initialFacts
+                                let materializedBoxInvokes = HashSet<BlockId>()
+
+                                let rec claimBoxInvokes (value: MirValue) =
+                                    let all values = values |> List.forall claimBoxInvokes
+
+                                    match value.Kind with
+                                    | MirInvokeSuccess predecessor when isBox value.Type ->
+                                        materializedBoxInvokes.Add predecessor
+                                    | MirPass(_, _, _, operand)
+                                    | MirUnary(_, operand)
+                                    | MirField(operand, _)
+                                    | MirCaseTest(operand, _)
+                                    | MirCasePayload(operand, _, _) -> claimBoxInvokes operand
+                                    | MirCall(_, arguments)
+                                    | MirInterfaceCall(_, _, _, arguments)
+                                    | MirSumCase(_, _, arguments) -> all arguments
+                                    | MirBinary(left, _, right) -> claimBoxInvokes left && claimBoxInvokes right
+                                    | MirProduct(_, values) -> values |> List.map snd |> all
+                                    | _ -> true
 
                                 for instruction in block.Instructions do
                                     if problem.IsNone then
@@ -1575,7 +1716,17 @@ module Pipeline =
                                             value.Type <> builtins.Allocator
                                             && Map.tryFind local locals = Some value.Type
                                             ->
-                                            if assigned.Contains local && not (mutableLocals.Contains local) then
+                                            if not (claimBoxInvokes value) then
+                                                problem <- Some "MIR046 Box invoke result is already materialized"
+                                            elif
+                                                isBox value.Type
+                                                && (assigned.Contains local
+                                                    || (match value.Kind with
+                                                        | MirLoadLocal _ -> true
+                                                        | _ -> false))
+                                            then
+                                                problem <- Some "MIR045 Box store requires a fresh owner"
+                                            elif assigned.Contains local && not (mutableLocals.Contains local) then
                                                 problem <- Some "MIR013 assignment requires mutable local"
                                             else
                                                 match
@@ -1591,25 +1742,89 @@ module Pipeline =
                                                         facts
                                                         |> Set.filter (fun (receiver, _) ->
                                                             not (usesLocal local receiver))
+                                        | MirEvaluate value when not (claimBoxInvokes value) ->
+                                            problem <- Some "MIR046 Box invoke result is already materialized"
+                                        | MirEvaluate value when
+                                            Map.tryFind value.Type typeDefinitions
+                                            |> Option.exists (fun definition ->
+                                                match definition.Kind with
+                                                | MirBox _ -> true
+                                                | _ -> false)
+                                            ->
+                                            problem <- Some "MIR044 owned Box value cannot be discarded"
                                         | MirEvaluate value ->
                                             match verify block.Id assigned facts value, ownership available value with
                                             | Ok(), Ok nextAvailable -> available <- nextAvailable
                                             | Error value, _
                                             | _, Error value -> problem <- Some value
+                                        | MirStorageReclaim(local, typeId) when
+                                            (expectedPhase = Primitive || expectedPhase = CodegenReady)
+                                            && Map.tryFind local locals = Some typeId
+                                            && (Map.tryFind typeId typeDefinitions
+                                                |> Option.exists (fun definition ->
+                                                    match definition.Kind with
+                                                    | MirBox _ -> true
+                                                    | _ -> false))
+                                            && assigned.Contains local
+                                            && available.Contains local
+                                            ->
+                                            available <- Set.remove local available
                                         | _ -> problem <- Some "MIR013 invalid local instruction"
 
                                 if problem.IsNone then
+                                    let terminatorValues =
+                                        match block.Terminator with
+                                        | Some(MirReturn value)
+                                        | Some(MirFail value)
+                                        | Some(MirTryResult(value, _, _, _, _))
+                                        | Some(MirBranch(value, _, _)) -> [ value ]
+                                        | Some(MirInvoke(_, arguments, _, _))
+                                        | Some(MirInvokeNoPanic(_, arguments, _))
+                                        | Some(MirInvokePanic(_, arguments, _, _))
+                                        | Some(MirInvokeFailurePanic(_, arguments, _, _, _))
+                                        | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _))
+                                        | Some(MirBoxCreate(_, _, arguments, _, _))
+                                        | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) -> arguments
+                                        | _ -> []
+
+                                    if not (terminatorValues |> List.forall claimBoxInvokes) then
+                                        problem <- Some "MIR046 Box invoke result is already materialized"
+
+                                if problem.IsNone then
+                                    let hasUnreclaimedStorage available =
+                                        (expectedPhase = Primitive || expectedPhase = CodegenReady)
+                                        && (available
+                                            |> Set.exists (fun local ->
+                                                Map.tryFind local locals
+                                                |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
+                                                |> Option.exists (fun definition ->
+                                                    match definition.Kind with
+                                                    | MirBox _ -> true
+                                                    | _ -> false)))
+
                                     match block.Terminator with
                                     | Some(MirReturn value) when value.Type = function'.ResultType ->
                                         match verify block.Id assigned facts value, ownership available value with
-                                        | Ok(), Ok _ -> ()
+                                        | Ok(), Ok nextAvailable ->
+                                            let nextAvailable =
+                                                match value.Kind, Map.tryFind value.Type typeDefinitions with
+                                                | MirLoadLocal local, Some { Kind = MirBox _ } ->
+                                                    Set.remove local nextAvailable
+                                                | _ -> nextAvailable
+
+                                            if hasUnreclaimedStorage nextAvailable then
+                                                problem <- Some "MIR042 final storage owner was not reclaimed"
                                         | Error value, _
                                         | _, Error value -> problem <- Some value
                                     | Some(MirFail value) when function'.FailureType = Some value.Type ->
                                         match verify block.Id assigned facts value, ownership available value with
+                                        | Ok(), Ok nextAvailable when hasUnreclaimedStorage nextAvailable ->
+                                            problem <- Some "MIR042 final storage owner was not reclaimed"
                                         | Ok(), Ok _ -> ()
                                         | Error value, _
                                         | _, Error value -> problem <- Some value
+                                    | Some MirPanic when hasUnreclaimedStorage available ->
+                                        problem <- Some "MIR042 final storage owner was not reclaimed"
                                     | Some MirPanic
                                     | Some MirTrap -> ()
                                     | Some(MirInvoke(target, arguments, success, failure)) when
@@ -1635,6 +1850,63 @@ module Pipeline =
                                             | Error value, _
                                             | _, Error value -> problem <- Some value
                                         | _ -> problem <- Some "MIR037 invoke requires a failing function"
+                                    | Some(MirBoxCreate(payloadType, boxType, arguments, success, failure)) when
+                                        expectedPhase <> Primitive
+                                        && expectedPhase <> CodegenReady
+                                        && ids.Contains(BlockId.value success)
+                                        && ids.Contains(BlockId.value failure)
+                                        && dedicatedEdges block.Id success failure
+                                        && (payloadType = builtins.I32 || payloadType = builtins.Bool)
+                                        && (Map.tryFind boxType typeDefinitions
+                                            |> Option.exists (fun definition -> definition.Kind = MirBox payloadType))
+                                        ->
+                                        match
+                                            verifyInvokeArguments
+                                                block.Id
+                                                assigned
+                                                facts
+                                                [ Take; Look ]
+                                                [ payloadType; builtins.Allocator ]
+                                                arguments,
+                                            ownership
+                                                available
+                                                { Kind = MirCall(function'.FunctionId, arguments)
+                                                  Type = boxType }
+                                        with
+                                        | Ok(), Ok nextAvailable when propagate ->
+                                            merge success (assigned, nextAvailable, facts)
+                                            merge failure (assigned, nextAvailable, facts)
+                                        | Ok(), Ok _ -> ()
+                                        | Error value, _
+                                        | _, Error value -> problem <- Some value
+                                    | Some(MirSystemBoxAllocate(payloadType, boxType, arguments, success, failure)) when
+                                        (expectedPhase = Primitive || expectedPhase = CodegenReady)
+                                        && ids.Contains(BlockId.value success)
+                                        && ids.Contains(BlockId.value failure)
+                                        && dedicatedEdges block.Id success failure
+                                        && (payloadType = builtins.I32 || payloadType = builtins.Bool)
+                                        && (Map.tryFind boxType typeDefinitions
+                                            |> Option.exists (fun definition -> definition.Kind = MirBox payloadType))
+                                        ->
+                                        match
+                                            verifyInvokeArguments
+                                                block.Id
+                                                assigned
+                                                facts
+                                                [ Take; Look ]
+                                                [ payloadType; builtins.Allocator ]
+                                                arguments,
+                                            ownership
+                                                available
+                                                { Kind = MirCall(function'.FunctionId, arguments)
+                                                  Type = boxType }
+                                        with
+                                        | Ok(), Ok nextAvailable when propagate ->
+                                            merge success (assigned, nextAvailable, facts)
+                                            merge failure (assigned, nextAvailable, facts)
+                                        | Ok(), Ok _ -> ()
+                                        | Error value, _
+                                        | _, Error value -> problem <- Some value
                                     | Some(MirInvokeNoPanic(target, arguments, success)) when
                                         ids.Contains(BlockId.value success)
                                         && dedicatedEdge block.Id success
@@ -1813,7 +2085,8 @@ module Pipeline =
                                         | Ok(), Ok _ -> ()
                                     | Some MirUnreachable -> ()
                                     | None -> problem <- Some "MIR014 block has no terminator"
-                                    | _ -> problem <- Some "MIR015 invalid terminator"
+                                    | _ ->
+                                        problem <- Some $"MIR015 invalid {expectedPhase} terminator {block.Terminator}"
 
                             let parameterAssignments = parameterLocals
 
@@ -2086,6 +2359,69 @@ module Pipeline =
                     block,
                     { Kind = MirCall(target, arguments)
                       Type = expression.Type }
+            | HirBoxCreate(payloadType, HirPropagate conversion, arguments) ->
+                let block, arguments = lowerExpressions block arguments
+
+                if block.Terminator.IsSome then
+                    block,
+                    { arguments.Head with
+                        Type = expression.Type }
+                else
+                    let successBlock, failureBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+
+                    block.Terminator <-
+                        Some(MirBoxCreate(payloadType, expression.Type, arguments, successBlock.Id, failureBlock.Id))
+
+                    let failed =
+                        { Kind = MirInvokeFailure predecessor
+                          Type = builtins.AllocError }
+
+                    let failureEnd, failed =
+                        lowerFailureConversion
+                            failureBlock
+                            (body.FailureType |> Option.defaultValue builtins.AllocError)
+                            failed
+                            conversion
+
+                    failureEnd.Terminator <- Some(MirFail failed)
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = expression.Type }
+            | HirBoxCreate(payloadType, HirCapture, arguments) ->
+                let block, arguments = lowerExpressions block arguments
+
+                if block.Terminator.IsSome then
+                    block,
+                    { arguments.Head with
+                        Type = expression.Type }
+                else
+                    match capturedFailureTarget with
+                    | Some(errorLocal, failureTarget, targetType) when targetType = builtins.AllocError ->
+                        let successBlock, failureBlock = createBlock (), createBlock ()
+                        let predecessor = block.Id
+
+                        block.Terminator <-
+                            Some(
+                                MirBoxCreate(payloadType, expression.Type, arguments, successBlock.Id, failureBlock.Id)
+                            )
+
+                        failureBlock.Instructions.Add(
+                            MirStoreLocal(
+                                errorLocal,
+                                { Kind = MirInvokeFailure predecessor
+                                  Type = builtins.AllocError }
+                            )
+                        )
+
+                        failureBlock.Terminator <- Some(MirGoto failureTarget)
+
+                        successBlock,
+                        { Kind = MirInvokeSuccess predecessor
+                          Type = expression.Type }
+                    | Some _ -> invalidOp "captured Box allocation has the wrong boundary type"
+                    | None -> invalidOp "captured Box allocation escaped catch/attempt HIR"
             | HirCall(target, Some failureType, Some(HirPropagate conversion), arguments) ->
                 let block, arguments = lowerExpressions block arguments
 
@@ -2932,6 +3268,7 @@ module Pipeline =
                         | HirEnum -> MirEnum
                         | HirFlagsEnum -> MirFlagsEnum
                         | HirUnion -> MirUnion
+                        | HirBox payload -> MirBox payload
                       Fields = definition.Fields |> List.map lowerField
                       Cases =
                         definition.Cases
@@ -2952,6 +3289,7 @@ module Pipeline =
                             | HirEnum -> MirEnum
                             | HirFlagsEnum -> MirFlagsEnum
                             | HirUnion -> MirUnion
+                            | HirBox payload -> MirBox payload
                           Fields = template.Definition.Fields |> List.map lowerField
                           Cases =
                             template.Definition.Cases
@@ -3190,6 +3528,10 @@ module Pipeline =
                     | Some(MirInvoke(_, _, success, failure)) ->
                         enqueue success
                         enqueue failure
+                    | Some(MirBoxCreate(_, _, _, success, failure))
+                    | Some(MirSystemBoxAllocate(_, _, _, success, failure)) ->
+                        enqueue success
+                        enqueue failure
                     | Some(MirInvokeNoPanic(_, _, success)) -> enqueue success
                     | Some(MirInvokePanic(target, _, success, panic)) ->
                         enqueue success
@@ -3258,6 +3600,8 @@ module Pipeline =
                     if reached.Add target then
                         match byId[target].Terminator with
                         | Some(MirInvoke(_, _, success, failure))
+                        | Some(MirBoxCreate(_, _, _, success, failure))
+                        | Some(MirSystemBoxAllocate(_, _, _, success, failure))
                         | Some(MirTryResult(_, _, success, _, failure))
                         | Some(MirBranch(_, success, failure)) ->
                             pending.Enqueue success
@@ -3284,7 +3628,7 @@ module Pipeline =
             let instantiated =
                 { generic with
                     Phase = Instantiated
-                    Types = generic.Types @ materializeApplications true generic
+                    Types = generic.Types @ materializeApplications builtins true generic
                     Functions = generic.Functions @ materializeFunctions true generic
                     FunctionTemplates = []
                     FunctionApplications = [] }
@@ -3309,7 +3653,208 @@ module Pipeline =
                 verifyUnchecked Specialized builtins specialized
                 |> Result.map (fun verified -> MirBody(builtins, verified))))
 
-    let primitive body : Result<MirBody<PrimitiveState>, string> = transition Specialized Primitive body
+    let primitive (MirBody(builtins, body)) : Result<MirBody<PrimitiveState>, string> =
+        verifyUnchecked Specialized builtins body
+        |> Result.bind (fun _ ->
+            let boxTypes =
+                body.Types
+                |> List.choose (fun definition ->
+                    match definition.Kind with
+                    | MirBox _ -> Some definition.TypeId
+                    | _ -> None)
+                |> Set.ofList
+
+            let retirements available (value: MirValue) =
+                let rec visit available (value: MirValue) =
+                    match value.Kind with
+                    | MirPass(_, Take, true, { Kind = MirLoadLocal local }) -> Set.remove local available
+                    | MirPass(_, _, _, nested)
+                    | MirUnary(_, nested)
+                    | MirField(nested, _)
+                    | MirCaseTest(nested, _)
+                    | MirCasePayload(nested, _, _) -> visit available nested
+                    | MirCall(_, values)
+                    | MirInterfaceCall(_, _, _, values)
+                    | MirSumCase(_, _, values) -> List.fold visit available values
+                    | MirBinary(left, _, right) -> visit (visit available left) right
+                    | MirProduct(_, values) -> values |> List.map snd |> List.fold visit available
+                    | _ -> available
+
+                visit available value
+
+            let retireArguments available arguments =
+                arguments |> List.fold retirements available
+
+            let addReclaims (function': MirFunction) =
+                let localTypes =
+                    (function'.Parameters
+                     |> List.map (fun parameter -> parameter.LocalId, parameter.Type))
+                    @ (function'.Blocks
+                       |> List.collect _.Instructions
+                       |> List.choose (function
+                           | MirDeclareLocal(local, _, typeId) -> Some(local, typeId)
+                           | _ -> None))
+                    |> Map.ofList
+
+                let order =
+                    (function'.Parameters |> List.map _.LocalId)
+                    @ (function'.Blocks
+                       |> List.collect _.Instructions
+                       |> List.choose (function
+                           | MirDeclareLocal(local, _, _) -> Some local
+                           | _ -> None))
+
+                let incoming = Dictionary<BlockId, Set<LocalId>>()
+                let beforeTerminator = Dictionary<BlockId, Set<LocalId>>()
+                let queue = Queue<BlockId>()
+                let entry = function'.Blocks.Head.Id
+
+                incoming[entry] <-
+                    function'.Parameters
+                    |> List.choose (fun parameter ->
+                        if parameter.Mode = Take && boxTypes.Contains parameter.Type then
+                            Some parameter.LocalId
+                        else
+                            None)
+                    |> Set.ofList
+
+                queue.Enqueue entry
+
+                let blocks =
+                    function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+                let merge target available =
+                    match incoming.TryGetValue target with
+                    | true, known ->
+                        let next = Set.intersect known available
+
+                        if next <> known then
+                            incoming[target] <- next
+                            queue.Enqueue target
+                    | _ ->
+                        incoming[target] <- available
+                        queue.Enqueue target
+
+                while queue.Count > 0 do
+                    let block = blocks[queue.Dequeue()]
+                    let mutable available = incoming[block.Id]
+
+                    for instruction in block.Instructions do
+                        match instruction with
+                        | MirDeclareLocal(local, _, _) -> available <- Set.remove local available
+                        | MirStoreLocal(local, value) ->
+                            available <- retirements available value
+
+                            if Map.tryFind local localTypes |> Option.exists boxTypes.Contains then
+                                available <- Set.add local available
+                        | MirEvaluate value -> available <- retirements available value
+                        | MirStorageReclaim(local, _) -> available <- Set.remove local available
+
+                    beforeTerminator[block.Id] <- available
+
+                    let propagate targets value =
+                        let next = retirements available value
+                        targets |> List.iter (fun target -> merge target next)
+
+                    match block.Terminator with
+                    | Some(MirInvoke(_, arguments, success, failure))
+                    | Some(MirBoxCreate(_, _, arguments, success, failure))
+                    | Some(MirSystemBoxAllocate(_, _, arguments, success, failure)) ->
+                        let next = retireArguments available arguments
+                        [ success; failure ] |> List.iter (fun target -> merge target next)
+                    | Some(MirInvokeNoPanic(_, arguments, success)) ->
+                        merge success (retireArguments available arguments)
+                    | Some(MirInvokePanic(_, arguments, success, panic)) ->
+                        let next = retireArguments available arguments
+                        [ success; panic ] |> List.iter (fun target -> merge target next)
+                    | Some(MirInvokeFailurePanic(_, arguments, success, failure, panic)) ->
+                        let next = retireArguments available arguments
+                        [ success; failure; panic ] |> List.iter (fun target -> merge target next)
+                    | Some(MirTryResult(value, _, success, _, failure)) -> propagate [ success; failure ] value
+                    | Some(MirBranch(value, yes, no)) -> propagate [ yes; no ] value
+                    | Some(MirGoto target) -> merge target available
+                    | _ -> ()
+
+                { function' with
+                    Blocks =
+                        function'.Blocks
+                        |> List.map (fun block ->
+                            match block.Terminator with
+                            | Some(MirReturn value) ->
+                                let available = retirements beforeTerminator[block.Id] value
+
+                                let available =
+                                    match value.Kind with
+                                    | MirLoadLocal local when boxTypes.Contains value.Type ->
+                                        Set.remove local available
+                                    | _ -> available
+
+                                { block with
+                                    Instructions =
+                                        block.Instructions
+                                        @ (order
+                                           |> List.rev
+                                           |> List.choose (fun local ->
+                                               if available.Contains local then
+                                                   Some(MirStorageReclaim(local, localTypes[local]))
+                                               else
+                                                   None)) }
+                            | Some(MirFail value) ->
+                                let available = retirements beforeTerminator[block.Id] value
+
+                                { block with
+                                    Instructions =
+                                        block.Instructions
+                                        @ (order
+                                           |> List.rev
+                                           |> List.choose (fun local ->
+                                               if available.Contains local then
+                                                   Some(MirStorageReclaim(local, localTypes[local]))
+                                               else
+                                                   None)) }
+                            | Some MirPanic ->
+                                { block with
+                                    Instructions =
+                                        block.Instructions
+                                        @ (order
+                                           |> List.rev
+                                           |> List.choose (fun local ->
+                                               if beforeTerminator[block.Id].Contains local then
+                                                   Some(MirStorageReclaim(local, localTypes[local]))
+                                               else
+                                                   None)) }
+                            | Some MirTrap -> block
+                            | _ -> block) }
+
+            let functions =
+                body.Functions
+                |> List.map (fun function' ->
+                    { function' with
+                        Blocks =
+                            function'.Blocks
+                            |> List.map (fun block ->
+                                { block with
+                                    Terminator =
+                                        block.Terminator
+                                        |> Option.map (function
+                                            | MirBoxCreate(payloadType, boxType, arguments, success, failure) ->
+                                                MirSystemBoxAllocate(
+                                                    payloadType,
+                                                    boxType,
+                                                    arguments,
+                                                    success,
+                                                    failure
+                                                )
+                                            | other -> other) }) })
+                |> List.map addReclaims
+
+            let primitive =
+                { body with
+                    Phase = Primitive
+                    Functions = functions }
+
+            verifyUnchecked Primitive builtins primitive
+            |> Result.map (fun verified -> MirBody(builtins, verified)))
 
     let codegenReady body =
         transition Primitive CodegenReady body
@@ -3338,6 +3883,10 @@ module Pipeline =
                 $"invoke func#{FunctionId.value target} bb{BlockId.value success} fail bb{BlockId.value failure} panic bb{BlockId.value panic}"
             | Some(MirInterfaceInvokePanic(_, _, target, _, success, panic)) ->
                 $"interface-invoke func#{FunctionId.value target} bb{BlockId.value success} panic bb{BlockId.value panic}"
+            | Some(MirBoxCreate(_, _, _, success, failure)) ->
+                $"box-create bb{BlockId.value success} fail bb{BlockId.value failure}"
+            | Some(MirSystemBoxAllocate(_, _, _, success, failure)) ->
+                $"system-box-allocate bb{BlockId.value success} fail bb{BlockId.value failure}"
             | Some(MirTryResult(_, _, success, _, failure)) ->
                 $"try-result bb{BlockId.value success} fail bb{BlockId.value failure}"
             | Some MirPanic -> "panic"
@@ -3363,3 +3912,6 @@ module Pipeline =
 
     let tryAdmitUnchecked builtins body =
         verifyUnchecked CodegenReady builtins body |> Result.map ignore
+
+    let tryAdmitSemanticGenericUnchecked forge (MirBody(builtins, body): MirBody<SemanticGenericState>) =
+        verifyUnchecked SemanticGeneric builtins (forge body) |> Result.map ignore

@@ -50,6 +50,7 @@ and BoundExpressionKind =
     | BoundLocal of LocalId
     | BoundPass of int * PassingMode * bool * BoundExpression
     | BoundCall of FunctionId * TypeId option * BoundCallFailure option * BoundExpression list
+    | BoundBoxCreate of TypeId * BoundCallFailure * BoundExpression list
     | BoundInterfaceCall of TypeId * InterfaceId * FunctionId * BoundExpression list
     | BoundUnary of BoundUnaryOperator * BoundExpression
     | BoundBinary of BoundExpression * BoundBinaryOperator * BoundExpression
@@ -115,6 +116,7 @@ type SemanticTypeKind =
     | EnumType
     | FlagsEnumType
     | UnionType
+    | BoxType of TypeId
 
 type SemanticField =
     { FieldId: FieldId
@@ -264,10 +266,14 @@ type private ConformanceDraft =
 
 type private TypeApplicationDraft =
     { TypeId: TypeId
-      Template: TypeHeader
+      Template: TypeApplicationTemplate
       Arguments: TypeId list
       mutable FieldIds: (FieldId * FieldId) list
       mutable CaseIds: (CaseId * CaseId) list }
+
+and private TypeApplicationTemplate =
+    | DeclaredTemplate of TypeHeader
+    | BuiltinBoxTemplate
 
 type private LocalBinding =
     { Id: LocalId
@@ -278,6 +284,13 @@ type private LocalBinding =
 
 [<RequireQualifiedAccess>]
 module Binding =
+    let private reservedTypeName name =
+        name = "i32"
+        || name = "bool"
+        || name = "Allocator"
+        || name = "Box"
+        || name = "AllocError"
+
     let private diagnostic id (tree: SyntaxTree) range message =
         { Id = id
           Category = Semantic
@@ -421,6 +434,7 @@ module Binding =
         let mutable context = initialContext
         let mutable captureFailure = false
         let mutable expectedType = None
+        let mutable ownerScopeDepth = 0
 
         let bindCaptured bind syntax =
             let previous = captureFailure
@@ -452,8 +466,18 @@ module Binding =
                 match Map.tryFind typeId typeDefinitions with
                 | None -> false
                 | Some definition ->
-                    (definition.Fields @ (definition.Cases |> List.collect _.Fields))
-                    |> List.forall (fun field -> isCopy (Set.add typeId visiting) field.Type)
+                    match definition.Kind with
+                    | BoxType _ -> false
+                    | _ ->
+                        (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                        |> List.forall (fun field -> isCopy (Set.add typeId visiting) field.Type)
+
+        let isBox typeId =
+            Map.tryFind typeId typeDefinitions
+            |> Option.exists (fun definition ->
+                match definition.Kind with
+                | BoxType _ -> true
+                | _ -> false)
 
         let addLocal name type' mutable' range =
             if locals.ContainsKey name then
@@ -1229,6 +1253,37 @@ module Binding =
                                   Type = target.ResultType
                                   Origin = range }))
 
+            let bindBoxCreate (name: Token) boxType payloadType arguments =
+                bindArguments
+                    name
+                    [ "value"; "storage" ]
+                    [ false; true ]
+                    [ Take; Look ]
+                    [ payloadType; builtins.Allocator ]
+                    arguments
+                |> Result.bind (fun values ->
+                    if captureFailure then
+                        Ok
+                            { Kind = BoundBoxCreate(payloadType, BoundCapture, values)
+                              Type = boxType
+                              Origin = range }
+                    else
+                        match header.FailureType with
+                        | None ->
+                            Error(
+                                diagnostic
+                                    "SEM127"
+                                    tree
+                                    range
+                                    "call to failing function 'Create' requires catch or attempt"
+                            )
+                        | Some ambient ->
+                            resolveFailureConversion builtins.AllocError ambient range
+                            |> Result.map (fun conversion ->
+                                { Kind = BoundBoxCreate(payloadType, BoundPropagate conversion, values)
+                                  Type = boxType
+                                  Origin = range }))
+
             match syntax with
             | IntegerExpression token ->
                 match Int32.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
@@ -1330,6 +1385,8 @@ module Binding =
 
                             if handler.Type <> operand.Type then
                                 Error(diagnostic "SEM130" tree range "catch handler has the wrong success type")
+                            elif isBox operand.Type then
+                                Error(diagnostic "SEM152" tree range "Box-valued catch requires owner provenance")
                             else
                                 let resultLocal, next = SemanticContext.addLocal context
                                 context <- next
@@ -1473,7 +1530,12 @@ module Binding =
                         | None -> Error(diagnostic "SEM055" tree range "sum construction requires a sum type"))
                 with
                 | Error _ -> Error(diagnostic "SEM055" tree range "sum construction requires a sum type")
-                | Ok definition -> bindSumCase definition caseName arguments
+                | Ok definition ->
+                    match definition.Kind with
+                    | BoxType payloadType when caseName.Text = "Create" ->
+                        bindBoxCreate caseName definition.TypeId payloadType arguments
+                    | BoxType _ -> Error(diagnostic "SEM039" tree caseName.Range "Box has no such static function")
+                    | _ -> bindSumCase definition caseName arguments
             | CallExpression(MemberExpression((NameExpression _ as subjectSyntax), Some methodName, _), arguments, _) ->
                 match resolveTypeExpression subjectSyntax with
                 | Error problem -> Error problem
@@ -1645,6 +1707,8 @@ module Binding =
             | IsExpression(subject, pattern, _) ->
                 match bindExpression subject with
                 | Error problem -> Error problem
+                | Ok subject when isBox subject.Type ->
+                    Error(diagnostic "SEM153" tree range "Box pattern subject requires owner provenance")
                 | Ok subject ->
                     bindPattern subject.Type false pattern
                     |> Result.map (fun pattern ->
@@ -1659,6 +1723,8 @@ module Binding =
             | MatchExpression(subject, arms, _) ->
                 match bindExpression subject with
                 | Error problem -> Error problem
+                | Ok subject when isBox subject.Type ->
+                    Error(diagnostic "SEM153" tree range "Box match subject requires owner provenance")
                 | Ok subject ->
                     let boundArms = ResizeArray<BoundMatchArm>()
                     let covered = HashSet<string>(StringComparer.Ordinal)
@@ -1719,6 +1785,14 @@ module Binding =
                                 | IsExpression(conditionSubjectSyntax, conditionPatternSyntax, _) ->
                                     match bindExpression conditionSubjectSyntax with
                                     | Error problem -> Error problem
+                                    | Ok conditionSubject when isBox conditionSubject.Type ->
+                                        Error(
+                                            diagnostic
+                                                "SEM153"
+                                                tree
+                                                (expressionRange syntax)
+                                                "Box pattern subject requires owner provenance"
+                                        )
                                     | Ok conditionSubject ->
                                         bindPattern conditionSubject.Type true conditionPatternSyntax
                                         |> Result.map (fun conditionPattern ->
@@ -1840,6 +1914,8 @@ module Binding =
 
                             if not exhaustive then
                                 Error(diagnostic "SEM065" tree range "match is not exhaustive")
+                            elif isBox resultType then
+                                Error(diagnostic "SEM152" tree range "Box-valued match requires owner provenance")
                             else
                                 let subjectLocal, next = SemanticContext.addLocal context
                                 context <- next
@@ -1890,9 +1966,17 @@ module Binding =
         let rec bindStatements (loopDepth: int) (statements: StatementSyntax list) : BoundStatement list =
             statements |> List.choose (bindStatement loopDepth)
 
+        and bindNestedStatements loopDepth statements =
+            ownerScopeDepth <- ownerScopeDepth + 1
+
+            try
+                bindStatements loopDepth statements
+            finally
+                ownerScopeDepth <- ownerScopeDepth - 1
+
         and bindScopedStatements loopDepth statements =
             let before = locals.Keys |> Seq.toList |> Set.ofList
-            let bound = bindStatements loopDepth statements
+            let bound = bindNestedStatements loopDepth statements
 
             locals.Keys
             |> Seq.filter (before.Contains >> not)
@@ -1907,6 +1991,14 @@ module Binding =
                 | IsExpression(subjectSyntax, patternSyntax, _) ->
                     match bindExpression subjectSyntax with
                     | Error problem -> Error problem
+                    | Ok subject when isBox subject.Type ->
+                        Error(
+                            diagnostic
+                                "SEM153"
+                                tree
+                                (expressionRange syntax)
+                                "Box pattern subject requires owner provenance"
+                        )
                     | Ok subject ->
                         bindPattern subject.Type true patternSyntax
                         |> Result.map (fun pattern ->
@@ -1935,6 +2027,24 @@ module Binding =
                     | _ when value.Type = builtins.Allocator ->
                         errors.Add(
                             diagnostic "SEM148" tree range "Allocator can only be transported through using parameters"
+                        )
+
+                        None
+                    | _ when
+                        isBox value.Type
+                        && (match value.Kind with
+                            | BoundLocal _ -> true
+                            | _ -> false)
+                        ->
+                        errors.Add(diagnostic "SEM149" tree range "Box assignment requires ownership transfer")
+                        None
+                    | _ when isBox value.Type && ownerScopeDepth > 0 ->
+                        errors.Add(
+                            diagnostic
+                                "SEM151"
+                                tree
+                                range
+                                "Box owners are not admitted in nested control scopes before edge cleanup"
                         )
 
                         None
@@ -1971,6 +2081,9 @@ module Binding =
                 | (true, local), Ok value when local.Type <> value.Type ->
                     errors.Add(diagnostic "SEM025" tree range $"assignment to '{name.Text}' has the wrong type")
                     None
+                | (true, local), Ok _ when isBox local.Type ->
+                    errors.Add(diagnostic "SEM149" tree range "Box assignment is not admitted before owner replacement")
+                    None
                 | (true, local), Ok value ->
                     local.Available <- true
                     Some(BoundAssignment(local.Id, value, range))
@@ -1982,6 +2095,9 @@ module Binding =
                     None
             | ExpressionStatement(value, range) ->
                 match bindExpression value with
+                | Ok value when isBox value.Type ->
+                    errors.Add(diagnostic "SEM149" tree range "Box result requires an owning binding")
+                    None
                 | Ok value -> Some(BoundExpressionStatement(value, range))
                 | Error problem ->
                     errors.Add problem
@@ -2004,11 +2120,11 @@ module Binding =
                 match bindCondition condition with
                 | Ok condition when condition.Type = builtins.Bool ->
                     let initial = availability before
-                    let boundTrue = bindStatements loopDepth whenTrue
+                    let boundTrue = bindNestedStatements loopDepth whenTrue
                     let afterTrue = availability before
                     restoreLocals before
                     restoreAvailability initial
-                    let boundFalse = bindStatements loopDepth whenFalse
+                    let boundFalse = bindNestedStatements loopDepth whenFalse
                     let afterFalse = availability before
                     restoreLocals before
 
@@ -2046,7 +2162,7 @@ module Binding =
                     then
                         errors.Add(diagnostic "SEM123" tree condition.Origin "loop condition cannot retire a binding")
 
-                    let boundBody = bindStatements (loopDepth + 1) body
+                    let boundBody = bindNestedStatements (loopDepth + 1) body
                     let afterBody = availability before
                     let afterBodyRetirements = retirements before
 
@@ -2074,7 +2190,7 @@ module Binding =
                 let before = locals.Keys |> Seq.toList |> Set.ofList
                 let initial = availability before
                 let beforeRetirements = retirements before
-                let bound = bindStatements (loopDepth + 1) body
+                let bound = bindNestedStatements (loopDepth + 1) body
                 let afterBody = availability before
                 let afterRetirements = retirements before
 
@@ -2146,7 +2262,7 @@ module Binding =
                     match syntax.Name with
                     | None -> errors.Add(diagnostic "SEM040" tree syntax.Range "type name is missing")
                     | Some name ->
-                        if name.Text = "i32" || name.Text = "bool" || name.Text = "Allocator" then
+                        if reservedTypeName name.Text then
                             errors.Add(diagnostic "SEM041" tree name.Range $"reserved type '{name.Text}'")
 
                         let typeId, next = SemanticContext.addType currentContext
@@ -2165,10 +2281,7 @@ module Binding =
                                         "const generic parameters require the admitted usize const domain"
                                 )
                             | TypeParameterSyntax token when
-                                token.Text = "i32"
-                                || token.Text = "bool"
-                                || token.Text = "Allocator"
-                                || not (parameterNames.Add token.Text)
+                                reservedTypeName token.Text || not (parameterNames.Add token.Text)
                                 ->
                                 errors.Add(
                                     diagnostic
@@ -2212,7 +2325,7 @@ module Binding =
                     match syntax.Name with
                     | None -> errors.Add(diagnostic "SEM084" tree syntax.Range "interface name is missing")
                     | Some name ->
-                        if name.Text = "i32" || name.Text = "bool" || name.Text = "Allocator" then
+                        if reservedTypeName name.Text then
                             errors.Add(diagnostic "SEM085" tree name.Range $"reserved interface '{name.Text}'")
 
                         let interfaceId, next = SemanticContext.addInterface currentContext
@@ -2233,11 +2346,7 @@ module Binding =
                                         "const generic parameters require the admitted usize const domain"
                                 )
                             | TypeParameterSyntax token when
-                                token.Text = "Self"
-                                || token.Text = "i32"
-                                || token.Text = "bool"
-                                || token.Text = "Allocator"
-                                || not (names.Add token.Text)
+                                token.Text = "Self" || reservedTypeName token.Text || not (names.Add token.Text)
                                 ->
                                 errors.Add(
                                     diagnostic
@@ -2291,6 +2400,11 @@ module Binding =
                 let applicationsByKey = Dictionary<TypeId * TypeId list, TypeApplicationDraft>()
                 let applicationsById = Dictionary<TypeId, TypeApplicationDraft>()
 
+                let applicationTemplateId =
+                    function
+                    | DeclaredTemplate template -> template.TypeId
+                    | BuiltinBoxTemplate -> builtins.Box
+
                 let splitArguments (tokens: Token list) =
                     let result = ResizeArray<Token list>()
                     let current = ResizeArray<Token>()
@@ -2339,6 +2453,14 @@ module Binding =
                     | None, None when name.Text = "i32" && arguments.IsEmpty -> Ok builtins.I32
                     | None, None when name.Text = "bool" && arguments.IsEmpty -> Ok builtins.Bool
                     | None, None when name.Text = "Allocator" && arguments.IsEmpty -> Ok builtins.Allocator
+                    | None, None when name.Text = "AllocError" && arguments.IsEmpty -> Ok builtins.AllocError
+                    | None, None when name.Text = "Box" && arguments.Length = 1 ->
+                        arguments
+                        |> List.map (resolveTokens substitution)
+                        |> collectResults
+                        |> Result.map (requestBoxApplication name.Range)
+                    | None, None when name.Text = "Box" ->
+                        Error(diagnostic "SEM076" tree name.Range "type 'Box' expects one argument")
                     | None, None -> Error(diagnostic "SEM010" tree name.Range $"unknown type '{name.Text}'")
                     | None, Some header when header.Parameters.IsEmpty && arguments.IsEmpty -> Ok header.TypeId
                     | None, Some header when header.Parameters.IsEmpty ->
@@ -2357,13 +2479,50 @@ module Binding =
                         |> collectResults
                         |> Result.map (requestApplication header)
 
-                and requestApplication header arguments =
-                    if List.contains builtins.Allocator arguments then
+                and requestBoxApplication range arguments =
+                    if arguments <> [ builtins.I32 ] && arguments <> [ builtins.Bool ] then
                         errors.Add(
-                            diagnostic "SEM148" tree header.Syntax.Range "Allocator cannot be stored in a generic type"
+                            diagnostic "SEM150" tree range "Box currently requires an obligation-free primitive payload"
                         )
 
-                    match applicationsByKey.TryGetValue((header.TypeId, arguments)) with
+                    requestApplicationCore BuiltinBoxTemplate arguments
+
+                and requestApplication header arguments =
+                    requestApplicationCore (DeclaredTemplate header) arguments
+
+                and requestApplicationCore template arguments =
+                    if List.contains builtins.Allocator arguments then
+                        errors.Add(
+                            diagnostic
+                                "SEM148"
+                                tree
+                                (TextRange.create 0 0)
+                                "Allocator cannot be stored in a generic type"
+                        )
+
+                    if
+                        match template with
+                        | BuiltinBoxTemplate -> false
+                        | DeclaredTemplate _ ->
+                            arguments
+                            |> List.exists (fun typeId ->
+                                match applicationsById.TryGetValue typeId with
+                                | true, { Template = BuiltinBoxTemplate } -> true
+                                | _ -> false)
+                    then
+                        errors.Add(
+                            diagnostic
+                                "SEM150"
+                                tree
+                                (match template with
+                                 | DeclaredTemplate template -> template.Syntax.Range
+                                 | BuiltinBoxTemplate -> TextRange.create 0 0)
+                                "Box cannot be used as a generic type argument before owner provenance"
+                        )
+
+                    let templateId = applicationTemplateId template
+
+                    match applicationsByKey.TryGetValue((templateId, arguments)) with
                     | true, application -> application.TypeId
                     | _ ->
                         let typeId, next = SemanticContext.addType currentContext
@@ -2371,13 +2530,13 @@ module Binding =
 
                         let application =
                             { TypeId = typeId
-                              Template = header
+                              Template = template
                               Arguments = arguments
                               FieldIds = []
                               CaseIds = [] }
 
                         applications.Add application
-                        applicationsByKey.Add((header.TypeId, arguments), application)
+                        applicationsByKey.Add((templateId, arguments), application)
                         applicationsById.Add(typeId, application)
                         typeId
 
@@ -2798,11 +2957,39 @@ module Binding =
                                     )
 
                                 if
+                                    List.zip parameterTypes syntax.Parameters
+                                    |> List.exists (fun (typeId, parameter) ->
+                                        parameter.Mode <> Take
+                                        && (match applicationsById.TryGetValue typeId with
+                                            | true, { Template = BuiltinBoxTemplate } -> true
+                                            | _ -> false))
+                                then
+                                    errors.Add(
+                                        diagnostic "SEM153" tree syntax.Range "Box parameters require Take authority"
+                                    )
+
+                                if
                                     resultType = builtins.Allocator
                                     || failureType |> Option.bind Result.toOption = Some builtins.Allocator
                                 then
                                     errors.Add(
                                         diagnostic "SEM148" tree syntax.Range "Allocator cannot be returned or failed"
+                                    )
+
+                                if
+                                    failureType
+                                    |> Option.bind Result.toOption
+                                    |> Option.exists (fun typeId ->
+                                        match applicationsById.TryGetValue typeId with
+                                        | true, { Template = BuiltinBoxTemplate } -> true
+                                        | _ -> false)
+                                then
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM153"
+                                            tree
+                                            syntax.Range
+                                            "Box failure type requires owner provenance"
                                     )
 
                                 let functionId, next = SemanticContext.addFunction currentContext
@@ -2872,12 +3059,7 @@ module Binding =
                                     token.Range
                                     "const generic parameters require the admitted usize const domain"
                             )
-                        | TypeParameterSyntax token when
-                            token.Text = "i32"
-                            || token.Text = "bool"
-                            || token.Text = "Allocator"
-                            || not (names.Add token.Text)
-                            ->
+                        | TypeParameterSyntax token when reservedTypeName token.Text || not (names.Add token.Text) ->
                             errors.Add(
                                 diagnostic
                                     "SEM077"
@@ -3011,21 +3193,24 @@ module Binding =
                             let arguments =
                                 symbolic.Arguments |> List.map (substituteType substitution visiting)
 
-                            let key = symbolic.Template.TypeId, arguments
+                            let templateId = applicationTemplateId symbolic.Template
+                            let key = templateId, arguments
 
                             match applicationsByKey.TryGetValue key with
                             | true, application -> application.TypeId
-                            | _ when Set.contains symbolic.Template.TypeId visiting ->
+                            | _ when Set.contains templateId visiting ->
                                 errors.Add(
                                     diagnostic
                                         "SEM080"
                                         tree
-                                        symbolic.Template.Syntax.Range
+                                        (match symbolic.Template with
+                                         | DeclaredTemplate template -> template.Syntax.Range
+                                         | BuiltinBoxTemplate -> TextRange.create 0 0)
                                         "generic application has expanding recursive value layout"
                                 )
 
                                 symbolic.TypeId
-                            | _ -> requestApplication symbolic.Template arguments
+                            | _ -> requestApplicationCore symbolic.Template arguments
 
                 let headersByFunctionName =
                     headers
@@ -3047,6 +3232,20 @@ module Binding =
                                 tree
                                 template.Syntax.Range
                                 "Allocator cannot be used as a generic function argument"
+                        )
+                    elif
+                        arguments
+                        |> List.exists (fun typeId ->
+                            match applicationsById.TryGetValue typeId with
+                            | true, { Template = BuiltinBoxTemplate } -> true
+                            | _ -> false)
+                    then
+                        Error(
+                            diagnostic
+                                "SEM150"
+                                tree
+                                template.Syntax.Range
+                                "Box cannot be used as a generic function argument before owner provenance"
                         )
                     else
                         match functionApplicationsByKey.TryGetValue((template.FunctionId, arguments)) with
@@ -3296,48 +3495,62 @@ module Binding =
 
                 while applicationIndex < applications.Count do
                     let application = applications[applicationIndex]
-                    let template = templateDefinitions[application.Template.TypeId]
 
-                    let substitution =
-                        List.zip application.Template.Parameters application.Arguments
-                        |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-                        |> Map.ofList
+                    match application.Template with
+                    | BuiltinBoxTemplate ->
+                        applicationDefinitions.Add(
+                            application.TypeId,
+                            { TypeId = application.TypeId
+                              Name = "Box"
+                              Exported = true
+                              Kind = BoxType application.Arguments.Head
+                              Fields = []
+                              Cases = []
+                              Origin = TextRange.create 0 0 }
+                        )
+                    | DeclaredTemplate applicationTemplate ->
+                        let template = templateDefinitions[applicationTemplate.TypeId]
 
-                    let fieldMappings = ResizeArray<FieldId * FieldId>()
-                    let caseMappings = ResizeArray<CaseId * CaseId>()
+                        let substitution =
+                            List.zip applicationTemplate.Parameters application.Arguments
+                            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                            |> Map.ofList
 
-                    let cloneField field =
-                        let fieldId, next = SemanticContext.addField currentContext
-                        currentContext <- next
-                        fieldMappings.Add(field.FieldId, fieldId)
+                        let fieldMappings = ResizeArray<FieldId * FieldId>()
+                        let caseMappings = ResizeArray<CaseId * CaseId>()
 
-                        { field with
-                            FieldId = fieldId
-                            Type = substituteType substitution (Set.singleton application.Template.TypeId) field.Type }
-
-                    let fields = template.Fields |> List.map cloneField
-
-                    let cases =
-                        template.Cases
-                        |> List.map (fun case ->
-                            let caseId, next = SemanticContext.addCase currentContext
+                        let cloneField field =
+                            let fieldId, next = SemanticContext.addField currentContext
                             currentContext <- next
-                            caseMappings.Add(case.CaseId, caseId)
+                            fieldMappings.Add(field.FieldId, fieldId)
 
-                            { case with
-                                CaseId = caseId
-                                Fields = case.Fields |> List.map cloneField })
+                            { field with
+                                FieldId = fieldId
+                                Type = substituteType substitution (Set.singleton applicationTemplate.TypeId) field.Type }
 
-                    application.FieldIds <- fieldMappings |> Seq.toList
-                    application.CaseIds <- caseMappings |> Seq.toList
+                        let fields = template.Fields |> List.map cloneField
 
-                    applicationDefinitions.Add(
-                        application.TypeId,
-                        { template with
-                            TypeId = application.TypeId
-                            Fields = fields
-                            Cases = cases }
-                    )
+                        let cases =
+                            template.Cases
+                            |> List.map (fun case ->
+                                let caseId, next = SemanticContext.addCase currentContext
+                                currentContext <- next
+                                caseMappings.Add(case.CaseId, caseId)
+
+                                { case with
+                                    CaseId = caseId
+                                    Fields = case.Fields |> List.map cloneField })
+
+                        application.FieldIds <- fieldMappings |> Seq.toList
+                        application.CaseIds <- caseMappings |> Seq.toList
+
+                        applicationDefinitions.Add(
+                            application.TypeId,
+                            { template with
+                                TypeId = application.TypeId
+                                Fields = fields
+                                Cases = cases }
+                        )
 
                     applicationIndex <- applicationIndex + 1
 
@@ -3385,13 +3598,34 @@ module Binding =
                             (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                             |> List.exists (fun field -> hasValueCycle (Set.add typeId visiting) field.Type)
 
+                let isBoxType typeId =
+                    Map.tryFind typeId definitionsById
+                    |> Option.exists (fun definition ->
+                        match definition.Kind with
+                        | BoxType _ -> true
+                        | _ -> false)
+
                 for definition in Seq.append ordinaryTypes applicationDefinitions.Values do
-                    if
-                        (definition.Fields @ (definition.Cases |> List.collect _.Fields))
-                        |> List.exists (fun field -> field.Type = builtins.Allocator)
-                    then
+                    let storedFields = definition.Fields @ (definition.Cases |> List.collect _.Fields)
+
+                    if storedFields |> List.exists (fun field -> field.Type = builtins.Allocator) then
                         errors.Add(
                             diagnostic "SEM148" tree definition.Origin "Allocator cannot be stored in a user type"
+                        )
+
+                    if
+                        storedFields
+                        |> List.exists (fun field ->
+                            match applicationsById.TryGetValue field.Type with
+                            | true, { Template = BuiltinBoxTemplate } -> true
+                            | _ -> false)
+                    then
+                        errors.Add(
+                            diagnostic
+                                "SEM150"
+                                tree
+                                definition.Origin
+                                "Box storage in user-defined values is not admitted before payload discharge"
                         )
 
                     if hasValueCycle Set.empty definition.TypeId then
@@ -3412,6 +3646,11 @@ module Binding =
                             diagnostic "SEM148" tree header.Syntax.Range "Allocator cannot be returned or failed"
                         )
 
+                    if header.FailureType |> Option.exists isBoxType then
+                        errors.Add(
+                            diagnostic "SEM153" tree header.Syntax.Range "Box failure type requires owner provenance"
+                        )
+
                     if
                         List.zip3 header.ParameterTypes header.ParameterUsings header.ParameterModes
                         |> List.exists (fun (typeId, using', mode) ->
@@ -3424,6 +3663,15 @@ module Binding =
                                 header.Syntax.Range
                                 "Allocator parameters require using Look authority"
                         )
+
+                    if
+                        List.zip header.ParameterTypes header.ParameterModes
+                        |> List.exists (fun (typeId, mode) ->
+                            match applicationsById.TryGetValue typeId with
+                            | true, { Template = BuiltinBoxTemplate } -> mode <> Take
+                            | _ -> false)
+                    then
+                        errors.Add(diagnostic "SEM149" tree header.Syntax.Range "Box parameters require Take ownership")
 
                 let genericParameterIds =
                     (uniqueHeaders |> List.collect _.Parameters |> List.map _.TypeId)
@@ -3596,24 +3844,28 @@ module Binding =
                                 (fun typeId ->
                                     match applicationsById.TryGetValue typeId with
                                     | true, application ->
-                                        match templateDefinitions.TryGetValue application.Template.TypeId with
-                                        | true, template when
-                                            application.Template.Name = "Result"
-                                            && application.Template.Parameters.Length = 2
-                                            && template.Kind = UnionType
-                                            && template.Fields.IsEmpty
-                                            ->
-                                            match
-                                                template.Cases |> List.tryFind (fun case -> case.Name = "Ok"),
-                                                template.Cases |> List.tryFind (fun case -> case.Name = "Err")
-                                            with
-                                            | Some ok, Some error ->
-                                                ok.Fields.Length = 1
-                                                && error.Fields.Length = 1
-                                                && ok.Fields.Head.Type = application.Template.Parameters[0].TypeId
-                                                && error.Fields.Head.Type = application.Template.Parameters[1].TypeId
+                                        match application.Template with
+                                        | BuiltinBoxTemplate -> false
+                                        | DeclaredTemplate applicationTemplate ->
+                                            match templateDefinitions.TryGetValue applicationTemplate.TypeId with
+                                            | true, template when
+                                                applicationTemplate.Name = "Result"
+                                                && applicationTemplate.Parameters.Length = 2
+                                                && template.Kind = UnionType
+                                                && template.Fields.IsEmpty
+                                                ->
+                                                match
+                                                    template.Cases |> List.tryFind (fun case -> case.Name = "Ok"),
+                                                    template.Cases |> List.tryFind (fun case -> case.Name = "Err")
+                                                with
+                                                | Some ok, Some error ->
+                                                    ok.Fields.Length = 1
+                                                    && error.Fields.Length = 1
+                                                    && ok.Fields.Head.Type = applicationTemplate.Parameters[0].TypeId
+                                                    && error.Fields.Head.Type = applicationTemplate.Parameters[1]
+                                                        .TypeId
+                                                | _ -> false
                                             | _ -> false
-                                        | _ -> false
                                     | _ -> false)
                                 resolveInterfaceMethod
                                 resolveFailureConversion
@@ -4008,7 +4260,7 @@ module Binding =
                                 applications
                                 |> Seq.map (fun application ->
                                     { TypeId = application.TypeId
-                                      TemplateTypeId = application.Template.TypeId
+                                      TemplateTypeId = applicationTemplateId application.Template
                                       Arguments = application.Arguments
                                       FieldIds = application.FieldIds
                                       CaseIds = application.CaseIds

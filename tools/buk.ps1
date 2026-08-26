@@ -14,7 +14,7 @@ param(
     [ValidateSet('S0', 'S1')]
     [string] $Stage,
 
-    [ValidateSet('foundation', 'native-spine', 'semantic-algebraic', 'semantic-generics-interfaces', 'semantic-ownership-modes', 'semantic-typed-failure', 'semantic-panic-trap', 'semantic-allocation-routing', 'semantic-system-allocator')]
+    [ValidateSet('foundation', 'native-spine', 'semantic-algebraic', 'semantic-generics-interfaces', 'semantic-ownership-modes', 'semantic-typed-failure', 'semantic-panic-trap', 'semantic-allocation-routing', 'semantic-system-allocator', 'semantic-storage-reclaim', 'semantic-core')]
     [string] $Profile
 )
 
@@ -617,12 +617,21 @@ function Invoke-Step([string] $Step) {
 function Get-ToolchainReceipt {
     $linker = Get-LinkerCommand
     $linkerVersion = if ($linker) { (& $linker.Source (Get-LinkerVersionArgument $linker.Name) 2>$null | Select-Object -First 1) } else { $null }
+    $kitRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/Lib'
+    $kernel32 = if (Test-Path -LiteralPath $kitRoot) {
+        Get-ChildItem -LiteralPath $kitRoot -Directory |
+            Sort-Object Name -Descending |
+            ForEach-Object { Join-Path $_.FullName 'um/x64/kernel32.lib' } |
+            Where-Object { Test-Path -LiteralPath $_ } |
+            Select-Object -First 1
+    } else { $null }
     return [ordered]@{
         pwsh = $PSVersionTable.PSVersion.ToString()
         dotnet = (& dotnet --version | Select-Object -First 1)
         git = (& git --version | Select-Object -First 1)
         linker = if ($linker) { $linker.Name } else { $null }
         linkerVersion = $linkerVersion
+        kernel32 = if ($kernel32) { [ordered]@{ path = $kernel32; sha256 = (Get-FileHash -LiteralPath $kernel32 -Algorithm SHA256).Hash } } else { $null }
     }
 }
 

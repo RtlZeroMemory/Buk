@@ -244,7 +244,7 @@ module Service =
         createSession manifestPath
         |> Result.bind (fun (session, linker) ->
             session.CodegenUnit()
-            |> Result.bind (fun _ ->
+            |> Result.bind (fun unit ->
                 try
                     let outputRoot = Path.GetFullPath outputDirectory
                     Directory.CreateDirectory outputRoot |> ignore
@@ -256,7 +256,15 @@ module Service =
                     |> Result.bind (fun backendArtifact ->
                         File.WriteAllBytes(objectPath, backendArtifact.ObjectBytes)
 
-                        LinkPlan.create session.Snapshot.Target linker objectPath executablePath
+                        let usesSystemAllocator =
+                            (Pipeline.value unit.Mir).Functions
+                            |> List.collect _.Blocks
+                            |> List.exists (fun block ->
+                                match block.Terminator with
+                                | Some(MirSystemBoxAllocate _) -> true
+                                | _ -> false)
+
+                        LinkPlan.create session.Snapshot.Target linker objectPath executablePath usesSystemAllocator
                         |> LinkPlan.verify
                         |> Result.mapError InfrastructureFailure
                         |> Result.bind (fun verifiedPlan ->

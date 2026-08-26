@@ -463,6 +463,188 @@ type BindingHirTests() =
         )
 
     [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR verifier rejects forged Box pattern subjects and composites``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let valid =
+            Helpers.parse
+                "module Main; func Inspect(take Box[i32] box): i32 { return 42; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let inspect =
+            valid.Bodies |> List.find (fun body -> body.FunctionId <> valid.MainFunctionId)
+
+        let parameter = inspect.Parameters |> List.exactlyOne
+        let origin = TextRange.create 0 1
+
+        let subject: HirExpression =
+            { Kind = HirLocal parameter.LocalId
+              Type = parameter.Type
+              Origin = origin }
+
+        let value: HirExpression =
+            { Kind = HirInt32Constant 42
+              Type = builtins.I32
+              Origin = origin }
+
+        let matched: HirExpression =
+            { Kind =
+                HirMatch(
+                    subject,
+                    LocalId.create 998,
+                    [ { Pattern = HirWildcard
+                        Condition = None
+                        Value = value
+                        Origin = origin } ],
+                    LocalId.create 997
+                )
+              Type = builtins.I32
+              Origin = origin }
+
+        let forgedSubject =
+            { valid with
+                Bodies =
+                    valid.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = inspect.FunctionId then
+                            { body with
+                                Statements = [ HirReturn(matched, origin) ] }
+                        else
+                            body) }
+
+        Assert.True(Hir.verify builtins forgedSubject |> Result.isError)
+
+        let duplicate = LocalId.create 996
+
+        let forgedAlias =
+            { valid with
+                Bodies =
+                    valid.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = inspect.FunctionId then
+                            { body with
+                                Statements = HirLocalDeclaration(duplicate, false, subject, origin) :: body.Statements }
+                        else
+                            body) }
+
+        match Hir.verify builtins forgedAlias with
+        | Error message -> Assert.Equal("HIR043 Box owner requires fresh provenance", message)
+        | Ok _ -> failwith "forged Box alias reached MIR"
+
+        let allocationContext = Helpers.semanticContext ()
+        let allocationBuiltins = Helpers.builtins allocationContext
+
+        let allocation =
+            Helpers.parse
+                "module Main; func Consume(take Box[i32] box): i32 { return 42; } func Run(using Allocator storage): i32 fails AllocError { var box = Box[i32].Create(42); return Consume(take box); } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+            |> Binding.bindModule allocationContext
+            |> Result.bind (EntryPoint.validateExecutable allocationBuiltins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let mutableBoxBody, mutableBoxLocal, initializer, declarationOrigin =
+            allocation.Bodies
+            |> List.pick (fun body ->
+                body.Statements
+                |> List.tryPick (function
+                    | HirLocalDeclaration(local, true, value, declarationOrigin) when
+                        value.Type <> allocationBuiltins.I32
+                        ->
+                        Some(body, local, value, declarationOrigin)
+                    | _ -> None))
+
+        let forgedOverwrite =
+            { allocation with
+                Bodies =
+                    allocation.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = mutableBoxBody.FunctionId then
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.collect (fun statement ->
+                                        match statement with
+                                        | HirLocalDeclaration(local, _, _, _) when local = mutableBoxLocal ->
+                                            [ statement
+                                              HirAssignment(mutableBoxLocal, initializer, declarationOrigin) ]
+                                        | _ -> [ statement ]) }
+                        else
+                            body) }
+
+        match Hir.verify allocationBuiltins forgedOverwrite with
+        | Error message -> Assert.Equal("HIR043 Box assignment requires owner replacement", message)
+        | Ok _ -> failwith "forged Box overwrite reached MIR"
+
+        let forgedFailure =
+            { valid with
+                Bodies =
+                    valid.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = inspect.FunctionId then
+                            { body with
+                                FailureType = Some parameter.Type }
+                        else
+                            body) }
+
+        match Hir.verify builtins forgedFailure with
+        | Error message -> Assert.Equal("HIR007 invalid body", message)
+        | Ok _ -> failwith "forged Box failure type reached MIR"
+
+        let authorityContext = Helpers.semanticContext ()
+        let authorityBuiltins = Helpers.builtins authorityContext
+
+        let authoritySource =
+            "module Main; interface Owner { func Observe(Self value, take Box[i32] box): i32; } struct Cell { i32 Id; } conform Cell to Owner { func Observe(Cell value, take Box[i32] box): i32 { return 42; } } func Use[T](T value, take Box[i32] box): i32 requires T: Owner { return T.Observe(value, take box); } func Run(using Allocator storage): i32 fails AllocError { let cell = Cell { Id: 1 }; let box = Box[i32].Create(42); return Use[Cell](cell, take box); } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+
+        let authorityHir =
+            Helpers.parse authoritySource
+            |> Binding.bindModule authorityContext
+            |> Result.bind (EntryPoint.validateExecutable authorityBuiltins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let forgedAuthority =
+            { authorityHir with
+                Interfaces =
+                    authorityHir.Interfaces
+                    |> List.map (fun interface' ->
+                        { interface' with
+                            Methods =
+                                interface'.Methods
+                                |> List.map (fun method' ->
+                                    { method' with
+                                        ParameterModes =
+                                            method'.ParameterModes
+                                            |> List.map (function
+                                                | Take -> Look
+                                                | mode -> mode) }) }) }
+
+        Assert.True(Hir.verify authorityBuiltins forgedAuthority |> Result.isError)
+
+        let boxType = parameter.Type
+
+        let holder: HirTypeDefinition =
+            { TypeId = TypeId.create 999
+              Name = "Holder"
+              Kind = HirStruct
+              Fields =
+                [ { FieldId = FieldId.create 999
+                    Type = boxType } ]
+              Cases = [] }
+
+        Assert.True(
+            Hir.verify
+                builtins
+                { valid with
+                    Types = valid.Types @ [ holder ] }
+            |> Result.isError
+        )
+
+    [<Fact; Trait("Category", "HIR")>]
     member _.``HIR verifier rejects forged Change authority``() =
         let context = Helpers.semanticContext ()
 
@@ -736,7 +918,7 @@ type SemanticFoundationTests() =
             + "enum Color { Red, Green, Blue }\n"
             + "union Maybe { None, Some(i32) }\n"
             + "union Nested { Missing, Present(Maybe) }\n"
-            + "struct Box { Maybe Value; bool Active; }\n"
+            + "struct Cell { Maybe Value; bool Active; }\n"
             + "func ColorValue(Color color): i32 {\n"
             + "  return match color { .Red => 1, .Green => 2, .Blue => 3, };\n"
             + "}\n"
@@ -774,20 +956,20 @@ type SemanticFoundationTests() =
             + "  if input is .Some(40..=50) { return 42; }\n"
             + "  return 0;\n"
             + "}\n"
-            + "func Unbox(Box box): i32 {\n"
+            + "func Unbox(Cell box): i32 {\n"
             + "  return match box {\n"
-            + "    Box { Value: .Some(value), Active: true } => value,\n"
-            + "    Box { .. } => 0,\n"
+            + "    Cell { Value: .Some(value), Active: true } => value,\n"
+            + "    Cell { .. } => 0,\n"
             + "  };\n"
             + "}\n"
-            + "func UnboxIs(Box box): i32 {\n"
-            + "  if box is Box { Value: .Some(value), Active: true } { return value; }\n"
+            + "func UnboxIs(Cell box): i32 {\n"
+            + "  if box is Cell { Value: .Some(value), Active: true } { return value; }\n"
             + "  return 0;\n"
             + "}\n"
             + "export func Main(): i32 {\n"
             + "  let input = Maybe.Some(Direct());\n"
             + "  let nested = Nested.Present(input);\n"
-            + "  let box = Box { Value: input, Active: true };\n"
+            + "  let box = Cell { Value: input, Active: true };\n"
             + "  if input is .Some(inner) {\n"
             + "    return Value(input) + inner - 42 + ColorValue(Color.Red) - 1 + NestedValue(nested) - 42 + NestedPattern(nested) - 42 + Exact(input) - 42 + Range(input) - 42 + Unbox(box) - 42 + UnboxIs(box) - 42;\n"
             + "  }\n"
@@ -928,7 +1110,7 @@ type SemanticFoundationTests() =
 
         let interfacePanic =
             build
-                "module Main; interface Value { func Get(Self value): i32; } struct Box { i32 Item; } conform Box to Value { func Get(Box value): i32 { panic; } } func Use[T](T value): i32 requires T: Value { return T.Get(value); } export func Main(): i32 { return Use[Box](Box { Item: 0 }); }"
+                "module Main; interface Value { func Get(Self value): i32; } struct Cell { i32 Item; } conform Cell to Value { func Get(Cell value): i32 { panic; } } func Use[T](T value): i32 requires T: Value { return T.Get(value); } export func Main(): i32 { return Use[Cell](Cell { Item: 0 }); }"
 
         Assert.Equal(101, Helpers.run interfacePanic.ExecutablePath)
 
@@ -986,6 +1168,38 @@ type SemanticFoundationTests() =
         Assert.Contains("main_tag", Service.emitLlvm (Path.Combine(root, "buk.toml")) |> Helpers.get)
 
     [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``Box create binds through explicit System storage``() =
+        let source =
+            "module Main; func Consume(take Box[i32] box): i32 { return 42; } func Run(using Allocator storage): i32 fails AllocError { let box = Box[i32].Create(42); return Consume(take box); } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("call ptr @HeapAlloc", artifact.LlvmText)
+        Assert.Contains("call i32 @HeapFree", artifact.LlvmText)
+        Assert.Contains("storage_is_balanced", artifact.LlvmText)
+
+        let ready = Helpers.codegenReadySource source
+
+        let reclaims =
+            (Pipeline.value ready).Functions
+            |> List.collect _.Blocks
+            |> List.collect _.Instructions
+            |> List.choose (function
+                | MirStorageReclaim(local, typeId) -> Some(local, typeId)
+                | _ -> None)
+
+        Assert.Single reclaims |> ignore
+
+        let plan = Abi.plan Helpers.target ready |> Helpers.get
+        Assert.Single plan.Layout.StorageOwners |> ignore
+        Assert.Equal("kernel32.lib", plan.Layout.SystemAllocator.Library)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
     member _.``using Allocator resolves explicit and lexical destinations``() =
         let source =
             "module Main; func Allocate(i32 value, using Allocator storage): i32 { return value; } func Explicit(using Allocator storage): i32 { return Allocate(40, in: storage); } func Lexical(using Allocator storage): i32 { return Allocate(41); } func Leading(using Allocator storage, i32 value): i32 { return value; } func Into(change i32 output): i32 { output = output + 1; return output; } export func Main(using Allocator system): i32 { var output = 40; let written = Into(into: change output); return Explicit(in: system) + Lexical() + Leading(42) + written - 122; }"
@@ -998,7 +1212,7 @@ type SemanticFoundationTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         Assert.Contains("%buk_captured_allocator = type { i64, i64 }", artifact.LlvmText)
-        Assert.Contains("%buk_captured_allocator { i64 1, i64 0 }", artifact.LlvmText)
+        Assert.DoesNotContain("call ptr @GetProcessHeap", artifact.LlvmText)
 
         let allocatorLayout =
             source
@@ -1023,7 +1237,7 @@ type SemanticFoundationTests() =
 
         let interfaceRouting =
             Helpers.tempSourcePackage
-                "module Main; interface Factory { func Make(Self value, using Allocator storage): i32; } struct Box { i32 Value; } conform Box to Factory { func Make(Box value, using Allocator storage): i32 { return value.Value; } } func Explicit[T](T value, using Allocator storage): i32 requires T: Factory { return T.Make(value, in: storage); } func Lexical[T](T value, using Allocator storage): i32 requires T: Factory { return T.Make(value); } export func Main(using Allocator system): i32 { let box = Box { Value: 21 }; return Explicit[Box](box, in: system) + Lexical[Box](box); }"
+                "module Main; interface Factory { func Make(Self value, using Allocator storage): i32; } struct Cell { i32 Value; } conform Cell to Factory { func Make(Cell value, using Allocator storage): i32 { return value.Value; } } func Explicit[T](T value, using Allocator storage): i32 requires T: Factory { return T.Make(value, in: storage); } func Lexical[T](T value, using Allocator storage): i32 requires T: Factory { return T.Make(value); } export func Main(using Allocator system): i32 { let cell = Cell { Value: 21 }; return Explicit[Cell](cell, in: system) + Lexical[Cell](cell); }"
 
         let interfaceArtifact =
             Service.build (Path.Combine(interfaceRouting, "buk.toml")) (Path.Combine(interfaceRouting, "out"))
@@ -1047,8 +1261,10 @@ type SemanticFoundationTests() =
     [<InlineData("module Main; func Allocate(i32 value, using Allocator storage): i32 { return value; } export func Main(using Allocator storage): i32 { return Allocate(in: storage, 42); }")>]
     [<InlineData("module Main; func Consume(take i32 first, i32 second): i32 { return first + second; } export func Main(): i32 { let value = 21; return Consume(first: take value, second: value); }")>]
     [<InlineData("module Main; func Route[T](take T consumed, using T storage): T { return storage; } func AllRetired[T](using T only): T { return Route[T](take only); } export func Main(): i32 { return 42; }")>]
-    [<InlineData("module Main; interface Factory { func Make(Self value, using Allocator storage): i32; } struct Box { } conform Box to Factory { func Make(Box value, Allocator storage): i32 { return 42; } } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Factory { func Make(Self value, using Allocator storage): i32; } struct Cell { } conform Cell to Factory { func Make(Cell value, Allocator storage): i32 { return 42; } } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; struct Allocator { i32 Id; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; struct Box { i32 Id; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; struct AllocError { i32 Id; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; interface Allocator { func Get(Self value): i32; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; func Consume(take Allocator storage): i32 { return 42; } export func Main(using Allocator storage): i32 { return Consume(storage); }")>]
     [<InlineData("module Main; func Inspect(Allocator value): i32 { return 42; } export func Main(using Allocator storage): i32 { return Inspect(storage); }")>]
@@ -1058,6 +1274,22 @@ type SemanticFoundationTests() =
     [<InlineData("module Main; func Use(using Allocator value): i32 { return 42; } export func Main(using Allocator storage): i32 { let duplicate = storage; return Use(in: storage) + Use(in: duplicate) - 42; }")>]
     [<InlineData("module Main; func Identity[T](T value): T { return value; } export func Main(using Allocator storage): i32 { let duplicate = Identity[Allocator](storage); return 42; }")>]
     [<InlineData("module Main; struct Holder { Allocator Storage; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; struct Holder { Box[i32] Storage; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(using Allocator storage): i32 fails AllocError { let box = Box[Allocator].Create(storage); return 42; } export func Main(using Allocator storage): i32 { return 42; }")>]
+    [<InlineData("module Main; func Observe(Box[i32] box): i32 { return 42; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Replace(change Box[i32] box): i32 { return 42; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Identity[T](T value): T { return value; } func Run(using Allocator storage): i32 fails AllocError { let box = Box[i32].Create(42); let duplicate = Identity[Box[i32]](box); return 42; } export func Main(using Allocator storage): i32 { return 42; }")>]
+    [<InlineData("module Main; func Echo(take Box[i32] box): Box[i32] { return match true { true => box, false => box, }; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Fail(take Box[i32] box): i32 fails Box[i32] { fail box; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Bad { func Fail(Self value): i32 fails Box[i32]; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Bad { func Observe(Self value, Box[i32] box): i32; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(take Box[i32] box): i32 { return match box { _ => 42, }; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(take Box[i32] box): i32 { let matched = box is _; return 42; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(take Box[i32] box): i32 { if box is _ { return 42; } return 0; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(take Box[i32] box): i32 { return match true { true if box is _ => 42, _ => 0, }; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(using Allocator storage): i32 fails AllocError { if true { let box = Box[i32].Create(42); } return 42; } export func Main(using Allocator storage): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(using Allocator storage): i32 fails AllocError { loop { let box = Box[i32].Create(42); break; } return 42; } export func Main(using Allocator storage): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(using Allocator storage): i32 fails AllocError { Box[i32].Create(42); return 42; } export func Main(using Allocator storage): i32 { return 42; }")>]
     [<InlineData("module Main; func Return(using Allocator storage): Allocator { return storage; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; func Fail(using Allocator storage): i32 fails Allocator { fail storage; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; interface From[S] { func From(using S value): Self; } struct E { } conform E to From[Allocator] { func From(using Allocator value): E { return E { }; } } export func Main(): i32 { return 42; }")>]
@@ -1077,7 +1309,7 @@ type SemanticFoundationTests() =
     [<InlineData("module Main; union E { Bad } union Result[T,E] { Ok(T), Err(E), Other } func F(): i32 fails E { fail E.Bad; } export func Main(): i32 { let value = attempt F(); return 0; }")>]
     [<InlineData("module Main; union E { Bad } union Result[T,E] { Ok(i32), Err(E) } func F(): bool fails E { fail E.Bad; } export func Main(): i32 { let value: Result[bool,E] = attempt F(); return 0; }")>]
     [<InlineData("module Main; union A { Value } union B { A(A) } union C { B(B) } interface From[S] { func From(S value): Self; } conform B to From[A] { func From(A value): B { return B.A(value); } } conform C to From[B] { func From(B value): C { return C.B(value); } } func F(): i32 fails A { fail A.Value; } func G(): i32 fails C { return F(); } export func Main(): i32 { return 0; }")>]
-    [<InlineData("module Main; union E { Bad } interface Fallible { func Get(Self value): i32 fails E; } struct Box { } conform Box to Fallible { func Get(Box value): i32 fails E { fail E.Bad; } } func Use[T](T value): i32 fails E requires T: Fallible { return T.Get(value); } export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; union E { Bad } interface Fallible { func Get(Self value): i32 fails E; } struct Cell { } conform Cell to Fallible { func Get(Cell value): i32 fails E { fail E.Bad; } } func Use[T](T value): i32 fails E requires T: Fallible { return T.Get(value); } export func Main(): i32 { return 0; }")>]
     member _.``invalid typed failure boundaries fail closed``(source: string) =
         let root = Helpers.tempSourcePackage source
 
@@ -1102,7 +1334,7 @@ type SemanticFoundationTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``generic function substitutes product identities``() =
         let source =
-            "module Main; struct Box[T] { T Value; } func Unbox[T](Box[T] box): T { return box.Value; } export func Main(): i32 { return Unbox[i32](Box[i32] { Value: 42 }); }"
+            "module Main; struct Crate[T] { T Value; } func Unbox[T](Crate[T] box): T { return box.Value; } export func Main(): i32 { return Unbox[i32](Crate[i32] { Value: 42 }); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -1128,7 +1360,7 @@ type SemanticFoundationTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``nominal conformance dispatches named static method``() =
         let source =
-            "module Main; interface Valued { type Item = i32; const Default: i32 = 1; func Value(Self input): i32; } struct Box { i32 Value; func Value(Box input): i32 { return input.Value; } } conform Box to Valued; func Read[T](T value): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { return Read[Box](Box { Value: 42 }); }"
+            "module Main; interface Valued { type Item = i32; const Default: i32 = 1; func Value(Self input): i32; } struct Cell { i32 Value; func Value(Cell input): i32 { return input.Value; } } conform Cell to Valued; func Read[T](T value): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { return Read[Cell](Cell { Value: 42 }); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -1141,7 +1373,7 @@ type SemanticFoundationTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``explicit conformance binds associated items and adaptation body``() =
         let source =
-            "module Main; interface Valued { type Item; const Default: i32; func Value(Self input): Self.Item; } struct Box { i32 Value; } conform Box to Valued { type Item = i32; const Default: i32 = 42; func Value(Box input): i32 { return input.Value; } } func Keep[T](T value): T requires T: Valued { return value; } export func Main(): i32 { let box = Keep[Box](Box { Value: 42 }); return box.Value; }"
+            "module Main; interface Valued { type Item; const Default: i32; func Value(Self input): Self.Item; } struct Cell { i32 Value; } conform Cell to Valued { type Item = i32; const Default: i32 = 42; func Value(Cell input): i32 { return input.Value; } } func Keep[T](T value): T requires T: Valued { return value; } export func Main(): i32 { let cell = Keep[Cell](Cell { Value: 42 }); return cell.Value; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -1193,7 +1425,7 @@ type SemanticFoundationTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``generic static dispatch preserves Change authority``() =
         let source =
-            "module Main; interface Bumpable { func Bump(change Self value): i32; } struct Box { i32 Value; func Bump(change Box value): i32 { value = Box { Value: value.Value + 1 }; return value.Value; } } conform Box to Bumpable; func Apply[T](change T value): i32 requires T: Bumpable { return T.Bump(change value); } export func Main(): i32 { var box = Box { Value: 41 }; let changed = Apply[Box](change box); return changed + box.Value - 42; }"
+            "module Main; interface Bumpable { func Bump(change Self value): i32; } struct Cell { i32 Value; func Bump(change Cell value): i32 { value = Cell { Value: value.Value + 1 }; return value.Value; } } conform Cell to Bumpable; func Apply[T](change T value): i32 requires T: Bumpable { return T.Bump(change value); } export func Main(): i32 { var cell = Cell { Value: 41 }; let changed = Apply[Cell](change cell); return changed + cell.Value - 42; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -1220,7 +1452,7 @@ type SemanticFoundationTests() =
                  "SEM123")>]
     [<InlineData("module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var value = 42; let consumed = Consume(take value); while false { value = 42; } return value; }",
                  "SEM117")>]
-    [<InlineData("module Main; struct Box { i32 Value; } func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let box = Box { Value: 42 }; return Consume(box.Value); }",
+    [<InlineData("module Main; struct Cell { i32 Value; } func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let cell = Cell { Value: 42 }; return Consume(cell.Value); }",
                  "SEM124")>]
     [<InlineData("module Main; func Both(change i32 left, change i32 right): i32 { return left + right; } export func Main(): i32 { var value = 21; return Both(change value, change value); }",
                  "SEM125")>]
@@ -1243,13 +1475,13 @@ type SemanticFoundationTests() =
     [<InlineData("module Main; interface Convert[T] { } export func Main(): i32 { return 0; }", "SEM108")>]
     [<InlineData("module Main; interface Factory { func Make[T](T value): T; } export func Main(): i32 { return 0; }",
                  "SEM110")>]
-    [<InlineData("module Main; interface Marker { } struct Box[T] { T Value; } conform[T] Box[T] to Marker; export func Main(): i32 { return 0; }",
+    [<InlineData("module Main; interface Marker { } struct Cell[T] { T Value; } conform[T] Cell[T] to Marker; export func Main(): i32 { return 0; }",
                  "SEM111")>]
-    [<InlineData("module Main; interface A { } interface B { } struct Box { } conform Box to A requires Box: B; export func Main(): i32 { return 0; }",
+    [<InlineData("module Main; interface A { } interface B { } struct Cell { } conform Cell to A requires Cell: B; export func Main(): i32 { return 0; }",
                  "SEM113")>]
     [<InlineData("module Main; interface A { func Value(Self input): i32 requires Self: A; } export func Main(): i32 { return 0; }",
                  "SEM116")>]
-    [<InlineData("module Main; interface Valued { type Item; func Value(Self input): Self.Item; } struct Box { i32 Value; } conform Box to Valued { type Item = i32; func Value(Box input): i32 { return input.Value; } } func Read[T](T value): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { return 0; }",
+    [<InlineData("module Main; interface Valued { type Item; func Value(Self input): Self.Item; } struct Cell { i32 Value; } conform Cell to Valued { type Item = i32; func Value(Cell input): i32 { return input.Value; } } func Read[T](T value): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { return 0; }",
                  "SEM105")>]
     member _.``unimplemented interface variants fail closed``(source: string, expected: string) =
         let root = Helpers.tempSourcePackage source
@@ -1269,10 +1501,10 @@ type SemanticFoundationTests() =
     [<InlineData("module Main; export func Main(): i32 { return match true { true => 1, true if false => 2, false => 3, }; }")>]
     [<InlineData("module Main; export func Main(): i32 { return match 1 { 2..2 => 1, _ => 0, }; }")>]
     [<InlineData("module Main; union Maybe { None, Some(i32) } export func Main(): i32 { let value = Maybe.Some(1); if value is .Some(inner) { let copy = inner; } return inner; }")>]
-    [<InlineData("module Main; interface Marker { } struct Box { i32 Value; } func Keep[T](T value): T requires T: Marker { return value; } export func Main(): i32 { let box = Keep[Box](Box { Value: 42 }); return box.Value; }")>]
-    [<InlineData("module Main; interface Valued { func Value(Self input): i32; } struct Box { func Value(Box input): bool { return true; } } conform Box to Valued; export func Main(): i32 { return 0; }")>]
-    [<InlineData("module Main; interface HasItem { type Item; } struct Box { i32 Value; } conform Box to HasItem; export func Main(): i32 { return 0; }")>]
-    [<InlineData("module Main; interface Marker { } struct Box { i32 Value; } conform Box to Marker; conform Box to Marker; export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; interface Marker { } struct Cell { i32 Value; } func Keep[T](T value): T requires T: Marker { return value; } export func Main(): i32 { let cell = Keep[Cell](Cell { Value: 42 }); return cell.Value; }")>]
+    [<InlineData("module Main; interface Valued { func Value(Self input): i32; } struct Cell { func Value(Cell input): bool { return true; } } conform Cell to Valued; export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; interface HasItem { type Item; } struct Cell { i32 Value; } conform Cell to HasItem; export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; interface Marker { } struct Cell { i32 Value; } conform Cell to Marker; conform Cell to Marker; export func Main(): i32 { return 0; }")>]
     member _.``invalid sum construction and matches fail closed``(source: string) =
         let root = Helpers.tempSourcePackage source
 
@@ -1982,6 +2214,327 @@ type MirTests() =
         Assert.Contains("MirInt32Constant 42", Pipeline.dump ready)
 
     [<Fact; Trait("Category", "MIR")>]
+    member _.``CodegenReady requires final Box storage reclaim``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; func Consume(take Box[i32] box): i32 { return 42; } func Run(using Allocator storage): i32 fails AllocError { let box = Box[i32].Create(42); return Consume(take box); } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+            |> Pipeline.value
+
+        let forged =
+            { ready with
+                Functions =
+                    ready.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.filter (function
+                                                | MirStorageReclaim _ -> false
+                                                | _ -> true) }) }) }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Result.isError)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR verifier rejects forged Box aliases and composites``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; func Consume(take Box[i32] box): i32 { return 42; } func Run(using Allocator storage): i32 fails AllocError { let box = Box[i32].Create(42); return Consume(take box); } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+            |> Pipeline.value
+
+        let boxType =
+            ready.Types
+            |> List.find (fun definition ->
+                match definition.Kind with
+                | MirBox _ -> true
+                | _ -> false)
+            |> _.TypeId
+
+        let holder: MirTypeDefinition =
+            { TypeId = TypeId.create 999
+              Name = "Holder"
+              Kind = MirStruct
+              Fields =
+                [ { FieldId = FieldId.create 999
+                    Type = boxType } ]
+              Cases = [] }
+
+        Assert.True(
+            Pipeline.tryAdmitUnchecked
+                builtins
+                { ready with
+                    Types = ready.Types @ [ holder ] }
+            |> Result.isError
+        )
+
+        let duplicate = LocalId.create 999
+        let mutable injected = false
+
+        let aliased =
+            { ready with
+                Functions =
+                    ready.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.collect (fun instruction ->
+                                                match instruction with
+                                                | MirStoreLocal(source, value) when
+                                                    not injected && value.Type = boxType
+                                                    ->
+                                                    injected <- true
+
+                                                    [ instruction
+                                                      MirDeclareLocal(duplicate, false, boxType)
+                                                      MirStoreLocal(
+                                                          duplicate,
+                                                          { Kind = MirLoadLocal source
+                                                            Type = boxType }
+                                                      ) ]
+                                                | _ -> [ instruction ]) }) }) }
+
+        match Pipeline.tryAdmitUnchecked builtins aliased with
+        | Error message -> Assert.Contains("MIR045", message)
+        | Ok _ -> failwith "forged Box alias reached code generation"
+
+        let forgedFailure =
+            { ready with
+                Functions =
+                    ready.Functions
+                    |> List.map (fun function' ->
+                        if function'.Parameters |> List.exists (fun parameter -> parameter.Type = boxType) then
+                            { function' with
+                                FailureType = Some boxType }
+                        else
+                            function') }
+
+        match Pipeline.tryAdmitUnchecked builtins forgedFailure with
+        | Error message -> Assert.Contains("MIR036", message)
+        | Ok _ -> failwith "forged Box failure type reached code generation"
+
+        let authorityContext = Helpers.semanticContext ()
+        let authorityBuiltins = Helpers.builtins authorityContext
+
+        let authorityGeneric =
+            Helpers.parse
+                "module Main; interface Owner { func Observe(Self value, take Box[i32] box): i32; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule authorityContext
+            |> Result.bind (EntryPoint.validateExecutable authorityBuiltins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify authorityBuiltins
+            |> Helpers.get
+            |> Pipeline.lower authorityBuiltins
+
+        let forgeAuthority (authority: UncheckedMir) =
+            { authority with
+                Interfaces =
+                    authority.Interfaces
+                    |> List.map (fun interface' ->
+                        { interface' with
+                            Methods =
+                                interface'.Methods
+                                |> List.map (fun method' ->
+                                    { method' with
+                                        ParameterModes =
+                                            method'.ParameterModes
+                                            |> List.map (function
+                                                | Take -> Look
+                                                | mode -> mode) }) }) }
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked forgeAuthority authorityGeneric
+            |> Result.isError
+        )
+
+        let secondOwner = LocalId.create 995
+        let mutable duplicatedInvoke = false
+
+        let duplicateInvoke =
+            { ready with
+                Functions =
+                    ready.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.collect (fun instruction ->
+                                                match instruction with
+                                                | MirStoreLocal(_, ({ Kind = MirInvokeSuccess _ } as value)) when
+                                                    not duplicatedInvoke && value.Type = boxType
+                                                    ->
+                                                    duplicatedInvoke <- true
+
+                                                    [ instruction
+                                                      MirDeclareLocal(secondOwner, false, boxType)
+                                                      MirStoreLocal(secondOwner, value) ]
+                                                | _ -> [ instruction ]) }) }) }
+
+        match Pipeline.tryAdmitUnchecked builtins duplicateInvoke with
+        | Error message -> Assert.Contains("MIR046", message)
+        | Ok _ -> failwith "duplicate Box invoke result reached code generation"
+
+        let returning =
+            Helpers.codegenReadySource
+                "module Main; func Consume(take Box[i32] box): i32 { return 42; } func Make(using Allocator storage): Box[i32] fails AllocError { let box = Box[i32].Create(42); return box; } func Run(using Allocator storage): i32 fails AllocError { let box = Make(); return Consume(take box); } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+            |> Pipeline.value
+
+        let returningBoxType =
+            returning.Types
+            |> List.find (fun definition ->
+                match definition.Kind with
+                | MirBox _ -> true
+                | _ -> false)
+            |> _.TypeId
+
+        let mutable reusedAtReturn = false
+
+        let danglingReturn =
+            { returning with
+                Functions =
+                    returning.Functions
+                    |> List.map (fun function' ->
+                        if function'.ResultType <> returningBoxType then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        match
+                                            block.Instructions
+                                            |> List.tryPick (function
+                                                | MirStoreLocal(local, ({ Kind = MirInvokeSuccess _ } as value)) when
+                                                    value.Type = returningBoxType
+                                                    ->
+                                                    Some(local, value)
+                                                | _ -> None)
+                                        with
+                                        | Some(local, value) when not reusedAtReturn ->
+                                            reusedAtReturn <- true
+
+                                            { block with
+                                                Instructions =
+                                                    block.Instructions
+                                                    @ [ MirStorageReclaim(local, returningBoxType) ]
+                                                Terminator = Some(MirReturn value) }
+                                        | _ -> block) }) }
+
+        match Pipeline.tryAdmitUnchecked builtins danglingReturn with
+        | Error message -> Assert.Contains("MIR046", message)
+        | Ok _ -> failwith "reused Box invoke result escaped through return"
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``Box Take cannot forge nonretiring Copy metadata``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; func Consume(take Box[i32] box): i32 { return 42; } func Run(using Allocator storage): i32 fails AllocError { let box = Box[i32].Create(42); return Consume(take box); } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+            |> Pipeline.value
+
+        let boxType =
+            ready.Types
+            |> List.find (fun definition ->
+                match definition.Kind with
+                | MirBox _ -> true
+                | _ -> false)
+            |> _.TypeId
+
+        let rec unretire (value: MirValue) =
+            let kind =
+                match value.Kind with
+                | MirPass(index, Take, true, passed) when value.Type = boxType -> MirPass(index, Take, false, passed)
+                | MirCall(target, arguments) -> MirCall(target, arguments |> List.map unretire)
+                | other -> other
+
+            { value with Kind = kind }
+
+        let forged =
+            { ready with
+                Functions =
+                    ready.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirStoreLocal(local, value) -> MirStoreLocal(local, unretire value)
+                                                | MirEvaluate value -> MirEvaluate(unretire value)
+                                                | other -> other)
+                                        Terminator =
+                                            block.Terminator
+                                            |> Option.map (function
+                                                | MirReturn value -> MirReturn(unretire value)
+                                                | MirInvokeNoPanic(target, arguments, success) ->
+                                                    MirInvokeNoPanic(target, arguments |> List.map unretire, success)
+                                                | other -> other) }) }) }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Result.isError)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``Trap never runs StorageReclaim``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; func Stop(take Box[i32] box): i32 { trap; } func Run(using Allocator storage): i32 fails AllocError { let box = Box[i32].Create(42); return Stop(take box); } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+            |> Pipeline.value
+
+        let stop =
+            ready.Functions
+            |> List.find (fun function' ->
+                function'.Blocks |> List.exists (fun block -> block.Terminator = Some MirTrap))
+
+        Assert.DoesNotContain(
+            stop.Blocks |> List.collect _.Instructions,
+            fun instruction ->
+                match instruction with
+                | MirStorageReclaim _ -> true
+                | _ -> false
+        )
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``Panic continuation reclaims a live Box``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; func MaybePanic(): i32 { if false { panic; } return 0; } func Consume(take Box[i32] box): i32 { return 42; } func Run(using Allocator storage): i32 fails AllocError { let box = Box[i32].Create(42); let ignored = MaybePanic(); return Consume(take box) + ignored; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+            |> Pipeline.value
+
+        let cleanupPanic =
+            ready.Functions
+            |> List.collect _.Blocks
+            |> List.filter (fun block -> block.Terminator = Some MirPanic)
+            |> List.exists (fun block ->
+                block.Instructions
+                |> List.exists (function
+                    | MirStorageReclaim _ -> true
+                    | _ -> false))
+
+        Assert.True cleanupPanic
+
+    [<Fact; Trait("Category", "MIR")>]
     member _.``MIR verifier rejects phase CFG and result errors``() =
         let builtins = Helpers.semanticContext () |> Helpers.builtins
         let valid = Helpers.codegenReady 1 |> Pipeline.value
@@ -2187,6 +2740,7 @@ type BackendTests() =
                 (Helpers.executableOnPath "lld-link.exe")
                 objectPath
                 (Path.Combine(root, "main.exe"))
+                false
 
         Assert.True(LinkPlan.verify plan |> Result.isOk)
         Assert.True(LinkPlan.verify { plan with Arguments = [] } |> Result.isError)

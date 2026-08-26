@@ -35,12 +35,27 @@ type CapturedCapabilityLayout =
       ProviderWordIndex: uint32
       ContextWordIndex: uint32 }
 
+type StorageOwnerLayout =
+    { TypeId: TypeId
+      BackingPointerIndex: uint32
+      ProviderWordIndex: uint32
+      ContextWordIndex: uint32 }
+
+type SystemAllocatorPlan =
+    { ProviderWord: uint64
+      Library: string
+      GetProcessHeapSymbol: string
+      AllocateSymbol: string
+      FreeSymbol: string }
+
 type LayoutPlan =
     { TypeName: string
       Size: int
       Alignment: int
       Target: TargetIdentity
       CapturedCapabilities: CapturedCapabilityLayout list
+      StorageOwners: StorageOwnerLayout list
+      SystemAllocator: SystemAllocatorPlan
       Types: PlannedTypeLayout list }
 
 type AbiPlan =
@@ -74,6 +89,8 @@ type LinkPlan =
       ObjectPath: string
       OutputPath: string
       EntrySymbol: string
+      SystemLibraryPath: string option
+      SystemLibraryHash: ContentHash option
       Arguments: string list }
 
 type VerifiedLinkPlan = private VerifiedLinkPlan of LinkPlan
@@ -97,6 +114,8 @@ module Abi =
                 Ok(1, 1)
             elif typeId = builtins.Allocator then
                 Ok(16, 8)
+            elif typeId = builtins.AllocError then
+                Ok(4, 4)
             elif layouts.ContainsKey typeId then
                 let value = layouts[typeId]
                 Ok(value.Size, value.Alignment)
@@ -118,10 +137,29 @@ module Abi =
                     | MirEnum -> [ builtins.I32 ]
                     | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
                     | MirFlagsEnum -> []
+                    | MirBox _ -> []
 
                 if definition.Kind = MirFlagsEnum then
                     visiting.Remove definition.TypeId |> ignore
                     Error "ABI004 flags enum layout is not admitted"
+                elif
+                    match definition.Kind with
+                    | MirBox _ -> true
+                    | _ -> false
+                then
+                    let layout =
+                        { TypeId = definition.TypeId
+                          Size = 24
+                          Alignment = 8
+                          TagElementIndex = None
+                          TagOffset = None
+                          Fields = []
+                          Cases = []
+                          Elements = [] }
+
+                    layouts.Add(definition.TypeId, layout)
+                    visiting.Remove definition.TypeId |> ignore
+                    Ok layout
                 else
                     let offsets = ResizeArray<int>()
                     let mutable offset = 0
@@ -247,6 +285,27 @@ module Abi =
                             Alignment = 8
                             ProviderWordIndex = 0u
                             ContextWordIndex = 1u } ]
+                      StorageOwners =
+                        layouts
+                        |> List.choose (fun layout ->
+                            match
+                                Map.tryFind
+                                    layout.TypeId
+                                    (body.Types |> List.map (fun t -> t.TypeId, t) |> Map.ofList)
+                            with
+                            | Some { Kind = MirBox _ } ->
+                                Some
+                                    { TypeId = layout.TypeId
+                                      BackingPointerIndex = 0u
+                                      ProviderWordIndex = 1u
+                                      ContextWordIndex = 2u }
+                            | _ -> None)
+                      SystemAllocator =
+                        { ProviderWord = 1UL
+                          Library = "kernel32.lib"
+                          GetProcessHeapSymbol = "GetProcessHeap"
+                          AllocateSymbol = "HeapAlloc"
+                          FreeSymbol = "HeapFree" }
                       Types = layouts }
                   Abi =
                     { Symbol = "mainCRTStartup"
@@ -273,24 +332,63 @@ module Abi =
 
 [<RequireQualifiedAccess>]
 module LinkPlan =
-    let create target linkerPath objectPath outputPath =
-        { Target = target
-          LinkerPath = Path.GetFullPath linkerPath
-          ObjectPath = Path.GetFullPath objectPath
-          OutputPath = Path.GetFullPath outputPath
-          EntrySymbol = "mainCRTStartup"
-          Arguments =
+    let systemLibraryPath () =
+        let root =
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                "Windows Kits",
+                "10",
+                "Lib"
+            )
+
+        if Directory.Exists root then
+            Directory.EnumerateDirectories root
+            |> Seq.sortDescending
+            |> Seq.map (fun version -> Path.Combine(version, "um", "x64", "kernel32.lib"))
+            |> Seq.tryFind File.Exists
+            |> Option.defaultValue (Path.Combine(root, "kernel32.lib"))
+        else
+            Path.Combine(root, "kernel32.lib")
+
+    let create target linkerPath objectPath outputPath usesSystemAllocator =
+        let systemLibrary =
+            if usesSystemAllocator then
+                let path = systemLibraryPath ()
+                Some(path, File.ReadAllBytes path |> ContentHash.ofBytes)
+            else
+                None
+
+        let arguments =
             [ "/nologo"
               "/nodefaultlib"
               "/machine:x64"
               "/subsystem:console"
               "/entry:mainCRTStartup"
               $"/out:{Path.GetFullPath outputPath}"
-              Path.GetFullPath objectPath ] }
+              Path.GetFullPath objectPath ]
+            @ (systemLibrary |> Option.map (fst >> List.singleton) |> Option.defaultValue [])
+
+        { Target = target
+          LinkerPath = Path.GetFullPath linkerPath
+          ObjectPath = Path.GetFullPath objectPath
+          OutputPath = Path.GetFullPath outputPath
+          EntrySymbol = "mainCRTStartup"
+          SystemLibraryPath = systemLibrary |> Option.map fst
+          SystemLibraryHash = systemLibrary |> Option.map snd
+          Arguments = arguments }
 
     let verify plan =
         let linkerName = Path.GetFileName plan.LinkerPath
-        let expected = create plan.Target plan.LinkerPath plan.ObjectPath plan.OutputPath
+
+        let expectedArguments =
+            [ "/nologo"
+              "/nodefaultlib"
+              "/machine:x64"
+              "/subsystem:console"
+              "/entry:mainCRTStartup"
+              $"/out:{Path.GetFullPath plan.OutputPath}"
+              Path.GetFullPath plan.ObjectPath ]
+            @ (plan.SystemLibraryPath |> Option.map List.singleton |> Option.defaultValue [])
 
         if not (Target.isAdmitted plan.Target) then
             Error "LNK001 unsupported target"
@@ -307,8 +405,23 @@ module LinkPlan =
             Error "LNK004 linker does not exist"
         elif not (File.Exists plan.ObjectPath) then
             Error "LNK005 object file does not exist"
-        elif plan <> expected then
+        elif plan.Arguments <> expectedArguments then
             Error "LNK006 link plan differs from the canonical plan"
+        elif plan.SystemLibraryPath.IsSome <> plan.SystemLibraryHash.IsSome then
+            Error "LNK007 incomplete System import plan"
+        elif
+            plan.SystemLibraryPath
+            |> Option.exists (fun path -> path <> systemLibraryPath ())
+        then
+            Error "LNK007 non-canonical System import library"
+        elif plan.SystemLibraryPath |> Option.exists (File.Exists >> not) then
+            Error "LNK007 kernel32 import library does not exist"
+        elif
+            match plan.SystemLibraryPath, plan.SystemLibraryHash with
+            | Some path, Some expected -> File.ReadAllBytes path |> ContentHash.ofBytes <> expected
+            | _ -> false
+        then
+            Error "LNK008 kernel32 import library identity changed"
         else
             Ok(VerifiedLinkPlan plan)
 

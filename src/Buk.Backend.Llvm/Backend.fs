@@ -35,9 +35,28 @@ module Backend =
                     llvmModule.Target <- unit.Abi.Target.Triple
                     llvmModule.DataLayout <- unit.Abi.Target.DataLayout
                     let mir = Pipeline.value unit.Mir
+
+                    let usesSystemAllocator =
+                        mir.Functions
+                        |> List.collect _.Blocks
+                        |> List.exists (fun block ->
+                            match block.Terminator with
+                            | Some(MirSystemBoxAllocate _) -> true
+                            | _ -> false)
+
+
+                    let mirTypes =
+                        mir.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
                     let userTypes = Dictionary<TypeId, LLVMTypeRef>()
                     let allocatorType = context.CreateNamedStruct("buk_captured_allocator")
                     allocatorType.StructSetBody([| context.Int64Type; context.Int64Type |], false)
+                    let systemContextType = context.CreateNamedStruct("buk_system_allocator_context")
+
+                    systemContextType.StructSetBody(
+                        [| LLVMTypeRef.CreatePointer(context.Int8Type, 0u); context.Int64Type |],
+                        false
+                    )
 
                     for definition in unit.Layout.Types do
                         userTypes.Add(
@@ -52,6 +71,8 @@ module Backend =
                             context.Int1Type
                         elif type' = unit.Builtins.Allocator then
                             allocatorType
+                        elif type' = unit.Builtins.AllocError then
+                            context.Int32Type
                         elif userTypes.ContainsKey type' then
                             userTypes[type']
                         else
@@ -77,8 +98,18 @@ module Backend =
                             for field in case.Fields do
                                 fieldIndexes.Add(field.FieldId, field.ElementIndex)
 
-                        userTypes[definition.TypeId]
-                            .StructSetBody(definition.Elements |> List.map llvmType |> List.toArray, false)
+                        match Map.tryFind definition.TypeId mirTypes |> Option.map _.Kind with
+                        | Some(MirBox _) ->
+                            userTypes[definition.TypeId]
+                                .StructSetBody(
+                                    [| LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
+                                       context.Int64Type
+                                       context.Int64Type |],
+                                    false
+                                )
+                        | _ ->
+                            userTypes[definition.TypeId]
+                                .StructSetBody(definition.Elements |> List.map llvmType |> List.toArray, false)
 
                     let targetData =
                         LLVMTargetDataRef.FromStringRepresentation(unit.Layout.Target.DataLayout)
@@ -123,6 +154,16 @@ module Backend =
                                 ()
                             | None, None -> ()
                             | _ -> invalidOp "LLVM tag offset differs from the verified LayoutPlan"
+
+                        for owner in unit.Layout.StorageOwners do
+                            let ownerType = userTypes[owner.TypeId]
+
+                            if
+                                targetData.OffsetOfElement(ownerType, owner.BackingPointerIndex) <> 0UL
+                                || targetData.OffsetOfElement(ownerType, owner.ProviderWordIndex) <> 8UL
+                                || targetData.OffsetOfElement(ownerType, owner.ContextWordIndex) <> 16UL
+                            then
+                                invalidOp "LLVM storage-owner layout differs from the verified LayoutPlan"
                     finally
                         LLVM.DisposeTargetData targetData
 
@@ -145,6 +186,51 @@ module Backend =
 
                     let trapType = LLVMTypeRef.CreateFunction(context.VoidType, Array.empty, false)
                     let trapFunction = llvmModule.AddFunction("llvm.trap", trapType)
+                    let pointerType = LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
+                    let systemContextPointerType = LLVMTypeRef.CreatePointer(systemContextType, 0u)
+                    let system = unit.Layout.SystemAllocator
+
+                    let getProcessHeapType = LLVMTypeRef.CreateFunction(pointerType, Array.empty, false)
+
+                    let getProcessHeap =
+                        llvmModule.AddFunction(system.GetProcessHeapSymbol, getProcessHeapType)
+
+                    let heapAllocateType =
+                        LLVMTypeRef.CreateFunction(
+                            pointerType,
+                            [| pointerType; context.Int32Type; context.Int64Type |],
+                            false
+                        )
+
+                    let heapAllocate = llvmModule.AddFunction(system.AllocateSymbol, heapAllocateType)
+
+                    let heapFreeType =
+                        LLVMTypeRef.CreateFunction(
+                            context.Int32Type,
+                            [| pointerType; context.Int32Type; pointerType |],
+                            false
+                        )
+
+                    let heapFree = llvmModule.AddFunction(system.FreeSymbol, heapFreeType)
+
+                    let zero32 = LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
+                    let zero64 = LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false)
+
+                    let providerWord =
+                        LLVMValueRef.CreateConstInt(context.Int64Type, system.ProviderWord, false)
+
+                    let sizeOf typeId =
+                        if typeId = unit.Builtins.I32 || typeId = unit.Builtins.AllocError then
+                            4UL
+                        elif typeId = unit.Builtins.Bool then
+                            1UL
+                        elif typeId = unit.Builtins.Allocator then
+                            16UL
+                        else
+                            unit.Layout.Types
+                            |> List.find (fun layout -> layout.TypeId = typeId)
+                            |> _.Size
+                            |> uint64
 
                     for exit in unit.Abi.FunctionExits do
                         match exit.FailureType, exit.MayPanic with
@@ -385,6 +471,16 @@ module Backend =
                                 )
                             | Some(MirInterfaceInvokePanic _) ->
                                 invalidOp "interface panic invoke reached LLVM emission"
+                            | Some(MirSystemBoxAllocate(_, boxType, _, _, _)) ->
+                                invokeSlots.Add(
+                                    block.Id,
+                                    (builder.BuildAlloca(llvmType boxType, $"invoke_success_{BlockId.value block.Id}"),
+                                     builder.BuildAlloca(
+                                         llvmType unit.Builtins.AllocError,
+                                         $"invoke_failure_{BlockId.value block.Id}"
+                                     ))
+                                )
+                            | Some(MirBoxCreate _) -> invalidOp "semantic Box.Create reached LLVM emission"
                             | _ -> ()
 
                         for block in function'.Blocks do
@@ -396,6 +492,60 @@ module Backend =
                                 | MirStoreLocal(local, value) ->
                                     builder.BuildStore(emitValue locals value, locals[local]) |> ignore
                                 | MirEvaluate value -> emitValue locals value |> ignore
+                                | MirStorageReclaim(local, typeId) ->
+                                    let owner =
+                                        unit.Layout.StorageOwners |> List.find (fun owner -> owner.TypeId = typeId)
+
+                                    let box = builder.BuildLoad2(llvmType typeId, locals[local], "reclaim_owner")
+
+                                    let provider =
+                                        builder.BuildExtractValue(box, owner.ProviderWordIndex, "reclaim_provider")
+
+                                    let contextWord =
+                                        builder.BuildExtractValue(box, owner.ContextWordIndex, "reclaim_context")
+
+                                    let allocatorContext =
+                                        builder.BuildIntToPtr(
+                                            contextWord,
+                                            systemContextPointerType,
+                                            "reclaim_context_pointer"
+                                        )
+
+                                    let heapAddress =
+                                        builder.BuildStructGEP2(
+                                            systemContextType,
+                                            allocatorContext,
+                                            0u,
+                                            "reclaim_heap_address"
+                                        )
+
+                                    let heap = builder.BuildLoad2(pointerType, heapAddress, "reclaim_heap")
+
+                                    let backing =
+                                        builder.BuildExtractValue(box, owner.BackingPointerIndex, "reclaim_backing")
+
+                                    builder.BuildCall2(heapFreeType, heapFree, [| heap; zero32; backing |], "")
+                                    |> ignore
+
+                                    let countAddress =
+                                        builder.BuildStructGEP2(
+                                            systemContextType,
+                                            allocatorContext,
+                                            1u,
+                                            "reclaim_count_address"
+                                        )
+
+                                    let count = builder.BuildLoad2(context.Int64Type, countAddress, "reclaim_count")
+
+                                    builder.BuildStore(
+                                        builder.BuildSub(
+                                            count,
+                                            LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                            "reclaim_count_next"
+                                        ),
+                                        countAddress
+                                    )
+                                    |> ignore
 
                             match block.Terminator with
                             | Some(MirReturn value) ->
@@ -613,6 +763,135 @@ module Backend =
                                 builder.BuildCondBr(failed, blocks[failure], blocks[panic]) |> ignore
                             | Some(MirInterfaceInvokePanic _) ->
                                 invalidOp "interface panic invoke reached LLVM emission"
+                            | Some(MirBoxCreate _) -> invalidOp "semantic Box.Create reached LLVM emission"
+                            | Some(MirSystemBoxAllocate(payloadType, boxType, arguments, success, failure)) ->
+                                let passed index =
+                                    arguments
+                                    |> List.find (fun value ->
+                                        match value.Kind with
+                                        | MirPass(candidate, _, _, _) -> candidate = index
+                                        | _ -> false)
+
+                                let payload = emitValue locals (passed 0)
+                                let allocator = emitValue locals (passed 1)
+
+                                let provider =
+                                    builder.BuildExtractValue(
+                                        allocator,
+                                        unit.Layout.CapturedCapabilities.Head.ProviderWordIndex,
+                                        "allocate_provider"
+                                    )
+
+                                let contextWord =
+                                    builder.BuildExtractValue(
+                                        allocator,
+                                        unit.Layout.CapturedCapabilities.Head.ContextWordIndex,
+                                        "allocate_context"
+                                    )
+
+                                let allocatorContext =
+                                    builder.BuildIntToPtr(
+                                        contextWord,
+                                        systemContextPointerType,
+                                        "allocate_context_pointer"
+                                    )
+
+                                let heapAddress =
+                                    builder.BuildStructGEP2(
+                                        systemContextType,
+                                        allocatorContext,
+                                        0u,
+                                        "allocate_heap_address"
+                                    )
+
+                                let heap = builder.BuildLoad2(pointerType, heapAddress, "allocate_heap")
+
+                                let backing =
+                                    builder.BuildCall2(
+                                        heapAllocateType,
+                                        heapAllocate,
+                                        [| heap
+                                           zero32
+                                           LLVMValueRef.CreateConstInt(context.Int64Type, sizeOf payloadType, false) |],
+                                        "box_backing"
+                                    )
+
+                                let allocated = context.AppendBasicBlock(functionValue, "box_allocated")
+                                let exhausted = context.AppendBasicBlock(functionValue, "box_allocation_failed")
+
+                                builder.BuildCondBr(
+                                    builder.BuildICmp(
+                                        LLVMIntPredicate.LLVMIntNE,
+                                        backing,
+                                        LLVMValueRef.CreateConstNull(pointerType),
+                                        "box_allocation_succeeded"
+                                    ),
+                                    allocated,
+                                    exhausted
+                                )
+                                |> ignore
+
+                                builder.PositionAtEnd allocated
+                                builder.BuildStore(payload, backing) |> ignore
+
+                                let owner =
+                                    unit.Layout.StorageOwners |> List.find (fun owner -> owner.TypeId = boxType)
+
+                                let box =
+                                    builder.BuildInsertValue(
+                                        (llvmType boxType).Undef,
+                                        backing,
+                                        owner.BackingPointerIndex,
+                                        "box_backing_value"
+                                    )
+                                    |> fun value ->
+                                        builder.BuildInsertValue(
+                                            value,
+                                            provider,
+                                            owner.ProviderWordIndex,
+                                            "box_provider_value"
+                                        )
+                                    |> fun value ->
+                                        builder.BuildInsertValue(
+                                            value,
+                                            contextWord,
+                                            owner.ContextWordIndex,
+                                            "box_context_value"
+                                        )
+
+                                let countAddress =
+                                    builder.BuildStructGEP2(
+                                        systemContextType,
+                                        allocatorContext,
+                                        1u,
+                                        "allocate_count_address"
+                                    )
+
+                                let count = builder.BuildLoad2(context.Int64Type, countAddress, "allocate_count")
+
+                                builder.BuildStore(
+                                    builder.BuildAdd(
+                                        count,
+                                        LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                        "allocate_count_next"
+                                    ),
+                                    countAddress
+                                )
+                                |> ignore
+
+                                let successSlot, failureSlot = invokeSlots[block.Id]
+                                builder.BuildStore(box, successSlot) |> ignore
+                                builder.BuildBr(blocks[success]) |> ignore
+
+                                builder.PositionAtEnd exhausted
+
+                                builder.BuildStore(
+                                    LLVMValueRef.CreateConstInt(context.Int32Type, 1UL, false),
+                                    failureSlot
+                                )
+                                |> ignore
+
+                                builder.BuildBr(blocks[failure]) |> ignore
                             | Some(MirTryResult(result, okCase, success, _, failure)) ->
                                 let condition =
                                     { Kind = MirCaseTest(result, okCase)
@@ -633,6 +912,53 @@ module Backend =
                     builder.PositionAtEnd startupEntry
                     let mainFunction, mainType = functions[mir.MainFunctionId]
 
+                    let allocatorContext, outstandingAddress =
+                        if usesSystemAllocator then
+                            let allocatorContext =
+                                builder.BuildAlloca(systemContextType, "system_allocator_context")
+
+                            let heap =
+                                builder.BuildCall2(getProcessHeapType, getProcessHeap, Array.empty, "process_heap")
+
+                            let heapReady = context.AppendBasicBlock(startup, "process_heap_ready")
+                            let heapUnavailable = context.AppendBasicBlock(startup, "process_heap_unavailable")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntNE,
+                                    heap,
+                                    LLVMValueRef.CreateConstNull(pointerType),
+                                    "process_heap_available"
+                                ),
+                                heapReady,
+                                heapUnavailable
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd heapUnavailable
+                            builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+                            builder.BuildUnreachable() |> ignore
+                            builder.PositionAtEnd heapReady
+
+                            builder.BuildStore(
+                                heap,
+                                builder.BuildStructGEP2(systemContextType, allocatorContext, 0u, "system_heap_address")
+                            )
+                            |> ignore
+
+                            let outstandingAddress =
+                                builder.BuildStructGEP2(
+                                    systemContextType,
+                                    allocatorContext,
+                                    1u,
+                                    "system_outstanding_address"
+                                )
+
+                            builder.BuildStore(zero64, outstandingAddress) |> ignore
+                            Some allocatorContext, Some outstandingAddress
+                        else
+                            None, None
+
                     let startupArguments =
                         match mirFunctions[mir.MainFunctionId].Parameters with
                         | [] -> Array.empty
@@ -641,14 +967,55 @@ module Backend =
                             && parameter.Mode = Look
                             && parameter.Type = unit.Builtins.Allocator
                             ->
-                            [| LLVMValueRef.CreateConstNamedStruct(
-                                   allocatorType,
-                                   [| LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false)
-                                      LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false) |]
+                            let contextWord =
+                                allocatorContext
+                                |> Option.map (fun allocatorContext ->
+                                    builder.BuildPtrToInt(
+                                        allocatorContext,
+                                        context.Int64Type,
+                                        "system_allocator_context_word"
+                                    ))
+                                |> Option.defaultValue zero64
+
+                            let captured =
+                                builder.BuildInsertValue(
+                                    allocatorType.Undef,
+                                    providerWord,
+                                    unit.Layout.CapturedCapabilities.Head.ProviderWordIndex,
+                                    "system_allocator_provider"
+                                )
+
+                            [| builder.BuildInsertValue(
+                                   captured,
+                                   contextWord,
+                                   unit.Layout.CapturedCapabilities.Head.ContextWordIndex,
+                                   "system_allocator"
                                ) |]
                         | _ -> invalidOp "verified Main has an unsupported startup signature"
 
                     let result = builder.BuildCall2(mainType, mainFunction, startupArguments, "main")
+
+                    outstandingAddress
+                    |> Option.iter (fun outstandingAddress ->
+                        let balanced = context.AppendBasicBlock(startup, "storage_balanced")
+                        let leaked = context.AppendBasicBlock(startup, "storage_leaked")
+
+                        builder.BuildCondBr(
+                            builder.BuildICmp(
+                                LLVMIntPredicate.LLVMIntEQ,
+                                builder.BuildLoad2(context.Int64Type, outstandingAddress, "system_outstanding"),
+                                zero64,
+                                "storage_is_balanced"
+                            ),
+                            balanced,
+                            leaked
+                        )
+                        |> ignore
+
+                        builder.PositionAtEnd leaked
+                        builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+                        builder.BuildUnreachable() |> ignore
+                        builder.PositionAtEnd balanced)
 
                     if exits[mir.MainFunctionId].MayPanic then
                         let mainExit = exits[mir.MainFunctionId]
