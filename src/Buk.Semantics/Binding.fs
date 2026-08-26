@@ -24,6 +24,8 @@ type BoundUnaryOperator =
     | BoundListIsEmpty
     | BoundListAsSpan
     | BoundListAsMutableSpan
+    | BoundListIntoIter
+    | BoundListNext
 
 type BoundFailureConversion =
     | BoundFailureIdentity
@@ -2068,6 +2070,20 @@ module Binding =
                           Origin = token.Range }
                 | true, _ -> Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
                 | _ -> Error(diagnostic "SEM015" tree token.Range $"unknown value '{token.Text}'")
+            | PassingExpression(Take,
+                                (CallExpression(MemberExpression(NameExpression receiver, Some methodName, _), [], _) as call),
+                                _) when
+                methodName.Text = "IntoIter"
+                && (match locals.TryGetValue receiver.Text with
+                    | true, local ->
+                        tryDefinition local.Type
+                        |> Option.exists (fun value ->
+                            match value.Kind with
+                            | ListType _ -> true
+                            | _ -> false)
+                    | _ -> false)
+                ->
+                bindExpression call
             | PassingExpression _ ->
                 Error(diagnostic "SEM118" tree range "change/take is only valid on a call argument")
             | LabeledExpression _ -> Error(diagnostic "SEM141" tree range "argument label is only valid in a call")
@@ -2464,6 +2480,38 @@ module Binding =
                         { Kind = BoundUnary(BoundListAsMutableSpan, receiver)
                           Type = requestBuiltinApplication BuiltinMutableSpan payloadType
                           Origin = range })
+                | Some { Kind = ListType _ }, "IntoIter" when deferredLocals.Contains local.Id ->
+                    Error(
+                        diagnostic "SEM155" tree range $"binding '{receiverName.Text}' is required by an active defer"
+                    )
+                | Some { Kind = ListType _ }, "IntoIter" ->
+                    bindExpression receiverSyntax
+                    |> Result.map (fun receiver ->
+                        let disarm = Map.tryFind local.Id armedUses
+                        local.Available <- false
+                        local.Retirements <- local.Retirements + 1
+                        armedUses <- Map.remove local.Id armedUses
+
+                        { Kind =
+                            BoundUnary(
+                                BoundListIntoIter,
+                                { Kind = BoundTransfer(true, disarm, receiver)
+                                  Type = receiver.Type
+                                  Origin = range }
+                            )
+                          Type = receiver.Type
+                          Origin = range })
+                | Some { Kind = ListType payloadType }, "Next" when not local.Mutable ->
+                    Error(diagnostic "SEM202" tree range "List iterator Next requires a mutable iterator")
+                | Some { Kind = ListType payloadType }, "Next" ->
+                    match requestNamedApplication "Option" payloadType with
+                    | Some resultType ->
+                        bindExpression receiverSyntax
+                        |> Result.map (fun receiver ->
+                            { Kind = BoundUnary(BoundListNext, receiver)
+                              Type = resultType
+                              Origin = range })
+                    | None -> Error(diagnostic "SEM206" tree range "List.Next requires Option[T]")
                 | _ ->
                     match Map.tryFind (local.Type, methodName.Text) methods with
                     | Some target ->

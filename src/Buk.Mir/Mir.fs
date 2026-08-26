@@ -41,6 +41,8 @@ type MirUnaryOperator =
     | MirListIsEmpty
     | MirListAsSpan
     | MirListAsMutableSpan
+    | MirListIntoIter
+    | MirListNext
 
 type MirBinaryOperator =
     | MirAdd
@@ -2301,6 +2303,13 @@ module Pipeline =
                             { Point = pointId
                               Place = source
                               Kind = WriteAccess })
+                | MirUnary(MirListNext, operand) ->
+                    place [] operand
+                    |> Option.iter (fun source ->
+                        accesses.Add
+                            { Point = pointId
+                              Place = source
+                              Kind = WriteAccess })
                 | MirCall(_, arguments)
                 | MirInterfaceCall(_, _, _, arguments) ->
                     let call = directCall value
@@ -2590,6 +2599,29 @@ module Pipeline =
                         ->
                         verify operand
                     | _ -> Error "MIR072 invalid List span construction"
+                | MirUnary(MirListIntoIter, operand) ->
+                    match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
+                    | Some { Kind = MirList payload }, Some { Kind = MirList result } when payload = result ->
+                        verify operand
+                    | _ -> Error "MIR072 invalid List.IntoIter"
+                | MirUnary(MirListNext, operand) ->
+                    let validOption payload =
+                        Map.tryFind value.Type typeDefinitions
+                        |> Option.exists (fun definition ->
+                            match
+                                definition.Cases |> List.tryFind (fun case -> case.Name = "None"),
+                                definition.Cases |> List.tryFind (fun case -> case.Name = "Some")
+                            with
+                            | Some none, Some some ->
+                                none.Fields.IsEmpty && some.Fields.Length = 1 && some.Fields.Head.Type = payload
+                            | _ -> false)
+
+                    match Map.tryFind operand.Type typeDefinitions, operand.Kind with
+                    | Some { Kind = MirList payload }, MirLoadLocal local when
+                        mutableLocals.Contains local && validOption payload
+                        ->
+                        verify operand
+                    | _ -> Error "MIR072 invalid List iterator Next"
                 | MirBinary(left, operation, right) when
                     operation = MirSpanGetChecked
                     || operation = MirMutableSpanGetChecked
@@ -3758,6 +3790,7 @@ module Pipeline =
                 | MirCall(_, values)
                 | MirInterfaceCall(_, _, _, values) -> ordered values && all false values
                 | MirSumCase(_, _, values) -> ordered values && all true values
+                | MirUnary(MirListIntoIter, nested) -> validTransferValue true nested
                 | MirPass(_, _, _, _, nested)
                 | MirUnary(_, nested)
                 | MirField(nested, _)
@@ -7522,7 +7555,7 @@ module Pipeline =
                 block,
                 { Kind = MirUnary(operation, operand)
                   Type = expression.Type }
-            | HirUnary((HirListCount | HirListCapacity | HirListIsEmpty | HirListAsSpan | HirListAsMutableSpan as operation),
+            | HirUnary((HirListCount | HirListCapacity | HirListIsEmpty | HirListAsSpan | HirListAsMutableSpan | HirListIntoIter | HirListNext as operation),
                        operand) ->
                 let block, operand = lowerExpression block operand
 
@@ -7533,6 +7566,8 @@ module Pipeline =
                     | HirListIsEmpty -> MirListIsEmpty
                     | HirListAsSpan -> MirListAsSpan
                     | HirListAsMutableSpan -> MirListAsMutableSpan
+                    | HirListIntoIter -> MirListIntoIter
+                    | HirListNext -> MirListNext
                     | _ -> invalidOp "unreachable list intrinsic"
 
                 block,
@@ -9092,6 +9127,12 @@ module Pipeline =
                         stack,
                         { value with
                             Kind = MirPass(index, mode, retires, None, nested) }
+                    | MirUnary(MirListIntoIter, nested) ->
+                        let stack, nested = rewriteValue true stack nested
+
+                        stack,
+                        { value with
+                            Kind = MirUnary(MirListIntoIter, nested) }
                     | MirUnary(operation, nested) ->
                         let stack, nested = rewriteValue preserveTransfers stack nested
 

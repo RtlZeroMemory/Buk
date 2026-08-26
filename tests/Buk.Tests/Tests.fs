@@ -6011,6 +6011,35 @@ type BorrowRelationTests() =
         Assert.Equal(41, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``List IntoIter transfers ordered owned items``() =
+        let prefix =
+            "module Main; union Option[T] { None, Some(T) } func Shape(Option[i32] item): i32 { return 0; }"
+
+        let accepted =
+            prefix
+            + " func Run(using Allocator storage): i32 fails AllocError { var values = List[i32].Create(3); values.AddReserved(20); values.AddReserved(22); var iterator = take values.IntoIter(); let first = iterator.Next(); let second = iterator.Next(); let end = iterator.Next(); let left = match first { .None => 0, .Some(item) => item, }; let right = match second { .None => 0, .Some(item) => item, }; let finished = match end { .None => 0, .Some(item) => item, }; return left + right + finished; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+
+        let root = Helpers.tempSourcePackage accepted
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("list_next_index", artifact.LlvmText)
+        Assert.Contains("call i32 @HeapFree", artifact.LlvmText)
+
+        let rejected =
+            prefix
+            + " func Run(using Allocator storage): i32 fails AllocError { var values = List[i32].Create(1); var iterator = take values.IntoIter(); return values.Count(); } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+
+        let rejectedRoot = Helpers.tempSourcePackage rejected
+
+        match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
+        | Error _ -> ()
+        | Ok _ -> failwith "List.IntoIter left the transferred owner available"
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``nested Copy fields mutate through Change places``() =
         let root =
             Helpers.tempSourcePackage

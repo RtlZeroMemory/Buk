@@ -663,6 +663,105 @@ module Backend =
                                 1u,
                                 "list_span_count"
                             )
+                        | MirUnary(MirListIntoIter, operand) ->
+                            let owner =
+                                unit.Layout.StorageOwners
+                                |> List.find (fun owner -> owner.TypeId = operand.Type)
+
+                            let list = emitValue locals operand
+
+                            let count =
+                                builder.BuildExtractValue(list, owner.CountIndex.Value, "list_into_iter_count")
+
+                            builder.BuildInsertValue(list, count, owner.CapacityIndex.Value, "list_into_iter")
+                        | MirUnary(MirListNext, ({ Kind = MirLoadLocal local } as operand)) ->
+                            let owner =
+                                unit.Layout.StorageOwners
+                                |> List.find (fun owner -> owner.TypeId = operand.Type)
+
+                            let listAddress = locals[local]
+                            let list = builder.BuildLoad2(llvmType operand.Type, listAddress, "list_next_owner")
+
+                            let address =
+                                builder.BuildExtractValue(list, owner.BackingPointerIndex, "list_next_address")
+
+                            let count =
+                                builder.BuildExtractValue(list, owner.CountIndex.Value, "list_next_count")
+
+                            let total =
+                                builder.BuildExtractValue(list, owner.CapacityIndex.Value, "list_next_total")
+
+                            let hasItem =
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, count, zero64, "list_next_has_item")
+
+                            let index = builder.BuildSub(total, count, "list_next_index")
+
+                            let payloadType =
+                                match mirTypes[operand.Type].Kind with
+                                | MirList payload -> payload
+                                | _ -> invalidOp "verified consuming iterator has no element type"
+
+                            let some = mirTypes[value.Type].Cases |> List.find (fun case -> case.Name = "Some")
+                            let none = mirTypes[value.Type].Cases |> List.find (fun case -> case.Name = "None")
+
+                            let tagged case =
+                                builder.BuildInsertValue(
+                                    (llvmType value.Type).Undef,
+                                    LLVMValueRef.CreateConstInt(
+                                        context.Int32Type,
+                                        uint64 (uint32 caseTags[case.CaseId]),
+                                        false
+                                    ),
+                                    tagIndexes[value.Type],
+                                    "list_next_option_tag"
+                                )
+
+                            let hasItemBlock =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "list_next_some")
+
+                            let emptyBlock =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "list_next_none")
+
+                            let continuation =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "list_next_continue")
+
+                            builder.BuildCondBr(hasItem, hasItemBlock, emptyBlock) |> ignore
+                            builder.PositionAtEnd hasItemBlock
+
+                            let payload =
+                                builder.BuildLoad2(
+                                    llvmType payloadType,
+                                    builder.BuildGEP2(llvmType payloadType, address, [| index |], "list_next_element"),
+                                    "list_next_payload"
+                                )
+
+                            let selected =
+                                builder.BuildInsertValue(
+                                    tagged some,
+                                    payload,
+                                    fieldIndexes[some.Fields.Head.FieldId],
+                                    "list_next_some"
+                                )
+
+                            let one = LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false)
+
+                            let remaining = builder.BuildSub(count, one, "list_next_remaining")
+
+                            let updated =
+                                builder.BuildInsertValue(list, remaining, owner.CountIndex.Value, "list_next_updated")
+
+                            builder.BuildStore(updated, listAddress) |> ignore
+                            builder.BuildBr continuation |> ignore
+
+                            builder.PositionAtEnd emptyBlock
+                            let empty = tagged none
+                            builder.BuildBr continuation |> ignore
+
+                            builder.PositionAtEnd continuation
+                            let result = builder.BuildPhi(llvmType value.Type, "list_next")
+                            result.AddIncoming([| selected; empty |], [| hasItemBlock; emptyBlock |], 2u)
+                            result
+                        | MirUnary(MirListNext, _) -> invalidOp "verified consuming iterator Next has no mutable local"
                         | MirBinary(span, operation, index) when
                             operation = MirSpanGetChecked
                             || operation = MirMutableSpanGetChecked

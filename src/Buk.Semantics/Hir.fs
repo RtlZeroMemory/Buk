@@ -20,6 +20,8 @@ type HirUnaryOperator =
     | HirListIsEmpty
     | HirListAsSpan
     | HirListAsMutableSpan
+    | HirListIntoIter
+    | HirListNext
 
 type HirFailureConversion =
     | HirFailureIdentity
@@ -336,6 +338,8 @@ module Hir =
             | BoundUnary(BoundListIsEmpty, operand) -> HirUnary(HirListIsEmpty, lowerExpression operand)
             | BoundUnary(BoundListAsSpan, operand) -> HirUnary(HirListAsSpan, lowerExpression operand)
             | BoundUnary(BoundListAsMutableSpan, operand) -> HirUnary(HirListAsMutableSpan, lowerExpression operand)
+            | BoundUnary(BoundListIntoIter, operand) -> HirUnary(HirListIntoIter, lowerExpression operand)
+            | BoundUnary(BoundListNext, operand) -> HirUnary(HirListNext, lowerExpression operand)
             | BoundBinary(left, operation, right) ->
                 let operation =
                     match operation with
@@ -3141,6 +3145,7 @@ module Hir =
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, _, _, values) -> ordered values && all false values
             | HirSumCase(_, _, values) -> ordered values && all true values
+            | HirUnary(HirListIntoIter, value) -> validTransferExpression true value
             | HirPass(_, _, _, _, value)
             | HirUnary(_, value)
             | HirField(value, _)
@@ -3549,6 +3554,29 @@ module Hir =
                         ->
                         verifyExpression locals operand
                     | _ -> Error "HIR056 invalid List span construction"
+                | HirUnary(HirListIntoIter, operand) ->
+                    match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
+                    | Some { Kind = HirList payload }, Some { Kind = HirList result } when payload = result ->
+                        verifyExpression locals operand
+                    | _ -> Error "HIR056 invalid List.IntoIter"
+                | HirUnary(HirListNext, operand) ->
+                    let validOption payload =
+                        Map.tryFind expression.Type typeDefinitions
+                        |> Option.exists (fun definition ->
+                            match
+                                definition.Cases |> List.tryFind (fun case -> case.Name = "None"),
+                                definition.Cases |> List.tryFind (fun case -> case.Name = "Some")
+                            with
+                            | Some none, Some some ->
+                                none.Fields.IsEmpty && some.Fields.Length = 1 && some.Fields.Head.Type = payload
+                            | _ -> false)
+
+                    match Map.tryFind operand.Type typeDefinitions, operand.Kind with
+                    | Some { Kind = HirList payload }, HirLocal local when
+                        Map.tryFind local locals |> Option.exists snd && validOption payload
+                        ->
+                        verifyExpression locals operand
+                    | _ -> Error "HIR056 invalid List iterator Next"
                 | HirBinary(left, operation, right) when
                     operation = HirSpanGetChecked
                     || operation = HirMutableSpanGetChecked
