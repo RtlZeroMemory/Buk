@@ -37,9 +37,11 @@ Result data, Panic/Trap as separate fatal continuations, and allocation
 destination routing through `using`, `in:`, and `into:` with source-order
 evaluation, plus explicit process-root System injection through a compiler-owned
 captured Allocator plan, real System heap allocation, and automatic final-owner
-StorageReclaim transferred through `take Box[i32]`. Next: MustDrop, `use`, and
-full `defer`, after the validated lexical Copy-assignment `defer` cleanup-CFG
-spine; Phase 2 remains active.
+StorageReclaim transferred through `take Box[i32]`, plus validated concrete
+MustDrop roots and transitivity, exact `@cleanup` roles, `use`, consuming
+call-entry disarm, Unit/receivers, and a unified static cleanup/defer stack.
+Next: general defer thunks, generic cleanup specialization, and MustDrop
+return/storage carrier disposition; Phase 2 remains active.
 
 ## Phase 3 — borrow core
 

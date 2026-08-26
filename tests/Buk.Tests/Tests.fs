@@ -413,6 +413,7 @@ type BindingHirTests() =
                                                                   0,
                                                                   Take,
                                                                   true,
+                                                                  None,
                                                                   { Kind = HirLocal sourceLocal
                                                                     Type = builtins.I32
                                                                     Origin = origin }
@@ -501,6 +502,8 @@ type BindingHirTests() =
             { TypeId = recursiveTypeId
               Name = "Recursive"
               Kind = HirStruct
+              MoveOnlyRoot = false
+              MustDropRoot = false
               Fields =
                 [ { FieldId = FieldId.create 999
                     Type = recursiveTypeId } ]
@@ -788,6 +791,8 @@ type BindingHirTests() =
             { TypeId = TypeId.create 999
               Name = "Holder"
               Kind = HirStruct
+              MoveOnlyRoot = false
+              MustDropRoot = false
               Fields =
                 [ { FieldId = FieldId.create 999
                     Type = boxType } ]
@@ -968,9 +973,16 @@ type BindingHirTests() =
                                                                 arguments
                                                                 |> List.map (fun argument ->
                                                                     match argument.Kind with
-                                                                    | HirPass(index, Take, true, passed) ->
+                                                                    | HirPass(index, Take, true, disarm, passed) ->
                                                                         { argument with
-                                                                            Kind = HirPass(index, Take, false, passed) }
+                                                                            Kind =
+                                                                                HirPass(
+                                                                                    index,
+                                                                                    Take,
+                                                                                    false,
+                                                                                    disarm,
+                                                                                    passed
+                                                                                ) }
                                                                     | _ -> argument)
                                                             ) },
                                                     origin
@@ -1721,6 +1733,467 @@ type SemanticFoundationTests() =
             |> Result.isError
         )
 
+type MustDropUseTests() =
+    let source consume =
+        $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Make(): Resource {{ return Resource {{ Value: 42 }}; }} export func Main(): i32 {{ use resource = Make(); {consume} return 42; }}"
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``attributes receivers use and omitted Unit result parse canonically``() =
+        let tree = Helpers.parse (source "")
+        Assert.Empty tree.Diagnostics
+        let resource = tree.Types |> List.exactlyOne
+        Assert.Equal("must_drop", resource.Attributes.Head.Text)
+        Assert.Equal(Some Take, resource.Methods.Head.Receiver)
+        Assert.True(resource.Methods.Head.ReturnType.IsNone)
+
+        match
+            tree.Functions
+            |> List.find (fun function' -> function'.Name.Value.Text = "Main")
+            |> _.Body.Head
+        with
+        | UseStatement(Some name, _, _) -> Assert.Equal("resource", name.Text)
+        | statement -> failwithf "unexpected use syntax: %A" statement
+
+        Assert.Contains(
+            (Helpers.parse "module Main; struct R { func Bad(self i32 value) { return; } }").Diagnostics,
+            fun diagnostic -> diagnostic.Id = "SYN173"
+        )
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("")>]
+    [<InlineData("resource.Close();")>]
+    member _.``Unit cleanup and consuming disarm lower natively``(consume: string) =
+        let root = Helpers.tempSourcePackage (source consume)
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``consuming condition disarms and panic-capable call preserves cleanup``() =
+        let condition =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } func Consume(take self): bool { self.Close(); return true; } } export func Main(): i32 { use resource = Resource { Value: 1 }; if resource.Consume() { return 42; } return 0; }"
+
+        let conditionRoot = Helpers.tempSourcePackage condition
+
+        let conditionArtifact =
+            Service.build (Path.Combine(conditionRoot, "buk.toml")) (Path.Combine(conditionRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run conditionArtifact.ExecutablePath)
+
+        let acrossPanic =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Maybe(): i32 { if false { panic; } return 1; } export func Main(): i32 { use resource = Resource { Value: 1 }; return Maybe() + 41; }"
+
+        let panicRoot = Helpers.tempSourcePackage acrossPanic
+
+        let panicArtifact =
+            Service.build (Path.Combine(panicRoot, "buk.toml")) (Path.Combine(panicRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run panicArtifact.ExecutablePath)
+
+        let scalarFed =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { let n = 1; use resource = Resource { Value: n }; return n + 41; }"
+
+        let scalarRoot = Helpers.tempSourcePackage scalarFed
+
+        let scalarArtifact =
+            Service.build (Path.Combine(scalarRoot, "buk.toml")) (Path.Combine(scalarRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run scalarArtifact.ExecutablePath)
+
+        let terminalArm =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { use resource = Resource { Value: 1 }; if true { resource.Close(); return 42; } return 0; }"
+
+        let terminalRoot = Helpers.tempSourcePackage terminalArm
+
+        let terminalArtifact =
+            Service.build (Path.Combine(terminalRoot, "buk.toml")) (Path.Combine(terminalRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run terminalArtifact.ExecutablePath)
+
+        let branchLocal =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { if true { use resource = Resource { Value: 1 }; } return 42; }"
+
+        let branchRoot = Helpers.tempSourcePackage branchLocal
+
+        let branchArtifact =
+            Service.build (Path.Combine(branchRoot, "buk.toml")) (Path.Combine(branchRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run branchArtifact.ExecutablePath)
+
+        let capturedFail =
+            "module Main; union E { Bad } @must_drop struct Resource { @cleanup func Close(take self) { return; } } func Recover(take Resource resource): i32 { let value = (fail E.Bad) catch { .Bad => 42, }; resource.Close(); return value; } export func Main(): i32 { return 42; }"
+
+        Helpers.codegenReadySource capturedFail |> Pipeline.value |> ignore
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; @unknown struct R { } export func Main(): i32 { return 42; }", "SEM156")>]
+    [<InlineData("module Main; @must_drop @must_drop struct R { } export func Main(): i32 { return 42; }", "SEM157")>]
+    [<InlineData("module Main; @must_drop struct R { @cleanup func Close(self) { return; } } export func Main(): i32 { return 42; }",
+                 "SEM163")>]
+    [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self): i32 { return 0; } } export func Main(): i32 { return 42; }",
+                 "SEM163")>]
+    [<InlineData("module Main; struct R { @cleanup func Close(take self) { return; } } export func Main(): i32 { return 42; }",
+                 "SEM162")>]
+    [<InlineData("module Main; @must_drop struct R { @cleanup func A(take self) { return; } @cleanup func B(take self) { return; } } export func Main(): i32 { return 42; }",
+                 "SEM160")>]
+    [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self) { panic; } } export func Main(): i32 { return 42; }",
+                 "SEM168")>]
+    [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self) { trap; } } export func Main(): i32 { return 42; }",
+                 "SEM168")>]
+    [<InlineData("module Main; func Bad(take self) { return; } export func Main(): i32 { return 42; }", "SEM154")>]
+    [<InlineData("module Main; struct R { i32 Value; } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
+                 "SEM164")>]
+    [<InlineData("module Main; @must_drop struct R { i32 Value; } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
+                 "SEM165")>]
+    [<InlineData("module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { use a = R { Value: 1 }; use b = a; return 42; }",
+                 "SEM171")>]
+    [<InlineData("module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Escape(): R { use a = R { Value: 1 }; return a; } export func Main(): i32 { return 42; }",
+                 "SEM171")>]
+    [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self) { return; } } func Leak(take R value) { panic; } export func Main(): i32 { return 42; }",
+                 "SEM170")>]
+    [<InlineData("module Main; interface I { func Read(self): i32; } export func Main(): i32 { return 42; }", "SEM172")>]
+    [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self) { return; } } func Leak(take R value, bool stop) { return match stop { true => panic, false => value.Close(), }; } export func Main(): i32 { return 42; }",
+                 "SEM170")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { return 1; } func Consume(take R value): i32 { value.Close(); return 1; } func Leak(take R value): i32 { return Maybe() catch { .Bad => Consume(take value), }; } export func Main(): i32 { return 42; }",
+                 "SEM169")>]
+    member _.``MustDrop and cleanup contracts fail closed``(program: string, expected: string) =
+        match Helpers.bind program with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Ok _ -> failwithf "expected %s" expected
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``MustDrop and MoveOnly propagate ownership``() =
+        let transitive =
+            "module Main; @must_drop struct Leaf { i32 Value; @cleanup func Close(take self) { return; } } struct Wrapper { Leaf Item; } func Make(): Wrapper { return Wrapper { Item: Leaf { Value: 1 } }; } export func Main(): i32 { let value = Make(); return 42; }"
+
+        match Helpers.bind transitive with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM166")
+        | Ok _ -> failwith "transitive MustDrop value was admitted as an ordinary binding"
+
+        let moveOnly =
+            "module Main; @move_only struct Token { i32 Value; } func Consume(take Token value) { return; } export func Main(): i32 { let value = Token { Value: 1 }; Consume(value); return 42; }"
+
+        match Helpers.bind moveOnly with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM120")
+        | Ok _ -> failwith "MoveOnly value was implicitly copied"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``branch-only resource consumption is rejected before MIR``() =
+        let program = source "if true { resource.Close(); }"
+
+        match Helpers.bind program with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM169")
+        | Ok _ -> failwith "asymmetric resource ownership reached HIR"
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``Panic runs static cleanup and Trap bypasses it``() =
+        let lower terminal =
+            let context = Helpers.semanticContext ()
+            let builtins = Helpers.builtins context
+
+            Helpers.parse (source terminal)
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+            |> Pipeline.value
+
+        let cleanupCalls expected terminal =
+            lower terminal
+            |> _.Functions
+            |> List.collect _.Blocks
+            |> List.filter (fun block -> block.Terminator = expected)
+            |> List.collect _.Instructions
+            |> List.filter (function
+                | MirEvaluate { Kind = MirCall(_, [ { Kind = MirPass(_, Take, true, None, _) } ]) } -> true
+                | _ -> false)
+            |> List.length
+
+        Assert.Equal(1, cleanupCalls (Some MirPanic) "panic;")
+        Assert.Equal(0, cleanupCalls (Some MirTrap) "trap;")
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR and MIR require authenticated use provenance``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse (source "")
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let forgedHir =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirUse(_, local, _, value, origin) ->
+                                        HirLocalDeclaration(local, false, value, origin)
+                                    | statement -> statement) }) }
+
+        Assert.True(Hir.verify builtins forgedHir |> Result.isError)
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let deleteRegistration (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.filter (function
+                                                | MirRegisterCleanup(_, MirStaticCleanup _) -> false
+                                                | _ -> true) }) }) }
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked deleteRegistration generic
+            |> Result.isError
+        )
+
+        let replayCleanup (body: UncheckedMir) =
+            let action =
+                body.Functions
+                |> List.collect _.Blocks
+                |> List.collect _.Instructions
+                |> List.pick (function
+                    | MirRegisterCleanup(_, (MirStaticCleanup _ as action)) -> Some action
+                    | _ -> None)
+
+            let replayId = CleanupId.create 996
+
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.collect (function
+                                                | MirRunCleanups cleanupIds as run ->
+                                                    [ run
+                                                      MirRegisterCleanup(replayId, action)
+                                                      MirRunCleanups [ replayId ] ]
+                                                | instruction -> [ instruction ]) }) }) }
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked replayCleanup generic
+            |> Result.isError
+        )
+
+        let consumeContext = Helpers.semanticContext ()
+        let consumeBuiltins = Helpers.builtins consumeContext
+
+        let consumingHir =
+            Helpers.parse (source "resource.Close();")
+            |> Binding.bindModule consumeContext
+            |> Result.bind (EntryPoint.validateExecutable consumeBuiltins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let forgeDisarm replacement =
+            let expression (value: HirExpression) =
+                match value.Kind with
+                | HirCall(target, failure, disposition, arguments) ->
+                    { value with
+                        Kind =
+                            HirCall(
+                                target,
+                                failure,
+                                disposition,
+                                arguments
+                                |> List.map (fun argument ->
+                                    match argument.Kind with
+                                    | HirPass(index, mode, retires, Some _, passed) ->
+                                        { argument with
+                                            Kind = HirPass(index, mode, retires, replacement, passed) }
+                                    | _ -> argument)
+                            ) }
+                | _ -> value
+
+            { consumingHir with
+                Bodies =
+                    consumingHir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirExpressionStatement(value, origin) ->
+                                        HirExpressionStatement(expression value, origin)
+                                    | statement -> statement) }) }
+
+        Assert.True(Hir.verify consumeBuiltins (forgeDisarm None) |> Result.isError)
+
+        Assert.True(
+            Hir.verify consumeBuiltins (forgeDisarm (Some(CleanupId.create 999)))
+            |> Result.isError
+        )
+
+        let obligationContext = Helpers.semanticContext ()
+        let obligationBuiltins = Helpers.builtins obligationContext
+
+        let obligationHir =
+            Helpers.parse
+                "module Main; @must_drop struct R { @cleanup func Close(take self) { return; } } func Dispose(take R value) { value.Close(); return; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule obligationContext
+            |> Result.bind (EntryPoint.validateExecutable obligationBuiltins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let forgedObligation =
+            { obligationHir with
+                Bodies =
+                    obligationHir.Bodies
+                    |> List.map (fun body ->
+                        if
+                            not body.IsCleanup
+                            && (body.Parameters |> List.exists (fun parameter -> parameter.Mode = Take))
+                        then
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.filter (function
+                                        | HirExpressionStatement _ -> false
+                                        | _ -> true) }
+                        else
+                            body) }
+
+        Assert.True(Hir.verify obligationBuiltins forgedObligation |> Result.isError)
+
+        let returnCleanup = CleanupId.create 997
+        let returnOwner = LocalId.create 997
+
+        let forgedReturn =
+            let target = hir.Bodies |> List.find _.IsCleanup |> _.FunctionId
+
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.ResultType <> builtins.I32 && not body.IsCleanup then
+                            match body.Statements with
+                            | [ HirReturn(returnLocal, value, origin) ] ->
+                                { body with
+                                    Statements =
+                                        [ HirUse(returnCleanup, returnOwner, target, value, origin)
+                                          HirReturn(
+                                              returnLocal,
+                                              { Kind = HirLocal returnOwner
+                                                Type = value.Type
+                                                Origin = origin },
+                                              origin
+                                          ) ] }
+                            | _ -> body
+                        else
+                            body) }
+
+        Assert.True(Hir.verify builtins forgedReturn |> Result.isError)
+
+        let cleanupTarget = obligationHir.Bodies |> List.find _.IsCleanup |> _.FunctionId
+
+        let aliasLocal = LocalId.create 998
+        let aliasCleanup = CleanupId.create 998
+
+        let forgedAlias =
+            { obligationHir with
+                Bodies =
+                    obligationHir.Bodies
+                    |> List.map (fun body ->
+                        match
+                            body.IsCleanup, body.Parameters |> List.tryFind (fun parameter -> parameter.Mode = Take)
+                        with
+                        | false, Some parameter ->
+                            { body with
+                                Statements =
+                                    HirUse(
+                                        aliasCleanup,
+                                        aliasLocal,
+                                        cleanupTarget,
+                                        { Kind = HirLocal parameter.LocalId
+                                          Type = parameter.Type
+                                          Origin = body.Origin },
+                                        body.Origin
+                                    )
+                                    :: body.Statements }
+                        | _ -> body) }
+
+        Assert.True(Hir.verify obligationBuiltins forgedAlias |> Result.isError)
+
+        let obligationMir =
+            obligationHir
+            |> Hir.verify obligationBuiltins
+            |> Helpers.get
+            |> Pipeline.lower obligationBuiltins
+
+        let forgeMirAlias (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        match
+                            function'.IsCleanup,
+                            function'.Parameters |> List.tryFind (fun parameter -> parameter.Mode = Take)
+                        with
+                        | false, Some parameter ->
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.mapi (fun index block ->
+                                        if index = 0 then
+                                            { block with
+                                                Instructions =
+                                                    [ MirDeclareLocal(aliasLocal, false, parameter.Type)
+                                                      MirStoreLocal(
+                                                          aliasLocal,
+                                                          { Kind = MirLoadLocal parameter.LocalId
+                                                            Type = parameter.Type }
+                                                      )
+                                                      MirRegisterCleanup(
+                                                          aliasCleanup,
+                                                          MirStaticCleanup(aliasLocal, parameter.Type, cleanupTarget)
+                                                      ) ]
+                                                    @ block.Instructions }
+                                        else
+                                            block) }
+                        | _ -> function') }
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked forgeMirAlias obligationMir
+            |> Result.isError
+        )
+
 type QueryTests() =
     [<Fact; Trait("Category", "Query")>]
     member _.``query records edges hits and cutoff``() =
@@ -1940,7 +2413,7 @@ type MirTests() =
                                                 | MirReturn({ Kind = MirCall(target, [ argument ]) } as returned) ->
                                                     let passed =
                                                         match argument.Kind with
-                                                        | MirPass(_, _, _, value) -> value
+                                                        | MirPass(_, _, _, _, value) -> value
                                                         | _ -> argument
 
                                                     MirReturn
@@ -1949,7 +2422,7 @@ type MirTests() =
                                                                 MirCall(
                                                                     target,
                                                                     [ { argument with
-                                                                          Kind = MirPass(0, Take, false, passed) } ]
+                                                                          Kind = MirPass(0, Take, false, None, passed) } ]
                                                                 ) }
                                                 | terminator -> terminator) }) }) }
 
@@ -1969,9 +2442,11 @@ type MirTests() =
             |> List.collect _.Blocks
             |> List.collect _.Instructions
             |> List.pick (function
-                | MirEvaluate { Kind = MirCall(_, [ { Kind = MirPass(_, Take, true, { Kind = MirLoadLocal local }) } ]) }
+                | MirEvaluate { Kind = MirCall(_,
+                                               [ { Kind = MirPass(_, Take, true, _, { Kind = MirLoadLocal local }) } ]) }
                 | MirStoreLocal(_,
-                                { Kind = MirCall(_, [ { Kind = MirPass(_, Take, true, { Kind = MirLoadLocal local }) } ]) }) ->
+                                { Kind = MirCall(_,
+                                                 [ { Kind = MirPass(_, Take, true, _, { Kind = MirLoadLocal local }) } ]) }) ->
                     Some local
                 | _ -> None)
 
@@ -2320,7 +2795,7 @@ type MirTests() =
                                                     Some(
                                                         MirInvokePanic(
                                                             target,
-                                                            [ { Kind = MirPass(0, Look, false, nested)
+                                                            [ { Kind = MirPass(0, Look, false, None, nested)
                                                                 Type = nested.Type } ],
                                                             success,
                                                             panic
@@ -2450,7 +2925,7 @@ type MirTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirRunDefers cleanupIds -> MirRunDefers(List.rev cleanupIds)
+                                                | MirRunCleanups cleanupIds -> MirRunCleanups(List.rev cleanupIds)
                                                 | instruction -> instruction) }) }) }
 
         Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked wrongOrder generic |> Result.isError)
@@ -2468,14 +2943,16 @@ type MirTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirRegisterDefer(cleanupId, actions) ->
-                                                    MirRegisterDefer(
+                                                | MirRegisterCleanup(cleanupId, MirDeferredAssignments actions) ->
+                                                    MirRegisterCleanup(
                                                         cleanupId,
-                                                        actions
-                                                        |> List.map (fun (local, value) ->
-                                                            local,
-                                                            { value with
-                                                                Kind = MirCall(body.MainFunctionId, []) })
+                                                        MirDeferredAssignments(
+                                                            actions
+                                                            |> List.map (fun (local, value) ->
+                                                                local,
+                                                                { value with
+                                                                    Kind = MirCall(body.MainFunctionId, []) })
+                                                        )
                                                     )
                                                 | instruction -> instruction) }) }) }
 
@@ -2488,7 +2965,7 @@ type MirTests() =
                 function'.Blocks
                 |> List.collect _.Instructions
                 |> List.pick (function
-                    | MirRegisterDefer(_, actions) -> Some actions
+                    | MirRegisterCleanup(_, MirDeferredAssignments actions) -> Some actions
                     | _ -> None)
 
             { body with
@@ -2497,7 +2974,8 @@ type MirTests() =
                           Blocks =
                               function'.Blocks
                               @ [ { Id = BlockId.create 999
-                                    Instructions = [ MirRegisterDefer(CleanupId.create 999, actions) ]
+                                    Instructions =
+                                      [ MirRegisterCleanup(CleanupId.create 999, MirDeferredAssignments actions) ]
                                     Terminator =
                                       Some(
                                           MirReturn
@@ -2538,14 +3016,16 @@ type MirTests() =
                                             Instructions =
                                                 block.Instructions
                                                 |> List.collect (function
-                                                    | MirRegisterDefer(_,
-                                                                       [ _, ({ Kind = MirLoadLocal source } as value) ]) as registration ->
+                                                    | MirRegisterCleanup(_,
+                                                                         MirDeferredAssignments [ _,
+                                                                                                  ({ Kind = MirLoadLocal source } as value) ]) as registration ->
                                                         let argument =
                                                             { Kind =
                                                                 MirPass(
                                                                     0,
                                                                     Take,
                                                                     true,
+                                                                    None,
                                                                     { Kind = MirLoadLocal source
                                                                       Type = value.Type }
                                                                 )
@@ -2575,8 +3055,8 @@ type MirTests() =
             ready.Functions |> List.collect _.Blocks |> List.collect _.Instructions,
             fun instruction ->
                 match instruction with
-                | MirRegisterDefer _
-                | MirRunDefers _ -> true
+                | MirRegisterCleanup _
+                | MirRunCleanups _ -> true
                 | _ -> false
         )
 
@@ -2591,7 +3071,8 @@ type MirTests() =
                                 |> List.mapi (fun index block ->
                                     if index = 0 then
                                         { block with
-                                            Instructions = MirRunDefers [ CleanupId.create 999 ] :: block.Instructions }
+                                            Instructions =
+                                                MirRunCleanups [ CleanupId.create 999 ] :: block.Instructions }
                                     else
                                         block) }) }
 
@@ -2675,6 +3156,8 @@ type MirTests() =
             { TypeId = TypeId.create 999
               Name = "Holder"
               Kind = MirStruct
+              MoveOnlyRoot = false
+              MustDropRoot = false
               Fields =
                 [ { FieldId = FieldId.create 999
                     Type = boxType } ]
@@ -2875,7 +3358,8 @@ type MirTests() =
         let rec unretire (value: MirValue) =
             let kind =
                 match value.Kind with
-                | MirPass(index, Take, true, passed) when value.Type = boxType -> MirPass(index, Take, false, passed)
+                | MirPass(index, Take, true, disarm, passed) when value.Type = boxType ->
+                    MirPass(index, Take, false, disarm, passed)
                 | MirCall(target, arguments) -> MirCall(target, arguments |> List.map unretire)
                 | other -> other
 
@@ -3059,6 +3543,8 @@ type MirTests() =
                     [ { TypeId = recursiveTypeId
                         Name = "Recursive"
                         Kind = MirStruct
+                        MoveOnlyRoot = false
+                        MustDropRoot = false
                         Fields =
                           [ { FieldId = FieldId.create 999
                               Type = recursiveTypeId } ]

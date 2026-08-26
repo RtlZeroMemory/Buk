@@ -5,6 +5,7 @@ open Buk.Base
 type BuiltinTypes =
     { I32: TypeId
       Bool: TypeId
+      Unit: TypeId
       Allocator: TypeId
       Box: TypeId
       AllocError: TypeId }
@@ -31,7 +32,7 @@ module SemanticContext =
           NextBody = 1
           NextLocal = 1
           NextCleanup = 1
-          NextType = 6
+          NextType = 7
           NextField = 1
           NextCase = 1
           NextInterface = 1
@@ -39,9 +40,10 @@ module SemanticContext =
           Builtins =
             { I32 = TypeId.create 1
               Bool = TypeId.create 2
-              Allocator = TypeId.create 3
-              Box = TypeId.create 4
-              AllocError = TypeId.create 5 } }
+              Unit = TypeId.create 3
+              Allocator = TypeId.create 4
+              Box = TypeId.create 5
+              AllocError = TypeId.create 6 } }
 
     let builtins context = context.Builtins
 

@@ -14,7 +14,7 @@
   "activeGoal": "SC-007-mustdrop-use-defer",
   "nextGoal": "SC-007-mustdrop-use-defer",
   "nextGoalProfile": "semantic-core",
-  "nextGoalMission": "Implement semantic MustDrop, @cleanup, use, consuming disarm, reverse-order cleanup, and defer without a universal destructor.",
+  "nextGoalMission": "Complete general defer thunks, generic cleanup specialization, and MustDrop return/storage carrier disposition on the validated static cleanup stack.",
   "rootProfile": "native-spine",
   "blockers": [],
   "features": {

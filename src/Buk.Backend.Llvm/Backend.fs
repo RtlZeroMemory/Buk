@@ -64,11 +64,16 @@ module Backend =
                             context.CreateNamedStruct($"buk_type_{TypeId.value definition.TypeId}")
                         )
 
+                    let unitType = context.CreateNamedStruct("buk_unit")
+                    unitType.StructSetBody([||], false)
+
                     let llvmType type' =
                         if type' = unit.Builtins.I32 then
                             context.Int32Type
                         elif type' = unit.Builtins.Bool then
                             context.Int1Type
+                        elif type' = unit.Builtins.Unit then
+                            unitType
                         elif type' = unit.Builtins.Allocator then
                             allocatorType
                         elif type' = unit.Builtins.AllocError then
@@ -116,6 +121,12 @@ module Backend =
 
                     try
                         let allocatorLayout = unit.Layout.CapturedCapabilities |> List.exactlyOne
+
+                        if
+                            targetData.ABISizeOfType unitType <> 0UL
+                            || targetData.ABIAlignmentOfType unitType <> 1u
+                        then
+                            invalidOp "LLVM Unit layout differs from the verified builtin layout"
 
                         if
                             allocatorLayout.TypeId <> unit.Builtins.Allocator
@@ -224,6 +235,8 @@ module Backend =
                             4UL
                         elif typeId = unit.Builtins.Bool then
                             1UL
+                        elif typeId = unit.Builtins.Unit then
+                            0UL
                         elif typeId = unit.Builtins.Allocator then
                             16UL
                         else
@@ -287,16 +300,17 @@ module Backend =
                             LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 number), true)
                         | MirBooleanConstant boolean ->
                             LLVMValueRef.CreateConstInt(context.Int1Type, (if boolean then 1UL else 0UL), false)
+                        | MirUnitConstant -> LLVMValueRef.CreateConstNamedStruct(unitType, [||])
                         | MirLoadLocal local ->
                             builder.BuildLoad2(llvmType value.Type, locals[local], $"load_{LocalId.value local}")
-                        | MirPass(_, _, _, passed) -> emitValue locals passed
+                        | MirPass(_, _, _, _, passed) -> emitValue locals passed
                         | MirCall(target, arguments) ->
                             let functionValue, functionType = functions[target]
 
                             let argument (value: MirValue) =
                                 match value.Kind with
-                                | MirPass(index, Change, _, { Kind = MirLoadLocal local }) -> index, locals[local]
-                                | MirPass(index, _, _, passed) -> index, emitValue locals passed
+                                | MirPass(index, Change, _, _, { Kind = MirLoadLocal local }) -> index, locals[local]
+                                | MirPass(index, _, _, _, passed) -> index, emitValue locals passed
                                 | _ -> invalidOp "verified call argument has no passing mode"
 
                             builder.BuildCall2(
@@ -492,8 +506,8 @@ module Backend =
                                 | MirStoreLocal(local, value) ->
                                     builder.BuildStore(emitValue locals value, locals[local]) |> ignore
                                 | MirEvaluate value -> emitValue locals value |> ignore
-                                | MirRegisterDefer _
-                                | MirRunDefers _ -> invalidOp "semantic defer reached LLVM emission"
+                                | MirRegisterCleanup _
+                                | MirRunCleanups _ -> invalidOp "semantic cleanup reached LLVM emission"
                                 | MirStorageReclaim(local, typeId) ->
                                     let owner =
                                         unit.Layout.StorageOwners |> List.find (fun owner -> owner.TypeId = typeId)
@@ -606,8 +620,9 @@ module Backend =
 
                                 let argument (value: MirValue) =
                                     match value.Kind with
-                                    | MirPass(index, Change, _, { Kind = MirLoadLocal local }) -> index, locals[local]
-                                    | MirPass(index, _, _, passed) -> index, emitValue locals passed
+                                    | MirPass(index, Change, _, _, { Kind = MirLoadLocal local }) ->
+                                        index, locals[local]
+                                    | MirPass(index, _, _, _, passed) -> index, emitValue locals passed
                                     | _ -> invalidOp "verified invoke argument has no passing mode"
 
                                 let outcome =
@@ -645,8 +660,9 @@ module Backend =
 
                                 let argument (value: MirValue) =
                                     match value.Kind with
-                                    | MirPass(index, Change, _, { Kind = MirLoadLocal local }) -> index, locals[local]
-                                    | MirPass(index, _, _, passed) -> index, emitValue locals passed
+                                    | MirPass(index, Change, _, _, { Kind = MirLoadLocal local }) ->
+                                        index, locals[local]
+                                    | MirPass(index, _, _, _, passed) -> index, emitValue locals passed
                                     | _ -> invalidOp "verified invoke argument has no passing mode"
 
                                 let outcome =
@@ -684,8 +700,9 @@ module Backend =
 
                                 let argument (value: MirValue) =
                                     match value.Kind with
-                                    | MirPass(index, Change, _, { Kind = MirLoadLocal local }) -> index, locals[local]
-                                    | MirPass(index, _, _, passed) -> index, emitValue locals passed
+                                    | MirPass(index, Change, _, _, { Kind = MirLoadLocal local }) ->
+                                        index, locals[local]
+                                    | MirPass(index, _, _, _, passed) -> index, emitValue locals passed
                                     | _ -> invalidOp "verified invoke argument has no passing mode"
 
                                 let outcome =
@@ -709,8 +726,9 @@ module Backend =
 
                                 let argument (value: MirValue) =
                                     match value.Kind with
-                                    | MirPass(index, Change, _, { Kind = MirLoadLocal local }) -> index, locals[local]
-                                    | MirPass(index, _, _, passed) -> index, emitValue locals passed
+                                    | MirPass(index, Change, _, _, { Kind = MirLoadLocal local }) ->
+                                        index, locals[local]
+                                    | MirPass(index, _, _, _, passed) -> index, emitValue locals passed
                                     | _ -> invalidOp "verified invoke argument has no passing mode"
 
                                 let outcome =
@@ -771,7 +789,7 @@ module Backend =
                                     arguments
                                     |> List.find (fun value ->
                                         match value.Kind with
-                                        | MirPass(candidate, _, _, _) -> candidate = index
+                                        | MirPass(candidate, _, _, _, _) -> candidate = index
                                         | _ -> false)
 
                                 let payload = emitValue locals (passed 0)

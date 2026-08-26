@@ -29,6 +29,7 @@ type TokenKind =
     | BreakKeyword
     | ContinueKeyword
     | DeferKeyword
+    | UseKeyword
     | TrueKeyword
     | FalseKeyword
     | StructKeyword
@@ -47,6 +48,7 @@ type TokenKind =
     | ChangeKeyword
     | TakeKeyword
     | UsingKeyword
+    | At
     | Identifier
     | Integer
     | Semicolon
@@ -182,12 +184,15 @@ type StatementSyntax =
     | BreakStatement of TextRange
     | ContinueStatement of TextRange
     | DeferStatement of StatementSyntax list * TextRange
+    | UseStatement of Token option * ExpressionSyntax * TextRange
     | BlockStatement of StatementSyntax list * TextRange
 
 type FunctionSyntax =
-    { ExportKeyword: Token option
+    { Attributes: Token list
+      ExportKeyword: Token option
       Name: Token option
       GenericParameters: GenericParameterSyntax list
+      Receiver: PassingMode option
       Parameters: ParameterSyntax list
       ReturnType: TypeSyntax option
       FailureType: TypeSyntax option
@@ -207,7 +212,8 @@ type FieldSyntax =
       Range: TextRange }
 
 type TypeDeclarationSyntax =
-    { ExportKeyword: Token option
+    { Attributes: Token list
+      ExportKeyword: Token option
       Kind: TypeDeclarationKindSyntax
       Name: Token option
       GenericParameters: GenericParameterSyntax list
@@ -295,6 +301,7 @@ module Lexer =
         | "break" -> BreakKeyword
         | "continue" -> ContinueKeyword
         | "defer" -> DeferKeyword
+        | "use" -> UseKeyword
         | "true" -> TrueKeyword
         | "false" -> FalseKeyword
         | "struct" -> StructKeyword
@@ -428,6 +435,7 @@ module Lexer =
                 | '*' -> addSingle Star start
                 | '/' -> addSingle Slash start
                 | '%' -> addSingle Percent start
+                | '@' -> addSingle At start
                 | '=' when index < text.Length && text[index] = '>' ->
                     index <- index + 1
                     addToken FatArrow start index
@@ -616,11 +624,7 @@ module Parser =
                         expect "SYN053" Identifier "expected type parameter"
                         |> Option.iter (TypeParameterSyntax >> parameters.Add)
 
-                    if at Comma then
-                        advance () |> ignore
-                        more <- not (at RightBracket)
-                    else
-                        more <- false
+                    if at Comma then advance () |> ignore else more <- false
 
                 expect "SYN052" RightBracket "expected ']' after generic parameters" |> ignore
 
@@ -1061,6 +1065,13 @@ module Parser =
             | DeferKeyword ->
                 advance () |> ignore
                 DeferStatement(parseBlock (), rangeFrom start)
+            | UseKeyword ->
+                advance () |> ignore
+                let name = expect "SYN077" Identifier "expected resource binding name"
+                expect "SYN078" Equal "expected '=' in resource binding" |> ignore
+                let value = parseExpression ()
+                expect "SYN079" Semicolon "expected ';' after resource binding" |> ignore
+                UseStatement(name, value, rangeFrom start)
             | LeftBrace -> BlockStatement(parseBlock (), rangeFrom start)
             | Identifier when position + 1 < tokens.Length && tokens[position + 1].Kind = Equal ->
                 let name = advance ()
@@ -1100,12 +1111,52 @@ module Parser =
 
             constraints |> Seq.toList
 
-        let parseFunction exportKeyword start =
+        let parseAttributes () =
+            let attributes = ResizeArray<Token>()
+
+            while at At do
+                advance () |> ignore
+
+                match expect "SYN080" Identifier "expected attribute name after '@'" with
+                | Some name -> attributes.Add name
+                | None -> ()
+
+            attributes |> Seq.toList
+
+        let parseFunction attributes exportKeyword start =
             expect "SYN059" FuncKeyword "expected 'func'" |> ignore
             let name = expect "SYN005" Identifier "expected function name"
             let genericParameters = parseGenericParameters ()
             expect "SYN006" LeftParen "expected '('" |> ignore
             let parameters = ResizeArray<ParameterSyntax>()
+
+            let receiver =
+                let explicitMode = at ChangeKeyword || at TakeKeyword
+                let selfOffset = if explicitMode then 1 else 0
+
+                if
+                    position + selfOffset < tokens.Length
+                    && tokens[position + selfOffset].Kind = Identifier
+                    && tokens[position + selfOffset].Text = "self"
+                then
+                    let mode =
+                        if at ChangeKeyword then
+                            advance () |> ignore
+                            Change
+                        elif at TakeKeyword then
+                            advance () |> ignore
+                            Take
+                        else
+                            Look
+
+                    advance () |> ignore
+
+                    if not (at RightParen) then
+                        expect "SYN173" Comma "expected ',' after receiver" |> ignore
+
+                    Some mode
+                else
+                    None
 
             if not (at RightParen) then
                 let mutable more = true
@@ -1147,8 +1198,13 @@ module Parser =
                         more <- false
 
             expect "SYN007" RightParen "expected ')'" |> ignore
-            expect "SYN008" Colon "expected ':' before return type" |> ignore
-            let returnType = Some(parseType ())
+
+            let returnType =
+                if at Colon then
+                    advance () |> ignore
+                    Some(parseType ())
+                else
+                    None
 
             let failureType =
                 if at FailsKeyword then
@@ -1167,9 +1223,11 @@ module Parser =
                 else
                     parseBlock ()
 
-            { ExportKeyword = exportKeyword
+            { Attributes = attributes
+              ExportKeyword = exportKeyword
               Name = name
               GenericParameters = genericParameters
+              Receiver = receiver
               Parameters = parameters |> Seq.toList
               ReturnType = returnType
               FailureType = failureType
@@ -1246,6 +1304,7 @@ module Parser =
 
         while not (at EndOfFile) do
             let start = (current ()).Range.Start
+            let attributes = parseAttributes ()
             let exportKeyword = if at ExportKeyword then Some(advance ()) else None
 
             let view =
@@ -1256,6 +1315,12 @@ module Parser =
                     false
 
             if not view && at InterfaceKeyword then
+                if not attributes.IsEmpty then
+                    diagnostics.Add
+                        { Id = "SYN082"
+                          Range = attributes.Head.Range
+                          Message = "attributes are only valid on types and functions" }
+
                 advance () |> ignore
                 let name = expect "SYN065" Identifier "expected interface name"
                 let genericParameters = parseGenericParameters ()
@@ -1267,11 +1332,12 @@ module Parser =
 
                 while not (at RightBrace) && not (at EndOfFile) do
                     let memberStart = (current ()).Range.Start
+                    let memberAttributes = parseAttributes ()
                     let memberExport = if at ExportKeyword then Some(advance ()) else None
 
                     if at FuncKeyword then
-                        methods.Add(parseFunction memberExport memberStart)
-                    elif memberExport.IsSome then
+                        methods.Add(parseFunction memberAttributes memberExport memberStart)
+                    elif memberExport.IsSome || not memberAttributes.IsEmpty then
                         diagnostics.Add
                             { Id = "SYN067"
                               Range = (current ()).Range
@@ -1300,6 +1366,12 @@ module Parser =
                       Methods = methods |> Seq.toList
                       Range = rangeFrom start }
             elif not view && at ConformKeyword then
+                if not attributes.IsEmpty then
+                    diagnostics.Add
+                        { Id = "SYN082"
+                          Range = attributes.Head.Range
+                          Message = "attributes are only valid on types and functions" }
+
                 if exportKeyword.IsSome then
                     diagnostics.Add
                         { Id = "SYN070"
@@ -1324,9 +1396,15 @@ module Parser =
 
                     while not (at RightBrace) && not (at EndOfFile) do
                         let memberStart = (current ()).Range.Start
+                        let memberAttributes = parseAttributes ()
 
                         if at FuncKeyword then
-                            methods.Add(parseFunction None memberStart)
+                            methods.Add(parseFunction memberAttributes None memberStart)
+                        elif not memberAttributes.IsEmpty then
+                            diagnostics.Add
+                                { Id = "SYN082"
+                                  Range = memberAttributes.Head.Range
+                                  Message = "attributes are only valid on functions" }
                         elif at TypeKeyword then
                             associatedTypes.Add(parseAssociatedType ())
                         elif at ConstKeyword then
@@ -1362,11 +1440,18 @@ module Parser =
                 while not (at RightBrace) && not (at EndOfFile) do
                     let before = position
                     let fieldStart = (current ()).Range.Start
+                    let memberAttributes = parseAttributes ()
                     let memberExport = if at ExportKeyword then Some(advance ()) else None
 
                     if at FuncKeyword then
-                        methods.Add(parseFunction memberExport fieldStart)
+                        methods.Add(parseFunction memberAttributes memberExport fieldStart)
                     else
+                        if not memberAttributes.IsEmpty then
+                            diagnostics.Add
+                                { Id = "SYN082"
+                                  Range = memberAttributes.Head.Range
+                                  Message = "attributes are only valid on functions" }
+
                         if memberExport.IsSome then
                             diagnostics.Add
                                 { Id = "SYN075"
@@ -1388,7 +1473,8 @@ module Parser =
                 expect "SYN031" RightBrace "expected '}' after struct" |> ignore
 
                 types.Add(
-                    { ExportKeyword = exportKeyword
+                    { Attributes = attributes
+                      ExportKeyword = exportKeyword
                       Kind = if view then ViewStructDeclaration else StructDeclaration
                       Name = name
                       GenericParameters = genericParameters
@@ -1419,11 +1505,18 @@ module Parser =
                 while not (at RightBrace) && not (at EndOfFile) do
                     let before = position
                     let caseStart = (current ()).Range.Start
+                    let memberAttributes = parseAttributes ()
                     let memberExport = if at ExportKeyword then Some(advance ()) else None
 
                     if at FuncKeyword then
-                        methods.Add(parseFunction memberExport caseStart)
+                        methods.Add(parseFunction memberAttributes memberExport caseStart)
                     else
+                        if not memberAttributes.IsEmpty then
+                            diagnostics.Add
+                                { Id = "SYN082"
+                                  Range = memberAttributes.Head.Range
+                                  Message = "attributes are only valid on functions" }
+
                         if memberExport.IsSome then
                             diagnostics.Add
                                 { Id = "SYN076"
@@ -1466,7 +1559,8 @@ module Parser =
                 expect "SYN046" RightBrace "expected '}' after sum type" |> ignore
 
                 types.Add(
-                    { ExportKeyword = exportKeyword
+                    { Attributes = attributes
+                      ExportKeyword = exportKeyword
                       Kind = kind
                       Name = name
                       GenericParameters = genericParameters
@@ -1490,7 +1584,7 @@ module Parser =
 
                 advance () |> ignore
             else
-                functions.Add(parseFunction exportKeyword start)
+                functions.Add(parseFunction attributes exportKeyword start)
 
         { FileId = Text.fileId source
           ModulePath = modulePath

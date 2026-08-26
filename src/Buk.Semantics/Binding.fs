@@ -47,8 +47,9 @@ type BoundMatchArm =
 and BoundExpressionKind =
     | BoundInt32Constant of int32
     | BoundBooleanConstant of bool
+    | BoundUnitConstant
     | BoundLocal of LocalId
-    | BoundPass of int * PassingMode * bool * BoundExpression
+    | BoundPass of int * PassingMode * bool * CleanupId option * BoundExpression
     | BoundCall of FunctionId * TypeId option * BoundCallFailure option * BoundExpression list
     | BoundBoxCreate of TypeId * BoundCallFailure * BoundExpression list
     | BoundInterfaceCall of TypeId * InterfaceId * FunctionId * BoundExpression list
@@ -82,6 +83,7 @@ type BoundStatement =
     | BoundBreak of TextRange
     | BoundContinue of TextRange
     | BoundDefer of CleanupId * BoundStatement list * TextRange
+    | BoundUse of CleanupId * LocalId * FunctionId * BoundExpression * TextRange
     | BoundBlock of BoundStatement list * TextRange
 
 type BoundParameter =
@@ -105,6 +107,7 @@ type BoundFunction =
       Exported: bool
       OwnerTypeId: TypeId option
       ConformanceId: ConformanceId option
+      IsCleanup: bool
       Parameters: BoundParameter list
       ResultType: TypeId
       FailureType: TypeId option
@@ -130,6 +133,8 @@ type SemanticTypeDefinition =
       Name: string
       Exported: bool
       Kind: SemanticTypeKind
+      MoveOnlyRoot: bool
+      MustDropRoot: bool
       Fields: SemanticField list
       Cases: SemanticCase list
       Origin: TextRange }
@@ -228,6 +233,7 @@ type private FunctionHeader =
       Exported: bool
       OwnerTypeId: TypeId option
       ConformanceId: ConformanceId option
+      IsCleanup: bool
       GenericParameters: SemanticGenericParameter list
       Constraints: SemanticConstraint list
       ParameterNames: string list
@@ -288,6 +294,7 @@ module Binding =
     let private reservedTypeName name =
         name = "i32"
         || name = "bool"
+        || name = "Unit"
         || name = "Allocator"
         || name = "Box"
         || name = "AllocError"
@@ -353,6 +360,12 @@ module Binding =
         match syntax.Name with
         | None -> Error(diagnostic "SEM008" tree syntax.Range "function name is missing")
         | Some name ->
+            let receiverType =
+                match syntax.Receiver, ownerTypeId with
+                | None, _ -> Ok []
+                | Some _, Some owner -> Ok [ owner ]
+                | Some _, None -> Error(diagnostic "SEM154" tree syntax.Range "receiver requires an owning type")
+
             let parameterTypes =
                 syntax.Parameters
                 |> List.map (fun (parameter: ParameterSyntax) -> resolveType (Some parameter.Type))
@@ -372,11 +385,12 @@ module Binding =
                        else
                            None))
 
-            match errors, resultType, failureType with
-            | problem :: _, _, _ -> Error problem
-            | [], Error problem, _ -> Error problem
-            | [], _, Some(Error problem) -> Error problem
-            | [], Ok resultType, failureType ->
+            match errors, receiverType, resultType, failureType with
+            | problem :: _, _, _, _ -> Error problem
+            | [], Error problem, _, _ -> Error problem
+            | [], _, Error problem, _ -> Error problem
+            | [], _, _, Some(Error problem) -> Error problem
+            | [], Ok receiverTypes, Ok resultType, failureType ->
                 let functionId, bodyId = allocate ()
 
                 Ok
@@ -387,18 +401,25 @@ module Binding =
                       Exported = syntax.ExportKeyword.IsSome
                       OwnerTypeId = ownerTypeId
                       ConformanceId = conformanceId
+                      IsCleanup = syntax.Attributes |> List.exists (fun attribute -> attribute.Text = "cleanup")
                       GenericParameters = genericParameters
                       Constraints = constraints
                       ParameterNames =
-                        syntax.Parameters
-                        |> List.map (fun parameter -> parameter.Name |> Option.map _.Text |> Option.defaultValue "")
-                      ParameterUsings = syntax.Parameters |> List.map _.IsUsing
-                      ParameterModes = syntax.Parameters |> List.map _.Mode
+                        (syntax.Receiver |> Option.map (fun _ -> [ "self" ]) |> Option.defaultValue [])
+                        @ (syntax.Parameters
+                           |> List.map (fun parameter -> parameter.Name |> Option.map _.Text |> Option.defaultValue ""))
+                      ParameterUsings =
+                        (syntax.Receiver |> Option.map (fun _ -> [ false ]) |> Option.defaultValue [])
+                        @ (syntax.Parameters |> List.map _.IsUsing)
+                      ParameterModes =
+                        (syntax.Receiver |> Option.map List.singleton |> Option.defaultValue [])
+                        @ (syntax.Parameters |> List.map _.Mode)
                       ParameterTypes =
-                        parameterTypes
-                        |> List.choose (function
-                            | Ok value -> Some value
-                            | Error _ -> None)
+                        receiverTypes
+                        @ (parameterTypes
+                           |> List.choose (function
+                               | Ok value -> Some value
+                               | Error _ -> None))
                       ResultType = resultType
                       FailureType = failureType |> Option.bind Result.toOption }
 
@@ -407,6 +428,8 @@ module Binding =
         (knownTypes: Map<string, TypeId>)
         (typeDefinitions: Map<TypeId, SemanticTypeDefinition>)
         (headers: Map<string, FunctionHeader>)
+        (methods: Map<TypeId * string, FunctionHeader>)
+        (cleanupByType: Map<TypeId, FunctionHeader>)
         (resolveType: TypeSyntax option -> Result<TypeId, Diagnostic>)
         (resolveTypeExpression: ExpressionSyntax -> Result<TypeId, Diagnostic>)
         (resolveFunctionExpression: ExpressionSyntax -> Result<FunctionHeader, Diagnostic>)
@@ -436,6 +459,7 @@ module Binding =
         let mutable captureFailure = false
         let mutable expectedType = None
         let mutable deferredLocals = Set.empty<LocalId>
+        let mutable armedUses = Map.empty<LocalId, CleanupId>
         let mutable ownerScopeDepth = 0
 
         let bindCaptured bind syntax =
@@ -460,7 +484,7 @@ module Binding =
             result
 
         let rec isCopy visiting typeId =
-            if typeId = builtins.I32 || typeId = builtins.Bool then
+            if typeId = builtins.I32 || typeId = builtins.Bool || typeId = builtins.Unit then
                 true
             elif Set.contains typeId visiting then
                 true
@@ -470,9 +494,51 @@ module Binding =
                 | Some definition ->
                     match definition.Kind with
                     | BoxType _ -> false
+                    | _ when definition.MoveOnlyRoot || definition.MustDropRoot -> false
                     | _ ->
                         (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                         |> List.forall (fun field -> isCopy (Set.add typeId visiting) field.Type)
+
+        let rec isMustDrop visiting typeId =
+            if Set.contains typeId visiting then
+                false
+            else
+                match Map.tryFind typeId typeDefinitions with
+                | None -> false
+                | Some definition ->
+                    definition.MustDropRoot
+                    || ((definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                        |> List.exists (fun field -> isMustDrop (Set.add typeId visiting) field.Type))
+
+        let rec expressionLocals (expression: BoundExpression) =
+            let many values = values |> List.collect expressionLocals
+
+            match expression.Kind with
+            | BoundLocal local -> [ local ]
+            | BoundCall(_, _, _, values)
+            | BoundBoxCreate(_, _, values)
+            | BoundInterfaceCall(_, _, _, values)
+            | BoundSumCase(_, _, values) -> many values
+            | BoundPass(_, _, _, _, value)
+            | BoundUnary(_, value)
+            | BoundField(value, _)
+            | BoundIs(value, _, _, _) -> expressionLocals value
+            | BoundBinary(left, _, right) -> expressionLocals left @ expressionLocals right
+            | BoundProduct(_, fields) -> fields |> List.collect (snd >> expressionLocals)
+            | BoundMatch(subject, _, arms, _) ->
+                expressionLocals subject
+                @ (arms
+                   |> List.collect (fun arm ->
+                       (arm.Condition |> Option.map expressionLocals |> Option.defaultValue [])
+                       @ expressionLocals arm.Value))
+            | BoundFail(_, value, _, _)
+            | BoundTryResult(value, _, _, _, _, _, _, _)
+            | BoundAttempt(value, _, _, _, _) -> expressionLocals value
+            | BoundCatch(value, _, handler, _) -> expressionLocals value @ expressionLocals handler
+            | _ -> []
+
+        let armedLocals expression =
+            expressionLocals expression |> List.filter armedUses.ContainsKey |> Set.ofList
 
         let isBox typeId =
             Map.tryFind typeId typeDefinitions
@@ -518,22 +584,39 @@ module Binding =
             |> List.iter (locals.Remove >> ignore)
 
         let parameters =
-            (header.Syntax.Parameters, header.ParameterTypes)
-            ||> List.zip
-            |> List.choose (fun (syntax, type') ->
-                match syntax.Name with
-                | None ->
-                    errors.Add(diagnostic "SEM012" tree syntax.Range "parameter name is missing")
+            List.zip
+                (List.zip3 header.ParameterNames header.ParameterUsings header.ParameterModes)
+                header.ParameterTypes
+            |> List.choose (fun ((name, isUsing, mode), type') ->
+                if String.IsNullOrEmpty name then
+                    errors.Add(diagnostic "SEM012" tree header.Syntax.Range "parameter name is missing")
                     None
-                | Some name ->
-                    addLocal name.Text type' (syntax.Mode = Change) syntax.Range
+                else
+                    addLocal name type' (mode = Change) header.Syntax.Range
                     |> Option.map (fun localId ->
                         { LocalId = localId
-                          Name = name.Text
-                          IsUsing = syntax.IsUsing
-                          Mode = syntax.Mode
+                          Name = name
+                          IsUsing = isUsing
+                          Mode = mode
                           Type = type'
-                          Origin = syntax.Range }))
+                          Origin = header.Syntax.Range }))
+
+        let validateMustDropExit range =
+            if not header.IsCleanup then
+                parameters
+                |> List.filter (fun parameter ->
+                    parameter.Mode = Take
+                    && isMustDrop Set.empty parameter.Type
+                    && (locals.Values
+                        |> Seq.exists (fun local -> local.Id = parameter.LocalId && local.Available)))
+                |> List.iter (fun parameter ->
+                    errors.Add(
+                        diagnostic
+                            "SEM170"
+                            tree
+                            range
+                            $"MustDrop parameter '{parameter.Name}' is not consumed or transferred"
+                    ))
 
         let rec bindPattern subjectType allowBindings syntax =
             match syntax with
@@ -735,7 +818,7 @@ module Binding =
             | BoundCall(_, _, _, arguments)
             | BoundInterfaceCall(_, _, _, arguments)
             | BoundSumCase(_, _, arguments) -> many arguments
-            | BoundPass(_, _, _, operand)
+            | BoundPass(_, _, _, _, operand)
             | BoundUnary(_, operand)
             | BoundField(operand, _)
             | BoundIs(operand, _, _, _) -> capturedFailures operand
@@ -1005,8 +1088,17 @@ module Binding =
                                             $"argument {index + 1} to '{name.Text}' has the wrong type"
                                     )
                                 else
+                                    let disarm =
+                                        if retires then
+                                            match operand with
+                                            | NameExpression token when locals.ContainsKey token.Text ->
+                                                Map.tryFind locals[token.Text].Id armedUses
+                                            | _ -> None
+                                        else
+                                            None
+
                                     Ok
-                                        { Kind = BoundPass(index, mode, retires, value)
+                                        { Kind = BoundPass(index, mode, retires, disarm, value)
                                           Type = value.Type
                                           Origin = expressionRange syntax })
 
@@ -1085,6 +1177,7 @@ module Binding =
                                     let local = locals[token.Text]
                                     local.Available <- false
                                     local.Retirements <- local.Retirements + 1
+                                    armedUses <- Map.remove local.Id armedUses
                                 | _ -> ()
 
                                 value)
@@ -1326,6 +1419,8 @@ module Binding =
                 Error(diagnostic "SEM118" tree range "change/take is only valid on a call argument")
             | LabeledExpression _ -> Error(diagnostic "SEM141" tree range "argument label is only valid in a call")
             | PanicExpression _ ->
+                validateMustDropExit range
+
                 Ok
                     { Kind = BoundPanic
                       Type = expectedType |> Option.defaultValue header.ResultType
@@ -1349,6 +1444,8 @@ module Binding =
                               Type = successType
                               Origin = range }
                     else
+                        validateMustDropExit range
+
                         match header.FailureType with
                         | None -> Error(diagnostic "SEM128" tree range "fail requires a function with 'fails E'")
                         | Some ambient ->
@@ -1358,6 +1455,9 @@ module Binding =
                                   Type = successType
                                   Origin = range }))
             | CatchExpression(operandSyntax, arms, _) ->
+                let initialUses = armedUses
+                let outer = localNames ()
+                let initialAvailability = availability outer
                 let operand = bindCaptured bindExpression operandSyntax
 
                 operand
@@ -1383,6 +1483,9 @@ module Binding =
                               Text = internalName
                               Range = range }
 
+                        let afterOperand = availability outer
+                        restoreAvailability initialAvailability
+
                         let handler =
                             match expectedType with
                             | Some expected ->
@@ -1393,6 +1496,26 @@ module Binding =
                             | None -> bindExpression (MatchExpression(NameExpression token, arms, range))
 
                         locals.Remove internalName |> ignore
+
+                        let afterHandler = availability outer
+
+                        if
+                            initialAvailability
+                            |> Map.exists (fun name _ ->
+                                isMustDrop Set.empty locals[name].Type
+                                && (afterOperand[name] <> afterHandler[name]
+                                    || afterOperand[name] <> initialAvailability[name]))
+                        then
+                            errors.Add(
+                                diagnostic "SEM169" tree range "catch cannot conditionally consume MustDrop ownership"
+                            )
+
+                            restoreAvailability initialAvailability
+
+                        if armedUses <> initialUses then
+                            errors.Add(diagnostic "SEM169" tree range "catch cannot conditionally consume a resource")
+
+                            armedUses <- initialUses
 
                         handler
                         |> Result.bind (fun handler ->
@@ -1531,6 +1654,20 @@ module Binding =
                 | Ok _ -> Error(diagnostic "SEM016" tree range "negation requires i32")
                 | Error problem -> Error problem
             | BinaryExpression(left, operator, right, _) -> binary left operator right
+            | CallExpression(MemberExpression((NameExpression receiverName as receiverSyntax), Some methodName, _),
+                             arguments,
+                             _) when locals.ContainsKey receiverName.Text ->
+                let receiverType = locals[receiverName.Text].Type
+
+                match Map.tryFind (receiverType, methodName.Text) methods with
+                | None -> Error(diagnostic "SEM039" tree methodName.Range $"type has no method '{methodName.Text}'")
+                | Some target ->
+                    let receiver =
+                        match target.ParameterModes with
+                        | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
+                        | _ -> receiverSyntax
+
+                    bindCall methodName target (receiver :: arguments)
             | CallExpression(MemberExpression((NameExpression typeName as typeExpression), Some caseName, _),
                              arguments,
                              _) when knownTypes.ContainsKey typeName.Text ->
@@ -1759,6 +1896,7 @@ module Binding =
                     let mutable productCovered = false
                     let outer = localNames ()
                     let initial = availability outer
+                    let initialUses = armedUses
                     let armStates = ResizeArray<Map<string, bool>>()
 
                     let rec coverageKey pattern =
@@ -1802,6 +1940,7 @@ module Binding =
 
                     for arm in arms do
                         restoreAvailability initial
+                        armedUses <- initialUses
 
                         match bindPattern subject.Type true arm.Pattern with
                         | Error problem -> errors.Add problem
@@ -1855,6 +1994,15 @@ module Binding =
                             match value with
                             | Error problem -> errors.Add problem
                             | Ok value ->
+                                if armedUses <> initialUses then
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM169"
+                                            tree
+                                            arm.Range
+                                            "match arm cannot conditionally consume a resource"
+                                    )
+
                                 armStates.Add(availability outer)
                                 let key = coverageKey pattern
                                 let caseCovered = caseIdentity pattern |> Option.exists coveredCases.Contains
@@ -1888,6 +2036,7 @@ module Binding =
                         restoreLocals outer
 
                     restoreAvailability initial
+                    armedUses <- initialUses
 
                     if armStates.Count > 0 then
                         initial
@@ -1959,7 +2108,7 @@ module Binding =
             | BoundFail _ -> true
             | BoundPanic
             | BoundTrap -> true
-            | BoundPass(_, _, _, operand)
+            | BoundPass(_, _, _, _, operand)
             | BoundUnary(_, operand)
             | BoundField(operand, _)
             | BoundIs(operand, _, _, _) -> expressionDiverges operand
@@ -1996,11 +2145,13 @@ module Binding =
         and bindNestedStatements loopDepth statements =
             ownerScopeDepth <- ownerScopeDepth + 1
             let outerDeferredLocals = deferredLocals
+            let outerUses = armedUses |> Map.toSeq |> Seq.map fst |> Set.ofSeq
 
             try
                 bindStatements loopDepth statements
             finally
                 deferredLocals <- outerDeferredLocals
+                armedUses <- armedUses |> Map.filter (fun local _ -> outerUses.Contains local)
                 ownerScopeDepth <- ownerScopeDepth - 1
 
         and bindScopedStatements loopDepth statements =
@@ -2042,6 +2193,38 @@ module Binding =
                 | _ -> bindExpected builtins.Bool bindExpression syntax
 
             match statement with
+            | UseStatement(name, initializer, range) ->
+                match name, bindExpression initializer with
+                | None, _ ->
+                    errors.Add(diagnostic "SEM023" tree range "resource binding name is missing")
+                    None
+                | _, Error problem ->
+                    errors.Add problem
+                    None
+                | Some name, Ok value when not (isMustDrop Set.empty value.Type) ->
+                    errors.Add(diagnostic "SEM164" tree range "use requires a MustDrop initializer")
+                    None
+                | Some _, Ok value when
+                    expressionLocals value
+                    |> List.exists (fun localId ->
+                        locals.Values
+                        |> Seq.exists (fun local -> local.Id = localId && isMustDrop Set.empty local.Type))
+                    ->
+                    errors.Add(diagnostic "SEM171" tree range "use initializer must create a fresh owner")
+                    None
+                | Some name, Ok value ->
+                    match Map.tryFind value.Type cleanupByType with
+                    | None ->
+                        errors.Add(diagnostic "SEM165" tree range "use requires one exact @cleanup method")
+                        None
+                    | Some cleanup ->
+                        match addLocal name.Text value.Type false range with
+                        | None -> None
+                        | Some local ->
+                            let cleanupId, next = SemanticContext.addCleanup context
+                            context <- next
+                            armedUses <- Map.add local cleanupId armedUses
+                            Some(BoundUse(cleanupId, local, cleanup.FunctionId, value, range))
             | BindingStatement(kind, name, annotation, value, range) ->
                 let declared = annotation |> Option.map (fun syntax -> resolveType (Some syntax))
 
@@ -2056,6 +2239,12 @@ module Binding =
                     | _ when value.Type = builtins.Allocator ->
                         errors.Add(
                             diagnostic "SEM148" tree range "Allocator can only be transported through using parameters"
+                        )
+
+                        None
+                    | _ when isMustDrop Set.empty value.Type ->
+                        errors.Add(
+                            diagnostic "SEM166" tree range "MustDrop values must be bound with use or transferred"
                         )
 
                         None
@@ -2113,6 +2302,9 @@ module Binding =
                 | (true, local), Ok _ when isBox local.Type ->
                     errors.Add(diagnostic "SEM149" tree range "Box assignment is not admitted before owner replacement")
                     None
+                | (true, _), Ok value when not (Set.isEmpty (armedLocals value)) ->
+                    errors.Add(diagnostic "SEM171" tree range "use owner cannot escape into storage")
+                    None
                 | (true, local), Ok value ->
                     local.Available <- true
                     Some(BoundAssignment(local.Id, value, range))
@@ -2124,16 +2316,29 @@ module Binding =
                     None
             | ExpressionStatement(value, range) ->
                 match bindExpression value with
+                | Ok value when isMustDrop Set.empty value.Type ->
+                    errors.Add(diagnostic "SEM167" tree range "MustDrop result cannot be discarded")
+                    None
                 | Ok value when isBox value.Type ->
                     errors.Add(diagnostic "SEM149" tree range "Box result requires an owning binding")
                     None
-                | Ok value -> Some(BoundExpressionStatement(value, range))
+                | Ok value ->
+                    match value.Kind with
+                    | BoundFail _
+                    | BoundPanic -> validateMustDropExit range
+                    | _ -> ()
+
+                    Some(BoundExpressionStatement(value, range))
                 | Error problem ->
                     errors.Add problem
                     None
             | ReturnStatement(Some value, range) ->
                 match bindExpected header.ResultType bindExpression value with
+                | Ok value when not (Set.isEmpty (armedLocals value)) ->
+                    errors.Add(diagnostic "SEM171" tree range "use owner cannot escape by return")
+                    None
                 | Ok value when value.Type = header.ResultType ->
+                    validateMustDropExit range
                     let returnLocal, next = SemanticContext.addLocal context
                     context <- next
                     Some(BoundReturn(returnLocal, value, range))
@@ -2144,26 +2349,70 @@ module Binding =
                     errors.Add problem
                     None
             | ReturnStatement(None, range) ->
-                errors.Add(diagnostic "SEM027" tree range "return value is required")
-                None
+                if header.ResultType = builtins.Unit then
+                    validateMustDropExit range
+                    let returnLocal, next = SemanticContext.addLocal context
+                    context <- next
+
+                    Some(
+                        BoundReturn(
+                            returnLocal,
+                            { Kind = BoundUnitConstant
+                              Type = builtins.Unit
+                              Origin = range },
+                            range
+                        )
+                    )
+                else
+                    errors.Add(diagnostic "SEM027" tree range "return value is required")
+                    None
             | IfStatement(condition, whenTrue, whenFalse, range) ->
                 let before = locals.Keys |> Seq.toList |> Set.ofList
 
                 match bindCondition condition with
                 | Ok condition when condition.Type = builtins.Bool ->
                     let initial = availability before
+                    let initialUses = armedUses
                     let boundTrue = bindNestedStatements loopDepth whenTrue
                     let afterTrue = availability before
+                    let afterTrueUses = armedUses
                     restoreLocals before
                     restoreAvailability initial
+                    armedUses <- initialUses
                     let boundFalse = bindNestedStatements loopDepth whenFalse
                     let afterFalse = availability before
+                    let afterFalseUses = armedUses
                     restoreLocals before
+
+                    let trueDiverges = sequenceDiverges boundTrue
+                    let falseDiverges = sequenceDiverges boundFalse
+
+                    if not trueDiverges && not falseDiverges then
+                        before
+                        |> Seq.filter (fun name ->
+                            isMustDrop Set.empty locals[name].Type && afterTrue[name] <> afterFalse[name])
+                        |> Seq.iter (fun _ ->
+                            errors.Add(
+                                diagnostic "SEM169" tree range "MustDrop ownership differs across control-flow join"
+                            ))
+
+                    armedUses <-
+                        match trueDiverges, falseDiverges with
+                        | true, false -> afterFalseUses
+                        | false, true -> afterTrueUses
+                        | false, false when afterTrueUses = afterFalseUses -> afterTrueUses
+                        | false, false ->
+                            errors.Add(
+                                diagnostic "SEM169" tree range "resource ownership differs across control-flow join"
+                            )
+
+                            Map.empty
+                        | true, true -> initialUses
 
                     initial
                     |> Map.iter (fun name available ->
                         locals[name].Available <-
-                            match sequenceDiverges boundTrue, sequenceDiverges boundFalse with
+                            match trueDiverges, falseDiverges with
                             | true, false -> afterFalse[name]
                             | false, true -> afterTrue[name]
                             | false, false -> afterTrue[name] && afterFalse[name]
@@ -2182,11 +2431,15 @@ module Binding =
                 let before = locals.Keys |> Seq.toList |> Set.ofList
                 let beforeCondition = availability before
                 let beforeRetirements = retirements before
+                let beforeUses = armedUses
 
                 match bindCondition condition with
                 | Ok condition when condition.Type = builtins.Bool ->
                     let afterCondition = availability before
                     let afterConditionRetirements = retirements before
+
+                    if armedUses <> beforeUses then
+                        errors.Add(diagnostic "SEM169" tree condition.Origin "loop condition cannot consume a resource")
 
                     if
                         beforeRetirements
@@ -2204,7 +2457,11 @@ module Binding =
                     then
                         errors.Add(diagnostic "SEM123" tree range "loop body cannot retire an outer binding")
 
+                    if armedUses <> beforeUses then
+                        errors.Add(diagnostic "SEM169" tree range "loop body cannot consume an outer resource")
+
                     restoreLocals before
+                    armedUses <- beforeUses
 
                     beforeCondition
                     |> Map.iter (fun name available -> locals[name].Available <- available && afterBody[name])
@@ -2222,6 +2479,7 @@ module Binding =
                 let before = locals.Keys |> Seq.toList |> Set.ofList
                 let initial = availability before
                 let beforeRetirements = retirements before
+                let beforeUses = armedUses
                 let bound = bindNestedStatements (loopDepth + 1) body
                 let afterBody = availability before
                 let afterRetirements = retirements before
@@ -2232,7 +2490,11 @@ module Binding =
                 then
                     errors.Add(diagnostic "SEM123" tree range "loop body cannot retire an outer binding")
 
+                if armedUses <> beforeUses then
+                    errors.Add(diagnostic "SEM169" tree range "loop body cannot consume an outer resource")
+
                 restoreLocals before
+                armedUses <- beforeUses
 
                 initial
                 |> Map.iter (fun name available -> locals[name].Available <- available && afterBody[name])
@@ -2302,7 +2564,40 @@ module Binding =
 
         let statements = bindStatements 0 header.Syntax.Body
 
-        if not (sequenceDiverges statements) then
+        let statements =
+            if header.ResultType = builtins.Unit && not (sequenceDiverges statements) then
+                let returnLocal, next = SemanticContext.addLocal context
+                context <- next
+
+                statements
+                @ [ BoundReturn(
+                        returnLocal,
+                        { Kind = BoundUnitConstant
+                          Type = builtins.Unit
+                          Origin = header.Syntax.Range },
+                        header.Syntax.Range
+                    ) ]
+            else
+                statements
+
+        parameters
+        |> List.filter (fun parameter ->
+            parameter.Mode = Take
+            && isMustDrop Set.empty parameter.Type
+            && not (header.IsCleanup && parameter.Name = "self"))
+        |> List.filter (fun parameter ->
+            locals.Values
+            |> Seq.exists (fun local -> local.Id = parameter.LocalId && local.Available))
+        |> List.iter (fun parameter ->
+            errors.Add(
+                diagnostic
+                    "SEM170"
+                    tree
+                    parameter.Origin
+                    $"MustDrop parameter '{parameter.Name}' is not consumed or transferred"
+            ))
+
+        if header.ResultType <> builtins.Unit && not (sequenceDiverges statements) then
             errors.Add(diagnostic "SEM030" tree header.Syntax.Range $"function '{header.Name}' may not return a value")
 
         if errors.Count > 0 then
@@ -2315,6 +2610,7 @@ module Binding =
                   Exported = header.Exported
                   OwnerTypeId = header.OwnerTypeId
                   ConformanceId = header.ConformanceId
+                  IsCleanup = header.IsCleanup
                   Parameters = parameters
                   ResultType = header.ResultType
                   FailureType = header.FailureType
@@ -2536,6 +2832,7 @@ module Binding =
                         Error(diagnostic "SEM075" tree name.Range $"type parameter '{name.Text}' takes no arguments")
                     | None, None when name.Text = "i32" && arguments.IsEmpty -> Ok builtins.I32
                     | None, None when name.Text = "bool" && arguments.IsEmpty -> Ok builtins.Bool
+                    | None, None when name.Text = "Unit" && arguments.IsEmpty -> Ok builtins.Unit
                     | None, None when name.Text = "Allocator" && arguments.IsEmpty -> Ok builtins.Allocator
                     | None, None when name.Text = "AllocError" && arguments.IsEmpty -> Ok builtins.AllocError
                     | None, None when name.Text = "Box" && arguments.Length = 1 ->
@@ -2642,7 +2939,7 @@ module Binding =
 
                 let resolveType (substitution: Map<string, TypeId>) (syntax: TypeSyntax option) =
                     match syntax with
-                    | None -> Error(diagnostic "SEM009" tree (TextRange.create 0 0) "type is missing")
+                    | None -> Ok builtins.Unit
                     | Some syntax ->
                         match syntax.Name, syntax.Associated with
                         | None, _ -> Error(diagnostic "SEM009" tree syntax.Range "type is missing")
@@ -2744,6 +3041,12 @@ module Binding =
                     { TypeId = header.TypeId
                       Name = header.Name
                       Exported = header.Syntax.ExportKeyword.IsSome
+                      MoveOnlyRoot =
+                        header.Syntax.Attributes
+                        |> List.exists (fun attribute -> attribute.Text = "move_only")
+                      MustDropRoot =
+                        header.Syntax.Attributes
+                        |> List.exists (fun attribute -> attribute.Text = "must_drop")
                       Kind =
                         match header.Syntax.Kind with
                         | StructDeclaration -> StructType
@@ -2936,6 +3239,27 @@ module Binding =
                             | _ -> associatedConsts.Add(name.Text, typeId, value |> Option.bind Result.toOption)
 
                     for syntax in header.Syntax.Methods do
+                        if syntax.Receiver.IsSome then
+                            errors.Add(
+                                diagnostic
+                                    "SEM172"
+                                    tree
+                                    syntax.Range
+                                    "interface receivers are not admitted by the named-static checkpoint"
+                            )
+
+                        for attribute in syntax.Attributes do
+                            errors.Add(
+                                diagnostic
+                                    (if attribute.Text = "cleanup" then "SEM161" else "SEM156")
+                                    tree
+                                    attribute.Range
+                                    (if attribute.Text = "cleanup" then
+                                         "@cleanup requires an inherent method"
+                                     else
+                                         $"unsupported attribute '@{attribute.Text}'")
+                            )
+
                         if not syntax.DeclarationOnly then
                             errors.Add(
                                 diagnostic
@@ -3588,6 +3912,8 @@ module Binding =
                               Name = "Box"
                               Exported = true
                               Kind = BoxType application.Arguments.Head
+                              MoveOnlyRoot = true
+                              MustDropRoot = false
                               Fields = []
                               Cases = []
                               Origin = TextRange.create 0 0 }
@@ -3642,6 +3968,97 @@ module Binding =
                     Seq.append ordinaryTypes applicationDefinitions.Values
                     |> Seq.map (fun definition -> definition.TypeId, definition)
                     |> Map.ofSeq
+
+                let storedFields (definition: SemanticTypeDefinition) =
+                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
+
+                let rec isMustDrop visiting typeId =
+                    if Set.contains typeId visiting then
+                        false
+                    else
+                        match Map.tryFind typeId definitionsById with
+                        | None -> false
+                        | Some definition ->
+                            definition.MustDropRoot
+                            || (storedFields definition
+                                |> List.exists (fun field -> isMustDrop (Set.add typeId visiting) field.Type))
+
+                let validateAttributes (allowed: Set<string>) (_range: TextRange) (attributes: Token list) =
+                    attributes
+                    |> List.groupBy _.Text
+                    |> List.iter (fun (name, values) ->
+                        if not (Set.contains name allowed) then
+                            errors.Add(diagnostic "SEM156" tree values.Head.Range $"unsupported attribute '@{name}'")
+                        elif values.Length > 1 then
+                            errors.Add(diagnostic "SEM157" tree values[1].Range $"duplicate attribute '@{name}'"))
+
+                for header in typeHeaders do
+                    validateAttributes
+                        (Set.ofList [ "must_drop"; "move_only" ])
+                        header.Syntax.Range
+                        header.Syntax.Attributes
+
+                    if header.Syntax.Kind = ViewStructDeclaration && isMustDrop Set.empty header.TypeId then
+                        errors.Add(
+                            diagnostic "SEM158" tree header.Syntax.Range "view types cannot carry MustDrop ownership"
+                        )
+
+                    if
+                        not header.Parameters.IsEmpty
+                        && header.Syntax.Attributes |> List.exists (fun a -> a.Text = "must_drop")
+                    then
+                        errors.Add(
+                            diagnostic "SEM159" tree header.Syntax.Range "generic MustDrop owners are not admitted yet"
+                        )
+
+                for header in headers do
+                    validateAttributes (Set.singleton "cleanup") header.Syntax.Range header.Syntax.Attributes
+
+                let cleanupGroups =
+                    headers |> Seq.filter _.IsCleanup |> Seq.groupBy _.OwnerTypeId |> Seq.toList
+
+                for owner, values in cleanupGroups do
+                    let values = values |> Seq.toList
+
+                    if values.Length > 1 then
+                        errors.Add(
+                            diagnostic "SEM160" tree values[1].Syntax.Range "type has more than one @cleanup method"
+                        )
+
+                    for cleanup in values do
+                        match owner with
+                        | None ->
+                            errors.Add(
+                                diagnostic "SEM161" tree cleanup.Syntax.Range "@cleanup requires an inherent method"
+                            )
+                        | Some owner when not (isMustDrop Set.empty owner) ->
+                            errors.Add(diagnostic "SEM162" tree cleanup.Syntax.Range "@cleanup owner must be MustDrop")
+                        | _ -> ()
+
+                        if
+                            cleanup.ConformanceId.IsSome
+                            || cleanup.Syntax.Receiver <> Some Take
+                            || not cleanup.Syntax.Parameters.IsEmpty
+                            || cleanup.ResultType <> builtins.Unit
+                            || cleanup.FailureType.IsSome
+                            || not cleanup.GenericParameters.IsEmpty
+                            || cleanup.Syntax.DeclarationOnly
+                        then
+                            errors.Add(
+                                diagnostic
+                                    "SEM163"
+                                    tree
+                                    cleanup.Syntax.Range
+                                    "@cleanup requires one inherent nongeneric 'take self' receiver, Unit result, and no failure"
+                            )
+
+                let cleanupByType =
+                    cleanupGroups
+                    |> List.choose (fun (owner, values) ->
+                        match owner, values |> Seq.toList with
+                        | Some owner, [ cleanup ] -> Some(owner, cleanup)
+                        | _ -> None)
+                    |> Map.ofList
 
                 let resolveTypeExpression substitution expression =
                     match expression with
@@ -3922,6 +4339,16 @@ module Binding =
                                 knownTypes
                                 definitionsById
                                 byName
+                                (headers
+                                 |> Seq.choose (fun candidate ->
+                                     (if candidate.Syntax.Receiver.IsSome then
+                                          candidate.OwnerTypeId
+                                      else
+                                          None)
+                                     |> Option.map (fun owner -> (owner, candidate.Name), candidate))
+                                 |> Seq.distinctBy fst
+                                 |> Map.ofSeq)
+                                cleanupByType
                                 (resolveType substitution)
                                 (resolveTypeExpression substitution)
                                 (resolveFunctionExpression substitution)
@@ -3977,7 +4404,7 @@ module Binding =
                         | BoundCall(target, _, _, arguments) -> target :: (arguments |> List.collect expressionCalls)
                         | BoundInterfaceCall(_, _, _, arguments)
                         | BoundSumCase(_, _, arguments) -> arguments |> List.collect expressionCalls
-                        | BoundPass(_, _, _, operand)
+                        | BoundPass(_, _, _, _, operand)
                         | BoundUnary(_, operand)
                         | BoundField(operand, _) -> expressionCalls operand
                         | BoundBinary(left, _, right) -> expressionCalls left @ expressionCalls right
@@ -4332,6 +4759,92 @@ module Binding =
                               AssociatedTypes = associatedTypes |> Seq.toList
                               AssociatedConsts = associatedConsts |> Seq.toList
                               MethodBindings = bindings |> Seq.toList }
+
+                    let functionsById =
+                        functions
+                        |> Seq.map (fun function' -> function'.FunctionId, function')
+                        |> Map.ofSeq
+
+                    let rec cleanupSafe visiting functionId =
+                        if Set.contains functionId visiting then
+                            true
+                        else
+                            match Map.tryFind functionId functionsById with
+                            | None -> false
+                            | Some function' when function'.FailureType.IsSome -> false
+                            | Some function' ->
+                                let visiting = Set.add functionId visiting
+
+                                let rec expressionSafe (expression: BoundExpression) =
+                                    let many values = values |> List.forall expressionSafe
+
+                                    match expression.Kind with
+                                    | BoundPanic
+                                    | BoundTrap
+                                    | BoundBoxCreate _
+                                    | BoundInterfaceCall _
+                                    | BoundFail _ -> false
+                                    | BoundCall(target, _, _, arguments) ->
+                                        many arguments && cleanupSafe visiting target
+                                    | BoundPass(_, _, _, _, nested)
+                                    | BoundField(nested, _)
+                                    | BoundIs(nested, _, _, _) -> expressionSafe nested
+                                    | BoundUnary _ -> false
+                                    | BoundBinary(left, operation, right) ->
+                                        expressionSafe left
+                                        && expressionSafe right
+                                        && (match operation with
+                                            | BoundAdd
+                                            | BoundSubtract
+                                            | BoundMultiply
+                                            | BoundDivide
+                                            | BoundRemainder -> false
+                                            | _ -> true)
+                                    | BoundProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
+                                    | BoundSumCase(_, _, values) -> many values
+                                    | BoundMatch(subject, _, arms, _) ->
+                                        expressionSafe subject
+                                        && (arms
+                                            |> List.forall (fun arm ->
+                                                arm.Condition |> Option.forall expressionSafe
+                                                && expressionSafe arm.Value))
+                                    | BoundCatch(value, _, handler, _) -> expressionSafe value && expressionSafe handler
+                                    | BoundAttempt(value, _, _, _, _)
+                                    | BoundTryResult(value, _, _, _, _, _, _, _) -> expressionSafe value
+                                    | _ -> true
+
+                                let rec statementSafe (statement: BoundStatement) =
+                                    match statement with
+                                    | BoundLocalDeclaration(_, _, value, _)
+                                    | BoundAssignment(_, value, _)
+                                    | BoundExpressionStatement(value, _)
+                                    | BoundReturn(_, value, _) -> expressionSafe value
+                                    | BoundIf(condition, yes, no, _) ->
+                                        expressionSafe condition
+                                        && List.forall statementSafe yes
+                                        && List.forall statementSafe no
+                                    | BoundWhile(condition, body, _) ->
+                                        expressionSafe condition && List.forall statementSafe body
+                                    | BoundLoop(body, _)
+                                    | BoundDefer(_, body, _)
+                                    | BoundBlock(body, _) -> List.forall statementSafe body
+                                    | BoundUse(_, _, target, value, _) ->
+                                        expressionSafe value && cleanupSafe visiting target
+                                    | _ -> true
+
+                                function'.Body.Statements |> List.forall statementSafe
+
+                    functions
+                    |> Seq.filter _.IsCleanup
+                    |> Seq.filter (fun cleanup -> not (cleanupSafe Set.empty cleanup.FunctionId))
+                    |> Seq.iter (fun cleanup ->
+                        errors.Add(
+                            diagnostic
+                                "SEM168"
+                                tree
+                                cleanup.Origin
+                                "@cleanup must be transitively noalloc, no_panic, no_trap, and infallible"
+                        ))
 
                     if errors.Count > 0 then
                         Error(errors |> Seq.toList)

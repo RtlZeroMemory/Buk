@@ -112,6 +112,8 @@ module Abi =
                 Ok(4, 4)
             elif typeId = builtins.Bool then
                 Ok(1, 1)
+            elif typeId = builtins.Unit then
+                Ok(0, 1)
             elif typeId = builtins.Allocator then
                 Ok(16, 8)
             elif typeId = builtins.AllocError then
