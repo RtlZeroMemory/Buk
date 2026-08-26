@@ -60,6 +60,8 @@ and BoundExpressionKind =
     | BoundCall of FunctionId * TypeId option * BoundCallFailure option * BoundExpression list
     | BoundBoxCreate of TypeId * BoundCallFailure * BoundExpression list
     | BoundInterfaceCall of TypeId * InterfaceId * FunctionId * BoundExpression list
+    | BoundOpaquePack of TypeId * BoundExpression
+    | BoundErasedPack of TypeId * InterfaceId * BoundExpression
     | BoundUnary of BoundUnaryOperator * BoundExpression
     | BoundBinary of BoundExpression * BoundBinaryOperator * BoundExpression
     | BoundProduct of TypeId * (FieldId * BoundExpression) list
@@ -115,6 +117,8 @@ type BoundFunction =
       OwnerTypeId: TypeId option
       ConformanceId: ConformanceId option
       IsCleanup: bool
+      Pure: bool
+      NoAlloc: bool
       Parameters: BoundParameter list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
@@ -128,6 +132,8 @@ type SemanticTypeKind =
     | EnumType
     | FlagsEnumType
     | UnionType
+    | OpaqueType of TypeId
+    | ErasedInterfaceType of InterfaceId
     | BoxType of TypeId
 
 type SemanticField =
@@ -194,6 +200,10 @@ type SemanticInterfaceMethod =
       ParameterTypes: TypeId list
       ResultType: TypeId
       FailureType: TypeId option
+      Pure: bool
+      NoAlloc: bool
+      NoPanic: bool
+      NoTrap: bool
       HasDefault: bool }
 
 type SemanticInterface =
@@ -216,6 +226,18 @@ type SemanticConformance =
       AssociatedConsts: (string * BoundExpression) list
       MethodBindings: (FunctionId * FunctionId) list }
 
+type SemanticOpaqueInterface =
+    { TypeId: TypeId
+      FunctionId: FunctionId
+      InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list
+      ImplementerTypeId: TypeId }
+
+type SemanticErasedInterface =
+    { TypeId: TypeId
+      InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list }
+
 type BoundModule =
     { ModuleId: ModuleId
       Name: string
@@ -227,7 +249,9 @@ type BoundModule =
       FunctionTemplates: SemanticFunctionTemplate list
       FunctionApplications: SemanticFunctionApplication list
       Interfaces: SemanticInterface list
-      Conformances: SemanticConformance list }
+      Conformances: SemanticConformance list
+      OpaqueInterfaces: SemanticOpaqueInterface list
+      ErasedInterfaces: SemanticErasedInterface list }
 
 type ExecutableProgram =
     { Module: BoundModule
@@ -249,7 +273,9 @@ type private FunctionHeader =
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       ResultType: TypeId
-      FailureType: TypeId option }
+      FailureType: TypeId option
+      Pure: bool
+      NoAlloc: bool }
 
 type private FunctionApplicationDraft =
     { FunctionId: FunctionId
@@ -278,6 +304,18 @@ type private ConformanceDraft =
       Interface: InterfaceHeader
       InterfaceArguments: TypeId list
       Parameters: SemanticGenericParameter list }
+
+type private OpaqueInterfaceDraft =
+    { TypeId: TypeId
+      Interface: InterfaceHeader
+      InterfaceArguments: TypeId list
+      mutable FunctionId: FunctionId option
+      mutable ImplementerTypeId: TypeId option }
+
+type private ErasedInterfaceDraft =
+    { TypeId: TypeId
+      Interface: InterfaceHeader
+      InterfaceArguments: TypeId list }
 
 type private TypeApplicationDraft =
     { TypeId: TypeId
@@ -362,6 +400,7 @@ module Binding =
         (genericParameters: SemanticGenericParameter list)
         (constraints: SemanticConstraint list)
         (resolveType: TypeSyntax option -> Result<TypeId, Diagnostic>)
+        (resolveResultType: TypeSyntax option -> Result<TypeId, Diagnostic>)
         (allocate: unit -> FunctionId * BodyId)
         (syntax: FunctionSyntax)
         =
@@ -378,7 +417,7 @@ module Binding =
                 syntax.Parameters
                 |> List.map (fun (parameter: ParameterSyntax) -> resolveType (Some parameter.Type))
 
-            let resultType = resolveType syntax.ReturnType
+            let resultType = resolveResultType syntax.ReturnType
             let failureType = syntax.FailureType |> Option.map (Some >> resolveType)
 
             let errors =
@@ -401,35 +440,53 @@ module Binding =
             | [], Ok receiverTypes, Ok resultType, failureType ->
                 let functionId, bodyId = allocate ()
 
-                Ok
-                    { Syntax = syntax
-                      FunctionId = functionId
-                      BodyId = bodyId
-                      Name = name.Text
-                      Exported = syntax.ExportKeyword.IsSome
-                      OwnerTypeId = ownerTypeId
-                      ConformanceId = conformanceId
-                      IsCleanup = syntax.Attributes |> List.exists (fun attribute -> attribute.Text = "cleanup")
-                      GenericParameters = genericParameters
-                      Constraints = constraints
-                      ParameterNames =
-                        (syntax.Receiver |> Option.map (fun _ -> [ "self" ]) |> Option.defaultValue [])
-                        @ (syntax.Parameters
-                           |> List.map (fun parameter -> parameter.Name |> Option.map _.Text |> Option.defaultValue ""))
-                      ParameterUsings =
-                        (syntax.Receiver |> Option.map (fun _ -> [ false ]) |> Option.defaultValue [])
-                        @ (syntax.Parameters |> List.map _.IsUsing)
-                      ParameterModes =
-                        (syntax.Receiver |> Option.map List.singleton |> Option.defaultValue [])
-                        @ (syntax.Parameters |> List.map _.Mode)
-                      ParameterTypes =
-                        receiverTypes
-                        @ (parameterTypes
-                           |> List.choose (function
-                               | Ok value -> Some value
-                               | Error _ -> None))
-                      ResultType = resultType
-                      FailureType = failureType |> Option.bind Result.toOption }
+                let effects =
+                    syntax.Effects |> List.collect _.Tokens |> List.map _.Text |> Set.ofList
+
+                let pureEffect, noAlloc = effects.Contains "pure", effects.Contains "noalloc"
+                let noPanic, noTrap = effects.Contains "no_panic", effects.Contains "no_trap"
+
+                if pureEffect <> noAlloc || noPanic <> noTrap || (noPanic && not pureEffect) then
+                    Error(
+                        diagnostic
+                            "SEM196"
+                            tree
+                            syntax.Range
+                            "the Phase-2 effect subset admits pure/noalloc, optionally with no_panic/no_trap"
+                    )
+                else
+                    Ok
+                        { Syntax = syntax
+                          FunctionId = functionId
+                          BodyId = bodyId
+                          Name = name.Text
+                          Exported = syntax.ExportKeyword.IsSome
+                          OwnerTypeId = ownerTypeId
+                          ConformanceId = conformanceId
+                          IsCleanup = syntax.Attributes |> List.exists (fun attribute -> attribute.Text = "cleanup")
+                          GenericParameters = genericParameters
+                          Constraints = constraints
+                          ParameterNames =
+                            (syntax.Receiver |> Option.map (fun _ -> [ "self" ]) |> Option.defaultValue [])
+                            @ (syntax.Parameters
+                               |> List.map (fun parameter ->
+                                   parameter.Name |> Option.map _.Text |> Option.defaultValue ""))
+                          ParameterUsings =
+                            (syntax.Receiver |> Option.map (fun _ -> [ false ]) |> Option.defaultValue [])
+                            @ (syntax.Parameters |> List.map _.IsUsing)
+                          ParameterModes =
+                            (syntax.Receiver |> Option.map List.singleton |> Option.defaultValue [])
+                            @ (syntax.Parameters |> List.map _.Mode)
+                          ParameterTypes =
+                            receiverTypes
+                            @ (parameterTypes
+                               |> List.choose (function
+                                   | Ok value -> Some value
+                                   | Error _ -> None))
+                          ResultType = resultType
+                          FailureType = failureType |> Option.bind Result.toOption
+                          Pure = pureEffect
+                          NoAlloc = noAlloc }
 
     let private bindBody
         (tree: SyntaxTree)
@@ -457,6 +514,9 @@ module Binding =
                     Diagnostic
                  >)
         (resolveFailureConversion: TypeId -> TypeId -> TextRange -> Result<BoundFailureConversion, Diagnostic>)
+        (isOpaqueReturn: TypeId -> bool)
+        (bindOpaqueReturn: TypeId -> BoundExpression -> Result<BoundExpression, Diagnostic>)
+        (bindErasedArgument: TypeId -> BoundExpression -> Result<BoundExpression, Diagnostic>)
         (initialContext: SemanticContext)
         (header: FunctionHeader)
         =
@@ -510,6 +570,8 @@ module Binding =
                 | Some definition ->
                     match definition.Kind with
                     | BoxType _ -> false
+                    | ErasedInterfaceType _ -> false
+                    | OpaqueType representation -> isCopy (Set.add typeId visiting) representation
                     | _ when definition.MoveOnlyRoot || definition.MustDropRoot -> false
                     | _ ->
                         (definition.Fields @ (definition.Cases |> List.collect _.Fields))
@@ -536,6 +598,8 @@ module Binding =
             | BoundInterfaceCall(_, _, _, values)
             | BoundSumCase(_, _, values) -> many values
             | BoundTransfer(_, _, value)
+            | BoundOpaquePack(_, value)
+            | BoundErasedPack(_, _, value)
             | BoundPass(_, _, _, _, value)
             | BoundUnary(_, value)
             | BoundField(value, _)
@@ -843,6 +907,8 @@ module Binding =
             | BoundInterfaceCall(_, _, _, arguments)
             | BoundSumCase(_, _, arguments) -> many arguments
             | BoundTransfer(_, _, operand)
+            | BoundOpaquePack(_, operand)
+            | BoundErasedPack(_, _, operand)
             | BoundPass(_, _, _, _, operand)
             | BoundUnary(_, operand)
             | BoundField(operand, _)
@@ -871,6 +937,8 @@ module Binding =
             | BoundTransfer _
             | BoundPass(_, Take, true, _, _) -> true
             | BoundTransfer(_, _, value)
+            | BoundOpaquePack(_, value)
+            | BoundErasedPack(_, _, value)
             | BoundPass(_, _, _, _, value)
             | BoundUnary(_, value)
             | BoundField(value, _)
@@ -905,6 +973,8 @@ module Binding =
             | BoundInterfaceCall _ -> true
             | BoundBinary(_, (BoundDivide | BoundRemainder), _) -> true
             | BoundTransfer(_, _, value)
+            | BoundOpaquePack(_, value)
+            | BoundErasedPack(_, _, value)
             | BoundPass(_, _, _, _, value)
             | BoundUnary(_, value)
             | BoundField(value, _)
@@ -1174,7 +1244,25 @@ module Binding =
                         let suppliedMode, operand = passing syntax
 
                         let bind mode retires =
-                            bindExpected expectedType bindExpression operand
+                            (match Map.tryFind expectedType typeDefinitions with
+                             | Some { Kind = ErasedInterfaceType _ } ->
+                                 match operand with
+                                 | NameExpression _ ->
+                                     bindExpression operand
+                                     |> Result.bind (fun value ->
+                                         if value.Type = expectedType then
+                                             Ok value
+                                         else
+                                             bindErasedArgument expectedType value)
+                                 | _ ->
+                                     Error(
+                                         diagnostic
+                                             "SEM194"
+                                             tree
+                                             (expressionRange operand)
+                                             "scoped erased dispatch requires a stable local value"
+                                     )
+                             | _ -> bindExpected expectedType bindExpression operand)
                             |> Result.bind (fun value ->
                                 if value.Type <> expectedType then
                                     Error(
@@ -1787,7 +1875,6 @@ module Binding =
                 let receiverType = locals[receiverName.Text].Type
 
                 match Map.tryFind (receiverType, methodName.Text) methods with
-                | None -> Error(diagnostic "SEM039" tree methodName.Range $"type has no method '{methodName.Text}'")
                 | Some target ->
                     let receiver =
                         match target.ParameterModes with
@@ -1795,6 +1882,44 @@ module Binding =
                         | _ -> receiverSyntax
 
                     bindCall methodName target (receiver :: arguments)
+                | None ->
+                    resolveInterfaceMethod receiverType methodName
+                    |> Result.bind
+                        (fun
+                            (interfaceId,
+                             functionId,
+                             parameterNames,
+                             parameterUsings,
+                             parameterModes,
+                             parameterTypes,
+                             resultType,
+                             failureType) ->
+                            match failureType with
+                            | Some _ ->
+                                Error(
+                                    diagnostic
+                                        "SEM140"
+                                        tree
+                                        range
+                                        "failing constrained interface calls are not admitted before failure-edge specialization"
+                                )
+                            | None ->
+                                let receiver =
+                                    match parameterModes with
+                                    | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
+                                    | _ -> receiverSyntax
+
+                                bindArguments
+                                    methodName
+                                    parameterNames
+                                    parameterUsings
+                                    parameterModes
+                                    parameterTypes
+                                    (receiver :: arguments)
+                                |> Result.map (fun values ->
+                                    { Kind = BoundInterfaceCall(receiverType, interfaceId, functionId, values)
+                                      Type = resultType
+                                      Origin = range }))
             | CallExpression(MemberExpression((NameExpression typeName as typeExpression), Some caseName, _),
                              arguments,
                              _) when knownTypes.ContainsKey typeName.Text ->
@@ -1878,6 +2003,8 @@ module Binding =
                 | Ok typeId ->
                     match Map.tryFind typeId typeDefinitions with
                     | None -> Error(diagnostic "SEM033" tree range "type is not constructible")
+                    | Some { Kind = OpaqueType _ } ->
+                        Error(diagnostic "SEM176" tree range "opaque representation is module-owned")
                     | Some definition when not definition.Cases.IsEmpty ->
                         Error(diagnostic "SEM059" tree range $"sum case construction requires '{definition.Name}.Case'")
                     | Some definition ->
@@ -1993,6 +2120,10 @@ module Binding =
                 | Some name, Ok receiver ->
                     match
                         Map.tryFind receiver.Type typeDefinitions
+                        |> Option.filter (fun definition ->
+                            match definition.Kind with
+                            | OpaqueType _ -> false
+                            | _ -> true)
                         |> Option.bind (fun definition ->
                             definition.Fields |> List.tryFind (fun field -> field.Name = name.Text))
                     with
@@ -2241,6 +2372,23 @@ module Binding =
             | InvalidExpression _ -> Error(diagnostic "SEM020" tree range "invalid expression")
 
         and bindTransfer expectedType syntax : Result<BoundExpression, Diagnostic> =
+            if isOpaqueReturn expectedType then
+                match syntax with
+                | PassingExpression(_, _, range) ->
+                    Error(
+                        diagnostic
+                            "SEM183"
+                            tree
+                            range
+                            "explicit transfer into an opaque return requires projected owner disposition"
+                    )
+                | _ ->
+                    bindWithoutExpected bindExpression syntax
+                    |> Result.bind (bindOpaqueReturn expectedType)
+            else
+                bindOrdinaryTransfer expectedType syntax
+
+        and bindOrdinaryTransfer expectedType syntax : Result<BoundExpression, Diagnostic> =
             let explicitTake, operand =
                 match syntax with
                 | PassingExpression(Take, operand, _) -> true, operand
@@ -2317,6 +2465,8 @@ module Binding =
             | BoundPanic
             | BoundTrap -> true
             | BoundTransfer(_, _, operand)
+            | BoundOpaquePack(_, operand)
+            | BoundErasedPack(_, _, operand)
             | BoundPass(_, _, _, _, operand)
             | BoundUnary(_, operand)
             | BoundField(operand, _)
@@ -2759,7 +2909,9 @@ module Binding =
                     | BoundLocal local -> capture local Look None
                     | BoundTransfer(retires, cleanup, { Kind = BoundLocal local }) ->
                         capture local (if retires then Take else Look) cleanup
-                    | BoundTransfer(_, _, value) -> captureExpression value
+                    | BoundTransfer(_, _, value)
+                    | BoundOpaquePack(_, value)
+                    | BoundErasedPack(_, _, value) -> captureExpression value
                     | BoundPass(_, mode, retires, cleanup, { Kind = BoundLocal local }) ->
                         capture
                             local
@@ -2913,6 +3065,10 @@ module Binding =
                             | BoundLocal localId -> BoundLocal(local localId)
                             | BoundTransfer(retires, cleanup, value) ->
                                 BoundTransfer(retires, transferredCleanup cleanup, rewriteExpression value)
+                            | BoundOpaquePack(implementer, value) ->
+                                BoundOpaquePack(implementer, rewriteExpression value)
+                            | BoundErasedPack(implementer, interfaceId, value) ->
+                                BoundErasedPack(implementer, interfaceId, rewriteExpression value)
                             | BoundPass(index, mode, retires, cleanup, value) ->
                                 BoundPass(index, mode, retires, transferredCleanup cleanup, rewriteExpression value)
                             | BoundCall(target, failureType, failure, values) ->
@@ -3026,6 +3182,8 @@ module Binding =
                           OwnerTypeId = None
                           ConformanceId = None
                           IsCleanup = false
+                          Pure = true
+                          NoAlloc = true
                           Parameters = parameters
                           TakeFailureDispositions = []
                           ResultType = builtins.Unit
@@ -3111,6 +3269,8 @@ module Binding =
                   OwnerTypeId = header.OwnerTypeId
                   ConformanceId = header.ConformanceId
                   IsCleanup = header.IsCleanup
+                  Pure = header.Pure
+                  NoAlloc = header.NoAlloc
                   Parameters = parameters
                   TakeFailureDispositions = []
                   ResultType = header.ResultType
@@ -3443,9 +3603,25 @@ module Binding =
                     match syntax with
                     | None -> Ok builtins.Unit
                     | Some syntax ->
-                        match syntax.Name, syntax.Associated with
-                        | None, _ -> Error(diagnostic "SEM009" tree syntax.Range "type is missing")
-                        | Some name, Some associated when syntax.Arguments.IsEmpty ->
+                        match syntax.Boundary, syntax.Name, syntax.Associated with
+                        | OpaqueInterfaceSyntax, _, _ ->
+                            Error(
+                                diagnostic
+                                    "SEM179"
+                                    tree
+                                    syntax.Range
+                                    "opaque interface type is admitted only at a verified static return boundary"
+                            )
+                        | ErasedInterfaceSyntax, _, _ ->
+                            Error(
+                                diagnostic
+                                    "SEM180"
+                                    tree
+                                    syntax.Range
+                                    "erased interface type requires a verified runtime dispatch representation"
+                            )
+                        | NamedTypeSyntax, None, _ -> Error(diagnostic "SEM009" tree syntax.Range "type is missing")
+                        | NamedTypeSyntax, Some name, Some associated when syntax.Arguments.IsEmpty ->
                             match Map.tryFind $"{name.Text}.{associated.Text}" substitution with
                             | Some typeId -> Ok typeId
                             | None ->
@@ -3456,7 +3632,7 @@ module Binding =
                                         syntax.Range
                                         $"associated type '{name.Text}.{associated.Text}' cannot be normalized"
                                 )
-                        | Some _, Some _ ->
+                        | NamedTypeSyntax, Some _, Some _ ->
                             Error(
                                 diagnostic
                                     "SEM104"
@@ -3464,7 +3640,8 @@ module Binding =
                                     syntax.Range
                                     "associated constructor application is not implemented"
                             )
-                        | Some name, None -> resolveName substitution name (syntax.Arguments |> List.map _.Tokens)
+                        | NamedTypeSyntax, Some name, None ->
+                            resolveName substitution name (syntax.Arguments |> List.map _.Tokens)
 
                 let definitionFor (header: TypeHeader) =
                     let substitution =
@@ -3484,6 +3661,46 @@ module Binding =
                                 header.Syntax.Range
                                 "flags enum requires unsigned bit-value semantics not yet admitted"
                         )
+
+                    if header.Syntax.Kind = OpaqueDeclaration then
+                        if not header.Parameters.IsEmpty then
+                            errors.Add(
+                                diagnostic
+                                    "SEM190"
+                                    tree
+                                    header.Syntax.Range
+                                    "generic opaque representations require representation substitution"
+                            )
+
+                        match header.Syntax.Representation with
+                        | None ->
+                            errors.Add(
+                                diagnostic
+                                    "SEM177"
+                                    tree
+                                    header.Syntax.Range
+                                    "representationless opaque types require a compiler primitive owner"
+                            )
+                        | Some representation when representation.Boundary <> NamedTypeSyntax ->
+                            errors.Add(
+                                diagnostic
+                                    "SEM178"
+                                    tree
+                                    representation.Range
+                                    "opaque representation must be a named type"
+                            )
+                        | Some representation ->
+                            match resolveType substitution (Some representation) with
+                            | Error problem -> errors.Add problem
+                            | Ok type' ->
+                                let fieldId, next = SemanticContext.addField currentContext
+                                currentContext <- next
+
+                                fields.Add
+                                    { FieldId = fieldId
+                                      Name = "<representation>"
+                                      Type = type'
+                                      Origin = representation.Range }
 
                     for field in header.Syntax.Fields do
                         match field.Name, resolveType substitution (Some field.Type) with
@@ -3556,6 +3773,10 @@ module Binding =
                         | EnumDeclaration -> EnumType
                         | FlagsEnumDeclaration -> FlagsEnumType
                         | UnionDeclaration -> UnionType
+                        | OpaqueDeclaration ->
+                            match fields |> Seq.tryHead with
+                            | Some field -> OpaqueType field.Type
+                            | None -> OpaqueType builtins.Unit
                       Fields = fields |> Seq.toList
                       Cases = cases |> Seq.toList
                       Origin = header.Syntax.Range }
@@ -3584,9 +3805,18 @@ module Binding =
                     |> Map.ofList
 
                 let resolveInterfaceType substitution (syntax: TypeSyntax) =
-                    match syntax.Name with
-                    | None -> Error(diagnostic "SEM086" tree syntax.Range "interface name is missing")
-                    | Some name ->
+                    match syntax.Boundary, syntax.Name with
+                    | OpaqueInterfaceSyntax, _
+                    | ErasedInterfaceSyntax, _ ->
+                        Error(
+                            diagnostic
+                                "SEM181"
+                                tree
+                                syntax.Range
+                                "interface constraints use a named interface without an opaque or erased boundary"
+                        )
+                    | NamedTypeSyntax, None -> Error(diagnostic "SEM086" tree syntax.Range "interface name is missing")
+                    | NamedTypeSyntax, Some name ->
                         match Map.tryFind name.Text interfacesByName with
                         | None -> Error(diagnostic "SEM086" tree name.Range $"unknown interface '{name.Text}'")
                         | Some header when header.Parameters.Length <> syntax.Arguments.Length ->
@@ -3685,15 +3915,6 @@ module Binding =
                                 "generic interfaces are not admitted by the named-static checkpoint"
                         )
 
-                    if not header.Syntax.Constraints.IsEmpty then
-                        errors.Add(
-                            diagnostic
-                                "SEM112"
-                                tree
-                                header.Syntax.Range
-                                "interface prerequisites are not admitted by the named-static checkpoint"
-                        )
-
                     let baseSubstitution =
                         ("Self", header.SelfTypeId)
                         :: (header.Parameters
@@ -3741,15 +3962,6 @@ module Binding =
                             | _ -> associatedConsts.Add(name.Text, typeId, value |> Option.bind Result.toOption)
 
                     for syntax in header.Syntax.Methods do
-                        if syntax.Receiver.IsSome then
-                            errors.Add(
-                                diagnostic
-                                    "SEM172"
-                                    tree
-                                    syntax.Range
-                                    "interface receivers are not admitted by the named-static checkpoint"
-                            )
-
                         for attribute in syntax.Attributes do
                             errors.Add(
                                 diagnostic
@@ -3830,9 +4042,15 @@ module Binding =
                                     (fun state parameter -> Map.add parameter.Name parameter.TypeId state)
                                     interfaceSubstitution
 
+                            let receiverTypes =
+                                syntax.Receiver
+                                |> Option.map (fun _ -> [ Ok header.SelfTypeId ])
+                                |> Option.defaultValue []
+
                             let parameterTypes =
-                                syntax.Parameters
-                                |> List.map (fun parameter -> resolveType substitution (Some parameter.Type))
+                                receiverTypes
+                                @ (syntax.Parameters
+                                   |> List.map (fun parameter -> resolveType substitution (Some parameter.Type)))
 
                             let resultType = resolveType substitution syntax.ReturnType
 
@@ -3852,8 +4070,14 @@ module Binding =
                             | _, Error problem, _
                             | _, _, Some(Error problem) -> errors.Add problem
                             | Ok parameterTypes, Ok resultType, failureType ->
+                                let explicitParameterTypes =
+                                    if syntax.Receiver.IsSome then
+                                        parameterTypes.Tail
+                                    else
+                                        parameterTypes
+
                                 if
-                                    List.zip parameterTypes syntax.Parameters
+                                    List.zip explicitParameterTypes syntax.Parameters
                                     |> List.exists (fun (typeId, parameter) ->
                                         typeId = builtins.Allocator
                                         && (not parameter.IsUsing || parameter.Mode <> Look))
@@ -3867,7 +4091,7 @@ module Binding =
                                     )
 
                                 if
-                                    List.zip parameterTypes syntax.Parameters
+                                    List.zip explicitParameterTypes syntax.Parameters
                                     |> List.exists (fun (typeId, parameter) ->
                                         parameter.Mode <> Take
                                         && (match applicationsById.TryGetValue typeId with
@@ -3905,19 +4129,43 @@ module Binding =
                                 let functionId, next = SemanticContext.addFunction currentContext
                                 currentContext <- next
 
+                                let effects =
+                                    syntax.Effects |> List.collect _.Tokens |> List.map _.Text |> Set.ofList
+
+                                let pureEffect, noAlloc = effects.Contains "pure", effects.Contains "noalloc"
+                                let noPanic, noTrap = effects.Contains "no_panic", effects.Contains "no_trap"
+
+                                if pureEffect <> noAlloc || noPanic <> noTrap || (noPanic && not pureEffect) then
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM196"
+                                            tree
+                                            syntax.Range
+                                            "the Phase-2 effect subset admits pure/noalloc, optionally with no_panic/no_trap"
+                                    )
+
                                 methods.Add
                                     { FunctionId = functionId
                                       Name = name.Text
                                       GenericParameters = parameters
                                       ParameterNames =
-                                        syntax.Parameters
-                                        |> List.map (fun parameter ->
-                                            parameter.Name |> Option.map _.Text |> Option.defaultValue "")
-                                      ParameterUsings = syntax.Parameters |> List.map _.IsUsing
-                                      ParameterModes = syntax.Parameters |> List.map _.Mode
+                                        (syntax.Receiver |> Option.map (fun _ -> [ "self" ]) |> Option.defaultValue [])
+                                        @ (syntax.Parameters
+                                           |> List.map (fun parameter ->
+                                               parameter.Name |> Option.map _.Text |> Option.defaultValue ""))
+                                      ParameterUsings =
+                                        (syntax.Receiver |> Option.map (fun _ -> [ false ]) |> Option.defaultValue [])
+                                        @ (syntax.Parameters |> List.map _.IsUsing)
+                                      ParameterModes =
+                                        (syntax.Receiver |> Option.map List.singleton |> Option.defaultValue [])
+                                        @ (syntax.Parameters |> List.map _.Mode)
                                       ParameterTypes = parameterTypes
                                       ResultType = resultType
                                       FailureType = failureType |> Option.bind Result.toOption
+                                      Pure = effects.Contains "pure"
+                                      NoAlloc = effects.Contains "noalloc"
+                                      NoPanic = effects.Contains "no_panic"
+                                      NoTrap = effects.Contains "no_trap"
                                       HasDefault = not syntax.DeclarationOnly }
 
                     match resolveConstraints interfaceSubstitution header.Syntax.Constraints with
@@ -3938,6 +4186,10 @@ module Binding =
                     semanticInterfaces
                     |> Seq.map (fun interface' -> interface'.InterfaceId, interface')
                     |> Map.ofSeq
+
+                let opaqueDrafts = Dictionary<TypeId, OpaqueInterfaceDraft>()
+                let erasedDrafts = Dictionary<TypeId, ErasedInterfaceDraft>()
+                let erasedByContract = Dictionary<InterfaceId * TypeId list, ErasedInterfaceDraft>()
 
                 let resolveClosedType syntax = resolveType Map.empty syntax
 
@@ -4027,6 +4279,144 @@ module Binding =
                     if syntax.DeclarationOnly then
                         errors.Add(diagnostic "SEM093" tree syntax.Range "only interface functions may omit a body")
 
+                    syntax.FailureType
+                    |> Option.filter (fun type' -> type'.Boundary = ErasedInterfaceSyntax)
+                    |> Option.iter (fun type' ->
+                        errors.Add(
+                            diagnostic "SEM180" tree type'.Range "erased interface cannot be a typed failure payload"
+                        ))
+
+                    let resolveResultType syntax =
+                        match syntax with
+                        | Some { Boundary = OpaqueInterfaceSyntax } as boundary ->
+                            if not parameters.IsEmpty then
+                                Error(
+                                    diagnostic
+                                        "SEM182"
+                                        tree
+                                        boundary.Value.Range
+                                        "generic opaque interface returns require projected generic capsules"
+                                )
+                            else
+                                resolveInterfaceType
+                                    substitution
+                                    { boundary.Value with
+                                        Boundary = NamedTypeSyntax }
+                                |> Result.bind (fun (interface', arguments) ->
+                                    if
+                                        not interface'.Syntax.AssociatedTypes.IsEmpty
+                                        || not interface'.Syntax.AssociatedConsts.IsEmpty
+                                    then
+                                        Error(
+                                            diagnostic
+                                                "SEM188"
+                                                tree
+                                                boundary.Value.Range
+                                                "opaque associated contracts require projected normalization"
+                                        )
+                                    else
+                                        let typeId, next = SemanticContext.addType currentContext
+                                        currentContext <- next
+
+                                        opaqueDrafts.Add(
+                                            typeId,
+                                            { TypeId = typeId
+                                              Interface = interface'
+                                              InterfaceArguments = arguments
+                                              FunctionId = None
+                                              ImplementerTypeId = None }
+                                        )
+
+                                        Ok typeId)
+                        | Some { Boundary = ErasedInterfaceSyntax } ->
+                            Error(
+                                diagnostic
+                                    "SEM180"
+                                    tree
+                                    syntax.Value.Range
+                                    "erased interface type requires a verified runtime dispatch representation"
+                            )
+                        | _ -> resolveType substitution syntax
+
+                    let resolveParameterType syntax =
+                        match syntax with
+                        | Some { Boundary = ErasedInterfaceSyntax } as boundary ->
+                            if not parameters.IsEmpty then
+                                Error(
+                                    diagnostic
+                                        "SEM192"
+                                        tree
+                                        boundary.Value.Range
+                                        "generic erased parameters require projected dispatch capsules"
+                                )
+                            else
+                                resolveInterfaceType
+                                    substitution
+                                    { boundary.Value with
+                                        Boundary = NamedTypeSyntax }
+                                |> Result.bind (fun (interfaceHeader, arguments) ->
+                                    let interface' = semanticInterfacesById[interfaceHeader.InterfaceId]
+
+                                    let rec containsSelf visiting typeId =
+                                        if typeId = interface'.SelfTypeId then
+                                            true
+                                        elif Set.contains typeId visiting then
+                                            false
+                                        else
+                                            match applicationsById.TryGetValue typeId with
+                                            | true, application ->
+                                                application.Arguments
+                                                |> List.exists (containsSelf (Set.add typeId visiting))
+                                            | _ -> false
+
+                                    let supported =
+                                        interface'.Parameters.IsEmpty
+                                        && interface'.Constraints.IsEmpty
+                                        && interface'.AssociatedTypes.IsEmpty
+                                        && interface'.AssociatedConsts.IsEmpty
+                                        && interface'.Methods.Length = 1
+                                        && (interface'.Methods
+                                            |> List.forall (fun method' ->
+                                                method'.GenericParameters.IsEmpty
+                                                && method'.FailureType.IsNone
+                                                && method'.Pure
+                                                && method'.NoAlloc
+                                                && method'.NoPanic
+                                                && method'.NoTrap
+                                                && not method'.ParameterModes.IsEmpty
+                                                && method'.ParameterModes.Head = Look
+                                                && method'.ParameterTypes.Head = interface'.SelfTypeId
+                                                && not (containsSelf Set.empty method'.ResultType)
+                                                && (method'.ParameterTypes.Tail
+                                                    |> List.forall (containsSelf Set.empty >> not))))
+
+                                    if not supported then
+                                        Error(
+                                            diagnostic
+                                                "SEM193"
+                                                tree
+                                                boundary.Value.Range
+                                                "erased interface requires scoped pure/noalloc/no_panic/no_trap Look dispatch without associated contracts"
+                                        )
+                                    else
+                                        let key = interfaceHeader.InterfaceId, arguments
+
+                                        match erasedByContract.TryGetValue key with
+                                        | true, draft -> Ok draft.TypeId
+                                        | _ ->
+                                            let typeId, next = SemanticContext.addType currentContext
+                                            currentContext <- next
+
+                                            let draft =
+                                                { TypeId = typeId
+                                                  Interface = interfaceHeader
+                                                  InterfaceArguments = arguments }
+
+                                            erasedDrafts.Add(typeId, draft)
+                                            erasedByContract.Add(key, draft)
+                                            Ok typeId)
+                        | _ -> resolveType substitution syntax
+
                     match resolveConstraints substitution syntax.Constraints with
                     | Error problem -> errors.Add problem
                     | Ok constraints ->
@@ -4037,11 +4427,17 @@ module Binding =
                                 None
                                 parameters
                                 constraints
-                                (resolveType substitution)
+                                resolveParameterType
+                                resolveResultType
                                 allocate
                                 syntax
                         with
-                        | Ok header -> headers.Add header
+                        | Ok header ->
+                            headers.Add header
+
+                            match opaqueDrafts.TryGetValue header.ResultType with
+                            | true, draft -> draft.FunctionId <- Some header.FunctionId
+                            | _ -> ()
                         | Error problem -> errors.Add problem
 
                 let rec discoverExpression substitution expression =
@@ -4404,6 +4800,7 @@ module Binding =
                                         allParameters
                                         constraints
                                         (resolveType methodSubstitution)
+                                        (resolveType methodSubstitution)
                                         allocate
                                         methodSyntax
                                 with
@@ -4493,9 +4890,24 @@ module Binding =
 
                     applicationIndex <- applicationIndex + 1
 
+                let erasedDefinitions =
+                    erasedDrafts.Values
+                    |> Seq.map (fun draft ->
+                        { TypeId = draft.TypeId
+                          Name = $"<erased:{draft.Interface.Name}>"
+                          Exported = false
+                          MoveOnlyRoot = false
+                          MustDropRoot = false
+                          Kind = ErasedInterfaceType draft.Interface.InterfaceId
+                          Fields = []
+                          Cases = []
+                          Origin = draft.Interface.Syntax.Range })
+                    |> Seq.toList
+
                 let definitionsById =
                     Seq.concat
                         [ ordinaryTypes :> seq<_>
+                          erasedDefinitions
                           templateDefinitions.Values
                           applicationDefinitions.Values ]
                     |> Seq.map (fun definition -> definition.TypeId, definition)
@@ -4778,60 +5190,81 @@ module Binding =
                             |> Map.ofList
 
                         let resolveInterfaceMethod subjectType (name: Token) =
-                            let matches =
+                            let matchMethod interface' arguments =
+                                interface'.Methods
+                                |> List.tryFind (fun method' -> method'.Name = name.Text)
+                                |> Option.bind (fun method' ->
+                                    let associatedTypes =
+                                        interface'.AssociatedTypes
+                                        |> List.map (fun (_, typeId, _) -> typeId)
+                                        |> Set.ofList
+
+                                    let rec containsAssociated visiting typeId =
+                                        if associatedTypes.Contains typeId then
+                                            true
+                                        elif Set.contains typeId visiting then
+                                            false
+                                        else
+                                            match applicationsById.TryGetValue typeId with
+                                            | false, _ -> false
+                                            | true, application ->
+                                                application.Arguments
+                                                |> List.exists (containsAssociated (Set.add typeId visiting))
+
+                                    if
+                                        containsAssociated Set.empty method'.ResultType
+                                        || (method'.ParameterTypes |> List.exists (containsAssociated Set.empty))
+                                    then
+                                        None
+                                    else
+                                        let typeSubstitution =
+                                            List.zip interface'.Parameters arguments
+                                            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                                            |> Map.ofList
+                                            |> Map.add interface'.SelfTypeId subjectType
+
+                                        Some(
+                                            interface'.InterfaceId,
+                                            method'.FunctionId,
+                                            method'.ParameterNames,
+                                            method'.ParameterUsings,
+                                            method'.ParameterModes,
+                                            method'.ParameterTypes
+                                            |> List.map (substituteType typeSubstitution Set.empty),
+                                            substituteType typeSubstitution Set.empty method'.ResultType,
+                                            method'.FailureType
+                                            |> Option.map (substituteType typeSubstitution Set.empty)
+                                        ))
+
+                            let constraintMatches =
                                 header.Constraints
                                 |> List.choose (fun constraint' ->
                                     if constraint'.Subject <> subjectType then
                                         None
                                     else
-                                        let interface' = semanticInterfacesById[constraint'.InterfaceId]
+                                        matchMethod
+                                            semanticInterfacesById[constraint'.InterfaceId]
+                                            constraint'.Arguments)
 
-                                        interface'.Methods
-                                        |> List.tryFind (fun method' -> method'.Name = name.Text)
-                                        |> Option.bind (fun method' ->
-                                            let associatedTypes =
-                                                interface'.AssociatedTypes
-                                                |> List.map (fun (_, typeId, _) -> typeId)
-                                                |> Set.ofList
+                            let opaqueMatches =
+                                match opaqueDrafts.TryGetValue subjectType with
+                                | true, draft ->
+                                    matchMethod
+                                        semanticInterfacesById[draft.Interface.InterfaceId]
+                                        draft.InterfaceArguments
+                                    |> Option.toList
+                                | _ -> []
 
-                                            let rec containsAssociated visiting typeId =
-                                                if associatedTypes.Contains typeId then
-                                                    true
-                                                elif Set.contains typeId visiting then
-                                                    false
-                                                else
-                                                    match applicationsById.TryGetValue typeId with
-                                                    | false, _ -> false
-                                                    | true, application ->
-                                                        application.Arguments
-                                                        |> List.exists (containsAssociated (Set.add typeId visiting))
+                            let erasedMatches =
+                                match erasedDrafts.TryGetValue subjectType with
+                                | true, draft ->
+                                    matchMethod
+                                        semanticInterfacesById[draft.Interface.InterfaceId]
+                                        draft.InterfaceArguments
+                                    |> Option.toList
+                                | _ -> []
 
-                                            if
-                                                containsAssociated Set.empty method'.ResultType
-                                                || (method'.ParameterTypes
-                                                    |> List.exists (containsAssociated Set.empty))
-                                            then
-                                                None
-                                            else
-                                                let typeSubstitution =
-                                                    List.zip interface'.Parameters constraint'.Arguments
-                                                    |> List.map (fun (parameter, argument) ->
-                                                        parameter.TypeId, argument)
-                                                    |> Map.ofList
-                                                    |> Map.add interface'.SelfTypeId subjectType
-
-                                                Some(
-                                                    interface'.InterfaceId,
-                                                    method'.FunctionId,
-                                                    method'.ParameterNames,
-                                                    method'.ParameterUsings,
-                                                    method'.ParameterModes,
-                                                    method'.ParameterTypes
-                                                    |> List.map (substituteType typeSubstitution Set.empty),
-                                                    substituteType typeSubstitution Set.empty method'.ResultType,
-                                                    method'.FailureType
-                                                    |> Option.map (substituteType typeSubstitution Set.empty)
-                                                )))
+                            let matches = erasedMatches @ opaqueMatches @ constraintMatches
 
                             match matches with
                             | [ result ] -> Ok result
@@ -4954,6 +5387,80 @@ module Binding =
                                     | _ -> false)
                                 resolveInterfaceMethod
                                 resolveFailureConversion
+                                opaqueDrafts.ContainsKey
+                                (fun opaqueType value ->
+                                    let draft = opaqueDrafts[opaqueType]
+
+                                    match draft.ImplementerTypeId with
+                                    | Some implementer when implementer <> value.Type ->
+                                        Error(
+                                            diagnostic
+                                                "SEM185"
+                                                tree
+                                                value.Origin
+                                                "opaque return paths select different concrete implementers"
+                                        )
+                                    | _ ->
+                                        let conforms =
+                                            conformanceDrafts
+                                            |> Seq.exists (fun conformance ->
+                                                conformance.TargetTypeId = value.Type
+                                                && conformance.Interface.InterfaceId = draft.Interface.InterfaceId
+                                                && conformance.InterfaceArguments = draft.InterfaceArguments)
+
+                                        if not conforms then
+                                            Error(
+                                                diagnostic
+                                                    "SEM184"
+                                                    tree
+                                                    value.Origin
+                                                    "opaque return implementer lacks the required nominal conformance"
+                                            )
+                                        elif
+                                            isMustDrop Set.empty value.Type
+                                            || (Map.tryFind value.Type definitionsById
+                                                |> Option.exists (fun definition ->
+                                                    match definition.Kind with
+                                                    | BoxType _ -> true
+                                                    | _ -> false))
+                                        then
+                                            Error(
+                                                diagnostic
+                                                    "SEM189"
+                                                    tree
+                                                    value.Origin
+                                                    "opaque return cannot erase a resource ownership obligation"
+                                            )
+                                        else
+                                            draft.ImplementerTypeId <- Some value.Type
+
+                                            Ok
+                                                { Kind = BoundOpaquePack(value.Type, value)
+                                                  Type = opaqueType
+                                                  Origin = value.Origin })
+                                (fun erasedType value ->
+                                    let draft = erasedDrafts[erasedType]
+
+                                    let conforms =
+                                        conformanceDrafts
+                                        |> Seq.exists (fun conformance ->
+                                            conformance.TargetTypeId = value.Type
+                                            && conformance.Interface.InterfaceId = draft.Interface.InterfaceId
+                                            && conformance.InterfaceArguments = draft.InterfaceArguments)
+
+                                    if not conforms then
+                                        Error(
+                                            diagnostic
+                                                "SEM195"
+                                                tree
+                                                value.Origin
+                                                "erased argument lacks the required nominal conformance"
+                                        )
+                                    else
+                                        Ok
+                                            { Kind = BoundErasedPack(value.Type, draft.Interface.InterfaceId, value)
+                                              Type = erasedType
+                                              Origin = value.Origin })
                                 currentContext
                                 header
                         with
@@ -4994,6 +5501,8 @@ module Binding =
                         | BoundInterfaceCall(_, _, _, arguments)
                         | BoundSumCase(_, _, arguments) -> arguments |> List.collect expressionCalls
                         | BoundTransfer(_, _, operand)
+                        | BoundOpaquePack(_, operand)
+                        | BoundErasedPack(_, _, operand)
                         | BoundPass(_, _, _, _, operand)
                         | BoundUnary(_, operand)
                         | BoundField(operand, _) -> expressionCalls operand
@@ -5174,6 +5683,7 @@ module Binding =
                         |> Map.ofSeq
 
                     let semanticConformances = ResizeArray<SemanticConformance>()
+                    let conformanceConstraints = Dictionary<ConformanceId, SemanticConstraint list>()
 
                     for conformance in conformanceDrafts do
                         let interface' = semanticInterfacesById[conformance.Interface.InterfaceId]
@@ -5192,7 +5702,7 @@ module Binding =
 
                         match resolveConstraints nameSubstitution conformance.Syntax.Constraints with
                         | Error problem -> errors.Add problem
-                        | Ok _ -> ()
+                        | Ok constraints -> conformanceConstraints.Add(conformance.ConformanceId, constraints)
 
                         let suppliedTypes =
                             conformance.Syntax.AssociatedTypes
@@ -5384,6 +5894,60 @@ module Binding =
                               AssociatedConsts = associatedConsts |> Seq.toList
                               MethodBindings = bindings |> Seq.toList }
 
+                    for conformance in semanticConformances do
+                        let interface': SemanticInterface = semanticInterfacesById[conformance.InterfaceId]
+
+                        let origin =
+                            conformanceDrafts
+                            |> Seq.find (fun draft -> draft.ConformanceId = conformance.ConformanceId)
+                            |> _.Syntax.Range
+
+                        if
+                            interface'.Parameters.Length = conformance.InterfaceArguments.Length
+                            && interface'.AssociatedTypes.Length = conformance.AssociatedTypes.Length
+                        then
+                            let substitution =
+                                ((List.zip (interface'.Parameters |> List.map _.TypeId) conformance.InterfaceArguments)
+                                 @ (List.zip
+                                     (interface'.AssociatedTypes |> List.map (fun (_, typeId, _) -> typeId))
+                                     (conformance.AssociatedTypes |> List.map snd)))
+                                |> Map.ofList
+                                |> Map.add interface'.SelfTypeId conformance.TargetTypeId
+
+                            let declared =
+                                conformanceConstraints
+                                |> _.TryGetValue(conformance.ConformanceId)
+                                |> function
+                                    | true, constraints -> constraints
+                                    | _ -> []
+
+                            for prerequisite in interface'.Constraints do
+                                let subject = substituteType substitution Set.empty prerequisite.Subject
+
+                                let arguments =
+                                    prerequisite.Arguments |> List.map (substituteType substitution Set.empty)
+
+                                let satisfied =
+                                    semanticConformances
+                                    |> Seq.exists (fun candidate ->
+                                        candidate.TargetTypeId = subject
+                                        && candidate.InterfaceId = prerequisite.InterfaceId
+                                        && candidate.InterfaceArguments = arguments)
+                                    || (declared
+                                        |> List.exists (fun constraint' ->
+                                            constraint'.Subject = subject
+                                            && constraint'.InterfaceId = prerequisite.InterfaceId
+                                            && constraint'.Arguments = arguments))
+
+                                if not satisfied then
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM187"
+                                            tree
+                                            origin
+                                            "conformance does not satisfy an interface prerequisite"
+                                    )
+
                     let allBoundFunctions =
                         Seq.append functions (functionTemplates |> Seq.map _.Function) |> Seq.toList
 
@@ -5423,6 +5987,8 @@ module Binding =
                                     | BoundCall(target, _, _, arguments) ->
                                         many arguments && cleanupSafe visiting target
                                     | BoundTransfer(_, _, nested)
+                                    | BoundOpaquePack(_, nested)
+                                    | BoundErasedPack(_, _, nested)
                                     | BoundPass(_, _, _, _, nested)
                                     | BoundField(nested, _)
                                     | BoundIs(nested, _, _, _) -> expressionSafe nested
@@ -5468,6 +6034,74 @@ module Binding =
 
                                 function'.Body.Statements |> List.forall statementSafe
 
+                    let rec effectSafe visiting functionId =
+                        if Set.contains functionId visiting then
+                            true
+                        else
+                            let bodyFunctionId =
+                                Map.tryFind functionId applicationTemplatesById
+                                |> Option.defaultValue functionId
+
+                            match Map.tryFind bodyFunctionId functionsById with
+                            | None -> false
+                            | Some function' ->
+                                let visiting = Set.add functionId visiting
+
+                                let rec expressionSafe (expression: BoundExpression) =
+                                    let many values = values |> List.forall expressionSafe
+
+                                    match expression.Kind with
+                                    | BoundBoxCreate _ -> false
+                                    | BoundCall(target, _, _, arguments) -> many arguments && effectSafe visiting target
+                                    | BoundInterfaceCall(_, _, slot, arguments) ->
+                                        many arguments
+                                        && (semanticInterfaces
+                                            |> Seq.collect _.Methods
+                                            |> Seq.tryFind (fun method' -> method'.FunctionId = slot)
+                                            |> Option.exists (fun method' -> method'.Pure && method'.NoAlloc))
+                                    | BoundTransfer(_, _, nested)
+                                    | BoundOpaquePack(_, nested)
+                                    | BoundErasedPack(_, _, nested)
+                                    | BoundPass(_, _, _, _, nested)
+                                    | BoundUnary(_, nested)
+                                    | BoundField(nested, _)
+                                    | BoundIs(nested, _, _, _)
+                                    | BoundFail(_, nested, _, _)
+                                    | BoundAttempt(nested, _, _, _, _)
+                                    | BoundTryResult(nested, _, _, _, _, _, _, _) -> expressionSafe nested
+                                    | BoundBinary(left, _, right) -> expressionSafe left && expressionSafe right
+                                    | BoundProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
+                                    | BoundSumCase(_, _, values) -> many values
+                                    | BoundMatch(subject, _, arms, _) ->
+                                        expressionSafe subject
+                                        && (arms
+                                            |> List.forall (fun arm ->
+                                                arm.Condition |> Option.forall expressionSafe
+                                                && expressionSafe arm.Value))
+                                    | BoundCatch(value, _, handler, _) -> expressionSafe value && expressionSafe handler
+                                    | _ -> true
+
+                                let rec statementSafe =
+                                    function
+                                    | BoundLocalDeclaration(_, _, value, _)
+                                    | BoundAssignment(_, value, _)
+                                    | BoundExpressionStatement(value, _)
+                                    | BoundReturn(_, value, _) -> expressionSafe value
+                                    | BoundIf(condition, yes, no, _) ->
+                                        expressionSafe condition
+                                        && List.forall statementSafe yes
+                                        && List.forall statementSafe no
+                                    | BoundWhile(condition, body, _) ->
+                                        expressionSafe condition && List.forall statementSafe body
+                                    | BoundLoop(body, _)
+                                    | BoundBlock(body, _) -> List.forall statementSafe body
+                                    | BoundDefer(_, target, _, _) -> effectSafe visiting target
+                                    | BoundUse(_, _, target, value, _) ->
+                                        expressionSafe value && effectSafe visiting target
+                                    | _ -> true
+
+                                function'.Body.Statements |> List.forall statementSafe
+
                     allBoundFunctions
                     |> Seq.filter _.IsCleanup
                     |> Seq.filter (fun cleanup -> not (cleanupSafe Set.empty cleanup.FunctionId))
@@ -5479,6 +6113,24 @@ module Binding =
                                 cleanup.Origin
                                 "@cleanup must be transitively noalloc, no_panic, no_trap, and infallible"
                         ))
+
+                    for conformance in semanticConformances do
+                        let interface' = semanticInterfacesById[conformance.InterfaceId]
+
+                        for slot, target in conformance.MethodBindings do
+                            match interface'.Methods |> List.tryFind (fun method' -> method'.FunctionId = slot) with
+                            | Some method' when
+                                ((method'.Pure || method'.NoAlloc) && not (effectSafe Set.empty target))
+                                || ((method'.NoPanic || method'.NoTrap) && not (cleanupSafe Set.empty target))
+                                ->
+                                errors.Add(
+                                    diagnostic
+                                        "SEM191"
+                                        tree
+                                        functionsById[target].Origin
+                                        "interface implementation exceeds its pure/noalloc effect ceiling"
+                                )
+                            | _ -> ()
 
                     allBoundFunctions
                     |> Seq.collect (fun function' -> function'.Body.Statements |> List.collect statementDeferredTargets)
@@ -5578,6 +6230,8 @@ module Binding =
                             | BoundFail(_, nested, _, BoundPropagate _) -> analyzeExpression true nested
                             | BoundFail(_, nested, _, BoundCapture) -> analyzeExpression false nested
                             | BoundTransfer(_, _, nested)
+                            | BoundOpaquePack(_, nested)
+                            | BoundErasedPack(_, _, nested)
                             | BoundPass(_, _, _, _, nested)
                             | BoundUnary(_, nested)
                             | BoundField(nested, _)
@@ -5711,6 +6365,16 @@ module Binding =
                                 Function = finalizeFunction template.Function })
                         |> Seq.toList
 
+                    for draft in opaqueDrafts.Values do
+                        if draft.ImplementerTypeId.IsNone then
+                            errors.Add(
+                                diagnostic
+                                    "SEM186"
+                                    tree
+                                    draft.Interface.Syntax.Range
+                                    "opaque return has no verified concrete implementer"
+                            )
+
                     if errors.Count > 0 then
                         Error(errors |> Seq.toList)
                     else
@@ -5718,7 +6382,7 @@ module Binding =
                             { ModuleId = moduleId
                               Name = moduleName
                               FileId = tree.FileId
-                              Types = ordinaryTypes
+                              Types = ordinaryTypes @ erasedDefinitions
                               TypeTemplates = templates
                               TypeApplications =
                                 applications
@@ -5743,7 +6407,27 @@ module Binding =
                                       Concrete = application.Arguments |> List.forall (isConcrete Set.empty) })
                                 |> Seq.toList
                               Interfaces = semanticInterfaces |> Seq.toList
-                              Conformances = semanticConformances |> Seq.toList }
+                              Conformances = semanticConformances |> Seq.toList
+                              OpaqueInterfaces =
+                                opaqueDrafts.Values
+                                |> Seq.choose (fun draft ->
+                                    match draft.FunctionId, draft.ImplementerTypeId with
+                                    | Some functionId, Some implementer ->
+                                        Some
+                                            { TypeId = draft.TypeId
+                                              FunctionId = functionId
+                                              InterfaceId = draft.Interface.InterfaceId
+                                              InterfaceArguments = draft.InterfaceArguments
+                                              ImplementerTypeId = implementer }
+                                    | _ -> None)
+                                |> Seq.toList
+                              ErasedInterfaces =
+                                erasedDrafts.Values
+                                |> Seq.map (fun draft ->
+                                    { TypeId = draft.TypeId
+                                      InterfaceId = draft.Interface.InterfaceId
+                                      InterfaceArguments = draft.InterfaceArguments })
+                                |> Seq.toList }
 
 [<RequireQualifiedAccess>]
 module EntryPoint =

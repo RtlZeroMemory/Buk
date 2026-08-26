@@ -1,8 +1,8 @@
 {
   "schemaVersion": "buk.capabilities.v1",
   "capabilities": [
-    { "id": "std.kernel", "state": "designed-foundation-required", "phase": 2, "owner": "Std.Kernel", "dependsOn": ["lang.semantic-core"], "blockers": ["lang.semantic-core"], "evidence": [] },
-    { "id": "std.memory", "state": "designed-foundation-required", "phase": 3, "owner": "Std.Memory", "dependsOn": ["std.kernel", "lang.borrow-core"], "blockers": ["std.kernel", "lang.borrow-core"], "evidence": [] },
+    { "id": "std.kernel", "state": "validated", "phase": 2, "owner": "Std.Kernel", "dependsOn": ["lang.semantic-core"], "blockers": [], "evidence": ["SC009.std-kernel.source", "SC009.std-kernel.native", "SC009.semantic-core.receipt"] },
+    { "id": "std.memory", "state": "designed-foundation-required", "phase": 3, "owner": "Std.Memory", "dependsOn": ["std.kernel", "lang.borrow-core"], "blockers": ["lang.borrow-core"], "evidence": [] },
     { "id": "std.foundation", "state": "designed-foundation-required", "phase": 5, "owner": "Std.Foundation", "dependsOn": ["std.kernel", "std.memory", "lang.projection-core"], "blockers": ["std.kernel", "std.memory", "lang.projection-core"], "evidence": [] },
     { "id": "std.async-core", "state": "designed-implement-later", "phase": 6, "owner": "Std.Runtime", "dependsOn": ["std.foundation", "lang.async-core"], "blockers": ["std.foundation", "lang.async-core"], "evidence": [] },
     { "id": "std.ffi-core", "state": "designed-implement-later", "phase": 7, "owner": "Std.Platform", "dependsOn": ["std.foundation", "lang.c-ffi-core"], "blockers": ["std.foundation", "lang.c-ffi-core"], "evidence": [] },

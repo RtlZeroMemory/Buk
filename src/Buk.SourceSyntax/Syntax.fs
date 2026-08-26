@@ -42,6 +42,8 @@ type TokenKind =
     | ConstKeyword
     | TypeKeyword
     | InterfaceKeyword
+    | OpaqueKeyword
+    | ErasedKeyword
     | ConformKeyword
     | ToKeyword
     | RequiresKeyword
@@ -97,8 +99,14 @@ type MissingToken =
     { Expected: TokenKind
       Range: TextRange }
 
+type InterfaceBoundarySyntax =
+    | NamedTypeSyntax
+    | OpaqueInterfaceSyntax
+    | ErasedInterfaceSyntax
+
 type TypeSyntax =
-    { Name: Token option
+    { Boundary: InterfaceBoundarySyntax
+      Name: Token option
       Arguments: BracketItemSyntax list
       Associated: Token option
       Range: TextRange }
@@ -196,6 +204,7 @@ type FunctionSyntax =
       Parameters: ParameterSyntax list
       ReturnType: TypeSyntax option
       FailureType: TypeSyntax option
+      Effects: BracketItemSyntax list
       Constraints: ConstraintSyntax list
       DeclarationOnly: bool
       Body: StatementSyntax list
@@ -217,6 +226,7 @@ type TypeDeclarationSyntax =
       Kind: TypeDeclarationKindSyntax
       Name: Token option
       GenericParameters: GenericParameterSyntax list
+      Representation: TypeSyntax option
       Fields: FieldSyntax list
       Cases: CaseSyntax list
       Methods: FunctionSyntax list
@@ -228,6 +238,7 @@ and TypeDeclarationKindSyntax =
     | EnumDeclaration
     | FlagsEnumDeclaration
     | UnionDeclaration
+    | OpaqueDeclaration
 
 and CaseSyntax =
     { Name: Token option
@@ -314,6 +325,8 @@ module Lexer =
         | "const" -> ConstKeyword
         | "type" -> TypeKeyword
         | "interface" -> InterfaceKeyword
+        | "opaque" -> OpaqueKeyword
+        | "erased" -> ErasedKeyword
         | "conform" -> ConformKeyword
         | "to" -> ToKeyword
         | "requires" -> RequiresKeyword
@@ -589,6 +602,17 @@ module Parser =
 
         let rec parseType () =
             let start = (current ()).Range.Start
+
+            let boundary =
+                if at OpaqueKeyword then
+                    advance () |> ignore
+                    OpaqueInterfaceSyntax
+                elif at ErasedKeyword then
+                    advance () |> ignore
+                    ErasedInterfaceSyntax
+                else
+                    NamedTypeSyntax
+
             let name = expect "SYN009" Identifier "expected type"
             let arguments = if at LeftBracket then parseBracketItems () else []
 
@@ -599,7 +623,8 @@ module Parser =
                 else
                     None
 
-            { Name = name
+            { Boundary = boundary
+              Name = name
               Arguments = arguments
               Associated = associated
               Range = rangeFrom start }
@@ -1199,12 +1224,29 @@ module Parser =
 
             expect "SYN007" RightParen "expected ')'" |> ignore
 
-            let returnType =
+            let parsedReturnType =
                 if at Colon then
                     advance () |> ignore
                     Some(parseType ())
                 else
                     None
+
+            let returnType, inlineEffects =
+                match parsedReturnType with
+                | Some type' when
+                    not type'.Arguments.IsEmpty
+                    && (type'.Arguments
+                        |> List.forall (fun item ->
+                            item.Tokens
+                            |> List.tryHead
+                            |> Option.exists (fun token ->
+                                token.Text = "pure"
+                                || token.Text = "noalloc"
+                                || token.Text = "no_panic"
+                                || token.Text = "no_trap")))
+                    ->
+                    Some { type' with Arguments = [] }, type'.Arguments
+                | value -> value, []
 
             let failureType =
                 if at FailsKeyword then
@@ -1212,6 +1254,12 @@ module Parser =
                     Some(parseType ())
                 else
                     None
+
+            let effects =
+                if inlineEffects.IsEmpty && at LeftBracket then
+                    parseBracketItems ()
+                else
+                    inlineEffects
 
             let constraints = parseConstraints ()
             let declarationOnly = at Semicolon
@@ -1231,6 +1279,7 @@ module Parser =
               Parameters = parameters |> Seq.toList
               ReturnType = returnType
               FailureType = failureType
+              Effects = effects
               Constraints = constraints
               DeclarationOnly = declarationOnly
               Body = body
@@ -1478,6 +1527,7 @@ module Parser =
                       Kind = if view then ViewStructDeclaration else StructDeclaration
                       Name = name
                       GenericParameters = genericParameters
+                      Representation = None
                       Fields = fields |> Seq.toList
                       Cases = []
                       Methods = methods |> Seq.toList
@@ -1564,9 +1614,36 @@ module Parser =
                       Kind = kind
                       Name = name
                       GenericParameters = genericParameters
+                      Representation = None
                       Fields = []
                       Cases = cases |> Seq.toList
                       Methods = methods |> Seq.toList
+                      Range = rangeFrom start }
+                )
+            elif not view && at OpaqueKeyword then
+                advance () |> ignore
+                let name = expect "SYN083" Identifier "expected opaque type name"
+                let genericParameters = parseGenericParameters ()
+
+                let representation =
+                    if at Colon then
+                        advance () |> ignore
+                        Some(parseType ())
+                    else
+                        None
+
+                expect "SYN084" Semicolon "expected ';' after opaque declaration" |> ignore
+
+                types.Add(
+                    { Attributes = attributes
+                      ExportKeyword = exportKeyword
+                      Kind = OpaqueDeclaration
+                      Name = name
+                      GenericParameters = genericParameters
+                      Representation = representation
+                      Fields = []
+                      Cases = []
+                      Methods = []
                       Range = rangeFrom start }
                 )
             elif view then

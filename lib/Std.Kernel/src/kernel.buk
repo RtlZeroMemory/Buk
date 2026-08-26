@@ -1,0 +1,66 @@
+module Std.Kernel;
+
+// Unit and the primitive numeric/bit domains are compiler-owned identities.
+// Never is the empty value domain.
+export union Never { }
+
+// Optional data and typed outcome data are distinct from failure control.
+export union Option[T] { None, Some(T) }
+export union Result[T,E] { Ok(T), Err(E) }
+export struct Rejected[T,E] { T Value; E Error; }
+
+export enum Ordering { Less, Equal, Greater }
+
+// HashState deliberately hides its policy and representation.
+export opaque HashState: i32;
+
+export interface Eq
+{
+    func Equals(self, Self other): bool [pure, noalloc];
+}
+
+export interface Hash requires Self: Eq
+{
+    func Hash(self, HashState state): HashState [pure, noalloc];
+}
+
+export interface Ord requires Self: Eq
+{
+    func Compare(self, Self other): Ordering [pure, noalloc];
+}
+
+// From is the one direct explicit conversion identity. Typed failure may use
+// one visible pure/infallible specialization; it never chains conversions.
+export interface From[S]
+{
+    func From(S value): Self [pure, noalloc];
+}
+
+export func Identity[T](take T value): T
+{
+    return take value;
+}
+
+export func Min(i32 left, i32 right): i32
+{
+    if left < right
+    {
+        return left;
+    }
+    else
+    {
+        return right;
+    }
+}
+
+export func Max(i32 left, i32 right): i32
+{
+    if left > right
+    {
+        return left;
+    }
+    else
+    {
+        return right;
+    }
+}

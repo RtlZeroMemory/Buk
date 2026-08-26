@@ -112,6 +112,13 @@ module Backend =
                                        context.Int64Type |],
                                     false
                                 )
+                        | Some(MirErasedInterface _) ->
+                            userTypes[definition.TypeId]
+                                .StructSetBody(
+                                    [| LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
+                                       LLVMTypeRef.CreatePointer(context.Int8Type, 0u) |],
+                                    false
+                                )
                         | _ ->
                             userTypes[definition.TypeId]
                                 .StructSetBody(definition.Elements |> List.map llvmType |> List.toArray, false)
@@ -289,6 +296,77 @@ module Backend =
                             (llvmModule.AddFunction(symbol, functionType), functionType)
                         )
 
+                    let interfaces =
+                        mir.Interfaces
+                        |> List.map (fun interface' -> interface'.InterfaceId, interface')
+                        |> Map.ofList
+
+                    let erasedInterfaces =
+                        mir.ErasedInterfaces
+                        |> List.map (fun erased -> erased.TypeId, erased)
+                        |> Map.ofList
+
+                    let erasedThunks = Dictionary<TypeId * InterfaceId, LLVMValueRef>()
+
+                    for erased in mir.ErasedInterfaces do
+                        let interface' = interfaces[erased.InterfaceId]
+                        let method' = interface'.Methods |> List.exactlyOne
+
+                        for conformance in mir.Conformances do
+                            if conformance.InterfaceId = erased.InterfaceId then
+                                let target =
+                                    conformance.MethodBindings |> List.find (fst >> (=) method'.FunctionId) |> snd
+
+                                if exitTypes.ContainsKey target then
+                                    invalidOp "erased interface thunk target has a control exit"
+
+                                let tailTypes =
+                                    List.zip method'.ParameterModes.Tail method'.ParameterTypes.Tail
+                                    |> List.map (fun (mode, typeId) ->
+                                        let type' = llvmType typeId
+
+                                        if mode = Change then
+                                            LLVMTypeRef.CreatePointer(type', 0u)
+                                        else
+                                            type')
+
+                                let thunkType =
+                                    LLVMTypeRef.CreateFunction(
+                                        llvmType method'.ResultType,
+                                        pointerType :: tailTypes |> List.toArray,
+                                        false
+                                    )
+
+                                let thunk =
+                                    llvmModule.AddFunction(
+                                        $"buk_erased_{InterfaceId.value erased.InterfaceId}_{TypeId.value conformance.TargetTypeId}",
+                                        thunkType
+                                    )
+
+                                let entry = context.AppendBasicBlock(thunk, "entry")
+                                builder.PositionAtEnd entry
+
+                                let selfPointer =
+                                    builder.BuildPointerCast(
+                                        thunk.GetParam(0u),
+                                        LLVMTypeRef.CreatePointer(llvmType conformance.TargetTypeId, 0u),
+                                        "self_pointer"
+                                    )
+
+                                let self =
+                                    builder.BuildLoad2(llvmType conformance.TargetTypeId, selfPointer, "self")
+
+                                let targetValue, targetType = functions[target]
+
+                                let arguments =
+                                    [| yield self
+                                       for index in 1 .. tailTypes.Length do
+                                           yield thunk.GetParam(uint32 index) |]
+
+                                let result = builder.BuildCall2(targetType, targetValue, arguments, "dispatch")
+                                builder.BuildRet result |> ignore
+                                erasedThunks.Add((conformance.TargetTypeId, erased.InterfaceId), thunk)
+
                     let mirFunctions =
                         mir.Functions |> List.map (fun value -> value.FunctionId, value) |> Map.ofList
 
@@ -325,7 +403,77 @@ module Backend =
                                 |> List.toArray,
                                 "call"
                             )
-                        | MirInterfaceCall _ -> invalidOp "interface call reached LLVM emission"
+                        | MirInterfaceCall(subject, interfaceId, target, arguments) when
+                            erasedInterfaces.ContainsKey subject
+                            ->
+                            let interface' = interfaces[interfaceId]
+
+                            let method' =
+                                interface'.Methods |> List.find (fun method' -> method'.FunctionId = target)
+
+                            let ordered =
+                                arguments
+                                |> List.sortBy (fun argument ->
+                                    match argument.Kind with
+                                    | MirPass(index, _, _, _, _) -> index
+                                    | _ -> -1)
+
+                            let receiver =
+                                match ordered.Head.Kind with
+                                | MirPass(0, Look, _, _, passed) -> emitValue locals passed
+                                | _ -> invalidOp "verified erased receiver has no Look passing mode"
+
+                            let data = builder.BuildExtractValue(receiver, 0u, "dispatch_data")
+                            let table = builder.BuildExtractValue(receiver, 1u, "dispatch_table")
+
+                            let tailTypes =
+                                List.zip method'.ParameterModes.Tail method'.ParameterTypes.Tail
+                                |> List.map (fun (mode, typeId) ->
+                                    let type' = llvmType typeId
+
+                                    if mode = Change then
+                                        LLVMTypeRef.CreatePointer(type', 0u)
+                                    else
+                                        type')
+
+                            let thunkType =
+                                LLVMTypeRef.CreateFunction(
+                                    llvmType value.Type,
+                                    pointerType :: tailTypes |> List.toArray,
+                                    false
+                                )
+
+                            let tailArguments =
+                                ordered.Tail
+                                |> List.map (fun argument ->
+                                    match argument.Kind with
+                                    | MirPass(_, Change, _, _, { Kind = MirLoadLocal local }) -> locals[local]
+                                    | MirPass(_, _, _, _, passed) -> emitValue locals passed
+                                    | _ -> invalidOp "verified erased argument has no passing mode")
+
+                            builder.BuildCall2(thunkType, table, data :: tailArguments |> List.toArray, "dispatch")
+                        | MirInterfaceCall _ -> invalidOp "static interface call reached LLVM emission"
+                        | MirOpaquePack _ -> invalidOp "opaque static pack reached LLVM emission"
+                        | MirErasedPack(implementer, interfaceId, { Kind = MirLoadLocal local }) ->
+                            let packed =
+                                builder.BuildInsertValue(
+                                    (llvmType value.Type).Undef,
+                                    builder.BuildPointerCast(locals[local], pointerType, "erased_data"),
+                                    0u,
+                                    "erased_data_value"
+                                )
+
+                            builder.BuildInsertValue(
+                                packed,
+                                builder.BuildPointerCast(
+                                    erasedThunks[(implementer, interfaceId)],
+                                    pointerType,
+                                    "erased_table"
+                                ),
+                                1u,
+                                "erased_value"
+                            )
+                        | MirErasedPack _ -> invalidOp "verified erased interface pack has no stable local"
                         | MirUnary(MirNegate, operand) ->
                             builder.BuildSub(
                                 LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false),

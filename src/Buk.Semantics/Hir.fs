@@ -50,6 +50,8 @@ and HirExpressionKind =
     | HirCall of FunctionId * TypeId option * HirCallFailure option * HirExpression list
     | HirBoxCreate of TypeId * HirCallFailure * HirExpression list
     | HirInterfaceCall of TypeId * InterfaceId * FunctionId * HirExpression list
+    | HirOpaquePack of TypeId * HirExpression
+    | HirErasedPack of TypeId * InterfaceId * HirExpression
     | HirUnary of HirUnaryOperator * HirExpression
     | HirBinary of HirExpression * HirBinaryOperator * HirExpression
     | HirProduct of TypeId * (FieldId * HirExpression) list
@@ -95,6 +97,8 @@ type HirBody =
       FunctionId: FunctionId
       OwnerTypeId: TypeId option
       IsCleanup: bool
+      Pure: bool
+      NoAlloc: bool
       Parameters: HirParameter list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
@@ -110,6 +114,8 @@ type HirTypeKind =
     | HirEnum
     | HirFlagsEnum
     | HirUnion
+    | HirOpaque of TypeId
+    | HirErasedInterface of InterfaceId
     | HirBox of TypeId
 
 type HirCaseDefinition =
@@ -166,6 +172,10 @@ type HirInterfaceMethod =
       ParameterTypes: TypeId list
       ResultType: TypeId
       FailureType: TypeId option
+      Pure: bool
+      NoAlloc: bool
+      NoPanic: bool
+      NoTrap: bool
       HasDefault: bool }
 
 type HirInterface =
@@ -187,6 +197,18 @@ type HirConformance =
       AssociatedConsts: HirExpression list
       MethodBindings: (FunctionId * FunctionId) list }
 
+type HirOpaqueInterface =
+    { TypeId: TypeId
+      FunctionId: FunctionId
+      InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list
+      ImplementerTypeId: TypeId }
+
+type HirErasedInterface =
+    { TypeId: TypeId
+      InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list }
+
 type HirProgram =
     { ModuleName: string
       MainFunctionId: FunctionId
@@ -197,6 +219,8 @@ type HirProgram =
       FunctionApplications: HirFunctionApplication list
       Interfaces: HirInterface list
       Conformances: HirConformance list
+      OpaqueInterfaces: HirOpaqueInterface list
+      ErasedInterfaces: HirErasedInterface list
       Bodies: HirBody list }
 
 type VerifiedHir = private VerifiedHir of HirProgram
@@ -245,6 +269,9 @@ module Hir =
                 HirBoxCreate(payloadType, lowerCallFailure failure, arguments |> List.map lowerExpression)
             | BoundInterfaceCall(subject, interfaceId, target, arguments) ->
                 HirInterfaceCall(subject, interfaceId, target, arguments |> List.map lowerExpression)
+            | BoundOpaquePack(implementer, value) -> HirOpaquePack(implementer, lowerExpression value)
+            | BoundErasedPack(implementer, interfaceId, value) ->
+                HirErasedPack(implementer, interfaceId, lowerExpression value)
             | BoundUnary(BoundNegate, operand) -> HirUnary(HirNegate, lowerExpression operand)
             | BoundBinary(left, operation, right) ->
                 let operation =
@@ -340,6 +367,8 @@ module Hir =
             | EnumType -> HirEnum
             | FlagsEnumType -> HirFlagsEnum
             | UnionType -> HirUnion
+            | OpaqueType representation -> HirOpaque representation
+            | ErasedInterfaceType interfaceId -> HirErasedInterface interfaceId
             | BoxType payload -> HirBox payload
           Fields =
             definition.Fields
@@ -363,6 +392,8 @@ module Hir =
               FunctionId = function'.FunctionId
               OwnerTypeId = function'.OwnerTypeId
               IsCleanup = function'.IsCleanup
+              Pure = function'.Pure
+              NoAlloc = function'.NoAlloc
               Parameters =
                 function'.Parameters
                 |> List.map (fun parameter ->
@@ -442,6 +473,10 @@ module Hir =
                           ParameterTypes = method'.ParameterTypes
                           ResultType = method'.ResultType
                           FailureType = method'.FailureType
+                          Pure = method'.Pure
+                          NoAlloc = method'.NoAlloc
+                          NoPanic = method'.NoPanic
+                          NoTrap = method'.NoTrap
                           HasDefault = method'.HasDefault }) })
           Conformances =
             program.Module.Conformances
@@ -453,6 +488,20 @@ module Hir =
                   AssociatedTypes = conformance.AssociatedTypes |> List.map snd
                   AssociatedConsts = conformance.AssociatedConsts |> List.map (snd >> lowerExpression)
                   MethodBindings = conformance.MethodBindings })
+          OpaqueInterfaces =
+            program.Module.OpaqueInterfaces
+            |> List.map (fun opaque ->
+                { TypeId = opaque.TypeId
+                  FunctionId = opaque.FunctionId
+                  InterfaceId = opaque.InterfaceId
+                  InterfaceArguments = opaque.InterfaceArguments
+                  ImplementerTypeId = opaque.ImplementerTypeId })
+          ErasedInterfaces =
+            program.Module.ErasedInterfaces
+            |> List.map (fun erased ->
+                { TypeId = erased.TypeId
+                  InterfaceId = erased.InterfaceId
+                  InterfaceArguments = erased.InterfaceArguments })
           Bodies = program.Module.Functions |> List.map lowerBody }
 
     let createUnchecked moduleName main types bodies =
@@ -465,6 +514,8 @@ module Hir =
           FunctionApplications = []
           Interfaces = []
           Conformances = []
+          OpaqueInterfaces = []
+          ErasedInterfaces = []
           Bodies = bodies }
 
     let verify (builtins: BuiltinTypes) program =
@@ -585,7 +636,7 @@ module Hir =
 
         let programTypes = program.Types @ materializedApplications
 
-        let userTypes =
+        let typeIdentities =
             (programTypes |> List.map _.TypeId)
             @ (program.TypeTemplates |> List.map (fun template -> template.Definition.TypeId))
             @ (program.TypeTemplates
@@ -599,24 +650,80 @@ module Hir =
                        @ (interface'.AssociatedTypes |> List.map fst)
                        @ (interface'.Methods
                           |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId)))))
-            |> Set.ofList
+
+        let opaqueTypeIdentities = program.OpaqueInterfaces |> List.map _.TypeId
+
+        let userTypes =
+            Set.union (typeIdentities |> Set.ofList) (opaqueTypeIdentities |> Set.ofList)
 
         let typeIdentityCount =
-            ((programTypes |> List.map _.TypeId)
-             @ (program.TypeTemplates |> List.map (fun template -> template.Definition.TypeId))
-             @ (program.TypeTemplates
-                |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
-             @ (program.FunctionTemplates
-                |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
-             @ (program.Interfaces
-                |> List.collect (fun interface' ->
-                    interface'.SelfTypeId
-                    :: ((interface'.Parameters |> List.map _.TypeId)
-                        @ (interface'.AssociatedTypes |> List.map fst)
-                        @ (interface'.Methods
-                           |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId))))))
-            |> Set.ofList
-            |> Set.count
+            let typeTemplateParameters =
+                program.TypeTemplates
+                |> List.map (fun template ->
+                    template.Definition.TypeId, (template.Parameters |> List.map _.TypeId |> Set.ofList))
+                |> Map.ofList
+
+            let applicationTemplates =
+                program.TypeApplications
+                |> List.map (fun application -> application.TypeId, application.TemplateTypeId)
+                |> Map.ofList
+
+            let ownerParameters owner =
+                let template = Map.tryFind owner applicationTemplates |> Option.defaultValue owner
+                Map.tryFind template typeTemplateParameters |> Option.defaultValue Set.empty
+
+            let rec deferredTargets statements =
+                statements
+                |> List.collect (function
+                    | HirDefer(_, target, _, _) -> [ target ]
+                    | HirIf(_, yes, no, _) -> deferredTargets yes @ deferredTargets no
+                    | HirWhile(_, body, _)
+                    | HirLoop(body, _)
+                    | HirBlock(body, _) -> deferredTargets body
+                    | _ -> [])
+
+            let deferredParents =
+                program.FunctionTemplates
+                |> List.collect (fun template ->
+                    deferredTargets template.Body.Statements
+                    |> List.map (fun target -> target, (template.Parameters |> List.map _.TypeId |> Set.ofList)))
+                |> Map.ofList
+
+            let functionDeclarations =
+                program.FunctionTemplates
+                |> List.collect (fun template ->
+                    let inherited =
+                        (if template.Body.IsCleanup then
+                             template.Body.OwnerTypeId
+                             |> Option.map ownerParameters
+                             |> Option.defaultValue Set.empty
+                         else
+                             Set.empty)
+                        |> Set.union (
+                            Map.tryFind template.Body.FunctionId deferredParents
+                            |> Option.defaultValue Set.empty
+                        )
+
+                    template.Parameters
+                    |> List.map _.TypeId
+                    |> List.filter (fun parameter -> not (inherited.Contains parameter)))
+
+            let genericDeclarations =
+                (program.TypeTemplates
+                 |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+                @ functionDeclarations
+                @ (program.Interfaces
+                   |> List.collect (fun interface' ->
+                       (interface'.Parameters |> List.map _.TypeId)
+                       @ (interface'.Methods
+                          |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId))))
+
+            programTypes.Length
+            + program.TypeTemplates.Length
+            + genericDeclarations.Length
+            + (program.Interfaces
+               |> List.sumBy (fun interface' -> 1 + interface'.AssociatedTypes.Length))
+            + opaqueTypeIdentities.Length
 
         let declaredTypeNames =
             (program.Types |> List.map _.Name)
@@ -632,6 +739,7 @@ module Hir =
             |> Option.exists (fun definition ->
                 match definition.Kind with
                 | HirBox _ -> true
+                | HirOpaque _ -> false
                 | _ -> false)
 
         let rec isMustDrop visiting typeId =
@@ -698,6 +806,16 @@ module Hir =
             |> List.map (fun value -> value.InterfaceId, value)
             |> Map.ofList
 
+        let opaqueByType =
+            program.OpaqueInterfaces
+            |> List.map (fun opaque -> opaque.TypeId, opaque)
+            |> Map.ofList
+
+        let erasedByType =
+            program.ErasedInterfaces
+            |> List.map (fun erased -> erased.TypeId, erased)
+            |> Map.ofList
+
         let interfaceMethods =
             program.Interfaces
             |> List.collect (fun interface' ->
@@ -717,6 +835,292 @@ module Hir =
 
         let bodiesById =
             allBodies |> List.map (fun body -> body.FunctionId, body) |> Map.ofList
+
+        let ordinaryBodiesById =
+            program.Bodies |> List.map (fun body -> body.FunctionId, body) |> Map.ofList
+
+        let invalidOpaqueMetadata =
+            opaqueByType.Count <> program.OpaqueInterfaces.Length
+            || (program.OpaqueInterfaces
+                |> List.exists (fun opaque ->
+                    match
+                        Map.tryFind opaque.InterfaceId interfacesById, Map.tryFind opaque.FunctionId ordinaryBodiesById
+                    with
+                    | Some interface', Some body ->
+                        opaque.InterfaceArguments.Length <> interface'.Parameters.Length
+                        || not interface'.AssociatedTypes.IsEmpty
+                        || not interface'.AssociatedConsts.IsEmpty
+                        || (opaque.InterfaceArguments |> List.exists (validType >> not))
+                        || not (validType opaque.ImplementerTypeId)
+                        || opaque.ImplementerTypeId = opaque.TypeId
+                        || isMustDrop Set.empty opaque.ImplementerTypeId
+                        || isBox opaque.ImplementerTypeId
+                        || body.ResultType <> opaque.TypeId
+                        || not (
+                            program.Conformances
+                            |> List.exists (fun conformance ->
+                                conformance.TargetTypeId = opaque.ImplementerTypeId
+                                && conformance.InterfaceId = opaque.InterfaceId
+                                && conformance.InterfaceArguments = opaque.InterfaceArguments)
+                        )
+                    | _ -> true))
+
+        let erasedIds = program.ErasedInterfaces |> List.map _.TypeId |> Set.ofList
+
+        let rec containsInterfaceSelf selfType visiting typeId =
+            if typeId = selfType then
+                true
+            elif Set.contains typeId visiting then
+                false
+            else
+                Map.tryFind typeId applications
+                |> Option.exists (fun application ->
+                    application.Arguments
+                    |> List.exists (containsInterfaceSelf selfType (Set.add typeId visiting)))
+
+        let invalidErasedMetadata =
+            erasedByType.Count <> program.ErasedInterfaces.Length
+            || (programTypes
+                |> List.filter (fun definition ->
+                    match definition.Kind with
+                    | HirErasedInterface _ -> true
+                    | _ -> false)
+                |> List.map _.TypeId
+                |> Set.ofList)
+               <> erasedIds
+            || (program.ErasedInterfaces
+                |> List.exists (fun erased ->
+                    match Map.tryFind erased.TypeId typeDefinitions, Map.tryFind erased.InterfaceId interfacesById with
+                    | Some definition, Some interface' ->
+                        definition.Kind <> HirErasedInterface erased.InterfaceId
+                        || not definition.Fields.IsEmpty
+                        || not definition.Cases.IsEmpty
+                        || erased.InterfaceArguments.Length <> interface'.Parameters.Length
+                        || not erased.InterfaceArguments.IsEmpty
+                        || (erased.InterfaceArguments |> List.exists (validType >> not))
+                        || not interface'.Parameters.IsEmpty
+                        || not interface'.Constraints.IsEmpty
+                        || not interface'.AssociatedTypes.IsEmpty
+                        || not interface'.AssociatedConsts.IsEmpty
+                        || interface'.Methods.Length <> 1
+                        || (interface'.Methods
+                            |> List.exists (fun method' ->
+                                not method'.Parameters.IsEmpty
+                                || method'.FailureType.IsSome
+                                || not method'.Pure
+                                || not method'.NoAlloc
+                                || not method'.NoPanic
+                                || not method'.NoTrap
+                                || method'.ParameterModes.IsEmpty
+                                || method'.ParameterModes.Head <> Look
+                                || method'.ParameterTypes.Head <> interface'.SelfTypeId
+                                || containsInterfaceSelf interface'.SelfTypeId Set.empty method'.ResultType
+                                || (method'.ParameterTypes.Tail
+                                    |> List.exists (containsInterfaceSelf interface'.SelfTypeId Set.empty))))
+                    | _ -> true))
+
+        let invalidErasedTypePositions =
+            not (Set.intersect erasedIds (program.OpaqueInterfaces |> List.map _.TypeId |> Set.ofList)).IsEmpty
+            || (programTypes
+                |> List.exists (fun definition ->
+                    (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                    |> List.exists (fun field -> erasedIds.Contains field.Type)))
+            || (allBodies
+                |> List.exists (fun body ->
+                    erasedIds.Contains body.ResultType
+                    || (body.FailureType |> Option.exists erasedIds.Contains)
+                    || (body.Parameters
+                        |> List.exists (fun parameter -> erasedIds.Contains parameter.Type && parameter.Mode <> Look))))
+            || (program.TypeApplications
+                |> List.exists (fun application -> application.Arguments |> List.exists erasedIds.Contains))
+            || (program.FunctionApplications
+                |> List.exists (fun application -> application.Arguments |> List.exists erasedIds.Contains))
+
+        let rec validErasedPackExpression allowPack (value: HirExpression) =
+            let rec argument (value: HirExpression) =
+                match value.Kind with
+                | HirPass(_, Look, false, None, ({ Kind = HirErasedPack _ } as packed)) ->
+                    validErasedPackExpression true packed
+                | _ -> nested value
+
+            and nested (value: HirExpression) =
+                match value.Kind with
+                | HirErasedPack _ -> false
+                | HirCall(_, _, _, values)
+                | HirBoxCreate(_, _, values)
+                | HirInterfaceCall(_, _, _, values)
+                | HirSumCase(_, _, values) -> values |> List.forall argument
+                | HirTransfer(_, _, operand)
+                | HirPass(_, _, _, _, operand)
+                | HirUnary(_, operand)
+                | HirField(operand, _)
+                | HirIs(operand, _, _, _) -> nested operand
+                | HirBinary(left, _, right) -> nested left && nested right
+                | HirProduct(_, fields) -> fields |> List.forall (snd >> nested)
+                | HirMatch(subject, _, arms, _) ->
+                    nested subject
+                    && (arms
+                        |> List.forall (fun arm -> arm.Condition |> Option.forall nested && nested arm.Value))
+                | HirFail(_, operand, _, _)
+                | HirAttempt(operand, _, _, _, _)
+                | HirTryResult(operand, _, _, _, _, _, _, _) -> nested operand
+                | HirCatch(operand, _, handler, _) -> nested operand && nested handler
+                | _ -> true
+
+            match value.Kind with
+            | HirErasedPack _ when allowPack -> true
+            | _ -> nested value
+
+        let invalidErasedPackOrigins =
+            let rec verifyStatement current =
+                let expression = validErasedPackExpression false
+                let all = List.forall verifyStatement
+
+                match current with
+                | HirLocalDeclaration(_, _, value, _)
+                | HirAssignment(_, value, _)
+                | HirExpressionStatement(value, _)
+                | HirReturn(_, value, _)
+                | HirUse(_, _, _, value, _) -> expression value
+                | HirIf(condition, yes, no, _) -> expression condition && all yes && all no
+                | HirWhile(condition, body, _) -> expression condition && all body
+                | HirLoop(body, _)
+                | HirBlock(body, _) -> all body
+                | _ -> true
+
+            allBodies
+            |> List.exists (fun body -> body.Statements |> List.forall verifyStatement |> not)
+
+        let rec opaquePacks (expression: HirExpression) =
+            let many values = values |> List.collect opaquePacks
+
+            match expression.Kind with
+            | HirOpaquePack(_, nested) -> expression.Type :: opaquePacks nested
+            | HirErasedPack(_, _, nested) -> opaquePacks nested
+            | HirCall(_, _, _, values)
+            | HirBoxCreate(_, _, values)
+            | HirInterfaceCall(_, _, _, values)
+            | HirSumCase(_, _, values) -> many values
+            | HirTransfer(_, _, nested)
+            | HirPass(_, _, _, _, nested)
+            | HirUnary(_, nested)
+            | HirField(nested, _)
+            | HirIs(nested, _, _, _) -> opaquePacks nested
+            | HirBinary(left, _, right) -> opaquePacks left @ opaquePacks right
+            | HirProduct(_, fields) -> fields |> List.collect (snd >> opaquePacks)
+            | HirMatch(subject, _, arms, _) ->
+                opaquePacks subject
+                @ (arms
+                   |> List.collect (fun arm ->
+                       (arm.Condition |> Option.map opaquePacks |> Option.defaultValue [])
+                       @ opaquePacks arm.Value))
+            | HirFail(_, value, _, _)
+            | HirAttempt(value, _, _, _, _)
+            | HirTryResult(value, _, _, _, _, _, _, _) -> opaquePacks value
+            | HirCatch(value, _, handler, _) -> opaquePacks value @ opaquePacks handler
+            | _ -> []
+
+        let rec validOpaqueStatement functionId statement =
+            let empty value = opaquePacks value |> List.isEmpty
+
+            let all statements =
+                statements |> List.forall (validOpaqueStatement functionId)
+
+            let owned =
+                program.OpaqueInterfaces
+                |> List.tryFind (fun opaque -> opaque.FunctionId = functionId)
+
+            match statement with
+            | HirReturn(_, ({ Kind = HirOpaquePack _ } as value), _) ->
+                opaquePacks value = [ value.Type ]
+                && (Map.tryFind value.Type opaqueByType
+                    |> Option.exists (fun opaque -> opaque.FunctionId = functionId))
+            | HirReturn(_, value, _) -> owned.IsNone && empty value
+            | HirLocalDeclaration(_, _, value, _)
+            | HirAssignment(_, value, _)
+            | HirExpressionStatement(value, _)
+            | HirUse(_, _, _, value, _) -> empty value
+            | HirIf(condition, yes, no, _) -> empty condition && all yes && all no
+            | HirWhile(condition, body, _) -> empty condition && all body
+            | HirLoop(body, _)
+            | HirBlock(body, _) -> all body
+            | _ -> true
+
+        let rec directOpaqueReturns statements =
+            statements
+            |> List.collect (function
+                | HirReturn(_, { Kind = HirOpaquePack _ }, _) -> [ () ]
+                | HirIf(_, yes, no, _) -> directOpaqueReturns yes @ directOpaqueReturns no
+                | HirWhile(_, body, _)
+                | HirLoop(body, _)
+                | HirBlock(body, _) -> directOpaqueReturns body
+                | _ -> [])
+
+        let invalidOpaquePackOrigins =
+            (allBodies
+             |> List.exists (fun body -> body.Statements |> List.forall (validOpaqueStatement body.FunctionId) |> not))
+            || (allBodies
+                |> List.exists (fun body ->
+                    match Map.tryFind body.ResultType opaqueByType with
+                    | Some opaque -> opaque.FunctionId <> body.FunctionId
+                    | None -> false))
+            || (program.OpaqueInterfaces
+                |> List.exists (fun opaque ->
+                    Map.tryFind opaque.FunctionId ordinaryBodiesById
+                    |> Option.exists (fun owner -> directOpaqueReturns owner.Statements |> List.isEmpty)))
+
+        let opaqueIds = program.OpaqueInterfaces |> List.map _.TypeId |> Set.ofList
+
+        let hiddenIds = Set.union opaqueIds erasedIds
+
+        let rec containsHidden visiting typeId =
+            hiddenIds.Contains typeId
+            || (not (Set.contains typeId visiting)
+                && (Map.tryFind typeId applications
+                    |> Option.exists (fun application ->
+                        application.Arguments |> List.exists (containsHidden (Set.add typeId visiting)))))
+
+        let invalidHiddenInterfaceMetadata =
+            (program.Interfaces
+             |> List.exists (fun interface' ->
+                 (interface'.Constraints
+                  |> List.exists (fun constraint' ->
+                      containsHidden Set.empty constraint'.Subject
+                      || (constraint'.Arguments |> List.exists (containsHidden Set.empty))))
+                 || (interface'.AssociatedTypes
+                     |> List.exists (snd >> Option.exists (containsHidden Set.empty)))
+                 || (interface'.AssociatedConsts
+                     |> List.exists (fun (typeId, value) ->
+                         containsHidden Set.empty typeId
+                         || (value
+                             |> Option.exists (fun expression -> containsHidden Set.empty expression.Type))))
+                 || (interface'.Methods
+                     |> List.exists (fun method' ->
+                         (method'.ParameterTypes |> List.exists (containsHidden Set.empty))
+                         || containsHidden Set.empty method'.ResultType
+                         || (method'.FailureType |> Option.exists (containsHidden Set.empty))))))
+            || (program.Conformances
+                |> List.exists (fun conformance ->
+                    containsHidden Set.empty conformance.TargetTypeId
+                    || (conformance.InterfaceArguments |> List.exists (containsHidden Set.empty))
+                    || (conformance.AssociatedTypes |> List.exists (containsHidden Set.empty))
+                    || (conformance.AssociatedConsts
+                        |> List.exists (fun expression -> containsHidden Set.empty expression.Type))))
+
+        let invalidOpaqueTypePositions =
+            (programTypes
+             |> List.exists (fun definition ->
+                 (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                 |> List.exists (fun field -> opaqueIds.Contains field.Type)))
+            || (allBodies
+                |> List.exists (fun body ->
+                    (body.Parameters
+                     |> List.exists (fun parameter -> opaqueIds.Contains parameter.Type))
+                    || (body.FailureType |> Option.exists opaqueIds.Contains)))
+            || (program.TypeApplications
+                |> List.exists (fun application -> application.Arguments |> List.exists opaqueIds.Contains))
+            || (program.FunctionApplications
+                |> List.exists (fun application -> application.Arguments |> List.exists opaqueIds.Contains))
 
         let applicationTemplates =
             program.FunctionTemplates
@@ -786,6 +1190,8 @@ module Hir =
                         | HirFail _ -> false
                         | HirCall(target, _, _, arguments) -> many arguments && cleanupBodySafe visiting target
                         | HirTransfer(_, _, nested)
+                        | HirOpaquePack(_, nested)
+                        | HirErasedPack(_, _, nested)
                         | HirPass(_, _, _, _, nested)
                         | HirField(nested, _)
                         | HirIs(nested, _, _, _) -> expressionSafe nested
@@ -824,6 +1230,65 @@ module Hir =
                         | HirBlock(nested, _) -> List.forall statementSafe nested
                         | HirDefer(_, target, _, _) -> cleanupBodySafe visiting target
                         | HirUse(_, _, target, value, _) -> expressionSafe value && cleanupBodySafe visiting target
+                        | _ -> true
+
+                    body.Statements |> List.forall statementSafe
+
+        let rec effectBodySafe visiting functionId =
+            if Set.contains functionId visiting then
+                true
+            else
+                match effectiveBody functionId with
+                | None -> false
+                | Some body ->
+                    let visiting = Set.add functionId visiting
+
+                    let rec expressionSafe (expression: HirExpression) =
+                        let many values = values |> List.forall expressionSafe
+
+                        match expression.Kind with
+                        | HirBoxCreate _ -> false
+                        | HirCall(target, _, _, arguments) -> many arguments && effectBodySafe visiting target
+                        | HirInterfaceCall(_, _, slot, arguments) ->
+                            many arguments
+                            && (Map.tryFind slot interfaceMethods
+                                |> Option.exists (fun (_, _, method') -> method'.Pure && method'.NoAlloc))
+                        | HirTransfer(_, _, nested)
+                        | HirOpaquePack(_, nested)
+                        | HirErasedPack(_, _, nested)
+                        | HirPass(_, _, _, _, nested)
+                        | HirUnary(_, nested)
+                        | HirField(nested, _)
+                        | HirIs(nested, _, _, _)
+                        | HirFail(_, nested, _, _)
+                        | HirAttempt(nested, _, _, _, _)
+                        | HirTryResult(nested, _, _, _, _, _, _, _) -> expressionSafe nested
+                        | HirBinary(left, _, right) -> expressionSafe left && expressionSafe right
+                        | HirProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
+                        | HirSumCase(_, _, values) -> many values
+                        | HirMatch(subject, _, arms, _) ->
+                            expressionSafe subject
+                            && (arms
+                                |> List.forall (fun arm ->
+                                    arm.Condition |> Option.forall expressionSafe && expressionSafe arm.Value))
+                        | HirCatch(value, _, handler, _) -> expressionSafe value && expressionSafe handler
+                        | _ -> true
+
+                    let rec statementSafe =
+                        function
+                        | HirLocalDeclaration(_, _, value, _)
+                        | HirAssignment(_, value, _)
+                        | HirExpressionStatement(value, _)
+                        | HirReturn(_, value, _) -> expressionSafe value
+                        | HirIf(condition, yes, no, _) ->
+                            expressionSafe condition
+                            && List.forall statementSafe yes
+                            && List.forall statementSafe no
+                        | HirWhile(condition, nested, _) -> expressionSafe condition && List.forall statementSafe nested
+                        | HirLoop(nested, _)
+                        | HirBlock(nested, _) -> List.forall statementSafe nested
+                        | HirDefer(_, target, _, _) -> effectBodySafe visiting target
+                        | HirUse(_, _, target, value, _) -> expressionSafe value && effectBodySafe visiting target
                         | _ -> true
 
                     body.Statements |> List.forall statementSafe
@@ -926,6 +1391,8 @@ module Hir =
                 | HirFail(_, nested, _, HirPropagate _) -> analyzeExpression true nested
                 | HirFail(_, nested, _, HirCapture) -> analyzeExpression false nested
                 | HirTransfer(_, _, nested)
+                | HirOpaquePack(_, nested)
+                | HirErasedPack(_, _, nested)
                 | HirPass(_, _, _, _, nested)
                 | HirUnary(_, nested)
                 | HirField(nested, _)
@@ -1112,7 +1579,11 @@ module Hir =
                          && interface'.Methods.Head.FailureType.IsNone
                          && not interface'.Methods.Head.HasDefault
                      ))
-                    || not interface'.Constraints.IsEmpty
+                    || (interface'.Constraints
+                        |> List.exists (fun constraint' ->
+                            constraint'.Subject <> interface'.SelfTypeId
+                            || not (interfaceIds.Contains constraint'.InterfaceId)
+                            || (constraint'.Arguments |> List.exists (validType >> not))))
                     || (interface'.AssociatedTypes
                         |> List.exists (fun (identity, defaultType) ->
                             not (validType identity) || defaultType |> Option.exists (validType >> not)))
@@ -1126,6 +1597,9 @@ module Hir =
                             || method'.ParameterNames.Length <> method'.ParameterTypes.Length
                             || method'.ParameterUsings.Length <> method'.ParameterTypes.Length
                             || method'.ParameterModes.Length <> method'.ParameterTypes.Length
+                            || method'.Pure <> method'.NoAlloc
+                            || method'.NoPanic <> method'.NoTrap
+                            || (method'.NoPanic && not method'.Pure)
                             || (List.zip method'.ParameterUsings method'.ParameterModes
                                 |> List.exists (fun (using', mode) -> using' && mode <> Look))
                             || not (validType method'.ResultType)
@@ -1145,6 +1619,12 @@ module Hir =
                     | Some interface' ->
                         let slots = conformance.MethodBindings |> List.map fst
 
+                        let substitution =
+                            (List.zip (interface'.Parameters |> List.map _.TypeId) conformance.InterfaceArguments)
+                            @ (List.zip (interface'.AssociatedTypes |> List.map fst) conformance.AssociatedTypes)
+                            |> Map.ofList
+                            |> Map.add interface'.SelfTypeId conformance.TargetTypeId
+
                         not (validType conformance.TargetTypeId)
                         || conformance.InterfaceArguments.Length <> interface'.Parameters.Length
                         || List.contains builtins.Allocator conformance.InterfaceArguments
@@ -1155,6 +1635,17 @@ module Hir =
                         || (slots |> Set.ofList)
                            <> (interface'.Methods |> List.map _.FunctionId |> Set.ofList)
                         || (conformance.AssociatedTypes |> List.exists (validType >> not))
+                        || (interface'.Constraints
+                            |> List.exists (fun prerequisite ->
+                                let subject = substitute substitution prerequisite.Subject
+                                let arguments = prerequisite.Arguments |> List.map (substitute substitution)
+
+                                program.Conformances
+                                |> List.exists (fun candidate ->
+                                    candidate.TargetTypeId = subject
+                                    && candidate.InterfaceId = prerequisite.InterfaceId
+                                    && candidate.InterfaceArguments = arguments)
+                                |> not))
                         || (conformance.AssociatedConsts
                             |> List.exists (fun value ->
                                 not (validType value.Type) || not (primitiveConst value.Type value)))
@@ -1162,17 +1653,9 @@ module Hir =
                             |> List.exists (fun (slot, target) ->
                                 match Map.tryFind slot interfaceMethods with
                                 | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
-                                    let substitution =
-                                        (List.zip
-                                            (interface'.Parameters |> List.map _.TypeId)
-                                            conformance.InterfaceArguments)
-                                        @ (List.zip
-                                            (interface'.AssociatedTypes |> List.map fst)
-                                            conformance.AssociatedTypes)
-                                        |> Map.ofList
-                                        |> Map.add interface'.SelfTypeId conformance.TargetTypeId
-
                                     Map.tryFind target bodyUsings <> Some method'.ParameterUsings
+                                    || ((method'.Pure || method'.NoAlloc) && not (effectBodySafe Set.empty target))
+                                    || ((method'.NoPanic || method'.NoTrap) && not (cleanupBodySafe Set.empty target))
                                     || Map.tryFind target bodySignatures
                                        <> Some(
                                            method'.ParameterModes,
@@ -1197,6 +1680,8 @@ module Hir =
             | HirBoxCreate(_, _, arguments) -> arguments |> List.collect expressionDefinitions
             | HirInterfaceCall(_, _, _, arguments) -> arguments |> List.collect expressionDefinitions
             | HirTransfer(_, _, operand)
+            | HirOpaquePack(_, operand)
+            | HirErasedPack(_, _, operand)
             | HirPass(_, _, _, _, operand)
             | HirUnary(_, operand)
             | HirField(operand, _) -> expressionDefinitions operand
@@ -1346,6 +1831,8 @@ module Hir =
                 match value.Kind with
                 | HirTransfer _
                 | HirPass(_, Take, true, _, _) -> true
+                | HirOpaquePack(_, nested)
+                | HirErasedPack(_, _, nested)
                 | HirPass(_, _, _, _, nested)
                 | HirUnary(_, nested)
                 | HirField(nested, _)
@@ -1379,6 +1866,8 @@ module Hir =
                 | HirTryResult _ -> true
                 | HirBinary(_, (HirDivide | HirRemainder), _) -> true
                 | HirTransfer(_, _, nested)
+                | HirOpaquePack(_, nested)
+                | HirErasedPack(_, _, nested)
                 | HirPass(_, _, _, _, nested)
                 | HirUnary(_, nested)
                 | HirField(nested, _)
@@ -1407,6 +1896,8 @@ module Hir =
                     | false, None, _ -> true
                     | _ -> false)
                 && validTransferExpression false value
+            | HirOpaquePack(_, value) -> validTransferExpression allowTransfer value
+            | HirErasedPack(_, _, value) -> validTransferExpression false value
             | HirCall(_, _, _, values)
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, values) -> ordered values && all false values
@@ -1517,6 +2008,8 @@ module Hir =
             | HirInterfaceCall(_, _, _, arguments)
             | HirSumCase(_, _, arguments) -> many arguments
             | HirTransfer(_, _, operand)
+            | HirOpaquePack(_, operand)
+            | HirErasedPack(_, _, operand)
             | HirPass(_, _, _, _, operand)
             | HirUnary(_, operand)
             | HirField(operand, _)
@@ -1630,7 +2123,32 @@ module Hir =
                             | _ -> Error "HIR041 invalid Box.Create arguments"
                         | _ -> Error "HIR041 invalid Box.Create arguments"
                     | _ -> Error "HIR041 invalid Box.Create type"
-                | HirInterfaceCall(subject, interfaceId, target, arguments) when validType subject ->
+                | HirOpaquePack(implementer, value) ->
+                    match Map.tryFind expression.Type opaqueByType with
+                    | Some opaque when opaque.ImplementerTypeId = implementer && value.Type = implementer ->
+                        verifyExpression locals value
+                    | _ -> Error "HIR050 invalid opaque static pack"
+                | HirErasedPack(implementer, interfaceId, ({ Kind = HirLocal _ } as value)) ->
+                    match Map.tryFind expression.Type erasedByType with
+                    | Some erased when
+                        erased.InterfaceId = interfaceId
+                        && value.Type = implementer
+                        && (program.Conformances
+                            |> List.exists (fun conformance ->
+                                conformance.TargetTypeId = implementer
+                                && conformance.InterfaceId = interfaceId
+                                && conformance.InterfaceArguments = erased.InterfaceArguments))
+                        ->
+                        verifyExpression locals value
+                    | _ -> Error "HIR052 invalid erased interface pack"
+                | HirErasedPack _ -> Error "HIR052 invalid erased interface pack"
+                | HirInterfaceCall(subject, interfaceId, target, arguments) when
+                    validType subject
+                    && (Map.tryFind subject opaqueByType
+                        |> Option.forall (fun opaque -> opaque.InterfaceId = interfaceId))
+                    && (Map.tryFind subject erasedByType
+                        |> Option.forall (fun erased -> erased.InterfaceId = interfaceId))
+                    ->
                     match Map.tryFind target interfaceMethods with
                     | Some(owner, interface', method') when owner = interfaceId ->
                         let substitution = Map.ofList [ interface'.SelfTypeId, subject ]
@@ -1867,6 +2385,8 @@ module Hir =
                 | HirInterfaceCall(_, _, _, values)
                 | HirSumCase(_, _, values) -> any values
                 | HirTransfer(_, _, value)
+                | HirOpaquePack(_, value)
+                | HirErasedPack(_, _, value)
                 | HirPass(_, _, _, _, value)
                 | HirUnary(_, value)
                 | HirField(value, _)
@@ -2040,6 +2560,8 @@ module Hir =
             | HirInterfaceCall(_, _, _, arguments)
             | HirSumCase(_, _, arguments) -> many arguments
             | HirTransfer(_, _, operand)
+            | HirOpaquePack(_, operand)
+            | HirErasedPack(_, _, operand)
             | HirPass(_, _, _, _, operand)
             | HirUnary(_, operand)
             | HirField(operand, _) -> verifyFailureExpression ambient allowCapture operand
@@ -2127,6 +2649,7 @@ module Hir =
                 | Some definition ->
                     match definition.Kind with
                     | HirBox _ -> false
+                    | HirErasedInterface _ -> false
                     | _ when definition.MoveOnlyRoot || definition.MustDropRoot -> false
                     | _ ->
                         (definition.Fields @ (definition.Cases |> List.collect _.Fields))
@@ -2169,6 +2692,7 @@ module Hir =
                                     match value.Kind with
                                     | HirLocal local -> Some local
                                     | HirField(receiver, _) -> rootLocal receiver
+                                    | HirErasedPack(_, _, packed) -> rootLocal packed
                                     | _ -> None
 
                                 let root = rootLocal passed
@@ -2230,6 +2754,8 @@ module Hir =
                     | true, HirLocal local when not (isCopy Set.empty operand.Type) -> Ok(Set.remove local available)
                     | false, _ -> Ok available
                     | _ -> Error "HIR027 invalid storage transfer")
+            | HirOpaquePack(_, operand)
+            | HirErasedPack(_, _, operand) -> ownershipExpression required locals available operand
             | HirCall(_, _, failure, values) ->
                 arguments values
                 |> Result.bind (fun available ->
@@ -2353,6 +2879,8 @@ module Hir =
             | HirPanic
             | HirTrap -> true
             | HirTransfer(_, _, operand)
+            | HirOpaquePack(_, operand)
+            | HirErasedPack(_, _, operand)
             | HirPass(_, _, _, _, operand)
             | HirUnary(_, operand)
             | HirField(operand, _)
@@ -2407,6 +2935,8 @@ module Hir =
                     | true, Some _, _ -> Error "HIR047 invalid cleanup transfer disarm"
                     | false, None, _ -> Ok state
                     | _ -> Error "HIR047 invalid storage transfer")
+            | HirOpaquePack(_, transferred)
+            | HirErasedPack(_, _, transferred) -> verifyCleanupExpression state transferred
             | HirPass(_, mode, retires, cleanup, passed) ->
                 verifyCleanupExpression state passed
                 |> Result.bind (fun state ->
@@ -2483,6 +3013,8 @@ module Hir =
             | HirInterfaceCall(_, _, _, values)
             | HirSumCase(_, _, values) -> any values
             | HirTransfer(_, _, value)
+            | HirOpaquePack(_, value)
+            | HirErasedPack(_, _, value)
             | HirPass(_, _, _, _, value)
             | HirUnary(_, value)
             | HirField(value, _)
@@ -2724,6 +3256,8 @@ module Hir =
             | HirInterfaceCall(_, _, _, values)
             | HirSumCase(_, _, values) -> many values
             | HirTransfer(_, _, value)
+            | HirOpaquePack(_, value)
+            | HirErasedPack(_, _, value)
             | HirPass(_, _, _, _, value)
             | HirUnary(_, value)
             | HirField(value, _) -> deferredReads value
@@ -2753,6 +3287,8 @@ module Hir =
             | HirInterfaceCall(_, _, _, values)
             | HirSumCase(_, _, values) -> many values
             | HirTransfer(_, _, value)
+            | HirOpaquePack(_, value)
+            | HirErasedPack(_, _, value)
             | HirPass(_, _, _, _, value)
             | HirUnary(_, value)
             | HirField(value, _) -> retiredLocals value
@@ -2891,7 +3427,12 @@ module Hir =
                         || definition.Cases.IsEmpty
                         || (definition.Cases |> List.exists (fun case -> not case.Fields.IsEmpty))
                     | HirFlagsEnum -> true
-                    | HirUnion -> not definition.Fields.IsEmpty || definition.Cases.IsEmpty
+                    | HirUnion -> not definition.Fields.IsEmpty
+                    | HirOpaque representation ->
+                        definition.Fields.Length <> 1
+                        || definition.Fields.Head.Type <> representation
+                        || not definition.Cases.IsEmpty
+                    | HirErasedInterface _ -> not definition.Fields.IsEmpty || not definition.Cases.IsEmpty
                     | HirBox payload ->
                         not definition.Fields.IsEmpty
                         || not definition.Cases.IsEmpty
@@ -2900,8 +3441,29 @@ module Hir =
                 |> List.exists (fun definition -> hasValueCycle Set.empty definition.TypeId))
         then
             Error "HIR012 invalid type definition"
+        elif invalidHiddenInterfaceMetadata then
+            Error "HIR052 hidden type in interface or conformance metadata"
         elif invalidInterfaceMetadata then
             Error "HIR022 invalid interface or conformance identity"
+        elif invalidOpaqueMetadata then
+            Error "HIR050 invalid opaque static metadata"
+        elif invalidOpaquePackOrigins then
+            Error "HIR050 invalid opaque static pack origin"
+        elif invalidOpaqueTypePositions then
+            Error "HIR050 invalid opaque static type position"
+        elif invalidErasedMetadata then
+            Error "HIR052 invalid erased interface metadata"
+        elif invalidErasedPackOrigins then
+            Error "HIR052 invalid erased interface pack origin"
+        elif invalidErasedTypePositions then
+            Error "HIR052 invalid erased interface type position"
+        elif
+            allBodies
+            |> List.exists (fun body ->
+                body.Pure <> body.NoAlloc
+                || ((body.Pure || body.NoAlloc) && not (effectBodySafe Set.empty body.FunctionId)))
+        then
+            Error "HIR051 function exceeds declared effect ceiling"
         elif
             (allBodies
              |> List.exists (fun body ->
@@ -3044,6 +3606,9 @@ module Hir =
             | HirInterfaceCall(subject, interfaceId, target, arguments) ->
                 let rendered = arguments |> List.map expression |> String.concat ", "
                 $"interface type#{TypeId.value subject} interface#{InterfaceId.value interfaceId} func#{FunctionId.value target}({rendered})"
+            | HirOpaquePack(implementer, value) -> $"opaque type#{TypeId.value implementer} ({expression value})"
+            | HirErasedPack(implementer, interfaceId, value) ->
+                $"erase type#{TypeId.value implementer} interface#{InterfaceId.value interfaceId} ({expression value})"
             | HirUnary(_, operand) -> $"neg ({expression operand})"
             | HirBinary(left, operation, right) -> $"{operation} ({expression left}) ({expression right})"
             | HirProduct(typeId, fields) ->

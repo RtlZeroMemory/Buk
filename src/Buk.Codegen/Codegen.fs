@@ -138,6 +138,8 @@ module Abi =
                     | MirViewStruct -> definition.Fields |> List.map _.Type
                     | MirEnum -> [ builtins.I32 ]
                     | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
+                    | MirOpaque representation -> [ representation ]
+                    | MirErasedInterface _ -> []
                     | MirFlagsEnum -> []
                     | MirBox _ -> []
 
@@ -146,12 +148,19 @@ module Abi =
                     Error "ABI004 flags enum layout is not admitted"
                 elif
                     match definition.Kind with
-                    | MirBox _ -> true
+                    | MirBox _
+                    | MirErasedInterface _ -> true
                     | _ -> false
                 then
+                    let size =
+                        match definition.Kind with
+                        | MirBox _ -> 24
+                        | MirErasedInterface _ -> 16
+                        | _ -> 0
+
                     let layout =
                         { TypeId = definition.TypeId
-                          Size = 24
+                          Size = size
                           Alignment = 8
                           TagElementIndex = None
                           TagOffset = None

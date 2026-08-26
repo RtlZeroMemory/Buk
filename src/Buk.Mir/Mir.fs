@@ -48,6 +48,8 @@ type MirValueKind =
     | MirPass of int * PassingMode * bool * CleanupId option * MirValue
     | MirCall of FunctionId * MirValue list
     | MirInterfaceCall of TypeId * InterfaceId * FunctionId * MirValue list
+    | MirOpaquePack of TypeId * MirValue
+    | MirErasedPack of TypeId * InterfaceId * MirValue
     | MirUnary of MirUnaryOperator * MirValue
     | MirBinary of MirValue * MirBinaryOperator * MirValue
     | MirProduct of TypeId * (FieldId * MirValue) list
@@ -105,6 +107,8 @@ type MirFunction =
       BodyId: BodyId
       OwnerTypeId: TypeId option
       IsCleanup: bool
+      Pure: bool
+      NoAlloc: bool
       Parameters: MirParameter list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
@@ -119,6 +123,8 @@ type MirTypeKind =
     | MirEnum
     | MirFlagsEnum
     | MirUnion
+    | MirOpaque of TypeId
+    | MirErasedInterface of InterfaceId
     | MirBox of TypeId
 
 type MirCaseDefinition =
@@ -175,6 +181,10 @@ type MirInterfaceMethod =
       ParameterTypes: TypeId list
       ResultType: TypeId
       FailureType: TypeId option
+      Pure: bool
+      NoAlloc: bool
+      NoPanic: bool
+      NoTrap: bool
       HasDefault: bool }
 
 type MirInterface =
@@ -196,6 +206,18 @@ type MirConformance =
       AssociatedConsts: MirValue list
       MethodBindings: (FunctionId * FunctionId) list }
 
+type MirOpaqueInterface =
+    { TypeId: TypeId
+      FunctionId: FunctionId
+      InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list
+      ImplementerTypeId: TypeId }
+
+type MirErasedInterface =
+    { TypeId: TypeId
+      InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list }
+
 type UncheckedMir =
     { Phase: MirPhase
       ModuleName: string
@@ -207,6 +229,8 @@ type UncheckedMir =
       FunctionApplications: MirFunctionApplication list
       Interfaces: MirInterface list
       Conformances: MirConformance list
+      OpaqueInterfaces: MirOpaqueInterface list
+      ErasedInterfaces: MirErasedInterface list
       Functions: MirFunction list }
 
 type MirBody<'phase> = private MirBody of BuiltinTypes * UncheckedMir
@@ -227,6 +251,8 @@ module Pipeline =
         (cases: Map<CaseId, TypeId * MirCaseDefinition>)
         (signatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>)
         (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
+        (opaqueTypes: Map<TypeId, TypeId>)
+        (opaqueInterfaces: Map<TypeId, InterfaceId>)
         (substituteType: Map<TypeId, TypeId> -> TypeId -> TypeId)
         (locals: Map<LocalId, TypeId>)
         (mutableLocals: Set<LocalId>)
@@ -283,7 +309,15 @@ module Pipeline =
                         |> List.tryFind Result.isError
                         |> Option.defaultValue (Ok())
                     | _ -> Error $"MIR003 invalid call target or signature #{FunctionId.value target}"
-                | MirInterfaceCall(subject, interfaceId, target, arguments) when validTypes.Contains subject ->
+                | MirInterfaceCall(subject, interfaceId, target, arguments) when
+                    validTypes.Contains subject
+                    && (Map.tryFind subject opaqueInterfaces |> Option.forall ((=) interfaceId))
+                    && (Map.tryFind subject typeDefinitions
+                        |> Option.forall (fun definition ->
+                            match definition.Kind with
+                            | MirErasedInterface erasedInterface -> erasedInterface = interfaceId
+                            | _ -> true))
+                    ->
                     match Map.tryFind target interfaceMethods with
                     | Some(owner, interface', method') when owner = interfaceId ->
                         let substitution = Map.ofList [ interface'.SelfTypeId, subject ]
@@ -326,6 +360,17 @@ module Pipeline =
                             |> List.tryFind Result.isError
                             |> Option.defaultValue (Ok())
                     | _ -> Error "MIR031 invalid interface call signature"
+                | MirOpaquePack(implementer, nested) when
+                    Map.tryFind value.Type opaqueTypes = Some implementer
+                    && nested.Type = implementer
+                    ->
+                    verify nested
+                | MirErasedPack(implementer, interfaceId, ({ Kind = MirLoadLocal _ } as nested)) when
+                    nested.Type = implementer
+                    && (Map.tryFind value.Type typeDefinitions
+                        |> Option.exists (fun definition -> definition.Kind = MirErasedInterface interfaceId))
+                    ->
+                    verify nested
                 | MirUnary(MirNegate, operand) when value.Type = builtins.I32 && operand.Type = builtins.I32 ->
                     verify operand
                 | MirBinary(left, operation, right) when left.Type = right.Type ->
@@ -657,6 +702,10 @@ module Pipeline =
                                     substituteCase receiver.Type replacement.Type caseId,
                                     substituteField receiver.Type replacement.Type fieldId
                                 )
+                            | MirOpaquePack(implementer, packed) ->
+                                MirOpaquePack(substituteType substitution implementer, value packed)
+                            | MirErasedPack(implementer, interfaceId, packed) ->
+                                MirErasedPack(substituteType substitution implementer, interfaceId, value packed)
                             | constant -> constant
 
                         { Kind = kind; Type = replacementType }
@@ -764,6 +813,8 @@ module Pipeline =
                       BodyId = application.BodyId
                       OwnerTypeId = template.Function.OwnerTypeId |> Option.map (substituteType substitution)
                       IsCleanup = template.Function.IsCleanup
+                      Pure = template.Function.Pure
+                      NoAlloc = template.Function.NoAlloc
                       Parameters =
                         template.Function.Parameters
                         |> List.map (fun parameter ->
@@ -840,6 +891,8 @@ module Pipeline =
                 | MirInterfaceCall(_, _, _, values)
                 | MirSumCase(_, _, values) -> many values
                 | MirTransfer(_, _, nested)
+                | MirOpaquePack(_, nested)
+                | MirErasedPack(_, _, nested)
                 | MirPass(_, _, _, _, nested)
                 | MirUnary(_, nested)
                 | MirField(nested, _)
@@ -859,6 +912,8 @@ module Pipeline =
                 | MirInterfaceCall(_, _, _, values)
                 | MirSumCase(_, _, values) -> many values
                 | MirTransfer(_, _, nested)
+                | MirOpaquePack(_, nested)
+                | MirErasedPack(_, _, nested)
                 | MirPass(_, _, _, _, nested)
                 | MirUnary(_, nested)
                 | MirField(nested, _)
@@ -910,6 +965,8 @@ module Pipeline =
                     match cleanup with
                     | Some cleanupId -> disarm stack cleanupId Take retires nested
                     | None -> stack
+                | MirOpaquePack(_, nested)
+                | MirErasedPack(_, _, nested) -> evaluateValue stack nested
                 | MirPass(_, _, _, Some _, _) ->
                     problem <- Some "MIR052 cleanup disarm outside call entry"
                     stack
@@ -1170,6 +1227,8 @@ module Pipeline =
                     match value.Kind with
                     | MirTransfer _
                     | MirPass(_, Take, true, _, _) -> true
+                    | MirOpaquePack(_, nested)
+                    | MirErasedPack(_, _, nested)
                     | MirPass(_, _, _, _, nested)
                     | MirUnary(_, nested)
                     | MirField(nested, _)
@@ -1192,6 +1251,8 @@ module Pipeline =
                     | MirInvokeFailure _ -> true
                     | MirBinary(_, (MirDivide | MirRemainder), _) -> true
                     | MirTransfer(_, _, nested)
+                    | MirOpaquePack(_, nested)
+                    | MirErasedPack(_, _, nested)
                     | MirPass(_, _, _, _, nested)
                     | MirUnary(_, nested)
                     | MirField(nested, _)
@@ -1220,6 +1281,8 @@ module Pipeline =
                         | false, None, _ -> true
                         | _ -> false)
                     && validTransferValue false nested
+                | MirOpaquePack(_, nested) -> validTransferValue allowTransfer nested
+                | MirErasedPack(_, _, nested) -> validTransferValue false nested
                 | MirCall(_, values)
                 | MirInterfaceCall(_, _, _, values) -> ordered values && all false values
                 | MirSumCase(_, _, values) -> ordered values && all true values
@@ -1322,15 +1385,90 @@ module Pipeline =
                                @ (interface'.Methods
                                   |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId)))))
 
+                let opaqueTypeIdentities = body.OpaqueInterfaces |> List.map _.TypeId
+
                 let invalidTypeIdentities =
-                    typeIdentities
-                    |> List.exists (fun typeId ->
-                        typeId = builtins.I32
-                        || typeId = builtins.Bool
-                        || typeId = builtins.Unit
-                        || typeId = builtins.Allocator
-                        || typeId = builtins.Box
-                        || typeId = builtins.AllocError)
+                    let expectedIdentityCount =
+                        let typeTemplateParameters =
+                            body.TypeTemplates
+                            |> List.map (fun template ->
+                                template.Definition.TypeId, (template.Parameters |> List.map _.TypeId |> Set.ofList))
+                            |> Map.ofList
+
+                        let applicationTemplates =
+                            body.TypeApplications
+                            |> List.map (fun application -> application.TypeId, application.TemplateTypeId)
+                            |> Map.ofList
+
+                        let ownerParameters owner =
+                            let template = Map.tryFind owner applicationTemplates |> Option.defaultValue owner
+                            Map.tryFind template typeTemplateParameters |> Option.defaultValue Set.empty
+
+                        let deferredParents =
+                            body.FunctionTemplates
+                            |> List.collect (fun template ->
+                                template.Function.Blocks
+                                |> List.collect (fun block ->
+                                    block.Instructions
+                                    |> List.choose (function
+                                        | MirRegisterCleanup(_, MirDeferredThunk(target, _)) -> Some target
+                                        | _ -> None))
+                                |> List.map (fun target ->
+                                    target, (template.Parameters |> List.map _.TypeId |> Set.ofList)))
+                            |> Map.ofList
+
+                        let functionDeclarations =
+                            body.FunctionTemplates
+                            |> List.collect (fun template ->
+                                let inherited =
+                                    (if template.Function.IsCleanup then
+                                         template.Function.OwnerTypeId
+                                         |> Option.map ownerParameters
+                                         |> Option.defaultValue Set.empty
+                                     else
+                                         Set.empty)
+                                    |> Set.union (
+                                        Map.tryFind template.Function.FunctionId deferredParents
+                                        |> Option.defaultValue Set.empty
+                                    )
+
+                                template.Parameters
+                                |> List.map _.TypeId
+                                |> List.filter (fun parameter -> not (inherited.Contains parameter)))
+
+                        let genericDeclarations =
+                            (body.TypeTemplates
+                             |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+                            @ functionDeclarations
+                            @ (body.Interfaces
+                               |> List.collect (fun interface' ->
+                                   (interface'.Parameters |> List.map _.TypeId)
+                                   @ (interface'.Methods
+                                      |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId))))
+
+                        body.Types.Length
+                        + (body.TypeApplications
+                           |> List.filter (fun application ->
+                               expectedPhase = SemanticGeneric || not application.Concrete)
+                           |> List.length)
+                        + genericDeclarations.Length
+                        + (body.Interfaces
+                           |> List.sumBy (fun interface' -> 1 + interface'.AssociatedTypes.Length))
+
+                    (typeIdentities |> Set.ofList |> Set.count) <> expectedIdentityCount
+                    || (opaqueTypeIdentities |> Set.ofList |> Set.count) <> opaqueTypeIdentities.Length
+                    || not (
+                        Set.intersect (typeIdentities |> Set.ofList) (opaqueTypeIdentities |> Set.ofList)
+                        |> Set.isEmpty
+                    )
+                    || ((typeIdentities @ opaqueTypeIdentities)
+                        |> List.exists (fun typeId ->
+                            typeId = builtins.I32
+                            || typeId = builtins.Bool
+                            || typeId = builtins.Unit
+                            || typeId = builtins.Allocator
+                            || typeId = builtins.Box
+                            || typeId = builtins.AllocError))
 
                 let typeTemplates =
                     body.TypeTemplates
@@ -1439,19 +1577,23 @@ module Pipeline =
                 |> Set.add builtins.AllocError
 
             let validTypes =
+                body.Interfaces
+                |> List.collect (fun interface' ->
+                    interface'.SelfTypeId
+                    :: ((interface'.Parameters |> List.map _.TypeId)
+                        @ (interface'.AssociatedTypes |> List.map fst)
+                        @ (interface'.Methods
+                           |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId))))
+                |> List.fold (fun types typeId -> Set.add typeId types) validTypes
+
+            let validTypes =
                 if expectedPhase = SemanticGeneric || expectedPhase = Instantiated then
                     (body.TypeTemplates
                      |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
                     @ (body.FunctionTemplates
                        |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
                     @ (body.TypeApplications |> List.map _.TypeId)
-                    @ (body.Interfaces
-                       |> List.collect (fun interface' ->
-                           interface'.SelfTypeId
-                           :: ((interface'.Parameters |> List.map _.TypeId)
-                               @ (interface'.AssociatedTypes |> List.map fst)
-                               @ (interface'.Methods
-                                  |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId)))))
+                    @ (body.OpaqueInterfaces |> List.map _.TypeId)
                     |> List.fold (fun types typeId -> Set.add typeId types) validTypes
                 else
                     validTypes
@@ -1459,6 +1601,16 @@ module Pipeline =
             let typeDefinitions =
                 effectiveTypes
                 |> List.map (fun definition -> definition.TypeId, definition)
+                |> Map.ofList
+
+            let opaqueTypes =
+                body.OpaqueInterfaces
+                |> List.map (fun opaque -> opaque.TypeId, opaque.ImplementerTypeId)
+                |> Map.ofList
+
+            let opaqueInterfaces =
+                body.OpaqueInterfaces
+                |> List.map (fun opaque -> opaque.TypeId, opaque.InterfaceId)
                 |> Map.ofList
 
             let rec isMustDrop visiting typeId =
@@ -1616,6 +1768,8 @@ module Pipeline =
                                 Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
                             (many values)
                     | MirTransfer(_, _, nested)
+                    | MirOpaquePack(_, nested)
+                    | MirErasedPack(_, _, nested)
                     | MirPass(_, _, _, _, nested)
                     | MirUnary(_, nested)
                     | MirField(nested, _)
@@ -1812,6 +1966,8 @@ module Pipeline =
                             match value.Kind with
                             | MirCall(target, arguments) -> many arguments && cleanupFunctionSafe visiting target
                             | MirInterfaceCall _ -> false
+                            | MirOpaquePack(_, nested)
+                            | MirErasedPack(_, _, nested)
                             | MirPass(_, _, _, _, nested)
                             | MirField(nested, _)
                             | MirCaseTest(nested, _)
@@ -1847,6 +2003,75 @@ module Pipeline =
                             | Some(MirInvokeNoPanic(target, arguments, _)) ->
                                 List.forall valueSafe arguments && cleanupFunctionSafe visiting target
                             | _ -> false
+
+                        function'.Blocks
+                        |> List.forall (fun block ->
+                            List.forall instructionSafe block.Instructions
+                            && terminatorSafe block.Terminator)
+
+            let rec effectFunctionSafe visiting functionId =
+                if Set.contains functionId visiting then
+                    true
+                else
+                    match Map.tryFind functionId functionsById with
+                    | None -> false
+                    | Some function' ->
+                        let visiting = Set.add functionId visiting
+
+                        let rec valueSafe (value: MirValue) =
+                            let many values = values |> List.forall valueSafe
+
+                            match value.Kind with
+                            | MirCall(target, arguments) -> many arguments && effectFunctionSafe visiting target
+                            | MirInterfaceCall(_, _, slot, arguments) ->
+                                many arguments
+                                && (body.Interfaces
+                                    |> List.collect _.Methods
+                                    |> List.tryFind (fun method' -> method'.FunctionId = slot)
+                                    |> Option.exists (fun method' -> method'.Pure && method'.NoAlloc))
+                            | MirOpaquePack(_, nested)
+                            | MirErasedPack(_, _, nested)
+                            | MirPass(_, _, _, _, nested)
+                            | MirUnary(_, nested)
+                            | MirField(nested, _)
+                            | MirCaseTest(nested, _)
+                            | MirCasePayload(nested, _, _) -> valueSafe nested
+                            | MirBinary(left, _, right) -> valueSafe left && valueSafe right
+                            | MirProduct(_, fields) -> fields |> List.forall (snd >> valueSafe)
+                            | MirSumCase(_, _, values) -> many values
+                            | _ -> true
+
+                        let instructionSafe =
+                            function
+                            | MirStoreLocal(_, value)
+                            | MirEvaluate value -> valueSafe value
+                            | MirRegisterCleanup(_, MirDeferredThunk(target, _)) -> effectFunctionSafe visiting target
+                            | MirRegisterCleanup(_, MirStaticCleanup(_, _, target)) ->
+                                effectFunctionSafe visiting target
+                            | _ -> true
+
+                        let argumentsSafe values = List.forall valueSafe values
+
+                        let terminatorSafe =
+                            function
+                            | Some(MirReturn value)
+                            | Some(MirFail value)
+                            | Some(MirTryResult(value, _, _, _, _))
+                            | Some(MirBranch(value, _, _)) -> valueSafe value
+                            | Some(MirInvoke(target, values, _, _))
+                            | Some(MirInvokeNoPanic(target, values, _))
+                            | Some(MirInvokePanic(target, values, _, _))
+                            | Some(MirInvokeFailurePanic(target, values, _, _, _)) ->
+                                argumentsSafe values && effectFunctionSafe visiting target
+                            | Some(MirInterfaceInvokePanic(_, _, slot, values, _, _)) ->
+                                argumentsSafe values
+                                && (body.Interfaces
+                                    |> List.collect _.Methods
+                                    |> List.tryFind (fun method' -> method'.FunctionId = slot)
+                                    |> Option.exists (fun method' -> method'.Pure && method'.NoAlloc))
+                            | Some(MirBoxCreate _)
+                            | Some(MirSystemBoxAllocate _) -> false
+                            | _ -> true
 
                         function'.Blocks
                         |> List.forall (fun block ->
@@ -1951,11 +2176,371 @@ module Pipeline =
                 | MirBooleanConstant _ -> typeId = builtins.Bool && value.Type = typeId
                 | _ -> false
 
+            let invalidOpaqueMetadata =
+                let ordinarySignatures =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        function'.FunctionId,
+                        (function'.Parameters |> List.map _.Mode,
+                         function'.Parameters |> List.map _.Type,
+                         function'.ResultType,
+                         function'.FailureType))
+                    |> Map.ofList
+
+                opaqueTypes.Count <> body.OpaqueInterfaces.Length
+                || (body.OpaqueInterfaces
+                    |> List.exists (fun opaque ->
+                        match
+                            Map.tryFind opaque.InterfaceId interfacesById,
+                            Map.tryFind opaque.FunctionId ordinarySignatures
+                        with
+                        | Some interface', Some(_, _, resultType, _) ->
+                            opaque.InterfaceArguments.Length <> interface'.Parameters.Length
+                            || not interface'.AssociatedTypes.IsEmpty
+                            || not interface'.AssociatedConsts.IsEmpty
+                            || (opaque.InterfaceArguments |> List.exists (validTypes.Contains >> not))
+                            || not (validTypes.Contains opaque.ImplementerTypeId)
+                            || opaque.ImplementerTypeId = opaque.TypeId
+                            || isMustDrop Set.empty opaque.ImplementerTypeId
+                            || (Map.tryFind opaque.ImplementerTypeId typeDefinitions
+                                |> Option.exists (fun definition ->
+                                    match definition.Kind with
+                                    | MirBox _ -> true
+                                    | _ -> false))
+                            || resultType <> opaque.TypeId
+                            || not (
+                                body.Conformances
+                                |> List.exists (fun conformance ->
+                                    conformance.TargetTypeId = opaque.ImplementerTypeId
+                                    && conformance.InterfaceId = opaque.InterfaceId
+                                    && conformance.InterfaceArguments = opaque.InterfaceArguments)
+                            )
+                        | _ -> true))
+
+            let rec opaquePacks (value: MirValue) =
+                let many values = values |> List.collect opaquePacks
+
+                match value.Kind with
+                | MirOpaquePack(_, nested) -> value.Type :: opaquePacks nested
+                | MirErasedPack(_, _, nested) -> opaquePacks nested
+                | MirCall(_, values)
+                | MirInterfaceCall(_, _, _, values)
+                | MirSumCase(_, _, values) -> many values
+                | MirTransfer(_, _, nested)
+                | MirPass(_, _, _, _, nested)
+                | MirUnary(_, nested)
+                | MirField(nested, _)
+                | MirCaseTest(nested, _)
+                | MirCasePayload(nested, _, _) -> opaquePacks nested
+                | MirBinary(left, _, right) -> opaquePacks left @ opaquePacks right
+                | MirProduct(_, fields) -> fields |> List.collect (snd >> opaquePacks)
+                | _ -> []
+
+            let invalidOpaquePackOrigins =
+                let empty value = opaquePacks value |> List.isEmpty
+
+                let validTerminator functionId =
+                    let ownsOpaque =
+                        body.OpaqueInterfaces
+                        |> List.exists (fun opaque -> opaque.FunctionId = functionId)
+
+                    function
+                    | Some(MirReturn({ Kind = MirOpaquePack _ } as value)) ->
+                        opaquePacks value = [ value.Type ]
+                        && (body.OpaqueInterfaces
+                            |> List.exists (fun opaque -> opaque.TypeId = value.Type && opaque.FunctionId = functionId))
+                    | Some(MirReturn value) -> not ownsOpaque && empty value
+                    | Some(MirFail value)
+                    | Some(MirTryResult(value, _, _, _, _))
+                    | Some(MirBranch(value, _, _)) -> empty value
+                    | Some(MirInvoke(_, values, _, _))
+                    | Some(MirInvokeNoPanic(_, values, _))
+                    | Some(MirInvokePanic(_, values, _, _))
+                    | Some(MirInvokeFailurePanic(_, values, _, _, _))
+                    | Some(MirInterfaceInvokePanic(_, _, _, values, _, _))
+                    | Some(MirBoxCreate(_, _, values, _, _))
+                    | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values |> List.forall empty
+                    | _ -> true
+
+                let validBlock functionId (block: MirBlock) =
+                    let packed =
+                        block.Instructions
+                        |> List.indexed
+                        |> List.choose (fun (index, instruction) ->
+                            match instruction with
+                            | MirStoreLocal(local, value) when not (empty value) -> Some(index, local, value)
+                            | MirEvaluate value when not (empty value) -> Some(index, LocalId.create -1, value)
+                            | _ -> None)
+
+                    match packed with
+                    | [] ->
+                        (block.Instructions
+                         |> List.forall (function
+                             | MirStoreLocal(_, value)
+                             | MirEvaluate value -> empty value
+                             | _ -> true))
+                        && validTerminator functionId block.Terminator
+                    | [ index, local, ({ Kind = MirOpaquePack _ } as value) ] ->
+                        index > 0
+                        && (match block.Instructions[index - 1] with
+                            | MirDeclareLocal(declared, false, typeId) -> declared = local && typeId = value.Type
+                            | _ -> false)
+                        && (block.Instructions
+                            |> List.skip (index + 1)
+                            |> List.forall (function
+                                | MirRunCleanups _ -> true
+                                | _ -> false))
+                        && (match block.Terminator with
+                            | Some(MirReturn { Kind = MirLoadLocal returned
+                                               Type = typeId }) ->
+                                returned = local
+                                && typeId = value.Type
+                                && (body.OpaqueInterfaces
+                                    |> List.exists (fun opaque ->
+                                        opaque.TypeId = value.Type && opaque.FunctionId = functionId))
+                            | _ -> false)
+                    | _ -> false
+
+                (effectiveFunctions
+                 |> List.exists (fun function' ->
+                     (function'.Blocks |> List.exists (validBlock function'.FunctionId >> not))
+                     || (body.OpaqueInterfaces
+                         |> List.exists (fun opaque ->
+                             function'.ResultType = opaque.TypeId
+                             && function'.FunctionId <> opaque.FunctionId))))
+                || (body.OpaqueInterfaces
+                    |> List.exists (fun opaque ->
+                        effectiveFunctions
+                        |> List.tryFind (fun function' -> function'.FunctionId = opaque.FunctionId)
+                        |> Option.exists (fun owner ->
+                            owner.Blocks
+                            |> List.collect _.Instructions
+                            |> List.exists (function
+                                | MirStoreLocal(_, { Kind = MirOpaquePack _ }) -> true
+                                | _ -> false)
+                            |> not
+                            && (owner.Blocks
+                                |> List.exists (fun block ->
+                                    match block.Terminator with
+                                    | Some(MirReturn { Kind = MirOpaquePack _ }) -> true
+                                    | _ -> false)
+                                |> not))))
+
+            let opaqueIds = body.OpaqueInterfaces |> List.map _.TypeId |> Set.ofList
+
+            let invalidOpaqueTypePositions =
+                (effectiveTypes
+                 |> List.exists (fun definition ->
+                     (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                     |> List.exists (fun field -> opaqueIds.Contains field.Type)))
+                || (effectiveFunctions
+                    |> List.exists (fun function' ->
+                        (function'.Parameters
+                         |> List.exists (fun parameter -> opaqueIds.Contains parameter.Type))
+                        || (function'.FailureType |> Option.exists opaqueIds.Contains)))
+                || (body.TypeApplications
+                    |> List.exists (fun application -> application.Arguments |> List.exists opaqueIds.Contains))
+                || (body.FunctionApplications
+                    |> List.exists (fun application -> application.Arguments |> List.exists opaqueIds.Contains))
+
+            let erasedByType =
+                body.ErasedInterfaces
+                |> List.map (fun erased -> erased.TypeId, erased)
+                |> Map.ofList
+
+            let erasedIds = body.ErasedInterfaces |> List.map _.TypeId |> Set.ofList
+
+            let erasedApplications =
+                body.TypeApplications
+                |> List.map (fun application -> application.TypeId, application)
+                |> Map.ofList
+
+            let rec containsInterfaceSelf selfType visiting typeId =
+                if typeId = selfType then
+                    true
+                elif Set.contains typeId visiting then
+                    false
+                else
+                    Map.tryFind typeId erasedApplications
+                    |> Option.exists (fun application ->
+                        application.Arguments
+                        |> List.exists (containsInterfaceSelf selfType (Set.add typeId visiting)))
+
+            let invalidErasedMetadata =
+                erasedByType.Count <> body.ErasedInterfaces.Length
+                || (effectiveTypes
+                    |> List.filter (fun definition ->
+                        match definition.Kind with
+                        | MirErasedInterface _ -> true
+                        | _ -> false)
+                    |> List.map _.TypeId
+                    |> Set.ofList)
+                   <> erasedIds
+                || (body.ErasedInterfaces
+                    |> List.exists (fun erased ->
+                        match
+                            Map.tryFind erased.TypeId typeDefinitions, Map.tryFind erased.InterfaceId interfacesById
+                        with
+                        | Some definition, Some interface' ->
+                            definition.Kind <> MirErasedInterface erased.InterfaceId
+                            || not definition.Fields.IsEmpty
+                            || not definition.Cases.IsEmpty
+                            || erased.InterfaceArguments.Length <> interface'.Parameters.Length
+                            || not erased.InterfaceArguments.IsEmpty
+                            || not interface'.Parameters.IsEmpty
+                            || not interface'.Constraints.IsEmpty
+                            || not interface'.AssociatedTypes.IsEmpty
+                            || not interface'.AssociatedConsts.IsEmpty
+                            || interface'.Methods.Length <> 1
+                            || (interface'.Methods
+                                |> List.exists (fun method' ->
+                                    not method'.Parameters.IsEmpty
+                                    || method'.FailureType.IsSome
+                                    || not method'.Pure
+                                    || not method'.NoAlloc
+                                    || not method'.NoPanic
+                                    || not method'.NoTrap
+                                    || method'.ParameterModes.IsEmpty
+                                    || method'.ParameterModes.Head <> Look
+                                    || method'.ParameterTypes.Head <> interface'.SelfTypeId
+                                    || containsInterfaceSelf interface'.SelfTypeId Set.empty method'.ResultType
+                                    || (method'.ParameterTypes.Tail
+                                        |> List.exists (containsInterfaceSelf interface'.SelfTypeId Set.empty))))
+                        | _ -> true))
+
+            let invalidErasedTypePositions =
+                not (Set.intersect erasedIds opaqueIds).IsEmpty
+                || (effectiveTypes
+                    |> List.exists (fun definition ->
+                        (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                        |> List.exists (fun field -> erasedIds.Contains field.Type)))
+                || (effectiveFunctions
+                    |> List.exists (fun function' ->
+                        erasedIds.Contains function'.ResultType
+                        || (function'.FailureType |> Option.exists erasedIds.Contains)
+                        || (function'.Parameters
+                            |> List.exists (fun parameter ->
+                                erasedIds.Contains parameter.Type && parameter.Mode <> Look))))
+                || (body.TypeApplications
+                    |> List.exists (fun application -> application.Arguments |> List.exists erasedIds.Contains))
+                || (body.FunctionApplications
+                    |> List.exists (fun application -> application.Arguments |> List.exists erasedIds.Contains))
+
+            let hiddenIds = Set.union opaqueIds erasedIds
+
+            let rec containsHidden visiting typeId =
+                hiddenIds.Contains typeId
+                || (not (Set.contains typeId visiting)
+                    && (Map.tryFind typeId erasedApplications
+                        |> Option.exists (fun application ->
+                            application.Arguments |> List.exists (containsHidden (Set.add typeId visiting)))))
+
+            let invalidHiddenInterfaceMetadata =
+                (body.Interfaces
+                 |> List.exists (fun interface' ->
+                     (interface'.Constraints
+                      |> List.exists (fun constraint' ->
+                          containsHidden Set.empty constraint'.Subject
+                          || (constraint'.Arguments |> List.exists (containsHidden Set.empty))))
+                     || (interface'.AssociatedTypes
+                         |> List.exists (snd >> Option.exists (containsHidden Set.empty)))
+                     || (interface'.AssociatedConsts
+                         |> List.exists (fun (typeId, value) ->
+                             containsHidden Set.empty typeId
+                             || (value
+                                 |> Option.exists (fun expression -> containsHidden Set.empty expression.Type))))
+                     || (interface'.Methods
+                         |> List.exists (fun method' ->
+                             (method'.ParameterTypes |> List.exists (containsHidden Set.empty))
+                             || containsHidden Set.empty method'.ResultType
+                             || (method'.FailureType |> Option.exists (containsHidden Set.empty))))))
+                || (body.Conformances
+                    |> List.exists (fun conformance ->
+                        containsHidden Set.empty conformance.TargetTypeId
+                        || (conformance.InterfaceArguments |> List.exists (containsHidden Set.empty))
+                        || (conformance.AssociatedTypes |> List.exists (containsHidden Set.empty))
+                        || (conformance.AssociatedConsts
+                            |> List.exists (fun expression -> containsHidden Set.empty expression.Type))))
+
+            let rec validErasedPackExpression allowPack (value: MirValue) =
+                let rec argument (value: MirValue) =
+                    match value.Kind with
+                    | MirPass(_, Look, false, None, ({ Kind = MirErasedPack _ } as packed)) ->
+                        validErasedPackExpression true packed
+                    | _ -> noErasedPack value
+
+                and noErasedPack (value: MirValue) =
+                    match value.Kind with
+                    | MirErasedPack _ -> false
+                    | MirCall(_, values)
+                    | MirInterfaceCall(_, _, _, values)
+                    | MirSumCase(_, _, values) -> values |> List.forall argument
+                    | MirTransfer(_, _, nested)
+                    | MirPass(_, _, _, _, nested)
+                    | MirUnary(_, nested)
+                    | MirField(nested, _)
+                    | MirCaseTest(nested, _)
+                    | MirCasePayload(nested, _, _) -> noErasedPack nested
+                    | MirBinary(left, _, right) -> noErasedPack left && noErasedPack right
+                    | MirProduct(_, fields) -> fields |> List.forall (snd >> noErasedPack)
+                    | _ -> true
+
+                match value.Kind with
+                | MirErasedPack(implementer, interfaceId, { Kind = MirLoadLocal _ }) when allowPack ->
+                    Map.tryFind value.Type erasedByType
+                    |> Option.exists (fun erased ->
+                        erased.InterfaceId = interfaceId
+                        && (body.Conformances
+                            |> List.exists (fun conformance ->
+                                conformance.TargetTypeId = implementer
+                                && conformance.InterfaceId = interfaceId
+                                && conformance.InterfaceArguments = erased.InterfaceArguments)))
+                | _ -> noErasedPack value
+
+            let invalidErasedPackOrigins =
+                let arguments (values: MirValue list) =
+                    values
+                    |> List.forall (fun (value: MirValue) ->
+                        match value.Kind with
+                        | MirPass(_, Look, false, None, ({ Kind = MirErasedPack _ } as packed)) ->
+                            validErasedPackExpression true packed
+                        | _ -> validErasedPackExpression false value)
+
+                effectiveFunctions
+                |> List.exists (fun function' ->
+                    function'.Blocks
+                    |> List.exists (fun block ->
+                        (block.Instructions
+                         |> List.exists (function
+                             | MirStoreLocal(_, value)
+                             | MirEvaluate value -> not (validErasedPackExpression false value)
+                             | _ -> false))
+                        || (match block.Terminator with
+                            | Some(MirReturn value)
+                            | Some(MirFail value)
+                            | Some(MirTryResult(value, _, _, _, _))
+                            | Some(MirBranch(value, _, _)) -> not (validErasedPackExpression false value)
+                            | Some(MirInvoke(_, values, _, _))
+                            | Some(MirInvokeNoPanic(_, values, _))
+                            | Some(MirInvokePanic(_, values, _, _))
+                            | Some(MirInvokeFailurePanic(_, values, _, _, _))
+                            | Some(MirInterfaceInvokePanic(_, _, _, values, _, _))
+                            | Some(MirBoxCreate(_, _, values, _, _))
+                            | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> not (arguments values)
+                            | _ -> false)))
+
             let invalidInterfaceMetadata =
+                let runtimeInterfaceIds =
+                    body.ErasedInterfaces |> List.map _.InterfaceId |> Set.ofList
+
                 ((expectedPhase = Specialized
                   || expectedPhase = Primitive
                   || expectedPhase = CodegenReady)
-                 && (not body.Interfaces.IsEmpty || not body.Conformances.IsEmpty))
+                 && (not body.OpaqueInterfaces.IsEmpty
+                     || (body.Interfaces
+                         |> List.exists (fun interface' -> not (runtimeInterfaceIds.Contains interface'.InterfaceId)))
+                     || (body.Conformances
+                         |> List.exists (fun conformance -> not (runtimeInterfaceIds.Contains conformance.InterfaceId)))))
                 || interfaceIds.Count <> body.Interfaces.Length
                 || conformanceIds.Count <> body.Conformances.Length
                 || (body.Conformances
@@ -1983,7 +2568,11 @@ module Pipeline =
                              && interface'.Methods.Head.FailureType.IsNone
                              && not interface'.Methods.Head.HasDefault
                          ))
-                        || not interface'.Constraints.IsEmpty
+                        || (interface'.Constraints
+                            |> List.exists (fun constraint' ->
+                                constraint'.Subject <> interface'.SelfTypeId
+                                || not (interfaceIds.Contains constraint'.InterfaceId)
+                                || (constraint'.Arguments |> List.exists (validTypes.Contains >> not))))
                         || (interface'.AssociatedTypes
                             |> List.exists (fun (identity, defaultType) ->
                                 not (validTypes.Contains identity)
@@ -1999,6 +2588,9 @@ module Pipeline =
                                 || method'.ParameterNames.Length <> method'.ParameterTypes.Length
                                 || method'.ParameterUsings.Length <> method'.ParameterTypes.Length
                                 || method'.ParameterModes.Length <> method'.ParameterTypes.Length
+                                || method'.Pure <> method'.NoAlloc
+                                || method'.NoPanic <> method'.NoTrap
+                                || (method'.NoPanic && not method'.Pure)
                                 || (List.zip method'.ParameterUsings method'.ParameterModes
                                     |> List.exists (fun (using', mode) -> using' && mode <> Look))
                                 || not (validTypes.Contains method'.ResultType)
@@ -2029,6 +2621,12 @@ module Pipeline =
                         | Some interface' ->
                             let slots = conformance.MethodBindings |> List.map fst
 
+                            let substitution =
+                                (List.zip (interface'.Parameters |> List.map _.TypeId) conformance.InterfaceArguments)
+                                @ (List.zip (interface'.AssociatedTypes |> List.map fst) conformance.AssociatedTypes)
+                                |> Map.ofList
+                                |> Map.add interface'.SelfTypeId conformance.TargetTypeId
+
                             not (validTypes.Contains conformance.TargetTypeId)
                             || conformance.InterfaceArguments.Length <> interface'.Parameters.Length
                             || List.contains builtins.Allocator conformance.InterfaceArguments
@@ -2039,6 +2637,17 @@ module Pipeline =
                             || (slots |> Set.ofList)
                                <> (interface'.Methods |> List.map _.FunctionId |> Set.ofList)
                             || (conformance.AssociatedTypes |> List.exists (validTypes.Contains >> not))
+                            || (interface'.Constraints
+                                |> List.exists (fun prerequisite ->
+                                    let subject = substituteType substitution prerequisite.Subject
+                                    let arguments = prerequisite.Arguments |> List.map (substituteType substitution)
+
+                                    body.Conformances
+                                    |> List.exists (fun candidate ->
+                                        candidate.TargetTypeId = subject
+                                        && candidate.InterfaceId = prerequisite.InterfaceId
+                                        && candidate.InterfaceArguments = arguments)
+                                    |> not))
                             || (conformance.AssociatedConsts
                                 |> List.exists (fun value ->
                                     not (validTypes.Contains value.Type) || not (primitiveConst value.Type value)))
@@ -2046,17 +2655,11 @@ module Pipeline =
                                 |> List.exists (fun (slot, target) ->
                                     match Map.tryFind slot interfaceMethods with
                                     | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
-                                        let substitution =
-                                            (List.zip
-                                                (interface'.Parameters |> List.map _.TypeId)
-                                                conformance.InterfaceArguments)
-                                            @ (List.zip
-                                                (interface'.AssociatedTypes |> List.map fst)
-                                                conformance.AssociatedTypes)
-                                            |> Map.ofList
-                                            |> Map.add interface'.SelfTypeId conformance.TargetTypeId
-
                                         Map.tryFind target functionUsings <> Some method'.ParameterUsings
+                                        || ((method'.Pure || method'.NoAlloc)
+                                            && not (effectFunctionSafe Set.empty target))
+                                        || ((method'.NoPanic || method'.NoTrap)
+                                            && not (cleanupFunctionSafe Set.empty target))
                                         || Map.tryFind target signatures
                                            <> Some(
                                                method'.ParameterModes,
@@ -2094,6 +2697,14 @@ module Pipeline =
             elif invalidGenericMetadata then
                 Error "MIR030 invalid generic application metadata"
             elif
+                effectiveFunctions
+                |> List.exists (fun function' ->
+                    function'.Pure <> function'.NoAlloc
+                    || ((function'.Pure || function'.NoAlloc)
+                        && not (effectFunctionSafe Set.empty function'.FunctionId)))
+            then
+                Error "MIR059 function exceeds declared effect ceiling"
+            elif
                 typeDefinitions.Count <> effectiveTypes.Length
                 || (effectiveTypes
                     |> List.exists (fun definition ->
@@ -2127,7 +2738,12 @@ module Pipeline =
                             || definition.Cases.IsEmpty
                             || (definition.Cases |> List.exists (fun case -> not case.Fields.IsEmpty))
                         | MirFlagsEnum -> true
-                        | MirUnion -> not definition.Fields.IsEmpty || definition.Cases.IsEmpty
+                        | MirUnion -> not definition.Fields.IsEmpty
+                        | MirOpaque representation ->
+                            definition.Fields.Length <> 1
+                            || definition.Fields.Head.Type <> representation
+                            || not definition.Cases.IsEmpty
+                        | MirErasedInterface _ -> not definition.Fields.IsEmpty || not definition.Cases.IsEmpty
                         | MirBox payload ->
                             not definition.Fields.IsEmpty
                             || not definition.Cases.IsEmpty
@@ -2136,8 +2752,22 @@ module Pipeline =
                     |> List.exists (fun definition -> hasValueCycle Set.empty definition.TypeId))
             then
                 Error "MIR019 invalid type definitions"
+            elif invalidHiddenInterfaceMetadata then
+                Error "MIR060 hidden type in interface or conformance metadata"
             elif invalidInterfaceMetadata then
                 Error "MIR027 invalid interface or conformance identity"
+            elif invalidOpaqueMetadata then
+                Error "MIR058 invalid opaque static metadata"
+            elif invalidOpaquePackOrigins then
+                Error "MIR058 invalid opaque static pack origin"
+            elif invalidOpaqueTypePositions then
+                Error "MIR058 invalid opaque static type position"
+            elif invalidErasedMetadata then
+                Error "MIR060 invalid erased interface metadata"
+            elif invalidErasedPackOrigins then
+                Error "MIR060 invalid erased interface pack origin"
+            elif invalidErasedTypePositions then
+                Error "MIR060 invalid erased interface type position"
             elif
                 invalidCleanupRoles
                 || signatures.Count <> effectiveFunctions.Length
@@ -2517,6 +3147,8 @@ module Pipeline =
                                 | MirCall(_, arguments)
                                 | MirSumCase(_, _, arguments) -> nested arguments
                                 | MirTransfer(_, _, operand)
+                                | MirOpaquePack(_, operand)
+                                | MirErasedPack(_, _, operand)
                                 | MirPass(_, _, _, _, operand)
                                 | MirUnary(_, operand)
                                 | MirField(operand, _)
@@ -2539,6 +3171,8 @@ module Pipeline =
                                         cases
                                         nonPanicSignatures
                                         interfaceMethods
+                                        opaqueTypes
+                                        opaqueInterfaces
                                         substituteType
                                         locals
                                         mutableLocals
@@ -2593,6 +3227,8 @@ module Pipeline =
                                 | MirSumCase(_, _, arguments) -> arguments |> List.exists (usesLocal local)
                                 | MirUnary(_, operand)
                                 | MirTransfer(_, _, operand)
+                                | MirOpaquePack(_, operand)
+                                | MirErasedPack(_, _, operand)
                                 | MirPass(_, _, _, _, operand)
                                 | MirField(operand, _)
                                 | MirCaseTest(operand, _)
@@ -2617,6 +3253,7 @@ module Pipeline =
                                     | Some definition ->
                                         match definition.Kind with
                                         | MirBox _ -> false
+                                        | MirErasedInterface _ -> false
                                         | _ when definition.MoveOnlyRoot || definition.MustDropRoot -> false
                                         | _ ->
                                             (definition.Fields @ (definition.Cases |> List.collect _.Fields))
@@ -2632,7 +3269,9 @@ module Pipeline =
                             let rec storageOwners (value: MirValue) =
                                 match value.Kind with
                                 | MirLoadLocal local when isMustDrop Set.empty value.Type -> [ local ]
-                                | MirTransfer(_, _, nested) -> storageOwners nested
+                                | MirTransfer(_, _, nested)
+                                | MirOpaquePack(_, nested)
+                                | MirErasedPack(_, _, nested) -> storageOwners nested
                                 | MirProduct(_, fields) -> fields |> List.collect (snd >> storageOwners)
                                 | MirSumCase(_, _, values) -> values |> List.collect storageOwners
                                 | _ -> []
@@ -2644,6 +3283,7 @@ module Pipeline =
                                     match value.Kind with
                                     | MirLoadLocal local -> Some local
                                     | MirField(receiver, _) -> rootLocal receiver
+                                    | MirErasedPack(_, _, packed) -> rootLocal packed
                                     | _ -> None
 
                                 arguments
@@ -2723,6 +3363,8 @@ module Pipeline =
                                         | true, MirLoadLocal local -> Ok(Set.remove local available)
                                         | false, _ -> Ok available
                                         | _ -> Error "MIR032 invalid storage transfer")
+                                | MirOpaquePack(_, transferred) -> ownership available transferred
+                                | MirErasedPack(_, _, transferred) -> ownership available transferred
                                 | MirCall(_, values)
                                 | MirInterfaceCall(_, _, _, values) -> arguments available values
                                 | MirInvokeSuccess _
@@ -3703,6 +4345,18 @@ module Pipeline =
                     block,
                     { Kind = MirInterfaceCall(subject, interfaceId, target, arguments)
                       Type = expression.Type }
+            | HirOpaquePack(implementer, value) ->
+                let block, value = lowerExpression block value
+
+                block,
+                { Kind = MirOpaquePack(implementer, value)
+                  Type = expression.Type }
+            | HirErasedPack(implementer, interfaceId, value) ->
+                let block, value = lowerExpression block value
+
+                block,
+                { Kind = MirErasedPack(implementer, interfaceId, value)
+                  Type = expression.Type }
             | HirUnary(HirNegate, operand) ->
                 let block, operand = lowerExpression block operand
 
@@ -4284,6 +4938,8 @@ module Pipeline =
           BodyId = body.BodyId
           OwnerTypeId = body.OwnerTypeId
           IsCleanup = body.IsCleanup
+          Pure = body.Pure
+          NoAlloc = body.NoAlloc
           Parameters =
             body.Parameters
             |> List.map (fun parameter ->
@@ -4541,6 +5197,8 @@ module Pipeline =
                         | HirEnum -> MirEnum
                         | HirFlagsEnum -> MirFlagsEnum
                         | HirUnion -> MirUnion
+                        | HirOpaque representation -> MirOpaque representation
+                        | HirErasedInterface interfaceId -> MirErasedInterface interfaceId
                         | HirBox payload -> MirBox payload
                       Fields = definition.Fields |> List.map lowerField
                       Cases =
@@ -4564,6 +5222,8 @@ module Pipeline =
                             | HirEnum -> MirEnum
                             | HirFlagsEnum -> MirFlagsEnum
                             | HirUnion -> MirUnion
+                            | HirOpaque representation -> MirOpaque representation
+                            | HirErasedInterface interfaceId -> MirErasedInterface interfaceId
                             | HirBox payload -> MirBox payload
                           Fields = template.Definition.Fields |> List.map lowerField
                           Cases =
@@ -4634,6 +5294,10 @@ module Pipeline =
                               ParameterTypes = method'.ParameterTypes
                               ResultType = method'.ResultType
                               FailureType = method'.FailureType
+                              Pure = method'.Pure
+                              NoAlloc = method'.NoAlloc
+                              NoPanic = method'.NoPanic
+                              NoTrap = method'.NoTrap
                               HasDefault = method'.HasDefault }) })
               Conformances =
                 hir.Conformances
@@ -4645,6 +5309,20 @@ module Pipeline =
                       AssociatedTypes = conformance.AssociatedTypes
                       AssociatedConsts = conformance.AssociatedConsts |> List.map lowerConstant
                       MethodBindings = conformance.MethodBindings })
+              OpaqueInterfaces =
+                hir.OpaqueInterfaces
+                |> List.map (fun opaque ->
+                    { TypeId = opaque.TypeId
+                      FunctionId = opaque.FunctionId
+                      InterfaceId = opaque.InterfaceId
+                      InterfaceArguments = opaque.InterfaceArguments
+                      ImplementerTypeId = opaque.ImplementerTypeId })
+              ErasedInterfaces =
+                hir.ErasedInterfaces
+                |> List.map (fun erased ->
+                    { TypeId = erased.TypeId
+                      InterfaceId = erased.InterfaceId
+                      InterfaceArguments = erased.InterfaceArguments })
               Functions =
                 hir.Bodies
                 |> List.map (lowerFunction builtins fieldDefinitions cases panicFunctions panicInterfaceMethods) }
@@ -4664,6 +5342,16 @@ module Pipeline =
             |> List.map (fun conformance -> (conformance.TargetTypeId, conformance.InterfaceId), conformance)
             |> Map.ofList
 
+        let opaqueTypes =
+            body.OpaqueInterfaces
+            |> List.map (fun opaque -> opaque.TypeId, opaque.ImplementerTypeId)
+            |> Map.ofList
+
+        let erasedTypes = body.ErasedInterfaces |> List.map _.TypeId |> Set.ofList
+
+        let eraseType typeId =
+            Map.tryFind typeId opaqueTypes |> Option.defaultValue typeId
+
         let rec mapResults transform values =
             match values with
             | [] -> Ok []
@@ -4674,7 +5362,11 @@ module Pipeline =
                     |> Result.map (fun transformedRest -> transformed :: transformedRest))
 
         let rec value (input: MirValue) =
-            let result kind = Ok { input with Kind = kind }
+            let result kind =
+                Ok
+                    { input with
+                        Kind = kind
+                        Type = eraseType input.Type }
 
             match input.Kind with
             | MirTransfer(retires, cleanup, transferred) ->
@@ -4686,15 +5378,24 @@ module Pipeline =
             | MirInterfaceCall(subject, interfaceId, slot, arguments) ->
                 mapResults value arguments
                 |> Result.bind (fun arguments ->
-                    match Map.tryFind (subject, interfaceId) conformances with
-                    | None ->
-                        Error(
-                            $"MIR028 no exact conformance for type #{TypeId.value subject} and interface #{InterfaceId.value interfaceId}"
-                        )
-                    | Some conformance ->
-                        match conformance.MethodBindings |> List.tryFind (fst >> (=) slot) with
-                        | Some(_, target) -> result (MirCall(target, arguments))
-                        | None -> Error $"MIR029 conformance has no binding for method #{FunctionId.value slot}")
+                    if erasedTypes.Contains subject then
+                        result (MirInterfaceCall(subject, interfaceId, slot, arguments))
+                    else
+                        let implementer = eraseType subject
+
+                        match Map.tryFind (implementer, interfaceId) conformances with
+                        | None ->
+                            Error(
+                                $"MIR028 no exact conformance for type #{TypeId.value implementer} and interface #{InterfaceId.value interfaceId}"
+                            )
+                        | Some conformance ->
+                            match conformance.MethodBindings |> List.tryFind (fst >> (=) slot) with
+                            | Some(_, target) -> result (MirCall(target, arguments))
+                            | None -> Error $"MIR029 conformance has no binding for method #{FunctionId.value slot}")
+            | MirOpaquePack(_, nested) -> value nested
+            | MirErasedPack(implementer, interfaceId, nested) ->
+                value nested
+                |> Result.bind (fun nested -> result (MirErasedPack(implementer, interfaceId, nested)))
             | MirCall(target, arguments) ->
                 mapResults value arguments
                 |> Result.bind (fun arguments -> result (MirCall(target, arguments)))
@@ -4723,14 +5424,30 @@ module Pipeline =
             | MirCasePayload(receiver, caseId, fieldId) ->
                 value receiver
                 |> Result.bind (fun receiver -> result (MirCasePayload(receiver, caseId, fieldId)))
-            | _ -> Ok input
+            | _ ->
+                Ok
+                    { input with
+                        Type = eraseType input.Type }
 
         let instruction =
             function
+            | MirDeclareLocal(local, mutable', typeId) -> Ok(MirDeclareLocal(local, mutable', eraseType typeId))
             | MirStoreLocal(local, stored) -> value stored |> Result.map (fun stored -> MirStoreLocal(local, stored))
             | MirEvaluate evaluated -> value evaluated |> Result.map MirEvaluate
-            | MirRegisterCleanup(_, MirDeferredThunk _) as cleanup -> Ok cleanup
-            | MirRegisterCleanup(_, MirStaticCleanup _) as cleanup -> Ok cleanup
+            | MirRegisterCleanup(cleanupId, MirDeferredThunk(target, captures)) ->
+                Ok(
+                    MirRegisterCleanup(
+                        cleanupId,
+                        MirDeferredThunk(
+                            target,
+                            captures
+                            |> List.map (fun (local, mode, typeId, cleanup) -> local, mode, eraseType typeId, cleanup)
+                        )
+                    )
+                )
+            | MirRegisterCleanup(cleanupId, MirStaticCleanup(local, typeId, target)) ->
+                Ok(MirRegisterCleanup(cleanupId, MirStaticCleanup(local, eraseType typeId, target)))
+            | MirStorageReclaim(local, typeId) -> Ok(MirStorageReclaim(local, eraseType typeId))
             | declaration -> Ok declaration
 
         let terminator =
@@ -4752,10 +5469,12 @@ module Pipeline =
             | MirInterfaceInvokePanic(subject, interfaceId, slot, arguments, success, panic) ->
                 mapResults value arguments
                 |> Result.bind (fun arguments ->
-                    match Map.tryFind (subject, interfaceId) conformances with
+                    let implementer = eraseType subject
+
+                    match Map.tryFind (implementer, interfaceId) conformances with
                     | None ->
                         Error(
-                            $"MIR028 no exact conformance for type #{TypeId.value subject} and interface #{InterfaceId.value interfaceId}"
+                            $"MIR028 no exact conformance for type #{TypeId.value implementer} and interface #{InterfaceId.value interfaceId}"
                         )
                     | Some conformance ->
                         match conformance.MethodBindings |> List.tryFind (fst >> (=) slot) with
@@ -4785,7 +5504,16 @@ module Pipeline =
                             { block with
                                 Instructions = instructions
                                 Terminator = Some current })))
-            |> Result.map (fun blocks -> { function' with Blocks = blocks }))
+            |> Result.map (fun blocks ->
+                { function' with
+                    Parameters =
+                        function'.Parameters
+                        |> List.map (fun parameter ->
+                            { parameter with
+                                Type = eraseType parameter.Type })
+                    ResultType = eraseType function'.ResultType
+                    FailureType = function'.FailureType |> Option.map eraseType
+                    Blocks = blocks }))
         |> Result.map (fun functions ->
             let reachesPanic (panicFunctions: Set<FunctionId>) (function': MirFunction) =
                 let blocks =
@@ -4923,11 +5651,19 @@ module Pipeline =
         |> Result.bind (fun _ ->
             resolveInterfaceCalls instantiated
             |> Result.bind (fun functions ->
+                let erasedInterfaceIds =
+                    instantiated.ErasedInterfaces |> List.map _.InterfaceId |> Set.ofList
+
                 let specialized =
                     { instantiated with
                         Phase = Specialized
-                        Interfaces = []
-                        Conformances = []
+                        Interfaces =
+                            instantiated.Interfaces
+                            |> List.filter (fun interface' -> erasedInterfaceIds.Contains interface'.InterfaceId)
+                        Conformances =
+                            instantiated.Conformances
+                            |> List.filter (fun conformance -> erasedInterfaceIds.Contains conformance.InterfaceId)
+                        OpaqueInterfaces = []
                         Functions = functions }
 
                 verifyUnchecked Specialized builtins specialized
@@ -4949,6 +5685,8 @@ module Pipeline =
                     match value.Kind with
                     | MirTransfer(true, _, { Kind = MirLoadLocal local }) -> Set.remove local available
                     | MirTransfer(_, _, nested) -> visit available nested
+                    | MirOpaquePack(_, nested) -> visit available nested
+                    | MirErasedPack(_, _, nested) -> visit available nested
                     | MirPass(_, Take, true, _, { Kind = MirLoadLocal local }) -> Set.remove local available
                     | MirPass(_, _, _, _, nested)
                     | MirUnary(_, nested)

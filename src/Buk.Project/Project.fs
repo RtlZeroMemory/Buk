@@ -23,7 +23,7 @@ type PackageManifest =
     { Name: string
       Kind: string
       Root: string
-      Entry: string
+      Entry: string option
       Hash: ContentHash }
 
 type TargetIdentity =
@@ -125,24 +125,35 @@ module Loader =
         if not (text.Split('\n') |> Array.exists (fun line -> line.Trim() = "[package]")) then
             errors.Add(error "PRJ001" Manifest "missing [package] table")
 
-        for required in [ "name"; "kind"; "root"; "entry" ] do
+        for required in [ "name"; "kind"; "root" ] do
             if not (fields.ContainsKey required) then
                 errors.Add(error "PRJ005" Manifest $"missing package.{required}")
 
         if errors.Count > 0 then
             Error(errors |> Seq.toList)
-        elif fields["kind"] <> "executable" then
-            Error [ error "PRJ006" Unsupported "NS-001 supports only package.kind = executable" ]
-        elif not (Regex.IsMatch(fields["name"], "^[A-Za-z][A-Za-z0-9_-]*$")) then
+        elif fields["kind"] <> "executable" && fields["kind"] <> "library" then
+            Error [ error "PRJ006" Unsupported "package.kind must be executable or library" ]
+        elif not (Regex.IsMatch(fields["name"], "^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z][A-Za-z0-9_-]*)*$")) then
             Error [ error "PRJ008" Manifest "package.name must be a portable identifier" ]
-        elif not (fields["entry"].EndsWith(".buk", StringComparison.OrdinalIgnoreCase)) then
+        elif fields["kind"] = "executable" && not (fields.ContainsKey "entry") then
+            Error [ error "PRJ005" Manifest "missing package.entry" ]
+        elif fields["kind"] = "library" && fields.ContainsKey "entry" then
+            Error [ error "PRJ009" Manifest "library packages omit package.entry" ]
+        elif
+            fields.ContainsKey "entry"
+            && not (fields["entry"].EndsWith(".buk", StringComparison.OrdinalIgnoreCase))
+        then
             Error [ error "PRJ007" Manifest "package.entry must name a .buk file" ]
         else
             Ok
                 { Name = fields["name"]
                   Kind = fields["kind"]
                   Root = fields["root"]
-                  Entry = fields["entry"]
+                  Entry =
+                    if fields.ContainsKey "entry" then
+                        Some fields["entry"]
+                    else
+                        None
                   Hash = ContentHash.ofBytes bytes }
 
     let load manifestPath target profile toolchainIdentity =
@@ -159,50 +170,76 @@ module Loader =
                 | Ok manifest ->
                     let packageDirectory = Path.GetDirectoryName fullManifestPath
                     let rootPath = Path.GetFullPath(manifest.Root, packageDirectory)
-                    let entryPath = Path.GetFullPath(manifest.Entry, packageDirectory)
 
                     let packagePrefix =
                         packageDirectory.TrimEnd(Path.DirectorySeparatorChar)
                         + string Path.DirectorySeparatorChar
 
-                    let confinedPrefix =
-                        rootPath.TrimEnd(Path.DirectorySeparatorChar)
-                        + string Path.DirectorySeparatorChar
-
                     if
                         Path.IsPathRooted manifest.Root
-                        || Path.IsPathRooted manifest.Entry
+                        || manifest.Entry |> Option.exists Path.IsPathRooted
                         || not (rootPath.StartsWith(packagePrefix, StringComparison.OrdinalIgnoreCase))
                     then
                         Error [ error "PRJ011" Manifest "package.root or package.entry escapes the package root" ]
-                    elif not (entryPath.StartsWith(confinedPrefix, StringComparison.OrdinalIgnoreCase)) then
-                        Error [ error "PRJ011" Manifest "package.entry escapes package.root" ]
-                    elif not (File.Exists entryPath) then
-                        Error [ error "PRJ012" Input $"entry source does not exist: {entryPath}" ]
                     else
-                        let sourceBytes = File.ReadAllBytes entryPath
+                        let sourcePath =
+                            match manifest.Entry with
+                            | Some entry -> Ok(Path.GetFullPath(entry, packageDirectory))
+                            | None ->
+                                let sources =
+                                    if Directory.Exists rootPath then
+                                        Directory.GetFiles(rootPath, "*.buk", SearchOption.AllDirectories)
+                                        |> Array.sortWith (fun left right ->
+                                            StringComparer.Ordinal.Compare(left, right))
+                                    else
+                                        [||]
 
-                        match Text.admit (SourceFileId.create 1) sourceBytes with
-                        | Error message -> Error [ error "PRJ013" Input $"entry source is not valid UTF-8: {message}" ]
-                        | Ok source ->
-                            let identityText =
-                                String.concat
-                                    "|"
-                                    [ ContentHash.value manifest.Hash
-                                      ContentHash.value (Text.hash source)
-                                      target.Triple
-                                      profile
-                                      toolchainIdentity ]
+                                match sources with
+                                | [| source |] -> Ok(Path.GetFullPath source)
+                                | [||] ->
+                                    Error [ error "PRJ012" Input $"library source root has no .buk file: {rootPath}" ]
+                                | _ ->
+                                    Error
+                                        [ error
+                                              "PRJ015"
+                                              Unsupported
+                                              "multiple source files require the Phase-4 module/package graph" ]
 
-                            Ok
-                                { ManifestPath = fullManifestPath
-                                  Manifest = manifest
-                                  EntryPath = entryPath
-                                  EntrySource = source
-                                  Target = target
-                                  Profile = profile
-                                  ToolchainIdentity = toolchainIdentity
-                                  Identity = ContentHash.ofString identityText }
+                        sourcePath
+                        |> Result.bind (fun entryPath ->
+                            let confinedPrefix =
+                                rootPath.TrimEnd(Path.DirectorySeparatorChar)
+                                + string Path.DirectorySeparatorChar
+
+                            if not (entryPath.StartsWith(confinedPrefix, StringComparison.OrdinalIgnoreCase)) then
+                                Error [ error "PRJ011" Manifest "package.entry escapes package.root" ]
+                            elif not (File.Exists entryPath) then
+                                Error [ error "PRJ012" Input $"entry source does not exist: {entryPath}" ]
+                            else
+                                let sourceBytes = File.ReadAllBytes entryPath
+
+                                match Text.admit (SourceFileId.create 1) sourceBytes with
+                                | Error message ->
+                                    Error [ error "PRJ013" Input $"entry source is not valid UTF-8: {message}" ]
+                                | Ok source ->
+                                    let identityText =
+                                        String.concat
+                                            "|"
+                                            [ ContentHash.value manifest.Hash
+                                              ContentHash.value (Text.hash source)
+                                              target.Triple
+                                              profile
+                                              toolchainIdentity ]
+
+                                    Ok
+                                        { ManifestPath = fullManifestPath
+                                          Manifest = manifest
+                                          EntryPath = entryPath
+                                          EntrySource = source
+                                          Target = target
+                                          Profile = profile
+                                          ToolchainIdentity = toolchainIdentity
+                                          Identity = ContentHash.ofString identityText })
         with
         | :? UnauthorizedAccessException as problem -> Error [ error "PRJ014" Infrastructure problem.Message ]
         | :? IOException as problem -> Error [ error "PRJ014" Infrastructure problem.Message ]

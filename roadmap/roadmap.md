@@ -30,7 +30,7 @@ associated types, nominal conformance, Look/Change/Take, Copy, typed failure,
 Panic/Trap, StorageReclaim, Allocator and `in:`/`into:`, MustDrop/use/defer, and
 fallible-Take disposition.
 
-Validated checkpoints: ordinary functions/control, the closed algebraic core,
+Validated: ordinary functions/control, the closed algebraic core,
 ordinary generics and named static interfaces, Look/Change/Take with structural
 Copy and move retirement, typed failure as a distinct control edge with ordinary
 Result data, Panic/Trap as separate fatal continuations, and allocation
@@ -41,9 +41,10 @@ StorageReclaim transferred through `take Box[i32]`, plus validated concrete
 MustDrop roots and transitivity, exact `@cleanup` roles, `use`, consuming
 call-entry disarm, Unit/receivers, a unified static cleanup/defer stack, general
 defer thunks, generic cleanup specialization, MustDrop return/product/sum
-carrier disposition, and authenticated fallible-Take failure edges with exact
-Returned, Transferred, Discharged, or Committed outcomes. Next: close the
-remaining honest interface-runtime and Std.Kernel surface; Phase 2 remains active.
+carrier disposition, authenticated fallible-Take failure edges with exact
+Returned, Transferred, Discharged, or Committed outcomes, represented opaque
+types, static opaque interface returns, scoped allocation-free erased dispatch,
+and the dependency-ready public Buk source for Std.Kernel. Phase 2 is complete.
 
 ## Phase 3 — borrow core
 
