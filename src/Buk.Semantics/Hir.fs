@@ -4,6 +4,14 @@ open Buk.Base
 
 type HirUnaryOperator = HirNegate
 
+type HirFailureConversion =
+    | HirFailureIdentity
+    | HirFailureFrom of FunctionId
+
+type HirCallFailure =
+    | HirPropagate of HirFailureConversion
+    | HirCapture
+
 type HirBinaryOperator =
     | HirAdd
     | HirSubtract
@@ -37,7 +45,7 @@ and HirExpressionKind =
     | HirBooleanConstant of bool
     | HirLocal of LocalId
     | HirPass of PassingMode * bool * HirExpression
-    | HirCall of FunctionId * HirExpression list
+    | HirCall of FunctionId * TypeId option * HirCallFailure option * HirExpression list
     | HirInterfaceCall of TypeId * InterfaceId * FunctionId * HirExpression list
     | HirUnary of HirUnaryOperator * HirExpression
     | HirBinary of HirExpression * HirBinaryOperator * HirExpression
@@ -46,6 +54,10 @@ and HirExpressionKind =
     | HirSumCase of TypeId * CaseId * HirExpression list
     | HirMatch of HirExpression * LocalId * HirMatchArm list * LocalId
     | HirIs of HirExpression * LocalId * HirPattern * LocalId
+    | HirFail of HirExpression * TypeId * HirCallFailure
+    | HirCatch of HirExpression * LocalId * HirExpression * LocalId
+    | HirAttempt of HirExpression * CaseId * CaseId * LocalId * LocalId
+    | HirTryResult of HirExpression * CaseId * FieldId * CaseId * FieldId * LocalId * TypeId * HirCallFailure
 
 and HirExpression =
     { Kind: HirExpressionKind
@@ -75,6 +87,7 @@ type HirBody =
       FunctionId: FunctionId
       Parameters: HirParameter list
       ResultType: TypeId
+      FailureType: TypeId option
       Statements: HirStatement list
       Origin: TextRange }
 
@@ -89,10 +102,12 @@ type HirTypeKind =
 
 type HirCaseDefinition =
     { CaseId: CaseId
+      Name: string
       Fields: HirFieldDefinition list }
 
 type HirTypeDefinition =
     { TypeId: TypeId
+      Name: string
       Kind: HirTypeKind
       Fields: HirFieldDefinition list
       Cases: HirCaseDefinition list }
@@ -134,11 +149,13 @@ type HirInterfaceMethod =
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       ResultType: TypeId
+      FailureType: TypeId option
       HasDefault: bool }
 
 type HirInterface =
     { InterfaceId: InterfaceId
       SelfTypeId: TypeId
+      FailureConversion: bool
       Parameters: HirGenericParameter list
       Constraints: HirConstraint list
       AssociatedTypes: (TypeId * TypeId option) list
@@ -149,6 +166,7 @@ type HirConformance =
     { ConformanceId: ConformanceId
       TargetTypeId: TypeId
       InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list
       AssociatedTypes: TypeId list
       AssociatedConsts: HirExpression list
       MethodBindings: (FunctionId * FunctionId) list }
@@ -169,6 +187,16 @@ type VerifiedHir = private VerifiedHir of HirProgram
 
 [<RequireQualifiedAccess>]
 module Hir =
+    let private lowerConversion conversion =
+        match conversion with
+        | BoundFailureIdentity -> HirFailureIdentity
+        | BoundFailureFrom functionId -> HirFailureFrom functionId
+
+    let private lowerCallFailure failure =
+        match failure with
+        | BoundPropagate conversion -> HirPropagate(lowerConversion conversion)
+        | BoundCapture -> HirCapture
+
     let rec private lowerPattern pattern =
         match pattern with
         | BoundWildcard -> HirWildcard
@@ -187,7 +215,13 @@ module Hir =
             | BoundBooleanConstant value -> HirBooleanConstant value
             | BoundLocal local -> HirLocal local
             | BoundPass(mode, retires, value) -> HirPass(mode, retires, lowerExpression value)
-            | BoundCall(target, arguments) -> HirCall(target, arguments |> List.map lowerExpression)
+            | BoundCall(target, failureType, failure, arguments) ->
+                HirCall(
+                    target,
+                    failureType,
+                    failure |> Option.map lowerCallFailure,
+                    arguments |> List.map lowerExpression
+                )
             | BoundInterfaceCall(subject, interfaceId, target, arguments) ->
                 HirInterfaceCall(subject, interfaceId, target, arguments |> List.map lowerExpression)
             | BoundUnary(BoundNegate, operand) -> HirUnary(HirNegate, lowerExpression operand)
@@ -225,6 +259,23 @@ module Hir =
                 )
             | BoundIs(subject, subjectLocal, pattern, resultLocal) ->
                 HirIs(lowerExpression subject, subjectLocal, lowerPattern pattern, resultLocal)
+            | BoundFail(value, failureType, failure) ->
+                HirFail(lowerExpression value, failureType, lowerCallFailure failure)
+            | BoundCatch(value, errorLocal, handler, resultLocal) ->
+                HirCatch(lowerExpression value, errorLocal, lowerExpression handler, resultLocal)
+            | BoundAttempt(value, okCase, errorCase, resultLocal, errorLocal) ->
+                HirAttempt(lowerExpression value, okCase, errorCase, resultLocal, errorLocal)
+            | BoundTryResult(value, okCase, okField, errorCase, errorField, resultLocal, failureType, failure) ->
+                HirTryResult(
+                    lowerExpression value,
+                    okCase,
+                    okField,
+                    errorCase,
+                    errorField,
+                    resultLocal,
+                    failureType,
+                    lowerCallFailure failure
+                )
 
         { Kind = kind
           Type = expression.Type
@@ -253,6 +304,7 @@ module Hir =
 
     let private lowerTypeDefinition (definition: SemanticTypeDefinition) =
         { TypeId = definition.TypeId
+          Name = definition.Name
           Kind =
             match definition.Kind with
             | StructType -> HirStruct
@@ -269,6 +321,7 @@ module Hir =
             definition.Cases
             |> List.map (fun case ->
                 { CaseId = case.CaseId
+                  Name = case.Name
                   Fields =
                     case.Fields
                     |> List.map (fun field ->
@@ -287,6 +340,7 @@ module Hir =
                       Type = parameter.Type
                       Origin = parameter.Origin })
               ResultType = function'.ResultType
+              FailureType = function'.FailureType
               Statements = function'.Body.Statements |> List.map lowerStatement
               Origin = function'.Origin }
 
@@ -326,6 +380,7 @@ module Hir =
             |> List.map (fun interface' ->
                 { InterfaceId = interface'.InterfaceId
                   SelfTypeId = interface'.SelfTypeId
+                  FailureConversion = interface'.Name = "From" && interface'.Parameters.Length = 1
                   Parameters =
                     interface'.Parameters
                     |> List.map (fun parameter -> { TypeId = parameter.TypeId })
@@ -351,6 +406,7 @@ module Hir =
                           ParameterModes = method'.ParameterModes
                           ParameterTypes = method'.ParameterTypes
                           ResultType = method'.ResultType
+                          FailureType = method'.FailureType
                           HasDefault = method'.HasDefault }) })
           Conformances =
             program.Module.Conformances
@@ -358,6 +414,7 @@ module Hir =
                 { ConformanceId = conformance.ConformanceId
                   TargetTypeId = conformance.TargetTypeId
                   InterfaceId = conformance.InterfaceId
+                  InterfaceArguments = conformance.InterfaceArguments
                   AssociatedTypes = conformance.AssociatedTypes |> List.map snd
                   AssociatedConsts = conformance.AssociatedConsts |> List.map (snd >> lowerExpression)
                   MethodBindings = conformance.MethodBindings })
@@ -498,10 +555,37 @@ module Hir =
                    + interface'.AssociatedTypes.Length
                    + (interface'.Methods |> List.sumBy (fun method' -> method'.Parameters.Length))))
 
+        let declaredTypeNames =
+            (program.Types |> List.map _.Name)
+            @ (program.TypeTemplates |> List.map _.Definition.Name)
+
         let typeDefinitions =
             programTypes
             |> List.map (fun definition -> definition.TypeId, definition)
             |> Map.ofList
+
+        let validResultApplication typeId =
+            match Map.tryFind typeId applications with
+            | None -> false
+            | Some application ->
+                match Map.tryFind application.TemplateTypeId templates with
+                | Some template when
+                    template.Definition.Name = "Result"
+                    && template.Definition.Kind = HirUnion
+                    && template.Definition.Fields.IsEmpty
+                    && template.Parameters.Length = 2
+                    ->
+                    match
+                        template.Definition.Cases |> List.tryFind (fun case -> case.Name = "Ok"),
+                        template.Definition.Cases |> List.tryFind (fun case -> case.Name = "Err")
+                    with
+                    | Some ok, Some error ->
+                        ok.Fields.Length = 1
+                        && error.Fields.Length = 1
+                        && ok.Fields.Head.Type = template.Parameters[0].TypeId
+                        && error.Fields.Head.Type = template.Parameters[1].TypeId
+                    | _ -> false
+                | _ -> false
 
         let fields =
             programTypes
@@ -539,7 +623,10 @@ module Hir =
             allBodies
             |> List.map (fun body ->
                 body.FunctionId,
-                (body.Parameters |> List.map _.Mode, body.Parameters |> List.map _.Type, body.ResultType))
+                (body.Parameters |> List.map _.Mode,
+                 body.Parameters |> List.map _.Type,
+                 body.ResultType,
+                 body.FailureType))
             |> Map.ofList
 
         let callSignatures =
@@ -560,7 +647,8 @@ module Hir =
                     application.FunctionId,
                     (template.Body.Parameters |> List.map _.Mode,
                      template.Body.Parameters |> List.map (_.Type >> substitute substitution),
-                     substitute substitution template.Body.ResultType)))
+                     substitute substitution template.Body.ResultType,
+                     template.Body.FailureType |> Option.map (substitute substitution))))
             |> List.fold
                 (fun signatures (functionId, signature) -> Map.add functionId signature signatures)
                 bodySignatures
@@ -575,7 +663,8 @@ module Hir =
             interfaceIds.Count <> program.Interfaces.Length
             || conformanceIds.Count <> program.Conformances.Length
             || (program.Conformances
-                |> List.map (fun conformance -> conformance.TargetTypeId, conformance.InterfaceId)
+                |> List.map (fun conformance ->
+                    conformance.TargetTypeId, conformance.InterfaceId, conformance.InterfaceArguments)
                 |> Set.ofList
                 |> Set.count)
                <> program.Conformances.Length
@@ -583,7 +672,21 @@ module Hir =
                <> (program.Interfaces |> List.sumBy (fun interface' -> interface'.Methods.Length))
             || (program.Interfaces
                 |> List.exists (fun interface' ->
-                    not interface'.Parameters.IsEmpty
+                    (not interface'.Parameters.IsEmpty
+                     && not (
+                         interface'.FailureConversion
+                         && interface'.Parameters.Length = 1
+                         && interface'.Constraints.IsEmpty
+                         && interface'.AssociatedTypes.IsEmpty
+                         && interface'.AssociatedConsts.IsEmpty
+                         && interface'.Methods.Length = 1
+                         && interface'.Methods.Head.Parameters.IsEmpty
+                         && interface'.Methods.Head.ParameterModes = [ Look ]
+                         && interface'.Methods.Head.ParameterTypes = [ interface'.Parameters.Head.TypeId ]
+                         && interface'.Methods.Head.ResultType = interface'.SelfTypeId
+                         && interface'.Methods.Head.FailureType.IsNone
+                         && not interface'.Methods.Head.HasDefault
+                     ))
                     || not interface'.Constraints.IsEmpty
                     || (interface'.AssociatedTypes
                         |> List.exists (fun (identity, defaultType) ->
@@ -597,6 +700,7 @@ module Hir =
                             || method'.HasDefault
                             || method'.ParameterModes.Length <> method'.ParameterTypes.Length
                             || not (validType method'.ResultType)
+                            || method'.FailureType |> Option.exists (validType >> not)
                             || (method'.ParameterTypes |> List.exists (validType >> not))))))
             || (program.Conformances
                 |> List.exists (fun conformance ->
@@ -606,6 +710,8 @@ module Hir =
                         let slots = conformance.MethodBindings |> List.map fst
 
                         not (validType conformance.TargetTypeId)
+                        || conformance.InterfaceArguments.Length <> interface'.Parameters.Length
+                        || (conformance.InterfaceArguments |> List.exists (validType >> not))
                         || conformance.AssociatedTypes.Length <> interface'.AssociatedTypes.Length
                         || conformance.AssociatedConsts.Length <> interface'.AssociatedConsts.Length
                         || slots.Length <> interface'.Methods.Length
@@ -620,9 +726,12 @@ module Hir =
                                 match Map.tryFind slot interfaceMethods with
                                 | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
                                     let substitution =
-                                        List.zip
+                                        (List.zip
+                                            (interface'.Parameters |> List.map _.TypeId)
+                                            conformance.InterfaceArguments)
+                                        @ (List.zip
                                             (interface'.AssociatedTypes |> List.map fst)
-                                            conformance.AssociatedTypes
+                                            conformance.AssociatedTypes)
                                         |> Map.ofList
                                         |> Map.add interface'.SelfTypeId conformance.TargetTypeId
 
@@ -630,7 +739,8 @@ module Hir =
                                     <> Some(
                                         method'.ParameterModes,
                                         method'.ParameterTypes |> List.map (substitute substitution),
-                                        substitute substitution method'.ResultType
+                                        substitute substitution method'.ResultType,
+                                        method'.FailureType |> Option.map (substitute substitution)
                                     )
                                 | _ -> true))))
 
@@ -645,7 +755,7 @@ module Hir =
 
         let rec expressionDefinitions (expression: HirExpression) =
             match expression.Kind with
-            | HirCall(_, arguments) -> arguments |> List.collect expressionDefinitions
+            | HirCall(_, _, _, arguments) -> arguments |> List.collect expressionDefinitions
             | HirInterfaceCall(_, _, _, arguments) -> arguments |> List.collect expressionDefinitions
             | HirPass(_, _, operand)
             | HirUnary(_, operand)
@@ -665,6 +775,13 @@ module Hir =
                 [ subjectLocal; resultLocal ]
                 @ expressionDefinitions subject
                 @ patternDefinitions pattern
+            | HirFail(value, _, _) -> expressionDefinitions value
+            | HirCatch(value, errorLocal, handler, resultLocal) ->
+                errorLocal :: resultLocal :: expressionDefinitions value
+                @ expressionDefinitions handler
+            | HirAttempt(value, _, _, resultLocal, errorLocal) ->
+                resultLocal :: errorLocal :: expressionDefinitions value
+            | HirTryResult(value, _, _, _, _, resultLocal, _, _) -> resultLocal :: expressionDefinitions value
             | _ -> []
 
         let rec statementDefinitions (statement: HirStatement) =
@@ -796,6 +913,51 @@ module Hir =
                 | _ -> Error "HIR021 invalid product pattern"
             | _ -> Error "HIR014 invalid pattern"
 
+        let validConversion source target conversion =
+            match conversion with
+            | HirFailureIdentity -> source = target
+            | HirFailureFrom functionId ->
+                Map.tryFind functionId callSignatures = Some([ Look ], [ source ], target, None)
+
+        let validSourceConversion source conversion =
+            match conversion with
+            | HirFailureIdentity -> true
+            | HirFailureFrom functionId ->
+                match Map.tryFind functionId callSignatures with
+                | Some([ Look ], [ parameter ], _, None) -> parameter = source
+                | _ -> false
+
+        let rec capturedFailures (expression: HirExpression) =
+            let many values = values |> List.collect capturedFailures
+
+            match expression.Kind with
+            | HirCall(_, Some failureType, Some HirCapture, arguments) -> failureType :: many arguments
+            | HirFail(value, failureType, HirCapture) -> failureType :: capturedFailures value
+            | HirTryResult(value, _, _, _, _, _, failureType, HirCapture) -> failureType :: capturedFailures value
+            | HirCall(_, _, _, arguments)
+            | HirInterfaceCall(_, _, _, arguments)
+            | HirSumCase(_, _, arguments) -> many arguments
+            | HirPass(_, _, operand)
+            | HirUnary(_, operand)
+            | HirField(operand, _)
+            | HirIs(operand, _, _, _) -> capturedFailures operand
+            | HirBinary(left, _, right) -> capturedFailures left @ capturedFailures right
+            | HirProduct(_, values) -> values |> List.collect (snd >> capturedFailures)
+            | HirMatch(subject, _, arms, _) ->
+                capturedFailures subject
+                @ (arms
+                   |> List.collect (fun arm ->
+                       (arm.Condition |> Option.map capturedFailures |> Option.defaultValue [])
+                       @ capturedFailures arm.Value))
+            | HirCatch(_, _, handler, _) -> capturedFailures handler
+            | HirAttempt _ -> []
+            | _ -> []
+
+        let capturedFailure expression =
+            match capturedFailures expression |> List.distinct with
+            | [ failureType ] -> Some failureType
+            | _ -> None
+
         let rec verifyExpression (locals: Map<LocalId, TypeId * bool>) (expression: HirExpression) =
             if not (validType expression.Type) then
                 Error "HIR001 invalid or unsupported type identity"
@@ -806,10 +968,16 @@ module Hir =
                 | HirInt32Constant _ when expression.Type = builtins.I32 -> Ok()
                 | HirBooleanConstant _ when expression.Type = builtins.Bool -> Ok()
                 | HirLocal local when Map.tryFind local locals |> Option.exists (fst >> (=) expression.Type) -> Ok()
-                | HirCall(target, arguments) ->
+                | HirCall(target, failureType, failure, arguments) ->
                     match Map.tryFind target callSignatures with
-                    | Some(parameterModes, parameterTypes, resultType) when
+                    | Some(parameterModes, parameterTypes, resultType, declaredFailure) when
                         resultType = expression.Type
+                        && declaredFailure = failureType
+                        && (match failureType, failure with
+                            | None, None -> true
+                            | Some source, Some(HirPropagate conversion) -> validSourceConversion source conversion
+                            | Some _, Some HirCapture -> true
+                            | _ -> false)
                         && parameterModes.Length = arguments.Length
                         && parameterTypes.Length = arguments.Length
                         ->
@@ -954,10 +1122,87 @@ module Hir =
                                 Ok()
                             else
                                 Error "HIR019 is pattern introduces binding"))
+                | HirFail(value, failureType, failure) ->
+                    verifyExpression locals value
+                    |> Result.bind (fun () ->
+                        match failure with
+                        | HirCapture when failureType = value.Type -> Ok()
+                        | HirPropagate conversion when validConversion value.Type failureType conversion -> Ok()
+                        | _ -> Error "HIR029 invalid failure conversion")
+                | HirCatch(value, errorLocal, handler, resultLocal) when
+                    errorLocal <> resultLocal
+                    && not (Map.containsKey errorLocal locals)
+                    && not (Map.containsKey resultLocal locals)
+                    ->
+                    match capturedFailure value with
+                    | Some failureType ->
+                        verifyExpression locals value
+                        |> Result.bind (fun () ->
+                            verifyExpression (Map.add errorLocal (failureType, false) locals) handler)
+                    | _ -> Error "HIR030 catch requires one captured failure edge"
+                | HirAttempt(value, okCase, errorCase, resultLocal, errorLocal) when
+                    resultLocal <> errorLocal
+                    && not (Map.containsKey resultLocal locals)
+                    && not (Map.containsKey errorLocal locals)
+                    ->
+                    match capturedFailure value, Map.tryFind okCase cases, Map.tryFind errorCase cases with
+                    | Some failureType, Some(okOwner, ok), Some(errorOwner, error) when
+                        okOwner = expression.Type
+                        && errorOwner = expression.Type
+                        && okCase <> errorCase
+                        && (Map.tryFind expression.Type typeDefinitions
+                            |> Option.exists (fun definition ->
+                                validResultApplication expression.Type
+                                && definition.Kind = HirUnion
+                                && (definition.Cases |> List.map _.CaseId |> Set.ofList) = Set.ofList
+                                    [ okCase; errorCase ]))
+                        && ok.Fields.Length = 1
+                        && error.Fields.Length = 1
+                        && ok.Fields.Head.Type = value.Type
+                        && error.Fields.Head.Type = failureType
+                        ->
+                        verifyExpression locals value
+                    | _ -> Error "HIR031 invalid attempt Result materialization"
+                | HirTryResult(value, okCase, okField, errorCase, errorField, resultLocal, failureType, failure) when
+                    not (Map.containsKey resultLocal locals)
+                    ->
+                    match
+                        Map.tryFind okCase cases,
+                        Map.tryFind errorCase cases,
+                        Map.tryFind okField fields,
+                        Map.tryFind errorField fields
+                    with
+                    | Some(owner, ok),
+                      Some(errorOwner, error),
+                      Some(okFieldOwner, okType),
+                      Some(errorFieldOwner, errorType) when
+                        owner = value.Type
+                        && errorOwner = value.Type
+                        && okCase <> errorCase
+                        && (Map.tryFind value.Type typeDefinitions
+                            |> Option.exists (fun definition ->
+                                validResultApplication value.Type
+                                && definition.Kind = HirUnion
+                                && (definition.Cases |> List.map _.CaseId |> Set.ofList) = Set.ofList
+                                    [ okCase; errorCase ]))
+                        && okFieldOwner = value.Type
+                        && errorFieldOwner = value.Type
+                        && ok.Fields = [ { FieldId = okField; Type = okType } ]
+                        && error.Fields = [ { FieldId = errorField
+                                              Type = errorType } ]
+                        && okType = expression.Type
+                        && failureType = errorType
+                        && (match failure with
+                            | HirCapture -> true
+                            | HirPropagate conversion -> validSourceConversion errorType conversion)
+                        ->
+                        verifyExpression locals value
+                    | _ -> Error "HIR032 invalid try Result edge"
                 | _ -> Error "HIR003 malformed expression"
 
         let rec verifyStatements
             (resultType: TypeId)
+            (failureType: TypeId option)
             (locals: Map<LocalId, TypeId * bool>)
             (loopDepth: int)
             (statements: HirStatement list)
@@ -999,27 +1244,106 @@ module Hir =
                         ->
                         verifyCondition condition
                         |> Result.bind (fun trueLocals ->
-                            verifyStatements resultType trueLocals loopDepth whenTrue |> Result.map ignore)
+                            verifyStatements resultType failureType trueLocals loopDepth whenTrue
+                            |> Result.map ignore)
                         |> Result.bind (fun () ->
-                            verifyStatements resultType locals loopDepth whenFalse
+                            verifyStatements resultType failureType locals loopDepth whenFalse
                             |> Result.map (fun _ -> locals))
                     | HirWhile(condition, body, origin) when validOrigin origin && condition.Type = builtins.Bool ->
                         verifyCondition condition
                         |> Result.bind (fun bodyLocals ->
-                            verifyStatements resultType bodyLocals (loopDepth + 1) body
+                            verifyStatements resultType failureType bodyLocals (loopDepth + 1) body
                             |> Result.map (fun _ -> locals))
                     | HirLoop(body, origin) when validOrigin origin ->
-                        verifyStatements resultType locals (loopDepth + 1) body
+                        verifyStatements resultType failureType locals (loopDepth + 1) body
                         |> Result.map (fun _ -> locals)
                     | HirBreak origin when validOrigin origin && loopDepth > 0 -> Ok locals
                     | HirContinue origin when validOrigin origin && loopDepth > 0 -> Ok locals
                     | HirBlock(body, origin) when validOrigin origin ->
-                        verifyStatements resultType locals loopDepth body
+                        verifyStatements resultType failureType locals loopDepth body
                         |> Result.map (fun _ -> locals)
                     | _ -> Error "HIR004 malformed statement"
 
                 next
-                |> Result.bind (fun nextLocals -> verifyStatements resultType nextLocals loopDepth rest)
+                |> Result.bind (fun nextLocals -> verifyStatements resultType failureType nextLocals loopDepth rest)
+
+        let rec verifyFailureExpression ambient allowCapture (expression: HirExpression) =
+            let many values =
+                values
+                |> List.map (verifyFailureExpression ambient allowCapture)
+                |> List.tryFind Result.isError
+                |> Option.defaultValue (Ok())
+
+            match expression.Kind with
+            | HirCall(_, None, None, arguments) -> many arguments
+            | HirCall(_, Some source, Some(HirPropagate conversion), arguments) ->
+                match ambient with
+                | Some target when validConversion source target conversion -> many arguments
+                | _ -> Error "HIR034 invalid propagated failure target"
+            | HirCall(_, Some _, Some HirCapture, arguments) when allowCapture -> many arguments
+            | HirCall _ -> Error "HIR035 captured failure edge escaped its boundary"
+            | HirInterfaceCall(_, _, _, arguments)
+            | HirSumCase(_, _, arguments) -> many arguments
+            | HirPass(_, _, operand)
+            | HirUnary(_, operand)
+            | HirField(operand, _) -> verifyFailureExpression ambient allowCapture operand
+            | HirBinary(left, _, right) ->
+                verifyFailureExpression ambient allowCapture left
+                |> Result.bind (fun () -> verifyFailureExpression ambient allowCapture right)
+            | HirProduct(_, fields) -> fields |> List.map snd |> many
+            | HirMatch(subject, _, arms, _) ->
+                verifyFailureExpression ambient allowCapture subject
+                |> Result.bind (fun () ->
+                    arms
+                    |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ])
+                    |> many)
+            | HirIs(subject, _, _, _) -> verifyFailureExpression ambient allowCapture subject
+            | HirFail(value, source, failure) ->
+                match failure, ambient with
+                | HirCapture, _ when allowCapture && source = value.Type ->
+                    verifyFailureExpression ambient allowCapture value
+                | HirPropagate conversion, Some target when
+                    source = target && validConversion value.Type target conversion
+                    ->
+                    verifyFailureExpression ambient allowCapture value
+                | _ -> Error "HIR033 invalid function failure edge"
+            | HirCatch(value, _, handler, _) ->
+                verifyFailureExpression ambient true value
+                |> Result.bind (fun () -> verifyFailureExpression ambient allowCapture handler)
+            | HirAttempt(value, _, _, _, _) -> verifyFailureExpression ambient true value
+            | HirTryResult(value, _, _, _, errorField, _, source, failure) ->
+                match Map.tryFind errorField fields, failure, ambient with
+                | Some(_, errorType), HirCapture, _ when allowCapture && source = errorType ->
+                    verifyFailureExpression ambient allowCapture value
+                | Some(_, errorType), HirPropagate conversion, Some target when
+                    source = errorType && validConversion source target conversion
+                    ->
+                    verifyFailureExpression ambient allowCapture value
+                | _ -> Error "HIR036 invalid try failure target"
+            | _ -> Ok()
+
+        let rec verifyFailureStatements ambient statements =
+            let expression value =
+                verifyFailureExpression ambient false value
+
+            statements
+            |> List.map (function
+                | HirLocalDeclaration(_, _, value, _)
+                | HirAssignment(_, value, _)
+                | HirExpressionStatement(value, _)
+                | HirReturn(value, _) -> expression value
+                | HirIf(condition, yes, no, _) ->
+                    expression condition
+                    |> Result.bind (fun () -> verifyFailureStatements ambient yes)
+                    |> Result.bind (fun () -> verifyFailureStatements ambient no)
+                | HirWhile(condition, body, _) ->
+                    expression condition
+                    |> Result.bind (fun () -> verifyFailureStatements ambient body)
+                | HirLoop(body, _)
+                | HirBlock(body, _) -> verifyFailureStatements ambient body
+                | _ -> Ok())
+            |> List.tryFind Result.isError
+            |> Option.defaultValue (Ok())
 
         let rec isCopy visiting typeId =
             if typeId = builtins.I32 || typeId = builtins.Bool then
@@ -1117,7 +1441,7 @@ module Hir =
             match expression.Kind with
             | HirLocal local when available.Contains local -> Ok available
             | HirLocal _ -> Error "HIR027 use of retired local"
-            | HirCall(_, values)
+            | HirCall(_, _, _, values)
             | HirInterfaceCall(_, _, _, values) -> arguments values
             | HirPass _ -> Error "HIR027 passing form outside call"
             | HirUnary(_, operand)
@@ -1186,13 +1510,50 @@ module Hir =
                     |> Result.bind (function
                         | Some available -> Ok available
                         | None -> Error "HIR027 match has no ownership exit"))
+            | HirFail(value, _, _) -> ownershipExpression locals available value
+            | HirCatch(value, errorLocal, handler, _) ->
+                ownershipExpression locals available value
+                |> Result.bind (fun available ->
+                    match capturedFailure value with
+                    | Some failureType ->
+                        ownershipExpression
+                            (Map.add errorLocal (failureType, false) locals)
+                            (Set.add errorLocal available)
+                            handler
+                        |> Result.map (Set.remove errorLocal)
+                    | _ -> Error "HIR030 catch requires one captured failure edge")
+            | HirAttempt(value, _, _, _, _)
+            | HirTryResult(value, _, _, _, _, _, _, _) -> ownershipExpression locals available value
             | _ -> Ok available
+
+        let rec expressionStops (expression: HirExpression) =
+            match expression.Kind with
+            | HirFail _ -> true
+            | HirPass(_, _, operand)
+            | HirUnary(_, operand)
+            | HirField(operand, _)
+            | HirIs(operand, _, _, _) -> expressionStops operand
+            | HirBinary(left, _, right) -> expressionStops left || expressionStops right
+            | HirCall(_, _, _, arguments)
+            | HirInterfaceCall(_, _, _, arguments)
+            | HirSumCase(_, _, arguments) -> arguments |> List.exists expressionStops
+            | HirProduct(_, fields) -> fields |> List.exists (snd >> expressionStops)
+            | HirMatch(subject, _, arms, _) ->
+                expressionStops subject
+                || (arms |> List.forall (fun arm -> expressionStops arm.Value))
+            | HirCatch(value, _, handler, _) -> expressionStops value && expressionStops handler
+            | HirAttempt _
+            | HirTryResult _ -> false
+            | _ -> false
 
         let rec ownershipStops statement =
             match statement with
             | HirReturn _
             | HirBreak _
             | HirContinue _ -> true
+            | HirLocalDeclaration(_, _, value, _)
+            | HirAssignment(_, value, _)
+            | HirExpressionStatement(value, _) -> expressionStops value
             | HirIf(_, yes, no, _) -> ownershipSequenceStops yes && ownershipSequenceStops no
             | HirBlock(statements, _) -> ownershipSequenceStops statements
             | _ -> false
@@ -1295,6 +1656,8 @@ module Hir =
             Error "HIR023 invalid generic type application metadata"
         elif not validFunctionApplicationMetadata then
             Error "HIR025 invalid generic function application metadata"
+        elif (declaredTypeNames |> Set.ofList |> Set.count) <> declaredTypeNames.Length then
+            Error "HIR011 duplicate type name"
         elif userTypes.Count <> typeIdentityCount then
             Error "HIR011 duplicate type identity"
         elif
@@ -1359,7 +1722,8 @@ module Hir =
 
                     let available = body.Parameters |> List.map _.LocalId |> Set.ofList
 
-                    verifyStatements body.ResultType locals 0 body.Statements
+                    verifyStatements body.ResultType body.FailureType locals 0 body.Statements
+                    |> Result.bind (fun _ -> verifyFailureStatements body.FailureType body.Statements)
                     |> Result.bind (fun _ -> verifyOwnershipStatements locals available body.Statements)
                     |> Result.map ignore)
             |> List.tryFind Result.isError
@@ -1380,9 +1744,10 @@ module Hir =
             | HirPass(mode, retires, value) ->
                 let marker = if retires then "!" else ""
                 $"{mode.ToString().ToLowerInvariant()}{marker} ({expression value})"
-            | HirCall(target, arguments) ->
+            | HirCall(target, _, failure, arguments) ->
                 let rendered = arguments |> List.map expression |> String.concat ", "
-                $"call func#{FunctionId.value target}({rendered})"
+                let edge = if failure.IsSome then " fails" else ""
+                $"call{edge} func#{FunctionId.value target}({rendered})"
             | HirInterfaceCall(subject, interfaceId, target, arguments) ->
                 let rendered = arguments |> List.map expression |> String.concat ", "
                 $"interface type#{TypeId.value subject} interface#{InterfaceId.value interfaceId} func#{FunctionId.value target}({rendered})"
@@ -1401,6 +1766,10 @@ module Hir =
                 $"type#{TypeId.value typeId}.case#{CaseId.value caseId}({rendered})"
             | HirMatch(subject, _, arms, _) -> $"match {expression subject} {{ {arms.Length} arms }}"
             | HirIs(subject, _, pattern, _) -> $"is ({expression subject}) {pattern}"
+            | HirFail(value, _, _) -> $"fail ({expression value})"
+            | HirCatch(value, _, handler, _) -> $"catch ({expression value}) ({expression handler})"
+            | HirAttempt(value, _, _, _, _) -> $"attempt ({expression value})"
+            | HirTryResult(value, _, _, _, _, _, _, _) -> $"try ({expression value})"
 
         let rec statement indent (value: HirStatement) =
             let prefix = String.replicate indent "  "

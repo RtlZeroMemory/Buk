@@ -164,6 +164,18 @@ type SourceSyntaxTests() =
         Assert.Equal(Parser.dump first, Parser.dump second)
         Assert.Equal(Helpers.canonical, Lexer.reconstruct first.Lexemes)
 
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``fail binds before postfix-low catch``() =
+        let tree =
+            Helpers.parse
+                "module Main; union E { Bad } func F(): i32 fails E { fail E.Bad catch { .Bad => 42, }; return 0; } export func Main(): i32 { return 42; }"
+
+        Assert.Empty tree.Diagnostics
+
+        match tree.Functions.Head.Body.Head with
+        | ExpressionStatement(CatchExpression(FailExpression _, _, _), _) -> ()
+        | statement -> failwith $"unexpected fail/catch syntax: {statement}"
+
     [<Theory; Trait("Category", "SourceSyntax")>]
     [<InlineData("module Main export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; export func Main(: i32 { return 42; }")>]
@@ -295,7 +307,7 @@ type BindingHirTests() =
         Assert.True(Hir.verify (Helpers.builtins context) invalidType |> Result.isError)
 
         let badCall: HirExpression =
-            { Kind = HirCall(FunctionId.create 999, [])
+            { Kind = HirCall(FunctionId.create 999, None, None, [])
               Type = Helpers.i32 context
               Origin = TextRange.create 0 1 }
 
@@ -313,6 +325,7 @@ type BindingHirTests() =
 
         let recursiveType: HirTypeDefinition =
             { TypeId = recursiveTypeId
+              Name = "Recursive"
               Kind = HirStruct
               Fields =
                 [ { FieldId = FieldId.create 999
@@ -351,6 +364,65 @@ type BindingHirTests() =
                                         | HirLocalDeclaration(local, true, value, origin) ->
                                             HirLocalDeclaration(local, false, value, origin)
                                         | statement -> statement) }) }
+
+        Assert.True(Hir.verify (Helpers.builtins context) forged |> Result.isError)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR verifier rejects a captured failure call outside its boundary``() =
+        let context = Helpers.semanticContext ()
+
+        let valid =
+            Helpers.parse
+                "module Main; union E { Bad } func F(): i32 fails E { fail E.Bad; } export func Main(): i32 { return F() catch { .Bad => 42, }; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.i32 context))
+            |> Helpers.get
+            |> Hir.lower
+
+        let forged =
+            { valid with
+                Bodies =
+                    valid.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId <> valid.MainFunctionId then
+                            body
+                        else
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.map (function
+                                        | HirReturn({ Kind = HirCatch(call, _, _, _) }, origin) ->
+                                            HirReturn(call, origin)
+                                        | statement -> statement) }) }
+
+        match Hir.verify (Helpers.builtins context) forged with
+        | Error message -> Assert.Equal("HIR035 captured failure edge escaped its boundary", message)
+        | Ok _ -> failwith "forged captured failure reached MIR"
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR verifier authenticates nominal Result control``() =
+        let context = Helpers.semanticContext ()
+
+        let valid =
+            Helpers.parse
+                "module Main; union E { Bad } union Result[T,E] { Ok(T), Err(E) } func F(): i32 fails E { fail E.Bad; } func G(): Result[i32,E] { return attempt F(); } export func Main(): i32 { return match G() { .Ok(value) => value, .Err(_) => 42, }; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.i32 context))
+            |> Helpers.get
+            |> Hir.lower
+
+        let forged =
+            { valid with
+                TypeTemplates =
+                    valid.TypeTemplates
+                    |> List.map (fun template ->
+                        if template.Definition.Name = "Result" then
+                            { template with
+                                Definition =
+                                    { template.Definition with
+                                        Name = "NotResult" } }
+                        else
+                            template) }
 
         Assert.True(Hir.verify (Helpers.builtins context) forged |> Result.isError)
 
@@ -418,12 +490,15 @@ type BindingHirTests() =
                                     Statements =
                                         template.Body.Statements
                                         |> List.map (function
-                                            | HirReturn(({ Kind = HirCall(target, arguments) } as call), origin) ->
+                                            | HirReturn(({ Kind = HirCall(target, failureType, failure, arguments) } as call),
+                                                        origin) ->
                                                 HirReturn(
                                                     { call with
                                                         Kind =
                                                             HirCall(
                                                                 target,
+                                                                failureType,
+                                                                failure,
                                                                 arguments
                                                                 |> List.map (fun argument ->
                                                                     match argument.Kind with
@@ -617,6 +692,109 @@ type SemanticFoundationTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``typed failure remains control while Result remains ordinary data``() =
+        let source =
+            "module Main;\n"
+            + "union CheckError { Bad(i32) }\n"
+            + "union Result[T,E] { Ok(T), Err(E) }\n"
+            + "func Check(i32 value): i32 fails CheckError { if value < 0 { fail CheckError.Bad(2); } return value; }\n"
+            + "func Propagate(): i32 fails CheckError { return Check(42); }\n"
+            + "func CatchIt(): i32 { return Check(-1) catch { .Bad(code) => code + 40, }; }\n"
+            + "func AttemptIt(): i32 fails CheckError { let stored: Result[i32,CheckError] = attempt Check(42); return try stored; }\n"
+            + "func Data(): i32 { let stored: Result[i32,CheckError] = attempt Check(-1); return match stored { .Ok(value) => value, .Err(_) => 42, }; }\n"
+            + "export func Main(): i32 { let propagated = Propagate() catch { .Bad(code) => code, }; let attempted = AttemptIt() catch { .Bad(code) => code, }; return propagated + CatchIt() + attempted + Data() - 126; }\n"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let hir = Service.emitHir (Path.Combine(root, "buk.toml")) |> Helpers.get
+        Assert.Contains("catch", hir)
+        Assert.Contains("attempt", hir)
+        Assert.Contains("try", hir)
+        let mir = Service.emitMir (Path.Combine(root, "buk.toml")) |> Helpers.get
+        Assert.Contains("invoke", mir)
+        Assert.Contains("try-result", mir)
+        let llvm = Service.emitLlvm (Path.Combine(root, "buk.toml")) |> Helpers.get
+        Assert.Contains("%buk_exit_", llvm)
+        Assert.Contains("invoke_tag", llvm)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``nested capture try temporaries and fail expressions preserve control``() =
+        let source =
+            "module Main; "
+            + "union E { Bad } union Result[T,E] { Ok(T), Err(E) } struct S { bool Flag; } union U { Flag(bool) } "
+            + "func Inner(): i32 fails E { fail E.Bad; } "
+            + "func Outer(i32 value): i32 fails E { return value; } "
+            + "func Nested(): i32 { let result = attempt Outer(Inner() catch { .Bad => 42, }); return match result { .Ok(value) => value, .Err(_) => 0, }; } "
+            + "func Make(change i32 count): Result[i32,E] { count = count + 1; return Result[i32,E].Ok(42); } "
+            + "func Temporary(change i32 count): i32 fails E { return try Make(change count); } "
+            + "func AssignFail(): i32 fails E { var value = 0; value = fail E.Bad; return value; } "
+            + "func CatchFail(): i32 { return fail E.Bad catch { .Bad => 1, }; } "
+            + "func Composite(): i32 { return (Inner() + 1) catch { .Bad => 1, }; } "
+            + "func CatchTry(): i32 { let stored = Result[i32,E].Err(E.Bad); return (try stored) catch { .Bad => 1, }; } "
+            + "func AttemptFail(): i32 { let stored = attempt (fail E.Bad); return match stored { .Ok(_) => 0, .Err(_) => 1, }; } "
+            + "func CrossCatch(): bool { return (fail E.Bad) catch { .Bad => true, }; } "
+            + "func AttemptContext(): i32 { let stored: Result[bool,E] = attempt (fail E.Bad); return match stored { .Ok(_) => 0, .Err(_) => 1, }; } "
+            + "func CrossAssign(): i32 fails E { var flag = false; flag = fail E.Bad; return 0; } "
+            + "func CatchDiverges(): i32 fails E { return (fail E.Bad) catch { .Bad => fail E.Bad, }; } "
+            + "func ProductFail(): S fails E { return S { Flag: fail E.Bad }; } "
+            + "func SumFail(): U fails E { return U.Flag(fail E.Bad); } "
+            + "func InferredCatch(): i32 { let flag = (fail E.Bad) catch { .Bad => true, }; if flag { return 1; } return 0; } "
+            + "func AssignNestedFail(): i32 fails E { var value = 0; value = (fail E.Bad) + 1; return value; } "
+            + "func ConditionFail(): i32 fails E { if (fail E.Bad) == 0 { return 0; } return 0; } "
+            + "export func Main(): i32 { var count = 0; let temporary = Temporary(change count) catch { .Bad => 0, }; let assigned = attempt AssignFail(); let failure = match assigned { .Ok(_) => 0, .Err(_) => 1, }; let nestedAssigned = attempt AssignNestedFail(); let nestedFailure = match nestedAssigned { .Ok(_) => 0, .Err(_) => 1, }; let condition = attempt ConditionFail(); let conditionFailure = match condition { .Ok(_) => 0, .Err(_) => 1, }; let crossAssigned = attempt CrossAssign(); let crossFailure = match crossAssigned { .Ok(_) => 0, .Err(_) => 1, }; let diverged = attempt CatchDiverges(); let divergedFailure = match diverged { .Ok(_) => 0, .Err(_) => 1, }; let product: Result[S,E] = attempt ProductFail(); let productFailure = match product { .Ok(_) => 0, .Err(_) => 1, }; let sum: Result[U,E] = attempt SumFail(); let sumFailure = match sum { .Ok(_) => 0, .Err(_) => 1, }; var cross = 0; if CrossCatch() { cross = 1; } return Nested() + temporary + count + failure + CatchFail() + Composite() + CatchTry() + AttemptFail() + nestedFailure + conditionFailure + AttemptContext() + crossFailure + divergedFailure + productFailure + sumFailure + InferredCatch() + cross - 57; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``typed failure selects one direct nominal From edge``() =
+        let source =
+            "module Main; "
+            + "union Low { Bad(i32) } union High { Low(Low) } union Result[T,E] { Ok(T), Err(E) } "
+            + "interface From[S] { func From(S value): Self; } "
+            + "conform High to From[Low] { func From(Low value): High { return High.Low(value); } } "
+            + "func LowCall(): i32 fails Low { fail Low.Bad(42); } "
+            + "func HighCall(): i32 fails High { return LowCall(); } "
+            + "func NativeCatch(): i32 fails High { return LowCall() catch { .Bad(code) => code, }; } "
+            + "func TryConvert(): i32 fails High { let stored: Result[i32,Low] = attempt LowCall(); return try stored; } "
+            + "export func Main(): i32 { let converted = HighCall() catch { .Low(_) => 42, }; let native = NativeCatch() catch { .Low(_) => 0, }; let tried = TryConvert() catch { .Low(_) => 42, }; return converted + native + tried - 84; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; union A { Value } union B { Value } func F(): i32 fails A { fail A.Value; } func G(): i32 fails B { return F(); } export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; union E { Value } func F(): i32 fails E { fail E.Value; } export func Main(): i32 { return F(); }")>]
+    [<InlineData("module Main; union E { Value } export func Main(): i32 { return attempt 42; }")>]
+    [<InlineData("module Main; union E { Bad } union Result { Ok(i32), Err(E) } func F(): i32 fails E { fail E.Bad; } export func Main(): i32 { let value = attempt F(); return 0; }")>]
+    [<InlineData("module Main; union E { Bad } union Result[T,E] { Ok(T), Err(E), Other } func F(): i32 fails E { fail E.Bad; } export func Main(): i32 { let value = attempt F(); return 0; }")>]
+    [<InlineData("module Main; union E { Bad } union Result[T,E] { Ok(i32), Err(E) } func F(): bool fails E { fail E.Bad; } export func Main(): i32 { let value: Result[bool,E] = attempt F(); return 0; }")>]
+    [<InlineData("module Main; union A { Value } union B { A(A) } union C { B(B) } interface From[S] { func From(S value): Self; } conform B to From[A] { func From(A value): B { return B.A(value); } } conform C to From[B] { func From(B value): C { return C.B(value); } } func F(): i32 fails A { fail A.Value; } func G(): i32 fails C { return F(); } export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; union E { Bad } interface Fallible { func Get(Self value): i32 fails E; } struct Box { } conform Box to Fallible { func Get(Box value): i32 fails E { fail E.Bad; } } func Use[T](T value): i32 fails E requires T: Fallible { return T.Get(value); } export func Main(): i32 { return 0; }")>]
+    member _.``invalid typed failure boundaries fail closed``(source: string) =
+        let root = Helpers.tempSourcePackage source
+
+        Assert.True(
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Result.isError
+        )
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``generic function applications instantiate distinct bodies``() =
@@ -1156,6 +1334,161 @@ type MirTests() =
         Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Result.isError)
 
     [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR verifier authenticates typed failure successors and edge values``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let valid =
+            Helpers.codegenReadySource
+                "module Main; union E { Bad } func F(): i32 fails E { fail E.Bad; } export func Main(): i32 { return F() catch { .Bad => 42, }; }"
+            |> Pipeline.value
+
+        let main =
+            valid.Functions
+            |> List.find (fun function' -> function'.FunctionId = valid.MainFunctionId)
+
+        let invokeBlock, target, success, failure =
+            main.Blocks
+            |> List.pick (fun block ->
+                match block.Terminator with
+                | Some(MirInvoke(target, _, success, failure)) -> Some(block, target, success, failure)
+                | _ -> None)
+
+        let missingFailureTarget =
+            { valid with
+                Functions =
+                    valid.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> valid.MainFunctionId then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        if block.Id = invokeBlock.Id then
+                                            { block with
+                                                Terminator =
+                                                    block.Terminator
+                                                    |> Option.map (function
+                                                        | MirInvoke(target, arguments, success, _) ->
+                                                            MirInvoke(target, arguments, success, BlockId.create 999)
+                                                        | terminator -> terminator) }
+                                        else
+                                            block) }) }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins missingFailureTarget |> Result.isError)
+
+        let sharedOutcomeTarget =
+            { valid with
+                Functions =
+                    valid.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> valid.MainFunctionId then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        if block.Id = invokeBlock.Id then
+                                            { block with
+                                                Terminator =
+                                                    block.Terminator
+                                                    |> Option.map (function
+                                                        | MirInvoke(target, arguments, success, _) ->
+                                                            MirInvoke(target, arguments, success, success)
+                                                        | terminator -> terminator) }
+                                        else
+                                            block) }) }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins sharedOutcomeTarget |> Result.isError)
+
+        let failureType =
+            valid.Functions
+            |> List.find (fun function' -> function'.FunctionId = target)
+            |> _.FailureType
+            |> Option.get
+
+        let wrongEdgeValue =
+            { valid with
+                Functions =
+                    valid.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> valid.MainFunctionId then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        if block.Id = success then
+                                            { block with
+                                                Instructions =
+                                                    MirEvaluate
+                                                        { Kind = MirInvokeFailure invokeBlock.Id
+                                                          Type = failureType }
+                                                    :: block.Instructions }
+                                        else
+                                            block) }) }
+
+        match Pipeline.tryAdmitUnchecked builtins wrongEdgeValue with
+        | Error message -> Assert.Equal("MIR035 invalid invoke failure edge value", message)
+        | Ok _ -> failwith $"forged failure value crossed success edge to bb{BlockId.value failure}"
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR verifier authenticates nominal Result try edges``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let valid =
+            Helpers.codegenReadySource
+                "module Main; union E { Bad } union Result[T,E] { Ok(T), Err(E) } func F(): Result[i32,E] { return Result[i32,E].Ok(42); } func G(): i32 fails E { return try F(); } export func Main(): i32 { return G() catch { .Bad => 0, }; }"
+            |> Pipeline.value
+
+        let forged =
+            { valid with
+                TypeApplications =
+                    valid.TypeApplications
+                    |> List.map (fun application ->
+                        match application.FieldIds with
+                        | (source, _) :: rest ->
+                            { application with
+                                FieldIds = (source, FieldId.create 999) :: rest }
+                        | [] -> application) }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Result.isError)
+
+        let duplicateParameters =
+            { valid with
+                TypeTemplates =
+                    valid.TypeTemplates
+                    |> List.map (fun template ->
+                        if template.Definition.Name = "Result" then
+                            { template with
+                                Parameters =
+                                    [ template.Parameters[0]
+                                      { template.Parameters[1] with
+                                          TypeId = template.Parameters[0].TypeId } ] }
+                        else
+                            template) }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins duplicateParameters |> Result.isError)
+
+        let application = valid.TypeApplications |> List.head
+
+        let builtinApplication =
+            { valid with
+                TypeApplications =
+                    { application with
+                        TypeId = builtins.Bool
+                        Arguments = builtins.Bool :: application.Arguments.Tail
+                        Concrete = false }
+                    :: valid.TypeApplications }
+
+        Assert.True(Pipeline.tryAdmitUnchecked builtins builtinApplication |> Result.isError)
+
+    [<Fact; Trait("Category", "MIR")>]
     member _.``MIR verifier intersects definite assignment at joins``() =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -1247,6 +1580,7 @@ type MirTests() =
             { valid with
                 Types =
                     [ { TypeId = recursiveTypeId
+                        Name = "Recursive"
                         Kind = MirStruct
                         Fields =
                           [ { FieldId = FieldId.create 999

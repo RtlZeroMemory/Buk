@@ -14,7 +14,7 @@ param(
     [ValidateSet('S0', 'S1')]
     [string] $Stage,
 
-    [ValidateSet('foundation', 'native-spine', 'semantic-algebraic', 'semantic-generics-interfaces', 'semantic-ownership-modes')]
+    [ValidateSet('foundation', 'native-spine', 'semantic-algebraic', 'semantic-generics-interfaces', 'semantic-ownership-modes', 'semantic-typed-failure')]
     [string] $Profile
 )
 

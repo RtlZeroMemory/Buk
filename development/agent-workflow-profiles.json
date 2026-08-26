@@ -102,6 +102,24 @@
         "diff-check"
       ],
       "conditionalLanes": ["native-host"]
+    },
+    "semantic-typed-failure": {
+      "implemented": true,
+      "rootSteps": [
+        "doctor",
+        "format-check",
+        "locked-restore",
+        "release-build",
+        "tests",
+        "architecture",
+        "hir-verifier",
+        "mir-verifier",
+        "llvm-verifier",
+        "native-run",
+        "truth",
+        "diff-check"
+      ],
+      "conditionalLanes": ["native-host"]
     }
   }
 }

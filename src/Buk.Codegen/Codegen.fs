@@ -39,7 +39,13 @@ type AbiPlan =
     { Symbol: string
       ReturnType: string
       CallingConvention: string
+      FunctionExits: PlannedFunctionExit list
       Target: TargetIdentity }
+
+and PlannedFunctionExit =
+    { FunctionId: FunctionId
+      SuccessType: TypeId
+      FailureType: TypeId option }
 
 type CodegenUnit =
     { ModuleName: string
@@ -191,6 +197,12 @@ module Abi =
                     { Symbol = "mainCRTStartup"
                       ReturnType = "i32"
                       CallingConvention = "win64"
+                      FunctionExits =
+                        body.Functions
+                        |> List.map (fun function' ->
+                            { FunctionId = function'.FunctionId
+                              SuccessType = function'.ResultType
+                              FailureType = function'.FailureType })
                       Target = target } })
 
     let verify unit = plan unit.Abi.Target unit.Mir = Ok unit

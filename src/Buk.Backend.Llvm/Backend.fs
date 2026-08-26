@@ -109,11 +109,29 @@ module Backend =
                         LLVM.DisposeTargetData targetData
 
                     let functions = Dictionary<FunctionId, LLVMValueRef * LLVMTypeRef>()
+                    let exitTypes = Dictionary<FunctionId, LLVMTypeRef>()
+
+                    for exit in unit.Abi.FunctionExits do
+                        match exit.FailureType with
+                        | None -> ()
+                        | Some failureType ->
+                            let exitType =
+                                context.CreateNamedStruct($"buk_exit_{FunctionId.value exit.FunctionId}")
+
+                            exitType.StructSetBody(
+                                [| context.Int1Type; llvmType exit.SuccessType; llvmType failureType |],
+                                false
+                            )
+
+                            exitTypes.Add(exit.FunctionId, exitType)
 
                     for function' in mir.Functions do
                         let functionType =
                             LLVMTypeRef.CreateFunction(
-                                llvmType function'.ResultType,
+                                (if exitTypes.ContainsKey function'.FunctionId then
+                                     exitTypes[function'.FunctionId]
+                                 else
+                                     llvmType function'.ResultType),
                                 function'.Parameters
                                 |> List.map (fun parameter ->
                                     let type' = llvmType parameter.Type
@@ -132,6 +150,11 @@ module Backend =
                             function'.FunctionId,
                             (llvmModule.AddFunction(symbol, functionType), functionType)
                         )
+
+                    let mirFunctions =
+                        mir.Functions |> List.map (fun value -> value.FunctionId, value) |> Map.ofList
+
+                    let mutable invokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
 
                     let rec emitValue (locals: Dictionary<LocalId, LLVMValueRef>) (value: MirValue) =
                         match value.Kind with
@@ -225,8 +248,13 @@ module Backend =
                             )
                         | MirCasePayload(receiver, _, field) ->
                             builder.BuildExtractValue(emitValue locals receiver, fieldIndexes[field], "payload")
+                        | MirInvokeSuccess predecessor ->
+                            builder.BuildLoad2(llvmType value.Type, fst invokeSlots[predecessor], "invoke_success")
+                        | MirInvokeFailure predecessor ->
+                            builder.BuildLoad2(llvmType value.Type, snd invokeSlots[predecessor], "invoke_failure")
 
                     for function' in mir.Functions do
+                        invokeSlots <- Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
                         let functionValue, _ = functions[function'.FunctionId]
                         let blocks = Dictionary<BlockId, LLVMBasicBlockRef>()
 
@@ -263,6 +291,24 @@ module Backend =
                                 | _ -> ()
 
                         for block in function'.Blocks do
+                            match block.Terminator with
+                            | Some(MirInvoke(target, _, _, _)) ->
+                                let target = mirFunctions[target]
+
+                                invokeSlots.Add(
+                                    block.Id,
+                                    (builder.BuildAlloca(
+                                        llvmType target.ResultType,
+                                        $"invoke_success_{BlockId.value block.Id}"
+                                     ),
+                                     builder.BuildAlloca(
+                                         llvmType (target.FailureType |> Option.get),
+                                         $"invoke_failure_{BlockId.value block.Id}"
+                                     ))
+                                )
+                            | _ -> ()
+
+                        for block in function'.Blocks do
                             builder.PositionAtEnd blocks[block.Id]
 
                             for instruction in block.Instructions do
@@ -273,7 +319,80 @@ module Backend =
                                 | MirEvaluate value -> emitValue locals value |> ignore
 
                             match block.Terminator with
-                            | Some(MirReturn value) -> builder.BuildRet(emitValue locals value) |> ignore
+                            | Some(MirReturn value) ->
+                                let returned = emitValue locals value
+
+                                match function'.FailureType with
+                                | None -> builder.BuildRet returned |> ignore
+                                | Some _ ->
+                                    let exitType = exitTypes[function'.FunctionId]
+
+                                    let tagged =
+                                        builder.BuildInsertValue(
+                                            exitType.Undef,
+                                            LLVMValueRef.CreateConstInt(context.Int1Type, 1UL, false),
+                                            0u,
+                                            "success_tag"
+                                        )
+
+                                    builder.BuildRet(builder.BuildInsertValue(tagged, returned, 1u, "success"))
+                                    |> ignore
+                            | Some(MirFail value) ->
+                                let exitType = exitTypes[function'.FunctionId]
+
+                                let tagged =
+                                    builder.BuildInsertValue(
+                                        exitType.Undef,
+                                        LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false),
+                                        0u,
+                                        "failure_tag"
+                                    )
+
+                                builder.BuildRet(
+                                    builder.BuildInsertValue(tagged, emitValue locals value, 2u, "failure")
+                                )
+                                |> ignore
+                            | Some(MirInvoke(target, arguments, success, failure)) ->
+                                let functionValue, functionType = functions[target]
+
+                                let argument (value: MirValue) =
+                                    match value.Kind with
+                                    | MirPass(Change, _, { Kind = MirLoadLocal local }) -> locals[local]
+                                    | MirPass(_, _, passed) -> emitValue locals passed
+                                    | _ -> invalidOp "verified invoke argument has no passing mode"
+
+                                let outcome =
+                                    builder.BuildCall2(
+                                        functionType,
+                                        functionValue,
+                                        arguments |> List.map argument |> List.toArray,
+                                        "invoke"
+                                    )
+
+                                let succeeded = builder.BuildExtractValue(outcome, 0u, "invoke_tag")
+
+                                let successSlot, failureSlot = invokeSlots[block.Id]
+
+                                builder.BuildStore(
+                                    builder.BuildExtractValue(outcome, 1u, "invoke_success"),
+                                    successSlot
+                                )
+                                |> ignore
+
+                                builder.BuildStore(
+                                    builder.BuildExtractValue(outcome, 2u, "invoke_failure"),
+                                    failureSlot
+                                )
+                                |> ignore
+
+                                builder.BuildCondBr(succeeded, blocks[success], blocks[failure]) |> ignore
+                            | Some(MirTryResult(result, okCase, success, _, failure)) ->
+                                let condition =
+                                    { Kind = MirCaseTest(result, okCase)
+                                      Type = unit.Builtins.Bool }
+
+                                builder.BuildCondBr(emitValue locals condition, blocks[success], blocks[failure])
+                                |> ignore
                             | Some(MirGoto target) -> builder.BuildBr(blocks[target]) |> ignore
                             | Some(MirBranch(condition, whenTrue, whenFalse)) ->
                                 builder.BuildCondBr(emitValue locals condition, blocks[whenTrue], blocks[whenFalse])

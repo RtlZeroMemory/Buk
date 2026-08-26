@@ -31,9 +31,10 @@ Panic/Trap, StorageReclaim, Allocator and `in:`/`into:`, MustDrop/use/defer, and
 fallible-Take disposition.
 
 Validated checkpoints: ordinary functions/control, the closed algebraic core,
-ordinary generics and named static interfaces, and Look/Change/Take with
-structural Copy and move retirement through native execution. Next: typed
-failure as a distinct control edge; Phase 2 remains active.
+ordinary generics and named static interfaces, Look/Change/Take with structural
+Copy and move retirement, and typed failure as a distinct control edge with
+ordinary Result data through native execution. Next: Panic/Trap; Phase 2 remains
+active.
 
 ## Phase 3 — borrow core
 

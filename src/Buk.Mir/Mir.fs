@@ -53,6 +53,8 @@ type MirValueKind =
     | MirSumCase of TypeId * CaseId * MirValue list
     | MirCaseTest of MirValue * CaseId
     | MirCasePayload of MirValue * CaseId * FieldId
+    | MirInvokeSuccess of BlockId
+    | MirInvokeFailure of BlockId
 
 and MirValue = { Kind: MirValueKind; Type: TypeId }
 
@@ -63,6 +65,9 @@ type MirInstruction =
 
 type MirTerminator =
     | MirReturn of MirValue
+    | MirFail of MirValue
+    | MirInvoke of FunctionId * MirValue list * BlockId * BlockId
+    | MirTryResult of MirValue * CaseId * BlockId * CaseId * BlockId
     | MirGoto of BlockId
     | MirBranch of MirValue * BlockId * BlockId
     | MirUnreachable
@@ -82,6 +87,7 @@ type MirFunction =
       BodyId: BodyId
       Parameters: MirParameter list
       ResultType: TypeId
+      FailureType: TypeId option
       Blocks: MirBlock list }
 
 type MirFieldDefinition = { FieldId: FieldId; Type: TypeId }
@@ -95,10 +101,12 @@ type MirTypeKind =
 
 type MirCaseDefinition =
     { CaseId: CaseId
+      Name: string
       Fields: MirFieldDefinition list }
 
 type MirTypeDefinition =
     { TypeId: TypeId
+      Name: string
       Kind: MirTypeKind
       Fields: MirFieldDefinition list
       Cases: MirCaseDefinition list }
@@ -140,11 +148,13 @@ type MirInterfaceMethod =
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       ResultType: TypeId
+      FailureType: TypeId option
       HasDefault: bool }
 
 type MirInterface =
     { InterfaceId: InterfaceId
       SelfTypeId: TypeId
+      FailureConversion: bool
       Parameters: MirGenericParameter list
       Constraints: MirConstraint list
       AssociatedTypes: (TypeId * TypeId option) list
@@ -155,6 +165,7 @@ type MirConformance =
     { ConformanceId: ConformanceId
       TargetTypeId: TypeId
       InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list
       AssociatedTypes: TypeId list
       AssociatedConsts: MirValue list
       MethodBindings: (FunctionId * FunctionId) list }
@@ -188,13 +199,15 @@ module Pipeline =
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fields: Map<FieldId, TypeId * TypeId>)
         (cases: Map<CaseId, TypeId * MirCaseDefinition>)
-        (signatures: Map<FunctionId, PassingMode list * TypeId list * TypeId>)
+        (signatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>)
         (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
         (substituteType: Map<TypeId, TypeId> -> TypeId -> TypeId)
         (locals: Map<LocalId, TypeId>)
         (mutableLocals: Set<LocalId>)
         (assigned: Set<LocalId>)
         (caseFacts: Set<MirValue * CaseId>)
+        (invokeValues: Map<BlockId, TypeId * TypeId * BlockId * BlockId>)
+        (currentBlock: BlockId)
         (value: MirValue)
         =
         let rec verify (value: MirValue) =
@@ -207,7 +220,7 @@ module Pipeline =
                 | MirLoadLocal local when Map.tryFind local locals = Some value.Type && assigned.Contains local -> Ok()
                 | MirCall(target, arguments) ->
                     match Map.tryFind target signatures with
-                    | Some(parameterModes, parameterTypes, resultType) when
+                    | Some(parameterModes, parameterTypes, resultType, None) when
                         resultType = value.Type
                         && parameterModes.Length = arguments.Length
                         && parameterTypes.Length = arguments.Length
@@ -343,6 +356,20 @@ module Pipeline =
                         else
                             Error "MIR026 case payload lacks dominating tag proof"
                     | _ -> Error "MIR022 invalid case payload projection"
+                | MirInvokeSuccess predecessor ->
+                    match Map.tryFind predecessor invokeValues with
+                    | Some(successType, _, successTarget, _) when
+                        successTarget = currentBlock && successType = value.Type
+                        ->
+                        Ok()
+                    | _ -> Error "MIR034 invalid invoke success edge value"
+                | MirInvokeFailure predecessor ->
+                    match Map.tryFind predecessor invokeValues with
+                    | Some(_, failureType, _, failureTarget) when
+                        failureTarget = currentBlock && failureType = value.Type
+                        ->
+                        Ok()
+                    | _ -> Error "MIR035 invalid invoke failure edge value"
                 | _ -> Error "MIR006 malformed value"
 
         verify value
@@ -572,6 +599,24 @@ module Pipeline =
                     let terminator =
                         function
                         | MirReturn returned -> MirReturn(value returned)
+                        | MirFail failed -> MirFail(value failed)
+                        | MirInvoke(target, arguments, success, failure) ->
+                            MirInvoke(
+                                substituteFunction substitution target,
+                                arguments |> List.map value,
+                                success,
+                                failure
+                            )
+                        | MirTryResult(result, okCase, success, errorCase, failure) ->
+                            let replacement = value result
+
+                            MirTryResult(
+                                replacement,
+                                substituteCase result.Type replacement.Type okCase,
+                                success,
+                                substituteCase result.Type replacement.Type errorCase,
+                                failure
+                            )
                         | MirBranch(condition, yes, no) -> MirBranch(value condition, yes, no)
                         | other -> other
 
@@ -584,6 +629,7 @@ module Pipeline =
                               Mode = parameter.Mode
                               Type = substituteType substitution parameter.Type })
                       ResultType = substituteType substitution template.Function.ResultType
+                      FailureType = template.Function.FailureType |> Option.map (substituteType substitution)
                       Blocks =
                         template.Function.Blocks
                         |> List.map (fun block ->
@@ -618,6 +664,45 @@ module Pipeline =
                     && (mappings |> List.map fst |> Set.ofList) = (expected |> Set.ofList)
                     && (mappings |> List.map snd |> Set.ofList |> Set.count) = List.length mappings
 
+                let concreteTypes =
+                    body.Types
+                    |> List.map (fun definition -> definition.TypeId, definition)
+                    |> Map.ofList
+
+                let invalidConcreteApplications =
+                    expectedPhase <> SemanticGeneric
+                    && ((body.TypeApplications
+                         |> List.exists (fun application ->
+                             Map.containsKey application.TypeId concreteTypes <> application.Concrete))
+                        || (materializeApplications true body
+                            |> List.exists (fun definition ->
+                                Map.tryFind definition.TypeId concreteTypes <> Some definition)))
+
+                let typeIdentities =
+                    (body.Types |> List.map _.TypeId)
+                    @ (body.TypeApplications
+                       |> List.choose (fun application ->
+                           if expectedPhase = SemanticGeneric || not application.Concrete then
+                               Some application.TypeId
+                           else
+                               None))
+                    @ (body.TypeTemplates
+                       |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+                    @ (body.FunctionTemplates
+                       |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+                    @ (body.Interfaces
+                       |> List.collect (fun interface' ->
+                           interface'.SelfTypeId
+                           :: ((interface'.Parameters |> List.map _.TypeId)
+                               @ (interface'.AssociatedTypes |> List.map fst)
+                               @ (interface'.Methods
+                                  |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId)))))
+
+                let invalidTypeIdentities =
+                    (typeIdentities |> Set.ofList |> Set.count) <> typeIdentities.Length
+                    || typeIdentities
+                       |> List.exists (fun typeId -> typeId = builtins.I32 || typeId = builtins.Bool)
+
                 let typeTemplates =
                     body.TypeTemplates
                     |> List.map (fun template -> template.Definition.TypeId, template)
@@ -628,11 +713,10 @@ module Pipeline =
                     |> List.map (fun template -> template.Function.FunctionId, template)
                     |> Map.ofList
 
-                (expectedPhase <> SemanticGeneric
-                 && (not body.TypeTemplates.IsEmpty
-                     || not body.TypeApplications.IsEmpty
-                     || not body.FunctionTemplates.IsEmpty
-                     || not body.FunctionApplications.IsEmpty))
+                invalidTypeIdentities
+                || invalidConcreteApplications
+                || (expectedPhase <> SemanticGeneric
+                    && (not body.FunctionTemplates.IsEmpty || not body.FunctionApplications.IsEmpty))
                 || typeTemplates.Count <> body.TypeTemplates.Length
                 || functionTemplates.Count <> body.FunctionTemplates.Length
                 || (body.TypeApplications |> List.map _.TypeId |> Set.ofList |> Set.count)
@@ -676,6 +760,11 @@ module Pipeline =
             let typeApplications =
                 body.TypeApplications
                 |> List.map (fun application -> application.TypeId, application)
+                |> Map.ofList
+
+            let typeTemplates =
+                body.TypeTemplates
+                |> List.map (fun template -> template.Definition.TypeId, template)
                 |> Map.ofList
 
             let typeApplicationsByKey =
@@ -727,6 +816,30 @@ module Pipeline =
                 |> List.map (fun definition -> definition.TypeId, definition)
                 |> Map.ofList
 
+            let validResultApplication typeId =
+                match Map.tryFind typeId typeApplications with
+                | None -> false
+                | Some application ->
+                    match Map.tryFind application.TemplateTypeId typeTemplates with
+                    | Some template when
+                        template.Definition.Name = "Result"
+                        && template.Definition.Kind = MirUnion
+                        && template.Definition.Fields.IsEmpty
+                        && template.Parameters.Length = 2
+                        && template.Parameters[0].TypeId <> template.Parameters[1].TypeId
+                        ->
+                        match
+                            template.Definition.Cases |> List.tryFind (fun case -> case.Name = "Ok"),
+                            template.Definition.Cases |> List.tryFind (fun case -> case.Name = "Err")
+                        with
+                        | Some ok, Some error ->
+                            ok.Fields.Length = 1
+                            && error.Fields.Length = 1
+                            && ok.Fields.Head.Type = template.Parameters[0].TypeId
+                            && error.Fields.Head.Type = template.Parameters[1].TypeId
+                        | _ -> false
+                    | _ -> false
+
             let fields =
                 effectiveTypes
                 |> List.collect (fun definition ->
@@ -747,7 +860,8 @@ module Pipeline =
                     function'.FunctionId,
                     (function'.Parameters |> List.map _.Mode,
                      function'.Parameters |> List.map _.Type,
-                     function'.ResultType))
+                     function'.ResultType,
+                     function'.FailureType))
                 |> Map.ofList
 
             let bodyIds = effectiveFunctions |> List.map _.BodyId |> Set.ofList
@@ -792,7 +906,8 @@ module Pipeline =
                 || interfaceIds.Count <> body.Interfaces.Length
                 || conformanceIds.Count <> body.Conformances.Length
                 || (body.Conformances
-                    |> List.map (fun conformance -> conformance.TargetTypeId, conformance.InterfaceId)
+                    |> List.map (fun conformance ->
+                        conformance.TargetTypeId, conformance.InterfaceId, conformance.InterfaceArguments)
                     |> Set.ofList
                     |> Set.count)
                    <> body.Conformances.Length
@@ -800,7 +915,21 @@ module Pipeline =
                    <> (body.Interfaces |> List.sumBy (fun interface' -> interface'.Methods.Length))
                 || (body.Interfaces
                     |> List.exists (fun interface' ->
-                        not interface'.Parameters.IsEmpty
+                        (not interface'.Parameters.IsEmpty
+                         && not (
+                             interface'.FailureConversion
+                             && interface'.Parameters.Length = 1
+                             && interface'.Constraints.IsEmpty
+                             && interface'.AssociatedTypes.IsEmpty
+                             && interface'.AssociatedConsts.IsEmpty
+                             && interface'.Methods.Length = 1
+                             && interface'.Methods.Head.Parameters.IsEmpty
+                             && interface'.Methods.Head.ParameterModes = [ Look ]
+                             && interface'.Methods.Head.ParameterTypes = [ interface'.Parameters.Head.TypeId ]
+                             && interface'.Methods.Head.ResultType = interface'.SelfTypeId
+                             && interface'.Methods.Head.FailureType.IsNone
+                             && not interface'.Methods.Head.HasDefault
+                         ))
                         || not interface'.Constraints.IsEmpty
                         || (interface'.AssociatedTypes
                             |> List.exists (fun (identity, defaultType) ->
@@ -816,6 +945,7 @@ module Pipeline =
                                 || method'.HasDefault
                                 || method'.ParameterModes.Length <> method'.ParameterTypes.Length
                                 || not (validTypes.Contains method'.ResultType)
+                                || method'.FailureType |> Option.exists (validTypes.Contains >> not)
                                 || (method'.ParameterTypes |> List.exists (validTypes.Contains >> not))))))
                 || (body.Conformances
                     |> List.exists (fun conformance ->
@@ -825,6 +955,8 @@ module Pipeline =
                             let slots = conformance.MethodBindings |> List.map fst
 
                             not (validTypes.Contains conformance.TargetTypeId)
+                            || conformance.InterfaceArguments.Length <> interface'.Parameters.Length
+                            || (conformance.InterfaceArguments |> List.exists (validTypes.Contains >> not))
                             || conformance.AssociatedTypes.Length <> interface'.AssociatedTypes.Length
                             || conformance.AssociatedConsts.Length <> interface'.AssociatedConsts.Length
                             || slots.Length <> interface'.Methods.Length
@@ -839,9 +971,12 @@ module Pipeline =
                                     match Map.tryFind slot interfaceMethods with
                                     | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
                                         let substitution =
-                                            List.zip
+                                            (List.zip
+                                                (interface'.Parameters |> List.map _.TypeId)
+                                                conformance.InterfaceArguments)
+                                            @ (List.zip
                                                 (interface'.AssociatedTypes |> List.map fst)
-                                                conformance.AssociatedTypes
+                                                conformance.AssociatedTypes)
                                             |> Map.ofList
                                             |> Map.add interface'.SelfTypeId conformance.TargetTypeId
 
@@ -849,7 +984,8 @@ module Pipeline =
                                         <> Some(
                                             method'.ParameterModes,
                                             method'.ParameterTypes |> List.map (substituteType substitution),
-                                            substituteType substitution method'.ResultType
+                                            substituteType substitution method'.ResultType,
+                                            method'.FailureType |> Option.map (substituteType substitution)
                                         )
                                     | _ -> true))))
 
@@ -903,7 +1039,7 @@ module Pipeline =
                 || bodyIds.Count <> effectiveFunctions.Length
                 || (localIds |> Set.ofList |> Set.count) <> localIds.Length
                 || not (signatures.ContainsKey body.MainFunctionId)
-                || Map.tryFind body.MainFunctionId signatures <> Some([], [], builtins.I32)
+                || Map.tryFind body.MainFunctionId signatures <> Some([], [], builtins.I32, None)
             then
                 Error "MIR009 invalid function identity"
             else
@@ -918,6 +1054,8 @@ module Pipeline =
                         Error "MIR025 invalid parameters"
                     elif not (validTypes.Contains function'.ResultType) then
                         Error "MIR010 invalid result type"
+                    elif function'.FailureType |> Option.exists (validTypes.Contains >> not) then
+                        Error "MIR036 invalid failure type"
                     elif function'.Blocks.IsEmpty then
                         Error "MIR011 function has no basic block"
                     else
@@ -958,6 +1096,36 @@ module Pipeline =
                             let blocks =
                                 function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
 
+                            let predecessors =
+                                function'.Blocks
+                                |> List.collect (fun block ->
+                                    match block.Terminator with
+                                    | Some(MirInvoke(_, _, success, failure))
+                                    | Some(MirTryResult(_, _, success, _, failure))
+                                    | Some(MirBranch(_, success, failure)) -> [ success, block.Id; failure, block.Id ]
+                                    | Some(MirGoto target) -> [ target, block.Id ]
+                                    | _ -> [])
+                                |> List.groupBy fst
+                                |> List.map (fun (target, entries) -> target, entries |> List.map snd |> Set.ofList)
+                                |> Map.ofList
+
+                            let dedicatedEdges predecessor success failure =
+                                success <> failure
+                                && Map.tryFind success predecessors = Some(Set.singleton predecessor)
+                                && Map.tryFind failure predecessors = Some(Set.singleton predecessor)
+
+                            let invokeValues =
+                                function'.Blocks
+                                |> List.choose (fun block ->
+                                    match block.Terminator with
+                                    | Some(MirInvoke(target, _, success, failure)) ->
+                                        match Map.tryFind target signatures with
+                                        | Some(_, _, successType, Some failureType) ->
+                                            Some(block.Id, (successType, failureType, success, failure))
+                                        | _ -> None
+                                    | _ -> None)
+                                |> Map.ofList
+
                             let incoming =
                                 Dictionary<BlockId, Set<LocalId> * Set<LocalId> * Set<MirValue * CaseId>>()
 
@@ -979,7 +1147,7 @@ module Pipeline =
                                     incoming.Add(target, (assigned, available, facts))
                                     queue.Enqueue target
 
-                            let verify assigned facts value =
+                            let verify currentBlock assigned facts value =
                                 verifyValue
                                     builtins
                                     validTypes
@@ -993,6 +1161,8 @@ module Pipeline =
                                     mutableLocals
                                     assigned
                                     facts
+                                    invokeValues
+                                    currentBlock
                                     value
 
                             let rec usesLocal local (value: MirValue) =
@@ -1103,6 +1273,8 @@ module Pipeline =
                                 | MirLoadLocal _ -> Error "MIR032 use of retired local"
                                 | MirCall(_, values)
                                 | MirInterfaceCall(_, _, _, values) -> arguments available values
+                                | MirInvokeSuccess _
+                                | MirInvokeFailure _ -> Ok available
                                 | MirPass _ -> Error "MIR032 passing form outside call"
                                 | MirUnary(_, operand)
                                 | MirField(operand, _)
@@ -1134,7 +1306,9 @@ module Pipeline =
                                             if assigned.Contains local && not (mutableLocals.Contains local) then
                                                 problem <- Some "MIR013 assignment requires mutable local"
                                             else
-                                                match verify assigned facts value, ownership available value with
+                                                match
+                                                    verify block.Id assigned facts value, ownership available value
+                                                with
                                                 | Error value, _
                                                 | _, Error value -> problem <- Some value
                                                 | Ok(), Ok nextAvailable ->
@@ -1146,7 +1320,7 @@ module Pipeline =
                                                         |> Set.filter (fun (receiver, _) ->
                                                             not (usesLocal local receiver))
                                         | MirEvaluate value ->
-                                            match verify assigned facts value, ownership available value with
+                                            match verify block.Id assigned facts value, ownership available value with
                                             | Ok(), Ok nextAvailable -> available <- nextAvailable
                                             | Error value, _
                                             | _, Error value -> problem <- Some value
@@ -1155,10 +1329,88 @@ module Pipeline =
                                 if problem.IsNone then
                                     match block.Terminator with
                                     | Some(MirReturn value) when value.Type = function'.ResultType ->
-                                        match verify assigned facts value, ownership available value with
+                                        match verify block.Id assigned facts value, ownership available value with
                                         | Ok(), Ok _ -> ()
                                         | Error value, _
                                         | _, Error value -> problem <- Some value
+                                    | Some(MirFail value) when function'.FailureType = Some value.Type ->
+                                        match verify block.Id assigned facts value, ownership available value with
+                                        | Ok(), Ok _ -> ()
+                                        | Error value, _
+                                        | _, Error value -> problem <- Some value
+                                    | Some(MirInvoke(target, arguments, success, failure)) when
+                                        ids.Contains(BlockId.value success)
+                                        && ids.Contains(BlockId.value failure)
+                                        && dedicatedEdges block.Id success failure
+                                        ->
+                                        match Map.tryFind target signatures with
+                                        | Some(modes, types, resultType, Some _) ->
+                                            let callValue =
+                                                { Kind = MirCall(target, arguments)
+                                                  Type = resultType }
+
+                                            let infallibleSignatures =
+                                                Map.add target (modes, types, resultType, None) signatures
+
+                                            match
+                                                verifyValue
+                                                    builtins
+                                                    validTypes
+                                                    typeDefinitions
+                                                    fields
+                                                    cases
+                                                    infallibleSignatures
+                                                    interfaceMethods
+                                                    substituteType
+                                                    locals
+                                                    mutableLocals
+                                                    assigned
+                                                    facts
+                                                    invokeValues
+                                                    block.Id
+                                                    callValue,
+                                                ownership available callValue
+                                            with
+                                            | Ok(), Ok nextAvailable when propagate ->
+                                                merge success (assigned, nextAvailable, facts)
+                                                merge failure (assigned, nextAvailable, facts)
+                                            | Ok(), Ok _ -> ()
+                                            | Error value, _
+                                            | _, Error value -> problem <- Some value
+                                        | _ -> problem <- Some "MIR037 invoke requires a failing function"
+                                    | Some(MirTryResult(result, okCase, success, errorCase, failure)) when
+                                        ids.Contains(BlockId.value success)
+                                        && ids.Contains(BlockId.value failure)
+                                        && dedicatedEdges block.Id success failure
+                                        ->
+                                        match Map.tryFind okCase cases, Map.tryFind errorCase cases with
+                                        | Some(okOwner, ok), Some(errorOwner, error) when
+                                            okOwner = result.Type
+                                            && errorOwner = result.Type
+                                            && okCase <> errorCase
+                                            && (match result.Kind with
+                                                | MirLoadLocal _ -> true
+                                                | _ -> false)
+                                            && (Map.tryFind result.Type typeDefinitions
+                                                |> Option.exists (fun definition ->
+                                                    validResultApplication result.Type
+                                                    && definition.Kind = MirUnion
+                                                    && ok.Fields.Length = 1
+                                                    && error.Fields.Length = 1
+                                                    && (definition.Cases |> List.map _.CaseId |> Set.ofList) = Set.ofList
+                                                        [ okCase; errorCase ]))
+                                            ->
+                                            match verify block.Id assigned facts result, ownership available result with
+                                            | Ok(), Ok nextAvailable when propagate ->
+                                                merge success (assigned, nextAvailable, Set.add (result, okCase) facts)
+
+                                                merge
+                                                    failure
+                                                    (assigned, nextAvailable, Set.add (result, errorCase) facts)
+                                            | Ok(), Ok _ -> ()
+                                            | Error value, _
+                                            | _, Error value -> problem <- Some value
+                                        | _ -> problem <- Some "MIR038 invalid try Result edges"
                                     | Some(MirGoto target) when ids.Contains(BlockId.value target) ->
                                         if propagate then
                                             merge target (assigned, available, facts)
@@ -1167,7 +1419,9 @@ module Pipeline =
                                         && ids.Contains(BlockId.value whenTrue)
                                         && ids.Contains(BlockId.value whenFalse)
                                         ->
-                                        match verify assigned facts condition, ownership available condition with
+                                        match
+                                            verify block.Id assigned facts condition, ownership available condition
+                                        with
                                         | Error value, _
                                         | _, Error value -> problem <- Some value
                                         | Ok(), Ok nextAvailable when propagate ->
@@ -1350,13 +1604,50 @@ module Pipeline =
                 branchPattern block subject pattern next.Id failure
                 branchPatterns next success failure rest
 
+        let mutable capturedFailureTarget: (LocalId * BlockId * TypeId) option = None
+
+        let rec capturedFailures (expression: HirExpression) =
+            let many values = values |> List.collect capturedFailures
+
+            match expression.Kind with
+            | HirCall(_, Some failureType, Some HirCapture, arguments) -> failureType :: many arguments
+            | HirFail(value, failureType, HirCapture) -> failureType :: capturedFailures value
+            | HirTryResult(value, _, _, _, _, _, failureType, HirCapture) -> failureType :: capturedFailures value
+            | HirCall(_, _, _, arguments)
+            | HirInterfaceCall(_, _, _, arguments)
+            | HirSumCase(_, _, arguments) -> many arguments
+            | HirPass(_, _, operand)
+            | HirUnary(_, operand)
+            | HirField(operand, _)
+            | HirIs(operand, _, _, _) -> capturedFailures operand
+            | HirBinary(left, _, right) -> capturedFailures left @ capturedFailures right
+            | HirProduct(_, values) -> values |> List.collect (snd >> capturedFailures)
+            | HirMatch(subject, _, arms, _) ->
+                capturedFailures subject
+                @ (arms
+                   |> List.collect (fun arm ->
+                       (arm.Condition |> Option.map capturedFailures |> Option.defaultValue [])
+                       @ capturedFailures arm.Value))
+            | HirCatch(_, _, handler, _) -> capturedFailures handler
+            | HirAttempt _ -> []
+            | _ -> []
+
+        let capturedFailure expression =
+            match capturedFailures expression |> List.distinct with
+            | [ failureType ] -> Some failureType
+            | _ -> None
+
         let rec lowerExpressions block expressions =
             match expressions with
             | [] -> block, []
             | expression :: rest ->
                 let block, value = lowerExpression block expression
-                let block, values = lowerExpressions block rest
-                block, value :: values
+
+                if block.Terminator.IsSome then
+                    block, [ value ]
+                else
+                    let block, values = lowerExpressions block rest
+                    block, value :: values
 
         and lowerExpression (block: BlockDraft) (expression: HirExpression) : BlockDraft * MirValue =
             let result kind =
@@ -1372,18 +1663,91 @@ module Pipeline =
                 block,
                 { Kind = MirPass(mode, retires, passed)
                   Type = expression.Type }
-            | HirCall(target, arguments) ->
+            | HirCall(target, None, None, arguments) ->
                 let block, arguments = lowerExpressions block arguments
 
-                block,
-                { Kind = MirCall(target, arguments)
-                  Type = expression.Type }
+                if block.Terminator.IsSome then
+                    block,
+                    { arguments.Head with
+                        Type = expression.Type }
+                else
+                    block,
+                    { Kind = MirCall(target, arguments)
+                      Type = expression.Type }
+            | HirCall(target, Some failureType, Some(HirPropagate conversion), arguments) ->
+                let block, arguments = lowerExpressions block arguments
+
+                if block.Terminator.IsSome then
+                    block,
+                    { arguments.Head with
+                        Type = expression.Type }
+                else
+                    let successBlock, failureBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+                    block.Terminator <- Some(MirInvoke(target, arguments, successBlock.Id, failureBlock.Id))
+
+                    let failed =
+                        { Kind = MirInvokeFailure predecessor
+                          Type = failureType }
+
+                    let failed =
+                        match conversion with
+                        | HirFailureIdentity -> failed
+                        | HirFailureFrom functionId ->
+                            { Kind =
+                                MirCall(
+                                    functionId,
+                                    [ { Kind = MirPass(Look, false, failed)
+                                        Type = failed.Type } ]
+                                )
+                              Type = body.FailureType |> Option.defaultValue failureType }
+
+                    failureBlock.Terminator <- Some(MirFail failed)
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = expression.Type }
+            | HirCall(target, Some failureType, Some HirCapture, arguments) ->
+                let block, arguments = lowerExpressions block arguments
+
+                if block.Terminator.IsSome then
+                    block,
+                    { arguments.Head with
+                        Type = expression.Type }
+                else
+                    match capturedFailureTarget with
+                    | Some(errorLocal, failureTarget, targetType) when targetType = failureType ->
+                        let successBlock, failureBlock = createBlock (), createBlock ()
+                        let predecessor = block.Id
+                        block.Terminator <- Some(MirInvoke(target, arguments, successBlock.Id, failureBlock.Id))
+
+                        failureBlock.Instructions.Add(
+                            MirStoreLocal(
+                                errorLocal,
+                                { Kind = MirInvokeFailure predecessor
+                                  Type = failureType }
+                            )
+                        )
+
+                        failureBlock.Terminator <- Some(MirGoto failureTarget)
+
+                        successBlock,
+                        { Kind = MirInvokeSuccess predecessor
+                          Type = expression.Type }
+                    | Some _ -> invalidOp "captured failure call has the wrong boundary type"
+                    | None -> invalidOp "captured failure call escaped catch/attempt HIR"
+            | HirCall _ -> invalidOp "malformed HIR call failure metadata"
             | HirInterfaceCall(subject, interfaceId, target, arguments) ->
                 let block, arguments = lowerExpressions block arguments
 
-                block,
-                { Kind = MirInterfaceCall(subject, interfaceId, target, arguments)
-                  Type = expression.Type }
+                if block.Terminator.IsSome then
+                    block,
+                    { arguments.Head with
+                        Type = expression.Type }
+                else
+                    block,
+                    { Kind = MirInterfaceCall(subject, interfaceId, target, arguments)
+                      Type = expression.Type }
             | HirUnary(HirNegate, operand) ->
                 let block, operand = lowerExpression block operand
 
@@ -1392,7 +1756,12 @@ module Pipeline =
                   Type = expression.Type }
             | HirBinary(left, operation, right) ->
                 let block, left = lowerExpression block left
-                let block, right = lowerExpression block right
+
+                let block, right =
+                    if block.Terminator.IsSome then
+                        block, left
+                    else
+                        lowerExpression block right
 
                 let operation =
                     match operation with
@@ -1414,9 +1783,14 @@ module Pipeline =
             | HirProduct(typeId, fields) ->
                 let block, values = lowerExpressions block (fields |> List.map snd)
 
-                block,
-                { Kind = MirProduct(typeId, List.zip (fields |> List.map fst) values)
-                  Type = expression.Type }
+                if block.Terminator.IsSome then
+                    block,
+                    { values.Head with
+                        Type = expression.Type }
+                else
+                    block,
+                    { Kind = MirProduct(typeId, List.zip (fields |> List.map fst) values)
+                      Type = expression.Type }
             | HirField(receiver, field) ->
                 let block, receiver = lowerExpression block receiver
 
@@ -1426,87 +1800,269 @@ module Pipeline =
             | HirSumCase(typeId, caseId, payload) ->
                 let block, payload = lowerExpressions block payload
 
-                block,
-                { Kind = MirSumCase(typeId, caseId, payload)
-                  Type = expression.Type }
+                if block.Terminator.IsSome then
+                    block,
+                    { payload.Head with
+                        Type = expression.Type }
+                else
+                    block,
+                    { Kind = MirSumCase(typeId, caseId, payload)
+                      Type = expression.Type }
             | HirIs(subject, subjectLocal, pattern, resultLocal) ->
                 let block, subject = lowerExpression block subject
-                block.Instructions.Add(MirDeclareLocal(subjectLocal, false, subject.Type))
-                block.Instructions.Add(MirStoreLocal(subjectLocal, subject))
-                block.Instructions.Add(MirDeclareLocal(resultLocal, false, builtins.Bool))
-                let whenTrue, whenFalse, joinBlock = createBlock (), createBlock (), createBlock ()
 
-                branchPattern
-                    block
-                    { Kind = MirLoadLocal subjectLocal
-                      Type = subject.Type }
-                    pattern
-                    whenTrue.Id
-                    whenFalse.Id
+                if block.Terminator.IsSome then
+                    block, { subject with Type = expression.Type }
+                else
+                    block.Instructions.Add(MirDeclareLocal(subjectLocal, false, subject.Type))
+                    block.Instructions.Add(MirStoreLocal(subjectLocal, subject))
+                    block.Instructions.Add(MirDeclareLocal(resultLocal, false, builtins.Bool))
+                    let whenTrue, whenFalse, joinBlock = createBlock (), createBlock (), createBlock ()
 
-                whenTrue.Instructions.Add(MirStoreLocal(resultLocal, boolValue true))
-                whenTrue.Terminator <- Some(MirGoto joinBlock.Id)
-                whenFalse.Instructions.Add(MirStoreLocal(resultLocal, boolValue false))
-                whenFalse.Terminator <- Some(MirGoto joinBlock.Id)
+                    branchPattern
+                        block
+                        { Kind = MirLoadLocal subjectLocal
+                          Type = subject.Type }
+                        pattern
+                        whenTrue.Id
+                        whenFalse.Id
 
-                joinBlock,
-                { Kind = MirLoadLocal resultLocal
-                  Type = builtins.Bool }
-            | HirMatch(subject, subjectLocal, arms, resultLocal) ->
-                let block, subject = lowerExpression block subject
-                block.Instructions.Add(MirDeclareLocal(subjectLocal, false, subject.Type))
-                block.Instructions.Add(MirStoreLocal(subjectLocal, subject))
+                    whenTrue.Instructions.Add(MirStoreLocal(resultLocal, boolValue true))
+                    whenTrue.Terminator <- Some(MirGoto joinBlock.Id)
+                    whenFalse.Instructions.Add(MirStoreLocal(resultLocal, boolValue false))
+                    whenFalse.Terminator <- Some(MirGoto joinBlock.Id)
 
-                let subject =
-                    { Kind = MirLoadLocal subjectLocal
-                      Type = subject.Type }
+                    joinBlock,
+                    { Kind = MirLoadLocal resultLocal
+                      Type = builtins.Bool }
+            | HirFail(value, failureType, failure) ->
+                let block, value = lowerExpression block value
+
+                if block.Terminator.IsSome then
+                    block, { value with Type = expression.Type }
+                else
+                    match failure, capturedFailureTarget with
+                    | HirCapture, Some(errorLocal, failureTarget, targetType) when
+                        failureType = value.Type && targetType = failureType
+                        ->
+                        block.Instructions.Add(MirStoreLocal(errorLocal, value))
+                        block.Terminator <- Some(MirGoto failureTarget)
+                        block, { value with Type = expression.Type }
+                    | HirPropagate conversion, _ ->
+                        let value =
+                            match conversion with
+                            | HirFailureIdentity -> value
+                            | HirFailureFrom functionId ->
+                                { Kind =
+                                    MirCall(
+                                        functionId,
+                                        [ { Kind = MirPass(Look, false, value)
+                                            Type = value.Type } ]
+                                    )
+                                  Type = failureType }
+
+                        block.Terminator <- Some(MirFail value)
+                        block, { value with Type = expression.Type }
+                    | _ -> invalidOp "captured fail escaped its boundary"
+            | HirCatch(value, errorLocal, handler, resultLocal) ->
+                let failureType =
+                    match capturedFailure value with
+                    | Some value -> value
+                    | None -> invalidOp "catch HIR has no stable captured failure type"
 
                 block.Instructions.Add(MirDeclareLocal(resultLocal, false, expression.Type))
-                let joinBlock = createBlock ()
-                let mutable testBlock = block
+                block.Instructions.Add(MirDeclareLocal(errorLocal, false, failureType))
+                let failureBlock, joinBlock = createBlock (), createBlock ()
+                let previousCapture = capturedFailureTarget
+                capturedFailureTarget <- Some(errorLocal, failureBlock.Id, failureType)
+                let successEnd, succeeded = lowerExpression block value
+                capturedFailureTarget <- previousCapture
+                let mutable hasSuccess = false
 
-                for arm in arms do
-                    let armBlock = createBlock ()
-                    let nextTest = createBlock ()
+                if successEnd.Terminator.IsNone then
+                    hasSuccess <- true
+                    successEnd.Instructions.Add(MirStoreLocal(resultLocal, succeeded))
+                    successEnd.Terminator <- Some(MirGoto joinBlock.Id)
 
-                    branchPattern testBlock subject arm.Pattern armBlock.Id nextTest.Id
+                let handlerEnd, handled = lowerExpression failureBlock handler
 
-                    bindPattern armBlock subject arm.Pattern
+                if handlerEnd.Terminator.IsNone then
+                    hasSuccess <- true
+                    handlerEnd.Instructions.Add(MirStoreLocal(resultLocal, handled))
+                    handlerEnd.Terminator <- Some(MirGoto joinBlock.Id)
 
-                    let valueStart =
-                        match arm.Condition with
-                        | None -> armBlock
-                        | Some conditionExpression ->
-                            let valueBlock = createBlock ()
-
-                            match conditionExpression.Kind with
-                            | HirIs(subjectExpression, subjectLocal, pattern, _) ->
-                                let conditionEnd, subject = lowerExpression armBlock subjectExpression
-                                conditionEnd.Instructions.Add(MirDeclareLocal(subjectLocal, false, subject.Type))
-                                conditionEnd.Instructions.Add(MirStoreLocal(subjectLocal, subject))
-
-                                let subject =
-                                    { Kind = MirLoadLocal subjectLocal
-                                      Type = subject.Type }
-
-                                branchPattern conditionEnd subject pattern valueBlock.Id nextTest.Id
-                                bindPattern valueBlock subject pattern
-                            | _ ->
-                                let conditionEnd, condition = lowerExpression armBlock conditionExpression
-                                conditionEnd.Terminator <- Some(MirBranch(condition, valueBlock.Id, nextTest.Id))
-
-                            valueBlock
-
-                    let valueEnd, value = lowerExpression valueStart arm.Value
-                    valueEnd.Instructions.Add(MirStoreLocal(resultLocal, value))
-                    valueEnd.Terminator <- Some(MirGoto joinBlock.Id)
-                    testBlock <- nextTest
-
-                testBlock.Terminator <- Some MirUnreachable
+                if not hasSuccess then
+                    joinBlock.Terminator <- Some MirUnreachable
 
                 joinBlock,
                 { Kind = MirLoadLocal resultLocal
                   Type = expression.Type }
+            | HirAttempt(value, okCase, errorCase, resultLocal, errorLocal) ->
+                let failureType =
+                    match capturedFailure value with
+                    | Some value -> value
+                    | None -> invalidOp "attempt HIR has no stable captured failure type"
+
+                block.Instructions.Add(MirDeclareLocal(resultLocal, false, expression.Type))
+                block.Instructions.Add(MirDeclareLocal(errorLocal, false, failureType))
+                let failureBlock, joinBlock = createBlock (), createBlock ()
+                let previousCapture = capturedFailureTarget
+                capturedFailureTarget <- Some(errorLocal, failureBlock.Id, failureType)
+                let successEnd, succeeded = lowerExpression block value
+                capturedFailureTarget <- previousCapture
+
+                if successEnd.Terminator.IsNone then
+                    successEnd.Instructions.Add(
+                        MirStoreLocal(
+                            resultLocal,
+                            { Kind = MirSumCase(expression.Type, okCase, [ succeeded ])
+                              Type = expression.Type }
+                        )
+                    )
+
+                    successEnd.Terminator <- Some(MirGoto joinBlock.Id)
+
+                failureBlock.Instructions.Add(
+                    MirStoreLocal(
+                        resultLocal,
+                        { Kind =
+                            MirSumCase(
+                                expression.Type,
+                                errorCase,
+                                [ { Kind = MirLoadLocal errorLocal
+                                    Type = failureType } ]
+                            )
+                          Type = expression.Type }
+                    )
+                )
+
+                failureBlock.Terminator <- Some(MirGoto joinBlock.Id)
+
+                joinBlock,
+                { Kind = MirLoadLocal resultLocal
+                  Type = expression.Type }
+            | HirTryResult(value, okCase, okField, errorCase, errorField, resultLocal, failureType, failure) ->
+                let block, value = lowerExpression block value
+
+                if block.Terminator.IsSome then
+                    block, { value with Type = expression.Type }
+                else
+                    block.Instructions.Add(MirDeclareLocal(resultLocal, false, value.Type))
+                    block.Instructions.Add(MirStoreLocal(resultLocal, value))
+
+                    let value =
+                        { Kind = MirLoadLocal resultLocal
+                          Type = value.Type }
+
+                    let successBlock, failureBlock = createBlock (), createBlock ()
+                    block.Terminator <- Some(MirTryResult(value, okCase, successBlock.Id, errorCase, failureBlock.Id))
+
+                    let failed =
+                        { Kind = MirCasePayload(value, errorCase, errorField)
+                          Type = fieldDefinitions[errorField].Type }
+
+                    match failure, capturedFailureTarget with
+                    | HirCapture, Some(errorLocal, failureTarget, targetType) when targetType = failureType ->
+                        failureBlock.Instructions.Add(MirStoreLocal(errorLocal, failed))
+                        failureBlock.Terminator <- Some(MirGoto failureTarget)
+                    | HirPropagate conversion, _ ->
+                        let failed =
+                            match conversion with
+                            | HirFailureIdentity -> failed
+                            | HirFailureFrom functionId ->
+                                { Kind =
+                                    MirCall(
+                                        functionId,
+                                        [ { Kind = MirPass(Look, false, failed)
+                                            Type = failed.Type } ]
+                                    )
+                                  Type = body.FailureType |> Option.defaultValue failed.Type }
+
+                        failureBlock.Terminator <- Some(MirFail failed)
+                    | _ -> invalidOp "captured try escaped its boundary"
+
+                    successBlock,
+                    { Kind = MirCasePayload(value, okCase, okField)
+                      Type = expression.Type }
+            | HirMatch(subject, subjectLocal, arms, resultLocal) ->
+                let block, subject = lowerExpression block subject
+
+                if block.Terminator.IsSome then
+                    block, { subject with Type = expression.Type }
+                else
+                    block.Instructions.Add(MirDeclareLocal(subjectLocal, false, subject.Type))
+                    block.Instructions.Add(MirStoreLocal(subjectLocal, subject))
+
+                    let subject =
+                        { Kind = MirLoadLocal subjectLocal
+                          Type = subject.Type }
+
+                    block.Instructions.Add(MirDeclareLocal(resultLocal, false, expression.Type))
+                    let joinBlock = createBlock ()
+                    let mutable testBlock = block
+                    let mutable hasSuccess = false
+
+                    for arm in arms do
+                        let armBlock = createBlock ()
+                        let nextTest = createBlock ()
+
+                        branchPattern testBlock subject arm.Pattern armBlock.Id nextTest.Id
+                        bindPattern armBlock subject arm.Pattern
+
+                        let valueStart =
+                            match arm.Condition with
+                            | None -> armBlock
+                            | Some conditionExpression ->
+                                let valueBlock = createBlock ()
+
+                                match conditionExpression.Kind with
+                                | HirIs(subjectExpression, subjectLocal, pattern, _) ->
+                                    let conditionEnd, conditionSubject = lowerExpression armBlock subjectExpression
+
+                                    if conditionEnd.Terminator.IsNone then
+                                        conditionEnd.Instructions.Add(
+                                            MirDeclareLocal(subjectLocal, false, conditionSubject.Type)
+                                        )
+
+                                        conditionEnd.Instructions.Add(MirStoreLocal(subjectLocal, conditionSubject))
+
+                                        let conditionSubject =
+                                            { Kind = MirLoadLocal subjectLocal
+                                              Type = conditionSubject.Type }
+
+                                        branchPattern conditionEnd conditionSubject pattern valueBlock.Id nextTest.Id
+                                        bindPattern valueBlock conditionSubject pattern
+                                    else
+                                        valueBlock.Terminator <- Some MirUnreachable
+                                | _ ->
+                                    let conditionEnd, condition = lowerExpression armBlock conditionExpression
+
+                                    if conditionEnd.Terminator.IsNone then
+                                        conditionEnd.Terminator <-
+                                            Some(MirBranch(condition, valueBlock.Id, nextTest.Id))
+                                    else
+                                        valueBlock.Terminator <- Some MirUnreachable
+
+                                valueBlock
+
+                        if valueStart.Terminator.IsNone then
+                            let valueEnd, value = lowerExpression valueStart arm.Value
+
+                            if valueEnd.Terminator.IsNone then
+                                hasSuccess <- true
+                                valueEnd.Instructions.Add(MirStoreLocal(resultLocal, value))
+                                valueEnd.Terminator <- Some(MirGoto joinBlock.Id)
+
+                        testBlock <- nextTest
+
+                    testBlock.Terminator <- Some MirUnreachable
+
+                    if not hasSuccess then
+                        joinBlock.Terminator <- Some MirUnreachable
+
+                    joinBlock,
+                    { Kind = MirLoadLocal resultLocal
+                      Type = expression.Type }
 
         let rec lowerStatements (current: BlockDraft option) breakTarget continueTarget statements =
             match current, statements with
@@ -1517,20 +2073,35 @@ module Pipeline =
                     match statement with
                     | HirLocalDeclaration(local, mutable', value, _) ->
                         let block, value = lowerExpression block value
-                        block.Instructions.Add(MirDeclareLocal(local, mutable', value.Type))
-                        block.Instructions.Add(MirStoreLocal(local, value))
-                        Some block
+
+                        if block.Terminator.IsSome then
+                            None
+                        else
+                            block.Instructions.Add(MirDeclareLocal(local, mutable', value.Type))
+                            block.Instructions.Add(MirStoreLocal(local, value))
+                            Some block
                     | HirAssignment(local, value, _) ->
                         let block, value = lowerExpression block value
-                        block.Instructions.Add(MirStoreLocal(local, value))
-                        Some block
+
+                        if block.Terminator.IsSome then
+                            None
+                        else
+                            block.Instructions.Add(MirStoreLocal(local, value))
+                            Some block
                     | HirExpressionStatement(value, _) ->
                         let block, value = lowerExpression block value
-                        block.Instructions.Add(MirEvaluate value)
-                        Some block
+
+                        if block.Terminator.IsSome then
+                            None
+                        else
+                            block.Instructions.Add(MirEvaluate value)
+                            Some block
                     | HirReturn(value, _) ->
                         let block, value = lowerExpression block value
-                        block.Terminator <- Some(MirReturn value)
+
+                        if block.Terminator.IsNone then
+                            block.Terminator <- Some(MirReturn value)
+
                         None
                     | HirIf(condition, whenTrue, whenFalse, _) ->
                         let conditionExpression = condition
@@ -1538,37 +2109,53 @@ module Pipeline =
                         let trueBlock, falseBlock, joinBlock =
                             createBlock (), createBlock (), createBlock ()
 
+                        let mutable conditionContinues = true
+
                         match conditionExpression.Kind with
                         | HirIs(subjectExpression, subjectLocal, pattern, _) ->
                             let conditionEnd, subject = lowerExpression block subjectExpression
-                            conditionEnd.Instructions.Add(MirDeclareLocal(subjectLocal, false, subject.Type))
-                            conditionEnd.Instructions.Add(MirStoreLocal(subjectLocal, subject))
 
-                            let subject =
-                                { Kind = MirLoadLocal subjectLocal
-                                  Type = subject.Type }
+                            if conditionEnd.Terminator.IsSome then
+                                conditionContinues <- false
+                            else
+                                conditionEnd.Instructions.Add(MirDeclareLocal(subjectLocal, false, subject.Type))
+                                conditionEnd.Instructions.Add(MirStoreLocal(subjectLocal, subject))
 
-                            branchPattern conditionEnd subject pattern trueBlock.Id falseBlock.Id
-                            bindPattern trueBlock subject pattern
+                                let subject =
+                                    { Kind = MirLoadLocal subjectLocal
+                                      Type = subject.Type }
+
+                                branchPattern conditionEnd subject pattern trueBlock.Id falseBlock.Id
+                                bindPattern trueBlock subject pattern
                         | _ ->
                             let conditionEnd, condition = lowerExpression block conditionExpression
-                            conditionEnd.Terminator <- Some(MirBranch(condition, trueBlock.Id, falseBlock.Id))
 
-                        let trueEnd = lowerStatements (Some trueBlock) breakTarget continueTarget whenTrue
+                            if conditionEnd.Terminator.IsSome then
+                                conditionContinues <- false
+                            else
+                                conditionEnd.Terminator <- Some(MirBranch(condition, trueBlock.Id, falseBlock.Id))
 
-                        let falseEnd =
-                            lowerStatements (Some falseBlock) breakTarget continueTarget whenFalse
-
-                        for ending in [ trueEnd; falseEnd ] do
-                            match ending with
-                            | Some value -> value.Terminator <- Some(MirGoto joinBlock.Id)
-                            | None -> ()
-
-                        if trueEnd.IsNone && falseEnd.IsNone then
+                        if not conditionContinues then
+                            trueBlock.Terminator <- Some MirUnreachable
+                            falseBlock.Terminator <- Some MirUnreachable
                             joinBlock.Terminator <- Some MirUnreachable
                             None
                         else
-                            Some joinBlock
+                            let trueEnd = lowerStatements (Some trueBlock) breakTarget continueTarget whenTrue
+
+                            let falseEnd =
+                                lowerStatements (Some falseBlock) breakTarget continueTarget whenFalse
+
+                            for ending in [ trueEnd; falseEnd ] do
+                                match ending with
+                                | Some value -> value.Terminator <- Some(MirGoto joinBlock.Id)
+                                | None -> ()
+
+                            if trueEnd.IsNone && falseEnd.IsNone then
+                                joinBlock.Terminator <- Some MirUnreachable
+                                None
+                            else
+                                Some joinBlock
                     | HirWhile(condition, body, _) ->
                         let conditionExpression = condition
 
@@ -1577,27 +2164,44 @@ module Pipeline =
 
                         block.Terminator <- Some(MirGoto conditionBlock.Id)
 
+                        let mutable conditionContinues = true
+
                         match conditionExpression.Kind with
                         | HirIs(subjectExpression, subjectLocal, pattern, _) ->
                             let conditionEnd, subject = lowerExpression conditionBlock subjectExpression
-                            conditionEnd.Instructions.Add(MirDeclareLocal(subjectLocal, false, subject.Type))
-                            conditionEnd.Instructions.Add(MirStoreLocal(subjectLocal, subject))
 
-                            let subject =
-                                { Kind = MirLoadLocal subjectLocal
-                                  Type = subject.Type }
+                            if conditionEnd.Terminator.IsSome then
+                                conditionContinues <- false
+                            else
+                                conditionEnd.Instructions.Add(MirDeclareLocal(subjectLocal, false, subject.Type))
+                                conditionEnd.Instructions.Add(MirStoreLocal(subjectLocal, subject))
 
-                            branchPattern conditionEnd subject pattern bodyBlock.Id exitBlock.Id
-                            bindPattern bodyBlock subject pattern
+                                let subject =
+                                    { Kind = MirLoadLocal subjectLocal
+                                      Type = subject.Type }
+
+                                branchPattern conditionEnd subject pattern bodyBlock.Id exitBlock.Id
+                                bindPattern bodyBlock subject pattern
                         | _ ->
                             let conditionEnd, condition = lowerExpression conditionBlock conditionExpression
-                            conditionEnd.Terminator <- Some(MirBranch(condition, bodyBlock.Id, exitBlock.Id))
 
-                        match lowerStatements (Some bodyBlock) (Some exitBlock.Id) (Some conditionBlock.Id) body with
-                        | Some ending -> ending.Terminator <- Some(MirGoto conditionBlock.Id)
-                        | None -> ()
+                            if conditionEnd.Terminator.IsSome then
+                                conditionContinues <- false
+                            else
+                                conditionEnd.Terminator <- Some(MirBranch(condition, bodyBlock.Id, exitBlock.Id))
 
-                        Some exitBlock
+                        if not conditionContinues then
+                            bodyBlock.Terminator <- Some MirUnreachable
+                            exitBlock.Terminator <- Some MirUnreachable
+                            None
+                        else
+                            match
+                                lowerStatements (Some bodyBlock) (Some exitBlock.Id) (Some conditionBlock.Id) body
+                            with
+                            | Some ending -> ending.Terminator <- Some(MirGoto conditionBlock.Id)
+                            | None -> ()
+
+                            Some exitBlock
                     | HirLoop(body, _) ->
                         let bodyBlock, exitBlock = createBlock (), createBlock ()
                         block.Terminator <- Some(MirGoto bodyBlock.Id)
@@ -1635,6 +2239,7 @@ module Pipeline =
                   Mode = parameter.Mode
                   Type = parameter.Type })
           ResultType = body.ResultType
+          FailureType = body.FailureType
           Blocks =
             drafts
             |> Seq.map (fun (block: BlockDraft) ->
@@ -1742,6 +2347,7 @@ module Pipeline =
                 hir.Types
                 |> List.map (fun definition ->
                     { TypeId = definition.TypeId
+                      Name = definition.Name
                       Kind =
                         match definition.Kind with
                         | HirStruct -> MirStruct
@@ -1754,12 +2360,14 @@ module Pipeline =
                         definition.Cases
                         |> List.map (fun case ->
                             { CaseId = case.CaseId
+                              Name = case.Name
                               Fields = case.Fields |> List.map lowerField }) })
               TypeTemplates =
                 hir.TypeTemplates
                 |> List.map (fun template ->
                     { Definition =
                         { TypeId = template.Definition.TypeId
+                          Name = template.Definition.Name
                           Kind =
                             match template.Definition.Kind with
                             | HirStruct -> MirStruct
@@ -1772,6 +2380,7 @@ module Pipeline =
                             template.Definition.Cases
                             |> List.map (fun case ->
                                 { CaseId = case.CaseId
+                                  Name = case.Name
                                   Fields = case.Fields |> List.map lowerField }) }
                       Parameters = template.Parameters |> List.map (fun parameter -> { TypeId = parameter.TypeId }) })
               TypeApplications =
@@ -1802,6 +2411,7 @@ module Pipeline =
                 |> List.map (fun interface' ->
                     { InterfaceId = interface'.InterfaceId
                       SelfTypeId = interface'.SelfTypeId
+                      FailureConversion = interface'.FailureConversion
                       Parameters =
                         interface'.Parameters
                         |> List.map (fun parameter -> { TypeId = parameter.TypeId })
@@ -1824,6 +2434,7 @@ module Pipeline =
                               ParameterModes = method'.ParameterModes
                               ParameterTypes = method'.ParameterTypes
                               ResultType = method'.ResultType
+                              FailureType = method'.FailureType
                               HasDefault = method'.HasDefault }) })
               Conformances =
                 hir.Conformances
@@ -1831,6 +2442,7 @@ module Pipeline =
                     { ConformanceId = conformance.ConformanceId
                       TargetTypeId = conformance.TargetTypeId
                       InterfaceId = conformance.InterfaceId
+                      InterfaceArguments = conformance.InterfaceArguments
                       AssociatedTypes = conformance.AssociatedTypes
                       AssociatedConsts = conformance.AssociatedConsts |> List.map lowerConstant
                       MethodBindings = conformance.MethodBindings })
@@ -1918,6 +2530,13 @@ module Pipeline =
         let terminator =
             function
             | MirReturn returned -> value returned |> Result.map MirReturn
+            | MirFail failed -> value failed |> Result.map MirFail
+            | MirInvoke(target, arguments, success, failure) ->
+                mapResults value arguments
+                |> Result.map (fun arguments -> MirInvoke(target, arguments, success, failure))
+            | MirTryResult(result, okCase, success, errorCase, failure) ->
+                value result
+                |> Result.map (fun result -> MirTryResult(result, okCase, success, errorCase, failure))
             | MirBranch(condition, yes, no) ->
                 value condition |> Result.map (fun condition -> MirBranch(condition, yes, no))
             | other -> Ok other
@@ -1950,8 +2569,6 @@ module Pipeline =
                 { generic with
                     Phase = Instantiated
                     Types = generic.Types @ materializeApplications true generic
-                    TypeTemplates = []
-                    TypeApplications = []
                     Functions = generic.Functions @ materializeFunctions true generic
                     FunctionTemplates = []
                     FunctionApplications = [] }
@@ -1994,6 +2611,11 @@ module Pipeline =
         let terminator =
             function
             | Some(MirReturn result) -> $"return {value result}"
+            | Some(MirFail result) -> $"fail {value result}"
+            | Some(MirInvoke(target, _, success, failure)) ->
+                $"invoke func#{FunctionId.value target} bb{BlockId.value success} fail bb{BlockId.value failure}"
+            | Some(MirTryResult(_, _, success, _, failure)) ->
+                $"try-result bb{BlockId.value success} fail bb{BlockId.value failure}"
             | Some(MirGoto target) -> $"goto bb{BlockId.value target}"
             | Some(MirBranch(condition, yes, no)) ->
                 $"branch {value condition} bb{BlockId.value yes} bb{BlockId.value no}"

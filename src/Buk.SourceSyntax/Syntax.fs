@@ -13,6 +13,11 @@ type TokenKind =
     | ExportKeyword
     | FuncKeyword
     | ReturnKeyword
+    | FailsKeyword
+    | FailKeyword
+    | CatchKeyword
+    | AttemptKeyword
+    | TryKeyword
     | LetKeyword
     | VarKeyword
     | IfKeyword
@@ -140,6 +145,10 @@ and ExpressionSyntax =
     | BooleanExpression of Token * bool
     | NameExpression of Token
     | PassingExpression of PassingMode * ExpressionSyntax * TextRange
+    | FailExpression of ExpressionSyntax * TextRange
+    | CatchExpression of ExpressionSyntax * MatchArmSyntax list * TextRange
+    | AttemptExpression of ExpressionSyntax * TextRange
+    | TryExpression of ExpressionSyntax * TextRange
     | UnaryExpression of UnaryOperator * ExpressionSyntax * TextRange
     | BinaryExpression of ExpressionSyntax * BinaryOperator * ExpressionSyntax * TextRange
     | CallExpression of ExpressionSyntax * ExpressionSyntax list * TextRange
@@ -172,6 +181,7 @@ type FunctionSyntax =
       GenericParameters: GenericParameterSyntax list
       Parameters: ParameterSyntax list
       ReturnType: TypeSyntax option
+      FailureType: TypeSyntax option
       Constraints: ConstraintSyntax list
       DeclarationOnly: bool
       Body: StatementSyntax list
@@ -260,6 +270,11 @@ module Lexer =
         | "export" -> ExportKeyword
         | "func" -> FuncKeyword
         | "return" -> ReturnKeyword
+        | "fails" -> FailsKeyword
+        | "fail" -> FailKeyword
+        | "catch" -> CatchKeyword
+        | "attempt" -> AttemptKeyword
+        | "try" -> TryKeyword
         | "let" -> LetKeyword
         | "var" -> VarKeyword
         | "if" -> IfKeyword
@@ -443,6 +458,10 @@ module Parser =
         | BooleanExpression(token, _)
         | NameExpression token -> token.Range.Start
         | PassingExpression(_, _, range)
+        | FailExpression(_, range)
+        | CatchExpression(_, _, range)
+        | AttemptExpression(_, range)
+        | TryExpression(_, range)
         | UnaryExpression(_, _, range)
         | BinaryExpression(_, _, _, range)
         | CallExpression(_, _, range)
@@ -591,7 +610,45 @@ module Parser =
 
             parameters |> Seq.toList
 
-        let rec parseExpression () = parseComparison ()
+        let rec parseExpression () = parseCatch ()
+
+        and parseMatchArms closingId closingMessage =
+            let arms = ResizeArray<MatchArmSyntax>()
+
+            while not (at RightBrace) && not (at EndOfFile) do
+                let armStart = (current ()).Range.Start
+                let pattern = parsePattern ()
+
+                let condition =
+                    if at IfKeyword then
+                        advance () |> ignore
+                        Some(parseExpression ())
+                    else
+                        None
+
+                expect "SYN037" FatArrow "expected '=>' after match pattern" |> ignore
+                let value = parseExpression ()
+                expect "SYN038" Comma "expected ',' after match arm" |> ignore
+
+                arms.Add
+                    { Pattern = pattern
+                      Condition = condition
+                      Value = value
+                      Range = rangeFrom armStart }
+
+            expect closingId RightBrace closingMessage |> ignore
+            arms |> Seq.toList
+
+        and parseCatch () =
+            let left = parseComparison ()
+
+            if at CatchKeyword then
+                let start = expressionStart left
+                advance () |> ignore
+                expect "SYN080" LeftBrace "expected '{' after catch" |> ignore
+                CatchExpression(left, parseMatchArms "SYN081" "expected '}' after catch", rangeFrom start)
+            else
+                left
 
         and parseComparison () =
             let mutable left = parseSum ()
@@ -665,7 +722,15 @@ module Parser =
             left
 
         and parseUnary () =
-            if at ChangeKeyword || at TakeKeyword then
+            if at FailKeyword || at AttemptKeyword || at TryKeyword then
+                let token = advance ()
+                let operand = parseUnary ()
+
+                match token.Kind with
+                | FailKeyword -> FailExpression(operand, rangeFrom token.Range.Start)
+                | AttemptKeyword -> AttemptExpression(operand, rangeFrom token.Range.Start)
+                | _ -> TryExpression(operand, rangeFrom token.Range.Start)
+            elif at ChangeKeyword || at TakeKeyword then
                 let token = advance ()
                 let mode = if token.Kind = ChangeKeyword then Change else Take
                 PassingExpression(mode, parseUnary (), rangeFrom token.Range.Start)
@@ -864,32 +929,7 @@ module Parser =
                 let start = (advance ()).Range.Start
                 let subject = parseExpression ()
                 expect "SYN036" LeftBrace "expected '{' after match subject" |> ignore
-                let arms = ResizeArray<MatchArmSyntax>()
-
-                while not (at RightBrace) && not (at EndOfFile) do
-                    let armStart = (current ()).Range.Start
-                    let pattern = parsePattern ()
-
-                    let condition =
-                        if at IfKeyword then
-                            advance () |> ignore
-                            Some(parseExpression ())
-                        else
-                            None
-
-                    expect "SYN037" FatArrow "expected '=>' after match pattern" |> ignore
-                    let value = parseExpression ()
-                    expect "SYN038" Comma "expected ',' after match arm" |> ignore
-
-                    arms.Add(
-                        { Pattern = pattern
-                          Condition = condition
-                          Value = value
-                          Range = rangeFrom armStart }
-                    )
-
-                expect "SYN039" RightBrace "expected '}' after match" |> ignore
-                MatchExpression(subject, arms |> Seq.toList, rangeFrom start)
+                MatchExpression(subject, parseMatchArms "SYN039" "expected '}' after match", rangeFrom start)
             | LeftParen ->
                 advance () |> ignore
                 let value = parseExpression () in
@@ -1063,6 +1103,14 @@ module Parser =
             expect "SYN007" RightParen "expected ')'" |> ignore
             expect "SYN008" Colon "expected ':' before return type" |> ignore
             let returnType = Some(parseType ())
+
+            let failureType =
+                if at FailsKeyword then
+                    advance () |> ignore
+                    Some(parseType ())
+                else
+                    None
+
             let constraints = parseConstraints ()
             let declarationOnly = at Semicolon
 
@@ -1078,6 +1126,7 @@ module Parser =
               GenericParameters = genericParameters
               Parameters = parameters |> Seq.toList
               ReturnType = returnType
+              FailureType = failureType
               Constraints = constraints
               DeclarationOnly = declarationOnly
               Body = body
