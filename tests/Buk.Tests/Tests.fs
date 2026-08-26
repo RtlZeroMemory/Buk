@@ -5073,6 +5073,62 @@ type BorrowRelationTests() =
         Assert.DoesNotContain((borrowed, point 3), solved.LiveLoans)
 
     [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``backing and invalidation loans preserve distinct access laws``() =
+        let root = place 1 []
+
+        let solve kind access =
+            let borrowed = loan 1
+
+            input
+                [ 0; 1; 2 ]
+                [ 0, 1; 1, 2 ]
+                [ { Loan = borrowed
+                    Origin = origin 1
+                    Place = root
+                    Kind = kind
+                    Point = point 0 } ]
+                [ borrowed, point 2 ]
+                []
+                []
+                [ { Point = point 1
+                    Place = root
+                    Kind = access } ]
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Empty((solve BackingLoan WriteAccess).Errors)
+        Assert.NotEmpty((solve BackingLoan MoveAccess).Errors)
+        Assert.NotEmpty((solve InvalidationLoan WriteAccess).Errors)
+        Assert.Empty((solve InvalidationLoan ReadAccess).Errors)
+
+        let composite =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ { Loan = loan 1
+                    Origin = origin 1
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point 0 }
+                  { Loan = loan 2
+                    Origin = origin 2
+                    Place = root
+                    Kind = InvalidationLoan
+                    Point = point 0 } ]
+                [ loan 1, point 1; loan 2, point 1 ]
+                []
+                []
+                []
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Empty composite.Errors
+
+    [<Fact; Trait("Category", "BorrowCore")>]
     member _.``overlap is field-sensitive but roots overlap every projection``() =
         let left = place 1 [ FieldProjection(FieldId.create 1) ]
         let right = place 1 [ FieldProjection(FieldId.create 2) ]
@@ -5620,6 +5676,85 @@ type BorrowRelationTests() =
             |> Pipeline.tryAdmitSemanticGenericUnchecked id
             |> Result.isOk
         )
+
+        backingOnly
+            .Replace(
+                "func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; }",
+                "func Consume(take Cell source): i32 [pure, noalloc, no_panic, no_trap] { return source.Value; }"
+            )
+            .Replace(
+                "Edit(change cell); return borrowed.Value + cell.Value;",
+                "let consumed = Consume(take cell); return borrowed.Value + consumed;"
+            )
+        |> assertConflict
+
+        let invalidatedByChange =
+            backingOnly.Replace(
+                "backed_by(result, source)",
+                "backed_by(result, source), invalidated_by(result, next_change(source))"
+            )
+
+        invalidatedByChange |> assertConflict
+
+        invalidatedByChange.Replace(
+            "Edit(change cell); return borrowed.Value + cell.Value;",
+            "let snapshot = borrowed.Value; Edit(change cell); return snapshot + cell.Value;"
+        )
+        |> lower
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Result.isOk
+        |> Assert.True
+
+        for event in [ "reset"; "rewind"; "release" ] do
+            backingOnly.Replace(
+                "backed_by(result, source)",
+                $"backed_by(result, source), invalidated_by(result, {event}(source))"
+            )
+            |> assertConflict
+
+        for relation in
+            [ "retained_until(result, release(source))"
+              "generation_bound(result, source)" ] do
+            backingOnly.Replace("backed_by(result, source)", relation) |> assertConflict
+
+        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Observe(View value, Cell owner): i32 [pure, noalloc, no_panic, no_trap, retained_until(value, release(owner))] { return value.Value; } export func Main(): i32 { let observed = Observe(View { Value: 42 }, Cell { Value: 0 }); return observed; }"
+        |> assertConflict
+
+        let exclusiveInvalidated =
+            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(change Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source), invalidated_by(result, next_change(source))] { return View { Value: source.Value }; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(change cell); return borrowed.Value; }"
+
+        Assert.True(
+            exclusiveInvalidated
+            |> lower
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+            |> Result.isOk
+        )
+
+        let projectedExclusiveInvalidated =
+            "module Main; view struct View { i32 Value; } view struct Pair { View Item; i32 Other; } struct Cell { i32 Value; } func Borrow(change Cell source): Pair [pure, noalloc, no_panic, no_trap, borrows(result, source), invalidated_by(result.Item, next_change(source))] { return Pair { Item: View { Value: source.Value }, Other: 0 }; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(change cell); return borrowed.Item.Value; }"
+
+        Assert.True(
+            projectedExclusiveInvalidated
+            |> lower
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+            |> Result.isOk
+        )
+
+        let inverseProjectedInvalidated =
+            "module Main; view struct View { i32 Value; } view struct Pair { View Item; i32 Other; } struct Cell { i32 Value; } func Borrow(change Cell source): Pair [pure, noalloc, no_panic, no_trap, borrows(result.Item, source), invalidated_by(result, next_change(source))] { return Pair { Item: View { Value: source.Value }, Other: 0 }; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(change cell); return borrowed.Item.Value + borrowed.Other; }"
+
+        Assert.True(
+            inverseProjectedInvalidated
+            |> lower
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+            |> Result.isOk
+        )
+
+        inverseProjectedInvalidated.Replace(
+            "return borrowed.Item.Value + borrowed.Other;",
+            "let item = borrowed.Item.Value; Edit(change cell); return item + borrowed.Other;"
+        )
+        |> assertConflict
 
         let disjointChange =
             "module Main; view struct View { i32 Value; } view struct Holder { View Item; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Observe(Holder holder, change Cell other): i32 [pure, noalloc, no_panic, no_trap] { other.Value = 42; return holder.Item.Value; } export func Main(): i32 { let cell = Cell { Value: 0 }; var other = Cell { Value: 0 }; let borrowed = Borrow(cell); let observed = Observe(Holder { Item: borrowed }, change other); return observed + borrowed.Value + other.Value; }"

@@ -53,6 +53,8 @@ type Place =
 type LoanKind =
     | SharedLoan
     | ExclusiveLoan
+    | BackingLoan
+    | InvalidationLoan
 
 type AccessKind =
     | ReadAccess
@@ -329,15 +331,22 @@ module Relations =
                             let leftReserved, leftActive = state left point
                             let rightReserved, rightActive = state right point
 
+                            let leftIssuedExclusive = leftKind = ExclusiveLoan && not leftReserved
+                            let rightIssuedExclusive = rightKind = ExclusiveLoan && not rightReserved
+
+                            let passive kind =
+                                kind = BackingLoan || kind = InvalidationLoan
+
                             if
-                                leftActive
-                                || rightActive
+                                (leftActive && not (passive rightKind))
+                                || (rightActive && not (passive leftKind))
                                 || (leftReserved && rightReserved)
-                                || (leftReserved && rightKind = ExclusiveLoan && not rightReserved)
-                                || (rightReserved && leftKind = ExclusiveLoan && not leftReserved)
+                                || (leftReserved && rightIssuedExclusive)
+                                || (rightReserved && leftIssuedExclusive)
                                 || (not leftReserved
                                     && not rightReserved
-                                    && (leftKind = ExclusiveLoan || rightKind = ExclusiveLoan))
+                                    && ((leftKind = ExclusiveLoan && not (passive rightKind))
+                                        || (rightKind = ExclusiveLoan && not (passive leftKind))))
                             then
                                 errors.Add(ConflictingLoans(point, left, right)))
 
@@ -356,9 +365,14 @@ module Relations =
                         placeOverlaps place access.Place
                         && (match access.Kind with
                             | ReadAccess -> active' || (kind = ExclusiveLoan && not reserved')
-                            | WriteAccess
+                            | WriteAccess ->
+                                reserved'
+                                || active'
+                                || kind = SharedLoan
+                                || kind = ExclusiveLoan
+                                || kind = InvalidationLoan
                             | MoveAccess
-                            | InvalidateAccess -> reserved' || active' || kind = SharedLoan || kind = ExclusiveLoan)
+                            | InvalidateAccess -> true)
 
                     if conflict then
                         errors.Add(ConflictingAccess(access.Point, loan, access.Kind))))

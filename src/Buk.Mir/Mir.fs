@@ -401,7 +401,26 @@ module Pipeline =
             RelationDescriptor.relations relations
             |> List.exists (function
                 | SharedBorrow({ Root = ResultRoot }, _)
-                | ExclusiveBorrow({ Root = ResultRoot }, _) -> true
+                | ExclusiveBorrow({ Root = ResultRoot }, _)
+                | BackedBy({ Root = ResultRoot }, _)
+                | InvalidatedBy({ Root = ResultRoot }, _)
+                | RetainedUntil({ Root = ResultRoot }, _)
+                | GenerationBound({ Root = ResultRoot }, _) -> true
+                | _ -> false)
+
+        let unsupportedBoundary (_, _, relations, _) =
+            RelationDescriptor.relations relations
+            |> List.exists (function
+                | SharedBorrow({ Root = ResultRoot }, _)
+                | ExclusiveBorrow({ Root = ResultRoot }, _)
+                | BackedBy({ Root = ResultRoot }, _)
+                | InvalidatedBy({ Root = ResultRoot }, NextChange _) -> false
+                | SharedBorrow _
+                | ExclusiveBorrow _
+                | BackedBy _
+                | InvalidatedBy _
+                | RetainedUntil _
+                | GenerationBound _ -> true
                 | _ -> false)
 
         let rec values (value: MirValue) : MirValue list =
@@ -484,11 +503,37 @@ module Pipeline =
                         | Some _, Some _ -> problem <- Some "MIR061 borrowed result requires immutable storage"
                         | _ -> problem <- Some "MIR061 invalid imported boundary place"
 
-                    for relation in RelationDescriptor.relations relations do
+                    let boundaryRelations = RelationDescriptor.relations relations
+
+                    let boundaryCovers (broader: BoundaryPlace) (narrower: BoundaryPlace) =
+                        broader.Root = narrower.Root
+                        && broader.Path.Length <= narrower.Path.Length
+                        && List.take broader.Path.Length narrower.Path = broader.Path
+
+                    let borrowAlreadyBlocks target source =
+                        boundaryRelations
+                        |> List.exists (function
+                            | SharedBorrow(candidate, sources) ->
+                                boundaryCovers candidate target
+                                && List.exists (fun value -> boundaryCovers value source) sources
+                            | ExclusiveBorrow(candidate, candidateSource) ->
+                                boundaryCovers candidate target && boundaryCovers candidateSource source
+                            | _ -> false)
+
+                    for relation in boundaryRelations do
                         match relation with
                         | SharedBorrow(({ Root = ResultRoot } as target), sources) ->
                             sources |> List.iter (add SharedLoan target)
                         | ExclusiveBorrow(({ Root = ResultRoot } as target), source) -> add ExclusiveLoan target source
+                        | BackedBy(({ Root = ResultRoot } as target), sources) ->
+                            sources |> List.iter (add BackingLoan target)
+                        | InvalidatedBy(_, (Reset _ | Rewind _ | Release _))
+                        | RetainedUntil _
+                        | GenerationBound _ -> problem <- Some "MIR061 boundary event requires dedicated backing import"
+                        | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) when
+                            not (borrowAlreadyBlocks target source)
+                            ->
+                            add InvalidationLoan target source
                         | _ -> ()
                 | _ -> ()
             | _ -> ()
@@ -576,17 +621,20 @@ module Pipeline =
                             | _ -> false))))
 
         for _, _, _, roots in entries do
-            if
-                roots
-                |> List.collect values
-                |> List.choose directCall
-                |> List.exists callDropsProvenance
-            then
+            let calls = roots |> List.collect values |> List.choose directCall
+
+            if List.exists unsupportedBoundary calls then
+                problem <- Some "MIR061 boundary relation requires dedicated import"
+            elif List.exists callDropsProvenance calls then
                 problem <- Some "MIR061 borrowed argument forwarding is not yet admitted"
 
         for block in function'.Blocks do
-            if terminatorCall block.Terminator |> Option.exists callDropsProvenance then
+            match terminatorCall block.Terminator with
+            | Some call when unsupportedBoundary call ->
+                problem <- Some "MIR061 boundary relation requires dedicated import"
+            | Some call when callDropsProvenance call ->
                 problem <- Some "MIR061 borrowed argument forwarding is not yet admitted"
+            | _ -> ()
 
         for _, _, instruction, roots in entries do
             let borrowedCalls =

@@ -17,7 +17,7 @@
   "nextGoalMission": "Build lending Iterator and Std.Memory over the validated relation solver without lifetime glyphs, runtime borrow counters, or a lexical compatibility checker.",
   "rootProfile": "native-spine",
   "blockers": [
-    "BC-002 still requires runtime long-lived view construction/ABI, backing/invalidation descriptor import, source-linked boundary diagnostics and body relation inference, non-independent associated relation application, failing constrained-interface failure edges, and Std.Memory integration."
+    "BC-002 still requires runtime long-lived view construction/ABI, source-linked boundary diagnostics, body relation inference and transitive forwarding, dedicated reset/rewind/release plus retention/generation import, non-independent associated relation application, failing constrained-interface failure edges, and Std.Memory integration."
   ],
   "features": {
     "native-spine": "validated",
