@@ -5597,9 +5597,25 @@ type BorrowRelationTests() =
             |> Pipeline.lower builtins
 
         let assertConflict source =
-            match source |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
-            | Error problem -> Assert.StartsWith("MIR061", problem)
-            | Ok _ -> failwith "expected imported boundary conflict"
+            let hir =
+                source
+                |> Helpers.parse
+                |> Binding.bindModule context
+                |> Result.bind (EntryPoint.validateExecutable builtins)
+                |> Helpers.get
+                |> Hir.lower
+                |> Hir.verify builtins
+
+            match hir with
+            | Error problem -> Assert.StartsWith("HIR053", problem)
+            | Ok verified ->
+                match
+                    verified
+                    |> Pipeline.lower builtins
+                    |> Pipeline.tryAdmitSemanticGenericUnchecked id
+                with
+                | Error problem -> Assert.StartsWith("MIR061", problem)
+                | Ok _ -> failwith "expected imported boundary conflict"
 
         accepted.Replace(
             "let snapshot = borrowed.Value; Edit(change cell); return snapshot + cell.Value;",
@@ -5663,6 +5679,324 @@ type BorrowRelationTests() =
 
         Assert.Equal(42, Helpers.run forwardedArtifact.ExecutablePath)
 
+        let inferredForwarded =
+            forwarded.Replace(
+                "func Forward(View source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)]",
+                "func Forward(View source): View [pure, noalloc, no_panic, no_trap]"
+            )
+
+        Assert.True(
+            inferredForwarded
+            |> lower
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+            |> Result.isOk
+        )
+
+        inferredForwarded.Replace(
+            "let snapshot = forwarded.Value; Edit(change cell); return snapshot + cell.Value;",
+            "Edit(change cell); return forwarded.Value;"
+        )
+        |> assertConflict
+
+        let genericForwarded =
+            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Identity[T](T value): T { return value; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Identity[View](borrowed); let snapshot = forwarded.Value; Edit(change cell); return snapshot + cell.Value; }"
+
+        let genericRoot = Helpers.tempSourcePackage genericForwarded
+
+        let genericArtifact =
+            Service.build (Path.Combine(genericRoot, "buk.toml")) (Path.Combine(genericRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run genericArtifact.ExecutablePath)
+
+        genericForwarded.Replace(
+            "let snapshot = forwarded.Value; Edit(change cell); return snapshot + cell.Value;",
+            "Edit(change cell); return forwarded.Value;"
+        )
+        |> assertConflict
+
+        let genericAlias =
+            genericForwarded.Replace(
+                "func Identity[T](T value): T { return value; }",
+                "func Identity[T](T value): T { let alias = value; return alias; }"
+            )
+
+        let genericAliasRoot = Helpers.tempSourcePackage genericAlias
+
+        let genericAliasArtifact =
+            Service.build (Path.Combine(genericAliasRoot, "buk.toml")) (Path.Combine(genericAliasRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run genericAliasArtifact.ExecutablePath)
+
+        let projectedGenericRoot =
+            Helpers.tempSourcePackage
+                "module Main; view struct View { i32 Value; } view struct Holder[T] { T Item; } func Get[T](Holder[T] holder): T { return holder.Item; } export func Main(): i32 { let holder = Holder[View] { Item: View { Value: 42 } }; let picked = Get[View](holder); return picked.Value; }"
+
+        let projectedGenericArtifact =
+            Service.build (Path.Combine(projectedGenericRoot, "buk.toml")) (Path.Combine(projectedGenericRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run projectedGenericArtifact.ExecutablePath)
+
+        let changedGenericRoot =
+            Helpers.tempSourcePackage
+                "module Main; view struct View { i32 Value; } func Identity[T](change T value): T { return value; } export func Main(): i32 { var value = View { Value: 42 }; return Identity[View](change value).Value; }"
+
+        let changedGenericArtifact =
+            Service.build (Path.Combine(changedGenericRoot, "buk.toml")) (Path.Combine(changedGenericRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run changedGenericArtifact.ExecutablePath)
+
+        let initializedChangeRoot =
+            Helpers.tempSourcePackage
+                "module Main; view struct View { i32 Value; } func Identity(change View value): View { var unrelated = 0; return value; } export func Main(): i32 { var value = View { Value: 42 }; let result = Identity(change value); return result.Value; }"
+
+        let initializedChangeArtifact =
+            Service.build (Path.Combine(initializedChangeRoot, "buk.toml")) (Path.Combine(initializedChangeRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run initializedChangeArtifact.ExecutablePath)
+
+        let ownedSeverRoot =
+            Helpers.tempSourcePackage
+                "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Detach(View ignored): View { return View { Value: 42 }; } func Edit(change Cell source) { source.Value = 1; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let detached = Detach(borrowed); Edit(change cell); return detached.Value; }"
+
+        let ownedSeverArtifact =
+            Service.build (Path.Combine(ownedSeverRoot, "buk.toml")) (Path.Combine(ownedSeverRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run ownedSeverArtifact.ExecutablePath)
+
+        let dishonest =
+            Helpers.parse
+                "module Main; view struct View { i32 Value; } func Wrong(View left, View right): View [borrows(result, left)] { return right; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+
+        match dishonest with
+        | Error problem -> Assert.StartsWith("HIR053", problem)
+        | Ok _ -> failwith "dishonest body relation summary reached MIR"
+
+        let inferredIdentity =
+            Helpers.parse
+                "module Main; view struct View { i32 Value; } func Identity(View value): View { return value; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        let inferredRelations =
+            inferredIdentity
+            |> Hir.value
+            |> _.Bodies
+            |> List.find (fun body -> body.ResultType <> builtins.I32)
+            |> _.Relations
+            |> RelationDescriptor.relations
+
+        Assert.Equal<BoundaryRelation list>(
+            [ SharedBorrow({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 0; Path = [] } ]) ],
+            inferredRelations
+        )
+
+        let assertHirSummaryRejected source =
+            let result =
+                source
+                |> Helpers.parse
+                |> Binding.bindModule context
+                |> Result.bind (EntryPoint.validateExecutable builtins)
+                |> Helpers.get
+                |> Hir.lower
+                |> Hir.verify builtins
+
+            match result with
+            | Error problem -> Assert.StartsWith("HIR053", problem)
+            | Ok _ -> failwith "irreducible view summary reached MIR"
+
+        "module Main; view struct View { i32 Value; } func Mutable(View source): View { var alias = source; return alias; } export func Main(): i32 { return 42; }"
+        |> assertHirSummaryRejected
+
+        let aggregateInference =
+            Helpers.parse
+                "module Main; view struct View { i32 Value; } view struct Holder { View Item; } func Wrap(View source): Holder { return Holder { Item: source }; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        let aggregateRelations =
+            aggregateInference
+            |> Hir.value
+            |> _.Bodies
+            |> List.find (fun body -> body.ResultType <> builtins.I32)
+            |> _.Relations
+            |> RelationDescriptor.relations
+
+        Assert.Equal<BoundaryRelation list>(
+            [ SharedBorrow({ Root = ResultRoot; Path = [ "Item" ] }, [ { Root = ParameterRoot 0; Path = [] } ]) ],
+            aggregateRelations
+        )
+
+        Helpers.parse
+            "module Main; view struct View { i32 Value; } func Make(): View { let value = View { Value: 42 }; return value; } export func Main(): i32 { return 42; }"
+        |> Binding.bindModule context
+        |> Result.bind (EntryPoint.validateExecutable builtins)
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> ignore
+
+        "module Main; view struct View { i32 Value; } func Pick(change View left, change View right): View { if true { return left; } return right; } export func Main(): i32 { return 42; }"
+        |> assertHirSummaryRejected
+
+        "module Main; view struct View { i32 Value; } view struct Holder { View Item; } func Rewrite(change Holder holder, View replacement): View { holder.Item = replacement; return holder.Item; } export func Main(): i32 { return 42; }"
+        |> assertHirSummaryRejected
+
+        "module Main; union E { Bad } view struct View { i32 Value; } view struct Holder { View Item; } func Rewrite(change Holder holder): i32 fails E { holder.Item = View { Value: 1 }; fail E.Bad; } func Hidden(change Holder holder): View { let ignored = Rewrite(change holder) catch { .Bad => 0, }; return holder.Item; } export func Main(): i32 { return 42; }"
+        |> assertHirSummaryRejected
+
+        "module Main; view struct View { i32 Value; } view struct Pair { View Left; View Right; } func Duplicate(change View source): Pair { return Pair { Left: source, Right: source }; } export func Main(): i32 { return 42; }"
+        |> assertHirSummaryRejected
+
+        "module Main; view struct View { i32 Value; } view struct Holder { View Item; } func Wrong(View left, View right): Holder [borrows(result.Item, left)] { return Holder { Item: right }; } export func Main(): i32 { return 42; }"
+        |> assertHirSummaryRejected
+
+        "module Main; view struct View { i32 Value; } view struct Holder { View Item; } interface Choose { func Choose(Self left, View right): View [borrows(result, left)]; } conform Holder to Choose { func Choose(Holder left, View right): View [borrows(result, left)] { return right; } } export func Main(): i32 { return 42; }"
+        |> assertHirSummaryRejected
+
+        let twoSourceIdentity =
+            Helpers.parse
+                "module Main; view struct View { i32 Value; } func First(View left, View right): View { return left; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        let forgedSource =
+            RelationDescriptor.create
+                [ SharedBorrow({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 1; Path = [] } ]) ]
+            |> Helpers.get
+
+        Assert.True(
+            twoSourceIdentity
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    Functions =
+                        mir.Functions
+                        |> List.map (fun function' ->
+                            if function'.Parameters.Length = 2 then
+                                { function' with
+                                    Relations = forgedSource }
+                            else
+                                function') })
+            |> Result.isError
+        )
+
+        let aggregateForgery =
+            Helpers.parse
+                "module Main; view struct View { i32 Value; } view struct Holder { View Item; } func Wrap(View left, View right): Holder { return Holder { Item: left }; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        let forgedAggregateSource =
+            RelationDescriptor.create
+                [ SharedBorrow({ Root = ResultRoot; Path = [ "Item" ] }, [ { Root = ParameterRoot 1; Path = [] } ]) ]
+            |> Helpers.get
+
+        Assert.True(
+            aggregateForgery
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    Functions =
+                        mir.Functions
+                        |> List.map (fun function' ->
+                            if function'.Parameters.Length = 2 then
+                                { function' with
+                                    Relations = forgedAggregateSource }
+                            else
+                                function') })
+            |> Result.isError
+        )
+
+        let terminatorMutation =
+            Helpers.parse
+                "module Main; union E { Bad } view struct View { i32 Value; } view struct Holder { View Item; } func Observe(Holder holder): i32 fails E { return holder.Item.Value; } func Identity(change Holder holder): View { let ignored = Observe(holder) catch { .Bad => 0, }; return holder.Item; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        let changeArgument (value: MirValue) =
+            match value.Kind with
+            | MirPass(index, Look, retires, disarm, nested) ->
+                { value with
+                    Kind = MirPass(index, Change, retires, disarm, nested) }
+            | MirPass _ -> value
+            | _ ->
+                { value with
+                    Kind = MirPass(0, Change, false, None, value) }
+
+        let changeTerminator =
+            function
+            | MirInvoke(target, arguments, success, failure) ->
+                MirInvoke(target, arguments |> List.map changeArgument, success, failure)
+            | MirInvokeNoPanic(target, arguments, success) ->
+                MirInvokeNoPanic(target, arguments |> List.map changeArgument, success)
+            | MirInvokePanic(target, arguments, success, panic) ->
+                MirInvokePanic(target, arguments |> List.map changeArgument, success, panic)
+            | MirInvokeFailurePanic(target, arguments, success, failure, panic) ->
+                MirInvokeFailurePanic(target, arguments |> List.map changeArgument, success, failure, panic)
+            | terminator -> terminator
+
+        let terminatorForgery =
+            terminatorMutation
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    Functions =
+                        mir.Functions
+                        |> List.map (fun function' ->
+                            if
+                                function'.ResultType <> builtins.I32
+                                && function'.Parameters |> List.exists (fun parameter -> parameter.Mode = Change)
+                            then
+                                { function' with
+                                    Blocks =
+                                        function'.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Terminator = block.Terminator |> Option.map changeTerminator }) }
+                            elif function'.ResultType = builtins.I32 && function'.Parameters.Length = 1 then
+                                { function' with
+                                    Parameters =
+                                        function'.Parameters
+                                        |> List.map (fun parameter -> { parameter with Mode = Change }) }
+                            else
+                                function') })
+
+        match terminatorForgery with
+        | Error problem -> Assert.StartsWith("MIR062", problem)
+        | Ok _ -> failwith "terminator-side Change mutation authenticated an exclusive return"
+
         forwarded.Replace(
             "let snapshot = forwarded.Value; Edit(change cell); return snapshot + cell.Value;",
             "Edit(change cell); return forwarded.Value;"
@@ -5675,11 +6009,21 @@ type BorrowRelationTests() =
         )
         |> assertConflict
 
-        forwarded.Replace(
-            "func Forward(View source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)]",
-            "func Forward(View source): View [pure, noalloc, no_panic, no_trap, backed_by(result, source)]"
-        )
-        |> assertConflict
+        let weakened =
+            forwarded.Replace(
+                "func Forward(View source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)]",
+                "func Forward(View source): View [pure, noalloc, no_panic, no_trap, backed_by(result, source)]"
+            )
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+
+        match weakened with
+        | Error problem -> Assert.StartsWith("HIR053", problem)
+        | Ok _ -> failwith "weakened body relation summary reached MIR"
 
         "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [backed_by(result, source), invalidated_by(result, next_change(source))] { return View { Value: source.Value }; } func Forward(View source): View [backed_by(result, source)] { return source; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Forward(borrowed); Edit(change cell); return forwarded.Value; }"
         |> assertConflict

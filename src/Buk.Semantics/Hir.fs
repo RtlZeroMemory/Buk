@@ -656,6 +656,337 @@ module Hir =
 
         let programTypes = program.Types @ materializedApplications
 
+        let typeDefinitions =
+            programTypes
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let rec carriesView visiting typeId =
+            if Set.contains typeId visiting then
+                false
+            else
+                match Map.tryFind typeId typeDefinitions with
+                | Some definition when definition.Kind = HirViewStruct -> true
+                | Some definition ->
+                    (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                    |> List.exists (fun field -> carriesView (Set.add typeId visiting) field.Type)
+                | None -> false
+
+        let fieldNames =
+            programTypes
+            |> List.collect (fun definition -> definition.Fields @ (definition.Cases |> List.collect _.Fields))
+            |> List.map (fun field -> field.FieldId, field.Name)
+            |> Map.ofList
+
+        let mutable invalidInferredRelations = false
+
+        let inferRelations (body: HirBody) =
+            if not (carriesView Set.empty body.ResultType) then
+                body
+            else
+                let offset = if body.HasReceiver then 1 else 0
+
+                let mutable origins =
+                    body.Parameters
+                    |> List.indexed
+                    |> List.map (fun (index, parameter) ->
+                        let root =
+                            if body.HasReceiver && index = 0 then
+                                ReceiverRoot
+                            else
+                                ParameterRoot(index - offset)
+
+                        parameter.LocalId, ({ Root = root; Path = [] }, parameter.Mode))
+                    |> Map.ofList
+
+                let rec origin (expression: HirExpression) =
+                    match expression.Kind with
+                    | HirLocal local -> Map.tryFind local origins
+                    | HirPass(_, _, _, _, value)
+                    | HirTransfer(_, _, value)
+                    | HirOpaquePack(_, value)
+                    | HirErasedPack(_, _, value) -> origin value
+                    | HirField(value, field) ->
+                        origin value
+                        |> Option.bind (fun (place, mode) ->
+                            Map.tryFind field fieldNames
+                            |> Option.map (fun name ->
+                                { place with
+                                    Path = place.Path @ [ name ] },
+                                mode))
+                    | _ -> None
+
+                let mutable ownedLocals = Set.empty
+                let mutable deferredLocals = Set.empty
+
+                let rec independent (expression: HirExpression) =
+                    match expression.Kind with
+                    | HirInt32Constant _
+                    | HirBooleanConstant _
+                    | HirUnitConstant -> true
+                    | HirLocal local -> Set.contains local ownedLocals
+                    | HirTransfer(_, _, value)
+                    | HirOpaquePack(_, value)
+                    | HirErasedPack(_, _, value)
+                    | HirUnary(_, value) -> independent value
+                    | HirBinary(left, _, right) -> independent left && independent right
+                    | HirProduct(_, fields) -> fields |> List.forall (snd >> independent)
+                    | HirSumCase(_, _, values) -> values |> List.forall independent
+                    | _ -> false
+
+                let rec deferred (expression: HirExpression) =
+                    match expression.Kind with
+                    | HirCall _
+                    | HirInterfaceCall _ -> true
+                    | HirLocal local -> Set.contains local deferredLocals
+                    | HirTransfer(_, _, value)
+                    | HirOpaquePack(_, value)
+                    | HirErasedPack(_, _, value) -> deferred value
+                    | _ -> false
+
+                let rec changesExpression (expression: HirExpression) =
+                    match expression.Kind with
+                    | HirPass(_, Change, _, _, _) -> true
+                    | HirCall(_, _, _, values)
+                    | HirBoxCreate(_, _, values)
+                    | HirInterfaceCall(_, _, _, values)
+                    | HirSumCase(_, _, values) -> values |> List.exists changesExpression
+                    | HirTransfer(_, _, value)
+                    | HirPass(_, _, _, _, value)
+                    | HirOpaquePack(_, value)
+                    | HirErasedPack(_, _, value)
+                    | HirUnary(_, value)
+                    | HirField(value, _) -> changesExpression value
+                    | HirBinary(left, _, right) -> changesExpression left || changesExpression right
+                    | HirProduct(_, fields) -> fields |> List.exists (snd >> changesExpression)
+                    | HirMatch(subject, _, arms, _) ->
+                        changesExpression subject
+                        || (arms
+                            |> List.exists (fun arm ->
+                                (arm.Condition |> Option.exists changesExpression)
+                                || changesExpression arm.Value))
+                    | HirIs(value, _, _, _)
+                    | HirFail(_, value, _, _)
+                    | HirAttempt(value, _, _, _, _)
+                    | HirTryResult(value, _, _, _, _, _, _, _) -> changesExpression value
+                    | HirCatch(value, _, handler, _) -> changesExpression value || changesExpression handler
+                    | HirInt32Constant _
+                    | HirBooleanConstant _
+                    | HirUnitConstant
+                    | HirLocal _
+                    | HirPanic
+                    | HirTrap -> false
+
+                let rec changes statements =
+                    statements
+                    |> List.exists (function
+                        | HirAssignment _
+                        | HirFieldAssignment _ -> true
+                        | HirLocalDeclaration(_, _, value, _)
+                        | HirExpressionStatement(value, _)
+                        | HirReturn(_, value, _) -> changesExpression value
+                        | HirIf(condition, yes, no, _) -> changesExpression condition || changes yes || changes no
+                        | HirWhile(condition, body, _) -> changesExpression condition || changes body
+                        | HirLoop(body, _)
+                        | HirBlock(body, _) -> changes body
+                        | HirDefer(_, _, captures, _) -> captures |> List.exists (fun (_, mode, _, _) -> mode = Change)
+                        | HirUse(_, _, _, value, _) -> changesExpression value
+                        | HirBreak _
+                        | HirContinue _ -> false)
+
+                let rec facts target (expression: HirExpression) =
+                    match origin expression with
+                    | Some source when carriesView Set.empty expression.Type -> Some [ target, source ]
+                    | Some _ -> Some []
+                    | None when independent expression -> Some []
+                    | None ->
+                        match expression.Kind with
+                        | HirProduct(_, fields) ->
+                            fields
+                            |> List.fold
+                                (fun state (field, value) ->
+                                    state
+                                    |> Option.bind (fun accumulated ->
+                                        Map.tryFind field fieldNames
+                                        |> Option.bind (fun name ->
+                                            facts
+                                                { target with
+                                                    Path = target.Path @ [ name ] }
+                                                value
+                                            |> Option.map (fun nested -> accumulated @ nested))))
+                                (Some [])
+                        | _ -> None
+
+                let rec declarations statements =
+                    statements
+                    |> List.collect (function
+                        | HirLocalDeclaration(local, false, value, _) -> [ local, value ]
+                        | HirIf(_, yes, no, _) -> declarations yes @ declarations no
+                        | HirWhile(_, body, _)
+                        | HirLoop(body, _)
+                        | HirBlock(body, _) -> declarations body
+                        | _ -> [])
+
+                let aliases = declarations body.Statements
+                let mutable changed = true
+
+                while changed do
+                    changed <- false
+
+                    for local, value in aliases do
+                        if
+                            not (Map.containsKey local origins)
+                            && not (Set.contains local ownedLocals)
+                            && not (Set.contains local deferredLocals)
+                        then
+                            match origin value with
+                            | Some source ->
+                                origins <- Map.add local source origins
+                                changed <- true
+                            | None when independent value ->
+                                ownedLocals <- Set.add local ownedLocals
+                                changed <- true
+                            | None when deferred value ->
+                                deferredLocals <- Set.add local deferredLocals
+                                changed <- true
+                            | None -> ()
+
+                let rec returns statements =
+                    statements
+                    |> List.collect (function
+                        | HirReturn(_, value, _) -> [ value ]
+                        | HirIf(_, yes, no, _) -> returns yes @ returns no
+                        | HirWhile(_, body, _)
+                        | HirLoop(body, _)
+                        | HirBlock(body, _) -> returns body
+                        | _ -> [])
+
+                let returned = returns body.Statements
+                let declared = RelationDescriptor.relations body.Relations
+                let result = { Root = ResultRoot; Path = [] }
+
+                let resolved = returned |> List.map (facts result)
+
+                if returned.IsEmpty then
+                    body
+                elif resolved |> List.exists Option.isNone then
+                    if
+                        declared.IsEmpty
+                        || (returned
+                            |> List.forall (fun value -> (facts result value).IsSome || deferred value)
+                            |> not)
+                    then
+                        invalidInferredRelations <- true
+
+                    body
+                else
+                    let inferredFacts = resolved |> List.choose id |> List.collect id |> List.distinct
+
+                    let inferred =
+                        if inferredFacts.IsEmpty then
+                            Some [ Owned result ]
+                        else
+                            inferredFacts
+                            |> List.groupBy fst
+                            |> List.fold
+                                (fun relations (target, values) ->
+                                    relations
+                                    |> Option.bind (fun accumulated ->
+                                        let sources = values |> List.map snd |> List.distinct
+
+                                        if sources |> List.forall (snd >> (=) Look) then
+                                            Some(SharedBorrow(target, sources |> List.map fst) :: accumulated)
+                                        elif
+                                            sources.Length = 1
+                                            && snd sources.Head = Change
+                                            && not (changes body.Statements)
+                                        then
+                                            Some(ExclusiveBorrow(target, fst sources.Head) :: accumulated)
+                                        else
+                                            None))
+                                (Some [])
+
+                    let overlappingExclusiveSources relations =
+                        let sources =
+                            relations
+                            |> List.choose (function
+                                | ExclusiveBorrow(_, source) -> Some source
+                                | _ -> None)
+
+                        sources
+                        |> List.indexed
+                        |> List.exists (fun (index, left) ->
+                            sources
+                            |> List.skip (index + 1)
+                            |> List.exists (fun right ->
+                                left.Root = right.Root
+                                && (let shared = min left.Path.Length right.Path.Length
+                                    List.take shared left.Path = List.take shared right.Path)))
+
+                    let inferred =
+                        inferred
+                        |> Option.bind (fun relations ->
+                            if overlappingExclusiveSources relations then
+                                None
+                            else
+                                Some relations)
+
+                    match inferred with
+                    | None ->
+                        invalidInferredRelations <- true
+                        body
+                    | Some relations ->
+                        let covers broader narrower =
+                            broader.Root = narrower.Root
+                            && broader.Path.Length <= narrower.Path.Length
+                            && List.take broader.Path.Length narrower.Path = broader.Path
+
+                        let covered =
+                            relations
+                            |> List.forall (fun relation ->
+                                match relation with
+                                | Owned _ -> true
+                                | _ ->
+                                    declared
+                                    |> List.exists (function
+                                        | SharedBorrow(target, declaredSources) ->
+                                            match relation with
+                                            | SharedBorrow(inferredTarget, inferredSources) ->
+                                                covers target inferredTarget
+                                                && (inferredSources
+                                                    |> List.forall (fun source ->
+                                                        declaredSources
+                                                        |> List.exists (fun declared -> covers declared source)))
+                                            | _ -> false
+                                        | ExclusiveBorrow(target, source) ->
+                                            match relation with
+                                            | ExclusiveBorrow(inferredTarget, inferredSource) ->
+                                                covers target inferredTarget && covers source inferredSource
+                                            | _ -> false
+                                        | _ -> false))
+
+                        if declared.IsEmpty then
+                            RelationDescriptor.create relations
+                            |> Result.toOption
+                            |> Option.map (fun relations -> { body with Relations = relations })
+                            |> Option.defaultValue body
+                        else
+                            if not covered then
+                                invalidInferredRelations <- true
+
+                            body
+
+        let program =
+            { program with
+                Bodies = program.Bodies |> List.map inferRelations
+                FunctionTemplates =
+                    program.FunctionTemplates
+                    |> List.map (fun template ->
+                        { template with
+                            Body = inferRelations template.Body }) }
+
+        let allBodies = program.Bodies @ (program.FunctionTemplates |> List.map _.Body)
+
         let typeIdentities =
             (programTypes |> List.map _.TypeId)
             @ (program.TypeTemplates |> List.map (fun template -> template.Definition.TypeId))
@@ -3600,6 +3931,8 @@ module Hir =
             Error "HIR012 invalid type definition"
         elif invalidHiddenInterfaceMetadata then
             Error "HIR052 hidden type in interface or conformance metadata"
+        elif invalidInferredRelations then
+            Error "HIR053 invalid inferred relation summary"
         elif invalidInterfaceMetadata then
             Error "HIR022 invalid interface or conformance identity"
         elif invalidOpaqueMetadata then
