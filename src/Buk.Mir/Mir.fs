@@ -478,6 +478,12 @@ module Pipeline =
         let mutable nextLoan = 0
         let mutable problem = None
 
+        let startsWith (prefix: PlaceProjection list) (value: PlaceProjection list) =
+            prefix.Length <= value.Length && List.take prefix.Length value = prefix
+
+        let carries (carrier: Place) (stored: Place) =
+            carrier.Root = stored.Root && startsWith stored.Projections carrier.Projections
+
         for _, afterPoint, instruction, _ in entries do
             match instruction with
             | Some(MirStoreLocal(local, value)) ->
@@ -558,11 +564,16 @@ module Pipeline =
                 | MirProduct(_, fields) -> fields |> List.collect (snd >> valuePlaces)
                 | _ -> []
 
-        let startsWith (prefix: PlaceProjection list) (value: PlaceProjection list) =
-            prefix.Length <= value.Length && List.take prefix.Length value = prefix
-
-        let carries (carrier: Place) (stored: Place) =
-            carrier.Root = stored.Root && startsWith stored.Projections carrier.Projections
+        let rec canCarryView visiting typeId =
+            if Set.contains typeId visiting then
+                false
+            else
+                match Map.tryFind typeId typeDefinitions with
+                | Some definition when definition.Kind = MirViewStruct -> true
+                | Some definition ->
+                    (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                    |> List.exists (fun field -> canCarryView (Set.add typeId visiting) field.Type)
+                | None -> false
 
         let mutable changed = true
 
@@ -576,16 +587,104 @@ module Pipeline =
                     | Some source ->
                         for _, carriers in issues do
                             for carrier in carriers |> Seq.toList do
-                                if carrier.Root = source.Root && startsWith source.Projections carrier.Projections then
+                                if
+                                    carrier.Root = source.Root
+                                    && (startsWith source.Projections carrier.Projections
+                                        || (canCarryView Set.empty value.Type
+                                            && startsWith carrier.Projections source.Projections))
+                                then
                                     let rebased =
                                         { Root = target
-                                          Projections = List.skip source.Projections.Length carrier.Projections }
+                                          Projections =
+                                            if startsWith source.Projections carrier.Projections then
+                                                List.skip source.Projections.Length carrier.Projections
+                                            else
+                                                [] }
 
                                     if not (carriers.Contains rebased) then
                                         carriers.Add rebased
                                         changed <- true
                     | None -> ()
                 | _ -> ()
+
+        let imported = issues |> Seq.toList
+
+        let preserves upstream downstream =
+            upstream = downstream || (upstream = ExclusiveLoan && downstream = SharedLoan)
+
+        let rec originalSources visiting (current: LoanIssue) currentCarriers source =
+            let upstream =
+                imported
+                |> List.filter (fun (issue, carriers) ->
+                    if
+                        not (Set.contains issue.Loan visiting)
+                        && (carriers
+                            |> Seq.exists (fun carrier -> carries source carrier || carries carrier source))
+                    then
+                        true
+                    else
+                        false)
+
+            if upstream.IsEmpty then
+                [ source ]
+            else
+                let siblingKinds =
+                    imported
+                    |> List.choose (fun (issue, carriers) ->
+                        if
+                            issue.Point = current.Point
+                            && issue.Place = current.Place
+                            && (carriers |> Seq.toList) = currentCarriers
+                        then
+                            Some issue.Kind
+                        else
+                            None)
+
+                if
+                    upstream
+                    |> List.exists (fun (issue, _) -> siblingKinds |> List.exists (preserves issue.Kind) |> not)
+                then
+                    problem <- Some "MIR061 forwarded relation cannot weaken its source loan"
+
+                let matching =
+                    upstream |> List.filter (fun (issue, _) -> preserves issue.Kind current.Kind)
+
+                if matching.IsEmpty then
+                    problem <- Some "MIR061 forwarded relation cannot weaken its source loan"
+                    [ source ]
+                else
+                    let inherited =
+                        matching
+                        |> List.collect (fun (issue, carriers) ->
+                            originalSources (Set.add issue.Loan visiting) issue (carriers |> Seq.toList) issue.Place)
+
+                    let exact =
+                        matching
+                        |> List.exists (fun (_, carriers) -> carriers |> Seq.exists ((=) source))
+
+                    (if exact then inherited else source :: inherited) |> List.distinct
+
+        issues.Clear()
+
+        for issue, carriers in imported do
+            let carriers = carriers |> Seq.toList
+
+            let sources = originalSources (Set.singleton issue.Loan) issue carriers issue.Place
+
+            for index, source in sources |> List.indexed do
+                let issue =
+                    if index = 0 then
+                        { issue with Place = source }
+                    else
+                        let loan = LoanId.create nextLoan
+                        nextLoan <- nextLoan + 1
+
+                        { issue with
+                            Loan = loan
+                            Origin = OriginId.create (LoanId.value loan)
+                            Place = source }
+
+                issues.Add(issue, ResizeArray carriers)
 
         let carriesImportedLoan value =
             let stored = valuePlaces value
@@ -594,31 +693,20 @@ module Pipeline =
             |> Seq.exists (fun (_, carriers) ->
                 carriers |> Seq.exists (fun carrier -> stored |> List.exists (carries carrier)))
 
-        let rec canCarryView visiting typeId =
-            if Set.contains typeId visiting then
-                false
-            else
-                match Map.tryFind typeId typeDefinitions with
-                | Some definition when definition.Kind = MirViewStruct -> true
-                | Some definition ->
-                    (definition.Fields @ (definition.Cases |> List.collect _.Fields))
-                    |> List.exists (fun field -> canCarryView (Set.add typeId visiting) field.Type)
-                | None -> false
-
-        let callDropsProvenance (hasReceiver, resultType, relations, arguments: MirValue list) =
+        let callDropsProvenance ((hasReceiver, resultType, relations, arguments: MirValue list) as call) =
             let borrowedArguments = arguments |> List.filter carriesImportedLoan
 
             not borrowedArguments.IsEmpty
-            && (borrowsResult (hasReceiver, resultType, relations, arguments)
-                || canCarryView Set.empty resultType
-                || (borrowedArguments |> List.exists (fun argument -> argument.Type = resultType))
-                || (arguments
-                    |> List.exists (fun argument ->
-                        canCarryView Set.empty argument.Type
-                        && (match argument.Kind with
-                            | MirPass(_, Change, _, _, _)
-                            | MirPass(_, Take, _, _, _) -> true
-                            | _ -> false))))
+            && (not (borrowsResult call)
+                && (canCarryView Set.empty resultType
+                    || (borrowedArguments |> List.exists (fun argument -> argument.Type = resultType))
+                    || (arguments
+                        |> List.exists (fun argument ->
+                            canCarryView Set.empty argument.Type
+                            && (match argument.Kind with
+                                | MirPass(_, Change, _, _, _)
+                                | MirPass(_, Take, _, _, _) -> true
+                                | _ -> false)))))
 
         for _, _, _, roots in entries do
             let calls = roots |> List.collect values |> List.choose directCall
@@ -690,19 +778,64 @@ module Pipeline =
                     problem <- Some "MIR061 borrowed result cannot escape into field storage"
             | _ -> ()
 
+        let functionBoundaryPlace boundary =
+            let index =
+                match boundary.Root with
+                | ReceiverRoot when function'.HasReceiver -> Some 0
+                | ParameterRoot index when index >= 0 -> Some(index + if function'.HasReceiver then 1 else 0)
+                | _ -> None
+
+            index
+            |> Option.bind (fun index -> List.tryItem index function'.Parameters)
+            |> Option.bind (fun parameter ->
+                appendPath
+                    parameter.Type
+                    boundary.Path
+                    { Root = parameter.LocalId
+                      Projections = [] })
+
+        let authenticatesReturnedLoan returnedValue carrier (issue: LoanIssue) =
+            let sourceCovered boundary =
+                functionBoundaryPlace boundary
+                |> Option.exists (fun declared ->
+                    declared.Root = issue.Place.Root
+                    && startsWith declared.Projections issue.Place.Projections)
+
+            let targetCovered target =
+                place [] returnedValue
+                |> Option.bind (appendPath returnedValue.Type target.Path)
+                |> Option.exists (carries carrier)
+
+            RelationDescriptor.relations function'.Relations
+            |> List.exists (function
+                | SharedBorrow(({ Root = ResultRoot } as target), sources) when
+                    issue.Kind = SharedLoan || issue.Kind = ExclusiveLoan
+                    ->
+                    targetCovered target && List.exists sourceCovered sources
+                | BackedBy(({ Root = ResultRoot } as target), sources) when issue.Kind = BackingLoan ->
+                    targetCovered target && List.exists sourceCovered sources
+                | ExclusiveBorrow(({ Root = ResultRoot } as target), source) when issue.Kind = ExclusiveLoan ->
+                    targetCovered target && sourceCovered source
+                | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) when issue.Kind = InvalidationLoan ->
+                    targetCovered target && sourceCovered source
+                | _ -> false)
+
         for block in function'.Blocks do
             match block.Terminator with
-            | Some(MirReturn value)
-            | Some(MirFail value) ->
+            | Some(MirReturn value) ->
                 let returned = valuePlaces value
 
                 if
                     issues
-                    |> Seq.exists (fun (_, carriers) ->
+                    |> Seq.exists (fun (issue, carriers) ->
                         carriers
-                        |> Seq.exists (fun carrier -> returned |> List.exists (carries carrier)))
+                        |> Seq.exists (fun carrier ->
+                            returned |> List.exists (carries carrier)
+                            && not (authenticatesReturnedLoan value carrier issue)))
                 then
                     problem <- Some "MIR061 borrowed result cannot escape without an authenticated relation"
+            | Some(MirFail value) when carriesImportedLoan value ->
+                problem <- Some "MIR061 borrowed failure cannot escape without an authenticated relation"
             | _ -> ()
 
         let loanUses =

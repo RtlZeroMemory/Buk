@@ -5645,7 +5645,92 @@ type BorrowRelationTests() =
         "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Identity(View value): View [pure, noalloc, no_panic, no_trap] { return value; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Identity(borrowed); Edit(change cell); return forwarded.Value; }"
         |> assertConflict
 
-        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Forward(View source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return source; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Forward(borrowed); Edit(change cell); return forwarded.Value; }"
+        let forwarded =
+            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Forward(View source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return source; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Forward(borrowed); let snapshot = forwarded.Value; Edit(change cell); return snapshot + cell.Value; }"
+
+        Assert.True(
+            forwarded
+            |> lower
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+            |> Result.isOk
+        )
+
+        let forwardedRoot = Helpers.tempSourcePackage forwarded
+
+        let forwardedArtifact =
+            Service.build (Path.Combine(forwardedRoot, "buk.toml")) (Path.Combine(forwardedRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run forwardedArtifact.ExecutablePath)
+
+        forwarded.Replace(
+            "let snapshot = forwarded.Value; Edit(change cell); return snapshot + cell.Value;",
+            "Edit(change cell); return forwarded.Value;"
+        )
+        |> assertConflict
+
+        forwarded.Replace(
+            "let forwarded = Forward(borrowed); let snapshot = forwarded.Value; Edit(change cell); return snapshot + cell.Value;",
+            "let alias = borrowed; let forwarded = Forward(alias); Edit(change cell); return forwarded.Value;"
+        )
+        |> assertConflict
+
+        forwarded.Replace(
+            "func Forward(View source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)]",
+            "func Forward(View source): View [pure, noalloc, no_panic, no_trap, backed_by(result, source)]"
+        )
+        |> assertConflict
+
+        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [backed_by(result, source), invalidated_by(result, next_change(source))] { return View { Value: source.Value }; } func Forward(View source): View [backed_by(result, source)] { return source; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Forward(borrowed); Edit(change cell); return forwarded.Value; }"
+        |> assertConflict
+
+        let downgraded =
+            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(change Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Downgrade(View source): View [borrows(result, source)] { return source; } export func Main(): i32 { var cell = Cell { Value: 42 }; let exclusive = Borrow(change cell); let shared = Downgrade(exclusive); return shared.Value; }"
+
+        Assert.True(
+            downgraded
+            |> lower
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+            |> Result.isOk
+        )
+
+        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Forward(Cell source): View [borrows(result, source.Value)] { return Borrow(source); } export func Main(): i32 { return 42; }"
+        |> assertConflict
+
+        "module Main; view struct View { i32 Value; } view struct Pair { View Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [borrows(result.Borrowed, source)] { return Pair { Borrowed: View { Value: source.Value }, Other: 0 }; } func Pick(Pair pair): View [borrows(result, pair)] { return pair.Borrowed; } func Escape(Cell source): View [borrows(result, source)] { let pair = Borrow(source); return Pick(pair); } export func Main(): i32 { return 42; }"
+        |> assertConflict
+
+        "module Main; view struct View { i32 Value; } view struct Pair { View Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [borrows(result.Borrowed, source)] { return Pair { Borrowed: View { Value: source.Value }, Other: 0 }; } func Pick(Pair pair): View [borrows(result, pair)] { return pair.Borrowed; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let pair = Borrow(cell); let picked = Pick(pair); Edit(change cell); return picked.Value; }"
+        |> assertConflict
+
+        let projectedForward =
+            "module Main; view struct View { i32 Value; } view struct Pair { View Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [borrows(result, source)] { return Pair { Borrowed: View { Value: source.Value }, Other: 0 }; } func Pick(Pair pair): View [borrows(result, pair.Borrowed)] { return pair.Borrowed; } export func Main(): i32 { let cell = Cell { Value: 42 }; let pair = Borrow(cell); let picked = Pick(pair); return picked.Value; }"
+
+        projectedForward
+        |> lower
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        "module Main; view struct View { i32 Value; } view struct Pair { View Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [borrows(result, source)] { return Pair { Borrowed: View { Value: source.Value }, Other: 0 }; } func Ref(i32 value): View [borrows(result, value)] { return View { Value: value }; } func Escape(Cell source): View [borrows(result, source)] { let pair = Borrow(source); return Ref(pair.Other); } export func Main(): i32 { return 42; }"
+        |> assertConflict
+
+        let extractedView =
+            "module Main; view struct View { i32 Value; } view struct Pair { View Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [borrows(result, source)] { return Pair { Borrowed: View { Value: source.Value }, Other: 0 }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let pair = Borrow(cell); let inner = pair.Borrowed; Edit(change cell); return inner.Value; }"
+
+        extractedView |> assertConflict
+
+        Assert.True(
+            extractedView.Replace(
+                "let inner = pair.Borrowed; Edit(change cell); return inner.Value;",
+                "let snapshot = pair.Other; Edit(change cell); return snapshot + cell.Value;"
+            )
+            |> lower
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+            |> Result.isOk
+        )
+
+        "module Main; view struct View[T] { T Value; } struct Cell { i32 Value; } func Borrow(Cell source): View[i32] [borrows(result, source)] { return View[i32] { Value: source.Value }; } func Escape(Cell source): i32 fails View[i32] [borrows(result, source)] { fail Borrow(source); } export func Main(): i32 { return 42; }"
         |> assertConflict
 
         "module Main; view struct View { i32 Value; } struct Holder { View Item; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Wrap(View value): Holder [pure, noalloc, no_panic, no_trap] { return Holder { Item: value }; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let holder = Wrap(borrowed); Edit(change cell); return holder.Item.Value; }"
