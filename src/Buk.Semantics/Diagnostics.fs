@@ -28,7 +28,14 @@ module Diagnostics =
             | Some fileId, Some range -> $"file{SourceFileId.value fileId}:{range.Start}+{range.Length}: "
             | _ -> ""
 
-        $"{diagnostic.Id} [{diagnostic.Stage}] {location}{diagnostic.Message}"
+        let details =
+            (diagnostic.Related
+             |> List.map (fun range -> $"related: {range.Start}+{range.Length}"))
+            @ (diagnostic.Notes |> List.map (fun note -> $"note: {note}"))
+            |> List.map (fun detail -> $"\n  {detail}")
+            |> String.concat ""
+
+        $"{diagnostic.Id} [{diagnostic.Stage}] {location}{diagnostic.Message}{details}"
 
     let order diagnostics =
         diagnostics

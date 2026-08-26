@@ -3,6 +3,7 @@ namespace Buk.Compiler
 open System
 open System.Diagnostics
 open System.IO
+open System.Text.RegularExpressions
 open System.Threading
 open Buk.Backend.Llvm
 open Buk.Base
@@ -26,6 +27,114 @@ type private CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor
     let semantics = SemanticContext.create ()
     let builtins = SemanticContext.builtins semantics
 
+    let borrowDiagnostics body =
+        let source = Text.content snapshot.EntrySource
+        let keywords = Set.ofList [ "change"; "let"; "take"; "using"; "var" ]
+
+        let names range =
+            if range.Start < 0 || range.Start + range.Length > source.Length then
+                []
+            else
+                Regex.Matches(source.Substring(range.Start, range.Length), "[A-Za-z_][A-Za-z0-9_]*")
+                |> Seq.cast<Match>
+                |> Seq.map _.Value
+                |> Seq.filter (keywords.Contains >> not)
+                |> Seq.toList
+
+        let placeName fallback takeLast origin =
+            origin
+            |> Option.bind (fun range ->
+                match names range with
+                | [] -> None
+                | values -> Some(if takeLast then List.last values else List.head values))
+            |> Option.defaultValue fallback
+
+        let loanName =
+            function
+            | SharedLoan -> "shared loan"
+            | ExclusiveLoan -> "exclusive lending loan"
+            | BackingLoan -> "authenticated backing"
+            | InvalidationLoan
+            | NextChangeRetentionLoan -> "next conflicting Change invalidator"
+            | ResetInvalidationLoan
+            | ResetRetentionLoan -> "reset invalidator"
+            | RewindInvalidationLoan
+            | RewindRetentionLoan -> "rewind invalidator"
+            | ReleaseInvalidationLoan
+            | ReleaseRetentionLoan -> "release invalidator"
+            | GenerationBoundLoan -> "generation bound"
+
+        let conflictName =
+            function
+            | ResetInvalidationLoan
+            | ResetRetentionLoan -> "reset"
+            | RewindInvalidationLoan
+            | RewindRetentionLoan -> "rewind"
+            | ReleaseInvalidationLoan
+            | ReleaseRetentionLoan -> "release"
+            | _ -> "Next/Change"
+
+        let rank conflict =
+            match conflict.LoanKind with
+            | ExclusiveLoan -> 0
+            | InvalidationLoan
+            | ResetInvalidationLoan
+            | RewindInvalidationLoan
+            | ReleaseInvalidationLoan -> 1
+            | SharedLoan -> 2
+            | BackingLoan -> 3
+            | _ -> 4
+
+        let conflicts = Pipeline.borrowConflicts body
+
+        let liveConflicts =
+            conflicts
+            |> List.filter (fun conflict ->
+                PointId.value conflict.IssuedAt < PointId.value conflict.ConflictAt
+                && (conflict.LastUse
+                    |> Option.exists (fun point -> PointId.value point >= PointId.value conflict.ConflictAt)))
+
+        (if liveConflicts.IsEmpty then conflicts else liveConflicts)
+        |> List.groupBy (fun conflict -> conflict.FunctionId, conflict.Source, conflict.Item, conflict.ConflictAt)
+        |> List.map (snd >> List.minBy rank)
+        |> List.map (fun conflict ->
+            let origins = Pipeline.borrowConflictOrigins body conflict
+
+            let sourceName =
+                placeName
+                    $"local#{LocalId.value conflict.Source.Root}"
+                    conflict.SourceParameterIndex.IsSome
+                    origins.SourceOrigin
+
+            let itemName =
+                placeName $"local#{LocalId.value conflict.Item.Root}" false origins.ItemOrigin
+
+            let conflictOrigin = origins.ConflictOrigin |> Option.orElse origins.FunctionOrigin
+
+            let related =
+                [ origins.SourceOrigin; origins.IssuedOrigin; origins.LastUseOrigin ]
+                |> List.choose id
+                |> List.distinct
+
+            { Id = "SEM202"
+              Category = Semantic
+              Stage = "borrow"
+              FileId = Some(Text.fileId snapshot.EntrySource)
+              Range = conflictOrigin
+              Message =
+                $"conflicting {conflictName conflict.LoanKind} on source place '{sourceName}' while yielded item '{itemName}' remains live"
+              Related = related
+              Notes =
+                [ $"yielded item: {itemName}"
+                  $"authenticated backing/source: {sourceName}"
+                  $"relation witness: {loanName conflict.LoanKind}"
+                  $"loan issued at solver point {PointId.value conflict.IssuedAt}"
+                  conflict.LastUse
+                  |> Option.map (fun point -> $"last use at solver point {PointId.value point}")
+                  |> Option.defaultValue "last use: none"
+                  $"conflicting activation at solver point {PointId.value conflict.ConflictAt}" ] })
+        |> Diagnostics.order
+
     let query key compute fingerprint =
         match queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint) with
         | Ok value -> Ok value
@@ -37,6 +146,7 @@ type private CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor
 
     member _.Snapshot = snapshot
     member _.Queries = queries
+    member _.BorrowDiagnostics(body) = borrowDiagnostics body
 
     member _.Workspace() =
         query "Manifest:package" (fun () -> Ok snapshot) _.Identity
@@ -109,7 +219,13 @@ type private CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor
             "InstantiateMir:Main"
             (fun () ->
                 this.MirGeneric()
-                |> Result.bind (Pipeline.instantiate >> Result.mapError InfrastructureFailure))
+                |> Result.bind (fun body ->
+                    match Pipeline.instantiate body with
+                    | Ok instantiated -> Ok instantiated
+                    | Error problem ->
+                        match borrowDiagnostics body with
+                        | [] -> Error(InfrastructureFailure problem)
+                        | diagnostics -> Error(UserDiagnostics diagnostics)))
             Pipeline.fingerprint
 
     member this.SpecializedMir() =
@@ -232,6 +348,15 @@ module Service =
         createSession manifestPath
         |> Result.bind (fun (session, _) -> session.CodegenUnit())
         |> Result.bind (Backend.render >> Result.mapError InfrastructureFailure)
+
+    let explainBorrow manifestPath =
+        createSession manifestPath
+        |> Result.bind (fun (session, _) ->
+            session.MirGeneric()
+            |> Result.map (fun body ->
+                match session.BorrowDiagnostics body with
+                | [] -> "borrow: no conflicting live loans\n"
+                | diagnostics -> diagnostics |> List.map Diagnostics.render |> String.concat Environment.NewLine))
 
     let queryTrace manifestPath =
         createSession manifestPath

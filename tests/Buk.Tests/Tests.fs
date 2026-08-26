@@ -5208,6 +5208,21 @@ type PrimitiveMemoryTests() =
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM204")
         | Ok _ -> failwith "safe source fabricated View"
 
+        for viewType in [ "View[Owner]"; "MutView[Owner]" ] do
+            match
+                Helpers.bind
+                    $"module Main; @move_only struct Payload {{ i32 Value; }} struct Owner {{ Payload Item; }} func Steal({viewType} owner): Payload {{ return take owner.Item; }} export func Main(): i32 {{ return 42; }}"
+            with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM124")
+            | Ok _ -> failwith $"{viewType} granted ownership of its underlying value"
+
+        match
+            Helpers.bind
+                "module Main; func FromInteger(usize address): View[i32] { return address; } export func Main(): i32 { return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM019")
+        | Ok _ -> failwith "usize fabricated a safe View address"
+
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``Box views read and mutate the original backing``() =
         let root =
@@ -5877,8 +5892,55 @@ type BorrowRelationTests() =
         let rejectedRoot = Helpers.tempSourcePackage rejected
 
         match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
-        | Error _ -> ()
+        | Error(UserDiagnostics diagnostics) ->
+            let diagnostic =
+                diagnostics
+                |> List.tryFind (fun diagnostic ->
+                    diagnostic.Id = "SEM202"
+                    && diagnostic.Message.Contains("source place 'value'")
+                    && diagnostic.Message.Contains("yielded item 'first'"))
+                |> Option.defaultWith (fun () ->
+                    diagnostics |> List.map Diagnostics.render |> String.concat "\n" |> failwith)
+
+            Assert.Equal("borrow", diagnostic.Stage)
+            Assert.True(diagnostic.Range.IsSome)
+            Assert.NotEmpty(diagnostic.Related)
+            Assert.Contains("yielded item 'first'", diagnostic.Message)
+            Assert.Contains(diagnostic.Notes, fun note -> note.StartsWith "authenticated backing/source: value")
+            Assert.Contains(diagnostic.Notes, fun note -> note.StartsWith "last use at solver point")
+            Assert.Contains(diagnostic.Notes, fun note -> note.StartsWith "conflicting activation at solver point")
+        | Error problem -> failwith $"borrow conflict was not source-linked: {problem}"
         | Ok _ -> failwith "generic exclusive ItemRelation allowed a conflicting Next"
+
+        let explanation =
+            Service.explainBorrow (Path.Combine(rejectedRoot, "buk.toml")) |> Helpers.get
+
+        Assert.Contains("source place 'value'", explanation)
+        Assert.Contains("yielded item 'first'", explanation)
+        Assert.Contains("authenticated backing/source: value", explanation)
+        Assert.Contains("last use at solver point", explanation)
+        Assert.Contains("conflicting activation at solver point", explanation)
+
+    [<Theory; Trait("Category", "BorrowCore")>]
+    [<InlineData("reset", "Reset")>]
+    [<InlineData("rewind", "Rewind")>]
+    member _.``borrow diagnostics name arena generation invalidators``(event: string, operation: string) =
+        let source =
+            $"module Main; view struct TestView {{ i32 Value; }} struct Cell {{ i32 Value; }} func Borrow(Cell source): TestView [invalidated_by(result, {event}(source))] {{ return TestView {{ Value: source.Value }}; }} func {operation}(change Cell source) [invalidated_by(source, {event}(source))] {{ source.Value = 42; }} export func Main(): i32 {{ var cell = Cell {{ Value: 0 }}; let borrowed = Borrow(cell); {operation}(change cell); return borrowed.Value; }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) ->
+            let diagnostic =
+                diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM202")
+
+            Assert.Contains($"conflicting {event} on source place 'cell'", diagnostic.Message)
+            Assert.Contains("yielded item 'borrowed'", diagnostic.Message)
+            Assert.True(diagnostic.Range.IsSome)
+            Assert.NotEmpty(diagnostic.Related)
+        | Error problem -> failwith $"{event} conflict was not source-linked: {problem}"
+        | Ok _ -> failwith $"{event} accepted while a generation-bound item remained live"
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``Span checked access crosses HIR and MIR``() =

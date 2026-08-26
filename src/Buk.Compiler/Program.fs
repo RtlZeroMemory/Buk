@@ -34,9 +34,10 @@ module Program =
         | [| "emit"; "hir"; manifest |] -> Service.emitHir manifest |> printResult
         | [| "emit"; "mir"; manifest |] -> Service.emitMir manifest |> printResult
         | [| "emit"; "llvm"; manifest |] -> Service.emitLlvm manifest |> printResult
+        | [| "explain"; "borrow"; manifest |] -> Service.explainBorrow manifest |> printResult
         | _ ->
             Console.Error.WriteLine(
-                "usage: bukc build <buk.toml> --out <directory> | bukc emit <hir|mir|llvm> <buk.toml>"
+                "usage: bukc build <buk.toml> --out <directory> | bukc emit <hir|mir|llvm> <buk.toml> | bukc explain borrow <buk.toml>"
             )
 
             2

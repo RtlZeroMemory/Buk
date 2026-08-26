@@ -1020,22 +1020,30 @@ module Binding =
             |> List.iter (locals.Remove >> ignore)
 
         let parameters =
+            let origins =
+                (header.Syntax.Receiver
+                 |> Option.map (fun _ -> [ header.Syntax.Range ])
+                 |> Option.defaultValue [])
+                @ (header.Syntax.Parameters |> List.map _.Range)
+
             List.zip
-                (List.zip3 header.ParameterNames header.ParameterUsings header.ParameterModes)
-                header.ParameterTypes
-            |> List.choose (fun ((name, isUsing, mode), type') ->
+                (List.zip
+                    (List.zip3 header.ParameterNames header.ParameterUsings header.ParameterModes)
+                    header.ParameterTypes)
+                origins
+            |> List.choose (fun (((name, isUsing, mode), type'), origin) ->
                 if String.IsNullOrEmpty name then
                     errors.Add(diagnostic "SEM012" tree header.Syntax.Range "parameter name is missing")
                     None
                 else
-                    addLocal name type' (mode = Change) header.Syntax.Range
+                    addLocal name type' (mode = Change) origin
                     |> Option.map (fun localId ->
                         { LocalId = localId
                           Name = name
                           IsUsing = isUsing
                           Mode = mode
                           Type = type'
-                          Origin = header.Syntax.Range }))
+                          Origin = origin }))
 
         let validateMustDropExit failureEdge range =
             if not header.IsCleanup then

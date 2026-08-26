@@ -261,6 +261,43 @@ type MirErasedInterface =
       InterfaceId: InterfaceId
       InterfaceArguments: TypeId list }
 
+type MirSourcePoint =
+    { FunctionId: FunctionId
+      BlockId: BlockId
+      Index: int
+      Origin: TextRange }
+
+type MirFunctionOrigin =
+    { FunctionId: FunctionId
+      Origin: TextRange }
+
+type MirLocalOrigin =
+    { FunctionId: FunctionId
+      LocalId: LocalId
+      Origin: TextRange }
+
+type BorrowConflict =
+    { FunctionId: FunctionId
+      Error: RelationError
+      Source: Place
+      SourceParameterIndex: int option
+      Item: Place
+      LoanKind: LoanKind
+      IssuedAt: PointId
+      IssuedLocation: BlockId * int
+      LastUse: PointId option
+      LastUseLocation: (BlockId * int) option
+      ConflictAt: PointId
+      ConflictLocation: BlockId * int }
+
+type BorrowConflictOrigins =
+    { FunctionOrigin: TextRange option
+      SourceOrigin: TextRange option
+      ItemOrigin: TextRange option
+      IssuedOrigin: TextRange option
+      LastUseOrigin: TextRange option
+      ConflictOrigin: TextRange option }
+
 type UncheckedMir =
     { Phase: MirPhase
       ModuleName: string
@@ -274,6 +311,9 @@ type UncheckedMir =
       Conformances: MirConformance list
       OpaqueInterfaces: MirOpaqueInterface list
       ErasedInterfaces: MirErasedInterface list
+      SourcePoints: MirSourcePoint list
+      FunctionOrigins: MirFunctionOrigin list
+      LocalOrigins: MirLocalOrigin list
       Functions: MirFunction list }
 
 type private AssociatedEventAuthority =
@@ -2352,6 +2392,8 @@ module Pipeline =
                       Kind = WriteAccess }
             | _ -> ()
 
+        let conflicts = ResizeArray<BorrowConflict>()
+
         if problem.IsNone && issues.Count > 0 then
             let solution =
                 Relations.solve
@@ -2373,7 +2415,45 @@ module Pipeline =
             if not solution.Errors.IsEmpty then
                 problem <- Some "MIR061 conflicting imported boundary relation"
 
-        problem
+                let location point =
+                    pointIds |> Seq.find (fun pair -> pair.Value = point) |> (fun pair -> pair.Key)
+
+                let addConflict error point loan =
+                    issues
+                    |> Seq.tryFind (fun (issue, _) -> issue.Loan = loan)
+                    |> Option.iter (fun (issue, carriers) ->
+                        let lastUse =
+                            loanUses
+                            |> List.choose (fun (candidate, usedAt) -> if candidate = loan then Some usedAt else None)
+                            |> List.sortByDescending PointId.value
+                            |> List.tryHead
+
+                        conflicts.Add
+                            { FunctionId = function'.FunctionId
+                              Error = error
+                              Source = issue.Place
+                              SourceParameterIndex =
+                                function'.Parameters
+                                |> List.tryFindIndex (fun parameter -> parameter.LocalId = issue.Place.Root)
+                              Item = carriers |> Seq.tryHead |> Option.defaultValue issue.Place
+                              LoanKind = issue.Kind
+                              IssuedAt = issue.Point
+                              IssuedLocation = location issue.Point
+                              LastUse = lastUse
+                              LastUseLocation = lastUse |> Option.map location
+                              ConflictAt = point
+                              ConflictLocation = location point })
+
+                for error in solution.Errors do
+                    match error with
+                    | ConflictingLoans(point, left, right) ->
+                        addConflict error point left
+                        addConflict error point right
+                    | ConflictingAccess(point, loan, _)
+                    | InvalidatedLiveBacking(point, loan, _) -> addConflict error point loan
+                    | _ -> ()
+
+        problem, (conflicts |> Seq.toList)
 
     let private verifyValue
         (builtins: BuiltinTypes)
@@ -5645,7 +5725,7 @@ module Pipeline =
                         then
                             Error "MIR012 duplicate block identity"
                         else
-                            let mutable problem =
+                            let boundaryProblem, _ =
                                 verifyBoundaryLoans
                                     typeDefinitions
                                     functionsById
@@ -5653,6 +5733,8 @@ module Pipeline =
                                     body.Conformances
                                     mutableLocals
                                     function'
+
+                            let mutable problem = boundaryProblem
 
                             let blocks =
                                 function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
@@ -6947,6 +7029,7 @@ module Pipeline =
         (body: HirBody)
         =
         let drafts = ResizeArray<BlockDraft>()
+        let sourcePoints = ResizeArray<MirSourcePoint>()
 
         let createBlock () =
             let block =
@@ -6956,6 +7039,15 @@ module Pipeline =
 
             drafts.Add block
             block
+
+        let addSourceInstruction origin (block: BlockDraft) instruction =
+            sourcePoints.Add
+                { FunctionId = body.FunctionId
+                  BlockId = block.Id
+                  Index = block.Instructions.Count
+                  Origin = origin }
+
+            block.Instructions.Add instruction
 
         let boolValue value =
             { Kind = MirBooleanConstant value
@@ -7927,26 +8019,26 @@ module Pipeline =
             | Some block, statement :: rest ->
                 let next, nextActive =
                     match statement with
-                    | HirLocalDeclaration(local, mutable', expression, _) ->
+                    | HirLocalDeclaration(local, mutable', expression, origin) ->
                         let nextActive = afterExpression active expression
                         let block, value = lowerExpression block expression
 
                         if block.Terminator.IsSome then
                             None, nextActive
                         else
-                            block.Instructions.Add(MirDeclareLocal(local, mutable', value.Type))
-                            block.Instructions.Add(MirStoreLocal(local, value))
+                            addSourceInstruction origin block (MirDeclareLocal(local, mutable', value.Type))
+                            addSourceInstruction origin block (MirStoreLocal(local, value))
                             Some block, nextActive
-                    | HirAssignment(local, expression, _) ->
+                    | HirAssignment(local, expression, origin) ->
                         let nextActive = afterExpression active expression
                         let block, value = lowerExpression block expression
 
                         if block.Terminator.IsSome then
                             None, nextActive
                         else
-                            block.Instructions.Add(MirStoreLocal(local, value))
+                            addSourceInstruction origin block (MirStoreLocal(local, value))
                             Some block, nextActive
-                    | HirFieldAssignment(target, expression, _) ->
+                    | HirFieldAssignment(target, expression, origin) ->
                         let rec place path (target: HirExpression) =
                             match target.Kind with
                             | HirLocal local -> Some(local, path)
@@ -7959,19 +8051,19 @@ module Pipeline =
                         match block.Terminator, place [] target with
                         | Some _, _ -> None, nextActive
                         | None, Some(local, path) ->
-                            block.Instructions.Add(MirStoreField(local, path, value))
+                            addSourceInstruction origin block (MirStoreField(local, path, value))
                             Some block, nextActive
                         | None, None -> invalidOp "verified HIR field assignment has no local place root"
-                    | HirExpressionStatement(expression, _) ->
+                    | HirExpressionStatement(expression, origin) ->
                         let nextActive = afterExpression active expression
                         let block, value = lowerExpression block expression
 
                         if block.Terminator.IsSome then
                             None, nextActive
                         else
-                            block.Instructions.Add(MirEvaluate value)
+                            addSourceInstruction origin block (MirEvaluate value)
                             Some block, nextActive
-                    | HirReturn(returnLocal, expression, _) ->
+                    | HirReturn(returnLocal, expression, origin) ->
                         let nextActive = afterExpression active expression
                         let block, value = lowerExpression block expression
 
@@ -7979,8 +8071,8 @@ module Pipeline =
                             if carriesView value.Type && nextActive.IsEmpty then
                                 block.Terminator <- Some(MirReturn value)
                             else
-                                block.Instructions.Add(MirDeclareLocal(returnLocal, false, value.Type))
-                                block.Instructions.Add(MirStoreLocal(returnLocal, value))
+                                addSourceInstruction origin block (MirDeclareLocal(returnLocal, false, value.Type))
+                                addSourceInstruction origin block (MirStoreLocal(returnLocal, value))
                                 runDefers block 0 nextActive |> ignore
 
                                 block.Terminator <-
@@ -8194,7 +8286,8 @@ module Pipeline =
                    Instructions = block.Instructions |> Seq.toList
                    Terminator = block.Terminator }
                 : MirBlock))
-            |> Seq.toList }
+            |> Seq.toList },
+        (sourcePoints |> Seq.toList)
 
     let lower builtins (verifiedHir: VerifiedHir) =
         let hir = Hir.value verifiedHir
@@ -8469,6 +8562,28 @@ module Pipeline =
                   Type = value.Type }
             | _ -> failwith "verified associated const is not primitive"
 
+        let lowerBody =
+            lowerFunction builtins fieldDefinitions cases panicFunctions panicInterfaceMethods carriesView
+
+        let loweredTemplates =
+            hir.FunctionTemplates
+            |> List.map (fun template -> template, lowerBody template.Body)
+
+        let loweredBodies = hir.Bodies |> List.map (fun body -> body, lowerBody body)
+
+        let rec localOrigins functionId statement =
+            match statement with
+            | HirLocalDeclaration(local, _, _, origin)
+            | HirUse(_, local, _, _, origin) ->
+                [ { FunctionId = functionId
+                    LocalId = local
+                    Origin = origin } ]
+            | HirIf(_, yes, no, _) -> (yes @ no) |> List.collect (localOrigins functionId)
+            | HirWhile(_, body, _)
+            | HirLoop(body, _)
+            | HirBlock(body, _) -> body |> List.collect (localOrigins functionId)
+            | _ -> []
+
         let lowered =
             { Phase = SemanticGeneric
               ModuleName = hir.ModuleName
@@ -8543,17 +8658,9 @@ module Pipeline =
                       CaseIds = application.CaseIds
                       Concrete = application.Concrete })
               FunctionTemplates =
-                hir.FunctionTemplates
-                |> List.map (fun template ->
-                    { Function =
-                        lowerFunction
-                            builtins
-                            fieldDefinitions
-                            cases
-                            panicFunctions
-                            panicInterfaceMethods
-                            carriesView
-                            template.Body
+                loweredTemplates
+                |> List.map (fun (template, (function', _)) ->
+                    { Function = function'
                       Parameters = template.Parameters |> List.map (fun parameter -> { TypeId = parameter.TypeId }) })
               FunctionApplications =
                 hir.FunctionApplications
@@ -8629,11 +8736,24 @@ module Pipeline =
                     { TypeId = erased.TypeId
                       InterfaceId = erased.InterfaceId
                       InterfaceArguments = erased.InterfaceArguments })
-              Functions =
-                hir.Bodies
-                |> List.map (
-                    lowerFunction builtins fieldDefinitions cases panicFunctions panicInterfaceMethods carriesView
-                ) }
+              SourcePoints =
+                (loweredTemplates |> List.collect (fun (_, (_, points)) -> points))
+                @ (loweredBodies |> List.collect (fun (_, (_, points)) -> points))
+              FunctionOrigins =
+                (hir.FunctionTemplates |> List.map (fun template -> template.Body)) @ hir.Bodies
+                |> List.map (fun body ->
+                    { FunctionId = body.FunctionId
+                      Origin = body.Origin })
+              LocalOrigins =
+                ((hir.FunctionTemplates |> List.map (fun template -> template.Body)) @ hir.Bodies)
+                |> List.collect (fun body ->
+                    (body.Parameters
+                     |> List.map (fun parameter ->
+                         { FunctionId = body.FunctionId
+                           LocalId = parameter.LocalId
+                           Origin = parameter.Origin }))
+                    @ (body.Statements |> List.collect (localOrigins body.FunctionId)))
+              Functions = loweredBodies |> List.map (fun (_, (function', _)) -> function') }
 
         MirBody(builtins, captureEventEffectAuthority lowered, lowered)
 
@@ -9643,6 +9763,110 @@ module Pipeline =
             |> String.concat ""
 
         $"mir CodegenReady {body.ModuleName}\n{functions}"
+
+    let borrowConflicts (MirBody(builtins, _, body): MirBody<SemanticGenericState>) =
+        let effectiveTypes = body.Types @ materializeApplications builtins false body
+
+        let typeDefinitions =
+            effectiveTypes
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let applications =
+            materializeFunctions builtins false body
+            |> inferMaterializedRelations typeDefinitions body
+
+        let functions =
+            body.Functions @ (body.FunctionTemplates |> List.map _.Function) @ applications
+
+        let functionsById =
+            functions
+            |> List.map (fun function' -> function'.FunctionId, function')
+            |> Map.ofList
+
+        let interfaceMethods =
+            body.Interfaces
+            |> List.collect (fun interface' ->
+                interface'.Methods
+                |> List.map (fun method' -> method'.FunctionId, (interface'.InterfaceId, interface', method')))
+            |> Map.ofList
+
+        functions
+        |> List.collect (fun function' ->
+            let mutableLocals =
+                (function'.Parameters
+                 |> List.choose (fun parameter ->
+                     if parameter.Mode = Change then
+                         Some parameter.LocalId
+                     else
+                         None))
+                @ (function'.Blocks
+                   |> List.collect (fun block ->
+                       block.Instructions
+                       |> List.choose (function
+                           | MirDeclareLocal(local, true, _) -> Some local
+                           | _ -> None)))
+                |> Set.ofList
+
+            verifyBoundaryLoans
+                typeDefinitions
+                functionsById
+                interfaceMethods
+                body.Conformances
+                mutableLocals
+                function'
+            |> snd)
+
+    let borrowConflictOrigins (MirBody(_, _, body): MirBody<SemanticGenericState>) conflict =
+        let sourceFunction, localMap =
+            body.FunctionApplications
+            |> List.tryFind (fun application -> application.FunctionId = conflict.FunctionId)
+            |> Option.map (fun application -> application.TemplateFunctionId, application.LocalIds |> Map.ofList)
+            |> Option.defaultValue (conflict.FunctionId, Map.empty)
+
+        let sourceLocal local =
+            localMap
+            |> Map.tryFindKey (fun _ materialized -> materialized = local)
+            |> Option.defaultValue local
+
+        let sourcePoint includeCurrent (blockId, index) =
+            body.SourcePoints
+            |> List.filter (fun point ->
+                point.FunctionId = sourceFunction
+                && point.BlockId = blockId
+                && (if includeCurrent then
+                        point.Index <= index
+                    else
+                        point.Index < index))
+            |> List.sortByDescending _.Index
+            |> List.tryHead
+            |> Option.map _.Origin
+
+        let localOrigin local =
+            body.LocalOrigins
+            |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction && entry.LocalId = sourceLocal local)
+            |> Option.map _.Origin
+
+        let sourceOrigin =
+            conflict.SourceParameterIndex
+            |> Option.bind (fun index ->
+                body.LocalOrigins
+                |> List.filter (fun entry -> entry.FunctionId = sourceFunction)
+                |> List.tryItem index
+                |> Option.map _.Origin)
+            |> Option.orElseWith (fun () -> localOrigin conflict.Source.Root)
+
+        { FunctionOrigin =
+            body.FunctionOrigins
+            |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction)
+            |> Option.map _.Origin
+          SourceOrigin = sourceOrigin
+          ItemOrigin =
+            localOrigin conflict.Item.Root
+            |> Option.orElseWith (fun () -> sourcePoint false conflict.IssuedLocation)
+          IssuedOrigin = sourcePoint false conflict.IssuedLocation
+          LastUseOrigin = conflict.LastUseLocation |> Option.bind (sourcePoint true)
+          ConflictOrigin = sourcePoint true conflict.ConflictLocation }
 
     let tryAdmitUnchecked builtins body =
         verifyUnchecked CodegenReady builtins body |> Result.map ignore
