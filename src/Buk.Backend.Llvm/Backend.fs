@@ -59,17 +59,29 @@ module Backend =
                     )
 
                     for definition in unit.Layout.Types do
-                        userTypes.Add(
-                            definition.TypeId,
-                            context.CreateNamedStruct($"buk_type_{TypeId.value definition.TypeId}")
-                        )
+                        match definition.Representation with
+                        | PlannedAddress _ -> ()
+                        | _ ->
+                            userTypes.Add(
+                                definition.TypeId,
+                                context.CreateNamedStruct($"buk_type_{TypeId.value definition.TypeId}")
+                            )
 
                     let unitType = context.CreateNamedStruct("buk_unit")
                     unitType.StructSetBody([||], false)
 
-                    let llvmType type' =
+                    let layoutsByType =
+                        unit.Layout.Types
+                        |> List.map (fun layout -> layout.TypeId, layout)
+                        |> Map.ofList
+
+                    let rec llvmType type' =
                         if type' = unit.Builtins.I32 then
                             context.Int32Type
+                        elif type' = unit.Builtins.U8 then
+                            context.Int8Type
+                        elif type' = unit.Builtins.USize then
+                            context.Int64Type
                         elif type' = unit.Builtins.Bool then
                             context.Int1Type
                         elif type' = unit.Builtins.Unit then
@@ -78,6 +90,16 @@ module Backend =
                             allocatorType
                         elif type' = unit.Builtins.AllocError then
                             context.Int32Type
+                        elif
+                            Map.tryFind type' layoutsByType
+                            |> Option.exists (fun layout ->
+                                match layout.Representation with
+                                | PlannedAddress _ -> true
+                                | _ -> false)
+                        then
+                            match layoutsByType[type'].Representation with
+                            | PlannedAddress payload -> LLVMTypeRef.CreatePointer(llvmType payload, 0u)
+                            | _ -> invalidOp "unreachable planned address representation"
                         elif userTypes.ContainsKey type' then
                             userTypes[type']
                         else
@@ -103,8 +125,8 @@ module Backend =
                             for field in case.Fields do
                                 fieldIndexes.Add(field.FieldId, field.ElementIndex)
 
-                        match Map.tryFind definition.TypeId mirTypes |> Option.map _.Kind with
-                        | Some(MirBox _) ->
+                        match definition.Representation with
+                        | PlannedBoxOwner ->
                             userTypes[definition.TypeId]
                                 .StructSetBody(
                                     [| LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
@@ -112,14 +134,31 @@ module Backend =
                                        context.Int64Type |],
                                     false
                                 )
-                        | Some(MirErasedInterface _) ->
+                        | PlannedListOwner ->
+                            userTypes[definition.TypeId]
+                                .StructSetBody(
+                                    [| LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
+                                       context.Int64Type
+                                       context.Int64Type
+                                       context.Int64Type
+                                       context.Int64Type |],
+                                    false
+                                )
+                        | PlannedErasedInterface ->
                             userTypes[definition.TypeId]
                                 .StructSetBody(
                                     [| LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
                                        LLVMTypeRef.CreatePointer(context.Int8Type, 0u) |],
                                     false
                                 )
-                        | _ ->
+                        | PlannedAddressCount payload ->
+                            userTypes[definition.TypeId]
+                                .StructSetBody(
+                                    [| LLVMTypeRef.CreatePointer(llvmType payload, 0u); context.Int64Type |],
+                                    false
+                                )
+                        | PlannedAddress _ -> ()
+                        | PlannedAggregate ->
                             userTypes[definition.TypeId]
                                 .StructSetBody(definition.Elements |> List.map llvmType |> List.toArray, false)
 
@@ -147,7 +186,7 @@ module Backend =
                             invalidOp "LLVM captured capability layout differs from the verified LayoutPlan"
 
                         for definition in unit.Layout.Types do
-                            let llvmDefinition = userTypes[definition.TypeId]
+                            let llvmDefinition = llvmType definition.TypeId
 
                             if
                                 targetData.ABISizeOfType llvmDefinition <> uint64 definition.Size
@@ -176,10 +215,19 @@ module Backend =
                         for owner in unit.Layout.StorageOwners do
                             let ownerType = userTypes[owner.TypeId]
 
+                            let optionalOffset index expected =
+                                index
+                                |> Option.forall (fun index -> targetData.OffsetOfElement(ownerType, index) = expected)
+
+                            let providerOffset = if owner.CountIndex.IsSome then 24UL else 8UL
+                            let contextOffset = if owner.CountIndex.IsSome then 32UL else 16UL
+
                             if
                                 targetData.OffsetOfElement(ownerType, owner.BackingPointerIndex) <> 0UL
-                                || targetData.OffsetOfElement(ownerType, owner.ProviderWordIndex) <> 8UL
-                                || targetData.OffsetOfElement(ownerType, owner.ContextWordIndex) <> 16UL
+                                || not (optionalOffset owner.CountIndex 8UL)
+                                || not (optionalOffset owner.CapacityIndex 16UL)
+                                || targetData.OffsetOfElement(ownerType, owner.ProviderWordIndex) <> providerOffset
+                                || targetData.OffsetOfElement(ownerType, owner.ContextWordIndex) <> contextOffset
                             then
                                 invalidOp "LLVM storage-owner layout differs from the verified LayoutPlan"
                     finally
@@ -240,6 +288,10 @@ module Backend =
                     let sizeOf typeId =
                         if typeId = unit.Builtins.I32 || typeId = unit.Builtins.AllocError then
                             4UL
+                        elif typeId = unit.Builtins.U8 then
+                            1UL
+                        elif typeId = unit.Builtins.USize then
+                            8UL
                         elif typeId = unit.Builtins.Bool then
                             1UL
                         elif typeId = unit.Builtins.Unit then
@@ -376,6 +428,7 @@ module Backend =
                         match value.Kind with
                         | MirInt32Constant number ->
                             LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 number), true)
+                        | MirUnsignedConstant number -> LLVMValueRef.CreateConstInt(llvmType value.Type, number, false)
                         | MirBooleanConstant boolean ->
                             LLVMValueRef.CreateConstInt(context.Int1Type, (if boolean then 1UL else 0UL), false)
                         | MirUnitConstant -> LLVMValueRef.CreateConstNamedStruct(unitType, [||])
@@ -480,22 +533,183 @@ module Backend =
                                 emitValue locals operand,
                                 "neg"
                             )
+                        | MirUnary(MirUSizeFromU8, operand) ->
+                            builder.BuildZExt(emitValue locals operand, context.Int64Type, "usize_from_u8")
+                        | MirUnary((MirBoxGet | MirBoxGetMut), operand) ->
+                            let owner =
+                                unit.Layout.StorageOwners
+                                |> List.find (fun owner -> owner.TypeId = operand.Type)
+
+                            builder.BuildExtractValue(emitValue locals operand, owner.BackingPointerIndex, "box_view")
+                        | MirUnary((MirSpanCount | MirMutableSpanCount), operand) ->
+                            builder.BuildExtractValue(emitValue locals operand, 1u, "span_count")
+                        | MirUnary(MirMutableSpanAsSpan, operand) ->
+                            let mutableSpan = emitValue locals operand
+
+                            builder.BuildInsertValue(
+                                builder.BuildInsertValue(
+                                    (llvmType value.Type).Undef,
+                                    builder.BuildExtractValue(mutableSpan, 0u, "mutable_span_address"),
+                                    0u,
+                                    "span_address"
+                                ),
+                                builder.BuildExtractValue(mutableSpan, 1u, "mutable_span_count"),
+                                1u,
+                                "span_count"
+                            )
+                        | MirUnary((MirListCount | MirListCapacity | MirListIsEmpty as operation), operand) ->
+                            let owner =
+                                unit.Layout.StorageOwners
+                                |> List.find (fun owner -> owner.TypeId = operand.Type)
+
+                            let list = emitValue locals operand
+
+                            let index =
+                                if operation = MirListCapacity then
+                                    owner.CapacityIndex.Value
+                                else
+                                    owner.CountIndex.Value
+
+                            let result = builder.BuildExtractValue(list, index, "list_query")
+
+                            if operation = MirListIsEmpty then
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, result, zero64, "list_empty")
+                            else
+                                result
+                        | MirUnary((MirListAsSpan | MirListAsMutableSpan), operand) ->
+                            let owner =
+                                unit.Layout.StorageOwners
+                                |> List.find (fun owner -> owner.TypeId = operand.Type)
+
+                            let list = emitValue locals operand
+
+                            builder.BuildInsertValue(
+                                builder.BuildInsertValue(
+                                    (llvmType value.Type).Undef,
+                                    builder.BuildExtractValue(list, owner.BackingPointerIndex, "list_address"),
+                                    0u,
+                                    "list_span_address"
+                                ),
+                                builder.BuildExtractValue(list, owner.CountIndex.Value, "list_count"),
+                                1u,
+                                "list_span_count"
+                            )
+                        | MirBinary(span, operation, index) when
+                            operation = MirSpanGetChecked
+                            || operation = MirMutableSpanGetChecked
+                            || operation = MirMutableSpanGetMutChecked
+                            || operation = MirListGetChecked
+                            ->
+                            let spanType = span.Type
+                            let span = emitValue locals span
+                            let index = emitValue locals index
+                            let address = builder.BuildExtractValue(span, 0u, "span_address")
+                            let count = builder.BuildExtractValue(span, 1u, "span_count")
+
+                            let payload =
+                                match mirTypes[value.Type].Cases |> List.find (fun case -> case.Name = "Some") with
+                                | some -> some
+
+                            let none = mirTypes[value.Type].Cases |> List.find (fun case -> case.Name = "None")
+
+                            let tagged case =
+                                builder.BuildInsertValue(
+                                    (llvmType value.Type).Undef,
+                                    LLVMValueRef.CreateConstInt(
+                                        context.Int32Type,
+                                        uint64 (uint32 caseTags[case.CaseId]),
+                                        false
+                                    ),
+                                    tagIndexes[value.Type],
+                                    "span_option_tag"
+                                )
+
+                            let elementType =
+                                match mirTypes[spanType].Kind with
+                                | MirSpan payload
+                                | MirMutableSpan payload
+                                | MirList payload -> payload
+                                | _ -> invalidOp "verified span access has no element type"
+
+                            let some =
+                                builder.BuildInsertValue(
+                                    tagged payload,
+                                    builder.BuildGEP2(llvmType elementType, address, [| index |], "span_element"),
+                                    fieldIndexes[payload.Fields.Head.FieldId],
+                                    "span_some"
+                                )
+
+                            builder.BuildSelect(
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, index, count, "span_in_bounds"),
+                                some,
+                                tagged none,
+                                "span_checked"
+                            )
                         | MirBinary(left, operation, right) ->
+                            let unsigned = left.Type = unit.Builtins.U8 || left.Type = unit.Builtins.USize
                             let left, right = emitValue locals left, emitValue locals right
 
                             match operation with
                             | MirAdd -> builder.BuildAdd(left, right, "add")
                             | MirSubtract -> builder.BuildSub(left, right, "sub")
                             | MirMultiply -> builder.BuildMul(left, right, "mul")
-                            | MirDivide -> builder.BuildSDiv(left, right, "div")
-                            | MirRemainder -> builder.BuildSRem(left, right, "rem")
+                            | MirDivide ->
+                                if unsigned then
+                                    builder.BuildUDiv(left, right, "div")
+                                else
+                                    builder.BuildSDiv(left, right, "div")
+                            | MirRemainder ->
+                                if unsigned then
+                                    builder.BuildURem(left, right, "rem")
+                                else
+                                    builder.BuildSRem(left, right, "rem")
                             | MirEqual -> builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, left, right, "eq")
                             | MirNotEqual -> builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, left, right, "ne")
-                            | MirLess -> builder.BuildICmp(LLVMIntPredicate.LLVMIntSLT, left, right, "lt")
-                            | MirLessEqual -> builder.BuildICmp(LLVMIntPredicate.LLVMIntSLE, left, right, "le")
-                            | MirGreater -> builder.BuildICmp(LLVMIntPredicate.LLVMIntSGT, left, right, "gt")
-                            | MirGreaterEqual -> builder.BuildICmp(LLVMIntPredicate.LLVMIntSGE, left, right, "ge")
+                            | MirLess ->
+                                builder.BuildICmp(
+                                    (if unsigned then
+                                         LLVMIntPredicate.LLVMIntULT
+                                     else
+                                         LLVMIntPredicate.LLVMIntSLT),
+                                    left,
+                                    right,
+                                    "lt"
+                                )
+                            | MirLessEqual ->
+                                builder.BuildICmp(
+                                    (if unsigned then
+                                         LLVMIntPredicate.LLVMIntULE
+                                     else
+                                         LLVMIntPredicate.LLVMIntSLE),
+                                    left,
+                                    right,
+                                    "le"
+                                )
+                            | MirGreater ->
+                                builder.BuildICmp(
+                                    (if unsigned then
+                                         LLVMIntPredicate.LLVMIntUGT
+                                     else
+                                         LLVMIntPredicate.LLVMIntSGT),
+                                    left,
+                                    right,
+                                    "gt"
+                                )
+                            | MirGreaterEqual ->
+                                builder.BuildICmp(
+                                    (if unsigned then
+                                         LLVMIntPredicate.LLVMIntUGE
+                                     else
+                                         LLVMIntPredicate.LLVMIntSGE),
+                                    left,
+                                    right,
+                                    "ge"
+                                )
                             | MirAnd -> builder.BuildAnd(left, right, "and")
+                            | MirSpanGetChecked
+                            | MirMutableSpanGetChecked
+                            | MirMutableSpanGetMutChecked
+                            | MirListGetChecked -> invalidOp "verified span access missed intrinsic lowering"
                         | MirProduct(typeId, fields) ->
                             fields
                             |> List.fold
@@ -508,7 +722,19 @@ module Backend =
                                     ))
                                 (llvmType typeId).Undef
                         | MirField(receiver, field) ->
-                            builder.BuildExtractValue(emitValue locals receiver, fieldIndexes[field], "field")
+                            match mirTypes[receiver.Type].Kind with
+                            | MirView payload
+                            | MirMutView payload ->
+                                let address =
+                                    builder.BuildStructGEP2(
+                                        llvmType payload,
+                                        emitValue locals receiver,
+                                        fieldIndexes[field],
+                                        "view_field_address"
+                                    )
+
+                                builder.BuildLoad2(llvmType value.Type, address, "view_field")
+                            | _ -> builder.BuildExtractValue(emitValue locals receiver, fieldIndexes[field], "field")
                         | MirSumCase(typeId, caseId, payload) ->
                             let tagged =
                                 builder.BuildInsertValue(
@@ -660,30 +886,49 @@ module Backend =
                                 | MirStoreField(local, path, value) ->
                                     let stored = emitValue locals value
 
-                                    let rec replace aggregate remaining =
-                                        match remaining with
-                                        | [ _, field ] ->
-                                            builder.BuildInsertValue(
-                                                aggregate,
-                                                stored,
-                                                fieldIndexes[field],
-                                                "field_store"
-                                            )
-                                        | (_, field) :: rest ->
-                                            let nested =
-                                                builder.BuildExtractValue(aggregate, fieldIndexes[field], "field_owner")
+                                    match mirTypes[fst path.Head].Kind with
+                                    | MirMutView payload when path.Length = 1 ->
+                                        let address = builder.BuildLoad2(pointerType, locals[local], "mut_view")
 
-                                            builder.BuildInsertValue(
-                                                aggregate,
-                                                replace nested rest,
-                                                fieldIndexes[field],
-                                                "field_store"
+                                        let fieldAddress =
+                                            builder.BuildStructGEP2(
+                                                llvmType payload,
+                                                address,
+                                                fieldIndexes[snd path.Head],
+                                                "mut_view_field_address"
                                             )
-                                        | [] -> invalidOp "verified field store has an empty path"
 
-                                    let owner = path.Head |> fst
-                                    let aggregate = builder.BuildLoad2(llvmType owner, locals[local], "field_root")
-                                    builder.BuildStore(replace aggregate path, locals[local]) |> ignore
+                                        builder.BuildStore(stored, fieldAddress) |> ignore
+                                    | _ ->
+
+                                        let rec replace aggregate remaining =
+                                            match remaining with
+                                            | [ _, field ] ->
+                                                builder.BuildInsertValue(
+                                                    aggregate,
+                                                    stored,
+                                                    fieldIndexes[field],
+                                                    "field_store"
+                                                )
+                                            | (_, field) :: rest ->
+                                                let nested =
+                                                    builder.BuildExtractValue(
+                                                        aggregate,
+                                                        fieldIndexes[field],
+                                                        "field_owner"
+                                                    )
+
+                                                builder.BuildInsertValue(
+                                                    aggregate,
+                                                    replace nested rest,
+                                                    fieldIndexes[field],
+                                                    "field_store"
+                                                )
+                                            | [] -> invalidOp "verified field store has an empty path"
+
+                                        let owner = path.Head |> fst
+                                        let aggregate = builder.BuildLoad2(llvmType owner, locals[local], "field_root")
+                                        builder.BuildStore(replace aggregate path, locals[local]) |> ignore
                                 | MirEvaluate value -> emitValue locals value |> ignore
                                 | MirRegisterCleanup _
                                 | MirRunCleanups _ -> invalidOp "semantic cleanup reached LLVM emission"
@@ -973,8 +1218,38 @@ module Backend =
                                         | MirPass(candidate, _, _, _, _) -> candidate = index
                                         | _ -> false)
 
-                                let payload = emitValue locals (passed 0)
+                                let first = emitValue locals (passed 0)
                                 let allocator = emitValue locals (passed 1)
+
+                                let owner =
+                                    unit.Layout.StorageOwners |> List.find (fun owner -> owner.TypeId = boxType)
+
+                                let allocationBytes =
+                                    match owner.CapacityIndex with
+                                    | None -> LLVMValueRef.CreateConstInt(context.Int64Type, sizeOf payloadType, false)
+                                    | Some _ ->
+                                        let bytes =
+                                            builder.BuildMul(
+                                                first,
+                                                LLVMValueRef.CreateConstInt(
+                                                    context.Int64Type,
+                                                    sizeOf payloadType,
+                                                    false
+                                                ),
+                                                "list_allocation_bytes"
+                                            )
+
+                                        builder.BuildSelect(
+                                            builder.BuildICmp(
+                                                LLVMIntPredicate.LLVMIntEQ,
+                                                bytes,
+                                                zero64,
+                                                "list_zero_capacity"
+                                            ),
+                                            LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                            bytes,
+                                            "storage_allocation_bytes"
+                                        )
 
                                 let provider =
                                     builder.BuildExtractValue(
@@ -1011,10 +1286,8 @@ module Backend =
                                     builder.BuildCall2(
                                         heapAllocateType,
                                         heapAllocate,
-                                        [| heap
-                                           zero32
-                                           LLVMValueRef.CreateConstInt(context.Int64Type, sizeOf payloadType, false) |],
-                                        "box_backing"
+                                        [| heap; zero32; allocationBytes |],
+                                        "storage_backing"
                                     )
 
                                 let allocated = context.AppendBasicBlock(functionValue, "box_allocated")
@@ -1033,31 +1306,42 @@ module Backend =
                                 |> ignore
 
                                 builder.PositionAtEnd allocated
-                                builder.BuildStore(payload, backing) |> ignore
 
-                                let owner =
-                                    unit.Layout.StorageOwners |> List.find (fun owner -> owner.TypeId = boxType)
+                                if owner.CountIndex.IsNone then
+                                    builder.BuildStore(first, backing) |> ignore
 
                                 let box =
                                     builder.BuildInsertValue(
                                         (llvmType boxType).Undef,
                                         backing,
                                         owner.BackingPointerIndex,
-                                        "box_backing_value"
+                                        "storage_backing_value"
                                     )
+                                    |> fun value ->
+                                        match owner.CountIndex, owner.CapacityIndex with
+                                        | Some countIndex, Some capacityIndex ->
+                                            builder.BuildInsertValue(value, zero64, countIndex, "list_count_value")
+                                            |> fun value ->
+                                                builder.BuildInsertValue(
+                                                    value,
+                                                    first,
+                                                    capacityIndex,
+                                                    "list_capacity_value"
+                                                )
+                                        | _ -> value
                                     |> fun value ->
                                         builder.BuildInsertValue(
                                             value,
                                             provider,
                                             owner.ProviderWordIndex,
-                                            "box_provider_value"
+                                            "storage_provider_value"
                                         )
                                     |> fun value ->
                                         builder.BuildInsertValue(
                                             value,
                                             contextWord,
                                             owner.ContextWordIndex,
-                                            "box_context_value"
+                                            "storage_context_value"
                                         )
 
                                 let countAddress =

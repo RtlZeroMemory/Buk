@@ -23,7 +23,19 @@ module BlockId =
     let create value = BlockId value
     let value (BlockId value) = value
 
-type MirUnaryOperator = MirNegate
+type MirUnaryOperator =
+    | MirNegate
+    | MirUSizeFromU8
+    | MirBoxGet
+    | MirBoxGetMut
+    | MirSpanCount
+    | MirMutableSpanCount
+    | MirMutableSpanAsSpan
+    | MirListCount
+    | MirListCapacity
+    | MirListIsEmpty
+    | MirListAsSpan
+    | MirListAsMutableSpan
 
 type MirBinaryOperator =
     | MirAdd
@@ -38,9 +50,14 @@ type MirBinaryOperator =
     | MirGreater
     | MirGreaterEqual
     | MirAnd
+    | MirSpanGetChecked
+    | MirMutableSpanGetChecked
+    | MirMutableSpanGetMutChecked
+    | MirListGetChecked
 
 type MirValueKind =
     | MirInt32Constant of int32
+    | MirUnsignedConstant of uint64
     | MirBooleanConstant of bool
     | MirUnitConstant
     | MirLoadLocal of LocalId
@@ -134,6 +151,11 @@ type MirTypeKind =
     | MirOpaque of TypeId
     | MirErasedInterface of InterfaceId
     | MirBox of TypeId
+    | MirView of TypeId
+    | MirMutView of TypeId
+    | MirSpan of TypeId
+    | MirMutableSpan of TypeId
+    | MirList of TypeId
 
 type MirCaseDefinition =
     { CaseId: CaseId
@@ -195,6 +217,7 @@ type MirInterfaceMethod =
       NoPanic: bool
       NoTrap: bool
       Relations: RelationDescriptor
+      RelationApplications: AssociatedRelationApplication list
       HasDefault: bool }
 
 type MirInterface =
@@ -205,7 +228,7 @@ type MirInterface =
       Constraints: MirConstraint list
       AssociatedTypes: (TypeId * TypeId option) list
       AssociatedConsts: (TypeId * MirValue option) list
-      AssociatedRelations: RelationDescriptor list
+      AssociatedRelations: (string * AssociatedRelationValue) list
       Methods: MirInterfaceMethod list }
 
 type MirConformance =
@@ -215,7 +238,7 @@ type MirConformance =
       InterfaceArguments: TypeId list
       AssociatedTypes: TypeId list
       AssociatedConsts: MirValue list
-      AssociatedRelations: RelationDescriptor list
+      AssociatedRelations: (string * AssociatedRelationValue) list
       MethodBindings: (FunctionId * FunctionId) list }
 
 type MirOpaqueInterface =
@@ -245,12 +268,17 @@ type UncheckedMir =
       ErasedInterfaces: MirErasedInterface list
       Functions: MirFunction list }
 
+type private AssociatedEventAuthority =
+    { Relations: (string * AssociatedRelationValue) list
+      Applications: (FunctionId * AssociatedRelationApplication list) list }
+
 type private EventEffectAuthority =
     { Rows: Map<FunctionId, BoundaryRelation list>
       FunctionIds: Set<FunctionId>
       TemplateIds: Set<FunctionId>
       ApplicationIds: Set<FunctionId>
-      InterfaceIds: Set<FunctionId> }
+      InterfaceIds: Set<FunctionId>
+      AssociatedAuthority: Map<InterfaceId, AssociatedEventAuthority> }
 
 type MirBody<'phase> = private MirBody of BuiltinTypes * EventEffectAuthority * UncheckedMir
 type VerifiedCodegenReady = private VerifiedCodegenReady of MirBody<CodegenReadyState>
@@ -304,7 +332,16 @@ module Pipeline =
             |> List.filter _.Concrete
             |> List.map _.FunctionId
             |> Set.ofList
-          InterfaceIds = body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId |> Set.ofList }
+          InterfaceIds = body.Interfaces |> List.collect _.Methods |> List.map _.FunctionId |> Set.ofList
+          AssociatedAuthority =
+            body.Interfaces
+            |> List.map (fun interface' ->
+                interface'.InterfaceId,
+                { Relations = interface'.AssociatedRelations
+                  Applications =
+                    interface'.Methods
+                    |> List.map (fun method' -> method'.FunctionId, method'.RelationApplications) })
+            |> Map.ofList }
 
     let private verifyEventEffectAuthority (authority: EventEffectAuthority) (body: UncheckedMir) =
         let valid functionId relations =
@@ -350,7 +387,24 @@ module Pipeline =
             |> List.collect _.Methods
             |> List.forall (fun method' -> valid method'.FunctionId method'.Relations)
 
-        if validIdentityDomain && validFunctions && validTemplates && validInterfaces then
+        let validAssociatedAuthority =
+            body.Interfaces
+            |> List.forall (fun interface' ->
+                let current =
+                    { Relations = interface'.AssociatedRelations
+                      Applications =
+                        interface'.Methods
+                        |> List.map (fun method' -> method'.FunctionId, method'.RelationApplications) }
+
+                Map.tryFind interface'.InterfaceId authority.AssociatedAuthority = Some current)
+
+        if
+            validIdentityDomain
+            && validFunctions
+            && validTemplates
+            && validInterfaces
+            && validAssociatedAuthority
+        then
             Ok body
         else
             Error "MIR063 boundary event effect authority mismatch"
@@ -367,7 +421,16 @@ module Pipeline =
                 false
             else
                 match Map.tryFind typeId typeDefinitions with
-                | Some definition when definition.Kind = MirViewStruct -> true
+                | Some definition when
+                    definition.Kind = MirViewStruct
+                    || (match definition.Kind with
+                        | MirView _
+                        | MirMutView _
+                        | MirSpan _
+                        | MirMutableSpan _ -> true
+                        | _ -> false)
+                    ->
+                    true
                 | Some definition ->
                     (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                     |> List.exists (fun field -> carriesView (Set.add typeId visiting) field.Type)
@@ -385,7 +448,9 @@ module Pipeline =
             | MirPass(_, _, _, _, nested)
             | MirTransfer(_, _, nested)
             | MirOpaquePack(_, nested)
-            | MirErasedPack(_, _, nested) -> place projections nested
+            | MirErasedPack(_, _, nested)
+            | MirUnary((MirMutableSpanAsSpan | MirListAsSpan | MirListAsMutableSpan), nested) ->
+                place projections nested
             | _ -> None
 
         let fieldNames =
@@ -477,8 +542,11 @@ module Pipeline =
         let rec owned (value: MirValue) =
             match value.Kind with
             | MirInt32Constant _
+            | MirUnsignedConstant _
             | MirBooleanConstant _
             | MirUnitConstant -> true
+            | MirUnary((MirSpanCount | MirMutableSpanCount | MirListCount | MirListCapacity | MirListIsEmpty), _) ->
+                true
             | MirLoadLocal local -> Set.contains local ownedLocals
             | MirTransfer(_, _, nested)
             | MirPass(_, _, _, _, nested)
@@ -713,6 +781,19 @@ module Pipeline =
                         |> Option.bind (fun (caseName, fieldName) ->
                             facts { Root = ResultRoot; Path = [] } nested
                             |> Option.map (projectFacts target [ caseName; fieldName ]))
+                    | MirBinary(source, operation, _) when
+                        operation = MirSpanGetChecked
+                        || operation = MirMutableSpanGetChecked
+                        || operation = MirMutableSpanGetMutChecked
+                        || operation = MirListGetChecked
+                        ->
+                        joinedOrigin source
+                        |> Option.map (fun origins ->
+                            origins
+                            |> List.map (fun origin ->
+                                { target with
+                                    Path = target.Path @ [ "Some" ] },
+                                origin))
                     | _ -> None
 
         and callFacts target (hasReceiver, _, relations, arguments) =
@@ -832,6 +913,19 @@ module Pipeline =
                         |> Option.bind (fun (caseName, fieldName) ->
                             sourceFacts { Root = ResultRoot; Path = [] } nested
                             |> Option.map (projectFacts target [ caseName; fieldName ]))
+                    | MirBinary(source, operation, _) when
+                        operation = MirSpanGetChecked
+                        || operation = MirMutableSpanGetChecked
+                        || operation = MirMutableSpanGetMutChecked
+                        || operation = MirListGetChecked
+                        ->
+                        joinedOrigin source
+                        |> Option.map (fun origins ->
+                            origins
+                            |> List.map (fun origin ->
+                                { target with
+                                    Path = target.Path @ [ "Some" ] },
+                                origin))
                     | _ -> None
 
         let mutable sourceFactsChanged = true
@@ -1058,6 +1152,7 @@ module Pipeline =
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (functions: Map<FunctionId, MirFunction>)
         (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
+        (conformances: MirConformance list)
         (mutableLocals: Set<LocalId>)
         (function': MirFunction)
         =
@@ -1204,15 +1299,26 @@ module Pipeline =
             |> Option.bind (fun index -> List.tryItem index arguments)
             |> Option.bind (fun argument -> valueBoundary argument boundary.Path)
 
+        let effectiveInterfaceRelations subject interfaceId slot =
+            conformances
+            |> List.tryFind (fun conformance ->
+                conformance.TargetTypeId = subject && conformance.InterfaceId = interfaceId)
+            |> Option.bind (fun conformance ->
+                conformance.MethodBindings
+                |> List.tryFind (fst >> (=) slot)
+                |> Option.bind (snd >> fun implementation -> Map.tryFind implementation functions))
+
         let directCall (value: MirValue) =
             match value.Kind with
             | MirCall(target, arguments) ->
                 Map.tryFind target functions
                 |> Option.map (fun callee -> callee.HasReceiver, callee.ResultType, callee.Relations, arguments)
-            | MirInterfaceCall(_, interfaceId, target, arguments) ->
+            | MirInterfaceCall(subject, interfaceId, target, arguments) ->
                 match Map.tryFind target interfaceMethods with
-                | Some(owner, _, method') when owner = interfaceId ->
-                    Some(method'.HasReceiver, method'.ResultType, method'.Relations, arguments)
+                | Some(owner, _, _) when owner = interfaceId ->
+                    effectiveInterfaceRelations subject interfaceId target
+                    |> Option.map (fun implementation ->
+                        implementation.HasReceiver, implementation.ResultType, implementation.Relations, arguments)
                 | _ -> None
             | _ -> None
 
@@ -1224,12 +1330,14 @@ module Pipeline =
             | Some(MirInvokeFailurePanic(target, arguments, _, _, _)) ->
                 Map.tryFind target functions
                 |> Option.map (fun callee -> callee.HasReceiver, callee.ResultType, callee.Relations, arguments)
-            | Some(MirInterfaceInvoke(_, interfaceId, target, arguments, _, _))
-            | Some(MirInterfaceInvokePanic(_, interfaceId, target, arguments, _, _))
-            | Some(MirInterfaceInvokeFailurePanic(_, interfaceId, target, arguments, _, _, _)) ->
+            | Some(MirInterfaceInvoke(subject, interfaceId, target, arguments, _, _))
+            | Some(MirInterfaceInvokePanic(subject, interfaceId, target, arguments, _, _))
+            | Some(MirInterfaceInvokeFailurePanic(subject, interfaceId, target, arguments, _, _, _)) ->
                 match Map.tryFind target interfaceMethods with
-                | Some(owner, _, method') when owner = interfaceId ->
-                    Some(method'.HasReceiver, method'.ResultType, method'.Relations, arguments)
+                | Some(owner, _, _) when owner = interfaceId ->
+                    effectiveInterfaceRelations subject interfaceId target
+                    |> Option.map (fun implementation ->
+                        implementation.HasReceiver, implementation.ResultType, implementation.Relations, arguments)
                 | _ -> None
             | _ -> None
 
@@ -1371,6 +1479,46 @@ module Pipeline =
         for _, afterPoint, instruction, _ in entries do
             match instruction with
             | Some(MirStoreLocal(local, value)) ->
+                let compilerKnownLoan =
+                    match value.Kind with
+                    | MirUnary((MirBoxGet | MirBoxGetMut as operation), operand) ->
+                        Some(operand, if operation = MirBoxGet then SharedLoan else ExclusiveLoan)
+                    | MirUnary(MirMutableSpanAsSpan, operand) -> Some(operand, SharedLoan)
+                    | MirUnary(MirListAsSpan, operand) -> Some(operand, SharedLoan)
+                    | MirUnary(MirListAsMutableSpan, operand) -> Some(operand, ExclusiveLoan)
+                    | MirBinary(operand, operation, _) when
+                        operation = MirSpanGetChecked
+                        || operation = MirMutableSpanGetChecked
+                        || operation = MirMutableSpanGetMutChecked
+                        || operation = MirListGetChecked
+                        ->
+                        Some(
+                            operand,
+                            if operation = MirMutableSpanGetMutChecked then
+                                ExclusiveLoan
+                            else
+                                SharedLoan
+                        )
+                    | _ -> None
+
+                match compilerKnownLoan, afterPoint with
+                | Some(operand, kind), Some issuePoint ->
+                    match place [] operand with
+                    | Some source ->
+                        let loan = LoanId.create nextLoan
+                        nextLoan <- nextLoan + 1
+
+                        issues.Add(
+                            { Loan = loan
+                              Origin = OriginId.create (LoanId.value loan)
+                              Place = source
+                              Kind = kind
+                              Point = issuePoint },
+                            ResizeArray [ { Root = local; Projections = [] } ]
+                        )
+                    | None -> problem <- Some "MIR061 invalid compiler-known view source"
+                | _ -> ()
+
                 match resolvedCall value with
                 | Some(hasReceiver, resultType, relations, arguments) ->
                     let add kind target sourceBoundary =
@@ -1395,21 +1543,6 @@ module Pipeline =
 
                     let boundaryRelations = RelationDescriptor.relations relations
 
-                    let boundaryCovers (broader: BoundaryPlace) (narrower: BoundaryPlace) =
-                        broader.Root = narrower.Root
-                        && broader.Path.Length <= narrower.Path.Length
-                        && List.take broader.Path.Length narrower.Path = broader.Path
-
-                    let borrowAlreadyBlocks target source =
-                        boundaryRelations
-                        |> List.exists (function
-                            | SharedBorrow(candidate, sources) ->
-                                boundaryCovers candidate target
-                                && List.exists (fun value -> boundaryCovers value source) sources
-                            | ExclusiveBorrow(candidate, candidateSource) ->
-                                boundaryCovers candidate target && boundaryCovers candidateSource source
-                            | _ -> false)
-
                     for relation in boundaryRelations do
                         match relation with
                         | SharedBorrow(({ Root = ResultRoot } as target), sources) ->
@@ -1417,9 +1550,7 @@ module Pipeline =
                         | ExclusiveBorrow(({ Root = ResultRoot } as target), source) -> add ExclusiveLoan target source
                         | BackedBy(({ Root = ResultRoot } as target), sources) ->
                             sources |> List.iter (add BackingLoan target)
-                        | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) when
-                            not (borrowAlreadyBlocks target source)
-                            ->
+                        | InvalidatedBy(({ Root = ResultRoot } as target), NextChange source) ->
                             add InvalidationLoan target source
                         | InvalidatedBy(({ Root = ResultRoot } as target), event) ->
                             add (invalidationLoanKind event) target (eventPlace event)
@@ -1456,7 +1587,16 @@ module Pipeline =
                 false
             else
                 match Map.tryFind typeId typeDefinitions with
-                | Some definition when definition.Kind = MirViewStruct -> true
+                | Some definition when
+                    definition.Kind = MirViewStruct
+                    || (match definition.Kind with
+                        | MirView _
+                        | MirMutView _
+                        | MirSpan _
+                        | MirMutableSpan _ -> true
+                        | _ -> false)
+                    ->
+                    true
                 | Some definition ->
                     (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                     |> List.exists (fun field -> canCarryView (Set.add typeId visiting) field.Type)
@@ -1679,7 +1819,8 @@ module Pipeline =
             let exactMaterialization =
                 match instruction, borrowedCalls with
                 | Some(MirStoreLocal(local, value)), [ borrowed ] ->
-                    not (mutableLocals.Contains local) && directlyCarries borrowed value
+                    (not (mutableLocals.Contains local) && directlyCarries borrowed value)
+                    || scalarProjectionOf borrowed value
                 | None, [ borrowed ] when returnedDirectly borrowed && not (scalarBorrowedSource borrowed) -> true
                 | _, [ borrowed ] when roots |> List.forall (scalarProjectionOf borrowed) -> true
                 | _ -> false
@@ -1992,6 +2133,27 @@ module Pipeline =
 
             for value in roots |> List.collect values do
                 match value.Kind with
+                | MirUnary(MirBoxGetMut, operand) ->
+                    place [] operand
+                    |> Option.iter (fun source ->
+                        accesses.Add
+                            { Point = pointId
+                              Place = source
+                              Kind = WriteAccess })
+                | MirBinary(operand, MirMutableSpanGetMutChecked, _) ->
+                    place [] operand
+                    |> Option.iter (fun source ->
+                        accesses.Add
+                            { Point = pointId
+                              Place = source
+                              Kind = WriteAccess })
+                | MirUnary(MirListAsMutableSpan, operand) ->
+                    place [] operand
+                    |> Option.iter (fun source ->
+                        accesses.Add
+                            { Point = pointId
+                              Place = source
+                              Kind = WriteAccess })
                 | MirCall(_, arguments)
                 | MirInterfaceCall(_, _, _, arguments) ->
                     addArgumentAccesses pointId arguments
@@ -2075,12 +2237,20 @@ module Pipeline =
         (currentBlock: BlockId)
         (value: MirValue)
         =
+        let isInteger typeId =
+            typeId = builtins.I32 || typeId = builtins.U8 || typeId = builtins.USize
+
         let rec verify (value: MirValue) =
             if not (validTypes.Contains value.Type) then
                 Error "MIR001 invalid value type"
             else
                 match value.Kind with
                 | MirInt32Constant _ when value.Type = builtins.I32 -> Ok()
+                | MirUnsignedConstant number when
+                    (value.Type = builtins.U8 && number <= uint64 System.Byte.MaxValue)
+                    || value.Type = builtins.USize
+                    ->
+                    Ok()
                 | MirBooleanConstant _ when value.Type = builtins.Bool -> Ok()
                 | MirUnitConstant when value.Type = builtins.Unit -> Ok()
                 | MirLoadLocal local when Map.tryFind local locals = Some value.Type && assigned.Contains local -> Ok()
@@ -2186,6 +2356,91 @@ module Pipeline =
                     verify nested
                 | MirUnary(MirNegate, operand) when value.Type = builtins.I32 && operand.Type = builtins.I32 ->
                     verify operand
+                | MirUnary(MirUSizeFromU8, operand) when value.Type = builtins.USize && operand.Type = builtins.U8 ->
+                    verify operand
+                | MirUnary(MirBoxGet, operand) ->
+                    match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
+                    | Some { Kind = MirBox payload }, Some { Kind = MirView viewed } when payload = viewed ->
+                        verify operand
+                    | _ -> Error "MIR070 invalid Box.Get address construction"
+                | MirUnary(MirBoxGetMut, operand) ->
+                    match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
+                    | Some { Kind = MirBox payload }, Some { Kind = MirMutView viewed } when payload = viewed ->
+                        verify operand
+                    | _ -> Error "MIR070 invalid Box.GetMut address construction"
+                | MirUnary((MirSpanCount | MirMutableSpanCount as operation), operand) ->
+                    match Map.tryFind operand.Type typeDefinitions with
+                    | Some definition when
+                        value.Type = builtins.USize
+                        && (match operation, definition.Kind with
+                            | MirSpanCount, MirSpan _
+                            | MirMutableSpanCount, MirMutableSpan _ -> true
+                            | _ -> false)
+                        ->
+                        verify operand
+                    | _ -> Error "MIR071 invalid Span.Count"
+                | MirUnary(MirMutableSpanAsSpan, operand) ->
+                    match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
+                    | Some { Kind = MirMutableSpan payload }, Some { Kind = MirSpan viewed } when payload = viewed ->
+                        verify operand
+                    | _ -> Error "MIR071 invalid MutableSpan.AsSpan"
+                | MirUnary((MirListCount | MirListCapacity | MirListIsEmpty as operation), operand) ->
+                    match Map.tryFind operand.Type typeDefinitions with
+                    | Some { Kind = MirList _ } when
+                        ((operation = MirListIsEmpty && value.Type = builtins.Bool)
+                         || (operation <> MirListIsEmpty && value.Type = builtins.USize))
+                        ->
+                        verify operand
+                    | _ -> Error "MIR072 invalid List query"
+                | MirUnary((MirListAsSpan | MirListAsMutableSpan as operation), operand) ->
+                    match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
+                    | Some { Kind = MirList payload }, Some result when
+                        (operation = MirListAsSpan && result.Kind = MirSpan payload)
+                        || (operation = MirListAsMutableSpan && result.Kind = MirMutableSpan payload)
+                        ->
+                        verify operand
+                    | _ -> Error "MIR072 invalid List span construction"
+                | MirBinary(left, operation, right) when
+                    operation = MirSpanGetChecked
+                    || operation = MirMutableSpanGetChecked
+                    || operation = MirMutableSpanGetMutChecked
+                    || operation = MirListGetChecked
+                    ->
+                    let expectedPayload =
+                        match Map.tryFind left.Type typeDefinitions, operation with
+                        | Some { Kind = MirSpan payload }, MirSpanGetChecked
+                        | Some { Kind = MirMutableSpan payload }, MirMutableSpanGetChecked ->
+                            typeDefinitions
+                            |> Map.values
+                            |> Seq.tryFind (fun definition -> definition.Kind = MirView payload)
+                            |> Option.map _.TypeId
+                        | Some { Kind = MirList payload }, MirListGetChecked ->
+                            typeDefinitions
+                            |> Map.values
+                            |> Seq.tryFind (fun definition -> definition.Kind = MirView payload)
+                            |> Option.map _.TypeId
+                        | Some { Kind = MirMutableSpan payload }, MirMutableSpanGetMutChecked ->
+                            typeDefinitions
+                            |> Map.values
+                            |> Seq.tryFind (fun definition -> definition.Kind = MirMutView payload)
+                            |> Option.map _.TypeId
+                        | _ -> None
+
+                    let validOption payload =
+                        Map.tryFind value.Type typeDefinitions
+                        |> Option.exists (fun definition ->
+                            match
+                                definition.Cases |> List.tryFind (fun case -> case.Name = "None"),
+                                definition.Cases |> List.tryFind (fun case -> case.Name = "Some")
+                            with
+                            | Some none, Some some ->
+                                none.Fields.IsEmpty && some.Fields.Length = 1 && some.Fields.Head.Type = payload
+                            | _ -> false)
+
+                    match expectedPayload with
+                    | Some payload when right.Type = builtins.USize && validOption payload ->
+                        verify left |> Result.bind (fun () -> verify right)
+                    | _ -> Error "MIR071 invalid Span checked access"
                 | MirBinary(left, operation, right) when left.Type = right.Type ->
                     let arithmetic =
                         match operation with
@@ -2199,14 +2454,14 @@ module Pipeline =
                     let logical = operation = MirAnd
                     let comparison = not arithmetic && not logical
 
-                    if arithmetic && (left.Type <> builtins.I32 || value.Type <> builtins.I32) then
+                    if arithmetic && (not (isInteger left.Type) || value.Type <> left.Type) then
                         Error "MIR004 invalid arithmetic"
                     elif logical && (left.Type <> builtins.Bool || value.Type <> builtins.Bool) then
                         Error "MIR024 invalid logical operation"
                     elif
                         comparison
                         && (value.Type <> builtins.Bool
-                            || (left.Type <> builtins.I32 && left.Type <> builtins.Bool))
+                            || (not (isInteger left.Type) && left.Type <> builtins.Bool))
                     then
                         Error "MIR005 invalid comparison"
                     else
@@ -2227,7 +2482,17 @@ module Pipeline =
                         |> Option.defaultValue (Ok())
                     | _ -> Error "MIR017 invalid product type"
                 | MirField(receiver, field) ->
-                    match Map.tryFind receiver.Type typeDefinitions with
+                    let owner =
+                        Map.tryFind receiver.Type typeDefinitions
+                        |> Option.bind (fun definition ->
+                            match definition.Kind with
+                            | MirStruct
+                            | MirViewStruct -> Some receiver.Type
+                            | MirView payload
+                            | MirMutView payload -> Some payload
+                            | _ -> None)
+
+                    match owner |> Option.bind (fun owner -> Map.tryFind owner typeDefinitions) with
                     | Some definition when definition.Kind = MirStruct || definition.Kind = MirViewStruct ->
                         match definition.Fields |> List.tryFind (fun candidate -> candidate.FieldId = field) with
                         | Some definition when definition.Type = value.Type -> verify receiver
@@ -2316,12 +2581,30 @@ module Pipeline =
         body.TypeApplications
         |> List.filter (fun application -> not concreteOnly || application.Concrete)
         |> List.choose (fun application ->
-            if application.TemplateTypeId = builtins.Box && application.Arguments.Length = 1 then
+            let builtin =
+                if application.TemplateTypeId = builtins.Box then
+                    Some("Box", MirBox application.Arguments.Head, true)
+                elif application.TemplateTypeId = builtins.View then
+                    Some("View", MirView application.Arguments.Head, false)
+                elif application.TemplateTypeId = builtins.MutView then
+                    Some("MutView", MirMutView application.Arguments.Head, true)
+                elif application.TemplateTypeId = builtins.Span then
+                    Some("Span", MirSpan application.Arguments.Head, false)
+                elif application.TemplateTypeId = builtins.MutableSpan then
+                    Some("MutableSpan", MirMutableSpan application.Arguments.Head, true)
+                elif application.TemplateTypeId = builtins.List then
+                    Some("List", MirList application.Arguments.Head, true)
+                else
+                    None
+
+            if builtin.IsSome && application.Arguments.Length = 1 then
+                let name, kind, moveOnly = builtin.Value
+
                 Some
                     { TypeId = application.TypeId
-                      Name = "Box"
-                      Kind = MirBox application.Arguments.Head
-                      MoveOnlyRoot = true
+                      Name = name
+                      Kind = kind
+                      MoveOnlyRoot = moveOnly
                       MustDropRoot = false
                       Fields = []
                       Cases = [] }
@@ -3459,11 +3742,18 @@ module Pipeline =
                     || ((typeIdentities @ opaqueTypeIdentities)
                         |> List.exists (fun typeId ->
                             typeId = builtins.I32
+                            || typeId = builtins.U8
+                            || typeId = builtins.USize
                             || typeId = builtins.Bool
                             || typeId = builtins.Unit
                             || typeId = builtins.Allocator
                             || typeId = builtins.Box
-                            || typeId = builtins.AllocError))
+                            || typeId = builtins.AllocError
+                            || typeId = builtins.View
+                            || typeId = builtins.MutView
+                            || typeId = builtins.Span
+                            || typeId = builtins.MutableSpan
+                            || typeId = builtins.List))
 
                 let typeTemplates =
                     body.TypeTemplates
@@ -3493,8 +3783,21 @@ module Pipeline =
                         match Map.tryFind application.TemplateTypeId typeTemplates with
                         | None when application.TemplateTypeId = builtins.Box ->
                             application.Arguments.Length <> 1
-                            || (application.Arguments.Head <> builtins.I32
-                                && application.Arguments.Head <> builtins.Bool)
+                            || application.Arguments.Head = builtins.Allocator
+                            || (body.TypeApplications
+                                |> List.exists (fun nested ->
+                                    nested.TypeId = application.Arguments.Head
+                                    && nested.TemplateTypeId = builtins.Box))
+                            || not application.FieldIds.IsEmpty
+                            || not application.CaseIds.IsEmpty
+                        | None when
+                            application.TemplateTypeId = builtins.View
+                            || application.TemplateTypeId = builtins.MutView
+                            || application.TemplateTypeId = builtins.Span
+                            || application.TemplateTypeId = builtins.MutableSpan
+                            || application.TemplateTypeId = builtins.List
+                            ->
+                            application.Arguments.Length <> 1
                             || not application.FieldIds.IsEmpty
                             || not application.CaseIds.IsEmpty
                         | None -> true
@@ -3566,6 +3869,8 @@ module Pipeline =
                 |> List.map _.TypeId
                 |> Set.ofList
                 |> Set.add builtins.I32
+                |> Set.add builtins.U8
+                |> Set.add builtins.USize
                 |> Set.add builtins.Bool
                 |> Set.add builtins.Unit
                 |> Set.add builtins.Allocator
@@ -3663,6 +3968,8 @@ module Pipeline =
             let rec dispositionCopy visiting typeId =
                 if
                     typeId = builtins.I32
+                    || typeId = builtins.U8
+                    || typeId = builtins.USize
                     || typeId = builtins.Bool
                     || typeId = builtins.Unit
                     || typeId = builtins.AllocError
@@ -3673,7 +3980,8 @@ module Pipeline =
                 else
                     match Map.tryFind typeId typeDefinitions with
                     | Some definition when definition.MoveOnlyRoot || definition.MustDropRoot -> false
-                    | Some { Kind = MirBox _ } -> false
+                    | Some { Kind = MirBox _ }
+                    | Some { Kind = MirList _ } -> false
                     | Some definition ->
                         (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                         |> List.forall (fun field -> dispositionCopy (Set.add typeId visiting) field.Type)
@@ -3770,7 +4078,8 @@ module Pipeline =
                     || (Map.tryFind typeId typeDefinitions
                         |> Option.exists (fun definition ->
                             match definition.Kind with
-                            | MirBox _ -> true
+                            | MirBox _
+                            | MirList _ -> true
                             | _ -> false)))
 
             let analyzeTakeDisposition (function': MirFunction) parameterLocal =
@@ -4224,6 +4533,10 @@ module Pipeline =
             let primitiveConst typeId (value: MirValue) =
                 match value.Kind with
                 | MirInt32Constant _ -> typeId = builtins.I32 && value.Type = typeId
+                | MirUnsignedConstant number ->
+                    value.Type = typeId
+                    && ((typeId = builtins.U8 && number <= uint64 System.Byte.MaxValue)
+                        || typeId = builtins.USize)
                 | MirBooleanConstant _ -> typeId = builtins.Bool && value.Type = typeId
                 | _ -> false
 
@@ -4257,7 +4570,8 @@ module Pipeline =
                             || (Map.tryFind opaque.ImplementerTypeId typeDefinitions
                                 |> Option.exists (fun definition ->
                                     match definition.Kind with
-                                    | MirBox _ -> true
+                                    | MirBox _
+                                    | MirList _ -> true
                                     | _ -> false))
                             || resultType <> opaque.TypeId
                             || not (
@@ -4594,6 +4908,10 @@ module Pipeline =
                 let runtimeInterfaceIds =
                     body.ErasedInterfaces |> List.map _.InterfaceId |> Set.ofList
 
+                let effectiveMethodRelations selected method' =
+                    RelationDescriptor.instantiateAssociated selected method'.RelationApplications method'.Relations
+                    |> Result.toOption
+
                 (effectiveFunctions
                  |> List.exists (fun function' ->
                      RelationDescriptor.validateSignature
@@ -4630,8 +4948,13 @@ module Pipeline =
                    <> (body.Interfaces |> List.sumBy (fun interface' -> interface'.Methods.Length))
                 || (body.Interfaces
                     |> List.exists (fun interface' ->
-                        (interface'.AssociatedRelations
-                         |> List.exists (RelationDescriptor.relations >> List.isEmpty >> not))
+                        interface'.AssociatedRelations.Length
+                        <> (interface'.AssociatedRelations |> List.map fst |> Set.ofList |> Set.count)
+                        || (interface'.AssociatedRelations
+                            |> List.exists (fun (_, value) ->
+                                match value with
+                                | ExactRelation descriptor -> not (RelationDescriptor.isAssociatedPreset descriptor)
+                                | ForwardedRelation -> false))
                         || (not interface'.Parameters.IsEmpty
                             && not (
                                 interface'.FailureConversion
@@ -4695,7 +5018,8 @@ module Pipeline =
                                        || (Map.tryFind typeId typeDefinitions
                                            |> Option.exists (fun definition ->
                                                match definition.Kind with
-                                               | MirBox _ -> true
+                                               | MirBox _
+                                               | MirList _ -> true
                                                | _ -> false)))
                                 || List.zip3 method'.ParameterTypes method'.ParameterUsings method'.ParameterModes
                                    |> List.exists (fun (typeId, using', mode) ->
@@ -4704,7 +5028,8 @@ module Pipeline =
                                            && (Map.tryFind typeId typeDefinitions
                                                |> Option.exists (fun definition ->
                                                    match definition.Kind with
-                                                   | MirBox _ -> true
+                                                   | MirBox _
+                                                   | MirList _ -> true
                                                    | _ -> false))))
                                 || (method'.ParameterTypes |> List.exists (validTypes.Contains >> not))))))
                 || (body.Conformances
@@ -4727,8 +5052,14 @@ module Pipeline =
                             || conformance.AssociatedTypes.Length <> interface'.AssociatedTypes.Length
                             || conformance.AssociatedConsts.Length <> interface'.AssociatedConsts.Length
                             || conformance.AssociatedRelations.Length <> interface'.AssociatedRelations.Length
+                            || (conformance.AssociatedRelations |> List.map fst)
+                               <> (interface'.AssociatedRelations |> List.map fst)
                             || (conformance.AssociatedRelations
-                                |> List.exists (RelationDescriptor.relations >> List.isEmpty >> not))
+                                |> List.exists (fun (_, value) ->
+                                    match value with
+                                    | ExactRelation descriptor ->
+                                        not (RelationDescriptor.isAssociatedPreset descriptor)
+                                    | ForwardedRelation -> false))
                             || slots.Length <> interface'.Methods.Length
                             || (slots |> Set.ofList)
                                <> (interface'.Methods |> List.map _.FunctionId |> Set.ofList)
@@ -4752,7 +5083,17 @@ module Pipeline =
                                     match Map.tryFind slot interfaceMethods with
                                     | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
                                         Map.tryFind target functionUsings <> Some method'.ParameterUsings
-                                        || Map.tryFind target functionRelations <> Some method'.Relations
+                                        || (effectiveMethodRelations conformance.AssociatedRelations method'
+                                            |> Option.bind (fun expected ->
+                                                match Map.tryFind target functionsById with
+                                                | Some targetFunction when
+                                                    method'.HasReceiver && not targetFunction.HasReceiver
+                                                    ->
+                                                    RelationDescriptor.receiverAsFirstParameter expected
+                                                    |> Result.toOption
+                                                | _ -> Some expected)
+                                            |> Option.forall (fun expected ->
+                                                Map.tryFind target functionRelations <> Some expected))
                                         || ((method'.Pure || method'.NoAlloc)
                                             && not (effectFunctionSafe Set.empty target))
                                         || ((method'.NoPanic || method'.NoTrap)
@@ -4781,7 +5122,8 @@ module Pipeline =
                     false
                 else
                     match Map.tryFind typeId typeDefinitions with
-                    | Some { Kind = MirBox _ } -> true
+                    | Some { Kind = MirBox _ }
+                    | Some { Kind = MirList _ } -> true
                     | Some definition ->
                         (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                         |> List.exists (fun field -> containsBox (Set.add typeId visiting) field.Type)
@@ -4806,11 +5148,18 @@ module Pipeline =
                 || (effectiveTypes
                     |> List.exists (fun definition ->
                         definition.TypeId = builtins.I32
+                        || definition.TypeId = builtins.U8
+                        || definition.TypeId = builtins.USize
                         || definition.TypeId = builtins.Bool
                         || definition.TypeId = builtins.Unit
                         || definition.TypeId = builtins.Allocator
                         || definition.TypeId = builtins.Box
-                        || definition.TypeId = builtins.AllocError))
+                        || definition.TypeId = builtins.AllocError
+                        || definition.TypeId = builtins.View
+                        || definition.TypeId = builtins.MutView
+                        || definition.TypeId = builtins.Span
+                        || definition.TypeId = builtins.MutableSpan
+                        || definition.TypeId = builtins.List))
                 || cases.Count
                    <> (effectiveTypes |> List.sumBy (fun definition -> definition.Cases.Length))
                 || fields.Count
@@ -4844,7 +5193,23 @@ module Pipeline =
                         | MirBox payload ->
                             not definition.Fields.IsEmpty
                             || not definition.Cases.IsEmpty
-                            || (payload <> builtins.I32 && payload <> builtins.Bool)))
+                            || not (validTypes.Contains payload)
+                            || payload = builtins.Allocator
+                            || containsBox Set.empty payload
+                        | MirList payload ->
+                            not definition.Fields.IsEmpty
+                            || not definition.Cases.IsEmpty
+                            || not (validTypes.Contains payload)
+                            || payload = builtins.Allocator
+                            || containsBox Set.empty payload
+                        | MirView payload
+                        | MirMutView payload
+                        | MirSpan payload
+                        | MirMutableSpan payload ->
+                            not definition.Fields.IsEmpty
+                            || not definition.Cases.IsEmpty
+                            || not (validTypes.Contains payload)
+                            || payload = builtins.Allocator))
                 || (effectiveTypes
                     |> List.exists (fun definition -> hasValueCycle Set.empty definition.TypeId))
             then
@@ -4885,6 +5250,15 @@ module Pipeline =
             else
                 let verifyFunction (function': MirFunction) =
                     let parameterLocals = function'.Parameters |> List.map _.LocalId |> Set.ofList
+
+                    let borrowedStorageParameters =
+                        function'.Parameters
+                        |> List.choose (fun parameter ->
+                            if parameter.Mode = Take then
+                                None
+                            else
+                                Some parameter.LocalId)
+                        |> Set.ofList
 
                     let provenanceTypes =
                         (function'.Parameters
@@ -4994,7 +5368,8 @@ module Pipeline =
                             || (Map.tryFind typeId typeDefinitions
                                 |> Option.exists (fun definition ->
                                     match definition.Kind with
-                                    | MirBox _ -> true
+                                    | MirBox _
+                                    | MirList _ -> true
                                     | _ -> false)))
                     then
                         Error "MIR036 invalid failure type"
@@ -5039,6 +5414,7 @@ module Pipeline =
                                     typeDefinitions
                                     functionsById
                                     interfaceMethods
+                                    body.Conformances
                                     mutableLocals
                                     function'
 
@@ -5046,9 +5422,13 @@ module Pipeline =
                                 function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
 
                             let rec validCleanupValue (value: MirValue) =
-                                (value.Type = builtins.I32 || value.Type = builtins.Bool)
+                                (value.Type = builtins.I32
+                                 || value.Type = builtins.U8
+                                 || value.Type = builtins.USize
+                                 || value.Type = builtins.Bool)
                                 && (match value.Kind with
                                     | MirInt32Constant _
+                                    | MirUnsignedConstant _
                                     | MirBooleanConstant _
                                     | MirLoadLocal _ -> true
                                     | _ -> false)
@@ -5300,7 +5680,8 @@ module Pipeline =
                                     |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
                                     |> Option.exists (fun definition ->
                                         match definition.Kind with
-                                        | MirBox _ -> true
+                                        | MirBox _
+                                        | MirList _ -> true
                                         | _ -> false))
 
                             let merge target (assigned, available, facts) =
@@ -5440,6 +5821,8 @@ module Pipeline =
                             let rec isCopy visiting typeId =
                                 if
                                     typeId = builtins.I32
+                                    || typeId = builtins.U8
+                                    || typeId = builtins.USize
                                     || typeId = builtins.Bool
                                     || typeId = builtins.Unit
                                     || typeId = builtins.AllocError
@@ -5452,7 +5835,8 @@ module Pipeline =
                                     | None -> false
                                     | Some definition ->
                                         match definition.Kind with
-                                        | MirBox _ -> false
+                                        | MirBox _
+                                        | MirList _ -> false
                                         | MirErasedInterface _ -> false
                                         | _ when definition.MoveOnlyRoot || definition.MustDropRoot -> false
                                         | _ ->
@@ -5463,7 +5847,8 @@ module Pipeline =
                                 Map.tryFind typeId typeDefinitions
                                 |> Option.exists (fun definition ->
                                     match definition.Kind with
-                                    | MirBox _ -> true
+                                    | MirBox _
+                                    | MirList _ -> true
                                     | _ -> false)
 
                             let rec storageOwners (value: MirValue) =
@@ -5701,15 +6086,24 @@ module Pipeline =
                                                 match remaining with
                                                 | [] -> current = value.Type
                                                 | (owner, field) :: rest ->
-                                                    current = owner
-                                                    && (Map.tryFind owner typeDefinitions
-                                                        |> Option.exists (fun definition ->
-                                                            definition.Kind = MirStruct
-                                                            || definition.Kind = MirViewStruct))
-                                                    && (match Map.tryFind field fields with
-                                                        | Some(fieldOwner, fieldType) when fieldOwner = owner ->
+                                                    if current <> owner then
+                                                        false
+                                                    else
+                                                        let fieldOwner =
+                                                            Map.tryFind owner typeDefinitions
+                                                            |> Option.bind (fun definition ->
+                                                                match definition.Kind with
+                                                                | MirStruct
+                                                                | MirViewStruct -> Some owner
+                                                                | MirMutView payload -> Some payload
+                                                                | _ -> None)
+
+                                                        match fieldOwner, Map.tryFind field fields with
+                                                        | Some expectedOwner, Some(actualOwner, fieldType) when
+                                                            actualOwner = expectedOwner
+                                                            ->
                                                             validPath fieldType rest
-                                                        | _ -> false)
+                                                        | _ -> false
 
                                             if
                                                 path.IsEmpty
@@ -5744,7 +6138,8 @@ module Pipeline =
                                             Map.tryFind value.Type typeDefinitions
                                             |> Option.exists (fun definition ->
                                                 match definition.Kind with
-                                                | MirBox _ -> true
+                                                | MirBox _
+                                                | MirList _ -> true
                                                 | _ -> false)
                                             ->
                                             problem <- Some "MIR044 owned Box value cannot be discarded"
@@ -5811,7 +6206,8 @@ module Pipeline =
                                             && (Map.tryFind typeId typeDefinitions
                                                 |> Option.exists (fun definition ->
                                                     match definition.Kind with
-                                                    | MirBox _ -> true
+                                                    | MirBox _
+                                                    | MirList _ -> true
                                                     | _ -> false))
                                             && assigned.Contains local
                                             && available.Contains local
@@ -5845,12 +6241,14 @@ module Pipeline =
                                         (expectedPhase = Primitive || expectedPhase = CodegenReady)
                                         && (available
                                             |> Set.exists (fun local ->
-                                                Map.tryFind local locals
-                                                |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
-                                                |> Option.exists (fun definition ->
-                                                    match definition.Kind with
-                                                    | MirBox _ -> true
-                                                    | _ -> false)))
+                                                not (borrowedStorageParameters.Contains local)
+                                                && (Map.tryFind local locals
+                                                    |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
+                                                    |> Option.exists (fun definition ->
+                                                        match definition.Kind with
+                                                        | MirBox _
+                                                        | MirList _ -> true
+                                                        | _ -> false))))
 
                                     let hasUnresolvedOwner failureEdge (available: Set<LocalId>) =
                                         not function'.IsCleanup
@@ -5874,7 +6272,8 @@ module Pipeline =
                                         | Ok(), Ok nextAvailable ->
                                             let nextAvailable =
                                                 match value.Kind, Map.tryFind value.Type typeDefinitions with
-                                                | MirLoadLocal local, Some { Kind = MirBox _ } ->
+                                                | MirLoadLocal local, Some { Kind = MirBox _ }
+                                                | MirLoadLocal local, Some { Kind = MirList _ } ->
                                                     Set.remove local nextAvailable
                                                 | _ -> nextAvailable
 
@@ -5969,18 +6368,19 @@ module Pipeline =
                                         && ids.Contains(BlockId.value success)
                                         && ids.Contains(BlockId.value failure)
                                         && dedicatedEdges block.Id success failure
-                                        && (payloadType = builtins.I32 || payloadType = builtins.Bool)
                                         && (Map.tryFind boxType typeDefinitions
-                                            |> Option.exists (fun definition -> definition.Kind = MirBox payloadType))
+                                            |> Option.exists (fun definition ->
+                                                definition.Kind = MirBox payloadType
+                                                || definition.Kind = MirList payloadType))
                                         ->
+                                        let modes, types =
+                                            match typeDefinitions[boxType].Kind with
+                                            | MirBox _ -> [ Take; Look ], [ payloadType; builtins.Allocator ]
+                                            | MirList _ -> [ Look; Look ], [ builtins.USize; builtins.Allocator ]
+                                            | _ -> invalidOp "unreachable storage owner"
+
                                         match
-                                            verifyInvokeArguments
-                                                block.Id
-                                                assigned
-                                                facts
-                                                [ Take; Look ]
-                                                [ payloadType; builtins.Allocator ]
-                                                arguments,
+                                            verifyInvokeArguments block.Id assigned facts modes types arguments,
                                             ownership
                                                 available
                                                 { Kind = MirCall(function'.FunctionId, arguments)
@@ -5997,18 +6397,19 @@ module Pipeline =
                                         && ids.Contains(BlockId.value success)
                                         && ids.Contains(BlockId.value failure)
                                         && dedicatedEdges block.Id success failure
-                                        && (payloadType = builtins.I32 || payloadType = builtins.Bool)
                                         && (Map.tryFind boxType typeDefinitions
-                                            |> Option.exists (fun definition -> definition.Kind = MirBox payloadType))
+                                            |> Option.exists (fun definition ->
+                                                definition.Kind = MirBox payloadType
+                                                || definition.Kind = MirList payloadType))
                                         ->
+                                        let modes, types =
+                                            match typeDefinitions[boxType].Kind with
+                                            | MirBox _ -> [ Take; Look ], [ payloadType; builtins.Allocator ]
+                                            | MirList _ -> [ Look; Look ], [ builtins.USize; builtins.Allocator ]
+                                            | _ -> invalidOp "unreachable storage owner"
+
                                         match
-                                            verifyInvokeArguments
-                                                block.Id
-                                                assigned
-                                                facts
-                                                [ Take; Look ]
-                                                [ payloadType; builtins.Allocator ]
-                                                arguments,
+                                            verifyInvokeArguments block.Id assigned facts modes types arguments,
                                             ownership
                                                 available
                                                 { Kind = MirCall(function'.FunctionId, arguments)
@@ -6295,6 +6696,7 @@ module Pipeline =
         (cases: Map<CaseId, HirCaseDefinition>)
         (panicFunctions: Set<FunctionId>)
         (panicInterfaceMethods: Set<FunctionId>)
+        (carriesView: TypeId -> bool)
         (body: HirBody)
         =
         let drafts = ResizeArray<BlockDraft>()
@@ -6495,6 +6897,7 @@ module Pipeline =
 
             match expression.Kind with
             | HirInt32Constant value -> result (MirInt32Constant value)
+            | HirUnsignedConstant value -> result (MirUnsignedConstant value)
             | HirBooleanConstant value -> result (MirBooleanConstant value)
             | HirUnitConstant -> result MirUnitConstant
             | HirPanic ->
@@ -6857,6 +7260,58 @@ module Pipeline =
                 block,
                 { Kind = MirUnary(MirNegate, operand)
                   Type = expression.Type }
+            | HirUnary(HirUSizeFromU8, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirUSizeFromU8, operand)
+                  Type = expression.Type }
+            | HirUnary(HirBoxGet, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirBoxGet, operand)
+                  Type = expression.Type }
+            | HirUnary(HirBoxGetMut, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirBoxGetMut, operand)
+                  Type = expression.Type }
+            | HirUnary(HirSpanCount, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirSpanCount, operand)
+                  Type = expression.Type }
+            | HirUnary(HirMutableSpanCount, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirMutableSpanCount, operand)
+                  Type = expression.Type }
+            | HirUnary(HirMutableSpanAsSpan, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirMutableSpanAsSpan, operand)
+                  Type = expression.Type }
+            | HirUnary((HirListCount | HirListCapacity | HirListIsEmpty | HirListAsSpan | HirListAsMutableSpan as operation),
+                       operand) ->
+                let block, operand = lowerExpression block operand
+
+                let operation =
+                    match operation with
+                    | HirListCount -> MirListCount
+                    | HirListCapacity -> MirListCapacity
+                    | HirListIsEmpty -> MirListIsEmpty
+                    | HirListAsSpan -> MirListAsSpan
+                    | HirListAsMutableSpan -> MirListAsMutableSpan
+                    | _ -> invalidOp "unreachable list intrinsic"
+
+                block,
+                { Kind = MirUnary(operation, operand)
+                  Type = expression.Type }
             | HirBinary(left, operation, right) ->
                 let block, left = lowerExpression block left
 
@@ -6879,6 +7334,10 @@ module Pipeline =
                     | HirLessEqual -> MirLessEqual
                     | HirGreater -> MirGreater
                     | HirGreaterEqual -> MirGreaterEqual
+                    | HirSpanGetChecked -> MirSpanGetChecked
+                    | HirMutableSpanGetChecked -> MirMutableSpanGetChecked
+                    | HirMutableSpanGetMutChecked -> MirMutableSpanGetMutChecked
+                    | HirListGetChecked -> MirListGetChecked
 
                 block,
                 { Kind = MirBinary(left, operation, right)
@@ -7251,7 +7710,7 @@ module Pipeline =
                         let block, value = lowerExpression block expression
 
                         if block.Terminator.IsNone then
-                            if nextActive.IsEmpty then
+                            if carriesView value.Type && nextActive.IsEmpty then
                                 block.Terminator <- Some(MirReturn value)
                             else
                                 block.Instructions.Add(MirDeclareLocal(returnLocal, false, value.Type))
@@ -7677,6 +8136,43 @@ module Pipeline =
 
         let allTypes = hir.Types @ materializedApplications
 
+        let typeDefinitions =
+            allTypes
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let rec carriesView visiting typeId =
+            if
+                typeId = builtins.I32
+                || typeId = builtins.U8
+                || typeId = builtins.USize
+                || typeId = builtins.Bool
+                || typeId = builtins.Unit
+                || typeId = builtins.Allocator
+                || typeId = builtins.AllocError
+            then
+                false
+            elif Set.contains typeId visiting then
+                false
+            else
+                match Map.tryFind typeId typeDefinitions with
+                | None -> true
+                | Some definition when
+                    definition.Kind = HirViewStruct
+                    || (match definition.Kind with
+                        | HirView _
+                        | HirMutView _
+                        | HirSpan _
+                        | HirMutableSpan _ -> true
+                        | _ -> false)
+                    ->
+                    true
+                | Some definition ->
+                    (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                    |> List.exists (fun field -> carriesView (Set.add typeId visiting) field.Type)
+
+        let carriesView = carriesView Set.empty
+
         let cases =
             allTypes
             |> List.collect _.Cases
@@ -7698,6 +8194,9 @@ module Pipeline =
             match value.Kind with
             | HirInt32Constant number ->
                 { Kind = MirInt32Constant number
+                  Type = value.Type }
+            | HirUnsignedConstant number ->
+                { Kind = MirUnsignedConstant number
                   Type = value.Type }
             | HirBooleanConstant boolean ->
                 { Kind = MirBooleanConstant boolean
@@ -7725,6 +8224,11 @@ module Pipeline =
                         | HirOpaque representation -> MirOpaque representation
                         | HirErasedInterface interfaceId -> MirErasedInterface interfaceId
                         | HirBox payload -> MirBox payload
+                        | HirView payload -> MirView payload
+                        | HirMutView payload -> MirMutView payload
+                        | HirSpan payload -> MirSpan payload
+                        | HirMutableSpan payload -> MirMutableSpan payload
+                        | HirList payload -> MirList payload
                       Fields = definition.Fields |> List.map lowerField
                       Cases =
                         definition.Cases
@@ -7750,6 +8254,11 @@ module Pipeline =
                             | HirOpaque representation -> MirOpaque representation
                             | HirErasedInterface interfaceId -> MirErasedInterface interfaceId
                             | HirBox payload -> MirBox payload
+                            | HirView payload -> MirView payload
+                            | HirMutView payload -> MirMutView payload
+                            | HirSpan payload -> MirSpan payload
+                            | HirMutableSpan payload -> MirMutableSpan payload
+                            | HirList payload -> MirList payload
                           Fields = template.Definition.Fields |> List.map lowerField
                           Cases =
                             template.Definition.Cases
@@ -7777,6 +8286,7 @@ module Pipeline =
                             cases
                             panicFunctions
                             panicInterfaceMethods
+                            carriesView
                             template.Body
                       Parameters = template.Parameters |> List.map (fun parameter -> { TypeId = parameter.TypeId }) })
               FunctionApplications =
@@ -7826,6 +8336,7 @@ module Pipeline =
                               NoPanic = method'.NoPanic
                               NoTrap = method'.NoTrap
                               Relations = method'.Relations
+                              RelationApplications = method'.RelationApplications
                               HasDefault = method'.HasDefault }) })
               Conformances =
                 hir.Conformances
@@ -7854,7 +8365,9 @@ module Pipeline =
                       InterfaceArguments = erased.InterfaceArguments })
               Functions =
                 hir.Bodies
-                |> List.map (lowerFunction builtins fieldDefinitions cases panicFunctions panicInterfaceMethods) }
+                |> List.map (
+                    lowerFunction builtins fieldDefinitions cases panicFunctions panicInterfaceMethods carriesView
+                ) }
 
         MirBody(builtins, captureEventEffectAuthority lowered, lowered)
 
@@ -8239,7 +8752,8 @@ module Pipeline =
                 body.Types
                 |> List.choose (fun definition ->
                     match definition.Kind with
-                    | MirBox _ -> Some definition.TypeId
+                    | MirBox _
+                    | MirList _ -> Some definition.TypeId
                     | _ -> None)
                 |> Set.ofList
 

@@ -6,7 +6,19 @@ open System.Globalization
 open Buk.Base
 open Buk.SourceSyntax
 
-type BoundUnaryOperator = BoundNegate
+type BoundUnaryOperator =
+    | BoundNegate
+    | BoundUSizeFromU8
+    | BoundBoxGet
+    | BoundBoxGetMut
+    | BoundSpanCount
+    | BoundMutableSpanCount
+    | BoundMutableSpanAsSpan
+    | BoundListCount
+    | BoundListCapacity
+    | BoundListIsEmpty
+    | BoundListAsSpan
+    | BoundListAsMutableSpan
 
 type BoundFailureConversion =
     | BoundFailureIdentity
@@ -34,6 +46,10 @@ type BoundBinaryOperator =
     | BoundLessEqual
     | BoundGreater
     | BoundGreaterEqual
+    | BoundSpanGetChecked
+    | BoundMutableSpanGetChecked
+    | BoundMutableSpanGetMutChecked
+    | BoundListGetChecked
 
 type BoundPattern =
     | BoundWildcard
@@ -52,6 +68,7 @@ type BoundMatchArm =
 
 and BoundExpressionKind =
     | BoundInt32Constant of int32
+    | BoundUnsignedConstant of uint64
     | BoundBooleanConstant of bool
     | BoundUnitConstant
     | BoundLocal of LocalId
@@ -144,6 +161,11 @@ type SemanticTypeKind =
     | OpaqueType of TypeId
     | ErasedInterfaceType of InterfaceId
     | BoxType of TypeId
+    | ViewType of TypeId
+    | MutViewType of TypeId
+    | SpanType of TypeId
+    | MutableSpanType of TypeId
+    | ListType of TypeId
 
 type SemanticField =
     { FieldId: FieldId
@@ -215,6 +237,7 @@ type SemanticInterfaceMethod =
       NoPanic: bool
       NoTrap: bool
       Relations: RelationDescriptor
+      RelationApplications: AssociatedRelationApplication list
       HasDefault: bool }
 
 type SemanticInterface =
@@ -226,7 +249,7 @@ type SemanticInterface =
       Constraints: SemanticConstraint list
       AssociatedTypes: (string * TypeId * TypeId option) list
       AssociatedConsts: (string * TypeId * BoundExpression option) list
-      AssociatedRelations: (string * RelationDescriptor) list
+      AssociatedRelations: (string * AssociatedRelationValue) list
       Methods: SemanticInterfaceMethod list }
 
 type SemanticConformance =
@@ -236,7 +259,7 @@ type SemanticConformance =
       InterfaceArguments: TypeId list
       AssociatedTypes: (string * TypeId) list
       AssociatedConsts: (string * BoundExpression) list
-      AssociatedRelations: (string * RelationDescriptor) list
+      AssociatedRelations: (string * AssociatedRelationValue) list
       MethodBindings: (FunctionId * FunctionId) list }
 
 type SemanticOpaqueInterface =
@@ -341,7 +364,15 @@ type private TypeApplicationDraft =
 
 and private TypeApplicationTemplate =
     | DeclaredTemplate of TypeHeader
-    | BuiltinBoxTemplate
+    | BuiltinTemplate of BuiltinTypeTemplate
+
+and private BuiltinTypeTemplate =
+    | BuiltinBox
+    | BuiltinView
+    | BuiltinMutView
+    | BuiltinSpan
+    | BuiltinMutableSpan
+    | BuiltinList
 
 type private LocalBinding =
     { Id: LocalId
@@ -356,8 +387,21 @@ module Binding =
         match tokens with
         | [ { Kind = Dot }
             { Kind = Identifier
-              Text = "Independent" } ] -> Ok RelationDescriptor.independent
-        | _ -> Error "only the canonical .Independent relation descriptor is currently reducible"
+              Text = "Independent" } ] -> Ok(ExactRelation RelationDescriptor.independent)
+        | [ { Kind = Dot }
+            { Kind = Identifier
+              Text = "StableShared" } ] -> Ok(ExactRelation RelationDescriptor.stableShared)
+        | [ { Kind = Dot }
+            { Kind = Identifier
+              Text = "SharedLend" } ] -> Ok(ExactRelation RelationDescriptor.sharedLend)
+        | [ { Kind = Dot }
+            { Kind = Identifier
+              Text = "ExclusiveLend" } ] -> Ok(ExactRelation RelationDescriptor.exclusiveLend)
+        | [ { Kind = Dot }
+            { Kind = Identifier
+              Text = "Forwarded" } ] -> Ok ForwardedRelation
+        | _ ->
+            Error "associated relation must be .Independent, .StableShared, .SharedLend, .ExclusiveLend, or .Forwarded"
 
     let private relationNames =
         set
@@ -400,7 +444,7 @@ module Binding =
         (receiverMode: PassingMode option)
         (parameters: ParameterSyntax list)
         (validatePath: BoundaryRoot -> string list -> bool)
-        (resolveApplied: string -> RelationDescriptor option)
+        (resolveApplied: string -> AssociatedRelationValue option)
         (items: BracketItemSyntax list)
         =
         let map2 mapping left right =
@@ -558,10 +602,22 @@ module Binding =
                         arguments.Tail
                         |> List.map bindPlace
                         |> sequenceResults
-                        |> Result.bind (fun _ ->
+                        |> Result.bind (fun places ->
                             match relationName |> Option.bind resolveApplied with
-                            | Some descriptor when RelationDescriptor.relations descriptor |> List.isEmpty -> Ok()
-                            | Some _ -> Error "non-independent associated relation application is not implemented"
+                            | Some(ExactRelation descriptor) when places.Length = 2 ->
+                                RelationDescriptor.apply places[0] places[1] descriptor
+                                |> Result.map (fun _ ->
+                                    { Name = relationName.Value
+                                      Target = places[0]
+                                      Source = places[1] })
+                                |> Result.mapError (sprintf "%A")
+                            | Some(ExactRelation _) -> Error "'applies' expects exactly target and source places"
+                            | Some ForwardedRelation when places.Length = 2 ->
+                                Ok
+                                    { Name = relationName.Value
+                                      Target = places[0]
+                                      Source = places[1] }
+                            | Some ForwardedRelation -> Error "'applies' expects exactly target and source places"
                             | None -> Error "unknown associated relation in 'applies'")
                 | _ -> Error "'applies' contract is missing ')'"
             | _ -> Error "malformed 'applies' contract"
@@ -569,22 +625,34 @@ module Binding =
         items
         |> List.map (fun item ->
             match item.Tokens with
-            | [ { Kind = Identifier; Text = name } ] when effectNames.Contains name -> Ok []
+            | [ { Kind = Identifier; Text = name } ] when effectNames.Contains name -> Ok([], [])
             | { Kind = Identifier; Text = name } :: _ when relationNames.Contains name ->
-                bindRelation item |> Result.map List.singleton
-            | { Kind = Identifier; Text = "applies" } :: _ -> bindApplied item |> Result.map (fun () -> [])
+                bindRelation item |> Result.map (fun relation -> [ relation ], [])
+            | { Kind = Identifier; Text = "applies" } :: _ ->
+                bindApplied item |> Result.map (fun application -> [], [ application ])
             | { Text = name } :: _ -> Error $"unsupported function contract '{name}'"
             | [] -> Error "empty function contract")
         |> sequenceResults
-        |> Result.map List.concat
-        |> Result.bind (RelationDescriptor.create >> Result.mapError (sprintf "%A"))
+        |> Result.bind (fun values ->
+            values
+            |> List.collect fst
+            |> RelationDescriptor.create
+            |> Result.mapError (sprintf "%A")
+            |> Result.map (fun descriptor -> descriptor, (values |> List.collect snd)))
 
     let private reservedTypeName name =
         name = "i32"
+        || name = "u8"
+        || name = "usize"
         || name = "bool"
         || name = "Unit"
         || name = "Allocator"
         || name = "Box"
+        || name = "View"
+        || name = "MutView"
+        || name = "Span"
+        || name = "MutableSpan"
+        || name = "List"
         || name = "AllocError"
 
     let private diagnostic id (tree: SyntaxTree) range message =
@@ -710,7 +778,7 @@ module Binding =
 
                     bindFunctionRelations syntax.Receiver syntax.Parameters validatePath (fun _ -> None) syntax.Effects
                     |> Result.mapError (fun message -> diagnostic "SEM201" tree syntax.Range message)
-                    |> Result.map (fun relations ->
+                    |> Result.map (fun (relations, _) ->
                         { Syntax = syntax
                           FunctionId = functionId
                           BodyId = bodyId
@@ -774,6 +842,9 @@ module Binding =
         (isOpaqueReturn: TypeId -> bool)
         (bindOpaqueReturn: TypeId -> BoundExpression -> Result<BoundExpression, Diagnostic>)
         (bindErasedArgument: TypeId -> BoundExpression -> Result<BoundExpression, Diagnostic>)
+        (requestBuiltinApplication: BuiltinTypeTemplate -> TypeId -> TypeId)
+        (requestNamedApplication: string -> TypeId -> TypeId option)
+        (resolveBuiltinApplication: TypeId -> (SemanticTypeKind * bool) option)
         (initialContext: SemanticContext)
         (header: FunctionHeader)
         =
@@ -789,6 +860,21 @@ module Binding =
 
         let deferredThunks =
             ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>()
+
+        let tryDefinition typeId =
+            Map.tryFind typeId typeDefinitions
+            |> Option.orElseWith (fun () ->
+                resolveBuiltinApplication typeId
+                |> Option.map (fun (kind, moveOnly) ->
+                    { TypeId = typeId
+                      Name = ""
+                      Exported = true
+                      Kind = kind
+                      MoveOnlyRoot = moveOnly
+                      MustDropRoot = false
+                      Fields = []
+                      Cases = []
+                      Origin = TextRange.create 0 0 }))
 
         let bindCaptured bind syntax =
             let previous = captureFailure
@@ -814,6 +900,8 @@ module Binding =
         let rec isCopy visiting typeId =
             if
                 typeId = builtins.I32
+                || typeId = builtins.U8
+                || typeId = builtins.USize
                 || typeId = builtins.Bool
                 || typeId = builtins.Unit
                 || typeId = builtins.AllocError
@@ -822,11 +910,12 @@ module Binding =
             elif Set.contains typeId visiting then
                 true
             else
-                match Map.tryFind typeId typeDefinitions with
+                match tryDefinition typeId with
                 | None -> false
                 | Some definition ->
                     match definition.Kind with
-                    | BoxType _ -> false
+                    | BoxType _
+                    | ListType _ -> false
                     | ErasedInterfaceType _ -> false
                     | OpaqueType representation -> isCopy (Set.add typeId visiting) representation
                     | _ when definition.MoveOnlyRoot || definition.MustDropRoot -> false
@@ -838,7 +927,7 @@ module Binding =
             if Set.contains typeId visiting then
                 false
             else
-                match Map.tryFind typeId typeDefinitions with
+                match tryDefinition typeId with
                 | None -> false
                 | Some definition ->
                     definition.MustDropRoot
@@ -879,10 +968,11 @@ module Binding =
             expressionLocals expression |> List.filter armedUses.ContainsKey |> Set.ofList
 
         let isBox typeId =
-            Map.tryFind typeId typeDefinitions
+            tryDefinition typeId
             |> Option.exists (fun definition ->
                 match definition.Kind with
-                | BoxType _ -> true
+                | BoxType _
+                | ListType _ -> true
                 | _ -> false)
 
         let addLocal name type' mutable' range =
@@ -998,7 +1088,7 @@ module Binding =
             | BooleanPattern(token, _) ->
                 Error(diagnostic "SEM049" tree token.Range "pattern literal has the wrong type")
             | ProductPattern(typeName, syntaxFields, hasRest, range) ->
-                match Map.tryFind subjectType typeDefinitions with
+                match tryDefinition subjectType with
                 | None -> Error(diagnostic "SEM069" tree range "product pattern requires a product type")
                 | Some definition when definition.Kind <> StructType && definition.Kind <> ViewStructType ->
                     Error(diagnostic "SEM069" tree range "product pattern requires a product type")
@@ -1078,7 +1168,7 @@ module Binding =
                                         )
                                     )
             | CasePattern(typeName, caseName, payload, range) ->
-                match Map.tryFind subjectType typeDefinitions, caseName with
+                match tryDefinition subjectType, caseName with
                 | None, _ -> Error(diagnostic "SEM050" tree range "case pattern requires a sum type")
                 | _, None -> Error(diagnostic "SEM051" tree range "case name is missing")
                 | Some definition, Some caseName ->
@@ -1134,7 +1224,7 @@ module Binding =
                                 )
 
         let resultShape typeId =
-            Map.tryFind typeId typeDefinitions
+            tryDefinition typeId
             |> Option.bind (fun (definition: SemanticTypeDefinition) ->
                 if
                     not (isResultApplication typeId)
@@ -1260,21 +1350,30 @@ module Binding =
             let range = expressionRange syntax
 
             let binary (leftSyntax: ExpressionSyntax) operator (rightSyntax: ExpressionSyntax) =
-                let bindOperand syntax =
-                    match operator with
-                    | Add
-                    | Subtract
-                    | Multiply
-                    | Divide
-                    | Remainder
-                    | LessThan
-                    | LessThanOrEqual
-                    | GreaterThan
-                    | GreaterThanOrEqual -> bindExpected builtins.I32 bindExpression syntax
-                    | _ -> bindWithoutExpected bindExpression syntax
+                let isInteger typeId =
+                    typeId = builtins.I32 || typeId = builtins.U8 || typeId = builtins.USize
 
-                let left = bindOperand leftSyntax
-                let right = bindOperand rightSyntax
+                let left, right =
+                    match expectedType with
+                    | Some expected when isInteger expected ->
+                        bindExpected expected bindExpression leftSyntax,
+                        bindExpected expected bindExpression rightSyntax
+                    | _ ->
+                        match leftSyntax with
+                        | IntegerExpression _ ->
+                            let right = bindWithoutExpected bindExpression rightSyntax
+
+                            match right with
+                            | Ok value when isInteger value.Type ->
+                                bindExpected value.Type bindExpression leftSyntax, right
+                            | _ -> bindWithoutExpected bindExpression leftSyntax, right
+                        | _ ->
+                            let left = bindWithoutExpected bindExpression leftSyntax
+
+                            match left with
+                            | Ok value when isInteger value.Type ->
+                                left, bindExpected value.Type bindExpression rightSyntax
+                            | _ -> left, bindWithoutExpected bindExpression rightSyntax
 
                 let left, right =
                     match left, right with
@@ -1307,12 +1406,12 @@ module Binding =
                         | _ -> None
 
                     match arithmetic, comparison with
-                    | Some operation, _ when left.Type = builtins.I32 ->
+                    | Some operation, _ when isInteger left.Type ->
                         Ok
                             { Kind = BoundBinary(left, operation, right)
-                              Type = builtins.I32
+                              Type = left.Type
                               Origin = range }
-                    | _, Some operation when left.Type = builtins.I32 || left.Type = builtins.Bool ->
+                    | _, Some operation when isInteger left.Type || left.Type = builtins.Bool ->
                         Ok
                             { Kind = BoundBinary(left, operation, right)
                               Type = builtins.Bool
@@ -1380,7 +1479,7 @@ module Binding =
                 match resolveTypeExpression typeExpression with
                 | Error problem -> Error problem
                 | Ok typeId ->
-                    match Map.tryFind typeId typeDefinitions with
+                    match tryDefinition typeId with
                     | None -> Error(diagnostic "SEM055" tree range "case selection requires a sum type")
                     | Some definition ->
                         match definition.Cases |> List.tryFind (fun case -> case.Name = caseName.Text) with
@@ -1503,7 +1602,7 @@ module Binding =
                         let suppliedMode, operand = passing syntax
 
                         let bind mode retires =
-                            (match Map.tryFind expectedType typeDefinitions with
+                            (match tryDefinition expectedType with
                              | Some { Kind = ErasedInterfaceType _ } ->
                                  match operand with
                                  | NameExpression _ ->
@@ -1879,19 +1978,13 @@ module Binding =
                                   Type = resultType
                                   Origin = range }))
 
-            let bindBoxCreate (name: Token) boxType payloadType arguments =
-                bindArguments
-                    name
-                    [ "value"; "storage" ]
-                    [ false; true ]
-                    [ Take; Look ]
-                    [ payloadType; builtins.Allocator ]
-                    arguments
+            let bindStorageCreate (name: Token) ownerType payloadType names modes types arguments =
+                bindArguments name names [ false; true ] modes types arguments
                 |> Result.bind (fun values ->
                     if captureFailure then
                         Ok
                             { Kind = BoundBoxCreate(payloadType, BoundCapture, values)
-                              Type = boxType
+                              Type = ownerType
                               Origin = range }
                     else
                         match header.FailureType with
@@ -1909,18 +2002,52 @@ module Binding =
                                 validateMustDropExit true range
 
                                 { Kind = BoundBoxCreate(payloadType, BoundPropagate conversion, values)
-                                  Type = boxType
+                                  Type = ownerType
                                   Origin = range }))
+
+            let bindBoxCreate name boxType payloadType arguments =
+                bindStorageCreate
+                    name
+                    boxType
+                    payloadType
+                    [ "value"; "storage" ]
+                    [ Take; Look ]
+                    [ payloadType; builtins.Allocator ]
+                    arguments
+
+            let bindListCreate name listType payloadType arguments =
+                bindStorageCreate
+                    name
+                    listType
+                    payloadType
+                    [ "capacity"; "storage" ]
+                    [ Look; Look ]
+                    [ builtins.USize; builtins.Allocator ]
+                    arguments
 
             match syntax with
             | IntegerExpression token ->
-                match Int32.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
-                | true, value ->
-                    Ok
-                        { Kind = BoundInt32Constant value
-                          Type = builtins.I32
-                          Origin = token.Range }
-                | false, _ -> Error(diagnostic "SEM006" tree token.Range "integer literal is outside i32 range")
+                let typeId = expectedType |> Option.defaultValue builtins.I32
+
+                if typeId = builtins.U8 || typeId = builtins.USize then
+                    match UInt64.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
+                    | true, value when typeId = builtins.USize || value <= uint64 Byte.MaxValue ->
+                        Ok
+                            { Kind = BoundUnsignedConstant value
+                              Type = typeId
+                              Origin = token.Range }
+                    | _ ->
+                        let name = if typeId = builtins.U8 then "u8" else "usize"
+
+                        Error(diagnostic "SEM006" tree token.Range $"integer literal is outside {name} range")
+                else
+                    match Int32.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
+                    | true, value ->
+                        Ok
+                            { Kind = BoundInt32Constant value
+                              Type = builtins.I32
+                              Origin = token.Range }
+                    | false, _ -> Error(diagnostic "SEM006" tree token.Range "integer literal is outside i32 range")
             | BooleanExpression(token, value) ->
                 Ok
                     { Kind = BoundBooleanConstant value
@@ -2189,55 +2316,212 @@ module Binding =
                 | Ok _ -> Error(diagnostic "SEM016" tree range "negation requires i32")
                 | Error problem -> Error problem
             | BinaryExpression(left, operator, right, _) -> binary left operator right
+            | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
+                typeName.Text = "usize" && methodName.Text = "From"
+                ->
+                bindExpected builtins.U8 bindExpression argument
+                |> Result.bind (fun value ->
+                    if value.Type = builtins.U8 then
+                        Ok
+                            { Kind = BoundUnary(BoundUSizeFromU8, value)
+                              Type = builtins.USize
+                              Origin = range }
+                    else
+                        Error(diagnostic "SEM205" tree range "usize.From requires u8"))
+            | CallExpression(MemberExpression((NameExpression receiverName as receiverSyntax), Some methodName, _),
+                             [],
+                             _) when locals.ContainsKey receiverName.Text ->
+                let local = locals[receiverName.Text]
+
+                match tryDefinition local.Type, methodName.Text with
+                | Some { Kind = BoxType payloadType }, "Get" ->
+                    bindExpression receiverSyntax
+                    |> Result.map (fun receiver ->
+                        { Kind = BoundUnary(BoundBoxGet, receiver)
+                          Type = requestBuiltinApplication BuiltinView payloadType
+                          Origin = range })
+                | Some { Kind = BoxType payloadType }, "GetMut" when not local.Mutable ->
+                    Error(diagnostic "SEM202" tree range "Box.GetMut requires a mutable owner")
+                | Some { Kind = BoxType payloadType }, "GetMut" ->
+                    bindExpression receiverSyntax
+                    |> Result.map (fun receiver ->
+                        { Kind = BoundUnary(BoundBoxGetMut, receiver)
+                          Type = requestBuiltinApplication BuiltinMutView payloadType
+                          Origin = range })
+                | Some { Kind = SpanType _ }, "Count" ->
+                    bindExpression receiverSyntax
+                    |> Result.map (fun receiver ->
+                        { Kind = BoundUnary(BoundSpanCount, receiver)
+                          Type = builtins.USize
+                          Origin = range })
+                | Some { Kind = MutableSpanType _ }, "Count" ->
+                    bindExpression receiverSyntax
+                    |> Result.map (fun receiver ->
+                        { Kind = BoundUnary(BoundMutableSpanCount, receiver)
+                          Type = builtins.USize
+                          Origin = range })
+                | Some { Kind = MutableSpanType payloadType }, "AsSpan" ->
+                    bindExpression receiverSyntax
+                    |> Result.map (fun receiver ->
+                        { Kind = BoundUnary(BoundMutableSpanAsSpan, receiver)
+                          Type = requestBuiltinApplication BuiltinSpan payloadType
+                          Origin = range })
+                | Some { Kind = ListType _ }, "Count" ->
+                    bindExpression receiverSyntax
+                    |> Result.map (fun receiver ->
+                        { Kind = BoundUnary(BoundListCount, receiver)
+                          Type = builtins.USize
+                          Origin = range })
+                | Some { Kind = ListType _ }, "Capacity" ->
+                    bindExpression receiverSyntax
+                    |> Result.map (fun receiver ->
+                        { Kind = BoundUnary(BoundListCapacity, receiver)
+                          Type = builtins.USize
+                          Origin = range })
+                | Some { Kind = ListType _ }, "IsEmpty" ->
+                    bindExpression receiverSyntax
+                    |> Result.map (fun receiver ->
+                        { Kind = BoundUnary(BoundListIsEmpty, receiver)
+                          Type = builtins.Bool
+                          Origin = range })
+                | Some { Kind = ListType payloadType }, "AsSpan" ->
+                    bindExpression receiverSyntax
+                    |> Result.map (fun receiver ->
+                        { Kind = BoundUnary(BoundListAsSpan, receiver)
+                          Type = requestBuiltinApplication BuiltinSpan payloadType
+                          Origin = range })
+                | Some { Kind = ListType _ }, "AsMutableSpan" when not local.Mutable ->
+                    Error(diagnostic "SEM202" tree range "List.AsMutableSpan requires a mutable list")
+                | Some { Kind = ListType payloadType }, "AsMutableSpan" ->
+                    bindExpression receiverSyntax
+                    |> Result.map (fun receiver ->
+                        { Kind = BoundUnary(BoundListAsMutableSpan, receiver)
+                          Type = requestBuiltinApplication BuiltinMutableSpan payloadType
+                          Origin = range })
+                | _ ->
+                    match Map.tryFind (local.Type, methodName.Text) methods with
+                    | Some target ->
+                        let receiver =
+                            match target.ParameterModes with
+                            | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
+                            | _ -> receiverSyntax
+
+                        bindCall methodName target [ receiver ]
+                    | None ->
+                        resolveInterfaceMethod local.Type methodName
+                        |> Result.bind
+                            (fun
+                                (interfaceId,
+                                 functionId,
+                                 parameterNames,
+                                 parameterUsings,
+                                 parameterModes,
+                                 parameterTypes,
+                                 resultType,
+                                 failureType) ->
+                                let receiver =
+                                    match parameterModes with
+                                    | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
+                                    | _ -> receiverSyntax
+
+                                bindInterfaceCall
+                                    methodName
+                                    local.Type
+                                    interfaceId
+                                    functionId
+                                    parameterNames
+                                    parameterUsings
+                                    parameterModes
+                                    parameterTypes
+                                    resultType
+                                    failureType
+                                    [ receiver ])
             | CallExpression(MemberExpression((NameExpression receiverName as receiverSyntax), Some methodName, _),
                              arguments,
                              _) when locals.ContainsKey receiverName.Text ->
                 let receiverType = locals[receiverName.Text].Type
 
-                match Map.tryFind (receiverType, methodName.Text) methods with
-                | Some target ->
-                    let receiver =
-                        match target.ParameterModes with
-                        | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
-                        | _ -> receiverSyntax
+                let bindSpanAccess operation resultType index =
+                    bindExpression receiverSyntax
+                    |> Result.bind (fun receiver ->
+                        bindExpected builtins.USize bindExpression index
+                        |> Result.map (fun index ->
+                            { Kind = BoundBinary(receiver, operation, index)
+                              Type = resultType
+                              Origin = range }))
 
-                    bindCall methodName target (receiver :: arguments)
-                | None ->
-                    resolveInterfaceMethod receiverType methodName
-                    |> Result.bind
-                        (fun
-                            (interfaceId,
-                             functionId,
-                             parameterNames,
-                             parameterUsings,
-                             parameterModes,
-                             parameterTypes,
-                             resultType,
-                             failureType) ->
-                            let receiver =
-                                match parameterModes with
-                                | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
-                                | _ -> receiverSyntax
+                match tryDefinition receiverType, methodName.Text, arguments with
+                | Some { Kind = SpanType payloadType }, "GetChecked", [ index ] ->
+                    let viewType = requestBuiltinApplication BuiltinView payloadType
 
-                            bindInterfaceCall
-                                methodName
-                                receiverType
-                                interfaceId
-                                functionId
-                                parameterNames
-                                parameterUsings
-                                parameterModes
-                                parameterTypes
-                                resultType
-                                failureType
-                                (receiver :: arguments))
+                    match requestNamedApplication "Option" viewType with
+                    | Some resultType -> bindSpanAccess BoundSpanGetChecked resultType index
+                    | None -> Error(diagnostic "SEM206" tree range "Span.GetChecked requires Option[T]")
+                | Some { Kind = MutableSpanType payloadType }, "GetChecked", [ index ] ->
+                    let viewType = requestBuiltinApplication BuiltinView payloadType
+
+                    match requestNamedApplication "Option" viewType with
+                    | Some resultType -> bindSpanAccess BoundMutableSpanGetChecked resultType index
+                    | None -> Error(diagnostic "SEM206" tree range "MutableSpan.GetChecked requires Option[T]")
+                | Some { Kind = MutableSpanType _ }, "GetMutChecked", _ when not locals[receiverName.Text].Mutable ->
+                    Error(diagnostic "SEM202" tree range "MutableSpan.GetMutChecked requires a mutable span")
+                | Some { Kind = MutableSpanType payloadType }, "GetMutChecked", [ index ] ->
+                    let viewType = requestBuiltinApplication BuiltinMutView payloadType
+
+                    match requestNamedApplication "Option" viewType with
+                    | Some resultType -> bindSpanAccess BoundMutableSpanGetMutChecked resultType index
+                    | None -> Error(diagnostic "SEM206" tree range "MutableSpan.GetMutChecked requires Option[T]")
+                | Some { Kind = ListType payloadType }, "GetChecked", [ index ] ->
+                    let viewType = requestBuiltinApplication BuiltinView payloadType
+
+                    match requestNamedApplication "Option" viewType with
+                    | Some resultType -> bindSpanAccess BoundListGetChecked resultType index
+                    | None -> Error(diagnostic "SEM206" tree range "List.GetChecked requires Option[T]")
+                | _ ->
+                    match Map.tryFind (receiverType, methodName.Text) methods with
+                    | Some target ->
+                        let receiver =
+                            match target.ParameterModes with
+                            | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
+                            | _ -> receiverSyntax
+
+                        bindCall methodName target (receiver :: arguments)
+                    | None ->
+                        resolveInterfaceMethod receiverType methodName
+                        |> Result.bind
+                            (fun
+                                (interfaceId,
+                                 functionId,
+                                 parameterNames,
+                                 parameterUsings,
+                                 parameterModes,
+                                 parameterTypes,
+                                 resultType,
+                                 failureType) ->
+                                let receiver =
+                                    match parameterModes with
+                                    | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
+                                    | _ -> receiverSyntax
+
+                                bindInterfaceCall
+                                    methodName
+                                    receiverType
+                                    interfaceId
+                                    functionId
+                                    parameterNames
+                                    parameterUsings
+                                    parameterModes
+                                    parameterTypes
+                                    resultType
+                                    failureType
+                                    (receiver :: arguments))
             | CallExpression(MemberExpression((NameExpression typeName as typeExpression), Some caseName, _),
                              arguments,
                              _) when knownTypes.ContainsKey typeName.Text ->
                 match
                     resolveTypeExpression typeExpression
                     |> Result.bind (fun id ->
-                        match Map.tryFind id typeDefinitions with
+                        match tryDefinition id with
                         | Some definition -> Ok definition
                         | None -> Error(diagnostic "SEM055" tree range "sum construction requires a sum type"))
                 with
@@ -2251,7 +2535,7 @@ module Binding =
                 match
                     resolveTypeExpression typeExpression
                     |> Result.bind (fun id ->
-                        match Map.tryFind id typeDefinitions with
+                        match tryDefinition id with
                         | Some definition -> Ok definition
                         | None -> Error(diagnostic "SEM055" tree range "sum construction requires a sum type"))
                 with
@@ -2261,6 +2545,9 @@ module Binding =
                     | BoxType payloadType when caseName.Text = "Create" ->
                         bindBoxCreate caseName definition.TypeId payloadType arguments
                     | BoxType _ -> Error(diagnostic "SEM039" tree caseName.Range "Box has no such static function")
+                    | ListType payloadType when caseName.Text = "Create" ->
+                        bindListCreate caseName definition.TypeId payloadType arguments
+                    | ListType _ -> Error(diagnostic "SEM039" tree caseName.Range "List has no such static function")
                     | _ -> bindSumCase definition caseName arguments
             | CallExpression(MemberExpression((NameExpression _ as subjectSyntax), Some methodName, _), arguments, _) ->
                 match resolveTypeExpression subjectSyntax with
@@ -2303,10 +2590,26 @@ module Binding =
                 match resolveTypeExpression typeExpression with
                 | Error problem -> Error problem
                 | Ok typeId ->
-                    match Map.tryFind typeId typeDefinitions with
+                    match tryDefinition typeId with
                     | None -> Error(diagnostic "SEM033" tree range "type is not constructible")
                     | Some { Kind = OpaqueType _ } ->
                         Error(diagnostic "SEM176" tree range "opaque representation is module-owned")
+                    | Some definition when
+                        (match definition.Kind with
+                         | ViewType _
+                         | MutViewType _
+                         | SpanType _
+                         | MutableSpanType _
+                         | ListType _ -> true
+                         | _ -> false)
+                        ->
+                        Error(
+                            diagnostic
+                                "SEM204"
+                                tree
+                                range
+                                "compiler-known view construction requires an authenticated place"
+                        )
                     | Some definition when not definition.Cases.IsEmpty ->
                         Error(diagnostic "SEM059" tree range $"sum case construction requires '{definition.Name}.Case'")
                     | Some definition ->
@@ -2421,11 +2724,16 @@ module Binding =
                 | _, Error problem -> Error problem
                 | Some name, Ok receiver ->
                     match
-                        Map.tryFind receiver.Type typeDefinitions
+                        tryDefinition receiver.Type
                         |> Option.filter (fun definition ->
                             match definition.Kind with
                             | OpaqueType _ -> false
                             | _ -> true)
+                        |> Option.bind (fun definition ->
+                            match definition.Kind with
+                            | ViewType payload
+                            | MutViewType payload -> tryDefinition payload
+                            | _ -> Some definition)
                         |> Option.bind (fun definition ->
                             definition.Fields |> List.tryFind (fun field -> field.Name = name.Text))
                     with
@@ -2648,7 +2956,7 @@ module Binding =
                                 elif subject.Type = builtins.Bool then
                                     covered.Contains "b:True" && covered.Contains "b:False"
                                 else
-                                    match Map.tryFind subject.Type typeDefinitions with
+                                    match tryDefinition subject.Type with
                                     | Some definition when not definition.Cases.IsEmpty ->
                                         definition.Cases |> List.forall (fun case -> coveredCases.Contains case.CaseId)
                                     | Some definition when
@@ -3817,7 +4125,12 @@ module Binding =
                 let applicationTemplateId =
                     function
                     | DeclaredTemplate template -> template.TypeId
-                    | BuiltinBoxTemplate -> builtins.Box
+                    | BuiltinTemplate BuiltinBox -> builtins.Box
+                    | BuiltinTemplate BuiltinView -> builtins.View
+                    | BuiltinTemplate BuiltinMutView -> builtins.MutView
+                    | BuiltinTemplate BuiltinSpan -> builtins.Span
+                    | BuiltinTemplate BuiltinMutableSpan -> builtins.MutableSpan
+                    | BuiltinTemplate BuiltinList -> builtins.List
 
                 let splitArguments (tokens: Token list) =
                     let result = ResizeArray<Token list>()
@@ -3873,6 +4186,8 @@ module Binding =
                     | Some _, _ ->
                         Error(diagnostic "SEM075" tree name.Range $"type parameter '{name.Text}' takes no arguments")
                     | None, None when name.Text = "i32" && arguments.IsEmpty -> Ok builtins.I32
+                    | None, None when name.Text = "u8" && arguments.IsEmpty -> Ok builtins.U8
+                    | None, None when name.Text = "usize" && arguments.IsEmpty -> Ok builtins.USize
                     | None, None when name.Text = "bool" && arguments.IsEmpty -> Ok builtins.Bool
                     | None, None when name.Text = "Unit" && arguments.IsEmpty -> Ok builtins.Unit
                     | None, None when name.Text = "Allocator" && arguments.IsEmpty -> Ok builtins.Allocator
@@ -3884,6 +4199,34 @@ module Binding =
                         |> Result.map (requestBoxApplication name.Range)
                     | None, None when name.Text = "Box" ->
                         Error(diagnostic "SEM076" tree name.Range "type 'Box' expects one argument")
+                    | None, None when
+                        (name.Text = "View"
+                         || name.Text = "MutView"
+                         || name.Text = "Span"
+                         || name.Text = "MutableSpan"
+                         || name.Text = "List")
+                        && arguments.Length = 1
+                        ->
+                        let template =
+                            match name.Text with
+                            | "View" -> BuiltinView
+                            | "MutView" -> BuiltinMutView
+                            | "Span" -> BuiltinSpan
+                            | "MutableSpan" -> BuiltinMutableSpan
+                            | _ -> BuiltinList
+
+                        arguments
+                        |> List.map (resolveTokens substitution)
+                        |> collectResults
+                        |> Result.map (fun values -> requestApplicationCore (BuiltinTemplate template) values)
+                    | None, None when
+                        name.Text = "View"
+                        || name.Text = "MutView"
+                        || name.Text = "Span"
+                        || name.Text = "MutableSpan"
+                        || name.Text = "List"
+                        ->
+                        Error(diagnostic "SEM076" tree name.Range $"type '{name.Text}' expects one argument")
                     | None, None -> Error(diagnostic "SEM010" tree name.Range $"unknown type '{name.Text}'")
                     | None, Some header when header.Parameters.IsEmpty && arguments.IsEmpty -> Ok header.TypeId
                     | None, Some header when header.Parameters.IsEmpty ->
@@ -3903,12 +4246,7 @@ module Binding =
                         |> Result.map (requestApplication header)
 
                 and requestBoxApplication range arguments =
-                    if arguments <> [ builtins.I32 ] && arguments <> [ builtins.Bool ] then
-                        errors.Add(
-                            diagnostic "SEM150" tree range "Box currently requires an obligation-free primitive payload"
-                        )
-
-                    requestApplicationCore BuiltinBoxTemplate arguments
+                    requestApplicationCore (BuiltinTemplate BuiltinBox) arguments
 
                 and requestApplication header arguments =
                     requestApplicationCore (DeclaredTemplate header) arguments
@@ -3925,12 +4263,12 @@ module Binding =
 
                     if
                         match template with
-                        | BuiltinBoxTemplate -> false
+                        | BuiltinTemplate _ -> false
                         | DeclaredTemplate _ ->
                             arguments
                             |> List.exists (fun typeId ->
                                 match applicationsById.TryGetValue typeId with
-                                | true, { Template = BuiltinBoxTemplate } -> true
+                                | true, { Template = BuiltinTemplate BuiltinBox } -> true
                                 | _ -> false)
                     then
                         errors.Add(
@@ -3939,7 +4277,7 @@ module Binding =
                                 tree
                                 (match template with
                                  | DeclaredTemplate template -> template.Syntax.Range
-                                 | BuiltinBoxTemplate -> TextRange.create 0 0)
+                                 | BuiltinTemplate _ -> TextRange.create 0 0)
                                 "Box cannot be used as a generic type argument before owner provenance"
                         )
 
@@ -4316,6 +4654,17 @@ module Binding =
                                   Type = typeId
                                   Origin = token.Range }
                         | _ -> Error(diagnostic "SEM006" tree token.Range "integer literal is outside i32 range")
+                    | IntegerExpression token when typeId = builtins.U8 || typeId = builtins.USize ->
+                        match UInt64.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
+                        | true, value when typeId = builtins.USize || value <= uint64 Byte.MaxValue ->
+                            Ok
+                                { Kind = BoundUnsignedConstant value
+                                  Type = typeId
+                                  Origin = token.Range }
+                        | _ ->
+                            let name = if typeId = builtins.U8 then "u8" else "usize"
+
+                            Error(diagnostic "SEM006" tree token.Range $"integer literal is outside {name} range")
                     | BooleanExpression(token, value) when typeId = builtins.Bool ->
                         Ok
                             { Kind = BoundBooleanConstant value
@@ -4354,7 +4703,7 @@ module Binding =
                     let mutable interfaceSubstitution = baseSubstitution
                     let associatedTypes = ResizeArray<string * TypeId * TypeId option>()
                     let associatedConsts = ResizeArray<string * TypeId * BoundExpression option>()
-                    let associatedRelations = ResizeArray<string * RelationDescriptor>()
+                    let associatedRelations = ResizeArray<string * AssociatedRelationValue>()
                     let methods = ResizeArray<SemanticInterfaceMethod>()
                     let memberNames = HashSet<string>(StringComparer.Ordinal)
 
@@ -4537,7 +4886,7 @@ module Binding =
                                     |> List.exists (fun (typeId, parameter) ->
                                         parameter.Mode <> Take
                                         && (match applicationsById.TryGetValue typeId with
-                                            | true, { Template = BuiltinBoxTemplate } -> true
+                                            | true, { Template = BuiltinTemplate BuiltinBox } -> true
                                             | _ -> false))
                                 then
                                     errors.Add(
@@ -4557,7 +4906,7 @@ module Binding =
                                     |> Option.bind Result.toOption
                                     |> Option.exists (fun typeId ->
                                         match applicationsById.TryGetValue typeId with
-                                        | true, { Template = BuiltinBoxTemplate } -> true
+                                        | true, { Template = BuiltinTemplate BuiltinBox } -> true
                                         | _ -> false)
                                 then
                                     errors.Add(
@@ -4589,7 +4938,7 @@ module Binding =
 
                                     typeId |> Option.exists (fun typeId -> validateBoundaryPath typeId path)
 
-                                let relations =
+                                let relations, relationApplications =
                                     match
                                         bindFunctionRelations
                                             syntax.Receiver
@@ -4602,7 +4951,7 @@ module Binding =
                                     | Ok value -> value
                                     | Error message ->
                                         errors.Add(diagnostic "SEM201" tree syntax.Range message)
-                                        RelationDescriptor.independent
+                                        RelationDescriptor.independent, []
 
                                 if pureEffect <> noAlloc || noPanic <> noTrap || (noPanic && not pureEffect) then
                                     errors.Add(
@@ -4637,6 +4986,7 @@ module Binding =
                                       NoPanic = effects.Contains "no_panic"
                                       NoTrap = effects.Contains "no_trap"
                                       Relations = relations
+                                      RelationApplications = relationApplications
                                       HasDefault = not syntax.DeclarationOnly }
 
                     match resolveConstraints interfaceSubstitution header.Syntax.Constraints with
@@ -5010,7 +5360,7 @@ module Binding =
                                         tree
                                         (match symbolic.Template with
                                          | DeclaredTemplate template -> template.Syntax.Range
-                                         | BuiltinBoxTemplate -> TextRange.create 0 0)
+                                         | BuiltinTemplate _ -> TextRange.create 0 0)
                                         "generic application has expanding recursive value layout"
                                 )
 
@@ -5042,7 +5392,7 @@ module Binding =
                         arguments
                         |> List.exists (fun typeId ->
                             match applicationsById.TryGetValue typeId with
-                            | true, { Template = BuiltinBoxTemplate } -> true
+                            | true, { Template = BuiltinTemplate BuiltinBox } -> true
                             | _ -> false)
                     then
                         Error(
@@ -5308,14 +5658,23 @@ module Binding =
                     let application = applications[applicationIndex]
 
                     match application.Template with
-                    | BuiltinBoxTemplate ->
+                    | BuiltinTemplate builtin ->
+                        let name, kind, moveOnly =
+                            match builtin with
+                            | BuiltinBox -> "Box", BoxType application.Arguments.Head, true
+                            | BuiltinView -> "View", ViewType application.Arguments.Head, false
+                            | BuiltinMutView -> "MutView", MutViewType application.Arguments.Head, true
+                            | BuiltinSpan -> "Span", SpanType application.Arguments.Head, false
+                            | BuiltinMutableSpan -> "MutableSpan", MutableSpanType application.Arguments.Head, true
+                            | BuiltinList -> "List", ListType application.Arguments.Head, true
+
                         applicationDefinitions.Add(
                             application.TypeId,
                             { TypeId = application.TypeId
-                              Name = "Box"
+                              Name = name
                               Exported = true
-                              Kind = BoxType application.Arguments.Head
-                              MoveOnlyRoot = true
+                              Kind = kind
+                              MoveOnlyRoot = moveOnly
                               MustDropRoot = false
                               Fields = []
                               Cases = []
@@ -5407,6 +5766,8 @@ module Binding =
                 let rec isDispositionCopy visiting typeId =
                     if
                         typeId = builtins.I32
+                        || typeId = builtins.U8
+                        || typeId = builtins.USize
                         || typeId = builtins.Bool
                         || typeId = builtins.Unit
                         || typeId = builtins.AllocError
@@ -5417,7 +5778,8 @@ module Binding =
                     else
                         match Map.tryFind typeId definitionsById with
                         | Some definition when definition.MoveOnlyRoot || definition.MustDropRoot -> false
-                        | Some { Kind = BoxType _ } -> false
+                        | Some { Kind = BoxType _ }
+                        | Some { Kind = ListType _ } -> false
                         | Some definition ->
                             storedFields definition
                             |> List.forall (fun field -> isDispositionCopy (Set.add typeId visiting) field.Type)
@@ -5509,7 +5871,7 @@ module Binding =
                             None
                         else
                             match application.Template with
-                            | BuiltinBoxTemplate -> None
+                            | BuiltinTemplate _ -> None
                             | DeclaredTemplate template ->
                                 match Map.tryFind template.TypeId declaredCleanupByTemplate with
                                 | None -> None
@@ -5565,7 +5927,8 @@ module Binding =
                     Map.tryFind typeId definitionsById
                     |> Option.exists (fun definition ->
                         match definition.Kind with
-                        | BoxType _ -> true
+                        | BoxType _
+                        | ListType _ -> true
                         | _ -> false)
 
                 for definition in Seq.append ordinaryTypes applicationDefinitions.Values do
@@ -5580,7 +5943,7 @@ module Binding =
                         storedFields
                         |> List.exists (fun field ->
                             match applicationsById.TryGetValue field.Type with
-                            | true, { Template = BuiltinBoxTemplate } -> true
+                            | true, { Template = BuiltinTemplate BuiltinBox } -> true
                             | _ -> false)
                     then
                         errors.Add(
@@ -5631,7 +5994,7 @@ module Binding =
                         List.zip header.ParameterTypes header.ParameterModes
                         |> List.exists (fun (typeId, mode) ->
                             match applicationsById.TryGetValue typeId with
-                            | true, { Template = BuiltinBoxTemplate } -> mode <> Take
+                            | true, { Template = BuiltinTemplate BuiltinBox } -> mode <> Take
                             | _ -> false)
                     then
                         errors.Add(diagnostic "SEM149" tree header.Syntax.Range "Box parameters require Take ownership")
@@ -5847,7 +6210,7 @@ module Binding =
                                     match applicationsById.TryGetValue typeId with
                                     | true, application ->
                                         match application.Template with
-                                        | BuiltinBoxTemplate -> false
+                                        | BuiltinTemplate _ -> false
                                         | DeclaredTemplate applicationTemplate ->
                                             match templateDefinitions.TryGetValue applicationTemplate.TypeId with
                                             | true, template when
@@ -5905,7 +6268,8 @@ module Binding =
                                             || (Map.tryFind value.Type definitionsById
                                                 |> Option.exists (fun definition ->
                                                     match definition.Kind with
-                                                    | BoxType _ -> true
+                                                    | BoxType _
+                                                    | ListType _ -> true
                                                     | _ -> false))
                                         then
                                             Error(
@@ -5945,6 +6309,28 @@ module Binding =
                                             { Kind = BoundErasedPack(value.Type, draft.Interface.InterfaceId, value)
                                               Type = erasedType
                                               Origin = value.Origin })
+                                (fun builtin payload -> requestApplicationCore (BuiltinTemplate builtin) [ payload ])
+                                (fun name payload ->
+                                    Map.tryFind name headersByName
+                                    |> Option.filter (fun template -> template.Parameters.Length = 1)
+                                    |> Option.map (fun template -> requestApplication template [ payload ]))
+                                (fun typeId ->
+                                    match applicationsById.TryGetValue typeId with
+                                    | true, application ->
+                                        match application.Template with
+                                        | BuiltinTemplate BuiltinBox -> Some(BoxType application.Arguments.Head, true)
+                                        | BuiltinTemplate BuiltinView ->
+                                            Some(ViewType application.Arguments.Head, false)
+                                        | BuiltinTemplate BuiltinMutView ->
+                                            Some(MutViewType application.Arguments.Head, true)
+                                        | BuiltinTemplate BuiltinSpan ->
+                                            Some(SpanType application.Arguments.Head, false)
+                                        | BuiltinTemplate BuiltinMutableSpan ->
+                                            Some(MutableSpanType application.Arguments.Head, true)
+                                        | BuiltinTemplate BuiltinList ->
+                                            Some(ListType application.Arguments.Head, true)
+                                        | DeclaredTemplate _ -> None
+                                    | _ -> None)
                                 currentContext
                                 header
                         with
@@ -6228,7 +6614,7 @@ module Binding =
 
                         let associatedTypes = ResizeArray<string * TypeId>()
                         let associatedConsts = ResizeArray<string * BoundExpression>()
-                        let associatedRelations = ResizeArray<string * RelationDescriptor>()
+                        let associatedRelations = ResizeArray<string * AssociatedRelationValue>()
 
                         for name, defaultDescriptor in interface'.AssociatedRelations do
                             match suppliedRelations |> List.tryFind (fst >> (=) name) with
@@ -6370,8 +6756,7 @@ module Binding =
                                         && candidate.FailureType = (method.FailureType
                                                                     |> Option.map (
                                                                         substituteType methodSubstitution Set.empty
-                                                                    ))
-                                        && candidate.Relations = method.Relations)
+                                                                    )))
 
                             match exact with
                             | [ candidate ] -> bindings.Add(method.FunctionId, candidate.FunctionId)

@@ -33,6 +33,15 @@ type BoundaryRelation =
 
 type RelationDescriptor = private RelationDescriptor of BoundaryRelation list
 
+type AssociatedRelationValue =
+    | ExactRelation of RelationDescriptor
+    | ForwardedRelation
+
+type AssociatedRelationApplication =
+    { Name: string
+      Target: BoundaryPlace
+      Source: BoundaryPlace }
+
 type RelationDescriptorError =
     | InvalidBoundaryParameter of int
     | InvalidBoundaryReceiver
@@ -180,7 +189,7 @@ module RelationDescriptor =
               match relation with
               | SharedBorrow(_, sources) ->
                   for source in sources do
-                      if mode source <> Some Look then
+                      if mode source <> Some Look && mode source <> Some Change then
                           yield BoundaryAuthorityMismatch source
               | ExclusiveBorrow(_, source) when mode source <> Some Change -> yield BoundaryAuthorityMismatch source
               | InvalidatedBy(target, event) when target = eventPlace event ->
@@ -197,6 +206,122 @@ module RelationDescriptor =
         |> List.sort
 
     let independent = RelationDescriptor []
+
+    let private item = { Root = ResultRoot; Path = [] }
+    let private iterator = { Root = ReceiverRoot; Path = [] }
+
+    let private exact relations =
+        create relations |> Result.defaultWith (fun _ -> invalidOp "invalid preset")
+
+    let stableShared =
+        exact [ SharedBorrow(item, [ iterator ]); BackedBy(item, [ iterator ]) ]
+
+    let sharedLend =
+        exact
+            [ SharedBorrow(item, [ iterator ])
+              BackedBy(item, [ iterator ])
+              InvalidatedBy(item, NextChange iterator) ]
+
+    let exclusiveLend =
+        exact
+            [ ExclusiveBorrow(item, iterator)
+              BackedBy(item, [ iterator ])
+              InvalidatedBy(item, NextChange iterator) ]
+
+    let isAssociatedPreset descriptor =
+        [ independent; stableShared; sharedLend; exclusiveLend ]
+        |> List.contains descriptor
+
+    let apply target source (RelationDescriptor relations) =
+        let place value =
+            match value.Root with
+            | ResultRoot ->
+                { target with
+                    Path = target.Path @ value.Path }
+            | ReceiverRoot ->
+                { source with
+                    Path = source.Path @ value.Path }
+            | ParameterRoot _ -> value
+
+        let event =
+            function
+            | NextChange value -> NextChange(place value)
+            | Reset value -> Reset(place value)
+            | Rewind value -> Rewind(place value)
+            | Release value -> Release(place value)
+
+        relations
+        |> List.map (function
+            | Owned value -> Owned(place value)
+            | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
+            | ExclusiveBorrow(value, source) -> ExclusiveBorrow(place value, place source)
+            | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
+            | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
+            | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
+            | GenerationBound(value, source) -> GenerationBound(place value, place source)
+            | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
+            | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
+        |> create
+
+    let exactAssociatedSelections selected =
+        let rec expand =
+            function
+            | [] -> [ [] ]
+            | (name, ExactRelation descriptor) :: rest ->
+                expand rest
+                |> List.map (fun values -> (name, ExactRelation descriptor) :: values)
+            | (name, ForwardedRelation) :: rest ->
+                [ independent; stableShared; sharedLend; exclusiveLend ]
+                |> List.collect (fun descriptor ->
+                    expand rest
+                    |> List.map (fun values -> (name, ExactRelation descriptor) :: values))
+
+        expand selected
+
+    let instantiateAssociated selected applications direct =
+        let selected = selected |> Map.ofList
+
+        applications
+        |> List.fold
+            (fun state application ->
+                state
+                |> Result.bind (fun accumulated ->
+                    match Map.tryFind application.Name selected with
+                    | Some(ExactRelation descriptor) ->
+                        apply application.Target application.Source descriptor
+                        |> Result.map (fun applied -> relations applied @ accumulated)
+                    | _ -> Error []))
+            (Ok(relations direct))
+        |> Result.bind create
+
+    let receiverAsFirstParameter (RelationDescriptor relations) =
+        let place value =
+            match value.Root with
+            | ReceiverRoot -> { value with Root = ParameterRoot 0 }
+            | ParameterRoot index ->
+                { value with
+                    Root = ParameterRoot(index + 1) }
+            | ResultRoot -> value
+
+        let event =
+            function
+            | NextChange value -> NextChange(place value)
+            | Reset value -> Reset(place value)
+            | Rewind value -> Rewind(place value)
+            | Release value -> Release(place value)
+
+        relations
+        |> List.map (function
+            | Owned value -> Owned(place value)
+            | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
+            | ExclusiveBorrow(value, source) -> ExclusiveBorrow(place value, place source)
+            | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
+            | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
+            | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
+            | GenerationBound(value, source) -> GenerationBound(place value, place source)
+            | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
+            | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
+        |> create
 
     let flatMapCanStoreInner stableBacking (RelationDescriptor relations) =
         stableBacking

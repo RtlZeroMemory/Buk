@@ -5103,6 +5103,95 @@ type SemanticClosureTests() =
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = id)
         | Ok _ -> failwith "unsupported boundary reached accepted semantics"
 
+type PrimitiveMemoryTests() =
+    let source =
+        "module Main; func Widen(u8 value): usize { return usize.From(value); } func Add(usize left, usize right): usize { return left + right; } export func Main(): i32 { let wide = Widen(40); let total = Add(wide, 2); if total == 42 { return 42; } return 0; }"
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``u8 and usize use the normal native compiler path``() =
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("zext i8", artifact.LlvmText)
+        Assert.Contains("add i64", artifact.LlvmText)
+        Assert.Contains("icmp eq i64", artifact.LlvmText)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``u8 literal range fails closed``() =
+        match Helpers.bind "module Main; func Bad(): u8 { return 256; } export func Main(): i32 { return 42; }" with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM006")
+        | Ok _ -> failwith "out-of-range u8 literal reached HIR"
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``compiler-known view layouts are address-shaped and non-fabricable``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; func Shared(View[i32] value): i32 { return 42; } func Exclusive(change MutView[i32] value): i32 { return 42; } func Slice(Span[i32] value): i32 { return 42; } func Mutable(change MutableSpan[i32] value): i32 { return 42; } export func Main(): i32 { return 42; }"
+
+        let builtins = Pipeline.builtins ready
+        let layouts = (Abi.plan Helpers.target ready |> Helpers.get).Layout.Types
+
+        Assert.Equal(
+            2,
+            layouts
+            |> List.filter (fun layout -> layout.Representation = PlannedAddress builtins.I32)
+            |> List.length
+        )
+
+        Assert.Equal(
+            2,
+            layouts
+            |> List.filter (fun layout -> layout.Representation = PlannedAddressCount builtins.I32)
+            |> List.length
+        )
+
+        Assert.All(layouts, fun layout -> Assert.Equal(8, layout.Alignment))
+        Assert.Equal<int list>([ 8; 8; 16; 16 ], layouts |> List.map _.Size |> List.sort)
+
+        match
+            Helpers.bind
+                "module Main; func Forge(): View[i32] { return View[i32] { Value: 0 }; } export func Main(): i32 { return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM204")
+        | Ok _ -> failwith "safe source fabricated View"
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``Box views read and mutate the original backing``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; struct Cell { i32 Value; } func Run(using Allocator storage): i32 fails AllocError { var box = Box[Cell].Create(Cell { Value: 1 }); let shared = box.Get(); let before = shared.Value; var exclusive = box.GetMut(); exclusive.Value = 41; return before + exclusive.Value; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("box_view", artifact.LlvmText)
+        Assert.Contains("view_field", artifact.LlvmText)
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let liveShared =
+            "module Main; struct Cell { i32 Value; } func Run(using Allocator storage): i32 fails AllocError { var box = Box[Cell].Create(Cell { Value: 1 }); let shared = box.Get(); var exclusive = box.GetMut(); exclusive.Value = 41; return shared.Value; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        match liveShared |> Pipeline.tryAdmitSemanticGenericUnchecked id with
+        | Error problem when problem.StartsWith("MIR061") -> ()
+        | Error problem -> failwith $"wrong live View conflict: {problem}"
+        | Ok _ -> failwith "MutView overlapped a live shared View"
+
 type BorrowRelationTests() =
     let point value = PointId.create value
     let loan value = LoanId.create value
@@ -5405,7 +5494,118 @@ type BorrowRelationTests() =
 
         Assert.Equal(1, (Hir.value hir).Interfaces.Head.AssociatedRelations.Length)
         Assert.Equal(1, mirRelations.Length)
-        Assert.Empty(RelationDescriptor.relations mirRelations.Head)
+
+        match snd mirRelations.Head with
+        | ExactRelation descriptor -> Assert.Empty(RelationDescriptor.relations descriptor)
+        | ForwardedRelation -> failwith "Independent became Forwarded"
+
+        let result = { Root = ResultRoot; Path = [] }
+        let receiver = { Root = ReceiverRoot; Path = [] }
+
+        for name, preset in
+            [ "Independent", RelationDescriptor.independent
+              "StableShared", RelationDescriptor.stableShared
+              "SharedLend", RelationDescriptor.sharedLend
+              "ExclusiveLend", RelationDescriptor.exclusiveLend ] do
+            let bound =
+                Helpers.bind
+                    $"module Main; interface Iterator {{ relation ItemRelation = .{name}; func Next(change self): i32 [applies(Self.ItemRelation, result, self)]; }} export func Main(): i32 {{ return 42; }}"
+                |> Helpers.get
+
+            let expected = RelationDescriptor.apply result receiver preset |> Helpers.get
+            let interface' = bound.Module.Interfaces.Head
+            Assert.Equal(ExactRelation preset, snd interface'.AssociatedRelations.Head)
+            Assert.Empty(RelationDescriptor.relations interface'.Methods.Head.Relations)
+            let application = Assert.Single(interface'.Methods.Head.RelationApplications)
+            Assert.Equal("ItemRelation", application.Name)
+
+            Assert.Equal(
+                expected,
+                RelationDescriptor.apply application.Target application.Source preset
+                |> Helpers.get
+            )
+
+        match
+            Helpers.bind
+                "module Main; interface Iterator { relation ItemRelation = .Borrowed; func Next(change self): i32; } export func Main(): i32 { return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM198")
+        | Ok _ -> failwith ".Borrowed reached semantic relations"
+
+        let lendingSource =
+            "module Main; union Option[T] { None, Some(T) } view struct TestView { i32 Value; } interface Iterator { type Item; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)]; } struct Cursor { TestView Current; func Next(change Cursor self): Option[TestView] [borrows(result.Some, self), backed_by(result.Some, self), invalidated_by(result.Some, next_change(self))] { return Option[TestView].Some(self.Current); } } conform Cursor to Iterator { type Item = TestView; relation ItemRelation = .ExclusiveLend; } export func Main(): i32 { return 42; }"
+
+        let lendingBound =
+            Helpers.parse lendingSource
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let lendingProgram = lendingBound |> Hir.lower
+        let targetFunction = lendingProgram.Conformances.Head.MethodBindings.Head |> snd
+
+        let actual =
+            lendingProgram.Bodies
+            |> List.find (fun body -> body.FunctionId = targetFunction)
+            |> _.Relations
+
+        let expected =
+            RelationDescriptor.apply
+                { Root = ResultRoot; Path = [ "Some" ] }
+                { Root = ReceiverRoot; Path = [] }
+                RelationDescriptor.exclusiveLend
+            |> Result.bind RelationDescriptor.receiverAsFirstParameter
+            |> Helpers.get
+
+        Assert.Equal(expected, actual)
+
+        let lending = lendingProgram |> Hir.verify builtins |> Helpers.get
+
+        lending
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        let forwarded =
+            lendingSource.Replace(".ExclusiveLend", ".Forwarded")
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Assert.True(
+            forwarded.Conformances.Head.AssociatedRelations =
+                [ "ItemRelation", ExactRelation RelationDescriptor.exclusiveLend ]
+        )
+
+        forwarded |> Hir.verify builtins |> Helpers.get |> ignore
+
+        Assert.True(
+            Hir.verify
+                builtins
+                { lendingProgram with
+                    Conformances =
+                        lendingProgram.Conformances
+                        |> List.map (fun conformance ->
+                            { conformance with
+                                AssociatedRelations = [ "ItemRelation", ForwardedRelation ] }) }
+            |> Result.isError
+        )
+
+        Assert.True(
+            lending
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    Conformances =
+                        mir.Conformances
+                        |> List.map (fun conformance ->
+                            { conformance with
+                                AssociatedRelations = [ "ItemRelation", ForwardedRelation ] }) })
+            |> Result.isError
+        )
 
         let unsupportedAssociated =
             RelationDescriptor.create [ Owned { Root = ResultRoot; Path = [] } ]
@@ -5421,7 +5621,7 @@ type BorrowRelationTests() =
                         hirProgram.Interfaces
                         |> List.map (fun interface' ->
                             { interface' with
-                                AssociatedRelations = [ unsupportedAssociated ] }) }
+                                AssociatedRelations = [ "ItemRelation", ExactRelation unsupportedAssociated ] }) }
             |> Result.isError
         )
 
@@ -5434,7 +5634,7 @@ type BorrowRelationTests() =
                         mir.Interfaces
                         |> List.map (fun interface' ->
                             { interface' with
-                                AssociatedRelations = [ unsupportedAssociated ] }) })
+                                AssociatedRelations = [ "ItemRelation", ExactRelation unsupportedAssociated ] }) })
             |> Result.isError
         )
 
@@ -5605,6 +5805,84 @@ type BorrowRelationTests() =
         )
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``generic interface specialization applies exclusive ItemRelation``() =
+        let prefix =
+            "module Main; interface Iterator { relation ItemRelation = .Independent; func Next(change self): i32 [applies(Self.ItemRelation, result, self)]; } struct Cursor { i32 Value; func Next(change Cursor self): i32 [borrows(result, self), backed_by(result, self), invalidated_by(result, next_change(self))] { self.Value = self.Value + 1; return self.Value; } } conform Cursor to Iterator { relation ItemRelation = .ExclusiveLend; }"
+
+        let accepted =
+            prefix
+            + " func Twice[T](change T value): i32 requires T: Iterator { let first = T.Next(change value); first; let second = T.Next(change value); second; return 2; } export func Main(): i32 { var cursor = Cursor { Value: 0 }; return Twice[Cursor](change cursor); }"
+
+        let root = Helpers.tempSourcePackage accepted
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(2, Helpers.run artifact.ExecutablePath)
+
+        let rejected =
+            prefix
+            + " func Twice[T](change T value): i32 requires T: Iterator { let first = T.Next(change value); let second = T.Next(change value); first; second; return 2; } export func Main(): i32 { var cursor = Cursor { Value: 0 }; return Twice[Cursor](change cursor); }"
+
+        let rejectedRoot = Helpers.tempSourcePackage rejected
+
+        match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
+        | Error _ -> ()
+        | Ok _ -> failwith "generic exclusive ItemRelation allowed a conflicting Next"
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``Span checked access crosses HIR and MIR``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            "module Main; union Option[T] { None, Some(T) } func Read(Span[i32] values, usize index): Option[View[i32]] [borrows(result.Some, values), backed_by(result.Some, values)] { let count = values.Count(); return values.GetChecked(index); } func Mut(change MutableSpan[i32] values, usize index): Option[MutView[i32]] [borrows(result.Some, values), backed_by(result.Some, values), invalidated_by(result.Some, next_change(values))] { let count = values.Count(); let shared = values.AsSpan(); return values.GetMutChecked(index); } func ListRead(List[i32] values, usize index): Option[View[i32]] [borrows(result.Some, values), backed_by(result.Some, values), invalidated_by(result.Some, next_change(values))] { return values.GetChecked(index); } func ListShape(change List[i32] values): usize { let count = values.Count(); let capacity = values.Capacity(); let empty = values.IsEmpty(); let shared = values.AsSpan(); shared.Count(); let mutable = values.AsMutableSpan(); mutable.Count(); return count + capacity; } export func Main(): i32 { return 42; }"
+
+        Helpers.parse source
+        |> Binding.bindModule context
+        |> Result.bind (EntryPoint.validateExecutable builtins)
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("span_checked", artifact.LlvmText)
+        Assert.Contains("list_span_address", artifact.LlvmText)
+
+        match
+            Helpers.bind
+                "module Main; func Read(Span[i32] values, usize index): i32 { let item = values.GetChecked(index); return 42; } export func Main(): i32 { return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM206")
+        | Ok _ -> failwith "Span.GetChecked fabricated a non-Option result"
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``List Create owns contiguous capacity and reclaims it``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; func Run(using Allocator storage): i32 fails AllocError { let values = List[i32].Create(4); if values.Count() == 0 { if values.Capacity() == 4 { if values.IsEmpty() { return 42; } } } return 1; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 2, }; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("list_capacity_value", artifact.LlvmText)
+        Assert.Contains("call i32 @HeapFree", artifact.LlvmText)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``nested Copy fields mutate through Change places``() =
         let root =
             Helpers.tempSourcePackage
@@ -5685,7 +5963,7 @@ type BorrowRelationTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``boundary return loans import into MIR NLL``() =
         let accepted =
-            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let snapshot = borrowed.Value; Edit(change cell); return snapshot + cell.Value; }"
+            "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let snapshot = borrowed.Value; Edit(change cell); return snapshot + cell.Value; }"
 
         let root = Helpers.tempSourcePackage accepted
 
@@ -5758,27 +6036,27 @@ type BorrowRelationTests() =
             )
         |> assertConflict
 
-        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(change Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(change cell); return cell.Value + borrowed.Value; }"
+        "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(change Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(change cell); return cell.Value + borrowed.Value; }"
         |> assertConflict
 
-        "module Main; view struct View { i32 Value; } interface Lending { func Borrow(Self source): View [borrows(result, source)]; func Edit(change Self source); } struct Cell { i32 Value; } conform Cell to Lending { func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Edit(change Cell source) { source.Value = 42; } } func Use[T](change T source): i32 requires T: Lending { let borrowed = T.Borrow(source); T.Edit(change source); return borrowed.Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; return Use[Cell](change cell); }"
+        "module Main; view struct TestView { i32 Value; } interface Lending { func Borrow(Self source): TestView [borrows(result, source)]; func Edit(change Self source); } struct Cell { i32 Value; } conform Cell to Lending { func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Edit(change Cell source) { source.Value = 42; } } func Use[T](change T source): i32 requires T: Lending { let borrowed = T.Borrow(source); T.Edit(change source); return borrowed.Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; return Use[Cell](change cell); }"
         |> assertConflict
 
-        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Read(View borrowed, change Cell source): i32 [pure, noalloc, no_panic, no_trap] { return borrowed.Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; return Read(Borrow(cell), change cell); }"
+        "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Read(TestView borrowed, change Cell source): i32 [pure, noalloc, no_panic, no_trap] { return borrowed.Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; return Read(Borrow(cell), change cell); }"
         |> assertConflict
 
         for source in
-            [ "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Forward(Cell source): View [pure, noalloc, no_panic, no_trap] { return Borrow(source); } export func Main(): i32 { return 42; }"
-              "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Forward(Cell source): View [pure, noalloc, no_panic, no_trap] { let borrowed = Borrow(source); return borrowed; } export func Main(): i32 { return 42; }" ] do
+            [ "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Forward(Cell source): TestView [pure, noalloc, no_panic, no_trap] { return Borrow(source); } export func Main(): i32 { return 42; }"
+              "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Forward(Cell source): TestView [pure, noalloc, no_panic, no_trap] { let borrowed = Borrow(source); return borrowed; } export func Main(): i32 { return 42; }" ] do
             match source |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
             | Ok _ -> ()
             | Error problem -> failwith $"inferred call relation rejected: {problem}"
 
-        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Identity(View value): View [pure, noalloc, no_panic, no_trap] { return value; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Identity(borrowed); Edit(change cell); return forwarded.Value; }"
+        "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Identity(TestView value): TestView [pure, noalloc, no_panic, no_trap] { return value; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Identity(borrowed); Edit(change cell); return forwarded.Value; }"
         |> assertConflict
 
         let forwarded =
-            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Forward(View source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return source; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Forward(borrowed); let snapshot = forwarded.Value; Edit(change cell); return snapshot + cell.Value; }"
+            "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Forward(TestView source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return source; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Forward(borrowed); let snapshot = forwarded.Value; Edit(change cell); return snapshot + cell.Value; }"
 
         match forwarded |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
         | Ok _ -> ()
@@ -5794,8 +6072,8 @@ type BorrowRelationTests() =
 
         let inferredForwarded =
             forwarded.Replace(
-                "func Forward(View source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)]",
-                "func Forward(View source): View [pure, noalloc, no_panic, no_trap]"
+                "func Forward(TestView source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)]",
+                "func Forward(TestView source): TestView [pure, noalloc, no_panic, no_trap]"
             )
 
         match inferredForwarded |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
@@ -5809,7 +6087,7 @@ type BorrowRelationTests() =
         |> assertConflict
 
         let genericForwarded =
-            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Identity[T](T value): T { return value; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Identity[View](borrowed); let snapshot = forwarded.Value; Edit(change cell); return snapshot + cell.Value; }"
+            "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Identity[T](T value): T { return value; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Identity[TestView](borrowed); let snapshot = forwarded.Value; Edit(change cell); return snapshot + cell.Value; }"
 
         let genericRoot = Helpers.tempSourcePackage genericForwarded
 
@@ -5841,7 +6119,7 @@ type BorrowRelationTests() =
 
         let projectedGenericRoot =
             Helpers.tempSourcePackage
-                "module Main; view struct View { i32 Value; } view struct Holder[T] { T Item; } func Get[T](Holder[T] holder): T { return holder.Item; } export func Main(): i32 { let holder = Holder[View] { Item: View { Value: 42 } }; let picked = Get[View](holder); return picked.Value; }"
+                "module Main; view struct TestView { i32 Value; } view struct Holder[T] { T Item; } func Get[T](Holder[T] holder): T { return holder.Item; } export func Main(): i32 { let holder = Holder[TestView] { Item: TestView { Value: 42 } }; let picked = Get[TestView](holder); return picked.Value; }"
 
         let projectedGenericArtifact =
             Service.build (Path.Combine(projectedGenericRoot, "buk.toml")) (Path.Combine(projectedGenericRoot, "out"))
@@ -5851,7 +6129,7 @@ type BorrowRelationTests() =
 
         let changedGenericRoot =
             Helpers.tempSourcePackage
-                "module Main; view struct View { i32 Value; } func Identity[T](change T value): T { return value; } export func Main(): i32 { var value = View { Value: 42 }; return Identity[View](change value).Value; }"
+                "module Main; view struct TestView { i32 Value; } func Identity[T](change T value): T { return value; } export func Main(): i32 { var value = TestView { Value: 42 }; return Identity[TestView](change value).Value; }"
 
         let changedGenericArtifact =
             Service.build (Path.Combine(changedGenericRoot, "buk.toml")) (Path.Combine(changedGenericRoot, "out"))
@@ -5861,7 +6139,7 @@ type BorrowRelationTests() =
 
         let initializedChangeRoot =
             Helpers.tempSourcePackage
-                "module Main; view struct View { i32 Value; } func Identity(change View value): View { var unrelated = 0; return value; } export func Main(): i32 { var value = View { Value: 42 }; let result = Identity(change value); return result.Value; }"
+                "module Main; view struct TestView { i32 Value; } func Identity(change TestView value): TestView { var unrelated = 0; return value; } export func Main(): i32 { var value = TestView { Value: 42 }; let result = Identity(change value); return result.Value; }"
 
         let initializedChangeArtifact =
             Service.build (Path.Combine(initializedChangeRoot, "buk.toml")) (Path.Combine(initializedChangeRoot, "out"))
@@ -5871,7 +6149,7 @@ type BorrowRelationTests() =
 
         let ownedSeverRoot =
             Helpers.tempSourcePackage
-                "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Detach(View ignored): View { return View { Value: 42 }; } func Edit(change Cell source) { source.Value = 1; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let detached = Detach(borrowed); Edit(change cell); return detached.Value; }"
+                "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Detach(TestView ignored): TestView { return TestView { Value: 42 }; } func Edit(change Cell source) { source.Value = 1; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let detached = Detach(borrowed); Edit(change cell); return detached.Value; }"
 
         let ownedSeverArtifact =
             Service.build (Path.Combine(ownedSeverRoot, "buk.toml")) (Path.Combine(ownedSeverRoot, "out"))
@@ -5881,7 +6159,7 @@ type BorrowRelationTests() =
 
         let dishonest =
             Helpers.parse
-                "module Main; view struct View { i32 Value; } func Wrong(View left, View right): View [borrows(result, left)] { return right; } export func Main(): i32 { return 42; }"
+                "module Main; view struct TestView { i32 Value; } func Wrong(TestView left, TestView right): TestView [borrows(result, left)] { return right; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -5895,7 +6173,7 @@ type BorrowRelationTests() =
 
         let inferredIdentity =
             Helpers.parse
-                "module Main; view struct View { i32 Value; } func Identity(View value): View { return value; } export func Main(): i32 { return 42; }"
+                "module Main; view struct TestView { i32 Value; } func Identity(TestView value): TestView { return value; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -5931,12 +6209,12 @@ type BorrowRelationTests() =
             | Error problem -> failwith $"wrong irreducible-summary firewall: {problem}"
             | Ok _ -> failwith "irreducible view summary reached MIR"
 
-        "module Main; view struct View { i32 Value; } func Mutable(View source): View { var alias = source; return alias; } export func Main(): i32 { return 42; }"
+        "module Main; view struct TestView { i32 Value; } func Mutable(TestView source): TestView { var alias = source; return alias; } export func Main(): i32 { return 42; }"
         |> assertHirSummaryRejected
 
         let aggregateInference =
             Helpers.parse
-                "module Main; view struct View { i32 Value; } view struct Holder { View Item; } func Wrap(View source): Holder { return Holder { Item: source }; } export func Main(): i32 { return 42; }"
+                "module Main; view struct TestView { i32 Value; } view struct Holder { TestView Item; } func Wrap(TestView source): Holder { return Holder { Item: source }; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -5958,17 +6236,17 @@ type BorrowRelationTests() =
         )
 
         for source in
-            [ "module Main; view struct View { i32 Value; } union Holder { Empty, Item(View) } func Wrap(View source): Holder { return Holder.Item(source); } export func Main(): i32 { return 42; }"
-              "module Main; view struct View { i32 Value; } union Holder { Empty, Item(View) } func Pick(Holder source): View { return match source { .Empty => View { Value: 42 }, .Item(item) => item, }; } export func Main(): i32 { return 42; }"
-              "module Main; view struct View { i32 Value; } func Make(): View { return View { Value: 42 }; } func Forward(): View { let made = Make(); return made; } export func Main(): i32 { return Forward().Value; }"
-              "module Main; view struct View { i32 Value; } view struct Holder { View Item; } func Wrap(View source): Holder { return Holder { Item: source }; } func Forward(View source): Holder { let holder = Wrap(source); return holder; } export func Main(): i32 { return 42; }"
-              "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Forward(Cell source, bool again): View { if again { return Forward(source, false); } return Borrow(source); } export func Main(): i32 { return 42; }" ] do
+            [ "module Main; view struct TestView { i32 Value; } union Holder { Empty, Item(TestView) } func Wrap(TestView source): Holder { return Holder.Item(source); } export func Main(): i32 { return 42; }"
+              "module Main; view struct TestView { i32 Value; } union Holder { Empty, Item(TestView) } func Pick(Holder source): TestView { return match source { .Empty => TestView { Value: 42 }, .Item(item) => item, }; } export func Main(): i32 { return 42; }"
+              "module Main; view struct TestView { i32 Value; } func Make(): TestView { return TestView { Value: 42 }; } func Forward(): TestView { let made = Make(); return made; } export func Main(): i32 { return Forward().Value; }"
+              "module Main; view struct TestView { i32 Value; } view struct Holder { TestView Item; } func Wrap(TestView source): Holder { return Holder { Item: source }; } func Forward(TestView source): Holder { let holder = Wrap(source); return holder; } export func Main(): i32 { return 42; }"
+              "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Forward(Cell source, bool again): TestView { if again { return Forward(source, false); } return Borrow(source); } export func Main(): i32 { return 42; }" ] do
             match source |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
             | Ok _ -> ()
             | Error problem -> failwith $"sum/match relation inference rejected: {problem}"
 
         Helpers.parse
-            "module Main; view struct View { i32 Value; } func Make(): View { let value = View { Value: 42 }; return value; } export func Main(): i32 { return 42; }"
+            "module Main; view struct TestView { i32 Value; } func Make(): TestView { let value = TestView { Value: 42 }; return value; } export func Main(): i32 { return 42; }"
         |> Binding.bindModule context
         |> Result.bind (EntryPoint.validateExecutable builtins)
         |> Helpers.get
@@ -5977,27 +6255,27 @@ type BorrowRelationTests() =
         |> Helpers.get
         |> ignore
 
-        "module Main; view struct View { i32 Value; } func Pick(change View left, change View right): View { if true { return left; } return right; } export func Main(): i32 { return 42; }"
+        "module Main; view struct TestView { i32 Value; } func Pick(change TestView left, change TestView right): TestView { if true { return left; } return right; } export func Main(): i32 { return 42; }"
         |> assertHirSummaryRejected
 
-        "module Main; view struct View { i32 Value; } view struct Holder { View Item; } func Rewrite(change Holder holder, View replacement): View { holder.Item = replacement; return holder.Item; } export func Main(): i32 { return 42; }"
+        "module Main; view struct TestView { i32 Value; } view struct Holder { TestView Item; } func Rewrite(change Holder holder, TestView replacement): TestView { holder.Item = replacement; return holder.Item; } export func Main(): i32 { return 42; }"
         |> assertHirSummaryRejected
 
-        "module Main; union E { Bad } view struct View { i32 Value; } view struct Holder { View Item; } func Rewrite(change Holder holder): i32 fails E { holder.Item = View { Value: 1 }; fail E.Bad; } func Hidden(change Holder holder): View { let ignored = Rewrite(change holder) catch { .Bad => 0, }; return holder.Item; } export func Main(): i32 { return 42; }"
+        "module Main; union E { Bad } view struct TestView { i32 Value; } view struct Holder { TestView Item; } func Rewrite(change Holder holder): i32 fails E { holder.Item = TestView { Value: 1 }; fail E.Bad; } func Hidden(change Holder holder): TestView { let ignored = Rewrite(change holder) catch { .Bad => 0, }; return holder.Item; } export func Main(): i32 { return 42; }"
         |> assertHirSummaryRejected
 
-        "module Main; view struct View { i32 Value; } view struct Pair { View Left; View Right; } func Duplicate(change View source): Pair { return Pair { Left: source, Right: source }; } export func Main(): i32 { return 42; }"
+        "module Main; view struct TestView { i32 Value; } view struct Pair { TestView Left; TestView Right; } func Duplicate(change TestView source): Pair { return Pair { Left: source, Right: source }; } export func Main(): i32 { return 42; }"
         |> assertHirSummaryRejected
 
-        "module Main; view struct View { i32 Value; } view struct Holder { View Item; } func Wrong(View left, View right): Holder [borrows(result.Item, left)] { return Holder { Item: right }; } export func Main(): i32 { return 42; }"
+        "module Main; view struct TestView { i32 Value; } view struct Holder { TestView Item; } func Wrong(TestView left, TestView right): Holder [borrows(result.Item, left)] { return Holder { Item: right }; } export func Main(): i32 { return 42; }"
         |> assertHirSummaryRejected
 
-        "module Main; view struct View { i32 Value; } view struct Holder { View Item; } interface Choose { func Choose(Self left, View right): View [borrows(result, left)]; } conform Holder to Choose { func Choose(Holder left, View right): View [borrows(result, left)] { return right; } } export func Main(): i32 { return 42; }"
+        "module Main; view struct TestView { i32 Value; } view struct Holder { TestView Item; } interface Choose { func Choose(Self left, TestView right): TestView [borrows(result, left)]; } conform Holder to Choose { func Choose(Holder left, TestView right): TestView [borrows(result, left)] { return right; } } export func Main(): i32 { return 42; }"
         |> assertHirSummaryRejected
 
         let twoSourceIdentity =
             Helpers.parse
-                "module Main; view struct View { i32 Value; } func First(View left, View right): View { return left; } export func Main(): i32 { return 42; }"
+                "module Main; view struct TestView { i32 Value; } func First(TestView left, TestView right): TestView { return left; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -6029,7 +6307,7 @@ type BorrowRelationTests() =
 
         let aggregateForgery =
             Helpers.parse
-                "module Main; view struct View { i32 Value; } view struct Holder { View Item; } func Wrap(View left, View right): Holder { return Holder { Item: left }; } export func Main(): i32 { return 42; }"
+                "module Main; view struct TestView { i32 Value; } view struct Holder { TestView Item; } func Wrap(TestView left, TestView right): Holder { return Holder { Item: left }; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -6061,7 +6339,7 @@ type BorrowRelationTests() =
 
         let terminatorMutation =
             Helpers.parse
-                "module Main; union E { Bad } view struct View { i32 Value; } view struct Holder { View Item; } func Observe(Holder holder): i32 fails E { return holder.Item.Value; } func Identity(change Holder holder): View { let ignored = Observe(holder) catch { .Bad => 0, }; return holder.Item; } export func Main(): i32 { return 42; }"
+                "module Main; union E { Bad } view struct TestView { i32 Value; } view struct Holder { TestView Item; } func Observe(Holder holder): i32 fails E { return holder.Item.Value; } func Identity(change Holder holder): TestView { let ignored = Observe(holder) catch { .Bad => 0, }; return holder.Item; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -6129,7 +6407,7 @@ type BorrowRelationTests() =
         |> assertConflict
 
         let inferredCallForwarding =
-            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Forward2(Cell source): View { return Forward1(source); } func Forward1(Cell source): View { return Borrow(source); } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let forwarded = Forward2(cell); Edit(change cell); return forwarded.Value; }"
+            "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Forward2(Cell source): TestView { return Forward1(source); } func Forward1(Cell source): TestView { return Borrow(source); } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let forwarded = Forward2(cell); Edit(change cell); return forwarded.Value; }"
 
         inferredCallForwarding |> assertConflict
 
@@ -6145,7 +6423,7 @@ type BorrowRelationTests() =
         | Error problem -> failwith $"inferred call forwarding rejected after last use: {problem}"
 
         let inferredMatch =
-            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Select(View left, View right, bool first): View { let selected = match first { true => left, false => right, }; return selected; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var left = Cell { Value: 0 }; let right = Cell { Value: 1 }; let leftView = Borrow(left); let rightView = Borrow(right); let selected = Select(leftView, rightView, true); Edit(change left); return selected.Value; }"
+            "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Select(TestView left, TestView right, bool first): TestView { let selected = match first { true => left, false => right, }; return selected; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var left = Cell { Value: 0 }; let right = Cell { Value: 1 }; let leftView = Borrow(left); let rightView = Borrow(right); let selected = Select(leftView, rightView, true); Edit(change left); return selected.Value; }"
 
         inferredMatch |> assertConflict
 
@@ -6161,7 +6439,7 @@ type BorrowRelationTests() =
         | Error problem -> failwith $"inferred match relation rejected after last use: {problem}"
 
         let inferredCatch =
-            "module Main; union E { Bad } view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Maybe(View source): View fails E { if false { fail E.Bad; } return source; } func Recover(View success, View fallback): View { let recovered = Maybe(success) catch { .Bad => fallback, }; return recovered; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let fallback = Cell { Value: 1 }; let borrowed = Borrow(cell); let fallbackView = Borrow(fallback); let recovered = Recover(borrowed, fallbackView); Edit(change cell); return recovered.Value; }"
+            "module Main; union E { Bad } view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Maybe(TestView source): TestView fails E { if false { fail E.Bad; } return source; } func Recover(TestView success, TestView fallback): TestView { let recovered = Maybe(success) catch { .Bad => fallback, }; return recovered; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let fallback = Cell { Value: 1 }; let borrowed = Borrow(cell); let fallbackView = Borrow(fallback); let recovered = Recover(borrowed, fallbackView); Edit(change cell); return recovered.Value; }"
 
         inferredCatch |> assertConflict
 
@@ -6177,34 +6455,34 @@ type BorrowRelationTests() =
         | Error problem -> failwith $"inferred catch relation rejected after last use: {problem}"
 
         for unwrap in
-            [ "func Unwrap(View source): View { return match Wrap(source) { .Empty => source, .Item(item) => item, }; }"
-              "func Unwrap(View source): View { let holder = Wrap(source); return match holder { .Empty => source, .Item(item) => item, }; }" ] do
-            $"module Main; view struct View {{ i32 Value; }} union Holder {{ Empty, Item(View) }} struct Cell {{ i32 Value; }} func Borrow(Cell source): View [borrows(result, source)] {{ return View {{ Value: source.Value }}; }} func Wrap(View source): Holder {{ return Holder.Item(source); }} {unwrap} func Edit(change Cell source) {{ source.Value = 42; }} export func Main(): i32 {{ var cell = Cell {{ Value: 0 }}; let unwrapped = Unwrap(Borrow(cell)); Edit(change cell); return unwrapped.Value; }}"
+            [ "func Unwrap(TestView source): TestView { return match Wrap(source) { .Empty => source, .Item(item) => item, }; }"
+              "func Unwrap(TestView source): TestView { let holder = Wrap(source); return match holder { .Empty => source, .Item(item) => item, }; }" ] do
+            $"module Main; view struct TestView {{ i32 Value; }} union Holder {{ Empty, Item(TestView) }} struct Cell {{ i32 Value; }} func Borrow(Cell source): TestView [borrows(result, source)] {{ return TestView {{ Value: source.Value }}; }} func Wrap(TestView source): Holder {{ return Holder.Item(source); }} {unwrap} func Edit(change Cell source) {{ source.Value = 42; }} export func Main(): i32 {{ var cell = Cell {{ Value: 0 }}; let unwrapped = Unwrap(Borrow(cell)); Edit(change cell); return unwrapped.Value; }}"
             |> assertConflict
 
-        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Lend(i32 source): View [borrows(result, source)] { return View { Value: source }; } func Select(i32 left, i32 right, bool first): View { let selected = match first { true => left, false => right, }; return Lend(selected); } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var left = Cell { Value: 0 }; let right = Cell { Value: 1 }; let selected = Select(left.Value, right.Value, true); Edit(change left); return selected.Value; }"
+        "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Lend(i32 source): TestView [borrows(result, source)] { return TestView { Value: source }; } func Select(i32 left, i32 right, bool first): TestView { let selected = match first { true => left, false => right, }; return Lend(selected); } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var left = Cell { Value: 0 }; let right = Cell { Value: 1 }; let selected = Select(left.Value, right.Value, true); Edit(change left); return selected.Value; }"
         |> assertConflict
 
         for source in
-            [ "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Select(View source, bool first): View { return match first { true => source, false => panic, }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let selected = Select(Borrow(cell), true); Edit(change cell); return selected.Value; }"
-              "module Main; union E { Bad } view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Recover(View fallback): View { return (fail E.Bad) catch { .Bad => fallback, }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let recovered = Recover(Borrow(cell)); Edit(change cell); return recovered.Value; }"
-              "module Main; union E { Bad } view struct View { i32 Value; } struct Cell { i32 Value; } func Lend(i32 source): View [borrows(result, source)] { return View { Value: source }; } func Select(i32 source, bool first): View fails E { return Lend(match first { true => source, false => fail E.Bad, }); } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let selected = Select(cell.Value, true) catch { .Bad => View { Value: 0 }, }; Edit(change cell); return selected.Value; }"
-              "module Main; union E { Bad } view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Keep(bool ignored, View fallback): View { return fallback; } func Recover(View fallback): View { return Keep((fail E.Bad == true) catch { .Bad => false, }, fallback); } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let recovered = Recover(Borrow(cell)); Edit(change cell); return recovered.Value; }" ] do
+            [ "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Select(TestView source, bool first): TestView { return match first { true => source, false => panic, }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let selected = Select(Borrow(cell), true); Edit(change cell); return selected.Value; }"
+              "module Main; union E { Bad } view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Recover(TestView fallback): TestView { return (fail E.Bad) catch { .Bad => fallback, }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let recovered = Recover(Borrow(cell)); Edit(change cell); return recovered.Value; }"
+              "module Main; union E { Bad } view struct TestView { i32 Value; } struct Cell { i32 Value; } func Lend(i32 source): TestView [borrows(result, source)] { return TestView { Value: source }; } func Select(i32 source, bool first): TestView fails E { return Lend(match first { true => source, false => fail E.Bad, }); } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let selected = Select(cell.Value, true) catch { .Bad => TestView { Value: 0 }, }; Edit(change cell); return selected.Value; }"
+              "module Main; union E { Bad } view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Keep(bool ignored, TestView fallback): TestView { return fallback; } func Recover(TestView fallback): TestView { return Keep((fail E.Bad == true) catch { .Bad => false, }, fallback); } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let recovered = Recover(Borrow(cell)); Edit(change cell); return recovered.Value; }" ] do
             source |> assertConflict
 
         for joined, alias in
-            [ "view struct Pair { View Item; } func Select(Pair alias, View other, bool first): View { let joined = match first { true => alias, false => Pair { Item: other }, }; return joined.Item; }",
+            [ "view struct Pair { TestView Item; } func Select(Pair alias, TestView other, bool first): TestView { let joined = match first { true => alias, false => Pair { Item: other }, }; return joined.Item; }",
               "Pair { Item: Borrow(left) }"
-              "union Pair { Item(View) } func Select(Pair alias, View other, bool first): View { let joined = match first { true => alias, false => Pair.Item(other), }; return match joined { .Item(item) => item, }; }",
+              "union Pair { Item(TestView) } func Select(Pair alias, TestView other, bool first): TestView { let joined = match first { true => alias, false => Pair.Item(other), }; return match joined { .Item(item) => item, }; }",
               "Pair.Item(Borrow(left))" ] do
             let source =
-                $"module Main; view struct View {{ i32 Value; }} struct Cell {{ i32 Value; }} func Borrow(Cell source): View [borrows(result, source)] {{ return View {{ Value: source.Value }}; }} {joined} func Edit(change Cell source) {{ source.Value = 42; }} export func Main(): i32 {{ var left = Cell {{ Value: 0 }}; var right = Cell {{ Value: 1 }}; let alias = {alias}; let selected = Select(alias, Borrow(right), true); Edit(change left); return selected.Value; }}"
+                $"module Main; view struct TestView {{ i32 Value; }} struct Cell {{ i32 Value; }} func Borrow(Cell source): TestView [borrows(result, source)] {{ return TestView {{ Value: source.Value }}; }} {joined} func Edit(change Cell source) {{ source.Value = 42; }} export func Main(): i32 {{ var left = Cell {{ Value: 0 }}; var right = Cell {{ Value: 1 }}; let alias = {alias}; let selected = Select(alias, Borrow(right), true); Edit(change left); return selected.Value; }}"
 
             source |> assertConflict
             source.Replace("Edit(change left)", "Edit(change right)") |> assertConflict
 
         let projectedScalarJoin =
-            "module Main; view struct View { i32 Value; } view struct Pair { View Item; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Lend(i32 source): View [borrows(result, source)] { return View { Value: source }; } func Select(Pair alias, i32 other, bool first): View { let joined = match first { true => alias, false => Pair { Item: alias.Item, Other: other }, }; return Lend(joined.Other); } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var left = Cell { Value: 0 }; var right = Cell { Value: 1 }; let alias = Pair { Item: Borrow(left), Other: left.Value }; let selected = Select(alias, right.Value, true); Edit(change left); return selected.Value; }"
+            "module Main; view struct TestView { i32 Value; } view struct Pair { TestView Item; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Lend(i32 source): TestView [borrows(result, source)] { return TestView { Value: source }; } func Select(Pair alias, i32 other, bool first): TestView { let joined = match first { true => alias, false => Pair { Item: alias.Item, Other: other }, }; return Lend(joined.Other); } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var left = Cell { Value: 0 }; var right = Cell { Value: 1 }; let alias = Pair { Item: Borrow(left), Other: left.Value }; let selected = Select(alias, right.Value, true); Edit(change left); return selected.Value; }"
 
         projectedScalarJoin |> assertConflict
 
@@ -6212,7 +6490,7 @@ type BorrowRelationTests() =
         |> assertConflict
 
         let fatalGuard =
-            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Select(View unreachable, View reachable, bool first): View { return match first { true if panic => unreachable, true => reachable, false => reachable, }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var left = Cell { Value: 0 }; var right = Cell { Value: 1 }; let leftView = Borrow(left); let rightView = Borrow(right); let selected = Select(leftView, rightView, true); Edit(change left); return selected.Value; }"
+            "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Select(TestView unreachable, TestView reachable, bool first): TestView { return match first { true if panic => unreachable, true => reachable, false => reachable, }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var left = Cell { Value: 0 }; var right = Cell { Value: 1 }; let leftView = Borrow(left); let rightView = Borrow(right); let selected = Select(leftView, rightView, true); Edit(change left); return selected.Value; }"
 
         match fatalGuard |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
         | Ok _ -> ()
@@ -6221,7 +6499,7 @@ type BorrowRelationTests() =
         fatalGuard.Replace("Edit(change left)", "Edit(change right)") |> assertConflict
 
         let fatalPrefix =
-            "module Main; union E { Bad } view struct View { i32 Value; } func Keep(i32 left, i32 right): View { return View { Value: 0 }; } func Dead(View fallback): View { return Keep(panic, fail E.Bad) catch { .Bad => fallback, }; } export func Main(): i32 { return 42; }"
+            "module Main; union E { Bad } view struct TestView { i32 Value; } func Keep(i32 left, i32 right): TestView { return TestView { Value: 0 }; } func Dead(TestView fallback): TestView { return Keep(panic, fail E.Bad) catch { .Bad => fallback, }; } export func Main(): i32 { return 42; }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
@@ -6236,7 +6514,7 @@ type BorrowRelationTests() =
 
         let scalarJoin =
             Helpers.parse
-                "module Main; view struct View { i32 Value; } func Lend(i32 source): View [borrows(result, source)] { return View { Value: source }; } func Select(i32 left, i32 right, bool first): View { let selected = match first { true => left, false => right, }; return Lend(selected); } export func Main(): i32 { return 42; }"
+                "module Main; view struct TestView { i32 Value; } func Lend(i32 source): TestView [borrows(result, source)] { return TestView { Value: source }; } func Select(i32 left, i32 right, bool first): TestView { let selected = match first { true => left, false => right, }; return Lend(selected); } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -6266,7 +6544,7 @@ type BorrowRelationTests() =
             | Ok _ -> failwith "forged scalar-join summary admitted"
 
         let inferredGenericCall =
-            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Identity[T](T value): T { return value; } func Through[T](T value): T { let forwarded = Identity[T](value); return forwarded; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Through[View](borrowed); Edit(change cell); return forwarded.Value; }"
+            "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Identity[T](T value): T { return value; } func Through[T](T value): T { let forwarded = Identity[T](value); return forwarded; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Through[TestView](borrowed); Edit(change cell); return forwarded.Value; }"
 
         inferredGenericCall |> assertConflict
 
@@ -6282,7 +6560,7 @@ type BorrowRelationTests() =
         | Error problem -> failwith $"inferred generic call rejected after last use: {problem}"
 
         let inferredGenericScc =
-            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Rotate[T](T left, T right, bool recurse): T { if recurse { return Rotate[T](right, left, false); } return left; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var left = Cell { Value: 0 }; var right = Cell { Value: 1 }; let selected = Rotate[View](Borrow(left), Borrow(right), true); Edit(change left); return selected.Value; }"
+            "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Rotate[T](T left, T right, bool recurse): T { if recurse { return Rotate[T](right, left, false); } return left; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var left = Cell { Value: 0 }; var right = Cell { Value: 1 }; let selected = Rotate[TestView](Borrow(left), Borrow(right), true); Edit(change left); return selected.Value; }"
 
         inferredGenericScc |> assertConflict
 
@@ -6308,8 +6586,8 @@ type BorrowRelationTests() =
 
         let weakened =
             forwarded.Replace(
-                "func Forward(View source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)]",
-                "func Forward(View source): View [pure, noalloc, no_panic, no_trap, backed_by(result, source)]"
+                "func Forward(TestView source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)]",
+                "func Forward(TestView source): TestView [pure, noalloc, no_panic, no_trap, backed_by(result, source)]"
             )
             |> Helpers.parse
             |> Binding.bindModule context
@@ -6323,27 +6601,27 @@ type BorrowRelationTests() =
         | Error problem -> failwith $"wrong weakened-summary firewall: {problem}"
         | Ok _ -> failwith "weakened body relation summary reached MIR"
 
-        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [backed_by(result, source), invalidated_by(result, next_change(source))] { return View { Value: source.Value }; } func Forward(View source): View [backed_by(result, source)] { return source; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Forward(borrowed); Edit(change cell); return forwarded.Value; }"
+        "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [backed_by(result, source), invalidated_by(result, next_change(source))] { return TestView { Value: source.Value }; } func Forward(TestView source): TestView [backed_by(result, source)] { return source; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Forward(borrowed); Edit(change cell); return forwarded.Value; }"
         |> assertConflict
 
         let downgraded =
-            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(change Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Downgrade(View source): View [borrows(result, source)] { return source; } export func Main(): i32 { var cell = Cell { Value: 42 }; let exclusive = Borrow(change cell); let shared = Downgrade(exclusive); return shared.Value; }"
+            "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(change Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Downgrade(TestView source): TestView [borrows(result, source)] { return source; } export func Main(): i32 { var cell = Cell { Value: 42 }; let exclusive = Borrow(change cell); let shared = Downgrade(exclusive); return shared.Value; }"
 
         match downgraded |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
         | Ok _ -> ()
         | Error problem -> failwith $"exclusive downgrade rejected: {problem}"
 
-        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source)] { return View { Value: source.Value }; } func Forward(Cell source): View [borrows(result, source.Value)] { return Borrow(source); } export func Main(): i32 { return 42; }"
+        "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Forward(Cell source): TestView [borrows(result, source.Value)] { return Borrow(source); } export func Main(): i32 { return 42; }"
         |> assertConflict
 
-        "module Main; view struct View { i32 Value; } view struct Pair { View Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [borrows(result.Borrowed, source)] { return Pair { Borrowed: View { Value: source.Value }, Other: 0 }; } func Pick(Pair pair): View [borrows(result, pair)] { return pair.Borrowed; } func Escape(Cell source): View [borrows(result, source)] { let pair = Borrow(source); return Pick(pair); } export func Main(): i32 { return 42; }"
+        "module Main; view struct TestView { i32 Value; } view struct Pair { TestView Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [borrows(result.Borrowed, source)] { return Pair { Borrowed: TestView { Value: source.Value }, Other: 0 }; } func Pick(Pair pair): TestView [borrows(result, pair)] { return pair.Borrowed; } func Escape(Cell source): TestView [borrows(result, source)] { let pair = Borrow(source); return Pick(pair); } export func Main(): i32 { return 42; }"
         |> assertConflict
 
-        "module Main; view struct View { i32 Value; } view struct Pair { View Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [borrows(result.Borrowed, source)] { return Pair { Borrowed: View { Value: source.Value }, Other: 0 }; } func Pick(Pair pair): View [borrows(result, pair)] { return pair.Borrowed; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let pair = Borrow(cell); let picked = Pick(pair); Edit(change cell); return picked.Value; }"
+        "module Main; view struct TestView { i32 Value; } view struct Pair { TestView Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [borrows(result.Borrowed, source)] { return Pair { Borrowed: TestView { Value: source.Value }, Other: 0 }; } func Pick(Pair pair): TestView [borrows(result, pair)] { return pair.Borrowed; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let pair = Borrow(cell); let picked = Pick(pair); Edit(change cell); return picked.Value; }"
         |> assertConflict
 
         let projectedForward =
-            "module Main; view struct View { i32 Value; } view struct Pair { View Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [borrows(result, source)] { return Pair { Borrowed: View { Value: source.Value }, Other: 0 }; } func Pick(Pair pair): View [borrows(result, pair.Borrowed)] { return pair.Borrowed; } export func Main(): i32 { let cell = Cell { Value: 42 }; let pair = Borrow(cell); let picked = Pick(pair); return picked.Value; }"
+            "module Main; view struct TestView { i32 Value; } view struct Pair { TestView Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [borrows(result, source)] { return Pair { Borrowed: TestView { Value: source.Value }, Other: 0 }; } func Pick(Pair pair): TestView [borrows(result, pair.Borrowed)] { return pair.Borrowed; } export func Main(): i32 { let cell = Cell { Value: 42 }; let pair = Borrow(cell); let picked = Pick(pair); return picked.Value; }"
 
         projectedForward
         |> lower
@@ -6351,11 +6629,11 @@ type BorrowRelationTests() =
         |> Helpers.get
         |> ignore
 
-        "module Main; view struct View { i32 Value; } view struct Pair { View Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [borrows(result, source)] { return Pair { Borrowed: View { Value: source.Value }, Other: 0 }; } func Ref(i32 value): View [borrows(result, value)] { return View { Value: value }; } func Escape(Cell source): View [borrows(result, source)] { let pair = Borrow(source); return Ref(pair.Other); } export func Main(): i32 { return 42; }"
+        "module Main; view struct TestView { i32 Value; } view struct Pair { TestView Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [borrows(result, source)] { return Pair { Borrowed: TestView { Value: source.Value }, Other: 0 }; } func Ref(i32 value): TestView [borrows(result, value)] { return TestView { Value: value }; } func Escape(Cell source): TestView [borrows(result, source)] { let pair = Borrow(source); return Ref(pair.Other); } export func Main(): i32 { return 42; }"
         |> assertConflict
 
         let extractedView =
-            "module Main; view struct View { i32 Value; } view struct Pair { View Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [borrows(result, source)] { return Pair { Borrowed: View { Value: source.Value }, Other: 0 }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let pair = Borrow(cell); let inner = pair.Borrowed; Edit(change cell); return inner.Value; }"
+            "module Main; view struct TestView { i32 Value; } view struct Pair { TestView Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [borrows(result, source)] { return Pair { Borrowed: TestView { Value: source.Value }, Other: 0 }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let pair = Borrow(cell); let inner = pair.Borrowed; Edit(change cell); return inner.Value; }"
 
         extractedView |> assertConflict
 
@@ -6370,30 +6648,30 @@ type BorrowRelationTests() =
         | Ok _ -> ()
         | Error problem -> failwith $"scalar aggregate projection rejected: {problem}"
 
-        "module Main; view struct View[T] { T Value; } struct Cell { i32 Value; } func Borrow(Cell source): View[i32] [borrows(result, source)] { return View[i32] { Value: source.Value }; } func Escape(Cell source): i32 fails View[i32] [borrows(result, source)] { fail Borrow(source); } export func Main(): i32 { return 42; }"
+        "module Main; view struct TestView[T] { T Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView[i32] [borrows(result, source)] { return TestView[i32] { Value: source.Value }; } func Escape(Cell source): i32 fails TestView[i32] [borrows(result, source)] { fail Borrow(source); } export func Main(): i32 { return 42; }"
         |> assertConflict
 
-        "module Main; view struct View { i32 Value; } struct Holder { View Item; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Wrap(View value): Holder [pure, noalloc, no_panic, no_trap] { return Holder { Item: value }; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let holder = Wrap(borrowed); Edit(change cell); return holder.Item.Value; }"
+        "module Main; view struct TestView { i32 Value; } struct Holder { TestView Item; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Wrap(TestView value): Holder [pure, noalloc, no_panic, no_trap] { return Holder { Item: value }; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let holder = Wrap(borrowed); Edit(change cell); return holder.Item.Value; }"
         |> assertConflict
 
-        "module Main; view struct View { i32 Value; } union Holder { Empty, Item(View) } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Wrap(View value): Holder [pure, noalloc, no_panic, no_trap] { return Holder.Item(value); } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let holder = Wrap(borrowed); Edit(change cell); return match holder { .Empty => cell.Value, .Item(item) => item.Value + cell.Value, }; }"
+        "module Main; view struct TestView { i32 Value; } union Holder { Empty, Item(TestView) } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Wrap(TestView value): Holder [pure, noalloc, no_panic, no_trap] { return Holder.Item(value); } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let holder = Wrap(borrowed); Edit(change cell); return match holder { .Empty => cell.Value, .Item(item) => item.Value + cell.Value, }; }"
         |> assertConflict
 
-        "module Main; view struct View { i32 Value; } view struct Holder { View Item; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Observe(Holder holder, change Cell source): i32 [pure, noalloc, no_panic, no_trap] { return holder.Item.Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); return Observe(Holder { Item: borrowed }, change cell); }"
+        "module Main; view struct TestView { i32 Value; } view struct Holder { TestView Item; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Observe(Holder holder, change Cell source): i32 [pure, noalloc, no_panic, no_trap] { return holder.Item.Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); return Observe(Holder { Item: borrowed }, change cell); }"
         |> assertConflict
 
-        "module Main; view struct View { i32 Value; } view struct Holder { View Item; } struct Store { Holder Saved; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Save(Holder holder, change Store store): i32 [pure, noalloc, no_panic, no_trap] { store.Saved = holder; return 0; } export func Main(): i32 { let cell = Cell { Value: 0 }; var store = Store { Saved: Holder { Item: View { Value: 0 } } }; let borrowed = Borrow(cell); return Save(Holder { Item: borrowed }, change store); }"
+        "module Main; view struct TestView { i32 Value; } view struct Holder { TestView Item; } struct Store { Holder Saved; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Save(Holder holder, change Store store): i32 [pure, noalloc, no_panic, no_trap] { store.Saved = holder; return 0; } export func Main(): i32 { let cell = Cell { Value: 0 }; var store = Store { Saved: Holder { Item: TestView { Value: 0 } } }; let borrowed = Borrow(cell); return Save(Holder { Item: borrowed }, change store); }"
         |> assertConflict
 
         for binding in [ "let"; "var" ] do
-            $"module Main; view struct View {{ i32 Value; }} view struct Holder {{ View Item; }} struct Cell {{ i32 Value; }} func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] {{ return View {{ Value: source.Value }}; }} func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] {{ source.Value = 42; }} export func Main(): i32 {{ var cell = Cell {{ Value: 0 }}; let borrowed = Borrow(cell); {binding} holder = Holder {{ Item: borrowed }}; Edit(change cell); return holder.Item.Value; }}"
+            $"module Main; view struct TestView {{ i32 Value; }} view struct Holder {{ TestView Item; }} struct Cell {{ i32 Value; }} func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] {{ return TestView {{ Value: source.Value }}; }} func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] {{ source.Value = 42; }} export func Main(): i32 {{ var cell = Cell {{ Value: 0 }}; let borrowed = Borrow(cell); {binding} holder = Holder {{ Item: borrowed }}; Edit(change cell); return holder.Item.Value; }}"
             |> assertConflict
 
-        "module Main; view struct View { i32 Value; } struct Holder { View Item; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } export func Main(): i32 { let cell = Cell { Value: 0 }; var holder = Holder { Item: View { Value: 0 } }; holder.Item = Borrow(cell); return holder.Item.Value; }"
+        "module Main; view struct TestView { i32 Value; } struct Holder { TestView Item; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } export func Main(): i32 { let cell = Cell { Value: 0 }; var holder = Holder { Item: TestView { Value: 0 } }; holder.Item = Borrow(cell); return holder.Item.Value; }"
         |> assertConflict
 
         let backingOnly =
-            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, backed_by(result, source)] { return View { Value: source.Value }; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Edit(change cell); return borrowed.Value + cell.Value; }"
+            "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, backed_by(result, source)] { return TestView { Value: source.Value }; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Edit(change cell); return borrowed.Value + cell.Value; }"
 
         match backingOnly |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
         | Ok _ -> ()
@@ -6437,7 +6715,7 @@ type BorrowRelationTests() =
             let otherMode = if otherEvent = "release" then "take" else "change"
 
             let eventSource =
-                $"module Main; view struct View {{ i32 Value; }} struct Cell {{ i32 Value; }} func Borrow(Cell source): View [invalidated_by(result, {event}(source))] {{ return View {{ Value: source.Value }}; }} func {operation}({mode} Cell source) [invalidated_by(source, {event}(source))] {{ }} export func Main(): i32 {{ var cell = Cell {{ Value: 0 }}; let borrowed = Borrow(cell); {operation}({mode} cell); return borrowed.Value; }}"
+                $"module Main; view struct TestView {{ i32 Value; }} struct Cell {{ i32 Value; }} func Borrow(Cell source): TestView [invalidated_by(result, {event}(source))] {{ return TestView {{ Value: source.Value }}; }} func {operation}({mode} Cell source) [invalidated_by(source, {event}(source))] {{ }} export func Main(): i32 {{ var cell = Cell {{ Value: 0 }}; let borrowed = Borrow(cell); {operation}({mode} cell); return borrowed.Value; }}"
 
             eventSource |> assertConflict
 
@@ -6470,25 +6748,25 @@ type BorrowRelationTests() =
             | Error problem -> failwith $"{event} dependency confused with {otherEvent}: {problem}"
 
         let resetOnly =
-            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [invalidated_by(result, reset(source))] { return View { Value: source.Value }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Edit(change cell); return borrowed.Value; }"
+            "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Edit(change cell); return borrowed.Value; }"
 
         match resetOnly |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
         | Ok _ -> ()
         | Error problem -> failwith $"reset dependency confused with ordinary Change: {problem}"
 
         let retainedRelease =
-            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [retained_until(result, release(source))] { return View { Value: source.Value }; } func Release(take Cell source) [invalidated_by(source, release(source))] { } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Release(take cell); return borrowed.Value; }"
+            "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [retained_until(result, release(source))] { return TestView { Value: source.Value }; } func Release(take Cell source) [invalidated_by(source, release(source))] { } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Release(take cell); return borrowed.Value; }"
 
         retainedRelease |> assertConflict
 
         let generationReset =
-            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [generation_bound(result, source)] { return View { Value: source.Value }; } func Reset(change Cell source) [invalidated_by(source, reset(source))] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Reset(change cell); return borrowed.Value; }"
+            "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [generation_bound(result, source)] { return TestView { Value: source.Value }; } func Reset(change Cell source) [invalidated_by(source, reset(source))] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); Reset(change cell); return borrowed.Value; }"
 
         generationReset |> assertConflict
 
         let resetAuthority =
             Helpers.parse
-                "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [invalidated_by(result, reset(source))] { return View { Value: source.Value }; } func Reset(change Cell source) [invalidated_by(source, reset(source))] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let snapshot = borrowed.Value; Reset(change cell); return snapshot; }"
+                "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; } func Reset(change Cell source) [invalidated_by(source, reset(source))] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let snapshot = borrowed.Value; Reset(change cell); return snapshot; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -6633,7 +6911,7 @@ type BorrowRelationTests() =
 
         let familyAuthority =
             Helpers.parse
-                "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [borrows(result, source), retained_until(result, release(source))] { return View { Value: source.Value }; } func Escape(Cell source, i32 ignored): View [borrows(result, source), retained_until(result, release(source))] { return Borrow(source); } export func Main(): i32 { return 42; }"
+                "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source), retained_until(result, release(source))] { return TestView { Value: source.Value }; } func Escape(Cell source, i32 ignored): TestView [borrows(result, source), retained_until(result, release(source))] { return Borrow(source); } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -6668,10 +6946,10 @@ type BorrowRelationTests() =
         | Ok _ -> failwith "retention provenance authenticated as invalidation"
 
         for nativeSource, liveSource in
-            [ "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [invalidated_by(result, reset(source))] { return View { Value: source.Value }; } func Reset[T](change T source) [invalidated_by(source, reset(source))] { } export func Main(): i32 { var cell = Cell { Value: 42 }; let borrowed = Borrow(cell); let snapshot = borrowed.Value; Reset[Cell](change cell); return snapshot; }",
-              "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): View [invalidated_by(result, reset(source))] { return View { Value: source.Value }; } func Reset[T](change T source) [invalidated_by(source, reset(source))] { } export func Main(): i32 { var cell = Cell { Value: 42 }; let borrowed = Borrow(cell); Reset[Cell](change cell); return borrowed.Value; }"
-              "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } interface Resettable { func Reset(change self) [invalidated_by(self, reset(self))]; } conform Cell to Resettable { func Reset(change self) [invalidated_by(self, reset(self))] { } } func Borrow(Cell source): View [invalidated_by(result, reset(source))] { return View { Value: source.Value }; } func Apply[T](change T source) [invalidated_by(source, reset(source))] requires T: Resettable { T.Reset(change source); } export func Main(): i32 { var cell = Cell { Value: 42 }; let borrowed = Borrow(cell); let snapshot = borrowed.Value; Apply[Cell](change cell); return snapshot; }",
-              "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } interface Resettable { func Reset(change self) [invalidated_by(self, reset(self))]; } conform Cell to Resettable { func Reset(change self) [invalidated_by(self, reset(self))] { } } func Borrow(Cell source): View [invalidated_by(result, reset(source))] { return View { Value: source.Value }; } func Apply[T](change T source) [invalidated_by(source, reset(source))] requires T: Resettable { T.Reset(change source); } export func Main(): i32 { var cell = Cell { Value: 42 }; let borrowed = Borrow(cell); Apply[Cell](change cell); return borrowed.Value; }" ] do
+            [ "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; } func Reset[T](change T source) [invalidated_by(source, reset(source))] { } export func Main(): i32 { var cell = Cell { Value: 42 }; let borrowed = Borrow(cell); let snapshot = borrowed.Value; Reset[Cell](change cell); return snapshot; }",
+              "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; } func Reset[T](change T source) [invalidated_by(source, reset(source))] { } export func Main(): i32 { var cell = Cell { Value: 42 }; let borrowed = Borrow(cell); Reset[Cell](change cell); return borrowed.Value; }"
+              "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } interface Resettable { func Reset(change self) [invalidated_by(self, reset(self))]; } conform Cell to Resettable { func Reset(change self) [invalidated_by(self, reset(self))] { } } func Borrow(Cell source): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; } func Apply[T](change T source) [invalidated_by(source, reset(source))] requires T: Resettable { T.Reset(change source); } export func Main(): i32 { var cell = Cell { Value: 42 }; let borrowed = Borrow(cell); let snapshot = borrowed.Value; Apply[Cell](change cell); return snapshot; }",
+              "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } interface Resettable { func Reset(change self) [invalidated_by(self, reset(self))]; } conform Cell to Resettable { func Reset(change self) [invalidated_by(self, reset(self))] { } } func Borrow(Cell source): TestView [invalidated_by(result, reset(source))] { return TestView { Value: source.Value }; } func Apply[T](change T source) [invalidated_by(source, reset(source))] requires T: Resettable { T.Reset(change source); } export func Main(): i32 { var cell = Cell { Value: 42 }; let borrowed = Borrow(cell); Apply[Cell](change cell); return borrowed.Value; }" ] do
             let nativeRoot = Helpers.tempSourcePackage nativeSource
 
             let nativeArtifact =
@@ -6685,18 +6963,18 @@ type BorrowRelationTests() =
             | Error problem -> failwith $"wrong resolved-event firewall: {problem}"
             | Ok _ -> failwith $"resolved reset event did not invalidate a live dependency: {liveSource}"
 
-        "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Observe(View value, Cell owner): i32 [pure, noalloc, no_panic, no_trap, retained_until(value, release(owner))] { return value.Value; } export func Main(): i32 { let observed = Observe(View { Value: 42 }, Cell { Value: 0 }); return observed; }"
+        "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Observe(TestView value, Cell owner): i32 [pure, noalloc, no_panic, no_trap, retained_until(value, release(owner))] { return value.Value; } export func Main(): i32 { let observed = Observe(TestView { Value: 42 }, Cell { Value: 0 }); return observed; }"
         |> assertConflict
 
         let exclusiveInvalidated =
-            "module Main; view struct View { i32 Value; } struct Cell { i32 Value; } func Borrow(change Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source), invalidated_by(result, next_change(source))] { return View { Value: source.Value }; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(change cell); return borrowed.Value; }"
+            "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(change Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source), invalidated_by(result, next_change(source))] { return TestView { Value: source.Value }; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(change cell); return borrowed.Value; }"
 
         match exclusiveInvalidated |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
         | Ok _ -> ()
         | Error problem -> failwith $"exclusive invalidation rejected: {problem}"
 
         let projectedExclusiveInvalidated =
-            "module Main; view struct View { i32 Value; } view struct Pair { View Item; i32 Other; } struct Cell { i32 Value; } func Borrow(change Cell source): Pair [pure, noalloc, no_panic, no_trap, borrows(result, source), invalidated_by(result.Item, next_change(source))] { return Pair { Item: View { Value: source.Value }, Other: 0 }; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(change cell); return borrowed.Item.Value; }"
+            "module Main; view struct TestView { i32 Value; } view struct Pair { TestView Item; i32 Other; } struct Cell { i32 Value; } func Borrow(change Cell source): Pair [pure, noalloc, no_panic, no_trap, borrows(result, source), invalidated_by(result.Item, next_change(source))] { return Pair { Item: TestView { Value: source.Value }, Other: 0 }; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(change cell); return borrowed.Item.Value; }"
 
         match
             projectedExclusiveInvalidated
@@ -6707,7 +6985,7 @@ type BorrowRelationTests() =
         | Error problem -> failwith $"projected exclusive invalidation rejected: {problem}"
 
         let inverseProjectedInvalidated =
-            "module Main; view struct View { i32 Value; } view struct Pair { View Item; i32 Other; } struct Cell { i32 Value; } func Borrow(change Cell source): Pair [pure, noalloc, no_panic, no_trap, borrows(result.Item, source), invalidated_by(result, next_change(source))] { return Pair { Item: View { Value: source.Value }, Other: 0 }; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(change cell); return borrowed.Item.Value + borrowed.Other; }"
+            "module Main; view struct TestView { i32 Value; } view struct Pair { TestView Item; i32 Other; } struct Cell { i32 Value; } func Borrow(change Cell source): Pair [pure, noalloc, no_panic, no_trap, borrows(result.Item, source), invalidated_by(result, next_change(source))] { return Pair { Item: TestView { Value: source.Value }, Other: 0 }; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(change cell); return borrowed.Item.Value + borrowed.Other; }"
 
         match
             inverseProjectedInvalidated
@@ -6724,14 +7002,14 @@ type BorrowRelationTests() =
         |> assertConflict
 
         let disjointChange =
-            "module Main; view struct View { i32 Value; } view struct Holder { View Item; } struct Cell { i32 Value; } func Borrow(Cell source): View [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return View { Value: source.Value }; } func Observe(Holder holder, change Cell other): i32 [pure, noalloc, no_panic, no_trap] { other.Value = 42; return holder.Item.Value; } export func Main(): i32 { let cell = Cell { Value: 0 }; var other = Cell { Value: 0 }; let borrowed = Borrow(cell); let observed = Observe(Holder { Item: borrowed }, change other); return observed + borrowed.Value + other.Value; }"
+            "module Main; view struct TestView { i32 Value; } view struct Holder { TestView Item; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Observe(Holder holder, change Cell other): i32 [pure, noalloc, no_panic, no_trap] { other.Value = 42; return holder.Item.Value; } export func Main(): i32 { let cell = Cell { Value: 0 }; var other = Cell { Value: 0 }; let borrowed = Borrow(cell); let observed = Observe(Holder { Item: borrowed }, change other); return observed + borrowed.Value + other.Value; }"
 
         match disjointChange |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
         | Ok _ -> ()
         | Error problem -> failwith $"disjoint Change rejected: {problem}"
 
         let projected =
-            "module Main; view struct View { i32 Value; } view struct Pair { View Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [pure, noalloc, no_panic, no_trap, borrows(result.Borrowed, source)] { return Pair { Borrowed: View { Value: source.Value }, Other: 0 }; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let pair = Borrow(cell); let other = pair.Other; Edit(change cell); return other + cell.Value; }"
+            "module Main; view struct TestView { i32 Value; } view struct Pair { TestView Borrowed; i32 Other; } struct Cell { i32 Value; } func Borrow(Cell source): Pair [pure, noalloc, no_panic, no_trap, borrows(result.Borrowed, source)] { return Pair { Borrowed: TestView { Value: source.Value }, Other: 0 }; } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let pair = Borrow(cell); let other = pair.Other; Edit(change cell); return other + cell.Value; }"
 
         match projected |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
         | Ok _ -> ()

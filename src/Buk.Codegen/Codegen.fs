@@ -18,8 +18,17 @@ type PlannedCase =
       Tag: int32
       Fields: PlannedField list }
 
+type PlannedTypeRepresentation =
+    | PlannedAggregate
+    | PlannedAddress of TypeId
+    | PlannedAddressCount of TypeId
+    | PlannedBoxOwner
+    | PlannedListOwner
+    | PlannedErasedInterface
+
 type PlannedTypeLayout =
     { TypeId: TypeId
+      Representation: PlannedTypeRepresentation
       Size: int
       Alignment: int
       Elements: TypeId list
@@ -38,6 +47,8 @@ type CapturedCapabilityLayout =
 type StorageOwnerLayout =
     { TypeId: TypeId
       BackingPointerIndex: uint32
+      CountIndex: uint32 option
+      CapacityIndex: uint32 option
       ProviderWordIndex: uint32
       ContextWordIndex: uint32 }
 
@@ -110,6 +121,10 @@ module Abi =
         let rec sizeAndAlignment (typeId: TypeId) : Result<int * int, string> =
             if typeId = builtins.I32 then
                 Ok(4, 4)
+            elif typeId = builtins.U8 then
+                Ok(1, 1)
+            elif typeId = builtins.USize then
+                Ok(8, 8)
             elif typeId = builtins.Bool then
                 Ok(1, 1)
             elif typeId = builtins.Unit then
@@ -141,7 +156,12 @@ module Abi =
                     | MirOpaque representation -> [ representation ]
                     | MirErasedInterface _ -> []
                     | MirFlagsEnum -> []
-                    | MirBox _ -> []
+                    | MirBox _
+                    | MirList _ -> []
+                    | MirView _
+                    | MirMutView _
+                    | MirSpan _
+                    | MirMutableSpan _ -> []
 
                 if definition.Kind = MirFlagsEnum then
                     visiting.Remove definition.TypeId |> ignore
@@ -149,17 +169,28 @@ module Abi =
                 elif
                     match definition.Kind with
                     | MirBox _
-                    | MirErasedInterface _ -> true
+                    | MirList _
+                    | MirErasedInterface _
+                    | MirView _
+                    | MirMutView _
+                    | MirSpan _
+                    | MirMutableSpan _ -> true
                     | _ -> false
                 then
-                    let size =
+                    let representation, size =
                         match definition.Kind with
-                        | MirBox _ -> 24
-                        | MirErasedInterface _ -> 16
-                        | _ -> 0
+                        | MirBox _ -> PlannedBoxOwner, 24
+                        | MirList _ -> PlannedListOwner, 40
+                        | MirErasedInterface _ -> PlannedErasedInterface, 16
+                        | MirView payload
+                        | MirMutView payload -> PlannedAddress payload, 8
+                        | MirSpan payload
+                        | MirMutableSpan payload -> PlannedAddressCount payload, 16
+                        | _ -> PlannedAggregate, 0
 
                     let layout =
                         { TypeId = definition.TypeId
+                          Representation = representation
                           Size = size
                           Alignment = 8
                           TagElementIndex = None
@@ -220,6 +251,7 @@ module Abi =
 
                         let value: PlannedTypeLayout =
                             { TypeId = definition.TypeId
+                              Representation = PlannedAggregate
                               Size = alignUp offset alignment
                               Alignment = alignment
                               Elements = elements
@@ -308,8 +340,18 @@ module Abi =
                                 Some
                                     { TypeId = layout.TypeId
                                       BackingPointerIndex = 0u
+                                      CountIndex = None
+                                      CapacityIndex = None
                                       ProviderWordIndex = 1u
                                       ContextWordIndex = 2u }
+                            | Some { Kind = MirList _ } ->
+                                Some
+                                    { TypeId = layout.TypeId
+                                      BackingPointerIndex = 0u
+                                      CountIndex = Some 1u
+                                      CapacityIndex = Some 2u
+                                      ProviderWordIndex = 3u
+                                      ContextWordIndex = 4u }
                             | _ -> None)
                       SystemAllocator =
                         { ProviderWord = 1UL
