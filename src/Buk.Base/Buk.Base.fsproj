@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <Compile Include="Primitives.fs" />
+    <Compile Include="BoundaryRelations.fs" />
   </ItemGroup>
 </Project>

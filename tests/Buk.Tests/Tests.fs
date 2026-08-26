@@ -4989,6 +4989,414 @@ type SemanticClosureTests() =
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = id)
         | Ok _ -> failwith "unsupported boundary reached accepted semantics"
 
+type BorrowRelationTests() =
+    let point value = PointId.create value
+    let loan value = LoanId.create value
+    let origin value = OriginId.create value
+
+    let place local projections =
+        { Root = LocalId.create local
+          Projections = projections }
+
+    let input points edges loans uses kills reservations accesses backings placeBackings invalidations =
+        { Points = List.map point points
+          Edges = edges |> List.map (fun (source, target) -> point source, point target)
+          Loans = loans
+          LoanUses = uses
+          LoanKills = kills
+          ChangeReservations = reservations
+          Accesses = accesses
+          Backings = backings
+          PlaceBackings = placeBackings
+          Invalidations = invalidations }
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``NLL ends a shared loan at its last use across a loop``() =
+        let root = place 1 []
+        let borrowed = loan 1
+
+        let solved =
+            input
+                [ 0; 1; 2; 3 ]
+                [ 0, 1; 1, 2; 2, 1; 2, 3 ]
+                [ { Loan = borrowed
+                    Origin = origin 1
+                    Place = root
+                    Kind = SharedLoan
+                    Point = point 0 } ]
+                [ borrowed, point 1 ]
+                []
+                []
+                [ { Point = point 3
+                    Place = root
+                    Kind = WriteAccess } ]
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Empty solved.Errors
+        Assert.Contains((borrowed, point 1), solved.LiveLoans)
+        Assert.DoesNotContain((borrowed, point 3), solved.LiveLoans)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``overlap is field-sensitive but roots overlap every projection``() =
+        let left = place 1 [ FieldProjection(FieldId.create 1) ]
+        let right = place 1 [ FieldProjection(FieldId.create 2) ]
+        let root = place 1 []
+
+        Assert.False(Relations.placeOverlaps left right)
+        Assert.True(Relations.placeOverlaps root left)
+
+        let solved =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ { Loan = loan 1
+                    Origin = origin 1
+                    Place = left
+                    Kind = SharedLoan
+                    Point = point 0 } ]
+                [ loan 1, point 1 ]
+                []
+                []
+                [ { Point = point 1
+                    Place = right
+                    Kind = WriteAccess } ]
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Empty solved.Errors
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``two-phase Change permits reads before activation and rejects them after``() =
+        let root = place 1 []
+        let change = loan 1
+
+        let solved =
+            input
+                [ 0; 1; 2; 3 ]
+                [ 0, 1; 1, 2; 2, 3 ]
+                []
+                []
+                []
+                [ { Loan = change
+                    Place = root
+                    ReservedAt = point 0
+                    ActivatedAt = Some(point 2)
+                    CompletedAt = Some(point 3) } ]
+                [ { Point = point 1
+                    Place = root
+                    Kind = ReadAccess }
+                  { Point = point 2
+                    Place = root
+                    Kind = ReadAccess } ]
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Contains((change, point 1), solved.ReservedChanges)
+        Assert.Contains((change, point 2), solved.ActiveChanges)
+        Assert.True(solved.Errors = [ ConflictingAccess(point 2, change, ReadAccess) ])
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``live backing rejects arena generation invalidation``() =
+        let root = place 1 []
+        let borrowed = loan 1
+        let backing = BackingId.create 1
+        let region = RegionId.create 1
+        let generation = GenerationId.create 7
+
+        let solved =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ { Loan = borrowed
+                    Origin = origin 1
+                    Place = root
+                    Kind = SharedLoan
+                    Point = point 0 } ]
+                [ borrowed, point 1 ]
+                []
+                []
+                []
+                [ { Backing = backing
+                    Region = region
+                    Generation = generation } ]
+                [ root, backing ]
+                [ { Region = region
+                    Generation = generation
+                    Point = point 1 } ]
+            |> Relations.solve
+
+        Assert.True(solved.Errors = [ InvalidatedLiveBacking(point 1, borrowed, backing) ])
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``boundary descriptors normalize finite sources and reject movable self references``() =
+        let receiver = { Root = ReceiverRoot; Path = [] }
+        let result = { Root = ResultRoot; Path = [] }
+
+        let parameter =
+            { Root = ParameterRoot 0
+              Path = [ "items" ] }
+
+        let descriptor =
+            RelationDescriptor.create
+                [ SharedBorrow(result, [ parameter; receiver; parameter ])
+                  InvalidatedBy(result, NextChange receiver) ]
+            |> Helpers.get
+
+        Assert.True(
+            RelationDescriptor.relations descriptor =
+                [ SharedBorrow(result, [ receiver; parameter ])
+                  InvalidatedBy(result, NextChange receiver) ]
+        )
+
+        Assert.False(RelationDescriptor.flatMapCanStoreInner false descriptor)
+        Assert.True(RelationDescriptor.flatMapCanStoreInner true descriptor)
+        Assert.True(RelationDescriptor.flatMapCanStoreInner false RelationDescriptor.independent)
+
+        Assert.True(RelationDescriptor.create [ BackedBy(result, []) ] = Error [ EmptyBoundarySources result ])
+
+        let invalidatedOnly =
+            RelationDescriptor.create [ InvalidatedBy(result, NextChange receiver) ]
+            |> Helpers.get
+
+        let generationOnly =
+            RelationDescriptor.create [ GenerationBound(result, receiver) ] |> Helpers.get
+
+        Assert.False(RelationDescriptor.flatMapCanStoreInner false invalidatedOnly)
+        Assert.False(RelationDescriptor.flatMapCanStoreInner false generationOnly)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``associated ItemRelation survives syntax binding HIR and MIR``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let bound =
+            Helpers.parse
+                "module Main; interface Iterator { relation ItemRelation = .Independent; func Next(change self): i32; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let hir = bound |> Hir.lower |> Hir.verify builtins |> Helpers.get
+
+        let mutable mirRelations = []
+
+        hir
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+            mirRelations <- mir.Interfaces.Head.AssociatedRelations
+            mir)
+        |> Helpers.get
+
+        Assert.Equal(1, (Hir.value hir).Interfaces.Head.AssociatedRelations.Length)
+        Assert.Equal(1, mirRelations.Length)
+        Assert.Empty(RelationDescriptor.relations mirRelations.Head)
+
+        match
+            Helpers.bind
+                "module Main; interface Iterator { relation ItemRelation = .Borrowed; func Next(change self): i32; } export func Main(): i32 { return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM198")
+        | Ok _ -> failwith "unrecognized relation descriptor reached semantics"
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``associated independent relation crosses native compilation``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; interface Iterator { relation ItemRelation = .Independent; func Next(change self): i32; } export func Main(): i32 { return 42; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``relation syntax recovery preserves following declarations``() =
+        let missingSemicolon =
+            Helpers.parse
+                "module Main; interface Iterator { relation ItemRelation = .Independent func Next(change self): i32; } export func Main(): i32 { return 42; }"
+
+        Assert.Contains(missingSemicolon.Diagnostics, fun diagnostic -> diagnostic.Id = "SYN086")
+        Assert.Single(missingSemicolon.Interfaces.Head.Methods) |> ignore
+        Assert.Single(missingSemicolon.Functions) |> ignore
+
+        let unmatched =
+            Helpers.parse
+                "module Main; interface Iterator { relation ItemRelation = .Independent( func Next(change self): i32; } export func Main(): i32 { return 42; }"
+
+        Assert.NotEmpty unmatched.Diagnostics
+        Assert.Single(unmatched.Functions) |> ignore
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``reservation conflicts with active exclusive and completion is authenticated``() =
+        let root = place 1 []
+        let exclusive = loan 1
+        let change = loan 2
+
+        let conflict =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ { Loan = exclusive
+                    Origin = origin 1
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point 0 } ]
+                [ exclusive, point 1 ]
+                []
+                [ { Loan = change
+                    Place = root
+                    ReservedAt = point 0
+                    ActivatedAt = None
+                    CompletedAt = None } ]
+                []
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Contains(
+            conflict.Errors,
+            fun error ->
+                match error with
+                | ConflictingLoans(_, left, right) -> left = exclusive && right = change
+                | _ -> false
+        )
+
+        let badCompletion =
+            input
+                [ 0; 1; 2 ]
+                [ 0, 1 ]
+                []
+                []
+                []
+                [ { Loan = change
+                    Place = root
+                    ReservedAt = point 0
+                    ActivatedAt = Some(point 1)
+                    CompletedAt = Some(point 2) } ]
+                []
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Contains(CompletionWithoutActivation change, badCompletion.Errors)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``dead uses and every backing source fail closed deterministically``() =
+        let root = place 1 []
+        let borrowed = loan 1
+
+        let dead =
+            input
+                [ 0; 1; 2 ]
+                [ 0, 1; 1, 2 ]
+                [ { Loan = borrowed
+                    Origin = origin 1
+                    Place = root
+                    Kind = SharedLoan
+                    Point = point 0 } ]
+                [ borrowed, point 2 ]
+                [ borrowed, point 1 ]
+                []
+                []
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Contains(DeadLoanUse(borrowed, point 2), dead.Errors)
+
+        let first = BackingId.create 1
+        let second = BackingId.create 2
+        let region = RegionId.create 1
+        let generation = GenerationId.create 1
+
+        let solveMultiBacking placeBackings =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ { Loan = borrowed
+                    Origin = origin 1
+                    Place = root
+                    Kind = SharedLoan
+                    Point = point 0 } ]
+                [ borrowed, point 1 ]
+                []
+                []
+                []
+                [ { Backing = first
+                    Region = RegionId.create 2
+                    Generation = generation }
+                  { Backing = second
+                    Region = region
+                    Generation = generation } ]
+                placeBackings
+                [ { Region = region
+                    Generation = generation
+                    Point = point 1 } ]
+            |> Relations.solve
+
+        let multiBacking = solveMultiBacking [ root, first; root, second ]
+        let reversedBacking = solveMultiBacking [ root, second; root, first ]
+        Assert.Contains(InvalidatedLiveBacking(point 1, borrowed, second), multiBacking.Errors)
+        Assert.Equal(multiBacking, reversedBacking)
+
+        let duplicateFacts =
+            [ { Backing = first
+                Region = region
+                Generation = generation }
+              { Backing = first
+                Region = RegionId.create 2
+                Generation = generation } ]
+
+        let solveDuplicate facts =
+            input [ 0 ] [] [] [] [] [] [] facts [] [] |> Relations.solve
+
+        let forward = solveDuplicate duplicateFacts
+        let reverse = solveDuplicate (List.rev duplicateFacts)
+        Assert.Contains(DuplicateBacking first, forward.Errors)
+        Assert.Equal(forward, reverse)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``malformed relation identities fail closed``() =
+        let root = place 1 []
+        let duplicate = loan 1
+
+        let solved =
+            input
+                [ 0; 1 ]
+                []
+                [ { Loan = duplicate
+                    Origin = origin 1
+                    Place = root
+                    Kind = SharedLoan
+                    Point = point 0 }
+                  { Loan = duplicate
+                    Origin = origin 2
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point 0 } ]
+                [ loan 9, point 1 ]
+                []
+                []
+                []
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Contains(DuplicateLoan duplicate, solved.Errors)
+        Assert.Contains(UnknownLoan(loan 9), solved.Errors)
+
 type NativeTests() =
     [<Theory; Trait("Category", "Native")>]
     [<InlineData(0)>]

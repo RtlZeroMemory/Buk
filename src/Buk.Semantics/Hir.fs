@@ -186,6 +186,7 @@ type HirInterface =
       Constraints: HirConstraint list
       AssociatedTypes: (TypeId * TypeId option) list
       AssociatedConsts: (TypeId * HirExpression option) list
+      AssociatedRelations: RelationDescriptor list
       Methods: HirInterfaceMethod list }
 
 type HirConformance =
@@ -195,6 +196,7 @@ type HirConformance =
       InterfaceArguments: TypeId list
       AssociatedTypes: TypeId list
       AssociatedConsts: HirExpression list
+      AssociatedRelations: RelationDescriptor list
       MethodBindings: (FunctionId * FunctionId) list }
 
 type HirOpaqueInterface =
@@ -460,6 +462,7 @@ module Hir =
                   AssociatedConsts =
                     interface'.AssociatedConsts
                     |> List.map (fun (_, typeId, value) -> typeId, (value |> Option.map lowerExpression))
+                  AssociatedRelations = interface'.AssociatedRelations |> List.map snd
                   Methods =
                     interface'.Methods
                     |> List.map (fun method' ->
@@ -487,6 +490,7 @@ module Hir =
                   InterfaceArguments = conformance.InterfaceArguments
                   AssociatedTypes = conformance.AssociatedTypes |> List.map snd
                   AssociatedConsts = conformance.AssociatedConsts |> List.map (snd >> lowerExpression)
+                  AssociatedRelations = conformance.AssociatedRelations |> List.map snd
                   MethodBindings = conformance.MethodBindings })
           OpaqueInterfaces =
             program.Module.OpaqueInterfaces
@@ -850,6 +854,7 @@ module Hir =
                         opaque.InterfaceArguments.Length <> interface'.Parameters.Length
                         || not interface'.AssociatedTypes.IsEmpty
                         || not interface'.AssociatedConsts.IsEmpty
+                        || not interface'.AssociatedRelations.IsEmpty
                         || (opaque.InterfaceArguments |> List.exists (validType >> not))
                         || not (validType opaque.ImplementerTypeId)
                         || opaque.ImplementerTypeId = opaque.TypeId
@@ -902,6 +907,7 @@ module Hir =
                         || not interface'.Constraints.IsEmpty
                         || not interface'.AssociatedTypes.IsEmpty
                         || not interface'.AssociatedConsts.IsEmpty
+                        || not interface'.AssociatedRelations.IsEmpty
                         || interface'.Methods.Length <> 1
                         || (interface'.Methods
                             |> List.exists (fun method' ->
@@ -1571,6 +1577,7 @@ module Hir =
                          && interface'.Constraints.IsEmpty
                          && interface'.AssociatedTypes.IsEmpty
                          && interface'.AssociatedConsts.IsEmpty
+                         && interface'.AssociatedRelations.IsEmpty
                          && interface'.Methods.Length = 1
                          && interface'.Methods.Head.Parameters.IsEmpty
                          && interface'.Methods.Head.ParameterModes = [ Look ]
@@ -1631,6 +1638,7 @@ module Hir =
                         || (conformance.InterfaceArguments |> List.exists (validType >> not))
                         || conformance.AssociatedTypes.Length <> interface'.AssociatedTypes.Length
                         || conformance.AssociatedConsts.Length <> interface'.AssociatedConsts.Length
+                        || conformance.AssociatedRelations.Length <> interface'.AssociatedRelations.Length
                         || slots.Length <> interface'.Methods.Length
                         || (slots |> Set.ofList)
                            <> (interface'.Methods |> List.map _.FunctionId |> Set.ofList)

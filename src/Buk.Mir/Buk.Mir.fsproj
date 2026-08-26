@@ -3,6 +3,7 @@
     <ProjectReference Include="..\Buk.Semantics\Buk.Semantics.fsproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Relations.fs" />
     <Compile Include="Mir.fs" />
   </ItemGroup>
 </Project>

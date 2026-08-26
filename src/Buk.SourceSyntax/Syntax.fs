@@ -41,6 +41,7 @@ type TokenKind =
     | IsKeyword
     | ConstKeyword
     | TypeKeyword
+    | RelationKeyword
     | InterfaceKeyword
     | OpaqueKeyword
     | ErasedKeyword
@@ -256,6 +257,11 @@ type AssociatedConstSyntax =
       Value: ExpressionSyntax option
       Range: TextRange }
 
+type AssociatedRelationSyntax =
+    { Name: Token option
+      Descriptor: Token list
+      Range: TextRange }
+
 type InterfaceSyntax =
     { ExportKeyword: Token option
       Name: Token option
@@ -263,6 +269,7 @@ type InterfaceSyntax =
       Constraints: ConstraintSyntax list
       AssociatedTypes: AssociatedTypeSyntax list
       AssociatedConsts: AssociatedConstSyntax list
+      AssociatedRelations: AssociatedRelationSyntax list
       Methods: FunctionSyntax list
       Range: TextRange }
 
@@ -273,6 +280,7 @@ type ConformanceSyntax =
       Constraints: ConstraintSyntax list
       AssociatedTypes: AssociatedTypeSyntax list
       AssociatedConsts: AssociatedConstSyntax list
+      AssociatedRelations: AssociatedRelationSyntax list
       Methods: FunctionSyntax list
       DeclarationOnly: bool
       Range: TextRange }
@@ -324,6 +332,7 @@ module Lexer =
         | "is" -> IsKeyword
         | "const" -> ConstKeyword
         | "type" -> TypeKeyword
+        | "relation" -> RelationKeyword
         | "interface" -> InterfaceKeyword
         | "opaque" -> OpaqueKeyword
         | "erased" -> ErasedKeyword
@@ -1324,6 +1333,25 @@ module Parser =
               Value = value
               Range = rangeFrom start }
 
+        let parseAssociatedRelation () =
+            let start = (current ()).Range.Start
+            advance () |> ignore
+            let name = expect "SYN084" Identifier "expected associated relation name"
+            expect "SYN085" Equal "expected '=' after associated relation name" |> ignore
+            let descriptor = ResizeArray<Token>()
+
+            expect "SYN087" Dot "expected '.' before associated relation descriptor"
+            |> Option.iter descriptor.Add
+
+            expect "SYN088" Identifier "expected associated relation descriptor"
+            |> Option.iter descriptor.Add
+
+            expect "SYN086" Semicolon "expected ';' after associated relation" |> ignore
+
+            { Name = name
+              Descriptor = descriptor |> Seq.toList
+              Range = rangeFrom start }
+
         let modulePath =
             if at ModuleKeyword then
                 advance () |> ignore
@@ -1377,6 +1405,7 @@ module Parser =
                 expect "SYN066" LeftBrace "expected '{' after interface" |> ignore
                 let associatedTypes = ResizeArray<AssociatedTypeSyntax>()
                 let associatedConsts = ResizeArray<AssociatedConstSyntax>()
+                let associatedRelations = ResizeArray<AssociatedRelationSyntax>()
                 let methods = ResizeArray<FunctionSyntax>()
 
                 while not (at RightBrace) && not (at EndOfFile) do
@@ -1395,6 +1424,8 @@ module Parser =
                         associatedTypes.Add(parseAssociatedType ())
                     elif at ConstKeyword then
                         associatedConsts.Add(parseAssociatedConst ())
+                    elif at RelationKeyword then
+                        associatedRelations.Add(parseAssociatedRelation ())
                     else
                         diagnostics.Add
                             { Id = "SYN068"
@@ -1412,6 +1443,7 @@ module Parser =
                       Constraints = constraints
                       AssociatedTypes = associatedTypes |> Seq.toList
                       AssociatedConsts = associatedConsts |> Seq.toList
+                      AssociatedRelations = associatedRelations |> Seq.toList
                       Methods = methods |> Seq.toList
                       Range = rangeFrom start }
             elif not view && at ConformKeyword then
@@ -1435,6 +1467,7 @@ module Parser =
                 let constraints = parseConstraints ()
                 let associatedTypes = ResizeArray<AssociatedTypeSyntax>()
                 let associatedConsts = ResizeArray<AssociatedConstSyntax>()
+                let associatedRelations = ResizeArray<AssociatedRelationSyntax>()
                 let methods = ResizeArray<FunctionSyntax>()
                 let declarationOnly = at Semicolon
 
@@ -1458,6 +1491,8 @@ module Parser =
                             associatedTypes.Add(parseAssociatedType ())
                         elif at ConstKeyword then
                             associatedConsts.Add(parseAssociatedConst ())
+                        elif at RelationKeyword then
+                            associatedRelations.Add(parseAssociatedRelation ())
                         else
                             diagnostics.Add
                                 { Id = "SYN073"
@@ -1475,6 +1510,7 @@ module Parser =
                       Constraints = constraints
                       AssociatedTypes = associatedTypes |> Seq.toList
                       AssociatedConsts = associatedConsts |> Seq.toList
+                      AssociatedRelations = associatedRelations |> Seq.toList
                       Methods = methods |> Seq.toList
                       DeclarationOnly = declarationOnly
                       Range = rangeFrom start }

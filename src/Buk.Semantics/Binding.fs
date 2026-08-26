@@ -215,6 +215,7 @@ type SemanticInterface =
       Constraints: SemanticConstraint list
       AssociatedTypes: (string * TypeId * TypeId option) list
       AssociatedConsts: (string * TypeId * BoundExpression option) list
+      AssociatedRelations: (string * RelationDescriptor) list
       Methods: SemanticInterfaceMethod list }
 
 type SemanticConformance =
@@ -224,6 +225,7 @@ type SemanticConformance =
       InterfaceArguments: TypeId list
       AssociatedTypes: (string * TypeId) list
       AssociatedConsts: (string * BoundExpression) list
+      AssociatedRelations: (string * RelationDescriptor) list
       MethodBindings: (FunctionId * FunctionId) list }
 
 type SemanticOpaqueInterface =
@@ -337,6 +339,13 @@ type private LocalBinding =
 
 [<RequireQualifiedAccess>]
 module Binding =
+    let private bindRelationDescriptor (tokens: Token list) =
+        match tokens with
+        | [ { Kind = Dot }
+            { Kind = Identifier
+              Text = "Independent" } ] -> Ok RelationDescriptor.independent
+        | _ -> Error "only the canonical .Independent relation descriptor is currently reducible"
+
     let private reservedTypeName name =
         name = "i32"
         || name = "bool"
@@ -3924,6 +3933,7 @@ module Binding =
                     let mutable interfaceSubstitution = baseSubstitution
                     let associatedTypes = ResizeArray<string * TypeId * TypeId option>()
                     let associatedConsts = ResizeArray<string * TypeId * BoundExpression option>()
+                    let associatedRelations = ResizeArray<string * RelationDescriptor>()
                     let methods = ResizeArray<SemanticInterfaceMethod>()
                     let memberNames = HashSet<string>(StringComparer.Ordinal)
 
@@ -3960,6 +3970,17 @@ module Binding =
                             match value with
                             | Some(Error problem) -> errors.Add problem
                             | _ -> associatedConsts.Add(name.Text, typeId, value |> Option.bind Result.toOption)
+
+                    for associated in header.Syntax.AssociatedRelations do
+                        match associated.Name with
+                        | None ->
+                            errors.Add(diagnostic "SEM197" tree associated.Range "associated relation name is missing")
+                        | Some name when not (memberNames.Add name.Text) ->
+                            errors.Add(diagnostic "SEM090" tree name.Range $"duplicate interface member '{name.Text}'")
+                        | Some name ->
+                            match bindRelationDescriptor associated.Descriptor with
+                            | Ok descriptor -> associatedRelations.Add(name.Text, descriptor)
+                            | Error message -> errors.Add(diagnostic "SEM198" tree associated.Range message)
 
                     for syntax in header.Syntax.Methods do
                         for attribute in syntax.Attributes do
@@ -4180,6 +4201,7 @@ module Binding =
                               Constraints = constraints
                               AssociatedTypes = associatedTypes |> Seq.toList
                               AssociatedConsts = associatedConsts |> Seq.toList
+                              AssociatedRelations = associatedRelations |> Seq.toList
                               Methods = methods |> Seq.toList }
 
                 let semanticInterfacesById =
@@ -5712,6 +5734,10 @@ module Binding =
                             conformance.Syntax.AssociatedConsts
                             |> List.choose (fun item -> item.Name |> Option.map (fun name -> name.Text, item))
 
+                        let suppliedRelations =
+                            conformance.Syntax.AssociatedRelations
+                            |> List.choose (fun item -> item.Name |> Option.map (fun name -> name.Text, item))
+
                         suppliedTypes
                         |> List.groupBy fst
                         |> List.filter (snd >> List.length >> (<) 1)
@@ -5726,8 +5752,27 @@ module Binding =
                             let _, duplicate = items[1]
                             errors.Add(diagnostic "SEM115" tree duplicate.Range $"duplicate associated const '{name}'"))
 
+                        suppliedRelations
+                        |> List.groupBy fst
+                        |> List.filter (snd >> List.length >> (<) 1)
+                        |> List.iter (fun (name, items) ->
+                            let _, duplicate = items[1]
+
+                            errors.Add(
+                                diagnostic "SEM199" tree duplicate.Range $"duplicate associated relation '{name}'"
+                            ))
+
                         let associatedTypes = ResizeArray<string * TypeId>()
                         let associatedConsts = ResizeArray<string * BoundExpression>()
+                        let associatedRelations = ResizeArray<string * RelationDescriptor>()
+
+                        for name, defaultDescriptor in interface'.AssociatedRelations do
+                            match suppliedRelations |> List.tryFind (fst >> (=) name) with
+                            | Some(_, item) ->
+                                match bindRelationDescriptor item.Descriptor with
+                                | Ok descriptor -> associatedRelations.Add(name, descriptor)
+                                | Error message -> errors.Add(diagnostic "SEM198" tree item.Range message)
+                            | None -> associatedRelations.Add(name, defaultDescriptor)
 
                         for name, associatedTypeId, defaultType in interface'.AssociatedTypes do
                             let selected =
@@ -5794,6 +5839,9 @@ module Binding =
                         let knownAssociatedConsts =
                             interface'.AssociatedConsts |> List.map (fun (name, _, _) -> name) |> Set.ofList
 
+                        let knownAssociatedRelations =
+                            interface'.AssociatedRelations |> List.map fst |> Set.ofList
+
                         suppliedTypes
                         |> List.filter (fst >> knownAssociatedTypes.Contains >> not)
                         |> List.iter (fun (name, item) ->
@@ -5803,6 +5851,11 @@ module Binding =
                         |> List.filter (fst >> knownAssociatedConsts.Contains >> not)
                         |> List.iter (fun (name, item) ->
                             errors.Add(diagnostic "SEM107" tree item.Range $"unknown associated const '{name}'"))
+
+                        suppliedRelations
+                        |> List.filter (fst >> knownAssociatedRelations.Contains >> not)
+                        |> List.iter (fun (name, item) ->
+                            errors.Add(diagnostic "SEM200" tree item.Range $"unknown associated relation '{name}'"))
 
                         let bindings = ResizeArray<FunctionId * FunctionId>()
 
@@ -5892,6 +5945,7 @@ module Binding =
                               InterfaceArguments = conformance.InterfaceArguments
                               AssociatedTypes = associatedTypes |> Seq.toList
                               AssociatedConsts = associatedConsts |> Seq.toList
+                              AssociatedRelations = associatedRelations |> Seq.toList
                               MethodBindings = bindings |> Seq.toList }
 
                     for conformance in semanticConformances do

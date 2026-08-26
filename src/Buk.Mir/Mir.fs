@@ -195,6 +195,7 @@ type MirInterface =
       Constraints: MirConstraint list
       AssociatedTypes: (TypeId * TypeId option) list
       AssociatedConsts: (TypeId * MirValue option) list
+      AssociatedRelations: RelationDescriptor list
       Methods: MirInterfaceMethod list }
 
 type MirConformance =
@@ -204,6 +205,7 @@ type MirConformance =
       InterfaceArguments: TypeId list
       AssociatedTypes: TypeId list
       AssociatedConsts: MirValue list
+      AssociatedRelations: RelationDescriptor list
       MethodBindings: (FunctionId * FunctionId) list }
 
 type MirOpaqueInterface =
@@ -2198,6 +2200,7 @@ module Pipeline =
                             opaque.InterfaceArguments.Length <> interface'.Parameters.Length
                             || not interface'.AssociatedTypes.IsEmpty
                             || not interface'.AssociatedConsts.IsEmpty
+                            || not interface'.AssociatedRelations.IsEmpty
                             || (opaque.InterfaceArguments |> List.exists (validTypes.Contains >> not))
                             || not (validTypes.Contains opaque.ImplementerTypeId)
                             || opaque.ImplementerTypeId = opaque.TypeId
@@ -2391,6 +2394,7 @@ module Pipeline =
                             || not interface'.Constraints.IsEmpty
                             || not interface'.AssociatedTypes.IsEmpty
                             || not interface'.AssociatedConsts.IsEmpty
+                            || not interface'.AssociatedRelations.IsEmpty
                             || interface'.Methods.Length <> 1
                             || (interface'.Methods
                                 |> List.exists (fun method' ->
@@ -2560,6 +2564,7 @@ module Pipeline =
                              && interface'.Constraints.IsEmpty
                              && interface'.AssociatedTypes.IsEmpty
                              && interface'.AssociatedConsts.IsEmpty
+                             && interface'.AssociatedRelations.IsEmpty
                              && interface'.Methods.Length = 1
                              && interface'.Methods.Head.Parameters.IsEmpty
                              && interface'.Methods.Head.ParameterModes = [ Look ]
@@ -2633,6 +2638,7 @@ module Pipeline =
                             || (conformance.InterfaceArguments |> List.exists (validTypes.Contains >> not))
                             || conformance.AssociatedTypes.Length <> interface'.AssociatedTypes.Length
                             || conformance.AssociatedConsts.Length <> interface'.AssociatedConsts.Length
+                            || conformance.AssociatedRelations.Length <> interface'.AssociatedRelations.Length
                             || slots.Length <> interface'.Methods.Length
                             || (slots |> Set.ofList)
                                <> (interface'.Methods |> List.map _.FunctionId |> Set.ofList)
@@ -3277,42 +3283,83 @@ module Pipeline =
                                 | _ -> []
 
                             let callAuthority (arguments: MirValue list) =
-                                let seen = Dictionary<LocalId, PassingMode * bool * bool>()
-
-                                let rec rootLocal (value: MirValue) =
+                                let rec place projections (value: MirValue) =
                                     match value.Kind with
-                                    | MirLoadLocal local -> Some local
-                                    | MirField(receiver, _) -> rootLocal receiver
-                                    | MirErasedPack(_, _, packed) -> rootLocal packed
+                                    | MirLoadLocal local ->
+                                        Some
+                                            { Root = local
+                                              Projections = projections }
+                                    | MirField(receiver, field) -> place (FieldProjection field :: projections) receiver
+                                    | MirErasedPack(_, _, packed) -> place projections packed
                                     | _ -> None
 
-                                arguments
-                                |> List.tryPick (fun argument ->
-                                    match argument.Kind with
-                                    | MirPass(_, mode, retires, _, passed) ->
-                                        match rootLocal passed with
-                                        | Some local ->
-                                            match seen.TryGetValue local with
-                                            | true, (previousMode, previousRetires, previousCopy) when
-                                                previousMode = Change
-                                                || previousRetires
-                                                || ((mode = Change || retires) && not previousCopy)
-                                                ->
-                                                Some "MIR033 conflicting call authority"
-                                            | _ ->
-                                                let copy = isCopy Set.empty argument.Type
+                                let point = PointId.create 0
 
-                                                seen[local] <-
-                                                    match seen.TryGetValue local with
-                                                    | true, (previousMode, previousRetires, previousCopy) ->
-                                                        (if mode = Change then Change else previousMode),
-                                                        previousRetires || retires,
-                                                        previousCopy && copy
-                                                    | _ -> mode, retires, copy
+                                let facts =
+                                    arguments
+                                    |> List.mapi (fun index argument ->
+                                        match argument.Kind with
+                                        | MirPass(_, mode, _, _, passed) ->
+                                            place [] passed
+                                            |> Option.map (fun place ->
+                                                LoanId.create (index + 1), mode, passed.Type, place)
+                                        | _ -> None)
+                                    |> List.choose id
 
-                                                None
-                                        | None -> None
-                                    | _ -> None)
+                                let loans =
+                                    facts
+                                    |> List.choose (fun (loan, mode, typeId, place) ->
+                                        if mode = Look && not (isCopy Set.empty typeId) then
+                                            Some
+                                                { Loan = loan
+                                                  Origin = OriginId.create (LoanId.value loan)
+                                                  Place = place
+                                                  Kind = SharedLoan
+                                                  Point = point }
+                                        else
+                                            None)
+
+                                let reservations =
+                                    facts
+                                    |> List.choose (fun (loan, mode, _, place) ->
+                                        if mode = Change then
+                                            Some
+                                                { Loan = loan
+                                                  Place = place
+                                                  ReservedAt = point
+                                                  ActivatedAt = Some point
+                                                  CompletedAt = None }
+                                        else
+                                            None)
+
+                                let accesses =
+                                    facts
+                                    |> List.choose (fun (_, mode, typeId, place) ->
+                                        if mode = Take && not (isCopy Set.empty typeId) then
+                                            Some
+                                                { Point = point
+                                                  Place = place
+                                                  Kind = MoveAccess }
+                                        else
+                                            None)
+
+                                let solution =
+                                    Relations.solve
+                                        { Points = [ point ]
+                                          Edges = []
+                                          Loans = loans
+                                          LoanUses = loans |> List.map (fun loan -> loan.Loan, point)
+                                          LoanKills = []
+                                          ChangeReservations = reservations
+                                          Accesses = accesses
+                                          Backings = []
+                                          PlaceBackings = []
+                                          Invalidations = [] }
+
+                                if solution.Errors.IsEmpty then
+                                    None
+                                else
+                                    Some "MIR033 conflicting call authority"
 
                             let rec ownership available (value: MirValue) =
                                 let fold state (values: MirValue list) =
@@ -5282,6 +5329,7 @@ module Pipeline =
                       AssociatedConsts =
                         interface'.AssociatedConsts
                         |> List.map (fun (typeId, value) -> typeId, (value |> Option.map lowerConstant))
+                      AssociatedRelations = interface'.AssociatedRelations
                       Methods =
                         interface'.Methods
                         |> List.map (fun method' ->
@@ -5308,6 +5356,7 @@ module Pipeline =
                       InterfaceArguments = conformance.InterfaceArguments
                       AssociatedTypes = conformance.AssociatedTypes
                       AssociatedConsts = conformance.AssociatedConsts |> List.map lowerConstant
+                      AssociatedRelations = conformance.AssociatedRelations
                       MethodBindings = conformance.MethodBindings })
               OpaqueInterfaces =
                 hir.OpaqueInterfaces
