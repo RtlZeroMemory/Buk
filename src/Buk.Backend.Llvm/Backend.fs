@@ -633,7 +633,9 @@ module Backend =
                                          $"invoke_failure_{BlockId.value block.Id}"
                                      ))
                                 )
-                            | Some(MirInterfaceInvokePanic _) ->
+                            | Some(MirInterfaceInvoke _)
+                            | Some(MirInterfaceInvokePanic _)
+                            | Some(MirInterfaceInvokeFailurePanic _) ->
                                 invalidOp "interface panic invoke reached LLVM emission"
                             | Some(MirSystemBoxAllocate(_, boxType, _, _, _)) ->
                                 invokeSlots.Add(
@@ -958,7 +960,9 @@ module Backend =
                                     )
 
                                 builder.BuildCondBr(failed, blocks[failure], blocks[panic]) |> ignore
-                            | Some(MirInterfaceInvokePanic _) ->
+                            | Some(MirInterfaceInvoke _)
+                            | Some(MirInterfaceInvokePanic _)
+                            | Some(MirInterfaceInvokeFailurePanic _) ->
                                 invalidOp "interface panic invoke reached LLVM emission"
                             | Some(MirBoxCreate _) -> invalidOp "semantic Box.Create reached LLVM emission"
                             | Some(MirSystemBoxAllocate(payloadType, boxType, arguments, success, failure)) ->

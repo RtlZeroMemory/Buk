@@ -59,7 +59,13 @@ and BoundExpressionKind =
     | BoundPass of int * PassingMode * bool * CleanupId option * BoundExpression
     | BoundCall of FunctionId * TypeId option * BoundCallFailure option * BoundExpression list
     | BoundBoxCreate of TypeId * BoundCallFailure * BoundExpression list
-    | BoundInterfaceCall of TypeId * InterfaceId * FunctionId * BoundExpression list
+    | BoundInterfaceCall of
+        TypeId *
+        InterfaceId *
+        FunctionId *
+        TypeId option *
+        BoundCallFailure option *
+        BoundExpression list
     | BoundOpaquePack of TypeId * BoundExpression
     | BoundErasedPack of TypeId * InterfaceId * BoundExpression
     | BoundUnary of BoundUnaryOperator * BoundExpression
@@ -846,7 +852,7 @@ module Binding =
             | BoundLocal local -> [ local ]
             | BoundCall(_, _, _, values)
             | BoundBoxCreate(_, _, values)
-            | BoundInterfaceCall(_, _, _, values)
+            | BoundInterfaceCall(_, _, _, _, _, values)
             | BoundSumCase(_, _, values) -> many values
             | BoundTransfer(_, _, value)
             | BoundOpaquePack(_, value)
@@ -1152,10 +1158,12 @@ module Binding =
 
             match expression.Kind with
             | BoundCall(_, Some failureType, Some BoundCapture, arguments) -> failureType :: many arguments
+            | BoundInterfaceCall(_, _, _, Some failureType, Some BoundCapture, arguments) ->
+                failureType :: many arguments
             | BoundFail(_, value, failureType, BoundCapture) -> failureType :: capturedFailures value
             | BoundTryResult(value, _, _, _, _, _, failureType, BoundCapture) -> failureType :: capturedFailures value
             | BoundCall(_, _, _, arguments)
-            | BoundInterfaceCall(_, _, _, arguments)
+            | BoundInterfaceCall(_, _, _, _, _, arguments)
             | BoundSumCase(_, _, arguments) -> many arguments
             | BoundTransfer(_, _, operand)
             | BoundOpaquePack(_, operand)
@@ -1196,7 +1204,7 @@ module Binding =
             | BoundIs(value, _, _, _) -> containsTransfer value
             | BoundCall(_, _, _, values)
             | BoundBoxCreate(_, _, values)
-            | BoundInterfaceCall(_, _, _, values)
+            | BoundInterfaceCall(_, _, _, _, _, values)
             | BoundSumCase(_, _, values) -> any values
             | BoundBinary(left, _, right) -> containsTransfer left || containsTransfer right
             | BoundProduct(_, fields) -> fields |> List.exists (snd >> containsTransfer)
@@ -1810,6 +1818,67 @@ module Binding =
                                   Type = target.ResultType
                                   Origin = range }))
 
+            let bindInterfaceCall
+                (name: Token)
+                subjectType
+                interfaceId
+                functionId
+                parameterNames
+                parameterUsings
+                parameterModes
+                parameterTypes
+                resultType
+                failureType
+                arguments
+                =
+                bindArguments name parameterNames parameterUsings parameterModes parameterTypes arguments
+                |> Result.bind (fun values ->
+                    match failureType with
+                    | None ->
+                        Ok
+                            { Kind = BoundInterfaceCall(subjectType, interfaceId, functionId, None, None, values)
+                              Type = resultType
+                              Origin = range }
+                    | Some source when captureFailure ->
+                        Ok
+                            { Kind =
+                                BoundInterfaceCall(
+                                    subjectType,
+                                    interfaceId,
+                                    functionId,
+                                    Some source,
+                                    Some BoundCapture,
+                                    values
+                                )
+                              Type = resultType
+                              Origin = range }
+                    | Some source ->
+                        match header.FailureType with
+                        | None ->
+                            Error(
+                                diagnostic
+                                    "SEM127"
+                                    tree
+                                    range
+                                    $"call to failing interface function '{name.Text}' requires catch or attempt"
+                            )
+                        | Some ambient ->
+                            resolveFailureConversion source ambient range
+                            |> Result.map (fun conversion ->
+                                validateMustDropExit true range
+
+                                { Kind =
+                                    BoundInterfaceCall(
+                                        subjectType,
+                                        interfaceId,
+                                        functionId,
+                                        Some source,
+                                        Some(BoundPropagate conversion),
+                                        values
+                                    )
+                                  Type = resultType
+                                  Origin = range }))
+
             let bindBoxCreate (name: Token) boxType payloadType arguments =
                 bindArguments
                     name
@@ -2145,32 +2214,23 @@ module Binding =
                              parameterTypes,
                              resultType,
                              failureType) ->
-                            match failureType with
-                            | Some _ ->
-                                Error(
-                                    diagnostic
-                                        "SEM140"
-                                        tree
-                                        range
-                                        "failing constrained interface calls are not admitted before failure-edge specialization"
-                                )
-                            | None ->
-                                let receiver =
-                                    match parameterModes with
-                                    | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
-                                    | _ -> receiverSyntax
+                            let receiver =
+                                match parameterModes with
+                                | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
+                                | _ -> receiverSyntax
 
-                                bindArguments
-                                    methodName
-                                    parameterNames
-                                    parameterUsings
-                                    parameterModes
-                                    parameterTypes
-                                    (receiver :: arguments)
-                                |> Result.map (fun values ->
-                                    { Kind = BoundInterfaceCall(receiverType, interfaceId, functionId, values)
-                                      Type = resultType
-                                      Origin = range }))
+                            bindInterfaceCall
+                                methodName
+                                receiverType
+                                interfaceId
+                                functionId
+                                parameterNames
+                                parameterUsings
+                                parameterModes
+                                parameterTypes
+                                resultType
+                                failureType
+                                (receiver :: arguments))
             | CallExpression(MemberExpression((NameExpression typeName as typeExpression), Some caseName, _),
                              arguments,
                              _) when knownTypes.ContainsKey typeName.Text ->
@@ -2217,27 +2277,18 @@ module Binding =
                              parameterTypes,
                              resultType,
                              failureType) ->
-                            match failureType with
-                            | Some _ ->
-                                Error(
-                                    diagnostic
-                                        "SEM140"
-                                        tree
-                                        range
-                                        "failing constrained interface calls are not admitted before failure-edge specialization"
-                                )
-                            | None ->
-                                bindArguments
-                                    methodName
-                                    parameterNames
-                                    parameterUsings
-                                    parameterModes
-                                    parameterTypes
-                                    arguments
-                                |> Result.map (fun values ->
-                                    { Kind = BoundInterfaceCall(subjectType, interfaceId, functionId, values)
-                                      Type = resultType
-                                      Origin = range }))
+                            bindInterfaceCall
+                                methodName
+                                subjectType
+                                interfaceId
+                                functionId
+                                parameterNames
+                                parameterUsings
+                                parameterModes
+                                parameterTypes
+                                resultType
+                                failureType
+                                arguments)
             | CallExpression(NameExpression name, arguments, _) ->
                 match headers |> Map.tryFind name.Text with
                 | None -> Error(diagnostic "SEM017" tree name.Range $"unknown function '{name.Text}'")
@@ -2724,7 +2775,7 @@ module Binding =
             | BoundIs(operand, _, _, _) -> expressionDiverges operand
             | BoundBinary(left, _, right) -> expressionDiverges left || expressionDiverges right
             | BoundCall(_, _, _, arguments)
-            | BoundInterfaceCall(_, _, _, arguments)
+            | BoundInterfaceCall(_, _, _, _, _, arguments)
             | BoundSumCase(_, _, arguments) -> arguments |> List.exists expressionDiverges
             | BoundProduct(_, fields) -> fields |> List.exists (snd >> expressionDiverges)
             | BoundMatch(subject, _, arms, _) ->
@@ -3226,7 +3277,7 @@ module Binding =
                     | BoundPass(_, _, _, _, value) -> captureExpression value
                     | BoundCall(_, _, _, values)
                     | BoundBoxCreate(_, _, values)
-                    | BoundInterfaceCall(_, _, _, values)
+                    | BoundInterfaceCall(_, _, _, _, _, values)
                     | BoundSumCase(_, _, values) -> many values
                     | BoundUnary(_, value)
                     | BoundField(value, _)
@@ -3382,8 +3433,15 @@ module Binding =
                                 BoundCall(target, failureType, failure, rewriteMany values)
                             | BoundBoxCreate(payloadType, failure, values) ->
                                 BoundBoxCreate(payloadType, failure, rewriteMany values)
-                            | BoundInterfaceCall(subject, interfaceId, target, values) ->
-                                BoundInterfaceCall(subject, interfaceId, target, rewriteMany values)
+                            | BoundInterfaceCall(subject, interfaceId, target, failureType, failure, values) ->
+                                BoundInterfaceCall(
+                                    subject,
+                                    interfaceId,
+                                    target,
+                                    failureType,
+                                    failure,
+                                    rewriteMany values
+                                )
                             | BoundUnary(operation, value) -> BoundUnary(operation, rewriteExpression value)
                             | BoundBinary(left, operation, right) ->
                                 BoundBinary(rewriteExpression left, operation, rewriteExpression right)
@@ -5619,13 +5677,13 @@ module Binding =
                                 interface'.Methods
                                 |> List.tryFind (fun method' -> method'.Name = name.Text)
                                 |> Option.bind (fun method' ->
-                                    let associatedTypes =
-                                        interface'.AssociatedTypes
-                                        |> List.map (fun (_, typeId, _) -> typeId)
+                                    let unsupportedTypes =
+                                        (interface'.Parameters |> List.map _.TypeId)
+                                        @ (interface'.AssociatedTypes |> List.map (fun (_, typeId, _) -> typeId))
                                         |> Set.ofList
 
-                                    let rec containsAssociated visiting typeId =
-                                        if associatedTypes.Contains typeId then
+                                    let rec containsUnsupported visiting typeId =
+                                        if unsupportedTypes.Contains typeId then
                                             true
                                         elif Set.contains typeId visiting then
                                             false
@@ -5634,12 +5692,12 @@ module Binding =
                                             | false, _ -> false
                                             | true, application ->
                                                 application.Arguments
-                                                |> List.exists (containsAssociated (Set.add typeId visiting))
+                                                |> List.exists (containsUnsupported (Set.add typeId visiting))
 
                                     if
-                                        containsAssociated Set.empty method'.ResultType
-                                        || (method'.ParameterTypes |> List.exists (containsAssociated Set.empty))
-                                        || (method'.FailureType |> Option.exists (containsAssociated Set.empty))
+                                        containsUnsupported Set.empty method'.ResultType
+                                        || (method'.ParameterTypes |> List.exists (containsUnsupported Set.empty))
+                                        || (method'.FailureType |> Option.exists (containsUnsupported Set.empty))
                                     then
                                         None
                                     else
@@ -5924,7 +5982,7 @@ module Binding =
                     let rec expressionCalls (expression: BoundExpression) =
                         match expression.Kind with
                         | BoundCall(target, _, _, arguments) -> target :: (arguments |> List.collect expressionCalls)
-                        | BoundInterfaceCall(_, _, _, arguments)
+                        | BoundInterfaceCall(_, _, _, _, _, arguments)
                         | BoundSumCase(_, _, arguments) -> arguments |> List.collect expressionCalls
                         | BoundTransfer(_, _, operand)
                         | BoundOpaquePack(_, operand)
@@ -6048,7 +6106,7 @@ module Binding =
                         match expression.Kind with
                         | BoundLocal local -> [ local ]
                         | BoundCall(_, _, _, arguments)
-                        | BoundInterfaceCall(_, _, _, arguments)
+                        | BoundInterfaceCall(_, _, _, _, _, arguments)
                         | BoundSumCase(_, _, arguments) -> arguments |> List.collect expressionLocals
                         | BoundUnary(_, operand)
                         | BoundField(operand, _) -> expressionLocals operand
@@ -6516,7 +6574,7 @@ module Binding =
                                     match expression.Kind with
                                     | BoundBoxCreate _ -> false
                                     | BoundCall(target, _, _, arguments) -> many arguments && effectSafe visiting target
-                                    | BoundInterfaceCall(_, _, slot, arguments) ->
+                                    | BoundInterfaceCall(_, _, slot, _, _, arguments) ->
                                         many arguments
                                         && (semanticInterfaces
                                             |> Seq.collect _.Methods
@@ -6675,7 +6733,7 @@ module Binding =
                                 else
                                     Set.empty, Set.empty
                             | BoundCall(target, _, _, values) -> call target values
-                            | BoundInterfaceCall(subject, interfaceId, slot, values) ->
+                            | BoundInterfaceCall(subject, interfaceId, slot, _, _, values) ->
                                 interfaceTargets subject interfaceId slot
                                 |> List.map (fun target -> call target values)
                                 |> List.fold

@@ -1684,7 +1684,6 @@ type SemanticFoundationTests() =
     [<InlineData("module Main; union E { Bad } union Result[T,E] { Ok(T), Err(E), Other } func F(): i32 fails E { fail E.Bad; } export func Main(): i32 { let value = attempt F(); return 0; }")>]
     [<InlineData("module Main; union E { Bad } union Result[T,E] { Ok(i32), Err(E) } func F(): bool fails E { fail E.Bad; } export func Main(): i32 { let value: Result[bool,E] = attempt F(); return 0; }")>]
     [<InlineData("module Main; union A { Value } union B { A(A) } union C { B(B) } interface From[S] { func From(S value): Self; } conform B to From[A] { func From(A value): B { return B.A(value); } } conform C to From[B] { func From(B value): C { return C.B(value); } } func F(): i32 fails A { fail A.Value; } func G(): i32 fails C { return F(); } export func Main(): i32 { return 0; }")>]
-    [<InlineData("module Main; union E { Bad } interface Fallible { func Get(Self value): i32 fails E; } struct Cell { } conform Cell to Fallible { func Get(Cell value): i32 fails E { fail E.Bad; } } func Use[T](T value): i32 fails E requires T: Fallible { return T.Get(value); } export func Main(): i32 { return 0; }")>]
     member _.``invalid typed failure boundaries fail closed``(source: string) =
         let root = Helpers.tempSourcePackage source
 
@@ -1692,6 +1691,87 @@ type SemanticFoundationTests() =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Result.isError
         )
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``failing constrained interface calls propagate and capture``() =
+        let source =
+            "module Main; union E { Bad } interface Fallible { func Get(Self value): i32 fails E; } interface QuietFallible { func Get(Self value): i32 fails E; } struct Safe { i32 Value; } struct Boom { i32 Value; } struct Quiet { i32 Value; } conform Safe to Fallible { func Get(Safe value): i32 fails E { fail E.Bad; } } conform Boom to Fallible { func Get(Boom value): i32 fails E { if value.Value == 0 { panic; } fail E.Bad; } } conform Quiet to QuietFallible { func Get(Quiet value): i32 fails E { fail E.Bad; } } func Propagate[T](T value): i32 fails E requires T: QuietFallible { return T.Get(value); } func Capture[T](T value): i32 requires T: Fallible { return T.Get(value) catch { .Bad => 21, }; } export func Main(): i32 { let propagated = Propagate[Quiet](Quiet { Value: 1 }) catch { .Bad => 0, }; return propagated + Capture[Safe](Safe { Value: 1 }) + Capture[Boom](Boom { Value: 1 }); }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let instantiated = generic |> Pipeline.instantiate |> Helpers.get
+        let specialized = instantiated |> Pipeline.specialize |> Helpers.get
+        specialized |> Pipeline.primitive |> Helpers.get |> ignore
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``MIR rejects a failing interface slot forged as a value call``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.parse
+                "module Main; union E { Bad } interface Mixed { func Read(Self value): i32; func Get(Self value): i32 fails E; } struct Cell { i32 Value; } conform Cell to Mixed { func Read(Cell value): i32 { return value.Value; } func Get(Cell value): i32 fails E { fail E.Bad; } } func Use[T](T value): i32 requires T: Mixed { return T.Read(value); } export func Main(): i32 { return Use[Cell](Cell { Value: 42 }); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let forge (body: UncheckedMir) =
+            let failingSlot =
+                body.Interfaces
+                |> List.collect _.Methods
+                |> List.find (fun method' -> method'.FailureType.IsSome)
+                |> _.FunctionId
+
+            let forgeFunction function' =
+                { function' with
+                    Blocks =
+                        function'.Blocks
+                        |> List.map (fun block ->
+                            { block with
+                                Terminator =
+                                    block.Terminator
+                                    |> Option.map (function
+                                        | MirReturn({ Kind = MirInterfaceCall(subject, interfaceId, _, arguments) } as value) ->
+                                            MirReturn
+                                                { value with
+                                                    Kind =
+                                                        MirInterfaceCall(subject, interfaceId, failingSlot, arguments) }
+                                        | terminator -> terminator) }) }
+
+            { body with
+                Functions = body.Functions |> List.map forgeFunction
+                FunctionTemplates =
+                    body.FunctionTemplates
+                    |> List.map (fun template ->
+                        { template with
+                            Function = forgeFunction template.Function }) }
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked forge generic with
+        | Error problem -> Assert.Contains("MIR031", problem)
+        | Ok _ -> failwith "forged failing interface value call reached specialization"
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``generic function applications instantiate distinct bodies``() =
@@ -1860,12 +1940,17 @@ type SemanticFoundationTests() =
                  "SEM105")>]
     [<InlineData("module Main; interface Fallible { type Error; func Get(Self input): i32 fails Self.Error; } func Read[T](T value): i32 requires T: Fallible { return T.Get(value) catch { _ => 0, }; } export func Main(): i32 { return 0; }",
                  "SEM105")>]
+    [<InlineData("module Main; union E { Bad } interface Fallible[F] { func Get(Self input): i32 fails F; } func Read[T](T value): i32 requires T: Fallible[E] { return T.Get(value) catch { _ => 0, }; } export func Main(): i32 { return 0; }",
+                 "SEM108")>]
     member _.``unimplemented interface variants fail closed``(source: string, expected: string) =
         let root = Helpers.tempSourcePackage source
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
         | Error(UserDiagnostics diagnostics) ->
-            Assert.True(diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = expected))
+            Assert.True(
+                diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = expected),
+                $"expected {expected}, got {diagnostics |> List.map _.Id}"
+            )
         | result -> failwithf "expected %s diagnostic, got %A" expected result
 
     [<Theory; Trait("Category", "SemanticCore")>]

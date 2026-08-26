@@ -49,7 +49,7 @@ and HirExpressionKind =
     | HirPass of int * PassingMode * bool * CleanupId option * HirExpression
     | HirCall of FunctionId * TypeId option * HirCallFailure option * HirExpression list
     | HirBoxCreate of TypeId * HirCallFailure * HirExpression list
-    | HirInterfaceCall of TypeId * InterfaceId * FunctionId * HirExpression list
+    | HirInterfaceCall of TypeId * InterfaceId * FunctionId * TypeId option * HirCallFailure option * HirExpression list
     | HirOpaquePack of TypeId * HirExpression
     | HirErasedPack of TypeId * InterfaceId * HirExpression
     | HirUnary of HirUnaryOperator * HirExpression
@@ -277,8 +277,15 @@ module Hir =
                 )
             | BoundBoxCreate(payloadType, failure, arguments) ->
                 HirBoxCreate(payloadType, lowerCallFailure failure, arguments |> List.map lowerExpression)
-            | BoundInterfaceCall(subject, interfaceId, target, arguments) ->
-                HirInterfaceCall(subject, interfaceId, target, arguments |> List.map lowerExpression)
+            | BoundInterfaceCall(subject, interfaceId, target, failureType, failure, arguments) ->
+                HirInterfaceCall(
+                    subject,
+                    interfaceId,
+                    target,
+                    failureType,
+                    failure |> Option.map lowerCallFailure,
+                    arguments |> List.map lowerExpression
+                )
             | BoundOpaquePack(implementer, value) -> HirOpaquePack(implementer, lowerExpression value)
             | BoundErasedPack(implementer, interfaceId, value) ->
                 HirErasedPack(implementer, interfaceId, lowerExpression value)
@@ -760,7 +767,7 @@ module Hir =
                             Map.tryFind targetFunction directMethods
                             |> Option.bind (fun (hasReceiver, relations) -> callOrigin hasReceiver relations arguments)
                         | _ -> None
-                    | HirInterfaceCall(_, _, targetFunction, arguments) ->
+                    | HirInterfaceCall(_, _, targetFunction, _, _, arguments) ->
                         match Map.tryFind expression.Type typeDefinitions with
                         | Some definition when definition.Kind = HirViewStruct ->
                             Map.tryFind targetFunction interfaceMethods
@@ -826,7 +833,7 @@ module Hir =
                     | HirPass(_, Change, _, _, _) -> true
                     | HirCall(_, _, _, values)
                     | HirBoxCreate(_, _, values)
-                    | HirInterfaceCall(_, _, _, values)
+                    | HirInterfaceCall(_, _, _, _, _, values)
                     | HirSumCase(_, _, values) -> values |> List.exists changesExpression
                     | HirTransfer(_, _, value)
                     | HirPass(_, _, _, _, value)
@@ -901,9 +908,11 @@ module Hir =
                     | HirIs(value, _, _, _) -> outcome value
                     | HirBinary(left, _, right) -> strict [ left; right ]
                     | HirProduct(_, fields) -> fields |> List.map snd |> strict
-                    | HirSumCase(_, _, values)
-                    | HirInterfaceCall(_, _, _, values) -> strict values
+                    | HirSumCase(_, _, values) -> strict values
                     | HirCall(_, _, failure, values) ->
+                        let success, argumentFailure = strict values
+                        success, argumentFailure || (success && failure.IsSome)
+                    | HirInterfaceCall(_, _, _, _, failure, values) ->
                         let success, argumentFailure = strict values
                         success, argumentFailure || (success && failure.IsSome)
                     | HirBoxCreate(_, _, values) ->
@@ -1031,7 +1040,7 @@ module Hir =
                             Map.tryFind targetFunction directMethods
                             |> Option.bind (fun (hasReceiver, relations) ->
                                 callFacts target hasReceiver relations arguments)
-                        | HirInterfaceCall(_, _, targetFunction, arguments) ->
+                        | HirInterfaceCall(_, _, targetFunction, _, _, arguments) ->
                             Map.tryFind targetFunction interfaceMethods
                             |> Option.bind (fun (hasReceiver, relations) ->
                                 callFacts target hasReceiver relations arguments)
@@ -1190,7 +1199,7 @@ module Hir =
                     :: (match expression.Kind with
                         | HirCall(_, _, _, values)
                         | HirBoxCreate(_, _, values)
-                        | HirInterfaceCall(_, _, _, values)
+                        | HirInterfaceCall(_, _, _, _, _, values)
                         | HirSumCase(_, _, values) -> values |> List.collect expressions
                         | HirTransfer(_, _, value)
                         | HirPass(_, _, _, _, value)
@@ -1858,7 +1867,7 @@ module Hir =
                 | HirErasedPack _ -> false
                 | HirCall(_, _, _, values)
                 | HirBoxCreate(_, _, values)
-                | HirInterfaceCall(_, _, _, values)
+                | HirInterfaceCall(_, _, _, _, _, values)
                 | HirSumCase(_, _, values) -> values |> List.forall argument
                 | HirTransfer(_, _, operand)
                 | HirPass(_, _, _, _, operand)
@@ -1910,7 +1919,7 @@ module Hir =
             | HirErasedPack(_, _, nested) -> opaquePacks nested
             | HirCall(_, _, _, values)
             | HirBoxCreate(_, _, values)
-            | HirInterfaceCall(_, _, _, values)
+            | HirInterfaceCall(_, _, _, _, _, values)
             | HirSumCase(_, _, values) -> many values
             | HirTransfer(_, _, nested)
             | HirPass(_, _, _, _, nested)
@@ -2162,7 +2171,7 @@ module Hir =
                         match expression.Kind with
                         | HirBoxCreate _ -> false
                         | HirCall(target, _, _, arguments) -> many arguments && effectBodySafe visiting target
-                        | HirInterfaceCall(_, _, slot, arguments) ->
+                        | HirInterfaceCall(_, _, slot, _, _, arguments) ->
                             many arguments
                             && (Map.tryFind slot interfaceMethods
                                 |> Option.exists (fun (_, _, method') -> method'.Pure && method'.NoAlloc))
@@ -2288,7 +2297,7 @@ module Hir =
                     else
                         Set.empty, Set.empty
                 | HirCall(target, _, _, values) -> call target values
-                | HirInterfaceCall(subject, interfaceId, slot, values) ->
+                | HirInterfaceCall(subject, interfaceId, slot, _, _, values) ->
                     interfaceTargets subject interfaceId slot
                     |> List.map (fun target -> call target values)
                     |> List.fold
@@ -2636,7 +2645,7 @@ module Hir =
             match expression.Kind with
             | HirCall(_, _, _, arguments)
             | HirBoxCreate(_, _, arguments) -> arguments |> List.collect expressionDefinitions
-            | HirInterfaceCall(_, _, _, arguments) -> arguments |> List.collect expressionDefinitions
+            | HirInterfaceCall(_, _, _, _, _, arguments) -> arguments |> List.collect expressionDefinitions
             | HirTransfer(_, _, operand)
             | HirOpaquePack(_, operand)
             | HirErasedPack(_, _, operand)
@@ -2798,7 +2807,7 @@ module Hir =
                 | HirIs(nested, _, _, _) -> containsTransfer nested
                 | HirCall(_, _, _, values)
                 | HirBoxCreate(_, _, values)
-                | HirInterfaceCall(_, _, _, values)
+                | HirInterfaceCall(_, _, _, _, _, values)
                 | HirSumCase(_, _, values) -> many values
                 | HirBinary(left, _, right) -> containsTransfer left || containsTransfer right
                 | HirProduct(_, fields) -> fields |> List.exists (snd >> containsTransfer)
@@ -2859,7 +2868,7 @@ module Hir =
             | HirErasedPack(_, _, value) -> validTransferExpression false value
             | HirCall(_, _, _, values)
             | HirBoxCreate(_, _, values)
-            | HirInterfaceCall(_, _, _, values) -> ordered values && all false values
+            | HirInterfaceCall(_, _, _, _, _, values) -> ordered values && all false values
             | HirSumCase(_, _, values) -> ordered values && all true values
             | HirPass(_, _, _, _, value)
             | HirUnary(_, value)
@@ -2961,12 +2970,13 @@ module Hir =
 
             match expression.Kind with
             | HirCall(_, Some failureType, Some HirCapture, arguments) -> failureType :: many arguments
+            | HirInterfaceCall(_, _, _, Some failureType, Some HirCapture, arguments) -> failureType :: many arguments
             | HirBoxCreate(_, HirCapture, arguments) -> builtins.AllocError :: many arguments
             | HirFail(_, value, failureType, HirCapture) -> failureType :: capturedFailures value
             | HirTryResult(value, _, _, _, _, _, failureType, HirCapture) -> failureType :: capturedFailures value
             | HirCall(_, _, _, arguments)
             | HirBoxCreate(_, _, arguments)
-            | HirInterfaceCall(_, _, _, arguments)
+            | HirInterfaceCall(_, _, _, _, _, arguments)
             | HirSumCase(_, _, arguments) -> many arguments
             | HirTransfer(_, _, operand)
             | HirOpaquePack(_, operand)
@@ -3103,7 +3113,7 @@ module Hir =
                         verifyExpression locals value
                     | _ -> Error "HIR052 invalid erased interface pack"
                 | HirErasedPack _ -> Error "HIR052 invalid erased interface pack"
-                | HirInterfaceCall(subject, interfaceId, target, arguments) when
+                | HirInterfaceCall(subject, interfaceId, target, failureType, failure, arguments) when
                     validType subject
                     && (Map.tryFind subject opaqueByType
                         |> Option.forall (fun opaque -> opaque.InterfaceId = interfaceId))
@@ -3115,9 +3125,19 @@ module Hir =
                         let substitution = Map.ofList [ interface'.SelfTypeId, subject ]
                         let parameterTypes = method'.ParameterTypes |> List.map (substitute substitution)
                         let resultType = substitute substitution method'.ResultType
+                        let declaredFailure = method'.FailureType |> Option.map (substitute substitution)
+
+                        let validFailure =
+                            match failureType, failure with
+                            | None, None -> true
+                            | Some source, Some(HirPropagate conversion) -> validSourceConversion source conversion
+                            | Some _, Some HirCapture -> true
+                            | _ -> false
 
                         if
                             resultType <> expression.Type
+                            || declaredFailure <> failureType
+                            || not validFailure
                             || method'.ParameterModes.Length <> arguments.Length
                             || parameterTypes.Length <> arguments.Length
                         then
@@ -3350,7 +3370,7 @@ module Hir =
                     |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId)
                 | HirCall(_, _, _, values)
                 | HirBoxCreate(_, _, values)
-                | HirInterfaceCall(_, _, _, values)
+                | HirInterfaceCall(_, _, _, _, _, values)
                 | HirSumCase(_, _, values) -> any values
                 | HirTransfer(_, _, value)
                 | HirOpaquePack(_, value)
@@ -3548,7 +3568,13 @@ module Hir =
                 | _ -> Error "HIR034 invalid propagated failure target"
             | HirCall(_, Some _, Some HirCapture, arguments) when allowCapture -> many arguments
             | HirCall _ -> Error "HIR035 captured failure edge escaped its boundary"
-            | HirInterfaceCall(_, _, _, arguments)
+            | HirInterfaceCall(_, _, _, None, None, arguments) -> many arguments
+            | HirInterfaceCall(_, _, _, Some source, Some(HirPropagate conversion), arguments) ->
+                match ambient with
+                | Some target when validConversion source target conversion -> many arguments
+                | _ -> Error "HIR034 invalid propagated interface failure target"
+            | HirInterfaceCall(_, _, _, Some _, Some HirCapture, arguments) when allowCapture -> many arguments
+            | HirInterfaceCall _ -> Error "HIR035 captured interface failure edge escaped its boundary"
             | HirSumCase(_, _, arguments) -> many arguments
             | HirTransfer(_, _, operand)
             | HirOpaquePack(_, operand)
@@ -3762,7 +3788,13 @@ module Hir =
                     | HirPropagate _ when not (Set.intersect required available |> Set.isEmpty) ->
                         Error "HIR046 fallible Take owner escapes allocation failure"
                     | _ -> Ok available)
-            | HirInterfaceCall(_, _, _, values) -> arguments values
+            | HirInterfaceCall(_, _, _, _, failure, values) ->
+                arguments values
+                |> Result.bind (fun available ->
+                    match failure with
+                    | Some(HirPropagate _) when not (Set.intersect required available |> Set.isEmpty) ->
+                        Error "HIR046 fallible Take owner escapes interface-call failure"
+                    | _ -> Ok available)
             | HirPass _ -> Error "HIR027 passing form outside call"
             | HirUnary(_, operand)
             | HirField(operand, _) -> ownershipExpression required locals available operand
@@ -3880,7 +3912,7 @@ module Hir =
             | HirBinary(left, _, right) -> expressionStops left || expressionStops right
             | HirCall(_, _, _, arguments)
             | HirBoxCreate(_, _, arguments)
-            | HirInterfaceCall(_, _, _, arguments)
+            | HirInterfaceCall(_, _, _, _, _, arguments)
             | HirSumCase(_, _, arguments) -> arguments |> List.exists expressionStops
             | HirProduct(_, fields) -> fields |> List.exists (snd >> expressionStops)
             | HirMatch(subject, _, arms, _) ->
@@ -3948,7 +3980,7 @@ module Hir =
                     | _ -> Ok state)
             | HirCall(_, _, _, values)
             | HirBoxCreate(_, _, values)
-            | HirInterfaceCall(_, _, _, values)
+            | HirInterfaceCall(_, _, _, _, _, values)
             | HirSumCase(_, _, values) -> many state values
             | HirUnary(_, value)
             | HirField(value, _)
@@ -4003,7 +4035,7 @@ module Hir =
             | HirLocal local -> state |> Map.exists (fun _ owner -> owner = local)
             | HirCall(_, _, _, values)
             | HirBoxCreate(_, _, values)
-            | HirInterfaceCall(_, _, _, values)
+            | HirInterfaceCall(_, _, _, _, _, values)
             | HirSumCase(_, _, values) -> any values
             | HirTransfer(_, _, value)
             | HirOpaquePack(_, value)
@@ -4253,7 +4285,7 @@ module Hir =
             | HirLocal local -> [ local ]
             | HirCall(_, _, _, values)
             | HirBoxCreate(_, _, values)
-            | HirInterfaceCall(_, _, _, values)
+            | HirInterfaceCall(_, _, _, _, _, values)
             | HirSumCase(_, _, values) -> many values
             | HirTransfer(_, _, value)
             | HirOpaquePack(_, value)
@@ -4284,7 +4316,7 @@ module Hir =
             | HirPass(_, Take, true, _, { Kind = HirLocal local }) -> [ local ]
             | HirCall(_, _, _, values)
             | HirBoxCreate(_, _, values)
-            | HirInterfaceCall(_, _, _, values)
+            | HirInterfaceCall(_, _, _, _, _, values)
             | HirSumCase(_, _, values) -> many values
             | HirTransfer(_, _, value)
             | HirOpaquePack(_, value)
@@ -4609,9 +4641,10 @@ module Hir =
             | HirBoxCreate(_, _, arguments) ->
                 let rendered = arguments |> List.map expression |> String.concat ", "
                 $"box.create({rendered})"
-            | HirInterfaceCall(subject, interfaceId, target, arguments) ->
+            | HirInterfaceCall(subject, interfaceId, target, failureType, failure, arguments) ->
                 let rendered = arguments |> List.map expression |> String.concat ", "
-                $"interface type#{TypeId.value subject} interface#{InterfaceId.value interfaceId} func#{FunctionId.value target}({rendered})"
+                let edge = if failure.IsSome then " fails" else ""
+                $"interface{edge} type#{TypeId.value subject} interface#{InterfaceId.value interfaceId} func#{FunctionId.value target}({rendered})"
             | HirOpaquePack(implementer, value) -> $"opaque type#{TypeId.value implementer} ({expression value})"
             | HirErasedPack(implementer, interfaceId, value) ->
                 $"erase type#{TypeId.value implementer} interface#{InterfaceId.value interfaceId} ({expression value})"

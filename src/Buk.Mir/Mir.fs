@@ -82,7 +82,9 @@ type MirTerminator =
     | MirInvokeNoPanic of FunctionId * MirValue list * BlockId
     | MirInvokePanic of FunctionId * MirValue list * BlockId * BlockId
     | MirInvokeFailurePanic of FunctionId * MirValue list * BlockId * BlockId * BlockId
+    | MirInterfaceInvoke of TypeId * InterfaceId * FunctionId * MirValue list * BlockId * BlockId
     | MirInterfaceInvokePanic of TypeId * InterfaceId * FunctionId * MirValue list * BlockId * BlockId
+    | MirInterfaceInvokeFailurePanic of TypeId * InterfaceId * FunctionId * MirValue list * BlockId * BlockId * BlockId
     | MirBoxCreate of TypeId * TypeId * MirValue list * BlockId * BlockId
     | MirSystemBoxAllocate of TypeId * TypeId * MirValue list * BlockId * BlockId
     | MirTryResult of MirValue * CaseId * BlockId * CaseId * BlockId
@@ -949,7 +951,9 @@ module Pipeline =
             | MirInvokeNoPanic(_, arguments, _)
             | MirInvokePanic(_, arguments, _, _)
             | MirInvokeFailurePanic(_, arguments, _, _, _)
+            | MirInterfaceInvoke(_, _, _, arguments, _, _)
             | MirInterfaceInvokePanic(_, _, _, arguments, _, _)
+            | MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _)
             | MirBoxCreate(_, _, arguments, _, _)
             | MirSystemBoxAllocate(_, _, arguments, _, _) -> arguments
             | _ -> []
@@ -1082,7 +1086,9 @@ module Pipeline =
             | Some(MirGoto success) -> [ success ]
             | Some(MirInvokePanic(_, _, success, panic)) -> [ success; panic ]
             | Some(MirInvokeFailurePanic(_, _, success, failure, panic)) -> [ success; failure; panic ]
+            | Some(MirInterfaceInvoke(_, _, _, _, success, failure)) -> [ success; failure ]
             | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic)) -> [ success; panic ]
+            | Some(MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic)) -> [ success; failure; panic ]
             | _ -> []
 
         let edges =
@@ -1218,7 +1224,9 @@ module Pipeline =
             | Some(MirInvokeFailurePanic(target, arguments, _, _, _)) ->
                 Map.tryFind target functions
                 |> Option.map (fun callee -> callee.HasReceiver, callee.ResultType, callee.Relations, arguments)
-            | Some(MirInterfaceInvokePanic(_, interfaceId, target, arguments, _, _)) ->
+            | Some(MirInterfaceInvoke(_, interfaceId, target, arguments, _, _))
+            | Some(MirInterfaceInvokePanic(_, interfaceId, target, arguments, _, _))
+            | Some(MirInterfaceInvokeFailurePanic(_, interfaceId, target, arguments, _, _, _)) ->
                 match Map.tryFind target interfaceMethods with
                 | Some(owner, _, method') when owner = interfaceId ->
                     Some(method'.HasReceiver, method'.ResultType, method'.Relations, arguments)
@@ -1332,7 +1340,9 @@ module Pipeline =
             | Some(MirInvokeNoPanic(_, values, _))
             | Some(MirInvokePanic(_, values, _, _))
             | Some(MirInvokeFailurePanic(_, values, _, _, _))
+            | Some(MirInterfaceInvoke(_, _, _, values, _, _))
             | Some(MirInterfaceInvokePanic(_, _, _, values, _, _))
+            | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _))
             | Some(MirBoxCreate(_, _, values, _, _))
             | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values
             | _ -> []
@@ -2001,7 +2011,10 @@ module Pipeline =
                     | Some(MirInvokeNoPanic(_, arguments, _))
                     | Some(MirInvokePanic(_, arguments, _, _))
                     | Some(MirInvokeFailurePanic(_, arguments, _, _, _))
+                    | Some(MirInterfaceInvoke(_, _, _, arguments, _, _))
                     | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _)) -> addArgumentAccesses pointId arguments
+                    | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _)) ->
+                        addArgumentAccesses pointId arguments
                     | _ -> ())
 
             match instruction with
@@ -2058,6 +2071,7 @@ module Pipeline =
         (assigned: Set<LocalId>)
         (caseFacts: Set<MirValue * CaseId>)
         (invokeValues: Map<BlockId, TypeId * TypeId * BlockId * BlockId>)
+        (dominates: BlockId -> BlockId -> bool)
         (currentBlock: BlockId)
         (value: MirValue)
         =
@@ -2118,7 +2132,7 @@ module Pipeline =
                             | _ -> true))
                     ->
                     match Map.tryFind target interfaceMethods with
-                    | Some(owner, interface', method') when owner = interfaceId ->
+                    | Some(owner, interface', method') when owner = interfaceId && method'.FailureType.IsNone ->
                         let substitution = Map.ofList [ interface'.SelfTypeId, subject ]
 
                         let parameterTypes =
@@ -2251,14 +2265,17 @@ module Pipeline =
                 | MirInvokeSuccess predecessor ->
                     match Map.tryFind predecessor invokeValues with
                     | Some(successType, _, successTarget, _) when
-                        successTarget = currentBlock && successType = value.Type
+                        dominates successTarget currentBlock && successType = value.Type
                         ->
                         Ok()
-                    | _ -> Error "MIR034 invalid invoke success edge value"
+                    | actual ->
+                        Error(
+                            $"MIR034 invalid invoke success edge value from bb{BlockId.value predecessor} to bb{BlockId.value currentBlock} type #{TypeId.value value.Type}; expected {actual}"
+                        )
                 | MirInvokeFailure predecessor ->
                     match Map.tryFind predecessor invokeValues with
                     | Some(_, failureType, _, failureTarget) when
-                        failureTarget = currentBlock && failureType = value.Type
+                        dominates failureTarget currentBlock && failureType = value.Type
                         ->
                         Ok()
                     | _ -> Error "MIR035 invalid invoke failure edge value"
@@ -2584,6 +2601,15 @@ module Pipeline =
                                 failure,
                                 panic
                             )
+                        | MirInterfaceInvoke(subject, interfaceId, target, arguments, success, failure) ->
+                            MirInterfaceInvoke(
+                                substituteType substitution subject,
+                                interfaceId,
+                                target,
+                                arguments |> List.map value,
+                                success,
+                                failure
+                            )
                         | MirInterfaceInvokePanic(subject, interfaceId, target, arguments, success, panic) ->
                             MirInterfaceInvokePanic(
                                 substituteType substitution subject,
@@ -2591,6 +2617,22 @@ module Pipeline =
                                 target,
                                 arguments |> List.map value,
                                 success,
+                                panic
+                            )
+                        | MirInterfaceInvokeFailurePanic(subject,
+                                                         interfaceId,
+                                                         target,
+                                                         arguments,
+                                                         success,
+                                                         failure,
+                                                         panic) ->
+                            MirInterfaceInvokeFailurePanic(
+                                substituteType substitution subject,
+                                interfaceId,
+                                target,
+                                arguments |> List.map value,
+                                success,
+                                failure,
                                 panic
                             )
                         | MirBoxCreate(payloadType, boxType, arguments, success, failure) ->
@@ -2727,7 +2769,9 @@ module Pipeline =
                         | Some(MirInvokeNoPanic(target, arguments, _))
                         | Some(MirInvokePanic(target, arguments, _, _))
                         | Some(MirInvokeFailurePanic(target, arguments, _, _, _)) -> call target arguments
-                        | Some(MirInterfaceInvokePanic(_, interfaceId, target, arguments, _, _)) ->
+                        | Some(MirInterfaceInvoke(_, interfaceId, target, arguments, _, _))
+                        | Some(MirInterfaceInvokePanic(_, interfaceId, target, arguments, _, _))
+                        | Some(MirInterfaceInvokeFailurePanic(_, interfaceId, target, arguments, _, _, _)) ->
                             interfaceCall interfaceId target arguments
                         | _ -> None
 
@@ -2941,7 +2985,9 @@ module Pipeline =
                 | Some(MirInvokeNoPanic(_, arguments, _))
                 | Some(MirInvokePanic(_, arguments, _, _))
                 | Some(MirInvokeFailurePanic(_, arguments, _, _, _))
+                | Some(MirInterfaceInvoke(_, _, _, arguments, _, _))
                 | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _))
+                | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _))
                 | Some(MirBoxCreate(_, _, arguments, _, _))
                 | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) -> evaluateArguments stack arguments
                 | Some(MirReturn value)
@@ -2967,7 +3013,9 @@ module Pipeline =
                 | Some(MirInvokeNoPanic(_, arguments, _))
                 | Some(MirInvokePanic(_, arguments, _, _))
                 | Some(MirInvokeFailurePanic(_, arguments, _, _, _))
+                | Some(MirInterfaceInvoke(_, _, _, arguments, _, _))
                 | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _))
+                | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _))
                 | Some(MirBoxCreate(_, _, arguments, _, _))
                 | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) -> arguments |> List.collect retiredLocals
                 | _ -> []
@@ -3076,7 +3124,9 @@ module Pipeline =
                             | Some(MirInvokeNoPanic(_, values, _))
                             | Some(MirInvokePanic(_, values, _, _))
                             | Some(MirInvokeFailurePanic(_, values, _, _, _))
+                            | Some(MirInterfaceInvoke(_, _, _, values, _, _))
                             | Some(MirInterfaceInvokePanic(_, _, _, values, _, _))
+                            | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _))
                             | Some(MirBoxCreate(_, _, values, _, _))
                             | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values |> List.collect valueLocals
                             | _ -> []
@@ -3102,6 +3152,7 @@ module Pipeline =
                         let successors =
                             match block.Terminator with
                             | Some(MirInvoke(_, _, success, failure))
+                            | Some(MirInterfaceInvoke(_, _, _, _, success, failure))
                             | Some(MirBoxCreate(_, _, _, success, failure))
                             | Some(MirSystemBoxAllocate(_, _, _, success, failure))
                             | Some(MirTryResult(_, _, success, _, failure))
@@ -3110,6 +3161,8 @@ module Pipeline =
                             | Some(MirInvokePanic(_, _, success, panic))
                             | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic)) -> [ success; panic ]
                             | Some(MirInvokeFailurePanic(_, _, success, failure, panic)) -> [ success; failure; panic ]
+                            | Some(MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic)) ->
+                                [ success; failure; panic ]
                             | Some(MirGoto target) -> [ target ]
                             | Some(MirReturn _) when not stack.IsEmpty ->
                                 problem <- Some "MIR049 return bypasses active defer"
@@ -3274,7 +3327,9 @@ module Pipeline =
                             | Some(MirInvokeNoPanic(_, values, _))
                             | Some(MirInvokePanic(_, values, _, _))
                             | Some(MirInvokeFailurePanic(_, values, _, _, _))
+                            | Some(MirInterfaceInvoke(_, _, _, values, _, _))
                             | Some(MirInterfaceInvokePanic(_, _, _, values, _, _))
+                            | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _))
                             | Some(MirBoxCreate(_, _, values, _, _))
                             | Some(MirSystemBoxAllocate(_, _, values, _, _)) ->
                                 not (
@@ -3801,7 +3856,9 @@ module Pipeline =
                                  (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
                                      Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
                                  (Set.empty, Set.empty))
-                    | Some(MirInterfaceInvokePanic(subject, interfaceId, slot, values, _, _)) ->
+                    | Some(MirInterfaceInvoke(subject, interfaceId, slot, values, _, _))
+                    | Some(MirInterfaceInvokePanic(subject, interfaceId, slot, values, _, _))
+                    | Some(MirInterfaceInvokeFailurePanic(subject, interfaceId, slot, values, _, _, _)) ->
                         dispositionInterfaceTargets subject interfaceId slot
                         |> List.map (fun target ->
                             values
@@ -4052,7 +4109,9 @@ module Pipeline =
                             | Some(MirInvokePanic(target, values, _, _))
                             | Some(MirInvokeFailurePanic(target, values, _, _, _)) ->
                                 argumentsSafe values && effectFunctionSafe visiting target
-                            | Some(MirInterfaceInvokePanic(_, _, slot, values, _, _)) ->
+                            | Some(MirInterfaceInvoke(_, _, slot, values, _, _))
+                            | Some(MirInterfaceInvokePanic(_, _, slot, values, _, _))
+                            | Some(MirInterfaceInvokeFailurePanic(_, _, slot, values, _, _, _)) ->
                                 argumentsSafe values
                                 && (body.Interfaces
                                     |> List.collect _.Methods
@@ -4103,7 +4162,10 @@ module Pipeline =
                                     | Some(MirInvokePanic(target, _, _, _))
                                     | Some(MirInvokeFailurePanic(target, _, _, _, _)) ->
                                         panicFunctions.Contains target
-                                    | Some(MirInterfaceInvokePanic(_, _, slot, _, _, _)) -> slots.Contains slot
+                                    | Some(MirInterfaceInvoke(_, _, slot, _, _, _))
+                                    | Some(MirInterfaceInvokePanic(_, _, slot, _, _, _))
+                                    | Some(MirInterfaceInvokeFailurePanic(_, _, slot, _, _, _, _)) ->
+                                        slots.Contains slot
                                     | _ -> false)
                             then
                                 Set.add function'.FunctionId state
@@ -4247,7 +4309,9 @@ module Pipeline =
                     | Some(MirInvokeNoPanic(_, values, _))
                     | Some(MirInvokePanic(_, values, _, _))
                     | Some(MirInvokeFailurePanic(_, values, _, _, _))
+                    | Some(MirInterfaceInvoke(_, _, _, values, _, _))
                     | Some(MirInterfaceInvokePanic(_, _, _, values, _, _))
+                    | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _))
                     | Some(MirBoxCreate(_, _, values, _, _))
                     | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values |> List.forall empty
                     | _ -> true
@@ -4519,7 +4583,9 @@ module Pipeline =
                             | Some(MirInvokeNoPanic(_, values, _))
                             | Some(MirInvokePanic(_, values, _, _))
                             | Some(MirInvokeFailurePanic(_, values, _, _, _))
+                            | Some(MirInterfaceInvoke(_, _, _, values, _, _))
                             | Some(MirInterfaceInvokePanic(_, _, _, values, _, _))
+                            | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _))
                             | Some(MirBoxCreate(_, _, values, _, _))
                             | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> not (arguments values)
                             | _ -> false)))
@@ -5054,6 +5120,7 @@ module Pipeline =
                                 |> List.collect (fun block ->
                                     match block.Terminator with
                                     | Some(MirInvoke(_, _, success, failure))
+                                    | Some(MirInterfaceInvoke(_, _, _, _, success, failure))
                                     | Some(MirBoxCreate(_, _, _, success, failure))
                                     | Some(MirSystemBoxAllocate(_, _, _, success, failure))
                                     | Some(MirTryResult(_, _, success, _, failure))
@@ -5065,11 +5132,79 @@ module Pipeline =
                                         [ success, block.Id; panic, block.Id ]
                                     | Some(MirInvokeFailurePanic(_, _, success, failure, panic)) ->
                                         [ success, block.Id; failure, block.Id; panic, block.Id ]
+                                    | Some(MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic)) ->
+                                        [ success, block.Id; failure, block.Id; panic, block.Id ]
                                     | Some(MirGoto target) -> [ target, block.Id ]
                                     | _ -> [])
                                 |> List.groupBy fst
                                 |> List.map (fun (target, entries) -> target, entries |> List.map snd |> Set.ofList)
                                 |> Map.ofList
+
+                            let entryBlock = function'.Blocks.Head.Id
+                            let blockIds = function'.Blocks |> List.map _.Id |> Set.ofList
+                            let mutable reachableBlocks = Set.singleton entryBlock
+                            let mutable reachabilityChanged = true
+
+                            while reachabilityChanged do
+                                let next =
+                                    blockIds
+                                    |> Seq.fold
+                                        (fun reachable block ->
+                                            let incoming =
+                                                Map.tryFind block predecessors |> Option.defaultValue Set.empty
+
+                                            if not (Set.intersect incoming reachableBlocks |> Set.isEmpty) then
+                                                Set.add block reachable
+                                            else
+                                                reachable)
+                                        reachableBlocks
+
+                                reachabilityChanged <- next <> reachableBlocks
+                                reachableBlocks <- next
+
+                            let mutable dominators =
+                                blockIds
+                                |> Seq.map (fun block ->
+                                    block,
+                                    if block = entryBlock then Set.singleton entryBlock
+                                    elif reachableBlocks.Contains block then reachableBlocks
+                                    else Set.empty)
+                                |> Map.ofSeq
+
+                            let mutable dominatorsChanged = true
+
+                            while dominatorsChanged do
+                                let next =
+                                    blockIds
+                                    |> Seq.map (fun block ->
+                                        if block = entryBlock then
+                                            block, Set.singleton entryBlock
+                                        elif not (reachableBlocks.Contains block) then
+                                            block, Set.empty
+                                        else
+                                            let incoming =
+                                                Map.tryFind block predecessors |> Option.defaultValue Set.empty
+
+                                            let shared =
+                                                match incoming |> Set.toList with
+                                                | [] -> Set.empty
+                                                | first :: rest ->
+                                                    rest
+                                                    |> List.fold
+                                                        (fun shared predecessor ->
+                                                            Set.intersect shared dominators[predecessor])
+                                                        dominators[first]
+
+                                            block, Set.add block shared)
+                                    |> Map.ofSeq
+
+                                dominatorsChanged <- next <> dominators
+                                dominators <- next
+
+                            let dominates source target =
+                                reachableBlocks.Contains source
+                                && reachableBlocks.Contains target
+                                && (Map.tryFind target dominators |> Option.exists (Set.contains source))
 
                             let dedicatedEdges predecessor success failure =
                                 success <> failure
@@ -5101,6 +5236,29 @@ module Pipeline =
                                         | Some(_, _, successType, Some failureType) ->
                                             Some(block.Id, (successType, failureType, success, failure))
                                         | _ -> None
+                                    | Some(MirInterfaceInvoke(subject, interfaceId, slot, _, success, failure))
+                                    | Some(MirInterfaceInvokeFailurePanic(subject,
+                                                                          interfaceId,
+                                                                          slot,
+                                                                          _,
+                                                                          success,
+                                                                          failure,
+                                                                          _)) ->
+                                        match Map.tryFind slot interfaceMethods with
+                                        | Some(owner, interface', method') when owner = interfaceId ->
+                                            let substitution = Map.ofList [ interface'.SelfTypeId, subject ]
+
+                                            match method'.FailureType with
+                                            | Some failureType ->
+                                                Some(
+                                                    block.Id,
+                                                    (substituteType substitution method'.ResultType,
+                                                     substituteType substitution failureType,
+                                                     success,
+                                                     failure)
+                                                )
+                                            | None -> None
+                                        | _ -> None
                                     | Some(MirInvokePanic(target, _, success, _)) ->
                                         match Map.tryFind target signatures with
                                         | Some(_, _, successType, None) ->
@@ -5113,7 +5271,9 @@ module Pipeline =
                                         | _ -> None
                                     | Some(MirInterfaceInvokePanic(subject, interfaceId, slot, _, success, _)) ->
                                         match Map.tryFind slot interfaceMethods with
-                                        | Some(owner, interface', method') when owner = interfaceId ->
+                                        | Some(owner, interface', method') when
+                                            owner = interfaceId && method'.FailureType.IsNone
+                                            ->
                                             let successType =
                                                 substituteType
                                                     (Map.ofList [ interface'.SelfTypeId, subject ])
@@ -5218,6 +5378,7 @@ module Pipeline =
                                         assigned
                                         facts
                                         invokeValues
+                                        dominates
                                         currentBlock
                                         value
 
@@ -5669,7 +5830,9 @@ module Pipeline =
                                         | Some(MirInvokeNoPanic(_, arguments, _))
                                         | Some(MirInvokePanic(_, arguments, _, _))
                                         | Some(MirInvokeFailurePanic(_, arguments, _, _, _))
+                                        | Some(MirInterfaceInvoke(_, _, _, arguments, _, _))
                                         | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _))
+                                        | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _))
                                         | Some(MirBoxCreate(_, _, arguments, _, _))
                                         | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) -> arguments
                                         | _ -> []
@@ -5763,6 +5926,43 @@ module Pipeline =
                                             | Error value, _
                                             | _, Error value -> problem <- Some value
                                         | _ -> problem <- Some "MIR037 invoke requires a failing function"
+                                    | Some(MirInterfaceInvoke(subject, interfaceId, slot, arguments, success, failure)) when
+                                        ids.Contains(BlockId.value success)
+                                        && ids.Contains(BlockId.value failure)
+                                        && dedicatedEdges block.Id success failure
+                                        && not (panicInterfaceMethods.Contains slot)
+                                        ->
+                                        match Map.tryFind slot interfaceMethods with
+                                        | Some(owner, interface', method') when
+                                            owner = interfaceId && method'.FailureType.IsSome
+                                            ->
+                                            let substitution = Map.ofList [ interface'.SelfTypeId, subject ]
+                                            let resultType = substituteType substitution method'.ResultType
+
+                                            let parameterTypes =
+                                                method'.ParameterTypes |> List.map (substituteType substitution)
+
+                                            let callValue =
+                                                { Kind = MirInterfaceCall(subject, interfaceId, slot, arguments)
+                                                  Type = resultType }
+
+                                            match
+                                                verifyInvokeArguments
+                                                    block.Id
+                                                    assigned
+                                                    facts
+                                                    method'.ParameterModes
+                                                    parameterTypes
+                                                    arguments,
+                                                ownership available callValue
+                                            with
+                                            | Ok(), Ok nextAvailable when propagate ->
+                                                merge success (assigned, nextAvailable, facts)
+                                                merge failure (assigned, nextAvailable, facts)
+                                            | Ok(), Ok _ -> ()
+                                            | Error value, _
+                                            | _, Error value -> problem <- Some value
+                                        | _ -> problem <- Some "MIR037 interface invoke requires a failing method"
                                     | Some(MirBoxCreate(payloadType, boxType, arguments, success, failure)) when
                                         expectedPhase <> Primitive
                                         && expectedPhase <> CodegenReady
@@ -5873,7 +6073,9 @@ module Pipeline =
                                         && panicContinuation panic
                                         ->
                                         match Map.tryFind slot interfaceMethods with
-                                        | Some(owner, interface', method') when owner = interfaceId ->
+                                        | Some(owner, interface', method') when
+                                            owner = interfaceId && method'.FailureType.IsNone
+                                            ->
                                             let resultType =
                                                 substituteType
                                                     (Map.ofList [ interface'.SelfTypeId, subject ])
@@ -5908,6 +6110,55 @@ module Pipeline =
                                         | _ ->
                                             problem <-
                                                 Some "MIR039 panic invoke requires a panic-capable interface method"
+                                    | Some(MirInterfaceInvokeFailurePanic(subject,
+                                                                          interfaceId,
+                                                                          slot,
+                                                                          arguments,
+                                                                          success,
+                                                                          failure,
+                                                                          panic)) when
+                                        ids.Contains(BlockId.value success)
+                                        && ids.Contains(BlockId.value failure)
+                                        && ids.Contains(BlockId.value panic)
+                                        && dedicatedPanicEdges block.Id success failure panic
+                                        && panicInterfaceMethods.Contains slot
+                                        && panicContinuation panic
+                                        ->
+                                        match Map.tryFind slot interfaceMethods with
+                                        | Some(owner, interface', method') when
+                                            owner = interfaceId && method'.FailureType.IsSome
+                                            ->
+                                            let substitution = Map.ofList [ interface'.SelfTypeId, subject ]
+                                            let resultType = substituteType substitution method'.ResultType
+
+                                            let parameterTypes =
+                                                method'.ParameterTypes |> List.map (substituteType substitution)
+
+                                            let callValue =
+                                                { Kind = MirInterfaceCall(subject, interfaceId, slot, arguments)
+                                                  Type = resultType }
+
+                                            match
+                                                verifyInvokeArguments
+                                                    block.Id
+                                                    assigned
+                                                    facts
+                                                    method'.ParameterModes
+                                                    parameterTypes
+                                                    arguments,
+                                                ownership available callValue
+                                            with
+                                            | Ok(), Ok nextAvailable when propagate ->
+                                                merge success (assigned, nextAvailable, facts)
+                                                merge failure (assigned, nextAvailable, facts)
+                                                merge panic (assigned, nextAvailable, facts)
+                                            | Ok(), Ok _ -> ()
+                                            | Error value, _
+                                            | _, Error value -> problem <- Some value
+                                        | _ ->
+                                            problem <-
+                                                Some
+                                                    "MIR039 panic invoke requires a failing panic-capable interface method"
                                     | Some(MirInvokeFailurePanic(target, arguments, success, failure, panic)) when
                                         ids.Contains(BlockId.value success)
                                         && ids.Contains(BlockId.value failure)
@@ -6177,10 +6428,11 @@ module Pipeline =
 
             match expression.Kind with
             | HirCall(_, Some failureType, Some HirCapture, arguments) -> failureType :: many arguments
+            | HirInterfaceCall(_, _, _, Some failureType, Some HirCapture, arguments) -> failureType :: many arguments
             | HirFail(_, value, failureType, HirCapture) -> failureType :: capturedFailures value
             | HirTryResult(value, _, _, _, _, _, failureType, HirCapture) -> failureType :: capturedFailures value
             | HirCall(_, _, _, arguments)
-            | HirInterfaceCall(_, _, _, arguments)
+            | HirInterfaceCall(_, _, _, _, _, arguments)
             | HirSumCase(_, _, arguments) -> many arguments
             | HirPass(_, _, _, _, operand)
             | HirUnary(_, operand)
@@ -6439,7 +6691,122 @@ module Pipeline =
                     | Some _ -> invalidOp "captured failure call has the wrong boundary type"
                     | None -> invalidOp "captured failure call escaped catch/attempt HIR"
             | HirCall _ -> invalidOp "malformed HIR call failure metadata"
-            | HirInterfaceCall(subject, interfaceId, target, arguments) ->
+            | HirInterfaceCall(subject, interfaceId, target, Some failureType, Some(HirPropagate conversion), arguments) ->
+                let block, arguments = lowerExpressions block arguments
+
+                if block.Terminator.IsSome then
+                    block,
+                    { arguments.Head with
+                        Type = expression.Type }
+                else
+                    let successBlock, failureBlock = createBlock (), createBlock ()
+                    let predecessor = block.Id
+
+                    if panicInterfaceMethods.Contains target then
+                        let panicBlock = createBlock ()
+
+                        block.Terminator <-
+                            Some(
+                                MirInterfaceInvokeFailurePanic(
+                                    subject,
+                                    interfaceId,
+                                    target,
+                                    arguments,
+                                    successBlock.Id,
+                                    failureBlock.Id,
+                                    panicBlock.Id
+                                )
+                            )
+
+                        panicBlock.Terminator <- Some MirPanic
+                    else
+                        block.Terminator <-
+                            Some(
+                                MirInterfaceInvoke(
+                                    subject,
+                                    interfaceId,
+                                    target,
+                                    arguments,
+                                    successBlock.Id,
+                                    failureBlock.Id
+                                )
+                            )
+
+                    let failed =
+                        { Kind = MirInvokeFailure predecessor
+                          Type = failureType }
+
+                    let failureEnd, failed =
+                        lowerFailureConversion
+                            failureBlock
+                            (body.FailureType |> Option.defaultValue failureType)
+                            failed
+                            conversion
+
+                    failureEnd.Terminator <- Some(MirFail failed)
+
+                    successBlock,
+                    { Kind = MirInvokeSuccess predecessor
+                      Type = expression.Type }
+            | HirInterfaceCall(subject, interfaceId, target, Some failureType, Some HirCapture, arguments) ->
+                let block, arguments = lowerExpressions block arguments
+
+                if block.Terminator.IsSome then
+                    block,
+                    { arguments.Head with
+                        Type = expression.Type }
+                else
+                    match capturedFailureTarget with
+                    | Some(errorLocal, failureTarget, targetType) when targetType = failureType ->
+                        let successBlock, failureBlock = createBlock (), createBlock ()
+                        let predecessor = block.Id
+
+                        if panicInterfaceMethods.Contains target then
+                            let panicBlock = createBlock ()
+
+                            block.Terminator <-
+                                Some(
+                                    MirInterfaceInvokeFailurePanic(
+                                        subject,
+                                        interfaceId,
+                                        target,
+                                        arguments,
+                                        successBlock.Id,
+                                        failureBlock.Id,
+                                        panicBlock.Id
+                                    )
+                                )
+
+                            panicBlock.Terminator <- Some MirPanic
+                        else
+                            block.Terminator <-
+                                Some(
+                                    MirInterfaceInvoke(
+                                        subject,
+                                        interfaceId,
+                                        target,
+                                        arguments,
+                                        successBlock.Id,
+                                        failureBlock.Id
+                                    )
+                                )
+
+                        failureBlock.Instructions.Add(
+                            MirStoreLocal(
+                                errorLocal,
+                                { Kind = MirInvokeFailure predecessor
+                                  Type = failureType }
+                            )
+                        )
+
+                        failureBlock.Terminator <- Some(MirGoto failureTarget)
+
+                        successBlock,
+                        { Kind = MirInvokeSuccess predecessor
+                          Type = expression.Type }
+                    | Some _ -> invalidOp "captured interface failure call has the wrong boundary type"
+                    | None -> invalidOp "captured interface failure call escaped catch/attempt HIR"
+            | HirInterfaceCall(subject, interfaceId, target, None, None, arguments) ->
                 let block, arguments = lowerExpressions block arguments
 
                 if block.Terminator.IsSome then
@@ -6471,6 +6838,7 @@ module Pipeline =
                     block,
                     { Kind = MirInterfaceCall(subject, interfaceId, target, arguments)
                       Type = expression.Type }
+            | HirInterfaceCall _ -> invalidOp "malformed HIR interface call failure metadata"
             | HirOpaquePack(implementer, value) ->
                 let block, value = lowerExpression block value
 
@@ -6809,7 +7177,7 @@ module Pipeline =
             | HirPass(_, _, _, cleanup, nested) -> (cleanup |> Option.toList) @ disarmedCleanups nested
             | HirCall(_, _, _, values)
             | HirBoxCreate(_, _, values)
-            | HirInterfaceCall(_, _, _, values)
+            | HirInterfaceCall(_, _, _, _, _, values)
             | HirSumCase(_, _, values) -> many values
             | HirUnary(_, nested)
             | HirField(nested, _)
@@ -7139,9 +7507,18 @@ module Pipeline =
                 panics,
                 (Map.tryFind target applicationTargets |> Option.defaultValue target)
                 :: (conversions @ calls)
-            | HirInterfaceCall(_, _, slot, arguments) ->
+            | HirInterfaceCall(_, _, slot, _, failure, arguments) ->
                 let panics, calls = many arguments
-                panics, (Map.tryFind slot interfaceTargets |> Option.defaultValue []) @ calls
+
+                let conversions =
+                    match failure with
+                    | Some(HirPropagate(HirFailureFrom functionId)) -> [ functionId ]
+                    | _ -> []
+
+                panics,
+                (Map.tryFind slot interfaceTargets |> Option.defaultValue [])
+                @ conversions
+                @ calls
             | HirPass(_, _, _, _, value)
             | HirUnary(_, value)
             | HirField(value, _)
@@ -7609,6 +7986,19 @@ module Pipeline =
             | MirStorageReclaim(local, typeId) -> Ok(MirStorageReclaim(local, eraseType typeId))
             | declaration -> Ok declaration
 
+        let interfaceTarget subject interfaceId slot =
+            let implementer = eraseType subject
+
+            match Map.tryFind (implementer, interfaceId) conformances with
+            | None ->
+                Error(
+                    $"MIR028 no exact conformance for type #{TypeId.value implementer} and interface #{InterfaceId.value interfaceId}"
+                )
+            | Some conformance ->
+                match conformance.MethodBindings |> List.tryFind (fst >> (=) slot) with
+                | Some(_, target) -> Ok target
+                | None -> Error $"MIR029 conformance has no binding for method #{FunctionId.value slot}"
+
         let terminator =
             function
             | MirReturn returned -> value returned |> Result.map MirReturn
@@ -7625,20 +8015,21 @@ module Pipeline =
             | MirInvokeFailurePanic(target, arguments, success, failure, panic) ->
                 mapResults value arguments
                 |> Result.map (fun arguments -> MirInvokeFailurePanic(target, arguments, success, failure, panic))
+            | MirInterfaceInvoke(subject, interfaceId, slot, arguments, success, failure) ->
+                mapResults value arguments
+                |> Result.bind (fun arguments ->
+                    interfaceTarget subject interfaceId slot
+                    |> Result.map (fun target -> MirInvoke(target, arguments, success, failure)))
             | MirInterfaceInvokePanic(subject, interfaceId, slot, arguments, success, panic) ->
                 mapResults value arguments
                 |> Result.bind (fun arguments ->
-                    let implementer = eraseType subject
-
-                    match Map.tryFind (implementer, interfaceId) conformances with
-                    | None ->
-                        Error(
-                            $"MIR028 no exact conformance for type #{TypeId.value implementer} and interface #{InterfaceId.value interfaceId}"
-                        )
-                    | Some conformance ->
-                        match conformance.MethodBindings |> List.tryFind (fst >> (=) slot) with
-                        | Some(_, target) -> Ok(MirInvokePanic(target, arguments, success, panic))
-                        | None -> Error $"MIR029 conformance has no binding for method #{FunctionId.value slot}")
+                    interfaceTarget subject interfaceId slot
+                    |> Result.map (fun target -> MirInvokePanic(target, arguments, success, panic)))
+            | MirInterfaceInvokeFailurePanic(subject, interfaceId, slot, arguments, success, failure, panic) ->
+                mapResults value arguments
+                |> Result.bind (fun arguments ->
+                    interfaceTarget subject interfaceId slot
+                    |> Result.map (fun target -> MirInvokeFailurePanic(target, arguments, success, failure, panic)))
             | MirTryResult(result, okCase, success, errorCase, failure) ->
                 value result
                 |> Result.map (fun result -> MirTryResult(result, okCase, success, errorCase, failure))
@@ -8042,9 +8433,33 @@ module Pipeline =
                     | Some(MirInvokeFailurePanic(target, arguments, success, failure, panic)) ->
                         let stack, arguments = rewriteArguments stack arguments
                         stack, Some(MirInvokeFailurePanic(target, arguments, success, failure, panic))
+                    | Some(MirInterfaceInvoke(subject, interfaceId, target, arguments, success, failure)) ->
+                        let stack, arguments = rewriteArguments stack arguments
+                        stack, Some(MirInterfaceInvoke(subject, interfaceId, target, arguments, success, failure))
                     | Some(MirInterfaceInvokePanic(subject, interfaceId, target, arguments, success, panic)) ->
                         let stack, arguments = rewriteArguments stack arguments
                         stack, Some(MirInterfaceInvokePanic(subject, interfaceId, target, arguments, success, panic))
+                    | Some(MirInterfaceInvokeFailurePanic(subject,
+                                                          interfaceId,
+                                                          target,
+                                                          arguments,
+                                                          success,
+                                                          failure,
+                                                          panic)) ->
+                        let stack, arguments = rewriteArguments stack arguments
+
+                        stack,
+                        Some(
+                            MirInterfaceInvokeFailurePanic(
+                                subject,
+                                interfaceId,
+                                target,
+                                arguments,
+                                success,
+                                failure,
+                                panic
+                            )
+                        )
                     | Some(MirBoxCreate(payloadType, boxType, arguments, success, failure)) ->
                         let stack, arguments = rewriteArguments stack arguments
                         stack, Some(MirBoxCreate(payloadType, boxType, arguments, success, failure))
@@ -8175,6 +8590,7 @@ module Pipeline =
                         let successors =
                             match terminator with
                             | Some(MirInvoke(_, _, success, failure))
+                            | Some(MirInterfaceInvoke(_, _, _, _, success, failure))
                             | Some(MirBoxCreate(_, _, _, success, failure))
                             | Some(MirSystemBoxAllocate(_, _, _, success, failure))
                             | Some(MirTryResult(_, _, success, _, failure))
@@ -8183,6 +8599,8 @@ module Pipeline =
                             | Some(MirInvokePanic(_, _, success, panic))
                             | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic)) -> [ success; panic ]
                             | Some(MirInvokeFailurePanic(_, _, success, failure, panic)) -> [ success; failure; panic ]
+                            | Some(MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic)) ->
+                                [ success; failure; panic ]
                             | Some(MirGoto target) -> [ target ]
                             | _ -> []
 
@@ -8407,8 +8825,12 @@ module Pipeline =
                 $"invoke func#{FunctionId.value target} bb{BlockId.value success} panic bb{BlockId.value panic}"
             | Some(MirInvokeFailurePanic(target, _, success, failure, panic)) ->
                 $"invoke func#{FunctionId.value target} bb{BlockId.value success} fail bb{BlockId.value failure} panic bb{BlockId.value panic}"
+            | Some(MirInterfaceInvoke(_, _, target, _, success, failure)) ->
+                $"interface-invoke func#{FunctionId.value target} bb{BlockId.value success} fail bb{BlockId.value failure}"
             | Some(MirInterfaceInvokePanic(_, _, target, _, success, panic)) ->
                 $"interface-invoke func#{FunctionId.value target} bb{BlockId.value success} panic bb{BlockId.value panic}"
+            | Some(MirInterfaceInvokeFailurePanic(_, _, target, _, success, failure, panic)) ->
+                $"interface-invoke func#{FunctionId.value target} bb{BlockId.value success} fail bb{BlockId.value failure} panic bb{BlockId.value panic}"
             | Some(MirBoxCreate(_, _, _, success, failure)) ->
                 $"box-create bb{BlockId.value success} fail bb{BlockId.value failure}"
             | Some(MirSystemBoxAllocate(_, _, _, success, failure)) ->
