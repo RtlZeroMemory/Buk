@@ -14,18 +14,19 @@ type BackendArtifact =
 
 [<RequireQualifiedAccess>]
 module Backend =
-    let private initialize () =
-        LLVM.InitializeX86TargetInfo()
-        LLVM.InitializeX86Target()
-        LLVM.InitializeX86TargetMC()
-        LLVM.InitializeX86AsmPrinter()
+    let private initialization =
+        lazy
+            LLVM.InitializeX86TargetInfo()
+            LLVM.InitializeX86Target()
+            LLVM.InitializeX86TargetMC()
+            LLVM.InitializeX86AsmPrinter()
 
     let private withModule unit action =
         if not (Abi.verify unit) then
             Error $"LLVM001 unsupported target '{unit.Abi.Target.Triple}'"
         else
             try
-                initialize ()
+                initialization.Force()
                 use context = LLVMContextRef.Create()
                 let mutable llvmModule = context.CreateModuleWithName unit.ModuleName
 
@@ -185,20 +186,24 @@ module Backend =
                             LLVMValueRef.CreateConstInt(context.Int1Type, (if boolean then 1UL else 0UL), false)
                         | MirLoadLocal local ->
                             builder.BuildLoad2(llvmType value.Type, locals[local], $"load_{LocalId.value local}")
-                        | MirPass(_, _, passed) -> emitValue locals passed
+                        | MirPass(_, _, _, passed) -> emitValue locals passed
                         | MirCall(target, arguments) ->
                             let functionValue, functionType = functions[target]
 
                             let argument (value: MirValue) =
                                 match value.Kind with
-                                | MirPass(Change, _, { Kind = MirLoadLocal local }) -> locals[local]
-                                | MirPass(_, _, passed) -> emitValue locals passed
+                                | MirPass(index, Change, _, { Kind = MirLoadLocal local }) -> index, locals[local]
+                                | MirPass(index, _, _, passed) -> index, emitValue locals passed
                                 | _ -> invalidOp "verified call argument has no passing mode"
 
                             builder.BuildCall2(
                                 functionType,
                                 functionValue,
-                                arguments |> List.map argument |> List.toArray,
+                                arguments
+                                |> List.map argument
+                                |> List.sortBy fst
+                                |> List.map snd
+                                |> List.toArray,
                                 "call"
                             )
                         | MirInterfaceCall _ -> invalidOp "interface call reached LLVM emission"
@@ -432,15 +437,19 @@ module Backend =
 
                                 let argument (value: MirValue) =
                                     match value.Kind with
-                                    | MirPass(Change, _, { Kind = MirLoadLocal local }) -> locals[local]
-                                    | MirPass(_, _, passed) -> emitValue locals passed
+                                    | MirPass(index, Change, _, { Kind = MirLoadLocal local }) -> index, locals[local]
+                                    | MirPass(index, _, _, passed) -> index, emitValue locals passed
                                     | _ -> invalidOp "verified invoke argument has no passing mode"
 
                                 let outcome =
                                     builder.BuildCall2(
                                         functionType,
                                         functionValue,
-                                        arguments |> List.map argument |> List.toArray,
+                                        arguments
+                                        |> List.map argument
+                                        |> List.sortBy fst
+                                        |> List.map snd
+                                        |> List.toArray,
                                         "invoke"
                                     )
 
@@ -467,15 +476,19 @@ module Backend =
 
                                 let argument (value: MirValue) =
                                     match value.Kind with
-                                    | MirPass(Change, _, { Kind = MirLoadLocal local }) -> locals[local]
-                                    | MirPass(_, _, passed) -> emitValue locals passed
+                                    | MirPass(index, Change, _, { Kind = MirLoadLocal local }) -> index, locals[local]
+                                    | MirPass(index, _, _, passed) -> index, emitValue locals passed
                                     | _ -> invalidOp "verified invoke argument has no passing mode"
 
                                 let outcome =
                                     builder.BuildCall2(
                                         functionType,
                                         targetFunction,
-                                        arguments |> List.map argument |> List.toArray,
+                                        arguments
+                                        |> List.map argument
+                                        |> List.sortBy fst
+                                        |> List.map snd
+                                        |> List.toArray,
                                         "invoke_panic"
                                     )
 
@@ -502,15 +515,19 @@ module Backend =
 
                                 let argument (value: MirValue) =
                                     match value.Kind with
-                                    | MirPass(Change, _, { Kind = MirLoadLocal local }) -> locals[local]
-                                    | MirPass(_, _, passed) -> emitValue locals passed
+                                    | MirPass(index, Change, _, { Kind = MirLoadLocal local }) -> index, locals[local]
+                                    | MirPass(index, _, _, passed) -> index, emitValue locals passed
                                     | _ -> invalidOp "verified invoke argument has no passing mode"
 
                                 let outcome =
                                     builder.BuildCall2(
                                         functionType,
                                         targetFunction,
-                                        arguments |> List.map argument |> List.toArray,
+                                        arguments
+                                        |> List.map argument
+                                        |> List.sortBy fst
+                                        |> List.map snd
+                                        |> List.toArray,
                                         "invoke_no_panic"
                                     )
 
@@ -523,15 +540,19 @@ module Backend =
 
                                 let argument (value: MirValue) =
                                     match value.Kind with
-                                    | MirPass(Change, _, { Kind = MirLoadLocal local }) -> locals[local]
-                                    | MirPass(_, _, passed) -> emitValue locals passed
+                                    | MirPass(index, Change, _, { Kind = MirLoadLocal local }) -> index, locals[local]
+                                    | MirPass(index, _, _, passed) -> index, emitValue locals passed
                                     | _ -> invalidOp "verified invoke argument has no passing mode"
 
                                 let outcome =
                                     builder.BuildCall2(
                                         functionType,
                                         targetFunction,
-                                        arguments |> List.map argument |> List.toArray,
+                                        arguments
+                                        |> List.map argument
+                                        |> List.sortBy fst
+                                        |> List.map snd
+                                        |> List.toArray,
                                         "invoke_failure_panic"
                                     )
 

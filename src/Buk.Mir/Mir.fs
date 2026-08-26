@@ -43,7 +43,7 @@ type MirValueKind =
     | MirInt32Constant of int32
     | MirBooleanConstant of bool
     | MirLoadLocal of LocalId
-    | MirPass of PassingMode * bool * MirValue
+    | MirPass of int * PassingMode * bool * MirValue
     | MirCall of FunctionId * MirValue list
     | MirInterfaceCall of TypeId * InterfaceId * FunctionId * MirValue list
     | MirUnary of MirUnaryOperator * MirValue
@@ -85,6 +85,7 @@ type MirBlock =
 
 type MirParameter =
     { LocalId: LocalId
+      IsUsing: bool
       Mode: PassingMode
       Type: TypeId }
 
@@ -151,6 +152,8 @@ type MirConstraint =
 type MirInterfaceMethod =
     { FunctionId: FunctionId
       Parameters: MirGenericParameter list
+      ParameterNames: string list
+      ParameterUsings: bool list
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       ResultType: TypeId
@@ -231,11 +234,19 @@ module Pipeline =
                         && parameterModes.Length = arguments.Length
                         && parameterTypes.Length = arguments.Length
                         ->
-                        List.zip3 parameterModes parameterTypes arguments
-                        |> List.map (fun (expectedMode, expectedType, argument) ->
+                        arguments
+                        |> List.sortBy (fun argument ->
                             match argument.Kind with
-                            | MirPass(mode, retires, passed) when
-                                mode = expectedMode
+                            | MirPass(index, _, _, _) -> index
+                            | _ -> -1)
+                        |> List.mapi (fun index argument ->
+                            let expectedMode = parameterModes[index]
+                            let expectedType = parameterTypes[index]
+
+                            match argument.Kind with
+                            | MirPass(parameterIndex, mode, retires, passed) when
+                                parameterIndex = index
+                                && mode = expectedMode
                                 && (mode = Take || not retires)
                                 && argument.Type = expectedType
                                 && passed.Type = expectedType
@@ -266,11 +277,19 @@ module Pipeline =
                         then
                             Error "MIR031 invalid interface call signature"
                         else
-                            List.zip3 method'.ParameterModes parameterTypes arguments
-                            |> List.map (fun (expectedMode, expectedType, argument) ->
+                            arguments
+                            |> List.sortBy (fun argument ->
                                 match argument.Kind with
-                                | MirPass(mode, retires, passed) when
-                                    mode = expectedMode
+                                | MirPass(index, _, _, _) -> index
+                                | _ -> -1)
+                            |> List.mapi (fun index argument ->
+                                let expectedMode = method'.ParameterModes[index]
+                                let expectedType = parameterTypes[index]
+
+                                match argument.Kind with
+                                | MirPass(parameterIndex, mode, retires, passed) when
+                                    parameterIndex = index
+                                    && mode = expectedMode
                                     && (mode = Take || not retires)
                                     && argument.Type = expectedType
                                     && passed.Type = expectedType
@@ -553,7 +572,7 @@ module Pipeline =
                         let kind =
                             match input.Kind with
                             | MirLoadLocal localId -> MirLoadLocal(local localId)
-                            | MirPass(mode, retires, passed) -> MirPass(mode, retires, value passed)
+                            | MirPass(index, mode, retires, passed) -> MirPass(index, mode, retires, value passed)
                             | MirCall(functionId, arguments) ->
                                 MirCall(substituteFunction substitution functionId, arguments |> List.map value)
                             | MirInterfaceCall(subject, interfaceId, functionId, arguments) ->
@@ -662,6 +681,7 @@ module Pipeline =
                         template.Function.Parameters
                         |> List.map (fun parameter ->
                             { LocalId = local parameter.LocalId
+                              IsUsing = parameter.IsUsing
                               Mode = parameter.Mode
                               Type = substituteType substitution parameter.Type })
                       ResultType = substituteType substitution template.Function.ResultType
@@ -900,6 +920,11 @@ module Pipeline =
                      function'.FailureType))
                 |> Map.ofList
 
+            let functionUsings =
+                effectiveFunctions
+                |> List.map (fun function' -> function'.FunctionId, (function'.Parameters |> List.map _.IsUsing))
+                |> Map.ofList
+
             let mutable panicFunctions =
                 effectiveFunctions
                 |> List.choose (fun function' ->
@@ -1027,7 +1052,11 @@ module Pipeline =
                             |> List.exists (fun method' ->
                                 not method'.Parameters.IsEmpty
                                 || method'.HasDefault
+                                || method'.ParameterNames.Length <> method'.ParameterTypes.Length
+                                || method'.ParameterUsings.Length <> method'.ParameterTypes.Length
                                 || method'.ParameterModes.Length <> method'.ParameterTypes.Length
+                                || (List.zip method'.ParameterUsings method'.ParameterModes
+                                    |> List.exists (fun (using', mode) -> using' && mode <> Look))
                                 || not (validTypes.Contains method'.ResultType)
                                 || method'.FailureType |> Option.exists (validTypes.Contains >> not)
                                 || (method'.ParameterTypes |> List.exists (validTypes.Contains >> not))))))
@@ -1064,13 +1093,14 @@ module Pipeline =
                                             |> Map.ofList
                                             |> Map.add interface'.SelfTypeId conformance.TargetTypeId
 
-                                        Map.tryFind target signatures
-                                        <> Some(
-                                            method'.ParameterModes,
-                                            method'.ParameterTypes |> List.map (substituteType substitution),
-                                            substituteType substitution method'.ResultType,
-                                            method'.FailureType |> Option.map (substituteType substitution)
-                                        )
+                                        Map.tryFind target functionUsings <> Some method'.ParameterUsings
+                                        || Map.tryFind target signatures
+                                           <> Some(
+                                               method'.ParameterModes,
+                                               method'.ParameterTypes |> List.map (substituteType substitution),
+                                               substituteType substitution method'.ResultType,
+                                               method'.FailureType |> Option.map (substituteType substitution)
+                                           )
                                     | _ -> true))))
 
             let rec hasValueCycle visiting typeId =
@@ -1133,7 +1163,9 @@ module Pipeline =
                     if
                         parameterLocals.Count <> function'.Parameters.Length
                         || (function'.Parameters
-                            |> List.exists (fun parameter -> not (validTypes.Contains parameter.Type)))
+                            |> List.exists (fun parameter ->
+                                not (validTypes.Contains parameter.Type)
+                                || (parameter.IsUsing && parameter.Mode <> Look)))
                     then
                         Error "MIR025 invalid parameters"
                     elif not (validTypes.Contains function'.ResultType) then
@@ -1303,7 +1335,7 @@ module Pipeline =
                                     panics || nested arguments
                                 | MirCall(_, arguments)
                                 | MirSumCase(_, _, arguments) -> nested arguments
-                                | MirPass(_, _, operand)
+                                | MirPass(_, _, _, operand)
                                 | MirUnary(_, operand)
                                 | MirField(operand, _)
                                 | MirCaseTest(operand, _)
@@ -1345,11 +1377,19 @@ module Pipeline =
                                 if modes.Length <> arguments.Length || types.Length <> arguments.Length then
                                     Error "MIR002 call argument passing mode mismatch"
                                 else
-                                    List.zip3 modes types arguments
-                                    |> List.map (fun (expectedMode, expectedType, argument) ->
+                                    arguments
+                                    |> List.sortBy (fun argument ->
                                         match argument.Kind with
-                                        | MirPass(mode, retires, passed) when
-                                            mode = expectedMode
+                                        | MirPass(index, _, _, _) -> index
+                                        | _ -> -1)
+                                    |> List.mapi (fun index argument ->
+                                        let expectedMode = modes[index]
+                                        let expectedType = types[index]
+
+                                        match argument.Kind with
+                                        | MirPass(parameterIndex, mode, retires, passed) when
+                                            parameterIndex = index
+                                            && mode = expectedMode
                                             && (mode = Take || not retires)
                                             && argument.Type = expectedType
                                             && passed.Type = expectedType
@@ -1370,7 +1410,7 @@ module Pipeline =
                                 | MirInterfaceCall(_, _, _, arguments)
                                 | MirSumCase(_, _, arguments) -> arguments |> List.exists (usesLocal local)
                                 | MirUnary(_, operand)
-                                | MirPass(_, _, operand)
+                                | MirPass(_, _, _, operand)
                                 | MirField(operand, _)
                                 | MirCaseTest(operand, _)
                                 | MirCasePayload(operand, _, _) -> usesLocal local operand
@@ -1402,7 +1442,7 @@ module Pipeline =
                                 arguments
                                 |> List.tryPick (fun argument ->
                                     match argument.Kind with
-                                    | MirPass(mode, retires, passed) ->
+                                    | MirPass(_, mode, retires, passed) ->
                                         match rootLocal passed with
                                         | Some local ->
                                             match seen.TryGetValue local with
@@ -1445,7 +1485,7 @@ module Pipeline =
                                                 state
                                                 |> Result.bind (fun available ->
                                                     match argument.Kind with
-                                                    | MirPass(mode, retires, passed) ->
+                                                    | MirPass(_, mode, retires, passed) ->
                                                         ownership available passed
                                                         |> Result.bind (fun available ->
                                                             match mode, retires, passed.Kind with
@@ -1917,7 +1957,7 @@ module Pipeline =
             | HirCall(_, _, _, arguments)
             | HirInterfaceCall(_, _, _, arguments)
             | HirSumCase(_, _, arguments) -> many arguments
-            | HirPass(_, _, operand)
+            | HirPass(_, _, _, operand)
             | HirUnary(_, operand)
             | HirField(operand, _)
             | HirIs(operand, _, _, _) -> capturedFailures operand
@@ -1943,7 +1983,7 @@ module Pipeline =
             | HirFailureIdentity -> block, failed
             | HirFailureFrom functionId ->
                 let arguments =
-                    [ { Kind = MirPass(Look, false, failed)
+                    [ { Kind = MirPass(0, Look, false, failed)
                         Type = failed.Type } ]
 
                 if panicFunctions.Contains functionId then
@@ -1986,11 +2026,11 @@ module Pipeline =
                 block.Terminator <- Some MirTrap
                 result (MirInt32Constant 0)
             | HirLocal local -> result (MirLoadLocal local)
-            | HirPass(mode, retires, passed) ->
+            | HirPass(index, mode, retires, passed) ->
                 let block, passed = lowerExpression block passed
 
                 block,
-                { Kind = MirPass(mode, retires, passed)
+                { Kind = MirPass(index, mode, retires, passed)
                   Type = expression.Type }
             | HirCall(target, None, None, arguments) ->
                 let block, arguments = lowerExpressions block arguments
@@ -2608,6 +2648,7 @@ module Pipeline =
             body.Parameters
             |> List.map (fun parameter ->
                 { LocalId = parameter.LocalId
+                  IsUsing = parameter.IsUsing
                   Mode = parameter.Mode
                   Type = parameter.Type })
           ResultType = body.ResultType
@@ -2660,7 +2701,7 @@ module Pipeline =
             | HirInterfaceCall(_, _, slot, arguments) ->
                 let panics, calls = many arguments
                 panics, (Map.tryFind slot interfaceTargets |> Option.defaultValue []) @ calls
-            | HirPass(_, _, value)
+            | HirPass(_, _, _, value)
             | HirUnary(_, value)
             | HirField(value, _)
             | HirIs(value, _, _, _)
@@ -2940,6 +2981,8 @@ module Pipeline =
                             { FunctionId = method'.FunctionId
                               Parameters =
                                 method'.Parameters |> List.map (fun parameter -> { TypeId = parameter.TypeId })
+                              ParameterNames = method'.ParameterNames
+                              ParameterUsings = method'.ParameterUsings
                               ParameterModes = method'.ParameterModes
                               ParameterTypes = method'.ParameterTypes
                               ResultType = method'.ResultType
@@ -2987,9 +3030,9 @@ module Pipeline =
             let result kind = Ok { input with Kind = kind }
 
             match input.Kind with
-            | MirPass(mode, retires, passed) ->
+            | MirPass(index, mode, retires, passed) ->
                 value passed
-                |> Result.bind (fun passed -> result (MirPass(mode, retires, passed)))
+                |> Result.bind (fun passed -> result (MirPass(index, mode, retires, passed)))
             | MirInterfaceCall(subject, interfaceId, slot, arguments) ->
                 mapResults value arguments
                 |> Result.bind (fun arguments ->

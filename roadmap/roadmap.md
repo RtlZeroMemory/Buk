@@ -33,8 +33,10 @@ fallible-Take disposition.
 Validated checkpoints: ordinary functions/control, the closed algebraic core,
 ordinary generics and named static interfaces, Look/Change/Take with structural
 Copy and move retirement, typed failure as a distinct control edge with ordinary
-Result data, and Panic/Trap as separate fatal continuations through native
-execution. Next: StorageReclaim and allocation placement; Phase 2 remains active.
+Result data, Panic/Trap as separate fatal continuations, and allocation
+destination routing through `using`, `in:`, and `into:` with source-order
+evaluation. Next: compiler-owned capability capture, runtime allocation backing,
+and automatic StorageReclaim; Phase 2 remains active.
 
 ## Phase 3 — borrow core
 

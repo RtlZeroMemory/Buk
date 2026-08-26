@@ -13,8 +13,8 @@
   "currentLane": "semantic-core",
   "activeGoal": "SC-006-storage-reclaim-allocation",
   "nextGoal": "SC-006-storage-reclaim-allocation",
-  "nextGoalProfile": "semantic-panic-trap",
-  "nextGoalMission": "Deliver automatic StorageReclaim plus Allocator and in:/into: placement through verified native execution.",
+  "nextGoalProfile": "semantic-allocation-routing",
+  "nextGoalMission": "Continue SC-006 with compiler-owned CapturedCapabilityRef and System provider selection, runtime allocation backing, automatic StorageReclaim, and transfer through verified native execution.",
   "rootProfile": "native-spine",
   "blockers": [],
   "features": {

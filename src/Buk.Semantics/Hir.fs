@@ -44,7 +44,7 @@ and HirExpressionKind =
     | HirInt32Constant of int32
     | HirBooleanConstant of bool
     | HirLocal of LocalId
-    | HirPass of PassingMode * bool * HirExpression
+    | HirPass of int * PassingMode * bool * HirExpression
     | HirCall of FunctionId * TypeId option * HirCallFailure option * HirExpression list
     | HirInterfaceCall of TypeId * InterfaceId * FunctionId * HirExpression list
     | HirUnary of HirUnaryOperator * HirExpression
@@ -80,6 +80,7 @@ type HirStatement =
 
 type HirParameter =
     { LocalId: LocalId
+      IsUsing: bool
       Mode: PassingMode
       Type: TypeId
       Origin: TextRange }
@@ -148,6 +149,8 @@ type HirConstraint =
 type HirInterfaceMethod =
     { FunctionId: FunctionId
       Parameters: HirGenericParameter list
+      ParameterNames: string list
+      ParameterUsings: bool list
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       ResultType: TypeId
@@ -216,7 +219,7 @@ module Hir =
             | BoundInt32Constant value -> HirInt32Constant value
             | BoundBooleanConstant value -> HirBooleanConstant value
             | BoundLocal local -> HirLocal local
-            | BoundPass(mode, retires, value) -> HirPass(mode, retires, lowerExpression value)
+            | BoundPass(index, mode, retires, value) -> HirPass(index, mode, retires, lowerExpression value)
             | BoundCall(target, failureType, failure, arguments) ->
                 HirCall(
                     target,
@@ -340,6 +343,7 @@ module Hir =
                 function'.Parameters
                 |> List.map (fun parameter ->
                     { LocalId = parameter.LocalId
+                      IsUsing = parameter.IsUsing
                       Mode = parameter.Mode
                       Type = parameter.Type
                       Origin = parameter.Origin })
@@ -407,6 +411,8 @@ module Hir =
                           Parameters =
                             method'.GenericParameters
                             |> List.map (fun parameter -> { TypeId = parameter.TypeId })
+                          ParameterNames = method'.ParameterNames
+                          ParameterUsings = method'.ParameterUsings
                           ParameterModes = method'.ParameterModes
                           ParameterTypes = method'.ParameterTypes
                           ResultType = method'.ResultType
@@ -633,6 +639,11 @@ module Hir =
                  body.FailureType))
             |> Map.ofList
 
+        let bodyUsings =
+            allBodies
+            |> List.map (fun body -> body.FunctionId, (body.Parameters |> List.map _.IsUsing))
+            |> Map.ofList
+
         let callSignatures =
             let templates =
                 program.FunctionTemplates
@@ -702,7 +713,11 @@ module Hir =
                         |> List.exists (fun method' ->
                             not method'.Parameters.IsEmpty
                             || method'.HasDefault
+                            || method'.ParameterNames.Length <> method'.ParameterTypes.Length
+                            || method'.ParameterUsings.Length <> method'.ParameterTypes.Length
                             || method'.ParameterModes.Length <> method'.ParameterTypes.Length
+                            || (List.zip method'.ParameterUsings method'.ParameterModes
+                                |> List.exists (fun (using', mode) -> using' && mode <> Look))
                             || not (validType method'.ResultType)
                             || method'.FailureType |> Option.exists (validType >> not)
                             || (method'.ParameterTypes |> List.exists (validType >> not))))))
@@ -739,13 +754,14 @@ module Hir =
                                         |> Map.ofList
                                         |> Map.add interface'.SelfTypeId conformance.TargetTypeId
 
-                                    Map.tryFind target bodySignatures
-                                    <> Some(
-                                        method'.ParameterModes,
-                                        method'.ParameterTypes |> List.map (substitute substitution),
-                                        substitute substitution method'.ResultType,
-                                        method'.FailureType |> Option.map (substitute substitution)
-                                    )
+                                    Map.tryFind target bodyUsings <> Some method'.ParameterUsings
+                                    || Map.tryFind target bodySignatures
+                                       <> Some(
+                                           method'.ParameterModes,
+                                           method'.ParameterTypes |> List.map (substitute substitution),
+                                           substitute substitution method'.ResultType,
+                                           method'.FailureType |> Option.map (substitute substitution)
+                                       )
                                 | _ -> true))))
 
         let validOrigin range = range.Start >= 0 && range.Length >= 0
@@ -761,7 +777,7 @@ module Hir =
             match expression.Kind with
             | HirCall(_, _, _, arguments) -> arguments |> List.collect expressionDefinitions
             | HirInterfaceCall(_, _, _, arguments) -> arguments |> List.collect expressionDefinitions
-            | HirPass(_, _, operand)
+            | HirPass(_, _, _, operand)
             | HirUnary(_, operand)
             | HirField(operand, _) -> expressionDefinitions operand
             | HirBinary(left, _, right) -> expressionDefinitions left @ expressionDefinitions right
@@ -941,7 +957,7 @@ module Hir =
             | HirCall(_, _, _, arguments)
             | HirInterfaceCall(_, _, _, arguments)
             | HirSumCase(_, _, arguments) -> many arguments
-            | HirPass(_, _, operand)
+            | HirPass(_, _, _, operand)
             | HirUnary(_, operand)
             | HirField(operand, _)
             | HirIs(operand, _, _, _) -> capturedFailures operand
@@ -987,11 +1003,19 @@ module Hir =
                         && parameterModes.Length = arguments.Length
                         && parameterTypes.Length = arguments.Length
                         ->
-                        List.zip3 parameterModes parameterTypes arguments
-                        |> List.map (fun (expectedMode, expectedType, argument) ->
+                        arguments
+                        |> List.sortBy (fun argument ->
                             match argument.Kind with
-                            | HirPass(mode, retires, passed) when
-                                mode = expectedMode
+                            | HirPass(index, _, _, _) -> index
+                            | _ -> -1)
+                        |> List.mapi (fun index argument ->
+                            let expectedMode = parameterModes[index]
+                            let expectedType = parameterTypes[index]
+
+                            match argument.Kind with
+                            | HirPass(parameterIndex, mode, retires, passed) when
+                                parameterIndex = index
+                                && mode = expectedMode
                                 && (mode = Take || not retires)
                                 && argument.Type = expectedType
                                 && passed.Type = expectedType
@@ -1023,11 +1047,19 @@ module Hir =
                         then
                             Error "HIR024 invalid interface call signature"
                         else
-                            List.zip3 method'.ParameterModes parameterTypes arguments
-                            |> List.map (fun (expectedMode, expectedType, argument) ->
+                            arguments
+                            |> List.sortBy (fun argument ->
                                 match argument.Kind with
-                                | HirPass(mode, retires, passed) when
-                                    mode = expectedMode
+                                | HirPass(index, _, _, _) -> index
+                                | _ -> -1)
+                            |> List.mapi (fun index argument ->
+                                let expectedMode = method'.ParameterModes[index]
+                                let expectedType = parameterTypes[index]
+
+                                match argument.Kind with
+                                | HirPass(parameterIndex, mode, retires, passed) when
+                                    parameterIndex = index
+                                    && mode = expectedMode
                                     && (mode = Take || not retires)
                                     && argument.Type = expectedType
                                     && passed.Type = expectedType
@@ -1290,7 +1322,7 @@ module Hir =
             | HirCall _ -> Error "HIR035 captured failure edge escaped its boundary"
             | HirInterfaceCall(_, _, _, arguments)
             | HirSumCase(_, _, arguments) -> many arguments
-            | HirPass(_, _, operand)
+            | HirPass(_, _, _, operand)
             | HirUnary(_, operand)
             | HirField(operand, _) -> verifyFailureExpression ambient allowCapture operand
             | HirBinary(left, _, right) ->
@@ -1383,7 +1415,7 @@ module Hir =
                         state
                         |> Result.bind (fun (available, seen) ->
                             match argument.Kind with
-                            | HirPass(mode, retires, passed) ->
+                            | HirPass(_, mode, retires, passed) ->
                                 let directLocal =
                                     match passed.Kind with
                                     | HirLocal local -> Some local
@@ -1537,7 +1569,7 @@ module Hir =
             | HirFail _ -> true
             | HirPanic
             | HirTrap -> true
-            | HirPass(_, _, operand)
+            | HirPass(_, _, _, operand)
             | HirUnary(_, operand)
             | HirField(operand, _)
             | HirIs(operand, _, _, _) -> expressionStops operand
@@ -1720,6 +1752,11 @@ module Hir =
             |> List.map (fun body ->
                 if not (validType body.ResultType) || not (validOrigin body.Origin) then
                     Error "HIR007 invalid body"
+                elif
+                    body.Parameters
+                    |> List.exists (fun parameter -> parameter.IsUsing && parameter.Mode <> Look)
+                then
+                    Error "HIR025 invalid using parameter"
                 else
                     let locals =
                         body.Parameters
@@ -1749,9 +1786,9 @@ module Hir =
             | HirInt32Constant number -> $"const.i32 {number}"
             | HirBooleanConstant boolean -> $"const.bool {boolean.ToString().ToLowerInvariant()}"
             | HirLocal local -> $"local#{LocalId.value local}"
-            | HirPass(mode, retires, value) ->
+            | HirPass(index, mode, retires, value) ->
                 let marker = if retires then "!" else ""
-                $"{mode.ToString().ToLowerInvariant()}{marker} ({expression value})"
+                $"arg{index}:{mode.ToString().ToLowerInvariant()}{marker} ({expression value})"
             | HirCall(target, _, failure, arguments) ->
                 let rendered = arguments |> List.map expression |> String.concat ", "
                 let edge = if failure.IsSome then " fails" else ""

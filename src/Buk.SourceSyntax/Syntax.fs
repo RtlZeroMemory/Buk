@@ -45,6 +45,7 @@ type TokenKind =
     | RequiresKeyword
     | ChangeKeyword
     | TakeKeyword
+    | UsingKeyword
     | Identifier
     | Integer
     | Semicolon
@@ -107,7 +108,8 @@ type GenericParameterSyntax =
     | ConstParameterSyntax of Token * TypeSyntax
 
 type ParameterSyntax =
-    { Mode: PassingMode
+    { IsUsing: bool
+      Mode: PassingMode
       Type: TypeSyntax
       Name: Token option
       Range: TextRange }
@@ -153,6 +155,7 @@ and ExpressionSyntax =
     | TryExpression of ExpressionSyntax * TextRange
     | PanicExpression of TextRange
     | TrapExpression of TextRange
+    | LabeledExpression of Token * ExpressionSyntax * TextRange
     | UnaryExpression of UnaryOperator * ExpressionSyntax * TextRange
     | BinaryExpression of ExpressionSyntax * BinaryOperator * ExpressionSyntax * TextRange
     | CallExpression of ExpressionSyntax * ExpressionSyntax list * TextRange
@@ -306,6 +309,7 @@ module Lexer =
         | "requires" -> RequiresKeyword
         | "change" -> ChangeKeyword
         | "take" -> TakeKeyword
+        | "using" -> UsingKeyword
         | _ -> Identifier
 
     let lex source =
@@ -470,6 +474,7 @@ module Parser =
         | TryExpression(_, range)
         | PanicExpression range
         | TrapExpression range
+        | LabeledExpression(_, _, range)
         | UnaryExpression(_, _, range)
         | BinaryExpression(_, _, _, range)
         | CallExpression(_, _, range)
@@ -868,14 +873,27 @@ module Parser =
                     advance () |> ignore
                     let arguments = ResizeArray<ExpressionSyntax>()
 
+                    let parseArgument () =
+                        if
+                            at Identifier
+                            && position + 1 < tokens.Length
+                            && tokens[position + 1].Kind = Colon
+                        then
+                            let argumentStart = (current ()).Range.Start
+                            let label = advance ()
+                            advance () |> ignore
+                            LabeledExpression(label, parseExpression (), rangeFrom argumentStart)
+                        else
+                            parseExpression ()
+
                     if not (at RightParen) then
-                        arguments.Add(parseExpression ())
+                        arguments.Add(parseArgument ())
 
                         while at Comma do
                             advance () |> ignore
 
                             if not (at RightParen) then
-                                arguments.Add(parseExpression ())
+                                arguments.Add(parseArgument ())
 
                     expect "SYN017" RightParen "expected ')' after arguments" |> ignore
                     value <- CallExpression(value, arguments |> Seq.toList, rangeFrom start)
@@ -1089,6 +1107,13 @@ module Parser =
                 while more && not (at EndOfFile) do
                     let parameterStart = (current ()).Range.Start
 
+                    let isUsing =
+                        if at UsingKeyword then
+                            advance () |> ignore
+                            true
+                        else
+                            false
+
                     let mode =
                         if at ChangeKeyword then
                             advance () |> ignore
@@ -1103,7 +1128,8 @@ module Parser =
                     let parameterName = expect "SYN016" Identifier "expected parameter name"
 
                     parameters.Add
-                        { Mode = mode
+                        { IsUsing = isUsing
+                          Mode = mode
                           Type = parameterType
                           Name = parameterName
                           Range = rangeFrom parameterStart }

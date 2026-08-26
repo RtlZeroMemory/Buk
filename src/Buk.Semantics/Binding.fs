@@ -48,7 +48,7 @@ and BoundExpressionKind =
     | BoundInt32Constant of int32
     | BoundBooleanConstant of bool
     | BoundLocal of LocalId
-    | BoundPass of PassingMode * bool * BoundExpression
+    | BoundPass of int * PassingMode * bool * BoundExpression
     | BoundCall of FunctionId * TypeId option * BoundCallFailure option * BoundExpression list
     | BoundInterfaceCall of TypeId * InterfaceId * FunctionId * BoundExpression list
     | BoundUnary of BoundUnaryOperator * BoundExpression
@@ -85,6 +85,7 @@ type BoundStatement =
 type BoundParameter =
     { LocalId: LocalId
       Name: string
+      IsUsing: bool
       Mode: PassingMode
       Type: TypeId
       Origin: TextRange }
@@ -171,6 +172,8 @@ type SemanticInterfaceMethod =
     { FunctionId: FunctionId
       Name: string
       GenericParameters: SemanticGenericParameter list
+      ParameterNames: string list
+      ParameterUsings: bool list
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       ResultType: TypeId
@@ -224,6 +227,8 @@ type private FunctionHeader =
       ConformanceId: ConformanceId option
       GenericParameters: SemanticGenericParameter list
       Constraints: SemanticConstraint list
+      ParameterNames: string list
+      ParameterUsings: bool list
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       ResultType: TypeId
@@ -310,6 +315,7 @@ module Binding =
         | TryExpression(_, range)
         | PanicExpression range
         | TrapExpression range
+        | LabeledExpression(_, _, range)
         | UnaryExpression(_, _, range)
         | BinaryExpression(_, _, _, range)
         | BracketExpression(_, _, range)
@@ -341,10 +347,16 @@ module Binding =
             let failureType = syntax.FailureType |> Option.map (Some >> resolveType)
 
             let errors =
-                parameterTypes
-                |> List.choose (function
-                    | Error problem -> Some problem
-                    | Ok _ -> None)
+                (parameterTypes
+                 |> List.choose (function
+                     | Error problem -> Some problem
+                     | Ok _ -> None))
+                @ (syntax.Parameters
+                   |> List.choose (fun parameter ->
+                       if parameter.IsUsing && parameter.Mode <> Look then
+                           Some(diagnostic "SEM146" tree parameter.Range "using parameter must use Look authority")
+                       else
+                           None))
 
             match errors, resultType, failureType with
             | problem :: _, _, _ -> Error problem
@@ -363,6 +375,10 @@ module Binding =
                       ConformanceId = conformanceId
                       GenericParameters = genericParameters
                       Constraints = constraints
+                      ParameterNames =
+                        syntax.Parameters
+                        |> List.map (fun parameter -> parameter.Name |> Option.map _.Text |> Option.defaultValue "")
+                      ParameterUsings = syntax.Parameters |> List.map _.IsUsing
                       ParameterModes = syntax.Parameters |> List.map _.Mode
                       ParameterTypes =
                         parameterTypes
@@ -384,7 +400,17 @@ module Binding =
         (resolveInterfaceMethod:
             TypeId
                 -> Token
-                -> Result<InterfaceId * FunctionId * PassingMode list * TypeId list * TypeId * TypeId option, Diagnostic>)
+                -> Result<
+                    InterfaceId *
+                    FunctionId *
+                    string list *
+                    bool list *
+                    PassingMode list *
+                    TypeId list *
+                    TypeId *
+                    TypeId option,
+                    Diagnostic
+                 >)
         (resolveFailureConversion: TypeId -> TypeId -> TextRange -> Result<BoundFailureConversion, Diagnostic>)
         (initialContext: SemanticContext)
         (header: FunctionHeader)
@@ -478,6 +504,7 @@ module Binding =
                     |> Option.map (fun localId ->
                         { LocalId = localId
                           Name = name.Text
+                          IsUsing = syntax.IsUsing
                           Mode = syntax.Mode
                           Type = type'
                           Origin = syntax.Range }))
@@ -682,7 +709,7 @@ module Binding =
             | BoundCall(_, _, _, arguments)
             | BoundInterfaceCall(_, _, _, arguments)
             | BoundSumCase(_, _, arguments) -> many arguments
-            | BoundPass(_, _, operand)
+            | BoundPass(_, _, _, operand)
             | BoundUnary(_, operand)
             | BoundField(operand, _)
             | BoundIs(operand, _, _, _) -> capturedFailures operand
@@ -840,19 +867,89 @@ module Binding =
 
             let bindArguments
                 (name: Token)
+                (parameterNames: string list)
+                (parameterUsings: bool list)
                 (parameterModes: PassingMode list)
                 (parameterTypes: TypeId list)
                 (arguments: ExpressionSyntax list)
                 =
-                if parameterTypes.Length <> arguments.Length then
+                let slots = Array.create parameterTypes.Length None
+                let resolved = ResizeArray<int * ExpressionSyntax>()
+                let mutable positional = 0
+                let mutable labeled = false
+                let mutable argumentProblem: Diagnostic option = None
+
+                let setSlot index value labelRange =
+                    if slots[index].IsSome then
+                        argumentProblem <- Some(diagnostic "SEM142" tree labelRange "duplicate call argument")
+                    else
+                        slots[index] <- Some value
+                        resolved.Add(index, value)
+
+                for argument in arguments do
+                    if argumentProblem.IsNone then
+                        match argument with
+                        | LabeledExpression(label, value, _) ->
+                            labeled <- true
+
+                            let candidates =
+                                [ 0 .. parameterTypes.Length - 1 ]
+                                |> List.filter (fun index ->
+                                    slots[index].IsNone
+                                    && (if label.Text = "in" then
+                                            parameterUsings[index]
+                                            && (Map.tryFind parameterTypes[index] typeDefinitions
+                                                |> Option.exists (fun definition -> definition.Name = "Allocator"))
+                                        elif label.Text = "into" then
+                                            parameterModes[index] = Change
+                                        else
+                                            parameterNames[index] = label.Text))
+
+                            match candidates with
+                            | [ index ] -> setSlot index value label.Range
+                            | [] ->
+                                argumentProblem <-
+                                    Some(diagnostic "SEM141" tree label.Range $"unknown argument label '{label.Text}:'")
+                            | _ ->
+                                argumentProblem <-
+                                    Some(
+                                        diagnostic "SEM143" tree label.Range $"ambiguous argument label '{label.Text}:'"
+                                    )
+                        | value when labeled ->
+                            argumentProblem <-
+                                Some(
+                                    diagnostic
+                                        "SEM141"
+                                        tree
+                                        (expressionRange value)
+                                        "positional argument follows a label"
+                                )
+                        | value ->
+                            while positional < slots.Length && slots[positional].IsSome do
+                                positional <- positional + 1
+
+                            if positional = slots.Length then
+                                argumentProblem <-
+                                    Some(diagnostic "SEM018" tree range $"too many arguments to '{name.Text}'")
+                            else
+                                setSlot positional value (expressionRange value)
+                                positional <- positional + 1
+
+                match argumentProblem with
+                | Some problem -> Error problem
+                | None when
+                    slots
+                    |> Array.mapi (fun index value -> value.IsNone && not parameterUsings[index])
+                    |> Array.exists id
+                    ->
                     Error(
                         diagnostic
                             "SEM018"
                             tree
                             range
-                            $"function '{name.Text}' expects {parameterTypes.Length} arguments, found {arguments.Length}"
+                            $"function '{name.Text}' expects {parameterTypes.Length} arguments, found {resolved.Count}"
                     )
-                else
+                | None ->
                     let seen = Dictionary<string, PassingMode * bool * bool>(StringComparer.Ordinal)
 
                     let passing syntax =
@@ -882,7 +979,7 @@ module Binding =
                                     )
                                 else
                                     Ok
-                                        { Kind = BoundPass(mode, retires, value)
+                                        { Kind = BoundPass(index, mode, retires, value)
                                           Type = value.Type
                                           Origin = expressionRange syntax })
 
@@ -977,10 +1074,70 @@ module Binding =
                             | _ -> bind Take false
                         | _, Some Look -> Error(diagnostic "SEM121" tree (expressionRange syntax) "invalid Look marker")
 
-                    let rec bindAll index modes types syntax =
-                        match modes, types, syntax with
-                        | [], [], [] -> Ok []
-                        | mode :: remainingModes, type' :: remainingTypes, value :: remaining ->
+                    let boundValues = ResizeArray<BoundExpression>()
+
+                    let rec bindImplicit index =
+                        if index = slots.Length then
+                            Ok(boundValues |> Seq.toList)
+                        elif slots[index].IsSome then
+                            bindImplicit (index + 1)
+                        else
+                            let typed =
+                                parameters
+                                |> List.filter (fun parameter ->
+                                    parameter.IsUsing && parameter.Type = parameterTypes[index])
+
+                            let candidates =
+                                typed
+                                |> List.filter (fun parameter ->
+                                    locals[parameter.Name].Available
+                                    && (match seen.TryGetValue parameter.Name with
+                                        | true, (Change, _, _)
+                                        | true, (_, true, _) -> false
+                                        | _ -> true))
+
+                            match typed, candidates with
+                            | [], _ ->
+                                Error(
+                                    diagnostic
+                                        "SEM144"
+                                        tree
+                                        range
+                                        $"missing lexical using argument '{parameterNames[index]}'"
+                                )
+                            | _, [] ->
+                                Error(
+                                    diagnostic
+                                        "SEM147"
+                                        tree
+                                        range
+                                        $"lexical using argument '{parameterNames[index]}' is not passable"
+                                )
+                            | _, [ candidate ] ->
+                                let token =
+                                    { Kind = Identifier
+                                      Text = candidate.Name
+                                      Range = candidate.Origin }
+
+                                bindArgument index parameterModes[index] parameterTypes[index] (NameExpression token)
+                                |> Result.bind (fun bound ->
+                                    boundValues.Add bound
+                                    bindImplicit (index + 1))
+                            | _ ->
+                                Error(
+                                    diagnostic
+                                        "SEM145"
+                                        tree
+                                        range
+                                        $"ambiguous lexical using argument '{parameterNames[index]}'"
+                                )
+
+                    let rec bindAll values =
+                        match values with
+                        | [] -> bindImplicit 0
+                        | (index, value) :: remaining ->
+                            let mode = parameterModes[index]
+                            let type' = parameterTypes[index]
                             let suppliedMode, operand = passing value
                             let retires = mode = Take && suppliedMode = Some Take
 
@@ -1009,6 +1166,8 @@ module Binding =
                             | None ->
                                 bindArgument index mode type' value
                                 |> Result.bind (fun bound ->
+                                    boundValues.Add bound
+
                                     match rootLocal operand with
                                     | Some token ->
                                         let copy = isCopy Set.empty type'
@@ -1022,14 +1181,18 @@ module Binding =
                                             | _ -> mode, retires, copy
                                     | _ -> ()
 
-                                    bindAll (index + 1) remainingModes remainingTypes remaining
-                                    |> Result.map (fun rest -> bound :: rest))
-                        | _ -> Error(diagnostic "SEM018" tree range $"invalid call to '{name.Text}'")
+                                    bindAll remaining)
 
-                    bindAll 0 parameterModes parameterTypes arguments
+                    bindAll (resolved |> Seq.toList)
 
             let bindCall (name: Token) (target: FunctionHeader) arguments =
-                bindArguments name target.ParameterModes target.ParameterTypes arguments
+                bindArguments
+                    name
+                    target.ParameterNames
+                    target.ParameterUsings
+                    target.ParameterModes
+                    target.ParameterTypes
+                    arguments
                 |> Result.bind (fun values ->
                     match target.FailureType with
                     | None ->
@@ -1090,6 +1253,7 @@ module Binding =
                 | _ -> Error(diagnostic "SEM015" tree token.Range $"unknown value '{token.Text}'")
             | PassingExpression _ ->
                 Error(diagnostic "SEM118" tree range "change/take is only valid on a call argument")
+            | LabeledExpression _ -> Error(diagnostic "SEM141" tree range "argument label is only valid in a call")
             | PanicExpression _ ->
                 Ok
                     { Kind = BoundPanic
@@ -1315,7 +1479,15 @@ module Binding =
                 | Ok subjectType ->
                     resolveInterfaceMethod subjectType methodName
                     |> Result.bind
-                        (fun (interfaceId, functionId, parameterModes, parameterTypes, resultType, failureType) ->
+                        (fun
+                            (interfaceId,
+                             functionId,
+                             parameterNames,
+                             parameterUsings,
+                             parameterModes,
+                             parameterTypes,
+                             resultType,
+                             failureType) ->
                             match failureType with
                             | Some _ ->
                                 Error(
@@ -1326,7 +1498,13 @@ module Binding =
                                         "failing constrained interface calls are not admitted before failure-edge specialization"
                                 )
                             | None ->
-                                bindArguments methodName parameterModes parameterTypes arguments
+                                bindArguments
+                                    methodName
+                                    parameterNames
+                                    parameterUsings
+                                    parameterModes
+                                    parameterTypes
+                                    arguments
                                 |> Result.map (fun values ->
                                     { Kind = BoundInterfaceCall(subjectType, interfaceId, functionId, values)
                                       Type = resultType
@@ -1678,7 +1856,7 @@ module Binding =
             | BoundFail _ -> true
             | BoundPanic
             | BoundTrap -> true
-            | BoundPass(_, _, operand)
+            | BoundPass(_, _, _, operand)
             | BoundUnary(_, operand)
             | BoundField(operand, _)
             | BoundIs(operand, _, _, _) -> expressionDiverges operand
@@ -2555,6 +2733,13 @@ module Binding =
                                 syntax.FailureType
                                 |> Option.map (fun syntax -> resolveType substitution (Some syntax))
 
+                            syntax.Parameters
+                            |> List.tryFind (fun parameter -> parameter.IsUsing && parameter.Mode <> Look)
+                            |> Option.iter (fun parameter ->
+                                errors.Add(
+                                    diagnostic "SEM146" tree parameter.Range "using parameter must use Look authority"
+                                ))
+
                             match collectResults parameterTypes, resultType, failureType with
                             | Error problem, _, _
                             | _, Error problem, _
@@ -2567,6 +2752,11 @@ module Binding =
                                     { FunctionId = functionId
                                       Name = name.Text
                                       GenericParameters = parameters
+                                      ParameterNames =
+                                        syntax.Parameters
+                                        |> List.map (fun parameter ->
+                                            parameter.Name |> Option.map _.Text |> Option.defaultValue "")
+                                      ParameterUsings = syntax.Parameters |> List.map _.IsUsing
                                       ParameterModes = syntax.Parameters |> List.map _.Mode
                                       ParameterTypes = parameterTypes
                                       ResultType = resultType
@@ -2685,7 +2875,8 @@ module Binding =
                     | UnaryExpression(_, operand, _)
                     | FailExpression(operand, _)
                     | AttemptExpression(operand, _)
-                    | TryExpression(operand, _) -> discoverExpression substitution operand
+                    | TryExpression(operand, _)
+                    | LabeledExpression(_, operand, _) -> discoverExpression substitution operand
                     | BinaryExpression(left, _, right, _) ->
                         discoverExpression substitution left
                         discoverExpression substitution right
@@ -3207,6 +3398,8 @@ module Binding =
                                                 Some(
                                                     interface'.InterfaceId,
                                                     method'.FunctionId,
+                                                    method'.ParameterNames,
+                                                    method'.ParameterUsings,
                                                     method'.ParameterModes,
                                                     method'.ParameterTypes
                                                     |> List.map (substituteType typeSubstitution Set.empty),
@@ -3346,7 +3539,7 @@ module Binding =
                         | BoundCall(target, _, _, arguments) -> target :: (arguments |> List.collect expressionCalls)
                         | BoundInterfaceCall(_, _, _, arguments)
                         | BoundSumCase(_, _, arguments) -> arguments |> List.collect expressionCalls
-                        | BoundPass(_, _, operand)
+                        | BoundPass(_, _, _, operand)
                         | BoundUnary(_, operand)
                         | BoundField(operand, _) -> expressionCalls operand
                         | BoundBinary(left, _, right) -> expressionCalls left @ expressionCalls right
@@ -3646,7 +3839,8 @@ module Binding =
                                                 (fun state (source, target) -> Map.add source target state)
                                                 substitution
 
-                                        candidate.ParameterModes = method.ParameterModes
+                                        candidate.ParameterUsings = method.ParameterUsings
+                                        && candidate.ParameterModes = method.ParameterModes
                                         && candidate.ParameterTypes = (method.ParameterTypes
                                                                        |> List.map (
                                                                            substituteType methodSubstitution Set.empty

@@ -502,9 +502,9 @@ type BindingHirTests() =
                                                                 arguments
                                                                 |> List.map (fun argument ->
                                                                     match argument.Kind with
-                                                                    | HirPass(Take, true, passed) ->
+                                                                    | HirPass(index, Take, true, passed) ->
                                                                         { argument with
-                                                                            Kind = HirPass(Take, false, passed) }
+                                                                            Kind = HirPass(index, Take, false, passed) }
                                                                     | _ -> argument)
                                                             ) },
                                                     origin
@@ -586,6 +586,7 @@ type SemanticFoundationTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
         Assert.Contains("field#", Service.emitHir (Path.Combine(root, "buk.toml")) |> Helpers.get)
 
     [<Theory; Trait("Category", "SemanticCore")>]
@@ -675,6 +676,7 @@ type SemanticFoundationTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
         Assert.Contains("match", Service.emitHir (Path.Combine(root, "buk.toml")) |> Helpers.get)
 
         let llvm = Service.emitLlvm (Path.Combine(root, "buk.toml")) |> Helpers.get
@@ -857,6 +859,64 @@ type SemanticFoundationTests() =
         Assert.Contains("panic", Service.emitHir (Path.Combine(root, "buk.toml")) |> Helpers.get)
         Assert.Contains("panic bb", Service.emitMir (Path.Combine(root, "buk.toml")) |> Helpers.get)
         Assert.Contains("main_tag", Service.emitLlvm (Path.Combine(root, "buk.toml")) |> Helpers.get)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``using Allocator resolves explicit and lexical destinations``() =
+        let source =
+            "module Main; struct Allocator { i32 Id; } func Allocate(i32 value, using Allocator storage): i32 { return value + storage.Id; } func Explicit(Allocator storage): i32 { return Allocate(40, in: storage); } func Lexical(using Allocator storage): i32 { return Allocate(41); } func Into(change i32 output): i32 { output = output + 1; return output; } export func Main(): i32 { let system = Allocator { Id: 1 }; var output = 40; let written = Into(into: change output); return Explicit(system) + Lexical(in: system) + written - 82; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let ordered =
+            Helpers.tempSourcePackage
+                "module Main; func Next(change i32 counter): i32 { counter = counter + 1; return counter; } func Pair(i32 first, i32 second): i32 { return first * 10 + second; } export func Main(): i32 { var counter = 0; return Pair(second: Next(change counter), first: Next(change counter)) + 21; }"
+
+        let orderedArtifact =
+            Service.build (Path.Combine(ordered, "buk.toml")) (Path.Combine(ordered, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run orderedArtifact.ExecutablePath)
+
+        let interfaceRouting =
+            Helpers.tempSourcePackage
+                "module Main; struct Allocator { i32 Id; } interface Factory { func Make(Self value, using Allocator storage): i32; } struct Box { i32 Value; } conform Box to Factory { func Make(Box value, using Allocator storage): i32 { return value.Value + storage.Id; } } func Explicit[T](T value, using Allocator storage): i32 requires T: Factory { return T.Make(value, in: storage); } func Lexical[T](T value, using Allocator storage): i32 requires T: Factory { return T.Make(value); } export func Main(): i32 { let system = Allocator { Id: 1 }; let box = Box { Value: 20 }; return Explicit[Box](box, in: system) + Lexical[Box](box, in: system); }"
+
+        let interfaceArtifact =
+            Service.build (Path.Combine(interfaceRouting, "buk.toml")) (Path.Combine(interfaceRouting, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run interfaceArtifact.ExecutablePath)
+
+        let consumedCandidate =
+            Helpers.tempSourcePackage
+                "module Main; func Route[T](take T consumed, using T storage): T { return storage; } func Pick[T](using T first, using T second): T { return Route[T](take first); } export func Main(): i32 { return Pick[i32](first: 0, second: 42); }"
+
+        let candidateArtifact =
+            Service.build (Path.Combine(consumedCandidate, "buk.toml")) (Path.Combine(consumedCandidate, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run candidateArtifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; struct Allocator { i32 Id; } func Allocate(using Allocator storage): i32 { return storage.Id; } export func Main(): i32 { let system = Allocator { Id: 42 }; return Allocate(); }")>]
+    [<InlineData("module Main; struct Allocator { i32 Id; } func Allocate(using Allocator storage): i32 { return storage.Id; } func Ambiguous(using Allocator first, using Allocator second): i32 { return Allocate(); } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; struct Allocator { i32 Id; } func Allocate(i32 value, using Allocator storage): i32 { return value; } export func Main(): i32 { let system = Allocator { Id: 0 }; return Allocate(in: system, 42); }")>]
+    [<InlineData("module Main; func Consume(take i32 first, i32 second): i32 { return first + second; } export func Main(): i32 { let value = 21; return Consume(first: take value, second: value); }")>]
+    [<InlineData("module Main; func Route[T](take T consumed, using T storage): T { return storage; } func AllRetired[T](using T only): T { return Route[T](take only); } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; struct Allocator { i32 Id; } interface Factory { func Make(Self value, using Allocator storage): i32; } struct Box { } conform Box to Factory { func Make(Box value, Allocator storage): i32 { return storage.Id; } } export func Main(): i32 { return 42; }")>]
+    member _.``using selection has no local fallback or ambiguity``(source: string) =
+        let root = Helpers.tempSourcePackage source
+
+        Assert.True(
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Result.isError
+        )
 
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("module Main; union A { Value } union B { Value } func F(): i32 fails A { fail A.Value; } func G(): i32 fails B { return F(); } export func Main(): i32 { return 0; }")>]
@@ -1289,7 +1349,7 @@ type MirTests() =
                                                 | MirReturn({ Kind = MirCall(target, [ argument ]) } as returned) ->
                                                     let passed =
                                                         match argument.Kind with
-                                                        | MirPass(_, _, value) -> value
+                                                        | MirPass(_, _, _, value) -> value
                                                         | _ -> argument
 
                                                     MirReturn
@@ -1298,7 +1358,7 @@ type MirTests() =
                                                                 MirCall(
                                                                     target,
                                                                     [ { argument with
-                                                                          Kind = MirPass(Take, false, passed) } ]
+                                                                          Kind = MirPass(0, Take, false, passed) } ]
                                                                 ) }
                                                 | terminator -> terminator) }) }) }
 
@@ -1318,9 +1378,9 @@ type MirTests() =
             |> List.collect _.Blocks
             |> List.collect _.Instructions
             |> List.pick (function
-                | MirEvaluate { Kind = MirCall(_, [ { Kind = MirPass(Take, true, { Kind = MirLoadLocal local }) } ]) }
+                | MirEvaluate { Kind = MirCall(_, [ { Kind = MirPass(_, Take, true, { Kind = MirLoadLocal local }) } ]) }
                 | MirStoreLocal(_,
-                                { Kind = MirCall(_, [ { Kind = MirPass(Take, true, { Kind = MirLoadLocal local }) } ]) }) ->
+                                { Kind = MirCall(_, [ { Kind = MirPass(_, Take, true, { Kind = MirLoadLocal local }) } ]) }) ->
                     Some local
                 | _ -> None)
 
@@ -1669,7 +1729,7 @@ type MirTests() =
                                                     Some(
                                                         MirInvokePanic(
                                                             target,
-                                                            [ { Kind = MirPass(Look, false, nested)
+                                                            [ { Kind = MirPass(0, Look, false, nested)
                                                                 Type = nested.Type } ],
                                                             success,
                                                             panic
