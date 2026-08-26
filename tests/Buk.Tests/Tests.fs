@@ -5008,7 +5008,11 @@ type BorrowRelationTests() =
           Accesses = accesses
           Backings = backings
           PlaceBackings = placeBackings
-          Invalidations = invalidations }
+          Invalidations = invalidations
+          RegionChildren = []
+          Marks = []
+          BackingsAfterMarks = []
+          Rewinds = [] }
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``NLL ends a shared loan at its last use across a loop``() =
@@ -5365,6 +5369,118 @@ type BorrowRelationTests() =
         let reverse = solveDuplicate (List.rev duplicateFacts)
         Assert.Contains(DuplicateBacking first, forward.Errors)
         Assert.Equal(forward, reverse)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``arena reset and rewind invalidate descendant generation backing``() =
+        let root = place 1 []
+        let borrowed = loan 1
+        let parent = RegionId.create 1
+        let child = RegionId.create 2
+        let generation = GenerationId.create 1
+        let childGeneration = GenerationId.create 2
+        let backing = BackingId.create 1
+        let parentBacking = BackingId.create 2
+        let mark = MarkId.create 1
+
+        let baseInput =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ { Loan = borrowed
+                    Origin = origin 1
+                    Place = root
+                    Kind = SharedLoan
+                    Point = point 0 } ]
+                [ borrowed, point 1 ]
+                []
+                []
+                []
+                [ { Backing = parentBacking
+                    Region = parent
+                    Generation = generation }
+                  { Backing = backing
+                    Region = child
+                    Generation = childGeneration } ]
+                [ root, backing ]
+                []
+
+        let reset =
+            { baseInput with
+                RegionChildren = [ child, parent ]
+                Marks =
+                    [ { Mark = mark
+                        Region = parent
+                        Generation = generation } ]
+                Invalidations =
+                    [ { Region = parent
+                        Generation = generation
+                        Point = point 1 } ] }
+            |> Relations.solve
+
+        Assert.Contains(InvalidatedLiveBacking(point 1, borrowed, backing), reset.Errors)
+
+        let rewind =
+            { baseInput with
+                RegionChildren = [ child, parent ]
+                Marks =
+                    [ { Mark = mark
+                        Region = parent
+                        Generation = generation } ]
+                BackingsAfterMarks = [ parentBacking, mark ]
+                Rewinds = [ { Mark = mark; Point = point 1 } ] }
+            |> Relations.solve
+
+        Assert.Contains(InvalidatedLiveBacking(point 1, borrowed, backing), rewind.Errors)
+
+        let cycle =
+            { baseInput with
+                RegionChildren = [ child, parent; parent, child ] }
+            |> Relations.solve
+
+        Assert.Contains(CyclicRegion parent, cycle.Errors)
+        Assert.Contains(CyclicRegion child, cycle.Errors)
+
+        let forgedGeneration = GenerationId.create 99
+
+        let stale =
+            { baseInput with
+                RegionChildren = [ child, parent ]
+                Marks =
+                    [ { Mark = mark
+                        Region = parent
+                        Generation = generation } ]
+                BackingsAfterMarks = [ parentBacking, mark ]
+                Invalidations =
+                    [ { Region = parent
+                        Generation = generation
+                        Point = point 0 }
+                      { Region = parent
+                        Generation = forgedGeneration
+                        Point = point 0 } ]
+                Rewinds = [ { Mark = mark; Point = point 1 } ] }
+            |> Relations.solve
+
+        Assert.Contains(InvalidGeneration(parent, forgedGeneration), stale.Errors)
+        Assert.Contains(InvalidMark mark, stale.Errors)
+
+        let unrelated = RegionId.create 3
+        let unrelatedBacking = BackingId.create 3
+
+        let malformed =
+            { baseInput with
+                Backings =
+                    { Backing = unrelatedBacking
+                      Region = unrelated
+                      Generation = generation }
+                    :: baseInput.Backings
+                Marks =
+                    [ { Mark = mark
+                        Region = parent
+                        Generation = generation } ]
+                BackingsAfterMarks = [ unrelatedBacking, mark ] }
+            |> Relations.solve
+
+        Assert.Contains(InvalidMark mark, malformed.Errors)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``malformed relation identities fail closed``() =

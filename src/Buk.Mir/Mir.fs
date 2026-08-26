@@ -3354,7 +3354,11 @@ module Pipeline =
                                           Accesses = accesses
                                           Backings = []
                                           PlaceBackings = []
-                                          Invalidations = [] }
+                                          Invalidations = []
+                                          RegionChildren = []
+                                          Marks = []
+                                          BackingsAfterMarks = []
+                                          Rewinds = [] }
 
                                 if solution.Errors.IsEmpty then
                                     None

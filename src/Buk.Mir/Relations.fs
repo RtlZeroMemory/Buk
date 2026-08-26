@@ -9,6 +9,7 @@ type OriginId = private OriginId of int
 type BackingId = private BackingId of int
 type RegionId = private RegionId of int
 type GenerationId = private GenerationId of int
+type MarkId = private MarkId of int
 
 [<RequireQualifiedAccess>]
 module PointId =
@@ -35,6 +36,10 @@ module RegionId =
 [<RequireQualifiedAccess>]
 module GenerationId =
     let create value = GenerationId value
+
+[<RequireQualifiedAccess>]
+module MarkId =
+    let create value = MarkId value
 
 type PlaceProjection =
     | FieldProjection of FieldId
@@ -84,6 +89,13 @@ type BackingInvalidation =
       Generation: GenerationId
       Point: PointId }
 
+type ArenaMark =
+    { Mark: MarkId
+      Region: RegionId
+      Generation: GenerationId }
+
+type ArenaRewind = { Mark: MarkId; Point: PointId }
+
 type RelationInput =
     { Points: PointId list
       Edges: (PointId * PointId) list
@@ -94,7 +106,11 @@ type RelationInput =
       Accesses: Access list
       Backings: Backing list
       PlaceBackings: (Place * BackingId) list
-      Invalidations: BackingInvalidation list }
+      Invalidations: BackingInvalidation list
+      RegionChildren: (RegionId * RegionId) list
+      Marks: ArenaMark list
+      BackingsAfterMarks: (BackingId * MarkId) list
+      Rewinds: ArenaRewind list }
 
 type RelationError =
     | InvalidPoint of PointId
@@ -105,6 +121,11 @@ type RelationError =
     | CompletionWithoutActivation of LoanId
     | InvalidBacking of BackingId
     | DuplicateBacking of BackingId
+    | InvalidMark of MarkId
+    | DuplicateMark of MarkId
+    | CyclicRegion of RegionId
+    | MultipleRegionParents of RegionId
+    | InvalidGeneration of RegionId * GenerationId
     | ConflictingLoans of PointId * LoanId * LoanId
     | ConflictingAccess of PointId * LoanId * AccessKind
     | InvalidatedLiveBacking of PointId * LoanId * BackingId
@@ -372,23 +393,172 @@ module Relations =
             if not (Map.containsKey backing backings) then
                 errors.Add(InvalidBacking backing))
 
+        let duplicateMarks =
+            input.Marks
+            |> List.countBy _.Mark
+            |> List.choose (fun (mark, count) -> if count > 1 then Some mark else None)
+            |> Set.ofList
+
+        duplicateMarks |> Set.iter (DuplicateMark >> errors.Add)
+
+        let marks =
+            input.Marks
+            |> List.filter (_.Mark >> duplicateMarks.Contains >> not)
+            |> List.map (fun mark -> mark.Mark, mark)
+            |> Map.ofList
+
+        let regions =
+            (backings |> Map.values |> Seq.map _.Region)
+            |> Seq.append (marks |> Map.values |> Seq.map _.Region)
+            |> Seq.append (input.RegionChildren |> Seq.collect (fun (child, parent) -> [ child; parent ]))
+            |> Set.ofSeq
+
+        let parents =
+            input.RegionChildren
+            |> List.groupBy fst
+            |> List.map (fun (child, facts) -> child, facts |> List.map snd |> Set.ofList)
+            |> Map.ofList
+
+        parents
+        |> Map.iter (fun child values ->
+            if values.Count > 1 then
+                errors.Add(MultipleRegionParents child))
+
+        let descendsFrom child ancestor =
+            let reached = HashSet<RegionId>()
+            let pending = Queue<RegionId>()
+            pending.Enqueue child
+            let mutable found = false
+
+            while pending.Count > 0 && not found do
+                let region = pending.Dequeue()
+
+                if reached.Add region then
+                    if region = ancestor then
+                        found <- true
+                    else
+                        Map.tryFind region parents
+                        |> Option.defaultValue Set.empty
+                        |> Set.iter pending.Enqueue
+
+            found
+
+        regions
+        |> Set.iter (fun region ->
+            Map.tryFind region parents
+            |> Option.defaultValue Set.empty
+            |> Set.filter (fun parent -> descendsFrom parent region)
+            |> Set.iter (fun _ -> errors.Add(CyclicRegion region)))
+
+        input.BackingsAfterMarks
+        |> List.iter (fun (backing, mark) ->
+            if not (Map.containsKey backing backings) then
+                errors.Add(InvalidBacking backing)
+
+            if not (Map.containsKey mark marks) then
+                errors.Add(InvalidMark mark)
+
+            match Map.tryFind backing backings, Map.tryFind mark marks with
+            | Some backingFact, Some markFact when
+                not (
+                    backingFact.Region = markFact.Region
+                    || descendsFrom backingFact.Region markFact.Region
+                )
+                || (backingFact.Region = markFact.Region
+                    && backingFact.Generation <> markFact.Generation)
+                ->
+                errors.Add(InvalidMark mark)
+            | _ -> ())
+
+        let invalidate point invalidatedBackings =
+            orderedLoans
+            |> List.iter (fun loan ->
+                if live.ContainsKey loan && live[loan].Contains point then
+                    let _, place = kinds[loan]
+
+                    Map.tryFind place placeBackings
+                    |> Option.defaultValue Set.empty
+                    |> Set.intersect invalidatedBackings
+                    |> Set.iter (fun backing -> errors.Add(InvalidatedLiveBacking(point, loan, backing))))
+
         input.Invalidations
         |> List.iter (fun invalidation ->
             if not (points.Contains invalidation.Point) then
                 errors.Add(InvalidPoint invalidation.Point)
 
-            orderedLoans
-            |> List.iter (fun loan ->
-                if live.ContainsKey loan && live[loan].Contains invalidation.Point then
-                    let _, place = kinds[loan]
+            let generationKnown =
+                (backings
+                 |> Map.values
+                 |> Seq.exists (fun fact ->
+                     fact.Region = invalidation.Region && fact.Generation = invalidation.Generation))
+                || (marks
+                    |> Map.values
+                    |> Seq.exists (fun fact ->
+                        fact.Region = invalidation.Region && fact.Generation = invalidation.Generation))
 
-                    Map.tryFind place placeBackings
-                    |> Option.defaultValue Set.empty
-                    |> Set.iter (fun backing ->
-                        Map.tryFind backing backings
-                        |> Option.iter (fun fact ->
-                            if fact.Region = invalidation.Region && fact.Generation = invalidation.Generation then
-                                errors.Add(InvalidatedLiveBacking(invalidation.Point, loan, backing))))))
+            if not generationKnown then
+                errors.Add(InvalidGeneration(invalidation.Region, invalidation.Generation))
+
+            let invalidated =
+                backings
+                |> Map.toSeq
+                |> Seq.choose (fun (backing, fact) ->
+                    if
+                        (fact.Region = invalidation.Region && fact.Generation = invalidation.Generation)
+                        || (fact.Region <> invalidation.Region
+                            && descendsFrom fact.Region invalidation.Region)
+                    then
+                        Some backing
+                    else
+                        None)
+                |> Set.ofSeq
+
+            invalidate invalidation.Point invalidated)
+
+        input.Rewinds
+        |> List.iter (fun rewind ->
+            if not (points.Contains rewind.Point) then
+                errors.Add(InvalidPoint rewind.Point)
+
+            match Map.tryFind rewind.Mark marks with
+            | None -> errors.Add(InvalidMark rewind.Mark)
+            | Some mark ->
+                let stale =
+                    input.Invalidations
+                    |> List.exists (fun invalidation ->
+                        ((mark.Region = invalidation.Region && mark.Generation = invalidation.Generation)
+                         || (mark.Region <> invalidation.Region
+                             && descendsFrom mark.Region invalidation.Region))
+                        && (reachable successors [ invalidation.Point ] (fun _ -> false)).Contains rewind.Point)
+
+                if stale then
+                    errors.Add(InvalidMark rewind.Mark)
+
+                let seeds =
+                    input.BackingsAfterMarks
+                    |> List.choose (fun (backing, candidate) -> if candidate = rewind.Mark then Some backing else None)
+                    |> Set.ofList
+
+                let seedRegions =
+                    seeds
+                    |> Seq.choose (fun backing -> Map.tryFind backing backings |> Option.map _.Region)
+                    |> Set.ofSeq
+
+                let invalidated =
+                    backings
+                    |> Map.toSeq
+                    |> Seq.choose (fun (backing, fact) ->
+                        if
+                            seeds.Contains backing
+                            || (seedRegions
+                                |> Set.exists (fun region -> fact.Region <> region && descendsFrom fact.Region region))
+                        then
+                            Some backing
+                        else
+                            None)
+                    |> Set.ofSeq
+
+                invalidate rewind.Point invalidated)
 
         let pairs (table: Dictionary<LoanId, Set<PointId>>) =
             table
