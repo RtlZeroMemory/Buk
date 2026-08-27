@@ -35,10 +35,19 @@ application versus indexing. Binding classifies suffixes left-to-right from the
 resolved base: a generic declaration/constructor/callable yields
 `GenericApply`; an indexable runtime value with one value item yields `Index`;
 two viable categories diagnose ambiguity; neither diagnoses against the base.
-Neutral bracket syntax never survives binding. Type contexts classify brackets
-as generic application. Capitalization, whitespace, lexer modes, speculative
-rewind, and parser name resolution never influence the decision. `<` and `>`
-are ordinary comparison tokens.
+Neutral bracket syntax never survives binding. In a type context, a leading
+`[` begins the dedicated native fixed-array production `[T; N]`, while brackets
+following a type path remain nominal generic application. Capitalization,
+whitespace, lexer modes, speculative rewind, and parser name resolution never
+influence the decision. `<` and `>` are ordinary comparison tokens.
+
+Array literals are ordinary prefix primaries and are syntactically distinct
+from capture lists by the following `|` required for closures. `[a, b, c]`,
+the Copy-repeat `[value; N]`, empty `[]`, nested fixed-array types such as
+`[[u8; 4]; 4]`, and malformed semicolon/comma cases receive dedicated lossless
+syntax/recovery. `Array[T,N]` has no semantic compatibility route; when parsed
+as a nominal generic path it is rejected by binding/type resolution and the
+diagnostic points to `[T; N]`.
 
 Incremental reuse is content-identity-bound and cannot depend on allocation
 order or machine paths. CLI, formatter, LSP, and docs use the same parse query.
@@ -55,17 +64,20 @@ derive target, and generated-node origins.
 Evidence includes token/trivia fixtures, accept/reject/recovery, lossless round
 trip, formatter idempotence, malformed fuzzing, range stability, and clean/warm
 equivalence. Generic recovery covers `Foo[Bar[Baz[Qux]]]`,
-`Result[_,HashMap[String,List[User]]]`, `Array[T,N + 1]`, `F[G[_]]`,
-`Map[Result[_,E],Array[T,N]]`, `Map[K = String,V = User]`, valid positional-
-then-labeled and invalid positional-after-labeled/duplicate/unknown labels,
-HKT holes, and `Array[T,(N > 0)]`. Expression fixtures classify
-`values[index]`, `Parse[Config](input)`, `Factory[T](value)`,
-`Factory[T].Create(value)`, `items[i][j]`, `foo[bar](value)`, `foo[bar].Baz`,
-`foo[bar][baz]`, `Point[T] { X: 1 }`, qualified generic product paths, and
-expected-type `.Case { Value: item }`; ambiguous bases diagnose. Malformed brackets retain
-missing/skipped nodes and bounded delimiter recovery with formatter idempotence.
-Fixtures also cover `a < b`, `a > b`, missing closes, doubled commas, and no
-alternate generic syntax.
+`Result[_,HashMap[String,List[User]]]`, `F[G[_]]`,
+`Map[Result[_,E],List[T]]`, `Map[K = String,V = User]`, valid positional-
+then-labeled and invalid positional-after-labeled/duplicate/unknown labels, and
+HKT holes. Array-type recovery separately covers `[T; N + 1]`,
+`[[u8; 4]; Rows]`, `[T; (N > 0)]` as a semantic non-usize reject, missing
+semicolon/count/close delimiters, and the rejected legacy `Array[T,N]` spelling.
+Expression fixtures classify `values[index]`, `Parse[Config](input)`,
+`Factory[T](value)`, `Factory[T].Create(value)`, `items[i][j]`, `foo[bar](value)`,
+`foo[bar].Baz`, `foo[bar][baz]`, `Point[T] { X: 1 }`, qualified generic product
+paths, native array literals/repeats, and expected-type `.Case { Value: item }`;
+ambiguous bases diagnose. Malformed brackets retain missing/skipped nodes and
+bounded delimiter recovery with formatter idempotence. Fixtures also cover
+`a < b`, `a > b`, missing closes, doubled commas, and no alternate generic or
+fixed-array syntax.
 
 Reason strings and module/declaration FFI attributes are lossless structural
 syntax. Generated Raw bindings retain header/Clang origins and re-enter this
