@@ -1,7 +1,8 @@
 # Buk Type System
 
 This document owns type categories, value semantics, products, sums, opaque
-types, numeric rules, arrays, and defaults.
+types, numeric rules, arrays, and defaults. Native fixed-array semantics are
+owned in detail by [arrays](arrays.md).
 
 Buk is nominal by default and has no null, inheritance, universal object type,
 implicit allocation, implicit dynamic dispatch, or broad implicit conversion.
@@ -63,8 +64,12 @@ construct them. This exception does not authorize another hidden view-struct
 family.
 
 Tuples are local structural values and do not promise a stable foreign ABI.
-Fixed inline arrays use Array[T, N], requires N is a compile-time usize.
-Runtime-length owned arrays use OwnedArray[T] and capture storage.
+Fixed inline arrays use the dedicated structural type `[T; N]`, where N is a
+compile-time `usize`; there is no `Array[T,N]` nominal/generic compatibility
+type. Runtime-length owned arrays use `OwnedArray[T]` and capture storage.
+SmallList[T,N] is inline fixed-capacity runtime-count storage; List[T] is the
+growable contiguous owner. See [arrays](arrays.md) and
+[Std collections](../std/collections.md).
 
 ## Sums and identity
 
@@ -83,7 +88,9 @@ implicit conversion.
 Copy is a compiler-known structural property, never an interface or derive.
 It is forbidden when fields carry MoveOnly, MustDrop, capability, or unique
 identity obligations. Clone is explicit duplication with visible storage and
-failure.
+failure. Native-array Copy/MoveOnly/MustDrop facts account for the normalized
+length and element facts; zero-length arrays carry no initialized element
+obligation.
 
 `@move_only` is the single explicit opt-out for a structurally copyable type
 that models unique identity. `@must_drop` states a root obligation; both facts
@@ -141,7 +148,9 @@ runtime callables, and compiler-private IDs are not stage-stable; diagnostics
 name the blocking field path.
 
 Default layout is compiler-owned. Explicit representation, such as @repr(C),
-states ABI intent but not ownership, initialization, or safety.
+states ABI intent but not ownership, initialization, or safety. Native
+`[T; N]` default layout is inline compiler-cohort InternalAbi; supported C fixed
+array layout is a separate explicit CAbiSafe decision.
 
 String/StringView carry valid UTF-8; String is immutable. Their Eq/Hash/Ord are
 ordinal UTF-8 byte identity/order, never normalization, folding, or locale.
