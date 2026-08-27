@@ -41,6 +41,18 @@ and destructuring facts; opaque representations do not.
 Exported inherent functions project as ordinary members of their single owning
 type. No extension/reopening block identity is projected.
 
+Native fixed-array `[T; N]` is a structural semantic type identity whose
+canonical projection contains the projected canonical element type T and the
+normalized compile-time `usize` N. Source aliases do not perturb that identity:
+`[u8; 32]` and `[u8; DigestBytes]` project identically when the const evaluator
+normalizes `DigestBytes` to 32. Native arrays are not a nominal `Array[T,N]`
+constructor and project no such declaration or constructor-family identity.
+Changing T or normalized N is an API type change. Default internal array layout
+is not public ABI; target overlays carry realized layout only where a consumer
+actually needs target-bound layout/ABI facts. Public relation summaries preserve
+inline array element/place backing so source-free consumers can enforce live-view
+relocation restrictions.
+
 Constructor holes/aliases, associated constructors, Iterator Item/Error/
 ItemRelation/Next,
 callable kind/capture ceilings and erased-environment cleanup contract, error
@@ -123,7 +135,8 @@ private identities, IR/schema/compiler-language cohort, content hash, and
 verifier receipt. Private helpers do not become public declarations.
 
 The semantic core is target-neutral. Target overlays carry pointer/usize/C
-scalar layout, C classification, repr(C), aggregates, atomics, ISA/native target
+scalar layout, native fixed-array realized layout where target-bound information
+is required, C classification, repr(C), aggregates, atomics, ISA/native target
 clauses, and hidden opaque layout tokens without duplicating the interface.
 Native requirements and tooling/source-map/origin/display data are separate
 companions. ToolingHash changes never alter PublicContractHash or trigger a
@@ -134,8 +147,11 @@ sizes, counts, nesting/recursion, decompression, arithmetic, and allocation from
 encoded counts; it rejects invalid UTF-8, duplicates/noncanonical order, forged
 IDs, cycles/arity/associated-item errors, impossible relations, cleanup or
 crossing contradictions, wrong-target ABI/layout, path traversal, unauthorized
-native requirements, hash mismatch, and stale references. Decoding,
-semantic/ownership/relation verification, and trust/authentication are separate.
+native requirements, hash mismatch, and stale references. Native array decode
+also rejects non-usize/stage-unstable/unrepresentable N encodings, noncanonical
+const identities, impossible element/extent layout, and forged inline-backing
+facts. Decoding, semantic/ownership/relation verification, and
+trust/authentication are separate.
 Safety-critical Send/Share/Sync/NoSuspend, trusted, safe-FFI ownership, cleanup,
 ABI safety, no_panic, and no_trap facts require a locally verified product,
 authenticated exact compiler/package receipt, or local reverification; an
@@ -158,8 +174,9 @@ API diff, docs, hover, navigation, explain, and package-impact tooling consume
 this model. API diff includes Look/Change/Take, failure and fallible-Take
 disposition, From conformance, relations/backing, execution ceiling,
 allocation/storage/StorageReclaim, MustDrop/cleanup, crossing/affinity,
-representation/layout/open-sum, and FFI/native contract. The exact container
-encoding is schema policy; semantic content and identity boundaries are fixed.
+representation/layout/open-sum, native-array element/extent identity, and
+FFI/native contract. The exact container encoding is schema policy; semantic
+content and identity boundaries are fixed.
 
 C-header emission consumes this projection plus target-bound accepted ABI and
 layout plans. It never scans source or invents a foreign representation.
@@ -189,5 +206,6 @@ Adversarial projection tests delete dependency source and compile from the
 bundle; lazily load generic private-helper closure, relation, target, native,
 and tooling companions; prove ordinary hover loads no generic body; preserve
 PublicContractHash across tooling-only edits; reject huge/malformed counts,
-hash/reference/cohort mismatch, forged safety/cleanup/treaty facts, and wrong
-target overlays; and verify source-free synthesized navigation.
+hash/reference/cohort mismatch, forged safety/cleanup/treaty facts, native-array
+const/backing forgeries, and wrong-target overlays; and verify source-free
+synthesized navigation.
