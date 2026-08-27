@@ -21,6 +21,7 @@ wrong. Do not normalize avoidable ceremony into Std style.
 Canonical semantics remain owned by the [language constitution](../language/constitution.md),
 [failure](../language/failure.md), [ownership](../language/ownership.md),
 [borrowing](../language/borrowing.md), [memory](../language/memory-allocation.md),
+[arrays](../language/arrays.md),
 [effects/capabilities](../language/effects-capabilities.md),
 [async execution](../language/async-execution.md),
 [concurrency](../language/concurrency.md), [iteration](../language/iteration.md),
@@ -104,6 +105,11 @@ lost.
 | another claim to the same shared object | `Retain` |
 | new owned materialization | `in:` / lexical `using Allocator storage` |
 | write into caller-owned destination | `into:` |
+| exact compile-time-length inline storage | `[T; N]` |
+| bounded runtime-count inline storage | `SmallList[T,N]` |
+| exact runtime-length owned storage | `OwnedArray[T]` |
+| growable contiguous owned storage | `List[T]` |
+| borrowed contiguous access | `Span[T]` / `MutableSpan[T]` |
 | grouped lifetime | `Arena` |
 | bounded nonescaping temporary work | `scratch CAP { ... }` |
 | semantic resource obligation | `use` / transfer / explicit consume |
@@ -424,6 +430,66 @@ Do not:
 - use Arena for every object instead of a meaningful grouped lifetime;
 - use scratch for variable-sized/recoverable/escaping work.
 
+### 8.1 Native arrays use the canonical `[]` syntax
+
+Use `[T; N]` for exact compile-time-length inline storage. Never write or add an
+`Array[T,N]` compatibility type/alias/helper. Literals are `[a, b, c]` and the
+Copy-only repeat `[value; N]`.
+
+Choose the family by semantic shape:
+
+```text
+[T; N]
+    exact compile-time length, inline, no allocation
+
+SmallList[T,N]
+    runtime Count bounded by compile-time N, inline, no allocation/fallback
+
+OwnedArray[T]
+    exact runtime length, separately owned backing, no growth
+
+List[T]
+    runtime growable contiguous owner
+
+Span[T] / MutableSpan[T]
+    borrowed contiguous access
+```
+
+Do not use List merely because the compiler implementation has not yet made a
+fixed/bounded family convenient. Do not use `[T; N]` merely to avoid naming
+runtime storage when N is not actually part of the semantic contract.
+
+`SmallList` full capacity is a real typed capacity outcome; it must never spill
+to System/Arena. `OwnedArray` does not acquire Add/Reserve/Grow behavior. A
+large inline array remains inline wherever its containing value lives; do not
+assume "array" means stack allocation.
+
+### 8.2 Prefer views for algorithms and large-array access
+
+If an algorithm does not semantically depend on N, accept Span/MutableSpan
+rather than introducing a const-N generic. This lets native arrays, SmallList,
+OwnedArray and List share one implementation and avoids gratuitous
+specialization/code size.
+
+Do not copy a large Copy array merely to observe it. Use Look, AsSpan, or a
+narrow view. Do not Clone/ToOwned an array solely to appease borrowing.
+
+Safe indexing stays checked. Use `GetChecked` when an out-of-range index is data;
+let normal indexing Panic for programmer-invalid bounds and let range analysis
+erase proven checks. Never introduce unsafe/raw pointer indexing merely to skip
+a bounds check the optimizer can prove.
+
+A live view into `[T; N]` or SmallList inline storage blocks relocating its owner.
+Do not work around that with cloning or Pin-like wrappers. End the view, use
+stable external backing, or choose OwnedArray/List when stable separately
+allocated backing is the actual need.
+
+Raw `[T; N]` has no hidden element destructor or captured Discharge field. For
+general MustDrop/resource collections prefer SmallList/OwnedArray/List with an
+explicit `Discharge[T]` policy. Use a raw resource array only where exhaustive
+ownership transfer/disposition is naturally provable; never rely on scope exit
+to recursively finalize its elements.
+
 Use `scratch CAP` for bounded lexical, nonescaping, non-suspending temporary
 work. Arena reset/rewind is a semantic invalidation event and must not be treated
 as a cheap free while views/operations remain live.
@@ -584,7 +650,8 @@ to imitate another language ecosystem.
 Public `Operation[T]`, `erased I`, explicit relation syntax, unsafe contracts,
 allocator parameters, and advanced constructor abstraction all deserve an API
 review question: **what unique capability does this expose that the paved form
-cannot?**
+cannot?** Public `[T; N]` also deserves a narrower question: **is exact N part of
+the semantic API, or should the boundary expose Span/OwnedArray instead?**
 
 ## 18. Std specifically owns the low-ceremony example
 
@@ -613,7 +680,8 @@ Aliases that only shorten spelling are duplication and should be deleted.
 
 Follow the canonical grammar/examples: type-first parameters/fields, `func`,
 `let` for immutable bindings, `var` only for reassignment, target-typed `.Case`,
-and explicit `change`/`take` at calls. Let the formatter own mechanical layout.
+native `[T; N]` fixed arrays, and explicit `change`/`take` at calls. Let the
+formatter own mechanical layout.
 
 Prefer names that state semantic action (`Find`, `BeginRead`, `Commit`,
 `ToOwned`, `IntoIter`) over framework jargon (`Manager`, `ProviderFactory`,
@@ -651,6 +719,15 @@ The reviewer actively searches for:
 - `use` on storage-only values or hidden semantic destruction in StorageReclaim;
 - hidden System allocation/fallback, allocator generic parameters, or repeated
   allocator plumbing after capture;
+- stale `Array[T,N]` spelling or wrapper aliases instead of native `[T; N]`;
+- List used as a substitute for an honestly fixed/bounded `[T; N]` or
+  SmallList, or `[T; N]` exposed publicly when N is not semantically meaningful;
+- SmallList/inline storage that silently spills, or OwnedArray that silently
+  grows;
+- large fixed arrays copied merely for observation instead of Look/Span;
+- unsafe indexing introduced merely to avoid safe bounds checks;
+- hidden recursive cleanup of resource-array elements, or raw MustDrop arrays
+  used where a container with explicit Discharge is the honest abstraction;
 - erased interfaces/boxed callables where static generic or opaque abstraction
   suffices;
 - structural/wrapper conformance machinery instead of nominal exact binding;
@@ -681,6 +758,6 @@ safety.
 
 Rift and later Bombaster are not merely feature tests; they are readability
 checks. If normal dogfood is dominated by explicit relations, forwarding
-catches, Operation plumbing, cloning, allocator arguments, erasure, or cleanup
-ceremony, treat that as a language/Std usability defect before treating it as
-acceptable style.
+catches, Operation plumbing, cloning, allocator arguments, erasure, cleanup
+ceremony, or avoidable collection/storage-shape mismatches, treat that as a
+language/Std usability defect before treating it as acceptable style.
