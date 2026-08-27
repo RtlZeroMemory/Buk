@@ -67,6 +67,20 @@ index expression, generic arity/kind mismatch, and genuinely ambiguous bracket
 application. Standalone `guard` is rejected; guidance uses if/match/fail and
 ordinary CFG refinement.
 
+Native-array diagnostics distinguish syntax/type/literal/layout/ownership
+failures rather than routing them through generic-application errors. They name
+non-const or non-`usize` N, const-evaluation failure, unrepresentable total
+layout, element-count mismatch, empty `[]` without an expected `[T; 0]`,
+non-Copy `[value; N]`, compile-time-known or runtime checked out-of-range
+indexing, illegal direct Take that would leave an array hole, unresolved
+MustDrop partial initialization/replacement disposition, and an attempted move
+of inline array/SmallList backing while a View/Span remains live. The stale
+`Array[T,N]` spelling is rejected with the canonical `[T; N]` form; no
+compatibility alias is suggested. SmallList full-capacity diagnostics name the
+rejected owner and `CapacityError`, never suggest heap/System fallback.
+OwnedArray diagnostics distinguish fixed runtime length from List growth and do
+not suggest Add/Reserve/Grow as alternate spellings.
+
 Visibility diagnostics reject field/case modifiers because visibility is
 inherited, and point representation-hiding intent to `opaque` rather than
 silently treating public fields as private.
@@ -81,7 +95,9 @@ unknown foreign allocation under a noalloc ceiling, unknown logical dependency,
 missing/ambiguous target realization, invalid archive group/whole-archive use,
 runtime payload collision, ambient-search attempt, and export/link conflicts.
 They name symbol, module/grant, wrapper, fact/evidence, unsafe
-category, ABI decision, and the shortest typed witness.
+category, ABI decision, and the shortest typed witness. C-array diagnostics keep
+Buk `[T; N]` value layout distinct from Clang-adjusted array parameters/pointer
+decay and reject assuming default Buk fixed-array layout is a C ABI contract.
 
 Ownership diagnostics reject every fallible Take whose failure edge does not
 prove exactly one Returned, Transferred, Discharged, or Committed disposition.
@@ -128,12 +144,16 @@ stale snapshot results are not published as current diagnostics.
 Explanation records show origin facts, selected declaration/conversion,
 ownership/backing/loan/invalidation chain, allocation/storage, execution,
 optimization proof/blocker, and public .bki contract. Explain tools render
-these facts rather than reanalyze.
+these facts rather than reanalyze. Array explanations show canonical element/N
+identity, inline versus separate backing, current checked-bound proof/blocker,
+and whether a live view blocks owner relocation.
 
 Imported-interface diagnostics distinguish bounded decode failure, semantic or
 relation/ownership verification failure, authentication/trust failure, hash or
 companion mismatch, wrong target, and incompatible compiler cohort. They do not
-accept a well-formed artifact as authority for safety facts.
+accept a well-formed artifact as authority for safety facts. Imported native
+array facts reject noncanonical N, forged inline-backing/relocation truth, and
+impossible target layout.
 
 A fix-it is offered only when safe in the exact snapshot. It cannot invent
 conversion bodies, weaken safety, add broad imports, hide allocation, or
@@ -142,7 +162,8 @@ suppress diagnostics.
 Tests cover typed structure, related ranges, rendering, CLI/LSP parity,
 malformed input, and explanation chains. Adversarial cases cover silently lost
 fallible owners, StorageReclaim/MustDrop confusion, malformed finite relations,
-lending/FlatMap, cross-frame Panic cleanup and C containment, hostile `.bki`
+lending/FlatMap, fixed-array partial-init/inline-relocation/resource-disposition
+failures, cross-frame Panic cleanup and C containment, hostile `.bki`
 counts/hashes/forged safety, snapshot-ID rehydration, lazy companion loading,
 and callable-kind ambiguity.
 
