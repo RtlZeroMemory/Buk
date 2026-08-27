@@ -150,16 +150,23 @@ a replacement API that returns the old owner or otherwise proves its explicit
 disposition. A failed replacement must return/preserve the incoming taken owner
 under the ordinary fallible-Take law.
 
-The canonical checked view operations are conceptually:
+Native `[T; N]` has the following compiler-known minimum member surface; it is
+not implemented by inventing a nominal `Array` declaration:
 
 ```buk
-array.GetChecked(index)        // Option[View[T]]
-array.GetMutChecked(index)     // Option[MutView[T]] with Change authority
-array.AsSpan()                 // Span[T]
-array.AsMutableSpan()          // MutableSpan[T] with Change authority
+func Count(self): usize [pure, noalloc];                 // exactly N
+func GetChecked(self, usize index): Option[View[T]] [pure, noalloc];
+func GetMutChecked(change self, usize index): Option[MutView[T]] [noalloc];
+func AsSpan(self): Span[T] [pure, noalloc];
+func AsMutableSpan(change self): MutableSpan[T] [noalloc];
+func Iter(self): opaque Iterator;
+func Mut(change self): opaque Iterator;
+func IntoIter(take self): opaque Iterator;
 ```
 
-These do not allocate and do not copy T.
+`GetChecked`, `GetMutChecked`, `AsSpan`, and `AsMutableSpan` are authenticated
+place/view construction operations. They do not allocate or copy T. Count is a
+runtime value of type `usize` but is compile-time-foldable to N.
 
 ## Backing and movement
 
@@ -201,17 +208,49 @@ tail is trusted implementation state and never a safe public `MaybeUninit`
 surface.
 
 SmallList allocates nothing and accepts no Allocator. It never spills when full.
-Insertion beyond N uses a typed capacity failure and returns the rejected taken
-owner. It exposes Count/Capacity, checked access, Set/Remove, shared/mutable
-spans over only the initialized prefix, and Iter/Mut/IntoIter with the ordinary
-collection relation rules.
+The canonical capacity failure is `CapacityError.Full`; insertion returns the
+taken value on failure through `Rejected[T,CapacityError]`.
 
-A resource-bearing SmallList captures the explicit `Discharge[T]` fallback at
-construction and is conditionally MustDrop because of initialized elements, not
-because of storage. For obligation-free T the compiler may provide the canonical
-no-op discharge and specialization may erase its representation. Clear,
-abandonment, partial consuming iteration, and Panic use only the authenticated
-captured policy; there is no hidden recursive destructor.
+The minimum public surface is:
+
+```buk
+export enum CapacityError { Full }
+
+export struct SmallList[T, const N: usize]
+{
+    export func Create(using Discharge[T] discharge): SmallList[T,N];
+    export func Count(self): usize;
+    export func Capacity(self): usize;                    // exactly N
+    export func IsEmpty(self): bool;
+    export func GetChecked(self, usize index): Option[View[T]];
+    export func GetMutChecked(change self, usize index): Option[MutView[T]];
+    export func Set(change self, usize index, take T value): T
+        fails Rejected[T,BoundsError];
+    export func Add(change self, take T value)
+        fails Rejected[T,CapacityError];
+    export func Remove(change self, usize index): Option[T];
+    export func Clear(change self);
+    export func Drain(change self,
+        scoped no_panic no_trap func take(T) consumer);
+    export func AsSpan(self): Span[T];
+    export func AsMutableSpan(change self): MutableSpan[T];
+    export func Iter(self): opaque Iterator;
+    export func Mut(change self): opaque Iterator;
+    export func IntoIter(take self): opaque Iterator;
+    @cleanup export func DischargeRemaining(take self);
+}
+```
+
+For obligation-free T the compiler supplies the canonical no-op
+`Discharge[T]`; ordinary `SmallList[i32,N].Create()` therefore needs no visible
+policy argument. Resource-bearing construction must supply or lexically resolve
+the explicit fallback. The cleanup role activates only when payload obligations
+make the instance MustDrop.
+
+A resource-bearing SmallList is conditionally MustDrop because of initialized
+elements, not because of storage. Clear, abandonment, partial consuming
+iteration, and Panic use only the authenticated captured policy; there is no
+hidden recursive destructor.
 
 Because SmallList backing is inline, a live element/span view blocks relocation
 of the SmallList owner exactly like a native array.
@@ -222,24 +261,54 @@ OwnedArray is the canonical runtime-length fixed contiguous owner. Its Count is
 chosen at construction/materialization time and never changes afterward. It has
 no public Capacity distinct from Count and no Add/Reserve/Grow operations.
 
+Its minimum construction/access surface is:
+
+```buk
+export struct OwnedArray[T]
+{
+    export func Create(
+        usize count,
+        scoped func(usize): T initialize,
+        using Allocator storage,
+        using Discharge[T] discharge,
+    ): OwnedArray[T] fails AllocError;
+
+    export func Count(self): usize;
+    export func IsEmpty(self): bool;
+    export func GetChecked(self, usize index): Option[View[T]];
+    export func GetMutChecked(change self, usize index): Option[MutView[T]];
+    export func Set(change self, usize index, take T value): T
+        fails Rejected[T,BoundsError];
+    export func AsSpan(self): Span[T];
+    export func AsMutableSpan(change self): MutableSpan[T];
+    export func Iter(self): opaque Iterator;
+    export func Mut(change self): opaque Iterator;
+    export func IntoIter(take self): opaque Iterator;
+    @cleanup export func DischargeRemaining(take self);
+}
+```
+
+The initializer is Direct and has no typed-failure edge. It is invoked exactly
+once for each index in ascending order `0 .. count-1`; for count zero it is not
+invoked. Allocation occurs before publication. If initialization Panics,
+initialized payload obligations are discharged by the already-selected
+`Discharge[T]` policy, then backing StorageReclaim runs. The initializer cannot
+observe an incompletely published OwnedArray.
+
+For obligation-free T the compiler supplies the no-op Discharge. More elaborate
+fallible initialization is a later API only if it can preserve the same
+partial-init ownership law without hidden destruction.
+
 OwnedArray allocates its backing in one explicit/lexical `in:` destination and
 captures the resulting storage/StorageReclaim plan. Moving the small OwnedArray
 owner does not by itself relocate separately allocated backing. Views are
 invalidated by real backing invalidators such as owner release, Arena
 reset/rewind/release, or other storage-family events—not by nonexistent growth.
 
-Safe construction never exposes uninitialized elements. The core initialization
-surface may initialize each index through an infallible initializer after
-allocation; allocation failure occurs before publication, and any
-resource-bearing implementation must already possess an explicit
-`Discharge[T]` policy capable of resolving an initialized prefix on Panic.
-More elaborate fallible initialization is a later API only if it can preserve
-this same partial-init ownership law without hidden destruction.
-
-A resource-bearing OwnedArray captures `Discharge[T]` just like other dynamic
-containers. StorageReclaim releases only backing bytes; it never recursively
-discharges elements. Get/Set, spans, Iter/Mut/IntoIter and residual ownership
-follow the same rules as List without any growth path.
+StorageReclaim releases only backing bytes; it never recursively discharges
+elements. Set, spans, Iter/Mut/IntoIter and residual ownership follow the same
+rules as List without any growth path. There is no Remove/Clear operation that
+would change the fixed Count.
 
 ## List[T] and algorithms
 
@@ -265,7 +334,7 @@ likewise obey their capacity/allocation and partial-target discharge laws.
 
 `[u8; N]` is ordinary byte value storage; `AsSpan()` gives `Span[u8]`/ByteSpan
 semantics without reinterpretation. A general `[T; N]` does not acquire a safe
-`AsBytes` merely because its machine layout is contiguous. Byte reinterpretion
+`AsBytes` merely because its machine layout is contiguous. Byte reinterpretation
 requires the existing layout/initialization/padding/provenance proof and must
 not expose uninitialized padding.
 
