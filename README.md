@@ -8,8 +8,9 @@ This directory is the normative design-frozen, pre-implementation corpus for
 the language, F# compiler, Std/runtime, optimizer, tests, tooling, engineering
 workflow, and delivery order. Design completeness does not claim implementation
 or validation. There are no intentionally unresolved language questions;
-bounded lexical scratch is frozen as `scratch CAP { ... }`. Deferred advanced
-capabilities remain accepted and architecture-reserved.
+bounded lexical scratch is frozen as `scratch CAP { ... }` and native fixed
+arrays are frozen as `[T; N]`. Deferred advanced capabilities remain accepted
+and architecture-reserved.
 
 ## Core promises
 
@@ -26,6 +27,7 @@ capabilities remain accepted and architecture-reserved.
 [Constitution](language/constitution.md) · [Syntax](language/syntax.md) ·
 [Grammar](language/grammar.md) ·
 [Modules](language/modules-packages.md) · [Types](language/types.md) ·
+[Arrays](language/arrays.md) ·
 [Control](language/control-patterns.md) ·
 [Generics](language/generics-interfaces.md) ·
 [Callables](language/callables.md) · [Iteration](language/iteration.md) ·
@@ -97,6 +99,6 @@ capabilities remain accepted and architecture-reserved.
 [Tooling/optimization](roadmap/tooling-optimization-milestones.md) ·
 [Alpha closure](roadmap/alpha-closure.md)
 
-Start with the constitution, syntax, failure/ownership/borrowing/memory/async,
-then compiler architecture/query/HIR/MIR, Std charter, development law, and the
-roadmap. Normative detail belongs to its linked owner.
+Start with the constitution, syntax/types/arrays, failure/ownership/borrowing/
+memory/async, then compiler architecture/query/HIR/MIR, Std charter,
+development law, and the roadmap. Normative detail belongs to its linked owner.
