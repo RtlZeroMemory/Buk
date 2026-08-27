@@ -1,0 +1,295 @@
+# Buk Native Arrays and Bounded Contiguous Storage
+
+This document owns the native fixed-array type, array literals, fixed-array
+layout and indexing, array ownership/borrowing, and the semantic distinction
+between native arrays, SmallList, OwnedArray, List, and Span. Std collection
+method breadth remains owned by [collections](../std/collections.md).
+
+Buk has one canonical native fixed-array type spelling:
+
+```buk
+[T; N]
+```
+
+There is no public `Array[T,N]` type, alias, compatibility spelling, or alternate
+fixed-array delimiter. `Array[T,N]` is rejected and diagnostics point to
+`[T; N]`.
+
+## Collection/storage taxonomy
+
+The contiguous families are deliberately distinct:
+
+| Need | Canonical form | Storage | Length/capacity | Growth |
+| --- | --- | --- | --- | --- |
+| exact compile-time length | `[T; N]` | inline value storage | compile-time N | never |
+| bounded runtime count | `SmallList[T,N]` | inline value storage | runtime Count <= compile-time N | never beyond N |
+| exact runtime length | `OwnedArray[T]` | separately owned storage | runtime Count | never after construction |
+| growable runtime length | `List[T]` | separately owned storage | runtime Count/Capacity | through captured storage |
+| borrowed contiguous access | `Span[T]` / `MutableSpan[T]` | non-owning view | runtime Count | never |
+
+Choosing among these families is ownership/cost semantics, not a performance
+alias. Inline families never spill to Arena or System. OwnedArray never becomes
+a List merely because a caller later wants growth.
+
+## Native fixed-array type
+
+`[T; N]` is a compiler-known structural value type containing exactly N logical
+T element places inline. N is a compile-time `usize` expression evaluated by the
+one const evaluator and normalized into type identity.
+
+```buk
+const DigestBytes: usize = 32;
+
+type Digest = [u8; DigestBytes];
+type Matrix4 = [[f32; 4]; 4];
+```
+
+`[u8; 32]` and `[u8; DigestBytes]` are the same type when `DigestBytes`
+canonically evaluates to 32. A runtime value, non-usize const, stage-unstable
+value, failed evaluation, or unrepresentable total layout diagnoses.
+
+Native arrays are not nominal generic application. Constructor holes such as
+an `Array[_]` family do not exist. If future constructor-level abstraction needs
+"fixed N array of T", the already-reserved type-lambda mechanism can express
+`type[T] => [T; N]`; no hidden `Array` nominal constructor is introduced.
+
+## Literals
+
+The element-list literal is:
+
+```buk
+let rgb: [u8; 3] = [255, 128, 0];
+let inferred = [1, 2, 3]; // [i32; 3]
+```
+
+With an expected `[T; N]`, T target-types every element and the literal must
+contain exactly N elements. Without an expected type, a nonempty literal uses
+the first element's ordinary inferred/defaulted type as T; subsequent elements
+must satisfy that same T through ordinary literal target typing, not user
+conversion search or a synthesized common-base type. The literal count becomes
+N. Empty `[]` requires an expected `[T; 0]` because it cannot infer T.
+
+Elements are evaluated exactly once, left-to-right, and each successful result
+initializes its corresponding place. Failure/Panic during initialization obeys
+the ordinary ownership/resource law for the already-initialized prefix; the
+compiler may not forget partially initialized obligations.
+
+The repeat literal is:
+
+```buk
+let zeroes: [u8; 64] = [0; 64];
+```
+
+Its count is a compile-time `usize` expression and becomes the array N. The
+repeated expression is evaluated exactly once, including when N is zero, and is
+structurally copied into every logical element. Therefore repeat literals
+require T: Copy. They never hide Clone, Retain, allocation, or resource
+duplication. If an expected `[T; M]` exists, N must normalize to M.
+
+Trailing commas are accepted on element-list literals. There is no array-pattern
+or array-destructuring grammar in the core surface; adding one later requires a
+separate semantic decision rather than borrowing tuple/slice pattern behavior.
+
+## Layout and value semantics
+
+For a sized non-zero-sized T, `[T; N]` has no header, pointer, allocator,
+length field, or hidden cleanup policy. Its InternalAbi layout is N contiguous T
+slots using the target T stride/alignment. Total size/stride arithmetic is
+checked during layout and unrepresentable types diagnose before backend codegen.
+
+N = 0 is valid. Zero-sized T is valid when T itself has an admitted layout. The
+semantic model still contains N distinct logical element places even when
+machine addresses may alias; ownership/borrow identity uses typed places, never
+raw pointer-bit equality. A zero-length array carries no initialized element
+obligation.
+
+Copy/MoveOnly/MustDrop facts are structural and account for both T and N. For a
+nonempty array, Copy requires T: Copy; MoveOnly/semantic resource obligations
+propagate from the contained elements. Moving an array moves its inline element
+storage and every carried owner/obligation exactly once.
+
+## Resource elements and partial initialization
+
+A raw `[T; N]` has no captured `Discharge[T]` field because doing so would
+change its native inline layout. Storage reclamation is irrelevant to the array
+itself: it owns no separate backing allocation.
+
+Therefore an array containing MustDrop elements is an explicit obligation
+carrier, not a hidden destructor loop. Buk does not recursively finalize its
+elements on scope exit. Every initialized obligation must be transferred,
+returned, explicitly consumed, or transferred into a surviving/discharging
+owner on every controlled exit. Safe construction of resource arrays is admitted
+only when the compiler can prove the disposition of every initialized prefix on
+every typed-failure, cancellation, and Panic edge; unsupported partial-init
+shapes fail closed rather than invent cleanup.
+
+The raw fixed array acquires no implicit `@cleanup` merely because T is
+MustDrop. General resource collections that need abandonment/Panic fallback
+normally use SmallList/OwnedArray/List and explicitly capture `Discharge[T]`.
+A tightly controlled fixed resource array may instead be exhaustively consumed;
+its consuming Iterator owns the residual elements and follows the ordinary
+resource-Iterator discharge law.
+
+## Indexing, mutation, and ownership
+
+`array[index]` is a checked element-place projection. If the compiler proves a
+constant index is outside `[0, N)`, it diagnoses at compile time. Otherwise the
+safe operation checks bounds and an out-of-range access Panics as a programmer
+invariant failure. A proven in-range access may erase the runtime check.
+
+The place then participates in ordinary Look/Change/Take rules. Look borrows a
+non-Copy T and reads a Copy T by ordinary Copy semantics. Change mutates the
+place when the array owner is mutable. A direct `take array[index]` is rejected
+because it would leave an uninitialized hole in a fully initialized `[T; N]`.
+Owned element transfer uses whole-array consuming iteration or a later explicit
+operation whose result preserves the array invariant.
+
+Direct assignment/replacement may retire an old obligation-free value. If the
+old T carries a semantic obligation, assignment cannot silently destroy it; use
+a replacement API that returns the old owner or otherwise proves its explicit
+disposition. A failed replacement must return/preserve the incoming taken owner
+under the ordinary fallible-Take law.
+
+The canonical checked view operations are conceptually:
+
+```buk
+array.GetChecked(index)        // Option[View[T]]
+array.GetMutChecked(index)     // Option[MutView[T]] with Change authority
+array.AsSpan()                 // Span[T]
+array.AsMutableSpan()          // MutableSpan[T] with Change authority
+```
+
+These do not allocate and do not copy T.
+
+## Backing and movement
+
+Views into `[T; N]` are backed by the array's inline storage. Inline backing is
+owner-relative: physically moving the array or a containing owner would relocate
+that storage. A live View/MutView/Span/MutableSpan therefore blocks a move,
+rebind, or other relocation that would change its addressed place until ordinary
+NLL proves the view dead.
+
+This is intentionally different from separately allocated OwnedArray/List/Box
+backing, whose allocation may remain address-stable when the small owner value
+moves. The same distinction feeds the frozen FlatMap self-reference rule; Buk
+adds no Pin-like escape hatch.
+
+## Iteration
+
+Native arrays use the one Iterator protocol:
+
+```text
+Iter()     Item = View[T]     ItemRelation = .StableShared   Error = Never   Direct
+Mut()      Item = MutView[T]  ItemRelation = .ExclusiveLend  Error = Never   Direct
+IntoIter() Item = T           ItemRelation = .Independent    Error = Never   Direct
+```
+
+Direct `for item in array` is compiler-known shared-iteration sugar. Mutable
+iteration is explicit through `.Mut()`. `for item in take array` consumes the
+whole array and transfers elements one by one. Copy never silently changes the
+chosen iteration ownership mode.
+
+A resource-bearing IntoIter is MustDrop and owns every unconsumed element.
+Early/fallible exit must exhaust, transfer, return, or explicitly discharge the
+residual according to the existing Iterator/Discharge doctrine.
+
+## SmallList[T,N]
+
+SmallList is a nominal Std collection with inline capacity N and runtime Count.
+Only the prefix `[0, Count)` is initialized and accessible. Its uninitialized
+tail is trusted implementation state and never a safe public `MaybeUninit`
+surface.
+
+SmallList allocates nothing and accepts no Allocator. It never spills when full.
+Insertion beyond N uses a typed capacity failure and returns the rejected taken
+owner. It exposes Count/Capacity, checked access, Set/Remove, shared/mutable
+spans over only the initialized prefix, and Iter/Mut/IntoIter with the ordinary
+collection relation rules.
+
+A resource-bearing SmallList captures the explicit `Discharge[T]` fallback at
+construction and is conditionally MustDrop because of initialized elements, not
+because of storage. For obligation-free T the compiler may provide the canonical
+no-op discharge and specialization may erase its representation. Clear,
+abandonment, partial consuming iteration, and Panic use only the authenticated
+captured policy; there is no hidden recursive destructor.
+
+Because SmallList backing is inline, a live element/span view blocks relocation
+of the SmallList owner exactly like a native array.
+
+## OwnedArray[T]
+
+OwnedArray is the canonical runtime-length fixed contiguous owner. Its Count is
+chosen at construction/materialization time and never changes afterward. It has
+no public Capacity distinct from Count and no Add/Reserve/Grow operations.
+
+OwnedArray allocates its backing in one explicit/lexical `in:` destination and
+captures the resulting storage/StorageReclaim plan. Moving the small OwnedArray
+owner does not by itself relocate separately allocated backing. Views are
+invalidated by real backing invalidators such as owner release, Arena
+reset/rewind/release, or other storage-family events—not by nonexistent growth.
+
+Safe construction never exposes uninitialized elements. The core initialization
+surface may initialize each index through an infallible initializer after
+allocation; allocation failure occurs before publication, and any
+resource-bearing implementation must already possess an explicit
+`Discharge[T]` policy capable of resolving an initialized prefix on Panic.
+More elaborate fallible initialization is a later API only if it can preserve
+this same partial-init ownership law without hidden destruction.
+
+A resource-bearing OwnedArray captures `Discharge[T]` just like other dynamic
+containers. StorageReclaim releases only backing bytes; it never recursively
+discharges elements. Get/Set, spans, Iter/Mut/IntoIter and residual ownership
+follow the same rules as List without any growth path.
+
+## List[T] and algorithms
+
+List remains the growable contiguous owner. It captures allocator/storage at
+construction and later growth may invalidate borrowed backing. Do not use List
+as a hidden substitute for a genuinely fixed or bounded shape merely to avoid
+implementing `[T; N]`, SmallList, or OwnedArray.
+
+Algorithms that do not semantically depend on N should generally accept
+`Span[T]`/`MutableSpan[T]` so `[T; N]`, SmallList, OwnedArray, and List share one
+implementation without code-size specialization. A generic/const N belongs in
+an API only when the exact compile-time length changes semantics or enables a
+real compile-time contract.
+
+`Collect` remains the general iterator materialization boundary, but a native
+fixed array is not required to accept arbitrary unknown-cardinality Collect in
+the core surface. Any future iterator-to-`[T; N]` materializer must expose an
+exact-cardinality failure/disposition contract and may not hide a growable List
+or lose an extra/partial MustDrop item. SmallList/OwnedArray collection targets
+likewise obey their capacity/allocation and partial-target discharge laws.
+
+## Bytes, unsafe, and C ABI
+
+`[u8; N]` is ordinary byte value storage; `AsSpan()` gives `Span[u8]`/ByteSpan
+semantics without reinterpretation. A general `[T; N]` does not acquire a safe
+`AsBytes` merely because its machine layout is contiguous. Byte reinterpretion
+requires the existing layout/initialization/padding/provenance proof and must
+not expose uninitialized padding.
+
+Default Buk array layout is InternalAbi, not a stable foreign ABI. In an
+explicit supported C representation, `[T; N]` may realize a fixed C array only
+when T and the containing shape satisfy `CAbiSafe` and target layout evidence.
+Buk never performs C array-to-pointer decay in ordinary source. Raw C parameters
+whose C type adjusts to a pointer remain pointers in the exact Raw model.
+
+## Projection, diagnostics, and optimization
+
+Public `.bki` type identity for `[T; N]` includes the canonical element type and
+normalized const N. API diff treats either change as a type/contract change.
+Target overlays carry realized layout where required; ordinary public semantic
+identity is target-neutral when T/N are.
+
+Diagnostics distinguish malformed array type/literal syntax, non-const or
+non-usize N, count mismatch, empty-literal inference failure, non-Copy repeat,
+layout overflow/unsupported T, checked bounds, illegal element Take, unresolved
+resource partial initialization, inline-backing relocation with a live view,
+SmallList capacity, and accidental `Array[T,N]` legacy spelling.
+
+Optimization may erase proven bounds checks, scalarize small arrays, vectorize
+Span/array loops, eliminate zero-sized storage, and specialize exact-N algorithms
+only when semantics are preserved. It may not turn SmallList overflow into a
+heap fallback, silently grow OwnedArray, elide resource dispositions, or infer C
+ABI from the internal fixed-array layout.
