@@ -9,7 +9,9 @@ When writing, reviewing, generating, or designing repository-owned Buk source,
 Std, Runtime, dogfood, examples, or public Buk APIs, also read and apply
 [Buk source code standards](development/buk-code-standards.md). Language owners
 define semantics; the source standard defines the paved low-ceremony way
-first-party Buk uses them.
+first-party Buk uses them. Native fixed-array or bounded contiguous-storage work
+must also read [arrays](language/arrays.md); do not reconstruct old Ktulu
+`Array[T,N]` semantics or invent a compatibility type.
 
 - Treat `/goal` as bounded scope and preserve the frozen design.
 - Follow one-owner greenfield law. Delete replacements; never retain
@@ -26,6 +28,10 @@ first-party Buk uses them.
   semantic result rather than an Operation wrapper; relations, erasure,
   allocation plumbing, cloning, and resource machinery appear only when their
   unique semantics are actually required.
+- Native fixed arrays use only `[T; N]`; SmallList is inline/no-spill,
+  OwnedArray is fixed runtime length, and List is the growable owner. Prefer
+  Span/MutableSpan when exact N is not semantic. Never hide recursive resource
+  destruction or allocator fallback inside a fixed/bounded collection.
 - Every settled change containing production Buk/Std/Runtime/dogfood source or
   public Buk API work gets a read-only **Buk-source ergonomics** adversarial
   review using the checklist in the code standard. Avoidable ceremony is a
