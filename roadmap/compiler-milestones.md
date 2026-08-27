@@ -34,13 +34,19 @@ Ownership/Failure/Memory delivers passing/transfers, automatic StorageReclaim,
 semantic MustDrop/use, explicit graceful finalization, typed failure, complete
 fallible-Take disposition, captured capability representation, provenance,
 relations, arena/storage identity, cleanup/failure MIR, diagnostics, and explain.
+The useful-core memory/collection lane also delivers the compiler-known native
+`[T; N]` structural type and literals, const-N identity/layout, checked element
+places, inline-backing relocation facts, partial-init ownership verification,
+Span/Iterator integration, and the runtime support needed by SmallList and
+OwnedArray. It does not introduce a nominal `Array[T,N]` compatibility owner.
 
 Packages/Generics/Interfaces delivers dependency/native graph resolution,
 target-aware LinkPlan, authenticated logical `.bki` bundle generation/import,
 stable cache keys, lazy relation/generic/target/tooling companions,
-square-bracket generic identity, coherent nominal conformance with exact
-inherent-member binding, source-free compilation, API diff, and hostile-import
-rejection.
+square-bracket generic identity plus dedicated structural `[T; N]` identity,
+coherent nominal conformance with exact inherent-member binding, source-free
+compilation, API diff, and hostile-import rejection. Source-free array identity
+carries canonical T and normalized N rather than source alias spelling.
 
 Typed Metaprogramming is staged over one evaluator: const evaluation, then
 compiler-known derives, typed metadata, restricted user derive over TypeView,
@@ -55,10 +61,14 @@ and call conventions, Clang-based import/oracle evidence, bindgen normalization,
 Smart FFI treaties, resource/callback ownership, Raw bindgen source admission
 through the ordinary syntax frontend,
 HIR/MIR/projection, ABI/layout/header emission, LLVM lowering, diagnostics, and
-native cross-language validation. It adds no second backend.
+native cross-language validation. It adds no second backend. Native `[T; N]`
+participates in C layout only through explicit CAbiSafe/classifier evidence and
+does not inherit C array-to-pointer decay.
 
 Callables/iteration delivers function pointers, nonescaping/escaping/scoped
-closures, kinds, provenance, iterators/adapters, and fusion-ready facts.
+closures, kinds, provenance, iterators/adapters, and fusion-ready facts. Native
+arrays, SmallList, OwnedArray, and List use the same Iterator relation doctrine;
+no collection-specific iterator protocol is added.
 
 Runtime lowering delivers execution inference, await, frames, scopes/children,
 Operation, cancellation/drain/select, services, crossing, IO, and Direct
