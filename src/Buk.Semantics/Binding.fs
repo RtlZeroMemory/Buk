@@ -942,6 +942,26 @@ module Binding =
                     || ((definition.Fields @ (definition.Cases |> List.collect _.Fields))
                         |> List.exists (fun field -> isMustDrop (Set.add typeId visiting) field.Type))
 
+        let rec isViewField (expression: BoundExpression) =
+            match expression.Kind with
+            | BoundField(receiver, _) ->
+                (tryDefinition receiver.Type
+                 |> Option.exists (fun definition ->
+                     match definition.Kind with
+                     | ViewType _
+                     | MutViewType _ -> true
+                     | _ -> false))
+                || isViewField receiver
+            | BoundMatch(subject, _, arms, _) ->
+                isViewField subject
+                || (arms
+                    |> List.exists (fun arm -> (arm.Condition |> Option.exists isViewField) || isViewField arm.Value))
+            | BoundCatch(value, _, handler, _) -> isViewField value || isViewField handler
+            | _ -> false
+
+        let isNonCopyViewField (expression: BoundExpression) =
+            not (isCopy Set.empty expression.Type) && isViewField expression
+
         let rec expressionLocals (expression: BoundExpression) =
             let many values = values |> List.collect expressionLocals
 
@@ -1645,6 +1665,14 @@ module Binding =
                                             tree
                                             range
                                             $"argument {index + 1} to '{name.Text}' has the wrong type"
+                                    )
+                                elif mode = Look && isNonCopyViewField value then
+                                    Error(
+                                        diagnostic
+                                            "SEM207"
+                                            tree
+                                            (expressionRange operand)
+                                            "non-Copy View field cannot cross a Look call boundary"
                                     )
                                 else
                                     let disarm =
@@ -2960,6 +2988,14 @@ module Binding =
                                 | IsExpression(conditionSubjectSyntax, conditionPatternSyntax, _) ->
                                     match bindExpression conditionSubjectSyntax with
                                     | Error problem -> Error problem
+                                    | Ok conditionSubject when isNonCopyViewField conditionSubject ->
+                                        Error(
+                                            diagnostic
+                                                "SEM206"
+                                                tree
+                                                (expressionRange syntax)
+                                                "non-Copy View field cannot bind an owning pattern"
+                                        )
                                     | Ok conditionSubject when isBox conditionSubject.Type ->
                                         Error(
                                             diagnostic
@@ -3144,6 +3180,14 @@ module Binding =
                 |> Result.bind (fun value ->
                     if value.Type <> expectedType then
                         Error(diagnostic "SEM019" tree (expressionRange syntax) "stored value has the wrong type")
+                    elif isNonCopyViewField value && not explicitTake then
+                        Error(
+                            diagnostic
+                                "SEM206"
+                                tree
+                                (expressionRange operand)
+                                "non-Copy field observation through a View cannot transfer ownership"
+                        )
                     elif not explicitTake && not (isMustDrop Set.empty expectedType) then
                         Ok value
                     elif isCopy Set.empty expectedType then
@@ -3273,6 +3317,14 @@ module Binding =
                 | IsExpression(subjectSyntax, patternSyntax, _) ->
                     match bindExpression subjectSyntax with
                     | Error problem -> Error problem
+                    | Ok subject when isNonCopyViewField subject ->
+                        Error(
+                            diagnostic
+                                "SEM206"
+                                tree
+                                (expressionRange syntax)
+                                "non-Copy View field cannot bind an owning pattern"
+                        )
                     | Ok subject when isBox subject.Type ->
                         Error(
                             diagnostic
@@ -3338,6 +3390,16 @@ module Binding =
                 match name, boundValue with
                 | Some name, Ok value ->
                     match declared with
+                    | _ when isNonCopyViewField value ->
+                        errors.Add(
+                            diagnostic
+                                "SEM206"
+                                tree
+                                range
+                                "non-Copy field observation through a View cannot transfer ownership"
+                        )
+
+                        None
                     | _ when value.Type = builtins.Allocator ->
                         errors.Add(
                             diagnostic "SEM148" tree range "Allocator can only be transported through using parameters"
@@ -3401,6 +3463,16 @@ module Binding =
                 | (true, local), Ok value when local.Type <> value.Type ->
                     errors.Add(diagnostic "SEM025" tree range $"assignment to '{name.Text}' has the wrong type")
                     None
+                | (true, _), Ok value when isNonCopyViewField value ->
+                    errors.Add(
+                        diagnostic
+                            "SEM206"
+                            tree
+                            range
+                            "non-Copy field observation through a View cannot transfer ownership"
+                    )
+
+                    None
                 | (true, local), Ok _ when isBox local.Type ->
                     errors.Add(diagnostic "SEM149" tree range "Box assignment is not admitted before owner replacement")
                     None
@@ -3431,12 +3503,18 @@ module Binding =
                 let rec writesThroughMutView (expression: BoundExpression) =
                     match expression.Kind with
                     | BoundField(receiver, _) ->
-                        (tryDefinition receiver.Type
-                         |> Option.exists (fun definition ->
-                             match definition.Kind with
-                             | MutViewType _ -> true
-                             | _ -> false))
-                        || writesThroughMutView receiver
+                        match tryDefinition receiver.Type |> Option.map _.Kind with
+                        | Some(MutViewType _) -> true
+                        | Some(ViewType _) -> false
+                        | _ -> writesThroughMutView receiver
+                    | _ -> false
+
+                let rec crossesSharedView (expression: BoundExpression) =
+                    match expression.Kind with
+                    | BoundField(receiver, _) ->
+                        match tryDefinition receiver.Type |> Option.map _.Kind with
+                        | Some(ViewType _) -> true
+                        | _ -> crossesSharedView receiver
                     | _ -> false
 
                 let boundValue =
@@ -3453,6 +3531,9 @@ module Binding =
                     match target.Kind, rootLocal target with
                     | BoundField _, Some localId ->
                         match locals.Values |> Seq.tryFind (fun local -> local.Id = localId) with
+                        | Some _ when crossesSharedView target ->
+                            errors.Add(diagnostic "SEM202" tree range "field assignment cannot cross a shared View")
+                            None
                         | Some local when not local.Mutable && not (writesThroughMutView target) ->
                             errors.Add(diagnostic "SEM202" tree range "field assignment requires a mutable root")
                             None

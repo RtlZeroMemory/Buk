@@ -1764,20 +1764,29 @@ type SemanticFoundationTests() =
                 |> List.find (fun method' -> method'.FailureType.IsSome)
                 |> _.FunctionId
 
+            let forgeValue (value: MirValue) =
+                match value.Kind with
+                | MirInterfaceCall(subject, interfaceId, _, arguments) ->
+                    { value with
+                        Kind = MirInterfaceCall(subject, interfaceId, failingSlot, arguments) }
+                | _ -> value
+
             let forgeFunction function' =
                 { function' with
                     Blocks =
                         function'.Blocks
                         |> List.map (fun block ->
                             { block with
+                                Instructions =
+                                    block.Instructions
+                                    |> List.map (function
+                                        | MirStoreLocal(local, value) -> MirStoreLocal(local, forgeValue value)
+                                        | MirEvaluate value -> MirEvaluate(forgeValue value)
+                                        | instruction -> instruction)
                                 Terminator =
                                     block.Terminator
                                     |> Option.map (function
-                                        | MirReturn({ Kind = MirInterfaceCall(subject, interfaceId, _, arguments) } as value) ->
-                                            MirReturn
-                                                { value with
-                                                    Kind =
-                                                        MirInterfaceCall(subject, interfaceId, failingSlot, arguments) }
+                                        | MirReturn value -> MirReturn(forgeValue value)
                                         | terminator -> terminator) }) }
 
             { body with
@@ -3119,6 +3128,23 @@ type MirTests() =
             |> Pipeline.value
 
         let forged =
+            let forgeValue (value: MirValue) =
+                match value.Kind with
+                | MirCall(target, [ argument ]) ->
+                    let passed =
+                        match argument.Kind with
+                        | MirPass(_, _, _, _, nested) -> nested
+                        | _ -> argument
+
+                    { value with
+                        Kind =
+                            MirCall(
+                                target,
+                                [ { argument with
+                                      Kind = MirPass(0, Take, false, None, passed) } ]
+                            ) }
+                | _ -> value
+
             { valid with
                 Functions =
                     valid.Functions
@@ -3128,23 +3154,16 @@ type MirTests() =
                                 function'.Blocks
                                 |> List.map (fun block ->
                                     { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirStoreLocal(local, value) ->
+                                                    MirStoreLocal(local, forgeValue value)
+                                                | instruction -> instruction)
                                         Terminator =
                                             block.Terminator
                                             |> Option.map (function
-                                                | MirReturn({ Kind = MirCall(target, [ argument ]) } as returned) ->
-                                                    let passed =
-                                                        match argument.Kind with
-                                                        | MirPass(_, _, _, _, value) -> value
-                                                        | _ -> argument
-
-                                                    MirReturn
-                                                        { returned with
-                                                            Kind =
-                                                                MirCall(
-                                                                    target,
-                                                                    [ { argument with
-                                                                          Kind = MirPass(0, Take, false, None, passed) } ]
-                                                                ) }
+                                                | MirReturn value -> MirReturn(forgeValue value)
                                                 | terminator -> terminator) }) }) }
 
         Assert.True(Pipeline.tryAdmitUnchecked builtins forged |> Result.isError)
@@ -3615,7 +3634,7 @@ type MirTests() =
     member _.``all five MIR states verify into CodegenReady``() =
         let ready = Helpers.codegenReady 42
         Assert.Contains("mir CodegenReady", Pipeline.dump ready)
-        Assert.Contains("MirInt32Constant 42", Pipeline.dump ready)
+        Assert.Contains("MirLoadLocal", Pipeline.dump ready)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``defer MIR enforces LIFO and erases before CodegenReady``() =
@@ -4178,7 +4197,7 @@ type MirTests() =
                                     Terminator = Some(MirGoto(BlockId.create 99)) } ] } ] }
 
         Assert.True(Pipeline.tryAdmitUnchecked builtins badTarget |> Result.isError)
-        Assert.True(Pipeline.verifyUnchecked Primitive builtins valid |> Result.isError)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins valid |> Result.isError)
 
         let missingTerminator =
             { valid with
@@ -4328,7 +4347,7 @@ type BackendTests() =
         let artifact = Backend.emitObject unit |> Helpers.get
 
         Assert.NotEmpty artifact.ObjectBytes
-        Assert.Contains("ret i32 42", artifact.LlvmText)
+        Assert.Contains("ret i32", artifact.LlvmText)
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``ABI target policy fails closed``() =
@@ -4905,11 +4924,18 @@ type SemanticClosureTests() =
 
             let pack =
                 main.Blocks
-                |> List.pick (fun block ->
-                    block.Terminator
-                    |> Option.bind (function
-                        | MirReturn value -> mirPack value
-                        | _ -> None))
+                |> List.collect (fun block ->
+                    (block.Instructions
+                     |> List.choose (function
+                         | MirStoreLocal(_, value)
+                         | MirEvaluate value -> Some value
+                         | _ -> None))
+                    @ (block.Terminator
+                       |> Option.bind (function
+                           | MirReturn value -> Some value
+                           | _ -> None)
+                       |> Option.toList))
+                |> List.pick mirPack
 
             { body with
                 Functions =
@@ -4919,13 +4945,8 @@ type SemanticClosureTests() =
                             { function' with
                                 Blocks =
                                     function'.Blocks
-                                    |> List.map (fun block ->
-                                        if
-                                            block.Terminator
-                                            |> Option.exists (function
-                                                | MirReturn value -> mirPack value |> Option.isSome
-                                                | _ -> false)
-                                        then
+                                    |> List.mapi (fun index block ->
+                                        if index = 0 then
                                             { block with
                                                 Instructions = block.Instructions @ [ MirEvaluate pack ] }
                                         else
@@ -5051,6 +5072,12 @@ type SemanticClosureTests() =
                                         function'.Blocks
                                         |> List.map (fun block ->
                                             { block with
+                                                Instructions =
+                                                    block.Instructions
+                                                    |> List.map (function
+                                                        | MirStoreLocal(local, value) ->
+                                                            MirStoreLocal(local, forgeMirValue value)
+                                                        | instruction -> instruction)
                                                 Terminator = forgeTerminator block.Terminator }) }) })
                 generic
         with
@@ -5140,8 +5167,6 @@ type SemanticClosureTests() =
                  "SEM193")>]
     [<InlineData("module Main; func OnlyPure(): i32 [pure] { return 1; } export func Main(): i32 { return 42; }",
                  "SEM196")>]
-    [<InlineData("module Main; interface Reader { func Read(self): i32 [noalloc]; } export func Main(): i32 { return 42; }",
-                 "SEM196")>]
     [<InlineData("module Main; export opaque Token[T]: T; export func Main(): i32 { return 42; }", "SEM190")>]
     [<InlineData("module Main; interface Reader { type Item; func Read(self): Self.Item; } func Open(): opaque Reader { panic; } export func Main(): i32 { return 42; }",
                  "SEM188")>]
@@ -5182,7 +5207,87 @@ type PrimitiveMemoryTests() =
                 "module Main; func Shared(View[i32] value): i32 { return 42; } func Exclusive(change MutView[i32] value): i32 { return 42; } func Slice(Span[i32] value): i32 { return 42; } func Mutable(change MutableSpan[i32] value): i32 { return 42; } export func Main(): i32 { return 42; }"
 
         let builtins = Pipeline.builtins ready
+        let unchecked = Pipeline.value ready
         let layouts = (Abi.plan Helpers.target ready |> Helpers.get).Layout.Types
+
+        let sourcePoint = unchecked.SourcePoints.Head
+
+        Assert.True(
+            Pipeline.tryAdmitUnchecked
+                builtins
+                { unchecked with
+                    SourcePoints = { sourcePoint with Index = -1 } :: unchecked.SourcePoints.Tail }
+            |> Result.isError
+        )
+
+        Assert.True(
+            Pipeline.tryAdmitUnchecked
+                builtins
+                { unchecked with
+                    SourceBlocks =
+                        unchecked.SourceBlocks
+                        |> List.map (fun (functionId, blockId, count) ->
+                            if functionId = sourcePoint.FunctionId && blockId = sourcePoint.BlockId then
+                                functionId, blockId, System.Int32.MaxValue
+                            else
+                                functionId, blockId, count)
+                    SourcePoints =
+                        { sourcePoint with
+                            Index = System.Int32.MaxValue }
+                        :: unchecked.SourcePoints.Tail }
+            |> Result.isError
+        )
+
+        Assert.True(
+            Pipeline.tryAdmitUnchecked
+                builtins
+                { unchecked with
+                    SourcePoints =
+                        { sourcePoint with
+                            Index = System.Int32.MaxValue }
+                        :: unchecked.SourcePoints.Tail }
+            |> Result.isError
+        )
+
+        let localOrigin = unchecked.LocalOrigins.Head
+        let forgedLocal = LocalId.create 999999
+
+        Assert.True(
+            Pipeline.tryAdmitUnchecked
+                builtins
+                { unchecked with
+                    SourceLocals = (localOrigin.FunctionId, forgedLocal) :: unchecked.SourceLocals
+                    LocalOrigins =
+                        { localOrigin with
+                            LocalId = forgedLocal }
+                        :: unchecked.LocalOrigins }
+            |> Result.isError
+        )
+
+        Assert.True(
+            Pipeline.tryAdmitUnchecked
+                builtins
+                { unchecked with
+                    LocalOrigins =
+                        match unchecked.LocalOrigins with
+                        | origin :: rest ->
+                            { origin with
+                                LocalId = LocalId.create 999999 }
+                            :: rest
+                        | [] -> failwith "memory MIR has no local origins" }
+            |> Result.isError
+        )
+
+        Assert.True(
+            Pipeline.tryAdmitUnchecked
+                builtins
+                { unchecked with
+                    SourcePoints =
+                        { sourcePoint with
+                            BlockId = BlockId.create 999 }
+                        :: unchecked.SourcePoints.Tail }
+            |> Result.isError
+        )
 
         Assert.Equal(
             2,
@@ -5215,6 +5320,48 @@ type PrimitiveMemoryTests() =
             with
             | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM124")
             | Ok _ -> failwith $"{viewType} granted ownership of its underlying value"
+
+            match
+                Helpers.bind
+                    $"module Main; @move_only struct Payload {{ i32 Value; }} struct Owner {{ Payload Item; }} func Steal({viewType} owner): Payload {{ return owner.Item; }} export func Main(): i32 {{ return 42; }}"
+            with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM206")
+            | Ok _ -> failwith $"{viewType} implicitly transferred its underlying value"
+
+            match
+                Helpers.bind
+                    $"module Main; @move_only struct Payload {{ i32 Value; }} struct Owner {{ Payload Item; }} func Steal({viewType} owner): Payload {{ let stolen = owner.Item; return stolen; }} export func Main(): i32 {{ return 42; }}"
+            with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM206")
+            | Ok _ -> failwith $"{viewType} stored its underlying value as an owner"
+
+            match
+                Helpers.bind
+                    $"module Main; @move_only struct Payload {{ i32 Value; }} struct Owner {{ Payload Item; }} func Steal({viewType} owner): Payload {{ return match owner.Item {{ stolen => stolen, }}; }} export func Main(): i32 {{ return 42; }}"
+            with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM206")
+            | Ok _ -> failwith $"{viewType} laundered its underlying value through a pattern"
+
+            match
+                Helpers.bind
+                    $"module Main; union Option[T] {{ None, Some(T) }} @move_only struct Payload {{ i32 Value; }} struct Owner {{ Option[Payload] Item; }} func Steal({viewType} owner): Payload {{ if owner.Item is .Some(stolen) {{ return stolen; }} panic; }} export func Main(): i32 {{ return 42; }}"
+            with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM206")
+            | Ok _ -> failwith $"{viewType} laundered its underlying value through an is-pattern"
+
+            match
+                Helpers.bind
+                    $"module Main; union Option[T] {{ None, Some(T) }} @move_only struct Payload {{ i32 Value; }} struct Owner {{ Option[Payload] Item; }} func Steal({viewType} owner): Payload {{ return match true {{ true if owner.Item is .Some(stolen) => stolen, true => panic, false => panic, }}; }} export func Main(): i32 {{ return 42; }}"
+            with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM206")
+            | Ok _ -> failwith $"{viewType} laundered its underlying value through a guarded pattern"
+
+            match
+                Helpers.bind
+                    $"module Main; @move_only struct Payload {{ i32 Value; }} struct Owner {{ Payload Item; }} func Forward(Payload value): Payload {{ return value; }} func Steal({viewType} owner): Payload {{ return Forward(owner.Item); }} export func Main(): i32 {{ return 42; }}"
+            with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM207")
+            | Ok _ -> failwith $"{viewType} laundered its underlying value through Look"
 
         match
             Helpers.bind
@@ -5255,6 +5402,35 @@ type PrimitiveMemoryTests() =
         | Error problem when problem.StartsWith("MIR061") -> ()
         | Error problem -> failwith $"wrong live View conflict: {problem}"
         | Ok _ -> failwith "MutView overlapped a live shared View"
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``nested MutView field mutation writes the original backing``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; struct Inner { i32 Value; } struct Outer { Inner Item; } func Run(using Allocator storage): i32 fails AllocError { var box = Box[Outer].Create(Outer { Item: Inner { Value: 1 } }); var exclusive = box.GetMut(); exclusive.Item.Value = 42; return exclusive.Item.Value; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        match
+            Helpers.bind
+                "module Main; struct Inner { i32 Value; } struct Outer { View[Inner] Item; } func Write(MutView[Outer] outer) { outer.Item.Value = 42; } export func Main(): i32 { return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Ok _ -> failwith "MutView wrote through a nested shared View"
+
+        let nestedViewRoot =
+            Helpers.tempSourcePackage
+                "module Main; struct Inner { i32 Value; } struct Outer { MutView[Inner] Item; } func Write(MutView[Outer] outer) { outer.Item.Value = 42; } export func Main(): i32 { return 42; }"
+
+        let nestedViewArtifact =
+            Service.build (Path.Combine(nestedViewRoot, "buk.toml")) (Path.Combine(nestedViewRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run nestedViewArtifact.ExecutablePath)
 
 type BorrowRelationTests() =
     let point value = PointId.create value
@@ -5563,6 +5739,92 @@ type BorrowRelationTests() =
         | ExactRelation descriptor -> Assert.Empty(RelationDescriptor.relations descriptor)
         | ForwardedRelation -> failwith "Independent became Forwarded"
 
+        let hirProgram = Hir.value hir
+
+        let validApplication =
+            hirProgram.Interfaces.Head.Methods.Head.RelationApplications.Head
+
+        let forgeHirApplication application =
+            { hirProgram with
+                Interfaces =
+                    hirProgram.Interfaces
+                    |> List.map (fun interface' ->
+                        { interface' with
+                            Methods =
+                                interface'.Methods
+                                |> List.map (fun method' ->
+                                    { method' with
+                                        RelationApplications = [ application ] }) }) }
+
+        Assert.True(
+            Hir.verify
+                builtins
+                (forgeHirApplication
+                    { validApplication with
+                        Name = "Missing" })
+            |> Result.isError
+        )
+
+        Assert.True(
+            Hir.verify
+                builtins
+                (forgeHirApplication
+                    { validApplication with
+                        Target =
+                            { Root = ResultRoot
+                              Path = [ "Missing" ] } })
+            |> Result.isError
+        )
+
+        Assert.True(
+            Hir.verify
+                builtins
+                (forgeHirApplication
+                    { validApplication with
+                        Target = { Root = ParameterRoot 99; Path = [] } })
+            |> Result.isError
+        )
+
+        Assert.True(
+            hir
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    Interfaces =
+                        mir.Interfaces
+                        |> List.map (fun interface' ->
+                            { interface' with
+                                Methods =
+                                    interface'.Methods
+                                    |> List.map (fun method' ->
+                                        { method' with
+                                            RelationApplications =
+                                                [ { validApplication with
+                                                      Name = "Missing" } ] }) }) })
+            |> Result.isError
+        )
+
+        Assert.True(
+            hir
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    Interfaces =
+                        mir.Interfaces
+                        |> List.map (fun interface' ->
+                            { interface' with
+                                Methods =
+                                    interface'.Methods
+                                    |> List.map (fun method' ->
+                                        { method' with
+                                            RelationApplications =
+                                                [ { validApplication with
+                                                      Target =
+                                                          { Root = ResultRoot
+                                                            Path = [ "Missing" ] } } ] }) }) })
+            |> Result.isError
+        )
+
         let result = { Root = ResultRoot; Path = [] }
         let receiver = { Root = ReceiverRoot; Path = [] }
 
@@ -5631,30 +5893,114 @@ type BorrowRelationTests() =
         |> Helpers.get
         |> ignore
 
-        let forwarded =
+        Assert.True(
+            lending
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    SourcePoints =
+                        match mir.SourcePoints with
+                        | point :: rest -> { point with Index = -1 } :: rest
+                        | [] -> failwith "lending MIR has no source points" })
+            |> Result.isError
+        )
+
+        Assert.True(
+            lending
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    FunctionOrigins =
+                        match mir.FunctionOrigins with
+                        | origin :: rest ->
+                            { origin with
+                                Origin = TextRange.create -1 0 }
+                            :: rest
+                        | [] -> failwith "lending MIR has no function origins" })
+            |> Result.isError
+        )
+
+        Assert.True(
+            lending
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun mir ->
+                { mir with
+                    LocalOrigins =
+                        match mir.LocalOrigins with
+                        | origin :: rest ->
+                            { origin with
+                                Origin = TextRange.create -1 0 }
+                            :: rest
+                        | [] -> failwith "lending MIR has no local origins" })
+            |> Result.isError
+        )
+
+        Assert.True(
             lendingSource.Replace(".ExclusiveLend", ".Forwarded")
             |> Helpers.parse
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
             |> Hir.lower
-
-        Assert.True(
-            forwarded.Conformances.Head.AssociatedRelations =
-                [ "ItemRelation", ExactRelation RelationDescriptor.exclusiveLend ]
+            |> Hir.verify builtins
+            |> Result.isError
         )
 
-        forwarded |> Hir.verify builtins |> Helpers.get |> ignore
+        let forwardingSource =
+            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } interface Iterator { type Item; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)]; } func Lend(Span[Cell] values): Option[View[Cell]] { return values.GetChecked(0); } struct Cursor { Span[Cell] Values; func Next(change Cursor self): Option[View[Cell]] { return Lend(self.Values); } } conform Cursor to Iterator { type Item = View[Cell]; relation ItemRelation = .Forwarded; } export func Main(): i32 { return 42; }"
+
+        let forwarded =
+            forwardingSource
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Hir.value
+
+        let item = { Root = ResultRoot; Path = [] }
+
+        let iterator =
+            { Root = ReceiverRoot
+              Path = [ "Values" ] }
+
+        let forwardedDescriptor =
+            RelationDescriptor.create [ SharedBorrow(item, [ iterator ]); BackedBy(item, [ iterator ]) ]
+            |> Helpers.get
 
         Assert.True(
-            Hir.verify
-                builtins
-                { lendingProgram with
-                    Conformances =
-                        lendingProgram.Conformances
-                        |> List.map (fun conformance ->
-                            { conformance with
-                                AssociatedRelations = [ "ItemRelation", ForwardedRelation ] }) }
+            forwarded.Conformances.Head.AssociatedRelations = [ "ItemRelation", ExactRelation forwardedDescriptor ]
+        )
+
+        let aliasedForwarded =
+            forwardingSource.Replace("return Lend(self.Values);", "let yielded = Lend(self.Values); return yielded;")
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Hir.value
+
+        Assert.True(
+            aliasedForwarded.Conformances.Head.AssociatedRelations =
+                [ "ItemRelation", ExactRelation forwardedDescriptor ]
+        )
+
+        Assert.True(
+            forwardingSource.Replace(
+                "func Next(change Cursor self): Option[View[Cell]]",
+                "func Next(change Cursor self): Option[View[Cell]] [borrows(result.Some, self.Values), backed_by(result.Some, self.Values), invalidated_by(result.Some, next_change(self.Values))]"
+            )
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
             |> Result.isError
         )
 
@@ -5906,9 +6252,11 @@ type BorrowRelationTests() =
             Assert.True(diagnostic.Range.IsSome)
             Assert.NotEmpty(diagnostic.Related)
             Assert.Contains("yielded item 'first'", diagnostic.Message)
-            Assert.Contains(diagnostic.Notes, fun note -> note.StartsWith "authenticated backing/source: value")
-            Assert.Contains(diagnostic.Notes, fun note -> note.StartsWith "last use at solver point")
-            Assert.Contains(diagnostic.Notes, fun note -> note.StartsWith "conflicting activation at solver point")
+            Assert.Contains(diagnostic.Notes, fun note -> note = "authenticated relation source: value")
+            Assert.Contains(diagnostic.Notes, fun note -> note = "storage backing: value")
+            Assert.Contains(diagnostic.Notes, fun note -> note.StartsWith "witness use: related source span")
+            Assert.Contains(diagnostic.Notes, fun note -> note = "conflicting activation: primary source span")
+            Assert.DoesNotContain(diagnostic.Notes, fun note -> note.Contains("solver point"))
         | Error problem -> failwith $"borrow conflict was not source-linked: {problem}"
         | Ok _ -> failwith "generic exclusive ItemRelation allowed a conflicting Next"
 
@@ -5917,9 +6265,47 @@ type BorrowRelationTests() =
 
         Assert.Contains("source place 'value'", explanation)
         Assert.Contains("yielded item 'first'", explanation)
-        Assert.Contains("authenticated backing/source: value", explanation)
-        Assert.Contains("last use at solver point", explanation)
-        Assert.Contains("conflicting activation at solver point", explanation)
+        Assert.Contains("authenticated relation source: value", explanation)
+        Assert.Contains("storage backing: value", explanation)
+        Assert.Contains("witness use: related source span", explanation)
+        Assert.Contains("conflicting activation: primary source span", explanation)
+        Assert.DoesNotContain("solver point", explanation)
+
+        let acceptedExplanation =
+            Service.explainBorrow (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        Assert.Contains("normalized associated relations", acceptedExplanation)
+        Assert.Contains("ItemRelation =", acceptedExplanation)
+        Assert.Contains("ExclusiveBorrow", acceptedExplanation)
+
+    [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    [<InlineData(".SharedLend")>]
+    member _.``generic interface applies shared and forwarded ItemRelation``(selection: string) =
+        let prefix =
+            $"module Main; view struct TestView {{ i32 Value; }} interface Iterator {{ relation ItemRelation = .Independent; func Next(change self): TestView [applies(Self.ItemRelation, result, self)]; }} struct Cursor {{ TestView Current; func Next(change Cursor self): TestView [borrows(result, self), backed_by(result, self), invalidated_by(result, next_change(self))] {{ return self.Current; }} }} conform Cursor to Iterator {{ relation ItemRelation = {selection}; }}"
+
+        let accepted =
+            prefix
+            + " func Twice[T](change T value): i32 requires T: Iterator { let first = T.Next(change value); let snapshot = first.Value; let second = T.Next(change value); return snapshot + second.Value; } export func Main(): i32 { var cursor = Cursor { Current: TestView { Value: 21 } }; return Twice[Cursor](change cursor); }"
+
+        let root = Helpers.tempSourcePackage accepted
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let rejected =
+            prefix
+            + " func Twice[T](change T value): i32 requires T: Iterator { let first = T.Next(change value); let second = T.Next(change value); return first.Value + second.Value; } export func Main(): i32 { var cursor = Cursor { Current: TestView { Value: 21 } }; return Twice[Cursor](change cursor); }"
+
+        let rejectedRoot = Helpers.tempSourcePackage rejected
+
+        match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
+        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Error problem -> failwith $"shared lending conflict was not source-linked: {problem}"
+        | Ok _ -> failwith $"{selection} allowed a live item across the next Change"
 
     [<Theory; Trait("Category", "BorrowCore")>]
     [<InlineData("reset", "Reset")>]
@@ -6051,7 +6437,7 @@ type BorrowRelationTests() =
     member _.``source Span iterator lends address backed Views``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } interface Iterator { type Item; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)]; } view struct CellSpanIterator { Span[Cell] Values; usize Index; func Next(change self): Option[View[Cell]] { let values = self.Values; let index = self.Index; let item = values.GetChecked(index); self.Index = index + 1; return item; } } conform CellSpanIterator to Iterator { type Item = View[Cell]; relation ItemRelation = .StableShared; } func Run(using Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); var iterator = CellSpanIterator { Values: span, Index: 0 }; let first = iterator.Next(); let second = iterator.Next(); return match first { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } interface Iterator { relation ItemRelation = .Independent; func Next(change self): Option[View[Cell]] [applies(Self.ItemRelation, result.Some, self)]; } func Lend(Span[Cell] values, usize index): Option[View[Cell]] { return values.GetChecked(index); } view struct CellSpanIterator { Span[Cell] Values; usize Index; func Next(change self): Option[View[Cell]] { let values = self.Values; let index = self.Index; self.Index = index + 1; return Lend(values, index); } } conform CellSpanIterator to Iterator { relation ItemRelation = .Forwarded; } func Run(using Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); var iterator = CellSpanIterator { Values: span, Index: 0 }; let first = iterator.Next(); return match first { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))

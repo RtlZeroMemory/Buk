@@ -1120,16 +1120,44 @@ module Backend =
                                     let stored = emitValue locals value
 
                                     match mirTypes[fst path.Head].Kind with
-                                    | MirMutView payload when path.Length = 1 ->
+                                    | MirMutView payload ->
                                         let address = builder.BuildLoad2(pointerType, locals[local], "mut_view")
 
-                                        let fieldAddress =
+                                        let firstFieldAddress =
                                             builder.BuildStructGEP2(
                                                 llvmType payload,
                                                 address,
                                                 fieldIndexes[snd path.Head],
                                                 "mut_view_field_address"
                                             )
+
+                                        let fieldAddress =
+                                            path.Tail
+                                            |> List.fold
+                                                (fun ownerAddress (owner, field) ->
+                                                    match mirTypes[owner].Kind with
+                                                    | MirMutView payload ->
+                                                        let address =
+                                                            builder.BuildLoad2(
+                                                                pointerType,
+                                                                ownerAddress,
+                                                                "nested_mut_view"
+                                                            )
+
+                                                        builder.BuildStructGEP2(
+                                                            llvmType payload,
+                                                            address,
+                                                            fieldIndexes[field],
+                                                            "mut_view_field_address"
+                                                        )
+                                                    | _ ->
+                                                        builder.BuildStructGEP2(
+                                                            llvmType owner,
+                                                            ownerAddress,
+                                                            fieldIndexes[field],
+                                                            "mut_view_field_address"
+                                                        ))
+                                                firstFieldAddress
 
                                         builder.BuildStore(stored, fieldAddress) |> ignore
                                     | _ ->

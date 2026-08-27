@@ -147,6 +147,7 @@ type RelationSolution =
     { LiveLoans: (LoanId * PointId) list
       ReservedChanges: (LoanId * PointId) list
       ActiveChanges: (LoanId * PointId) list
+      ConflictWitnesses: (RelationError * LoanId * PointId option) list
       Errors: RelationError list }
 
 [<RequireQualifiedAccess>]
@@ -620,7 +621,41 @@ module Relations =
             |> Seq.sortBy (fun (loan, point) -> LoanId.value loan, PointId.value point)
             |> Seq.toList
 
+        let nearestUse loan start =
+            let targets = Map.tryFind loan usesByLoan |> Option.defaultValue Set.empty
+            let kills = Map.tryFind loan killsByLoan |> Option.defaultValue Set.empty
+            let reached = HashSet<PointId>()
+            let pending = Queue<PointId>()
+            pending.Enqueue start
+            let mutable found = None
+
+            while pending.Count > 0 && found.IsNone do
+                let point = pending.Dequeue()
+
+                if points.Contains point && reached.Add point && not (kills.Contains point) then
+                    if targets.Contains point then
+                        found <- Some point
+                    else
+                        match successors.TryGetValue point with
+                        | true, next -> next |> Seq.sortBy PointId.value |> Seq.iter pending.Enqueue
+                        | _ -> ()
+
+            found
+
+        let finalErrors = errors |> Seq.distinct |> Seq.sortBy string |> Seq.toList
+
+        let conflictWitnesses =
+            finalErrors
+            |> List.collect (fun error ->
+                match error with
+                | ConflictingLoans(point, left, right) ->
+                    [ error, left, nearestUse left point; error, right, nearestUse right point ]
+                | ConflictingAccess(point, loan, _)
+                | InvalidatedLiveBacking(point, loan, _) -> [ error, loan, nearestUse loan point ]
+                | _ -> [])
+
         { LiveLoans = pairs live
           ReservedChanges = pairs reserved
           ActiveChanges = pairs active
-          Errors = errors |> Seq.distinct |> Seq.sortBy string |> Seq.toList }
+          ConflictWitnesses = conflictWitnesses
+          Errors = finalErrors }

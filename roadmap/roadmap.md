@@ -53,6 +53,16 @@ generations, boundary relation import/export, associated relation descriptors,
 and lending Iterator basics. Add solver strata only when a vertical feature
 needs them.
 
+Validated: deterministic place-sensitive NLL and two-phase Change, typed backing
+and generation invalidators, authenticated boundary and associated relation
+application, exact lending relation normalization, source-linked diagnostics,
+`u8`/`usize`, compiler-owned machine-address lowering, address-backed
+`View`/`MutView` and `Span`/`MutableSpan`, checked access, stable shared and
+exclusive lending iteration, owned consuming List iteration, and the
+dependency-ready Std.Memory contracts. Safe source cannot fabricate views or
+move through them, and raw HIR/MIR relation and source-map forgeries fail
+closed. Phase 3 is complete.
+
 ## Phase 4 — projection core
 
 Deliver stable cache-boundary keys, declaration index, relation chunks,

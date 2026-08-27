@@ -183,6 +183,8 @@ module RelationDescriptor =
             | SharedBorrow(leftTarget, leftSources), SharedBorrow(rightTarget, rightSources)
             | BackedBy(leftTarget, leftSources), BackedBy(rightTarget, rightSources) ->
                 covers leftTarget rightTarget && sourcesCover leftSources rightSources
+            | SharedBorrow(leftTarget, leftSources), ExclusiveBorrow(rightTarget, rightSource) ->
+                covers leftTarget rightTarget && sourcesCover leftSources [ rightSource ]
             | ExclusiveBorrow(leftTarget, leftSource), ExclusiveBorrow(rightTarget, rightSource)
             | GenerationBound(leftTarget, leftSource), GenerationBound(rightTarget, rightSource) ->
                 covers leftTarget rightTarget && covers leftSource rightSource
@@ -304,20 +306,75 @@ module RelationDescriptor =
             | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
         |> create
 
-    let exactAssociatedSelections selected =
-        let rec expand =
-            function
-            | [] -> [ [] ]
-            | (name, ExactRelation descriptor) :: rest ->
-                expand rest
-                |> List.map (fun values -> (name, ExactRelation descriptor) :: values)
-            | (name, ForwardedRelation) :: rest ->
-                [ independent; stableShared; sharedLend; exclusiveLend ]
-                |> List.collect (fun descriptor ->
-                    expand rest
-                    |> List.map (fun values -> (name, ExactRelation descriptor) :: values))
+    let unapply target source (RelationDescriptor relations) =
+        let suffix prefix value =
+            if
+                prefix.Root = value.Root
+                && prefix.Path.Length <= value.Path.Length
+                && List.take prefix.Path.Length value.Path = prefix.Path
+            then
+                Some(List.skip prefix.Path.Length value.Path)
+            else
+                None
 
-        expand selected
+        let place value =
+            match suffix target value, suffix source value with
+            | Some path, None -> Ok { Root = ResultRoot; Path = path }
+            | None, Some path -> Ok { Root = ReceiverRoot; Path = path }
+            | _ -> Error(BoundaryAuthorityMismatch value)
+
+        let event =
+            function
+            | NextChange value -> place value |> Result.map NextChange
+            | Reset value -> place value |> Result.map Reset
+            | Rewind value -> place value |> Result.map Rewind
+            | Release value -> place value |> Result.map Release
+
+        let mapSources rebuild value sources =
+            place value
+            |> Result.bind (fun value ->
+                sources
+                |> List.fold
+                    (fun state source ->
+                        state
+                        |> Result.bind (fun values -> place source |> Result.map (fun source -> source :: values)))
+                    (Ok [])
+                |> Result.map (List.rev >> rebuild value))
+
+        relations
+        |> List.fold
+            (fun state relation ->
+                state
+                |> Result.bind (fun values ->
+                    match relation with
+                    | Owned value -> place value |> Result.map Owned
+                    | SharedBorrow(value, sources) ->
+                        mapSources (fun value sources -> SharedBorrow(value, sources)) value sources
+                    | ExclusiveBorrow(value, source) ->
+                        place value
+                        |> Result.bind (fun value ->
+                            place source |> Result.map (fun source -> ExclusiveBorrow(value, source)))
+                    | BackedBy(value, sources) ->
+                        mapSources (fun value sources -> BackedBy(value, sources)) value sources
+                    | InvalidatedBy(value, invalidator) ->
+                        place value
+                        |> Result.bind (fun value ->
+                            event invalidator |> Result.map (fun event -> InvalidatedBy(value, event)))
+                    | RetainedUntil(value, invalidator) ->
+                        place value
+                        |> Result.bind (fun value ->
+                            event invalidator |> Result.map (fun event -> RetainedUntil(value, event)))
+                    | GenerationBound(value, source) ->
+                        place value
+                        |> Result.bind (fun value ->
+                            place source |> Result.map (fun source -> GenerationBound(value, source)))
+                    | NoSuspendWhileLive value -> place value |> Result.map NoSuspendWhileLive
+                    | CrossingRequirement(value, fact) ->
+                        place value |> Result.map (fun value -> CrossingRequirement(value, fact))
+                    |> Result.map (fun relation -> relation :: values)))
+            (Ok [])
+        |> Result.mapError List.singleton
+        |> Result.bind (List.rev >> create)
 
     let instantiateAssociated selected applications direct =
         let selected = selected |> Map.ofList
@@ -343,6 +400,35 @@ module RelationDescriptor =
                 { value with
                     Root = ParameterRoot(index + 1) }
             | ResultRoot -> value
+
+        let event =
+            function
+            | NextChange value -> NextChange(place value)
+            | Reset value -> Reset(place value)
+            | Rewind value -> Rewind(place value)
+            | Release value -> Release(place value)
+
+        relations
+        |> List.map (function
+            | Owned value -> Owned(place value)
+            | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
+            | ExclusiveBorrow(value, source) -> ExclusiveBorrow(place value, place source)
+            | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
+            | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
+            | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
+            | GenerationBound(value, source) -> GenerationBound(place value, place source)
+            | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
+            | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
+        |> create
+
+    let firstParameterAsReceiver (RelationDescriptor relations) =
+        let place value =
+            match value.Root with
+            | ParameterRoot 0 -> { value with Root = ReceiverRoot }
+            | ParameterRoot index when index > 0 ->
+                { value with
+                    Root = ParameterRoot(index - 1) }
+            | _ -> value
 
         let event =
             function

@@ -87,17 +87,10 @@ type private CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor
 
         let conflicts = Pipeline.borrowConflicts body
 
-        let liveConflicts =
-            conflicts
-            |> List.filter (fun conflict ->
-                PointId.value conflict.IssuedAt < PointId.value conflict.ConflictAt
-                && (conflict.LastUse
-                    |> Option.exists (fun point -> PointId.value point >= PointId.value conflict.ConflictAt)))
-
-        (if liveConflicts.IsEmpty then conflicts else liveConflicts)
-        |> List.groupBy (fun conflict -> conflict.FunctionId, conflict.Source, conflict.Item, conflict.ConflictAt)
-        |> List.map (snd >> List.minBy rank)
-        |> List.map (fun conflict ->
+        conflicts
+        |> List.groupBy (fun conflict -> conflict.FunctionId, conflict.Item, conflict.ConflictAt)
+        |> List.map (fun (_, grouped) ->
+            let conflict = grouped |> List.minBy rank
             let origins = Pipeline.borrowConflictOrigins body conflict
 
             let sourceName =
@@ -109,10 +102,16 @@ type private CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor
             let itemName =
                 placeName $"local#{LocalId.value conflict.Item.Root}" false origins.ItemOrigin
 
+            let backingNames =
+                List.zip conflict.Backings origins.BackingOrigins
+                |> List.map (fun ((backing, parameterIndex), origin) ->
+                    placeName $"local#{LocalId.value backing.Root}" parameterIndex.IsSome origin)
+
             let conflictOrigin = origins.ConflictOrigin |> Option.orElse origins.FunctionOrigin
 
             let related =
-                [ origins.SourceOrigin; origins.IssuedOrigin; origins.LastUseOrigin ]
+                [ origins.SourceOrigin; origins.IssuedOrigin; origins.WitnessUseOrigin ]
+                @ origins.BackingOrigins
                 |> List.choose id
                 |> List.distinct
 
@@ -125,14 +124,18 @@ type private CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor
                 $"conflicting {conflictName conflict.LoanKind} on source place '{sourceName}' while yielded item '{itemName}' remains live"
               Related = related
               Notes =
-                [ $"yielded item: {itemName}"
-                  $"authenticated backing/source: {sourceName}"
-                  $"relation witness: {loanName conflict.LoanKind}"
-                  $"loan issued at solver point {PointId.value conflict.IssuedAt}"
-                  conflict.LastUse
-                  |> Option.map (fun point -> $"last use at solver point {PointId.value point}")
-                  |> Option.defaultValue "last use: none"
-                  $"conflicting activation at solver point {PointId.value conflict.ConflictAt}" ] })
+                [ $"yielded item: {itemName}"; $"authenticated relation source: {sourceName}" ]
+                @ (if backingNames.IsEmpty then
+                       [ "storage backing: none" ]
+                   else
+                       backingNames |> List.map (fun backing -> $"storage backing: {backing}"))
+                @ [ $"relation witness: {loanName conflict.LoanKind}"
+                    "loan issue: related source span"
+                    (if origins.WitnessUseOrigin.IsSome then
+                         "witness use: related source span reachable on the conflicting CFG path"
+                     else
+                         "witness use: none")
+                    "conflicting activation: primary source span" ] })
         |> Diagnostics.order
 
     let query key compute fingerprint =
@@ -222,10 +225,11 @@ type private CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor
                 |> Result.bind (fun body ->
                     match Pipeline.instantiate body with
                     | Ok instantiated -> Ok instantiated
-                    | Error problem ->
+                    | Error problem when problem = "MIR061 conflicting imported boundary relation" ->
                         match borrowDiagnostics body with
                         | [] -> Error(InfrastructureFailure problem)
-                        | diagnostics -> Error(UserDiagnostics diagnostics)))
+                        | diagnostics -> Error(UserDiagnostics diagnostics)
+                    | Error problem -> Error(InfrastructureFailure problem)))
             Pipeline.fingerprint
 
     member this.SpecializedMir() =
@@ -355,7 +359,12 @@ module Service =
             session.MirGeneric()
             |> Result.map (fun body ->
                 match session.BorrowDiagnostics body with
-                | [] -> "borrow: no conflicting live loans\n"
+                | [] ->
+                    match Pipeline.borrowRelationExplanations body with
+                    | [] -> "borrow: no conflicting live loans\n"
+                    | relations ->
+                        "borrow: normalized associated relations\n"
+                        + (relations |> List.map (fun relation -> $"  {relation}\n") |> String.concat "")
                 | diagnostics -> diagnostics |> List.map Diagnostics.render |> String.concat Environment.NewLine))
 
     let queryTrace manifestPath =

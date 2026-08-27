@@ -281,22 +281,32 @@ type BorrowConflict =
       Error: RelationError
       Source: Place
       SourceParameterIndex: int option
+      Backings: (Place * int option) list
       Item: Place
       LoanKind: LoanKind
       IssuedAt: PointId
       IssuedLocation: BlockId * int
-      LastUse: PointId option
-      LastUseLocation: (BlockId * int) option
+      WitnessUse: PointId option
+      WitnessUseLocation: (BlockId * int) option
       ConflictAt: PointId
       ConflictLocation: BlockId * int }
 
 type BorrowConflictOrigins =
     { FunctionOrigin: TextRange option
       SourceOrigin: TextRange option
+      BackingOrigins: TextRange option list
       ItemOrigin: TextRange option
       IssuedOrigin: TextRange option
-      LastUseOrigin: TextRange option
+      WitnessUseOrigin: TextRange option
       ConflictOrigin: TextRange option }
+
+type SourceMapProof =
+    private | SourceMapProof of
+        (FunctionId * BlockId * int) list *
+        (FunctionId * LocalId) list *
+        MirSourcePoint list *
+        MirFunctionOrigin list *
+        MirLocalOrigin list
 
 type UncheckedMir =
     { Phase: MirPhase
@@ -311,6 +321,9 @@ type UncheckedMir =
       Conformances: MirConformance list
       OpaqueInterfaces: MirOpaqueInterface list
       ErasedInterfaces: MirErasedInterface list
+      SourceMapProof: SourceMapProof
+      SourceBlocks: (FunctionId * BlockId * int) list
+      SourceLocals: (FunctionId * LocalId) list
       SourcePoints: MirSourcePoint list
       FunctionOrigins: MirFunctionOrigin list
       LocalOrigins: MirLocalOrigin list
@@ -326,7 +339,12 @@ type private EventEffectAuthority =
       TemplateIds: Set<FunctionId>
       ApplicationIds: Set<FunctionId>
       InterfaceIds: Set<FunctionId>
-      AssociatedAuthority: Map<InterfaceId, AssociatedEventAuthority> }
+      AssociatedAuthority: Map<InterfaceId, AssociatedEventAuthority>
+      SourceBlocks: (FunctionId * BlockId * int) list
+      SourceLocals: (FunctionId * LocalId) list
+      SourcePoints: MirSourcePoint list
+      FunctionOrigins: MirFunctionOrigin list
+      LocalOrigins: MirLocalOrigin list }
 
 type MirBody<'phase> = private MirBody of BuiltinTypes * EventEffectAuthority * UncheckedMir
 type VerifiedCodegenReady = private VerifiedCodegenReady of MirBody<CodegenReadyState>
@@ -389,7 +407,12 @@ module Pipeline =
                   Applications =
                     interface'.Methods
                     |> List.map (fun method' -> method'.FunctionId, method'.RelationApplications) })
-            |> Map.ofList }
+            |> Map.ofList
+          SourceBlocks = body.SourceBlocks
+          SourceLocals = body.SourceLocals
+          SourcePoints = body.SourcePoints
+          FunctionOrigins = body.FunctionOrigins
+          LocalOrigins = body.LocalOrigins }
 
     let private verifyEventEffectAuthority (authority: EventEffectAuthority) (body: UncheckedMir) =
         let valid functionId relations =
@@ -452,6 +475,11 @@ module Pipeline =
             && validTemplates
             && validInterfaces
             && validAssociatedAuthority
+            && body.SourceBlocks = authority.SourceBlocks
+            && body.SourceLocals = authority.SourceLocals
+            && body.SourcePoints = authority.SourcePoints
+            && body.FunctionOrigins = authority.FunctionOrigins
+            && body.LocalOrigins = authority.LocalOrigins
         then
             Ok body
         else
@@ -1314,6 +1342,21 @@ module Pipeline =
                                             place'.Projections @ [ CaseFieldProjection(case.CaseId, field.FieldId) ] }))
                 | _ -> None
 
+        let effectiveInterfaceRelations subject interfaceId slot =
+            match Map.tryFind slot interfaceMethods with
+            | Some(owner, _, method') when owner = interfaceId ->
+                conformances
+                |> List.tryFind (fun conformance ->
+                    conformance.TargetTypeId = subject && conformance.InterfaceId = interfaceId)
+                |> Option.bind (fun conformance ->
+                    RelationDescriptor.instantiateAssociated
+                        conformance.AssociatedRelations
+                        method'.RelationApplications
+                        method'.Relations
+                    |> Result.toOption
+                    |> Option.map (fun relations -> method'.HasReceiver, method'.ResultType, relations))
+            | _ -> None
+
         let rec valueBoundary (value: MirValue) path =
             let passed =
                 match value.Kind with
@@ -1328,11 +1371,9 @@ module Pipeline =
                     | MirCall(target, arguments) ->
                         Map.tryFind target functions
                         |> Option.map (fun callee -> callee.HasReceiver, callee.Relations, arguments)
-                    | MirInterfaceCall(_, interfaceId, target, arguments) ->
-                        match Map.tryFind target interfaceMethods with
-                        | Some(owner, _, method') when owner = interfaceId ->
-                            Some(method'.HasReceiver, method'.Relations, arguments)
-                        | _ -> None
+                    | MirInterfaceCall(subject, interfaceId, target, arguments) ->
+                        effectiveInterfaceRelations subject interfaceId target
+                        |> Option.map (fun (hasReceiver, _, relations) -> hasReceiver, relations, arguments)
                     | _ -> None
 
                 call
@@ -1370,27 +1411,15 @@ module Pipeline =
             |> Option.bind (fun index -> List.tryItem index arguments)
             |> Option.bind (fun argument -> valueBoundary argument boundary.Path)
 
-        let effectiveInterfaceRelations subject interfaceId slot =
-            conformances
-            |> List.tryFind (fun conformance ->
-                conformance.TargetTypeId = subject && conformance.InterfaceId = interfaceId)
-            |> Option.bind (fun conformance ->
-                conformance.MethodBindings
-                |> List.tryFind (fst >> (=) slot)
-                |> Option.bind (snd >> fun implementation -> Map.tryFind implementation functions))
-
         let directCall (value: MirValue) =
             match value.Kind with
             | MirCall(target, arguments) ->
                 Map.tryFind target functions
                 |> Option.map (fun callee -> callee.HasReceiver, callee.ResultType, callee.Relations, arguments)
             | MirInterfaceCall(subject, interfaceId, target, arguments) ->
-                match Map.tryFind target interfaceMethods with
-                | Some(owner, _, _) when owner = interfaceId ->
-                    effectiveInterfaceRelations subject interfaceId target
-                    |> Option.map (fun implementation ->
-                        implementation.HasReceiver, implementation.ResultType, implementation.Relations, arguments)
-                | _ -> None
+                effectiveInterfaceRelations subject interfaceId target
+                |> Option.map (fun (hasReceiver, resultType, relations) ->
+                    hasReceiver, resultType, relations, arguments)
             | _ -> None
 
         let terminatorCall =
@@ -1404,12 +1433,9 @@ module Pipeline =
             | Some(MirInterfaceInvoke(subject, interfaceId, target, arguments, _, _))
             | Some(MirInterfaceInvokePanic(subject, interfaceId, target, arguments, _, _))
             | Some(MirInterfaceInvokeFailurePanic(subject, interfaceId, target, arguments, _, _, _)) ->
-                match Map.tryFind target interfaceMethods with
-                | Some(owner, _, _) when owner = interfaceId ->
-                    effectiveInterfaceRelations subject interfaceId target
-                    |> Option.map (fun implementation ->
-                        implementation.HasReceiver, implementation.ResultType, implementation.Relations, arguments)
-                | _ -> None
+                effectiveInterfaceRelations subject interfaceId target
+                |> Option.map (fun (hasReceiver, resultType, relations) ->
+                    hasReceiver, resultType, relations, arguments)
             | _ -> None
 
         let invokedCall predecessor =
@@ -2418,15 +2444,31 @@ module Pipeline =
                 let location point =
                     pointIds |> Seq.find (fun pair -> pair.Value = point) |> (fun pair -> pair.Key)
 
-                let addConflict error point loan =
+                let addConflict error point loan lastUse =
                     issues
                     |> Seq.tryFind (fun (issue, _) -> issue.Loan = loan)
                     |> Option.iter (fun (issue, carriers) ->
-                        let lastUse =
-                            loanUses
-                            |> List.choose (fun (candidate, usedAt) -> if candidate = loan then Some usedAt else None)
-                            |> List.sortByDescending PointId.value
-                            |> List.tryHead
+                        let item = carriers |> Seq.tryHead |> Option.defaultValue issue.Place
+
+                        let backings =
+                            issues
+                            |> Seq.choose (fun (candidate, candidateCarriers) ->
+                                if
+                                    candidate.Kind = BackingLoan
+                                    && candidate.Point = issue.Point
+                                    && candidateCarriers.Contains item
+                                then
+                                    let place = candidate.Place
+
+                                    Some(
+                                        place,
+                                        (function'.Parameters
+                                         |> List.tryFindIndex (fun parameter -> parameter.LocalId = place.Root))
+                                    )
+                                else
+                                    None)
+                            |> Seq.distinct
+                            |> Seq.toList
 
                         conflicts.Add
                             { FunctionId = function'.FunctionId
@@ -2435,22 +2477,24 @@ module Pipeline =
                               SourceParameterIndex =
                                 function'.Parameters
                                 |> List.tryFindIndex (fun parameter -> parameter.LocalId = issue.Place.Root)
-                              Item = carriers |> Seq.tryHead |> Option.defaultValue issue.Place
+                              Backings = backings
+                              Item = item
                               LoanKind = issue.Kind
                               IssuedAt = issue.Point
                               IssuedLocation = location issue.Point
-                              LastUse = lastUse
-                              LastUseLocation = lastUse |> Option.map location
+                              WitnessUse = lastUse
+                              WitnessUseLocation = lastUse |> Option.map location
                               ConflictAt = point
                               ConflictLocation = location point })
 
-                for error in solution.Errors do
+                for error, loan, lastUse in solution.ConflictWitnesses do
                     match error with
                     | ConflictingLoans(point, left, right) ->
-                        addConflict error point left
-                        addConflict error point right
-                    | ConflictingAccess(point, loan, _)
-                    | InvalidatedLiveBacking(point, loan, _) -> addConflict error point loan
+                        if loan = left || loan = right then
+                            addConflict error point loan lastUse
+                    | ConflictingAccess(point, candidate, _)
+                    | InvalidatedLiveBacking(point, candidate, _) when candidate = loan ->
+                        addConflict error point loan lastUse
                     | _ -> ()
 
         problem, (conflicts |> Seq.toList)
@@ -3410,7 +3454,7 @@ module Pipeline =
 
         if changed then materialized else inferred
 
-    let verifyUnchecked (expectedPhase: MirPhase) (builtins: BuiltinTypes) (body: UncheckedMir) =
+    let private verifyUnchecked (expectedPhase: MirPhase) (builtins: BuiltinTypes) (body: UncheckedMir) =
         let verifyCleanupFlow (function': MirFunction) =
             let blocks =
                 function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
@@ -4213,8 +4257,26 @@ module Pipeline =
                 |> List.map (fun definition -> definition.TypeId, definition)
                 |> Map.ofList
 
+            let boundaryApplicationTemplates =
+                body.TypeApplications
+                |> List.map (fun application -> application.TypeId, application.TemplateTypeId)
+                |> Map.ofList
+
+            let boundaryTemplates =
+                body.TypeTemplates
+                |> List.map (fun template -> template.Definition.TypeId, template.Definition)
+                |> Map.ofList
+
+            let boundaryDefinition typeId =
+                Map.tryFind typeId typeDefinitions
+                |> Option.orElseWith (fun () ->
+                    Map.tryFind typeId boundaryApplicationTemplates
+                    |> Option.bind (fun template ->
+                        Map.tryFind template typeDefinitions
+                        |> Option.orElseWith (fun () -> Map.tryFind template boundaryTemplates)))
+
             let rec validBoundaryPath typeId path =
-                match path, Map.tryFind typeId typeDefinitions with
+                match path, boundaryDefinition typeId with
                 | [], _ -> true
                 | name :: rest, Some definition ->
                     match definition.Kind with
@@ -4349,6 +4411,89 @@ module Pipeline =
                 effectiveFunctions
                 |> List.map (fun function' -> function'.FunctionId, function')
                 |> Map.ofList
+
+            let invalidSourceMetadata =
+                let authenticSourceMap =
+                    match body.SourceMapProof with
+                    | SourceMapProof(blocks, locals, points, functions, localOrigins) ->
+                        blocks = body.SourceBlocks
+                        && locals = body.SourceLocals
+                        && points = body.SourcePoints
+                        && functions = body.FunctionOrigins
+                        && localOrigins = body.LocalOrigins
+
+                let sourceFunctions =
+                    body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+                    |> List.map (fun function' -> function'.FunctionId, function')
+                    |> Map.ofList
+
+                let functionOriginIds =
+                    body.FunctionOrigins
+                    |> List.map (fun (origin: MirFunctionOrigin) -> origin.FunctionId)
+
+                let originDomain = functionOriginIds |> Set.ofList
+
+                let sourceBlockKeys =
+                    body.SourceBlocks
+                    |> List.map (fun (functionId, blockId, _) -> functionId, blockId)
+
+                let sourceBlocks =
+                    body.SourceBlocks
+                    |> List.map (fun (functionId, blockId, count) -> (functionId, blockId), count)
+                    |> Map.ofList
+
+                let sourceLocals = body.SourceLocals |> Set.ofList
+
+                let validRange range = range.Start >= 0 && range.Length >= 0
+
+                let validPoint (point: MirSourcePoint) =
+                    originDomain.Contains point.FunctionId
+                    && validRange point.Origin
+                    && point.Index >= 0
+                    && BlockId.value point.BlockId >= 0
+                    && (sourceBlocks
+                        |> Map.tryFind (point.FunctionId, point.BlockId)
+                        |> Option.exists (fun count -> point.Index <= count))
+
+                let validLocal (origin: MirLocalOrigin) =
+                    originDomain.Contains origin.FunctionId
+                    && validRange origin.Origin
+                    && LocalId.value origin.LocalId >= 0
+                    && sourceLocals.Contains(origin.FunctionId, origin.LocalId)
+
+                [ "unauthenticated source map", not authenticSourceMap
+                  "duplicate function origin", functionOriginIds.Length <> originDomain.Count
+                  "invalid function origin range",
+                  (body.FunctionOrigins
+                   |> List.exists (fun (origin: MirFunctionOrigin) -> not (validRange origin.Origin)))
+                  "wrong semantic function origin domain",
+                  (expectedPhase = SemanticGeneric
+                   && originDomain <> (sourceFunctions |> Map.keys |> Set.ofSeq))
+                  "duplicate source block", (sourceBlockKeys.Length <> (sourceBlockKeys |> Set.ofList |> Set.count))
+                  "invalid source block",
+                  (body.SourceBlocks
+                   |> List.exists (fun (functionId, blockId, count) ->
+                       not (originDomain.Contains functionId) || BlockId.value blockId < 0 || count < 0))
+                  "duplicate source local", (body.SourceLocals.Length <> sourceLocals.Count)
+                  "invalid source local",
+                  (body.SourceLocals
+                   |> List.exists (fun (functionId, local) ->
+                       not (originDomain.Contains functionId) || LocalId.value local < 0))
+                  "duplicate source point",
+                  (body.SourcePoints.Length
+                   <> (body.SourcePoints
+                       |> List.map (fun (point: MirSourcePoint) -> point.FunctionId, point.BlockId, point.Index)
+                       |> Set.ofList
+                       |> Set.count))
+                  "invalid source point", (body.SourcePoints |> List.exists (validPoint >> not))
+                  "duplicate local origin",
+                  (body.LocalOrigins.Length
+                   <> (body.LocalOrigins
+                       |> List.map (fun (origin: MirLocalOrigin) -> origin.FunctionId, origin.LocalId)
+                       |> Set.ofList
+                       |> Set.count))
+                  "invalid local origin", (body.LocalOrigins |> List.exists (validLocal >> not)) ]
+                |> List.tryPick (fun (problem, invalid) -> if invalid then Some problem else None)
 
             let functionRelations =
                 effectiveFunctions
@@ -5222,6 +5367,33 @@ module Pipeline =
                     RelationDescriptor.instantiateAssociated selected method'.RelationApplications method'.Relations
                     |> Result.toOption
 
+                let validRelationApplication method' application =
+                    let offset = if method'.HasReceiver then 1 else 0
+
+                    let valid place =
+                        let rootType =
+                            match place.Root with
+                            | ReceiverRoot when method'.HasReceiver -> List.tryHead method'.ParameterTypes
+                            | ParameterRoot index when index >= 0 ->
+                                List.tryItem (index + offset) method'.ParameterTypes
+                            | ResultRoot -> Some method'.ResultType
+                            | _ -> None
+
+                        rootType |> Option.exists (fun typeId -> validBoundaryPath typeId place.Path)
+
+                    valid application.Target && valid application.Source
+
+                let validAssociatedDescriptor descriptor =
+                    RelationDescriptor.validateSignature true [ Change ] descriptor |> List.isEmpty
+                    && (descriptor
+                        |> RelationDescriptor.relations
+                        |> List.collect RelationDescriptor.places
+                        |> List.forall (fun place ->
+                            match place.Root with
+                            | ResultRoot
+                            | ReceiverRoot -> true
+                            | ParameterRoot _ -> false))
+
                 (effectiveFunctions
                  |> List.exists (fun function' ->
                      RelationDescriptor.validateSignature
@@ -5305,6 +5477,8 @@ module Pipeline =
                                 || method'.ParameterNames.Length <> method'.ParameterTypes.Length
                                 || method'.ParameterUsings.Length <> method'.ParameterTypes.Length
                                 || method'.ParameterModes.Length <> method'.ParameterTypes.Length
+                                || method'.RelationApplications.Length
+                                   <> (method'.RelationApplications |> List.map _.Name |> Set.ofList |> Set.count)
                                 || (RelationDescriptor.validateSignature
                                         method'.HasReceiver
                                         method'.ParameterModes
@@ -5318,6 +5492,24 @@ module Pipeline =
                                         method'.ResultType
                                         method'.Relations
                                 )
+                                || (method'.RelationApplications
+                                    |> List.exists (validRelationApplication method' >> not))
+                                || (effectiveMethodRelations interface'.AssociatedRelations method'
+                                    |> Option.forall (fun relations ->
+                                        not (
+                                            RelationDescriptor.validateSignature
+                                                method'.HasReceiver
+                                                method'.ParameterModes
+                                                relations
+                                            |> List.isEmpty
+                                        )
+                                        || not (
+                                            validBoundaryDescriptor
+                                                method'.HasReceiver
+                                                method'.ParameterTypes
+                                                method'.ResultType
+                                                relations
+                                        )))
                                 || (method'.Pure && not method'.NoAlloc)
                                 || (method'.NoPanic && not method'.NoAlloc)
                                 || method'.NoPanic <> method'.NoTrap
@@ -5371,8 +5563,7 @@ module Pipeline =
                             || (conformance.AssociatedRelations
                                 |> List.exists (fun (_, value) ->
                                     match value with
-                                    | ExactRelation descriptor ->
-                                        not (RelationDescriptor.isAssociatedPreset descriptor)
+                                    | ExactRelation descriptor -> not (validAssociatedDescriptor descriptor)
                                     | ForwardedRelation -> false))
                             || slots.Length <> interface'.Methods.Length
                             || (slots |> Set.ofList)
@@ -5532,8 +5723,10 @@ module Pipeline =
                 Error "MIR019 invalid type definitions"
             elif invalidHiddenInterfaceMetadata then
                 Error "MIR060 hidden type in interface or conformance metadata"
+            elif invalidSourceMetadata.IsSome then
+                Error $"MIR064 invalid source map metadata: {invalidSourceMetadata.Value}"
             elif invalidInterfaceMetadata then
-                Error "MIR027 invalid interface or conformance identity"
+                Error $"MIR027 invalid interface or conformance identity in {expectedPhase}"
             elif invalidOpaqueMetadata then
                 Error "MIR058 invalid opaque static metadata"
             elif invalidOpaquePackOrigins then
@@ -7040,12 +7233,22 @@ module Pipeline =
             drafts.Add block
             block
 
+        let addSourcePoint origin (block: BlockDraft) =
+            let index = block.Instructions.Count
+
+            if
+                sourcePoints
+                |> Seq.exists (fun point -> point.BlockId = block.Id && point.Index = index)
+                |> not
+            then
+                sourcePoints.Add
+                    { FunctionId = body.FunctionId
+                      BlockId = block.Id
+                      Index = index
+                      Origin = origin }
+
         let addSourceInstruction origin (block: BlockDraft) instruction =
-            sourcePoints.Add
-                { FunctionId = body.FunctionId
-                  BlockId = block.Id
-                  Index = block.Instructions.Count
-                  Origin = origin }
+            addSourcePoint origin block
 
             block.Instructions.Add instruction
 
@@ -7231,6 +7434,18 @@ module Pipeline =
                     block, value :: values
 
         and lowerExpression (block: BlockDraft) (expression: HirExpression) : BlockDraft * MirValue =
+            let terminatedBefore =
+                drafts |> Seq.filter _.Terminator.IsSome |> Seq.map _.Id |> Set.ofSeq
+
+            let lowered = lowerExpressionRaw block expression
+
+            drafts
+            |> Seq.filter (fun draft -> draft.Terminator.IsSome && not (terminatedBefore.Contains draft.Id))
+            |> Seq.iter (addSourcePoint expression.Origin)
+
+            lowered
+
+        and lowerExpressionRaw (block: BlockDraft) (expression: HirExpression) : BlockDraft * MirValue =
             let result kind =
                 block, { Kind = kind; Type = expression.Type }
 
@@ -8082,6 +8297,8 @@ module Pipeline =
                                               Type = value.Type }
                                     )
 
+                            addSourcePoint origin block
+
                         None, active
                     | HirIf(condition, whenTrue, whenFalse, _) ->
                         let conditionExpression = condition
@@ -8584,6 +8801,43 @@ module Pipeline =
             | HirBlock(body, _) -> body |> List.collect (localOrigins functionId)
             | _ -> []
 
+        let sourceBlocks =
+            (loweredTemplates |> List.map (fun (_, (function', _)) -> function'))
+            @ (loweredBodies |> List.map (fun (_, (function', _)) -> function'))
+            |> List.collect (fun function' ->
+                function'.Blocks
+                |> List.map (fun block -> function'.FunctionId, block.Id, block.Instructions.Length))
+
+        let sourceLocals =
+            ((hir.FunctionTemplates |> List.map (fun template -> template.Body)) @ hir.Bodies)
+            |> List.collect (fun body ->
+                (body.Parameters
+                 |> List.map (fun parameter -> body.FunctionId, parameter.LocalId))
+                @ (body.Statements
+                   |> List.collect (localOrigins body.FunctionId)
+                   |> List.map (fun origin -> origin.FunctionId, origin.LocalId)))
+            |> List.distinct
+
+        let sourcePoints =
+            (loweredTemplates |> List.collect (fun (_, (_, points)) -> points))
+            @ (loweredBodies |> List.collect (fun (_, (_, points)) -> points))
+
+        let functionOrigins =
+            (hir.FunctionTemplates |> List.map (fun template -> template.Body)) @ hir.Bodies
+            |> List.map (fun body ->
+                { FunctionId = body.FunctionId
+                  Origin = body.Origin })
+
+        let sourceLocalOrigins =
+            ((hir.FunctionTemplates |> List.map (fun template -> template.Body)) @ hir.Bodies)
+            |> List.collect (fun body ->
+                (body.Parameters
+                 |> List.map (fun parameter ->
+                     { FunctionId = body.FunctionId
+                       LocalId = parameter.LocalId
+                       Origin = parameter.Origin }))
+                @ (body.Statements |> List.collect (localOrigins body.FunctionId)))
+
         let lowered =
             { Phase = SemanticGeneric
               ModuleName = hir.ModuleName
@@ -8736,23 +8990,13 @@ module Pipeline =
                     { TypeId = erased.TypeId
                       InterfaceId = erased.InterfaceId
                       InterfaceArguments = erased.InterfaceArguments })
-              SourcePoints =
-                (loweredTemplates |> List.collect (fun (_, (_, points)) -> points))
-                @ (loweredBodies |> List.collect (fun (_, (_, points)) -> points))
-              FunctionOrigins =
-                (hir.FunctionTemplates |> List.map (fun template -> template.Body)) @ hir.Bodies
-                |> List.map (fun body ->
-                    { FunctionId = body.FunctionId
-                      Origin = body.Origin })
-              LocalOrigins =
-                ((hir.FunctionTemplates |> List.map (fun template -> template.Body)) @ hir.Bodies)
-                |> List.collect (fun body ->
-                    (body.Parameters
-                     |> List.map (fun parameter ->
-                         { FunctionId = body.FunctionId
-                           LocalId = parameter.LocalId
-                           Origin = parameter.Origin }))
-                    @ (body.Statements |> List.collect (localOrigins body.FunctionId)))
+              SourceMapProof =
+                SourceMapProof(sourceBlocks, sourceLocals, sourcePoints, functionOrigins, sourceLocalOrigins)
+              SourceBlocks = sourceBlocks
+              SourceLocals = sourceLocals
+              SourcePoints = sourcePoints
+              FunctionOrigins = functionOrigins
+              LocalOrigins = sourceLocalOrigins
               Functions = loweredBodies |> List.map (fun (_, (function', _)) -> function') }
 
         MirBody(builtins, captureEventEffectAuthority lowered, lowered)
@@ -9817,6 +10061,33 @@ module Pipeline =
                 function'
             |> snd)
 
+    let borrowRelationExplanations (MirBody(_, _, body): MirBody<SemanticGenericState>) =
+        body.Conformances
+        |> List.collect _.AssociatedRelations
+        |> List.choose (fun (name, value) ->
+            match value with
+            | ExactRelation descriptor ->
+                let normalized =
+                    if descriptor = RelationDescriptor.independent then
+                        ".Independent"
+                    elif descriptor = RelationDescriptor.stableShared then
+                        ".StableShared"
+                    elif descriptor = RelationDescriptor.sharedLend then
+                        ".SharedLend"
+                    elif descriptor = RelationDescriptor.exclusiveLend then
+                        ".ExclusiveLend"
+                    else
+                        ".Forwarded (normalized exact)"
+
+                let expansion =
+                    match RelationDescriptor.relations descriptor with
+                    | [] -> "Independent"
+                    | relations -> relations |> List.map string |> String.concat "; "
+
+                Some $"{name} = {normalized}; expansion = {expansion}"
+            | ForwardedRelation -> None)
+        |> List.distinct
+
     let borrowConflictOrigins (MirBody(_, _, body): MirBody<SemanticGenericState>) conflict =
         let sourceFunction, localMap =
             body.FunctionApplications
@@ -9861,15 +10132,17 @@ module Pipeline =
             |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction)
             |> Option.map _.Origin
           SourceOrigin = sourceOrigin
+          BackingOrigins = conflict.Backings |> List.map (fun (backing, _) -> localOrigin backing.Root)
           ItemOrigin =
             localOrigin conflict.Item.Root
             |> Option.orElseWith (fun () -> sourcePoint false conflict.IssuedLocation)
           IssuedOrigin = sourcePoint false conflict.IssuedLocation
-          LastUseOrigin = conflict.LastUseLocation |> Option.bind (sourcePoint true)
+          WitnessUseOrigin = conflict.WitnessUseLocation |> Option.bind (sourcePoint true)
           ConflictOrigin = sourcePoint true conflict.ConflictLocation }
 
     let tryAdmitUnchecked builtins body =
-        verifyUnchecked CodegenReady builtins body |> Result.map ignore
+        verifyUnchecked CodegenReady builtins body
+        |> Result.bind (fun _ -> Error "MIR064 unchecked CodegenReady admission requires verified authority")
 
     let tryAdmitSemanticGenericUnchecked forge (MirBody(builtins, authority, body): MirBody<SemanticGenericState>) =
         let forged = forge body
