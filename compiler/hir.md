@@ -13,7 +13,8 @@ structured origin DAG for source, generator, quotation, splice, expansion,
 derive, and generated nodes. Semantic and provenance identities are separate.
 The binder classifies every neutral postfix-bracket syntax node as generic
 application or indexing before HIR construction; no neutral bracket node or
-spelling heuristic survives into HIR.
+spelling heuristic survives into HIR. Native `[T; N]` has already become its
+canonical structural fixed-array TypeId rather than a nominal `Array` call.
 
 HIR preserves meaning needed downstream:
 
@@ -27,15 +28,20 @@ HIR preserves meaning needed downstream:
   allocator/capability capture, never ambient capability lookup;
 - Fail, Catch, Attempt, TryResult;
 - UseBinding and consuming finalization;
-- products, sums, patterns, typed Take product update with source retirement,
-  unchanged-field transfer, replacement obligations and origins, If/Match,
-  match-arm conditions, and surviving-edge
-  CFG refinements after Never-producing branches;
-- places, loans, moves, transfers, backing and effects;
+- products, sums, native fixed-array construction/repeat/index/element places,
+  patterns, typed Take product update with source retirement, unchanged-field
+  transfer, replacement obligations and origins, If/Match, match-arm conditions,
+  and surviving-edge CFG refinements after Never-producing branches;
+- fixed-array partial-initialization state/disposition sufficient to prove every
+  initialized resource prefix on failure/Panic before publication; no raw
+  MaybeUninit surface or hidden element destruction is introduced;
+- places, loans, moves, transfers, backing and effects, including owner-relative
+  inline array/SmallList backing and relocation invalidation;
 - explicit Await, Scope, Spawn, Select, inferred body execution, and selected
   call execution facts. Await remains explicit through HIR until specialization.
 - iterator creation/Next/adapters/Collect with ownership/failure/execution and
-  normalized ItemRelation carry-through, including next-change invalidation;
+  normalized ItemRelation carry-through, including native-array Iter/Mut/
+  IntoIter and next-change invalidation;
 - inferred/asserted finite public boundary relations and associated relation
   descriptors, while local solver origins and loans remain private;
 - constructor application/HKT binding, explicit nominal conformance/member binding,
@@ -59,6 +65,14 @@ HIR preserves meaning needed downstream:
 - canonical scalar iteration/range/effect facts, explicit logical SIMD
   operations, and target-feature requirements without physical-register facts.
 
+Fixed-array HIR stores canonical element TypeId and normalized N through the
+fixed-array TypeId, exact literal/source element ordering, checked index place,
+and whether a bounds result is compile-time proven. It never stores array length
+as a runtime header field merely because later code asks for Count. `Count()` is
+semantic constant N. `GetChecked`/`GetMutChecked`/Span construction are ordinary
+authenticated place/view operations over array backing, not pointer fabrication.
+Direct element Take that would leave a hole cannot reach accepted HIR.
+
 Every node is keyed by snapshot-local `HirNodeId`; retained cross-snapshot
 caches use stable body/content keys and rehydrate fresh IDs. Blocks own ordered statements and a
 terminator, expressions name result `TypeId`, and calls name target, argument
@@ -77,7 +91,10 @@ admits only frozen constants and validated generated expressions; unresolved
 meta operations are rejected.
 
 Spelling-only sugar is canonicalized. Meaning needed by MIR, projection,
-diagnostics, ownership, or optimization is not erased early.
+diagnostics, ownership, or optimization is not erased early. In particular the
+surface `[a,b]` and `[value; N]` forms may lower to canonical array-construction
+operations, but left-to-right/evaluate-once/Copy-repeat/partial-init semantics
+remain explicit until verified.
 
     TypecheckBody(BodyId) -> query-local typed body
     HirBody(BodyId)       -> HirBody + origin map
@@ -85,7 +102,10 @@ diagnostics, ownership, or optimization is not erased early.
 
 Verification rejects unresolved/error types in accepted nodes, missing typed
 identities, syntax/binder storage, malformed control, contradictory contracts,
-unsupported success, and invalid origins. Adversarial tests build illegal HIR.
+unsupported success, invalid origins, malformed/noncanonical fixed-array N,
+array literal count/type mismatch, unproved Copy repeat, direct element-hole
+Take, and incomplete resource-prefix disposition. Adversarial tests build illegal
+HIR.
 
 Projection consumes only public semantic/HIR facts. MIR consumes only verified
 HIR. HIR has no optimization framework.
@@ -94,9 +114,9 @@ HIR preserves nominal temporal construction/conversion, exact/calendar
 arithmetic, zone lookup/mapping/resolution, scoped generative clock/deadline
 domain binders and nonescape boundaries, timeout,
 temporal format/schema, native spawn/join, lock/guard/poison/repair, runtime
-  heterogeneous Scope[E] spawn accepted/rejected with returned work and concrete
-  `Discharge[T]` plan identity, child observe/defer, ScopeOutcome[E]/`Discharge[ScopeEvent[E]]`
-ownership, wait/commit, channel ownership, semaphore permit, Once publication, atomic
-operation/order, happens-before and explicit parallel/reduction mode. It does
-not lower these to generic integers, calls, or target intrinsics before semantic
-verification.
+heterogeneous Scope[E] spawn accepted/rejected with returned work and concrete
+`Discharge[T]` plan identity, child observe/defer, ScopeOutcome[E]/
+`Discharge[ScopeEvent[E]]` ownership, wait/commit, channel ownership, semaphore
+permit, Once publication, atomic operation/order, happens-before and explicit
+parallel/reduction mode. It does not lower these to generic integers, calls, or
+target intrinsics before semantic verification.
