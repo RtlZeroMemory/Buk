@@ -193,6 +193,11 @@ type MirTypeApplication =
       CaseIds: (CaseId * CaseId) list
       Concrete: bool }
 
+type MirFixedArray =
+    { TypeId: TypeId
+      ElementTypeId: TypeId
+      Length: uint64 }
+
 type MirFunctionTemplate =
     { Function: MirFunction
       Parameters: MirGenericParameter list }
@@ -218,6 +223,7 @@ type MirInterfaceMethod =
       ParameterUsings: bool list
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
       FailureType: TypeId option
       Pure: bool
@@ -260,6 +266,24 @@ type MirErasedInterface =
     { TypeId: TypeId
       InterfaceId: InterfaceId
       InterfaceArguments: TypeId list }
+
+type MirImportedFunction =
+    { FunctionId: FunctionId
+      Name: string
+      LinkName: string
+      OwnerTypeId: TypeId option
+      IsCleanup: bool
+      HasReceiver: bool
+      ParameterUsings: bool list
+      ParameterModes: PassingMode list
+      ParameterTypes: TypeId list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      ResultType: TypeId
+      FailureType: TypeId option
+      NoAlloc: bool
+      MayPanic: bool
+      MayTrap: bool
+      Relations: RelationDescriptor }
 
 type MirSourcePoint =
     { FunctionId: FunctionId
@@ -315,8 +339,10 @@ type UncheckedMir =
       Types: MirTypeDefinition list
       TypeTemplates: MirTypeTemplate list
       TypeApplications: MirTypeApplication list
+      FixedArrays: MirFixedArray list
       FunctionTemplates: MirFunctionTemplate list
       FunctionApplications: MirFunctionApplication list
+      ImportedFunctions: MirImportedFunction list
       Interfaces: MirInterface list
       Conformances: MirConformance list
       OpaqueInterfaces: MirOpaqueInterface list
@@ -487,6 +513,7 @@ module Pipeline =
 
     let infer
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
         (mutableLocals: Set<LocalId>)
         resolveCall
         allowPartial
@@ -510,6 +537,9 @@ module Pipeline =
                 | Some definition ->
                     (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                     |> List.exists (fun field -> carriesView (Set.add typeId visiting) field.Type)
+                | None when fixedArrays.ContainsKey typeId ->
+                    let array = fixedArrays[typeId]
+                    array.Length <> 0UL && carriesView (Set.add typeId visiting) array.ElementTypeId
                 | None -> false
 
         let rec place projections (value: MirValue) =
@@ -1238,7 +1268,9 @@ module Pipeline =
 
     let private verifyBoundaryLoans
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
         (functions: Map<FunctionId, MirFunction>)
+        (importedFunctions: Map<FunctionId, MirImportedFunction>)
         (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
         (conformances: MirConformance list)
         (mutableLocals: Set<LocalId>)
@@ -1357,6 +1389,27 @@ module Pipeline =
                     |> Option.map (fun relations -> method'.HasReceiver, method'.ResultType, relations))
             | _ -> None
 
+        let callable target arguments =
+            match Map.tryFind target functions with
+            | Some callee -> Some(callee.HasReceiver, callee.ResultType, callee.Relations, arguments)
+            | None ->
+                Map.tryFind target importedFunctions
+                |> Option.map (fun callee -> callee.HasReceiver, callee.ResultType, callee.Relations, arguments)
+
+        let terminatorCall =
+            function
+            | Some(MirInvoke(target, arguments, _, _))
+            | Some(MirInvokeNoPanic(target, arguments, _))
+            | Some(MirInvokePanic(target, arguments, _, _))
+            | Some(MirInvokeFailurePanic(target, arguments, _, _, _)) -> callable target arguments
+            | Some(MirInterfaceInvoke(subject, interfaceId, target, arguments, _, _))
+            | Some(MirInterfaceInvokePanic(subject, interfaceId, target, arguments, _, _))
+            | Some(MirInterfaceInvokeFailurePanic(subject, interfaceId, target, arguments, _, _, _)) ->
+                effectiveInterfaceRelations subject interfaceId target
+                |> Option.map (fun (hasReceiver, resultType, relations) ->
+                    hasReceiver, resultType, relations, arguments)
+            | _ -> None
+
         let rec valueBoundary (value: MirValue) path =
             let passed =
                 match value.Kind with
@@ -1369,11 +1422,15 @@ module Pipeline =
                 let call =
                     match passed.Kind with
                     | MirCall(target, arguments) ->
-                        Map.tryFind target functions
-                        |> Option.map (fun callee -> callee.HasReceiver, callee.Relations, arguments)
+                        callable target arguments
+                        |> Option.map (fun (hasReceiver, _, relations, arguments) -> hasReceiver, relations, arguments)
                     | MirInterfaceCall(subject, interfaceId, target, arguments) ->
                         effectiveInterfaceRelations subject interfaceId target
                         |> Option.map (fun (hasReceiver, _, relations) -> hasReceiver, relations, arguments)
+                    | MirInvokeSuccess predecessor ->
+                        Map.tryFind predecessor blocks
+                        |> Option.bind (fun block -> terminatorCall block.Terminator)
+                        |> Option.map (fun (hasReceiver, _, relations, arguments) -> hasReceiver, relations, arguments)
                     | _ -> None
 
                 call
@@ -1413,26 +1470,8 @@ module Pipeline =
 
         let directCall (value: MirValue) =
             match value.Kind with
-            | MirCall(target, arguments) ->
-                Map.tryFind target functions
-                |> Option.map (fun callee -> callee.HasReceiver, callee.ResultType, callee.Relations, arguments)
+            | MirCall(target, arguments) -> callable target arguments
             | MirInterfaceCall(subject, interfaceId, target, arguments) ->
-                effectiveInterfaceRelations subject interfaceId target
-                |> Option.map (fun (hasReceiver, resultType, relations) ->
-                    hasReceiver, resultType, relations, arguments)
-            | _ -> None
-
-        let terminatorCall =
-            function
-            | Some(MirInvoke(target, arguments, _, _))
-            | Some(MirInvokeNoPanic(target, arguments, _))
-            | Some(MirInvokePanic(target, arguments, _, _))
-            | Some(MirInvokeFailurePanic(target, arguments, _, _, _)) ->
-                Map.tryFind target functions
-                |> Option.map (fun callee -> callee.HasReceiver, callee.ResultType, callee.Relations, arguments)
-            | Some(MirInterfaceInvoke(subject, interfaceId, target, arguments, _, _))
-            | Some(MirInterfaceInvokePanic(subject, interfaceId, target, arguments, _, _))
-            | Some(MirInterfaceInvokeFailurePanic(subject, interfaceId, target, arguments, _, _, _)) ->
                 effectiveInterfaceRelations subject interfaceId target
                 |> Option.map (fun (hasReceiver, resultType, relations) ->
                     hasReceiver, resultType, relations, arguments)
@@ -1724,6 +1763,11 @@ module Pipeline =
                 | Some definition ->
                     (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                     |> List.exists (fun field -> canCarryView (Set.add typeId visiting) field.Type)
+                | None when fixedArrays.ContainsKey typeId ->
+                    let array = fixedArrays[typeId]
+
+                    array.Length <> 0UL
+                    && canCarryView (Set.add typeId visiting) array.ElementTypeId
                 | None -> false
 
         let mutable changed = true
@@ -2163,7 +2207,7 @@ module Pipeline =
                 | _ -> None)
 
         if canCarryView Set.empty function'.ResultType && not returned.IsEmpty then
-            match infer typeDefinitions mutableLocals resolvedCall false function' with
+            match infer typeDefinitions fixedArrays mutableLocals resolvedCall false function' with
             | None -> problem <- Some "MIR062 invalid inferred relation summary"
             | Some inferred ->
                 let covers broader narrower =
@@ -2573,7 +2617,10 @@ module Pipeline =
                             | _ -> Error "MIR002 call argument passing mode mismatch")
                         |> List.tryFind Result.isError
                         |> Option.defaultValue (Ok())
-                    | _ -> Error $"MIR003 invalid call target or signature #{FunctionId.value target}"
+                    | Some(parameterModes, parameterTypes, resultType, failureType) ->
+                        Error
+                            $"MIR003 invalid call signature #{FunctionId.value target}: expected %A{parameterModes}/%A{parameterTypes} -> {TypeId.value resultType} fails %A{failureType}, found %A{arguments |> List.map (fun argument -> argument.Type)} -> {TypeId.value value.Type}"
+                    | None -> Error $"MIR003 invalid call target #{FunctionId.value target}"
                 | MirInterfaceCall(subject, interfaceId, target, arguments) when
                     validTypes.Contains subject
                     && (Map.tryFind subject opaqueInterfaces |> Option.forall ((=) interfaceId))
@@ -2901,6 +2948,63 @@ module Pipeline =
 
         verify value
 
+    let private substituteStructuralType
+        (applications: Map<TypeId, MirTypeApplication>)
+        (applicationsByKey: Map<TypeId * TypeId list, MirTypeApplication>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (fixedArraysByKey: Map<TypeId * uint64, TypeId>)
+        substitution
+        root
+        =
+        let resolved = Dictionary<TypeId, TypeId>()
+        let active = HashSet<TypeId>()
+        let pending = Stack<TypeId * bool>()
+        pending.Push(root, false)
+
+        let value typeId =
+            match resolved.TryGetValue typeId with
+            | true, replacement -> replacement
+            | false, _ -> typeId
+
+        while pending.Count > 0 do
+            let typeId, expanded = pending.Pop()
+
+            match Map.tryFind typeId substitution with
+            | Some replacement -> resolved[typeId] <- replacement
+            | None when resolved.ContainsKey typeId -> ()
+            | None when expanded ->
+                active.Remove typeId |> ignore
+
+                match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
+                | None, None -> resolved[typeId] <- typeId
+                | None, Some array ->
+                    let element = value array.ElementTypeId
+
+                    resolved[typeId] <-
+                        Map.tryFind (element, array.Length) fixedArraysByKey
+                        |> Option.defaultValue typeId
+                | Some application, _ ->
+                    let arguments = application.Arguments |> List.map value
+
+                    resolved[typeId] <-
+                        applicationsByKey
+                        |> Map.tryFind (application.TemplateTypeId, arguments)
+                        |> Option.map _.TypeId
+                        |> Option.defaultValue typeId
+            | None when active.Add typeId ->
+                pending.Push(typeId, true)
+
+                match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
+                | Some application, _ ->
+                    application.Arguments
+                    |> List.rev
+                    |> List.iter (fun dependency -> pending.Push(dependency, false))
+                | None, Some array -> pending.Push(array.ElementTypeId, false)
+                | _ -> ()
+            | None -> resolved[typeId] <- typeId
+
+        value root
+
     let private materializeApplications (builtins: BuiltinTypes) concreteOnly (body: UncheckedMir) =
         let templates =
             body.TypeTemplates
@@ -2917,19 +3021,16 @@ module Pipeline =
             |> List.map (fun application -> (application.TemplateTypeId, application.Arguments), application)
             |> Map.ofList
 
-        let rec substitute substitution typeId =
-            match Map.tryFind typeId substitution with
-            | Some replacement -> replacement
-            | None ->
-                match Map.tryFind typeId applications with
-                | None -> typeId
-                | Some application ->
-                    let arguments = application.Arguments |> List.map (substitute substitution)
+        let fixedArrays =
+            body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
 
-                    applicationsByKey
-                    |> Map.tryFind (application.TemplateTypeId, arguments)
-                    |> Option.map _.TypeId
-                    |> Option.defaultValue typeId
+        let fixedArraysByKey =
+            body.FixedArrays
+            |> List.map (fun array -> (array.ElementTypeId, array.Length), array.TypeId)
+            |> Map.ofList
+
+        let substitute =
+            substituteStructuralType applications applicationsByKey fixedArrays fixedArraysByKey
 
         body.TypeApplications
         |> List.filter (fun application -> not concreteOnly || application.Concrete)
@@ -3031,24 +3132,21 @@ module Pipeline =
             |> List.map (fun application -> (application.TemplateFunctionId, application.Arguments), application)
             |> Map.ofList
 
+        let fixedArrays =
+            body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+        let fixedArraysByKey =
+            body.FixedArrays
+            |> List.map (fun array -> (array.ElementTypeId, array.Length), array.TypeId)
+            |> Map.ofList
+
         let concreteTypes =
             (body.Types @ materializeApplications builtins concreteOnly body)
             |> List.map (fun definition -> definition.TypeId, definition)
             |> Map.ofList
 
-        let rec substituteType substitution typeId =
-            match Map.tryFind typeId substitution with
-            | Some replacement -> replacement
-            | None ->
-                match Map.tryFind typeId typeApplications with
-                | None -> typeId
-                | Some application ->
-                    let arguments = application.Arguments |> List.map (substituteType substitution)
-
-                    typeApplicationsByKey
-                    |> Map.tryFind (application.TemplateTypeId, arguments)
-                    |> Option.map _.TypeId
-                    |> Option.defaultValue typeId
+        let substituteType =
+            substituteStructuralType typeApplications typeApplicationsByKey fixedArrays fixedArraysByKey
 
         let substituteFunction substitution functionId =
             match Map.tryFind functionId functionApplications with
@@ -3347,7 +3445,13 @@ module Pipeline =
                         if not (RelationDescriptor.relations materialized.Relations).IsEmpty then
                             None
                         else
-                            infer concreteTypes mutableLocals (fun _ -> None) false materialized
+                            infer
+                                concreteTypes
+                                (body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList)
+                                mutableLocals
+                                (fun _ -> None)
+                                false
+                                materialized
                             |> Option.bind (RelationDescriptor.create >> Result.toOption)
 
                     inferred
@@ -3429,7 +3533,13 @@ module Pipeline =
                             | _ -> None)
                         |> Set.ofList
 
-                    infer typeDefinitions mutableLocals resolveCall true function'
+                    infer
+                        typeDefinitions
+                        (body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList)
+                        mutableLocals
+                        resolveCall
+                        true
+                        function'
                     |> Option.bind (RelationDescriptor.create >> Result.toOption)
                     |> Option.map (fun relations -> { function' with Relations = relations })
                     |> Option.defaultValue function')
@@ -4204,23 +4314,19 @@ module Pipeline =
                 |> List.map (fun application -> (application.TemplateTypeId, application.Arguments), application)
                 |> Map.ofList
 
-            let rec substituteType substitution typeId =
-                match Map.tryFind typeId substitution with
-                | Some replacement -> replacement
-                | None ->
-                    match Map.tryFind typeId typeApplications with
-                    | None -> typeId
-                    | Some application ->
-                        let arguments = application.Arguments |> List.map (substituteType substitution)
+            let fixedArrays =
+                body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
 
-                        typeApplicationsByKey
-                        |> Map.tryFind (application.TemplateTypeId, arguments)
-                        |> Option.map _.TypeId
-                        |> Option.defaultValue typeId
+            let fixedArraysByKey =
+                body.FixedArrays
+                |> List.map (fun array -> (array.ElementTypeId, array.Length), array.TypeId)
+                |> Map.ofList
+
+            let substituteType =
+                substituteStructuralType typeApplications typeApplicationsByKey fixedArrays fixedArraysByKey
 
             let validTypes =
-                effectiveTypes
-                |> List.map _.TypeId
+                (effectiveTypes |> List.map _.TypeId) @ (body.FixedArrays |> List.map _.TypeId)
                 |> Set.ofList
                 |> Set.add builtins.I32
                 |> Set.add builtins.U8
@@ -4241,16 +4347,13 @@ module Pipeline =
                 |> List.fold (fun types typeId -> Set.add typeId types) validTypes
 
             let validTypes =
-                if expectedPhase = SemanticGeneric || expectedPhase = Instantiated then
-                    (body.TypeTemplates
-                     |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
-                    @ (body.FunctionTemplates
-                       |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
-                    @ (body.TypeApplications |> List.map _.TypeId)
-                    @ (body.OpaqueInterfaces |> List.map _.TypeId)
-                    |> List.fold (fun types typeId -> Set.add typeId types) validTypes
-                else
-                    validTypes
+                (body.TypeTemplates
+                 |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+                @ (body.FunctionTemplates
+                   |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+                @ (body.TypeApplications |> List.map _.TypeId)
+                @ (body.OpaqueInterfaces |> List.map _.TypeId)
+                |> List.fold (fun types typeId -> Set.add typeId types) validTypes
 
             let typeDefinitions =
                 effectiveTypes
@@ -4331,6 +4434,9 @@ module Pipeline =
                     false
                 else
                     match Map.tryFind typeId typeDefinitions with
+                    | None when fixedArrays.ContainsKey typeId ->
+                        let array = fixedArrays[typeId]
+                        array.Length <> 0UL && isMustDrop (Set.add typeId visiting) array.ElementTypeId
                     | None -> false
                     | Some definition ->
                         definition.MustDropRoot
@@ -4357,6 +4463,11 @@ module Pipeline =
                     | Some definition ->
                         (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                         |> List.forall (fun field -> dispositionCopy (Set.add typeId visiting) field.Type)
+                    | None when fixedArrays.ContainsKey typeId ->
+                        let array = fixedArrays[typeId]
+
+                        array.Length = 0UL
+                        || dispositionCopy (Set.add typeId visiting) array.ElementTypeId
                     | None -> false
 
             let validResultApplication typeId =
@@ -4398,19 +4509,43 @@ module Pipeline =
                 |> Map.ofList
 
             let signatures =
-                effectiveFunctions
-                |> List.map (fun function' ->
-                    function'.FunctionId,
-                    (function'.Parameters |> List.map _.Mode,
-                     function'.Parameters |> List.map _.Type,
-                     function'.ResultType,
-                     function'.FailureType))
+                (effectiveFunctions
+                 |> List.map (fun function' ->
+                     function'.FunctionId,
+                     (function'.Parameters |> List.map _.Mode,
+                      function'.Parameters |> List.map _.Type,
+                      function'.ResultType,
+                      function'.FailureType)))
+                @ (body.ImportedFunctions
+                   |> List.map (fun imported ->
+                       imported.FunctionId,
+                       (imported.ParameterModes, imported.ParameterTypes, imported.ResultType, imported.FailureType)))
                 |> Map.ofList
 
             let functionsById =
                 effectiveFunctions
                 |> List.map (fun function' -> function'.FunctionId, function')
                 |> Map.ofList
+
+            let importedFunctionsById =
+                body.ImportedFunctions
+                |> List.map (fun imported -> imported.FunctionId, imported)
+                |> Map.ofList
+
+            let importedCleanup owner target =
+                Map.tryFind target importedFunctionsById
+                |> Option.exists (fun cleanup ->
+                    cleanup.IsCleanup
+                    && cleanup.OwnerTypeId = Some owner
+                    && cleanup.HasReceiver
+                    && cleanup.ParameterUsings = [ false ]
+                    && cleanup.ParameterModes = [ Take ]
+                    && cleanup.ParameterTypes = [ owner ]
+                    && cleanup.ResultType = builtins.Unit
+                    && cleanup.FailureType.IsNone
+                    && cleanup.NoAlloc
+                    && not cleanup.MayPanic
+                    && not cleanup.MayTrap)
 
             let invalidSourceMetadata =
                 let authenticSourceMap =
@@ -4496,8 +4631,10 @@ module Pipeline =
                 |> List.tryPick (fun (problem, invalid) -> if invalid then Some problem else None)
 
             let functionRelations =
-                effectiveFunctions
-                |> List.map (fun function' -> function'.FunctionId, function'.Relations)
+                (effectiveFunctions
+                 |> List.map (fun function' -> function'.FunctionId, function'.Relations))
+                @ (body.ImportedFunctions
+                   |> List.map (fun imported -> imported.FunctionId, imported.Relations))
                 |> Map.ofList
 
             let dispositionInterfaceTargets subject interfaceId slot =
@@ -4524,6 +4661,18 @@ module Pipeline =
                 | Some function' when function'.FailureType.IsSome -> None
                 | Some function' when function'.IsCleanup -> Some(Discharged target)
                 | Some _ -> Some(Committed target)
+                | None when
+                    Map.tryFind target importedFunctionsById
+                    |> Option.exists (fun imported ->
+                        imported.OwnerTypeId
+                        |> Option.exists (fun owner -> importedCleanup owner target))
+                    ->
+                    Some(Discharged target)
+                | None when
+                    Map.tryFind target importedFunctionsById
+                    |> Option.exists (fun imported -> not imported.IsCleanup && imported.FailureType.IsNone)
+                    ->
+                    Some(Committed target)
                 | None -> None
 
             let invalidDispositionFailureType (function': MirFunction) =
@@ -4679,7 +4828,13 @@ module Pipeline =
                 |> Map.ofList
 
             let mutable verifiedTakeDispositions =
-                takeDispositionAnalyses |> Map.map (fun _ (dispositions, _) -> dispositions)
+                body.ImportedFunctions
+                |> List.collect (fun imported ->
+                    imported.TakeFailureDispositions
+                    |> List.map (fun (index, values) -> (imported.FunctionId, index), Set.ofList values))
+                |> List.fold
+                    (fun state (key, values) -> Map.add key values state)
+                    (takeDispositionAnalyses |> Map.map (fun _ (dispositions, _) -> dispositions))
 
             let mutable takeDispositionChanged = true
 
@@ -4701,69 +4856,99 @@ module Pipeline =
                         takeDispositionChanged <- true
 
             let invalidTakeDispositions =
-                effectiveFunctions
-                |> List.exists (fun function' ->
-                    let expected =
-                        function'.Parameters
-                        |> List.mapi (fun index parameter -> index, parameter)
-                        |> List.choose (fun (index, parameter) ->
-                            if
-                                function'.FailureType.IsSome
-                                && not (invalidDispositionFailureType function')
-                                && parameter.Mode = Take
-                                && not (dispositionCopy Set.empty parameter.Type)
-                            then
-                                let key = function'.FunctionId, index
-
-                                let values =
-                                    match Map.tryFind key takeDispositionAnalyses with
-                                    | Some(_, dependencies) when
-                                        dependencies
-                                        |> Set.forall (fun dependency ->
-                                            Map.tryFind dependency verifiedTakeDispositions
-                                            |> Option.exists (Set.isEmpty >> not))
-                                        ->
-                                        Map.tryFind key verifiedTakeDispositions |> Option.defaultValue Set.empty
-                                    | _ -> Set.empty
-
-                                Some(index, values |> Set.toList)
+                let invalidImported =
+                    body.ImportedFunctions
+                    |> List.exists (fun import ->
+                        let requiredIndices =
+                            if import.FailureType.IsSome then
+                                List.zip import.ParameterModes import.ParameterTypes
+                                |> List.indexed
+                                |> List.choose (fun (index, (mode, typeId)) ->
+                                    if mode = Take && not (dispositionCopy Set.empty typeId) then
+                                        Some index
+                                    else
+                                        None)
                             else
-                                None)
+                                []
 
-                    if expected |> List.exists (snd >> List.isEmpty) then
-                        true
-                    elif expectedPhase = Primitive || expectedPhase = CodegenReady then
-                        let requiredIndices = expected |> List.map fst
-
-                        expected <> function'.TakeFailureDispositions
-                        || (function'.TakeFailureDispositions |> List.map fst) <> requiredIndices
-                        || (function'.TakeFailureDispositions
-                            |> List.exists (fun (index, dispositions) ->
-                                index < 0
-                                || index >= function'.Parameters.Length
-                                || dispositions.IsEmpty
-                                || dispositions <> (dispositions |> List.distinct |> List.sort)
-                                || (dispositions
+                        (import.TakeFailureDispositions |> List.map fst) <> requiredIndices
+                        || (import.TakeFailureDispositions
+                            |> List.exists (fun (_, values) ->
+                                values.IsEmpty
+                                || values <> (values |> List.distinct |> List.sort)
+                                || (values
                                     |> List.exists (function
                                         | Returned -> false
                                         | Transferred typeId -> not (validTypes.Contains typeId)
-                                        | Discharged target ->
-                                            Map.tryFind target functionsById
-                                            |> Option.forall (fun target' ->
-                                                not target'.IsCleanup || target'.FailureType.IsSome)
-                                        | Committed target ->
-                                            Map.tryFind target functionsById
-                                            |> Option.forall (fun target' ->
-                                                target'.IsCleanup || target'.FailureType.IsSome)))))
-                    else
-                        expected <> function'.TakeFailureDispositions)
+                                        | Discharged target -> directTakeDisposition target <> Some(Discharged target)
+                                        | Committed target -> directTakeDisposition target <> Some(Committed target))))))
+
+                invalidImported
+                || (effectiveFunctions
+                    |> List.exists (fun function' ->
+                        let expected =
+                            function'.Parameters
+                            |> List.mapi (fun index parameter -> index, parameter)
+                            |> List.choose (fun (index, parameter) ->
+                                if
+                                    function'.FailureType.IsSome
+                                    && not (invalidDispositionFailureType function')
+                                    && parameter.Mode = Take
+                                    && not (dispositionCopy Set.empty parameter.Type)
+                                then
+                                    let key = function'.FunctionId, index
+
+                                    let values =
+                                        match Map.tryFind key takeDispositionAnalyses with
+                                        | Some(_, dependencies) when
+                                            dependencies
+                                            |> Set.forall (fun dependency ->
+                                                Map.tryFind dependency verifiedTakeDispositions
+                                                |> Option.exists (Set.isEmpty >> not))
+                                            ->
+                                            Map.tryFind key verifiedTakeDispositions |> Option.defaultValue Set.empty
+                                        | _ -> Set.empty
+
+                                    Some(index, values |> Set.toList)
+                                else
+                                    None)
+
+                        if expected |> List.exists (snd >> List.isEmpty) then
+                            true
+                        elif expectedPhase = Primitive || expectedPhase = CodegenReady then
+                            let requiredIndices = expected |> List.map fst
+
+                            expected <> function'.TakeFailureDispositions
+                            || (function'.TakeFailureDispositions |> List.map fst) <> requiredIndices
+                            || (function'.TakeFailureDispositions
+                                |> List.exists (fun (index, dispositions) ->
+                                    index < 0
+                                    || index >= function'.Parameters.Length
+                                    || dispositions.IsEmpty
+                                    || dispositions <> (dispositions |> List.distinct |> List.sort)
+                                    || (dispositions
+                                        |> List.exists (function
+                                            | Returned -> false
+                                            | Transferred typeId -> not (validTypes.Contains typeId)
+                                            | Discharged target ->
+                                                directTakeDisposition target <> Some(Discharged target)
+                                            | Committed target ->
+                                                directTakeDisposition target <> Some(Committed target)))))
+                        else
+                            expected <> function'.TakeFailureDispositions))
 
             let rec cleanupFunctionSafe visiting functionId =
                 if Set.contains functionId visiting then
                     true
                 else
                     match Map.tryFind functionId functionsById with
-                    | None -> false
+                    | None ->
+                        Map.tryFind functionId importedFunctionsById
+                        |> Option.exists (fun imported ->
+                            imported.FailureType.IsNone
+                            && imported.NoAlloc
+                            && not imported.MayPanic
+                            && not imported.MayTrap)
                     | Some function' when function'.FailureType.IsSome -> false
                     | Some function' ->
                         let visiting = Set.add functionId visiting
@@ -4823,7 +5008,9 @@ module Pipeline =
                     true
                 else
                     match Map.tryFind functionId functionsById with
-                    | None -> false
+                    | None ->
+                        Map.tryFind functionId importedFunctionsById
+                        |> Option.exists (fun imported -> imported.NoAlloc)
                     | Some function' ->
                         let visiting = Set.add functionId visiting
 
@@ -4891,18 +5078,35 @@ module Pipeline =
                             && terminatorSafe block.Terminator)
 
             let functionUsings =
-                effectiveFunctions
-                |> List.map (fun function' -> function'.FunctionId, (function'.Parameters |> List.map _.IsUsing))
+                (effectiveFunctions
+                 |> List.map (fun function' -> function'.FunctionId, (function'.Parameters |> List.map _.IsUsing)))
+                @ (body.ImportedFunctions
+                   |> List.map (fun imported -> imported.FunctionId, imported.ParameterUsings))
+                |> Map.ofList
+
+            let functionDispositions =
+                (effectiveFunctions
+                 |> List.map (fun function' -> function'.FunctionId, function'.TakeFailureDispositions))
+                @ (body.ImportedFunctions
+                   |> List.map (fun imported -> imported.FunctionId, imported.TakeFailureDispositions))
                 |> Map.ofList
 
             let mutable panicFunctions =
-                effectiveFunctions
-                |> List.choose (fun function' ->
-                    if function'.Blocks |> List.exists (fun block -> block.Terminator = Some MirPanic) then
-                        Some function'.FunctionId
-                    else
-                        None)
-                |> Set.ofList
+                Set.union
+                    (effectiveFunctions
+                     |> List.choose (fun function' ->
+                         if function'.Blocks |> List.exists (fun block -> block.Terminator = Some MirPanic) then
+                             Some function'.FunctionId
+                         else
+                             None)
+                     |> Set.ofList)
+                    (body.ImportedFunctions
+                     |> List.choose (fun function' ->
+                         if function'.MayPanic then
+                             Some function'.FunctionId
+                         else
+                             None)
+                     |> Set.ofList)
 
             let mutable panicChanged = true
 
@@ -4954,6 +5158,18 @@ module Pipeline =
                      function'.IsCleanup
                      && (function'.OwnerTypeId |> Option.exists (isMustDrop Set.empty) |> not)))
                 || (effectiveFunctions
+                    |> List.filter _.IsCleanup
+                    |> List.choose _.OwnerTypeId
+                    |> List.countBy id
+                    |> List.exists (fun (_, count) -> count <> 1))
+                || (body.ImportedFunctions
+                    |> List.exists (fun imported ->
+                        imported.IsCleanup
+                        && (imported.OwnerTypeId
+                            |> Option.forall (fun owner ->
+                                not (isMustDrop Set.empty owner)
+                                || not (importedCleanup owner imported.FunctionId)))))
+                || (body.ImportedFunctions
                     |> List.filter _.IsCleanup
                     |> List.choose _.OwnerTypeId
                     |> List.countBy id
@@ -5367,7 +5583,10 @@ module Pipeline =
                     RelationDescriptor.instantiateAssociated selected method'.RelationApplications method'.Relations
                     |> Result.toOption
 
-                let validRelationApplication method' application =
+                let validRelationApplication
+                    (method': MirInterfaceMethod)
+                    (application: AssociatedRelationApplication)
+                    =
                     let offset = if method'.HasReceiver then 1 else 0
 
                     let valid place =
@@ -5477,6 +5696,31 @@ module Pipeline =
                                 || method'.ParameterNames.Length <> method'.ParameterTypes.Length
                                 || method'.ParameterUsings.Length <> method'.ParameterTypes.Length
                                 || method'.ParameterModes.Length <> method'.ParameterTypes.Length
+                                || (let required =
+                                        if method'.FailureType.IsSome then
+                                            List.zip method'.ParameterModes method'.ParameterTypes
+                                            |> List.indexed
+                                            |> List.choose (fun (index, (mode, typeId)) ->
+                                                if mode = Take && not (dispositionCopy Set.empty typeId) then
+                                                    Some index
+                                                else
+                                                    None)
+                                        else
+                                            []
+
+                                    method'.TakeFailureDispositions |> List.map fst <> required
+                                    || method'.TakeFailureDispositions
+                                       |> List.exists (fun (_, values) ->
+                                           values.IsEmpty
+                                           || values <> (values |> List.distinct |> List.sort)
+                                           || values
+                                              |> List.exists (function
+                                                  | Returned -> false
+                                                  | Transferred typeId -> not (validTypes.Contains typeId)
+                                                  | Discharged target ->
+                                                      directTakeDisposition target <> Some(Discharged target)
+                                                  | Committed target ->
+                                                      directTakeDisposition target <> Some(Committed target))))
                                 || method'.RelationApplications.Length
                                    <> (method'.RelationApplications |> List.map _.Name |> Set.ofList |> Set.count)
                                 || (RelationDescriptor.validateSignature
@@ -5588,6 +5832,17 @@ module Pipeline =
                                     match Map.tryFind slot interfaceMethods with
                                     | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
                                         Map.tryFind target functionUsings <> Some method'.ParameterUsings
+                                        || Map.tryFind target functionDispositions
+                                           <> Some(
+                                               method'.TakeFailureDispositions
+                                               |> List.map (fun (index, values) ->
+                                                   index,
+                                                   values
+                                                   |> List.map (function
+                                                       | Transferred typeId ->
+                                                           Transferred(substituteType substitution typeId)
+                                                       | value -> value))
+                                           )
                                         || (effectiveMethodRelations conformance.AssociatedRelations method'
                                             |> Option.bind (fun expected ->
                                                 match Map.tryFind target functionsById with
@@ -5619,6 +5874,9 @@ module Pipeline =
                     true
                 else
                     match Map.tryFind typeId typeDefinitions with
+                    | None when fixedArrays.ContainsKey typeId ->
+                        let array = fixedArrays[typeId]
+                        hasValueCycle (Set.add typeId visiting) array.ElementTypeId
                     | None -> false
                     | Some definition ->
                         (definition.Fields @ (definition.Cases |> List.collect _.Fields))
@@ -5634,6 +5892,9 @@ module Pipeline =
                     | Some definition ->
                         (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                         |> List.exists (fun field -> containsBox (Set.add typeId visiting) field.Type)
+                    | None when fixedArrays.ContainsKey typeId ->
+                        let array = fixedArrays[typeId]
+                        array.Length <> 0UL && containsBox (Set.add typeId visiting) array.ElementTypeId
                     | None -> false
 
             if invalidTransferPlacement then
@@ -5652,6 +5913,18 @@ module Pipeline =
                 Error "MIR059 function exceeds declared effect ceiling"
             elif
                 typeDefinitions.Count <> effectiveTypes.Length
+                || fixedArrays.Count <> body.FixedArrays.Length
+                || (body.FixedArrays
+                    |> List.map (fun array -> array.ElementTypeId, array.Length)
+                    |> Set.ofList
+                    |> Set.count)
+                   <> body.FixedArrays.Length
+                || (body.FixedArrays
+                    |> List.exists (fun array ->
+                        array.TypeId = array.ElementTypeId
+                        || typeDefinitions.ContainsKey array.TypeId
+                        || not (validTypes.Contains array.ElementTypeId)
+                        || hasValueCycle Set.empty array.TypeId))
                 || (effectiveTypes
                     |> List.exists (fun definition ->
                         definition.TypeId = builtins.I32
@@ -5741,7 +6014,7 @@ module Pipeline =
                 Error "MIR060 invalid erased interface type position"
             elif
                 invalidCleanupRoles
-                || signatures.Count <> effectiveFunctions.Length
+                || signatures.Count <> effectiveFunctions.Length + body.ImportedFunctions.Length
                 || bodyIds.Count <> effectiveFunctions.Length
                 || (localIds |> Set.ofList |> Set.count) <> localIds.Length
                 || not (signatures.ContainsKey body.MainFunctionId)
@@ -5921,7 +6194,11 @@ module Pipeline =
                             let boundaryProblem, _ =
                                 verifyBoundaryLoans
                                     typeDefinitions
+                                    fixedArrays
                                     functionsById
+                                    (body.ImportedFunctions
+                                     |> List.map (fun imported -> imported.FunctionId, imported)
+                                     |> Map.ofList)
                                     interfaceMethods
                                     body.Conformances
                                     mutableLocals
@@ -5950,22 +6227,24 @@ module Pipeline =
                                     match value.Kind with
                                     | MirCall(target, [ argument ]) when
                                         value.Type = builtins.Unit
-                                        && (Map.tryFind target functionsById |> Option.exists _.IsCleanup)
+                                        && ((Map.tryFind target functionsById |> Option.exists _.IsCleanup)
+                                            || importedCleanup argument.Type target)
                                         ->
                                         match argument.Kind with
                                         | MirPass(0, Take, true, None, passed) ->
                                             match passed.Kind with
                                             | MirLoadLocal owner when argument.Type = passed.Type ->
                                                 Map.tryFind owner locals = Some passed.Type
-                                                && (Map.tryFind target functionsById
-                                                    |> Option.exists (fun cleanup ->
-                                                        cleanup.IsCleanup
-                                                        && cleanup.OwnerTypeId = Some passed.Type
-                                                        && cleanup.Parameters.Length = 1
-                                                        && cleanup.Parameters.Head.Mode = Take
-                                                        && cleanup.Parameters.Head.Type = passed.Type
-                                                        && cleanup.ResultType = builtins.Unit
-                                                        && cleanup.FailureType.IsNone))
+                                                && ((Map.tryFind target functionsById
+                                                     |> Option.exists (fun cleanup ->
+                                                         cleanup.IsCleanup
+                                                         && cleanup.OwnerTypeId = Some passed.Type
+                                                         && cleanup.Parameters.Length = 1
+                                                         && cleanup.Parameters.Head.Mode = Take
+                                                         && cleanup.Parameters.Head.Type = passed.Type
+                                                         && cleanup.ResultType = builtins.Unit
+                                                         && cleanup.FailureType.IsNone))
+                                                    || importedCleanup passed.Type target)
                                             | _ -> false
                                         | _ -> false
                                     | MirCall(target, arguments) when value.Type = builtins.Unit ->
@@ -6343,6 +6622,9 @@ module Pipeline =
                                     true
                                 else
                                     match Map.tryFind typeId typeDefinitions with
+                                    | None when fixedArrays.ContainsKey typeId ->
+                                        let array = fixedArrays[typeId]
+                                        array.Length = 0UL || isCopy (Set.add typeId visiting) array.ElementTypeId
                                     | None -> false
                                     | Some definition ->
                                         match definition.Kind with
@@ -6705,15 +6987,16 @@ module Pipeline =
                                             && available.Contains local
                                             && not (mutableLocals.Contains local)
                                             && isMustDrop Set.empty typeId
-                                            && (Map.tryFind target functionsById
-                                                |> Option.exists (fun cleanup ->
-                                                    cleanup.IsCleanup
-                                                    && cleanup.OwnerTypeId = Some typeId
-                                                    && cleanup.Parameters.Length = 1
-                                                    && cleanup.Parameters.Head.Mode = Take
-                                                    && cleanup.Parameters.Head.Type = typeId
-                                                    && cleanup.ResultType = builtins.Unit
-                                                    && cleanup.FailureType.IsNone))
+                                            && ((Map.tryFind target functionsById
+                                                 |> Option.exists (fun cleanup ->
+                                                     cleanup.IsCleanup
+                                                     && cleanup.OwnerTypeId = Some typeId
+                                                     && cleanup.Parameters.Length = 1
+                                                     && cleanup.Parameters.Head.Mode = Take
+                                                     && cleanup.Parameters.Head.Type = typeId
+                                                     && cleanup.ResultType = builtins.Unit
+                                                     && cleanup.FailureType.IsNone))
+                                                || importedCleanup typeId target)
                                             ->
                                             ()
                                         | MirRunCleanups cleanupIds when
@@ -8509,142 +8792,7 @@ module Pipeline =
     let lower builtins (verifiedHir: VerifiedHir) =
         let hir = Hir.value verifiedHir
 
-        let applicationTargets =
-            hir.FunctionApplications
-            |> List.map (fun application -> application.FunctionId, application.TemplateFunctionId)
-            |> Map.ofList
-
-        let interfaceTargets =
-            hir.Conformances
-            |> List.collect _.MethodBindings
-            |> List.groupBy fst
-            |> List.map (fun (slot, targets) -> slot, (targets |> List.map snd))
-            |> Map.ofList
-
-        let rec panicFacts (expression: HirExpression) =
-            let many values =
-                values
-                |> List.map panicFacts
-                |> List.fold
-                    (fun (panics, calls) (nextPanics, nextCalls) -> panics || nextPanics, calls @ nextCalls)
-                    (false, [])
-
-            match expression.Kind with
-            | HirPanic -> true, []
-            | HirCall(target, _, failure, arguments) ->
-                let panics, calls = many arguments
-
-                let conversions =
-                    match failure with
-                    | Some(HirPropagate(HirFailureFrom functionId)) -> [ functionId ]
-                    | _ -> []
-
-                panics,
-                (Map.tryFind target applicationTargets |> Option.defaultValue target)
-                :: (conversions @ calls)
-            | HirInterfaceCall(_, _, slot, _, failure, arguments) ->
-                let panics, calls = many arguments
-
-                let conversions =
-                    match failure with
-                    | Some(HirPropagate(HirFailureFrom functionId)) -> [ functionId ]
-                    | _ -> []
-
-                panics,
-                (Map.tryFind slot interfaceTargets |> Option.defaultValue [])
-                @ conversions
-                @ calls
-            | HirPass(_, _, _, _, value)
-            | HirUnary(_, value)
-            | HirField(value, _)
-            | HirIs(value, _, _, _)
-            | HirAttempt(value, _, _, _, _) -> panicFacts value
-            | HirFail(_, value, _, failure) ->
-                let panics, calls = panicFacts value
-
-                match failure with
-                | HirPropagate(HirFailureFrom functionId) -> panics, functionId :: calls
-                | _ -> panics, calls
-            | HirTryResult(value, _, _, _, _, _, _, failure) ->
-                let panics, calls = panicFacts value
-
-                match failure with
-                | HirPropagate(HirFailureFrom functionId) -> panics, functionId :: calls
-                | _ -> panics, calls
-            | HirBinary(left, _, right) -> many [ left; right ]
-            | HirProduct(_, fields) -> fields |> List.map snd |> many
-            | HirSumCase(_, _, values) -> many values
-            | HirMatch(subject, _, arms, _) ->
-                subject
-                :: (arms
-                    |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
-                |> many
-            | HirCatch(value, _, handler, _) -> many [ value; handler ]
-            | _ -> false, []
-
-        let rec statementFacts statement =
-            match statement with
-            | HirLocalDeclaration(_, _, value, _)
-            | HirAssignment(_, value, _)
-            | HirExpressionStatement(value, _)
-            | HirReturn(_, value, _) -> panicFacts value
-            | HirFieldAssignment(target, value, _) ->
-                let firstPanic, firstCalls = panicFacts target
-                let secondPanic, secondCalls = panicFacts value
-                firstPanic || secondPanic, firstCalls @ secondCalls
-            | HirIf(condition, yes, no, _) ->
-                sequenceFacts (HirExpressionStatement(condition, condition.Origin) :: yes @ no)
-            | HirWhile(condition, body, _) ->
-                sequenceFacts (HirExpressionStatement(condition, condition.Origin) :: body)
-            | HirLoop(body, _)
-            | HirBlock(body, _) -> sequenceFacts body
-            | _ -> false, []
-
-        and sequenceFacts statements =
-            statements
-            |> List.map statementFacts
-            |> List.fold
-                (fun (panics, calls) (nextPanics, nextCalls) -> panics || nextPanics, calls @ nextCalls)
-                (false, [])
-
-        let bodies = hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body)
-
-        let facts =
-            bodies
-            |> List.map (fun body -> body.FunctionId, sequenceFacts body.Statements)
-            |> Map.ofList
-
-        let mutable panicFunctions =
-            facts
-            |> Map.toSeq
-            |> Seq.choose (fun (functionId, (panics, _)) -> if panics then Some functionId else None)
-            |> Set.ofSeq
-
-        let mutable changed = true
-
-        while changed do
-            let next =
-                facts
-                |> Map.fold
-                    (fun state functionId (_, calls) ->
-                        if calls |> List.exists panicFunctions.Contains then
-                            Set.add functionId state
-                        else
-                            state)
-                    panicFunctions
-
-            changed <- next <> panicFunctions
-            panicFunctions <- next
-
-        panicFunctions <-
-            hir.FunctionApplications
-            |> List.fold
-                (fun state application ->
-                    if state.Contains application.TemplateFunctionId then
-                        Set.add application.FunctionId state
-                    else
-                        state)
-                panicFunctions
+        let panicFunctions, _ = Hir.exitFacts verifiedHir
 
         let panicInterfaceMethods =
             hir.Conformances
@@ -8667,19 +8815,63 @@ module Pipeline =
             |> List.map (fun application -> (application.TemplateTypeId, application.Arguments), application)
             |> Map.ofList
 
-        let rec substitute substitution typeId =
-            match Map.tryFind typeId substitution with
-            | Some replacement -> replacement
-            | None ->
-                match Map.tryFind typeId applications with
-                | None -> typeId
-                | Some application ->
-                    let arguments = application.Arguments |> List.map (substitute substitution)
+        let fixedArrays =
+            hir.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
 
-                    applicationsByKey
-                    |> Map.tryFind (application.TemplateTypeId, arguments)
-                    |> Option.map _.TypeId
-                    |> Option.defaultValue typeId
+        let fixedArraysByKey =
+            hir.FixedArrays
+            |> List.map (fun array -> (array.ElementTypeId, array.Length), array.TypeId)
+            |> Map.ofList
+
+        let substitute substitution root =
+            let resolved = Dictionary<TypeId, TypeId>()
+            let active = HashSet<TypeId>()
+            let pending = Stack<TypeId * bool>()
+            pending.Push(root, false)
+
+            let value typeId =
+                match resolved.TryGetValue typeId with
+                | true, replacement -> replacement
+                | false, _ -> typeId
+
+            while pending.Count > 0 do
+                let typeId, expanded = pending.Pop()
+
+                match Map.tryFind typeId substitution with
+                | Some replacement -> resolved[typeId] <- replacement
+                | None when resolved.ContainsKey typeId -> ()
+                | None when expanded ->
+                    active.Remove typeId |> ignore
+
+                    match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
+                    | None, None -> resolved[typeId] <- typeId
+                    | None, Some array ->
+                        let element = value array.ElementTypeId
+
+                        resolved[typeId] <-
+                            Map.tryFind (element, array.Length) fixedArraysByKey
+                            |> Option.defaultValue typeId
+                    | Some application, _ ->
+                        let arguments = application.Arguments |> List.map value
+
+                        resolved[typeId] <-
+                            applicationsByKey
+                            |> Map.tryFind (application.TemplateTypeId, arguments)
+                            |> Option.map _.TypeId
+                            |> Option.defaultValue typeId
+                | None when active.Add typeId ->
+                    pending.Push(typeId, true)
+
+                    match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
+                    | Some application, _ ->
+                        application.Arguments
+                        |> List.rev
+                        |> List.iter (fun dependency -> pending.Push(dependency, false))
+                    | None, Some array -> pending.Push(array.ElementTypeId, false)
+                    | _ -> ()
+                | None -> resolved[typeId] <- typeId
+
+            value root
 
         let materializedApplications =
             hir.TypeApplications
@@ -8732,6 +8924,9 @@ module Pipeline =
                 false
             else
                 match Map.tryFind typeId typeDefinitions with
+                | None when fixedArrays.ContainsKey typeId ->
+                    let array = fixedArrays[typeId]
+                    array.Length <> 0UL && carriesView (Set.add typeId visiting) array.ElementTypeId
                 | None -> true
                 | Some definition when
                     definition.Kind = HirViewStruct
@@ -8911,6 +9106,12 @@ module Pipeline =
                       FieldIds = application.FieldIds
                       CaseIds = application.CaseIds
                       Concrete = application.Concrete })
+              FixedArrays =
+                hir.FixedArrays
+                |> List.map (fun array ->
+                    { TypeId = array.TypeId
+                      ElementTypeId = array.ElementTypeId
+                      Length = array.Length })
               FunctionTemplates =
                 loweredTemplates
                 |> List.map (fun (template, (function', _)) ->
@@ -8925,6 +9126,25 @@ module Pipeline =
                       Arguments = application.Arguments
                       LocalIds = application.LocalIds
                       Concrete = application.Concrete })
+              ImportedFunctions =
+                hir.ImportedFunctions
+                |> List.map (fun imported ->
+                    { FunctionId = imported.FunctionId
+                      Name = imported.Name
+                      LinkName = imported.LinkName
+                      OwnerTypeId = imported.OwnerTypeId
+                      IsCleanup = imported.IsCleanup
+                      HasReceiver = imported.HasReceiver
+                      ParameterUsings = imported.ParameterUsings
+                      ParameterModes = imported.ParameterModes
+                      ParameterTypes = imported.ParameterTypes
+                      TakeFailureDispositions = imported.TakeFailureDispositions
+                      ResultType = imported.ResultType
+                      FailureType = imported.FailureType
+                      NoAlloc = imported.NoAlloc
+                      MayPanic = imported.MayPanic
+                      MayTrap = imported.MayTrap
+                      Relations = imported.Relations })
               Interfaces =
                 hir.Interfaces
                 |> List.map (fun interface' ->
@@ -8956,6 +9176,7 @@ module Pipeline =
                               ParameterUsings = method'.ParameterUsings
                               ParameterModes = method'.ParameterModes
                               ParameterTypes = method'.ParameterTypes
+                              TakeFailureDispositions = method'.TakeFailureDispositions
                               ResultType = method'.ResultType
                               FailureType = method'.FailureType
                               Pure = method'.Pure
@@ -9254,7 +9475,15 @@ module Pipeline =
 
                 panics
 
-            let mutable panicFunctions = Set.empty
+            let mutable panicFunctions =
+                body.ImportedFunctions
+                |> List.choose (fun function' ->
+                    if function'.MayPanic then
+                        Some function'.FunctionId
+                    else
+                        None)
+                |> Set.ofList
+
             let mutable changed = true
 
             while changed do
@@ -10054,7 +10283,11 @@ module Pipeline =
 
             verifyBoundaryLoans
                 typeDefinitions
+                (body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList)
                 functionsById
+                (body.ImportedFunctions
+                 |> List.map (fun imported -> imported.FunctionId, imported)
+                 |> Map.ofList)
                 interfaceMethods
                 body.Conformances
                 mutableLocals

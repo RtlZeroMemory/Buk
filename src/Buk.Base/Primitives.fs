@@ -28,6 +28,17 @@ module ContentHash =
 
     let value (ContentHash value) = value
 
+    let tryParse (value: string) =
+        if
+            not (isNull value)
+            && value.Length = 64
+            && value
+               |> Seq.forall (fun character -> Char.IsAsciiHexDigit character && not (Char.IsUpper character))
+        then
+            Some(ContentHash value)
+        else
+            None
+
 type SourceFileId = private SourceFileId of int
 type ModuleId = private ModuleId of int
 type BodyId = private BodyId of int

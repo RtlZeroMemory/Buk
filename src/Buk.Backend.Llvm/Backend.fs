@@ -21,7 +21,7 @@ module Backend =
             LLVM.InitializeX86TargetMC()
             LLVM.InitializeX86AsmPrinter()
 
-    let private withModule unit action =
+    let private withModule functionSymbols emitStartup unit action =
         if not (Abi.verify unit) then
             Error $"LLVM001 unsupported target '{unit.Abi.Target.Triple}'"
         else
@@ -158,6 +158,9 @@ module Backend =
                                     false
                                 )
                         | PlannedAddress _ -> ()
+                        | PlannedFixedArray(payload, length) ->
+                            userTypes[definition.TypeId]
+                                .StructSetBody([| LLVMTypeRef.CreateArray2(llvmType payload, length) |], false)
                         | PlannedAggregate ->
                             userTypes[definition.TypeId]
                                 .StructSetBody(definition.Elements |> List.map llvmType |> List.toArray, false)
@@ -341,11 +344,37 @@ module Backend =
                                 false
                             )
 
-                        let symbol = $"buk_fn_{FunctionId.value function'.FunctionId}"
+                        let symbol =
+                            Map.tryFind function'.FunctionId functionSymbols
+                            |> Option.defaultValue $"buk_fn_{FunctionId.value function'.FunctionId}"
 
                         functions.Add(
                             function'.FunctionId,
                             (llvmModule.AddFunction(symbol, functionType), functionType)
+                        )
+
+                    for imported in mir.ImportedFunctions do
+                        let functionType =
+                            LLVMTypeRef.CreateFunction(
+                                (if exitTypes.ContainsKey imported.FunctionId then
+                                     exitTypes[imported.FunctionId]
+                                 else
+                                     llvmType imported.ResultType),
+                                List.zip imported.ParameterModes imported.ParameterTypes
+                                |> List.map (fun (mode, typeId) ->
+                                    let type' = llvmType typeId
+
+                                    if mode = Change then
+                                        LLVMTypeRef.CreatePointer(type', 0u)
+                                    else
+                                        type')
+                                |> List.toArray,
+                                false
+                            )
+
+                        functions.Add(
+                            imported.FunctionId,
+                            (llvmModule.AddFunction(imported.LinkName, functionType), functionType)
                         )
 
                     let interfaces =
@@ -1045,12 +1074,12 @@ module Backend =
                         for block in function'.Blocks do
                             match block.Terminator with
                             | Some(MirInvoke(target, _, _, _)) ->
-                                let target = mirFunctions[target]
+                                let target = exits[target]
 
                                 invokeSlots.Add(
                                     block.Id,
                                     (builder.BuildAlloca(
-                                        llvmType target.ResultType,
+                                        llvmType target.SuccessType,
                                         $"invoke_success_{BlockId.value block.Id}"
                                      ),
                                      builder.BuildAlloca(
@@ -1059,32 +1088,32 @@ module Backend =
                                      ))
                                 )
                             | Some(MirInvokePanic(target, _, _, _)) ->
-                                let target = mirFunctions[target]
+                                let target = exits[target]
 
                                 let success =
                                     builder.BuildAlloca(
-                                        llvmType target.ResultType,
+                                        llvmType target.SuccessType,
                                         $"invoke_success_{BlockId.value block.Id}"
                                     )
 
                                 invokeSlots.Add(block.Id, (success, success))
                             | Some(MirInvokeNoPanic(target, _, _)) ->
-                                let target = mirFunctions[target]
+                                let target = exits[target]
 
                                 let success =
                                     builder.BuildAlloca(
-                                        llvmType target.ResultType,
+                                        llvmType target.SuccessType,
                                         $"invoke_success_{BlockId.value block.Id}"
                                     )
 
                                 invokeSlots.Add(block.Id, (success, success))
                             | Some(MirInvokeFailurePanic(target, _, _, _, _)) ->
-                                let target = mirFunctions[target]
+                                let target = exits[target]
 
                                 invokeSlots.Add(
                                     block.Id,
                                     (builder.BuildAlloca(
-                                        llvmType target.ResultType,
+                                        llvmType target.SuccessType,
                                         $"invoke_success_{BlockId.value block.Id}"
                                      ),
                                      builder.BuildAlloca(
@@ -1796,6 +1825,9 @@ module Backend =
                     else
                         builder.BuildRet result |> ignore
 
+                    if not emitStartup then
+                        startup.DeleteFunction()
+
                     llvmModule.Verify LLVMVerifierFailureAction.LLVMReturnStatusAction
                     action llvmModule
                 finally
@@ -1804,10 +1836,13 @@ module Backend =
                 Error $"LLVM002 {problem.Message}"
 
     let render unit =
-        withModule unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
+        withModule Map.empty true unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
 
-    let emitObject unit =
-        withModule unit (fun llvmModule ->
+    let renderLibrary functionSymbols unit =
+        withModule functionSymbols false unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
+
+    let private emitObjectWith functionSymbols emitStartup unit =
+        withModule functionSymbols emitStartup unit (fun llvmModule ->
             let root =
                 Path.Combine(Path.GetTempPath(), "buk-object-" + Guid.NewGuid().ToString("N"))
 
@@ -1845,3 +1880,8 @@ module Backend =
                     && Path.GetFileName(resolved).StartsWith("buk-object-", StringComparison.Ordinal)
                 then
                     Directory.Delete(resolved, true))
+
+    let emitObject unit = emitObjectWith Map.empty true unit
+
+    let emitLibraryObject functionSymbols unit =
+        emitObjectWith functionSymbols false unit

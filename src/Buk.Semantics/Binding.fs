@@ -160,6 +160,26 @@ type BoundFunction =
       Body: BoundBody
       Origin: TextRange }
 
+type ImportedFunction =
+    { FunctionId: FunctionId
+      BodyId: BodyId
+      Name: string
+      LinkName: string
+      OwnerTypeId: TypeId option
+      IsCleanup: bool
+      HasReceiver: bool
+      ParameterNames: string list
+      ParameterUsings: bool list
+      ParameterModes: PassingMode list
+      ParameterTypes: TypeId list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      ResultType: TypeId
+      FailureType: TypeId option
+      NoAlloc: bool
+      MayPanic: bool
+      MayTrap: bool
+      Relations: RelationDescriptor }
+
 type SemanticTypeKind =
     | StructType
     | ViewStructType
@@ -212,9 +232,27 @@ type SemanticTypeApplication =
       CaseIds: (CaseId * CaseId) list
       Concrete: bool }
 
+type SemanticFixedArray =
+    { TypeId: TypeId
+      ElementTypeId: TypeId
+      Length: uint64 }
+
+type SemanticConstraint =
+    { Subject: TypeId
+      InterfaceId: InterfaceId
+      Arguments: TypeId list }
+
+type ImportedGenericFunction =
+    { Function: ImportedFunction
+      GenericParameters: SemanticGenericParameter list
+      Constraints: SemanticConstraint list
+      Pure: bool
+      NoAlloc: bool }
+
 type SemanticFunctionTemplate =
     { Function: BoundFunction
-      Parameters: SemanticGenericParameter list }
+      Parameters: SemanticGenericParameter list
+      Constraints: SemanticConstraint list }
 
 type SemanticFunctionApplication =
     { FunctionId: FunctionId
@@ -223,11 +261,6 @@ type SemanticFunctionApplication =
       Arguments: TypeId list
       LocalIds: (LocalId * LocalId) list
       Concrete: bool }
-
-type SemanticConstraint =
-    { Subject: TypeId
-      InterfaceId: InterfaceId
-      Arguments: TypeId list }
 
 type SemanticInterfaceMethod =
     { FunctionId: FunctionId
@@ -238,6 +271,7 @@ type SemanticInterfaceMethod =
       ParameterUsings: bool list
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
       FailureType: TypeId option
       Pure: bool
@@ -284,14 +318,17 @@ type SemanticErasedInterface =
 
 type BoundModule =
     { ModuleId: ModuleId
+      Context: SemanticContext
       Name: string
       FileId: SourceFileId
       Types: SemanticTypeDefinition list
       TypeTemplates: SemanticTypeTemplate list
       TypeApplications: SemanticTypeApplication list
+      FixedArrays: SemanticFixedArray list
       Functions: BoundFunction list
       FunctionTemplates: SemanticFunctionTemplate list
       FunctionApplications: SemanticFunctionApplication list
+      ImportedFunctions: ImportedFunction list
       Interfaces: SemanticInterface list
       Conformances: SemanticConformance list
       OpaqueInterfaces: SemanticOpaqueInterface list
@@ -343,30 +380,39 @@ type private InterfaceHeader =
       Name: string
       Parameters: SemanticGenericParameter list }
 
+type private InterfaceReference =
+    { InterfaceId: InterfaceId
+      SelfTypeId: TypeId
+      Name: string
+      Parameters: SemanticGenericParameter list
+      Origin: TextRange }
+
 type private ConformanceDraft =
     { ConformanceId: ConformanceId
       Syntax: ConformanceSyntax
       TargetTypeId: TypeId
-      Interface: InterfaceHeader
+      Interface: InterfaceReference
       InterfaceArguments: TypeId list
       Parameters: SemanticGenericParameter list }
 
 type private OpaqueInterfaceDraft =
     { TypeId: TypeId
-      Interface: InterfaceHeader
+      Interface: InterfaceReference
       InterfaceArguments: TypeId list
       mutable FunctionId: FunctionId option
       mutable ImplementerTypeId: TypeId option }
 
 type private ErasedInterfaceDraft =
     { TypeId: TypeId
-      Interface: InterfaceHeader
+      Interface: InterfaceReference
       InterfaceArguments: TypeId list }
 
 type private TypeApplicationDraft =
     { TypeId: TypeId
       Template: TypeApplicationTemplate
       Arguments: TypeId list
+      Imported: bool
+      ImportedConcrete: bool option
       mutable FieldIds: (FieldId * FieldId) list
       mutable CaseIds: (CaseId * CaseId) list }
 
@@ -831,6 +877,8 @@ module Binding =
         (resolveType: TypeSyntax option -> Result<TypeId, Diagnostic>)
         (resolveTypeExpression: ExpressionSyntax -> Result<TypeId, Diagnostic>)
         (resolveFunctionExpression: ExpressionSyntax -> Result<FunctionHeader, Diagnostic>)
+        (resolveInferredFunction: FunctionHeader -> TypeId list -> Result<FunctionHeader, Diagnostic>)
+        (containsInferenceType: Set<TypeId> -> TypeId -> bool)
         (isResultApplication: TypeId -> bool)
         (resolveInterfaceMethod:
             TypeId
@@ -862,6 +910,7 @@ module Binding =
         let mutable context = initialContext
         let mutable captureFailure = false
         let mutable expectedType = None
+        let mutable inferenceTypes = Set.empty<TypeId>
         let mutable deferredLocals = Set.empty<LocalId>
         let mutable armedUses = Map.empty<LocalId, CleanupId>
         let mutable ownerScopeDepth = 0
@@ -1656,9 +1705,14 @@ module Binding =
                                              (expressionRange operand)
                                              "scoped erased dispatch requires a stable local value"
                                      )
+                             | _ when containsInferenceType inferenceTypes expectedType ->
+                                 bindWithoutExpected bindExpression operand
                              | _ -> bindExpected expectedType bindExpression operand)
                             |> Result.bind (fun value ->
-                                if value.Type <> expectedType then
+                                if
+                                    value.Type <> expectedType
+                                    && not (containsInferenceType inferenceTypes expectedType)
+                                then
                                     Error(
                                         diagnostic
                                             "SEM019"
@@ -1916,6 +1970,38 @@ module Binding =
                         else
                             Ok values)
 
+            let bindCallValues (name: Token) (target: FunctionHeader) values =
+                match target.FailureType with
+                | None ->
+                    Ok
+                        { Kind = BoundCall(target.FunctionId, None, None, values)
+                          Type = target.ResultType
+                          Origin = range }
+                | Some failureType when captureFailure ->
+                    Ok
+                        { Kind = BoundCall(target.FunctionId, Some failureType, Some BoundCapture, values)
+                          Type = target.ResultType
+                          Origin = range }
+                | Some failureType ->
+                    match header.FailureType with
+                    | None ->
+                        Error(
+                            diagnostic
+                                "SEM127"
+                                tree
+                                range
+                                $"call to failing function '{name.Text}' requires catch or attempt"
+                        )
+                    | Some ambient ->
+                        resolveFailureConversion failureType ambient range
+                        |> Result.map (fun conversion ->
+                            validateMustDropExit true range
+
+                            { Kind =
+                                BoundCall(target.FunctionId, Some failureType, Some(BoundPropagate conversion), values)
+                              Type = target.ResultType
+                              Origin = range })
+
             let bindCall (name: Token) (target: FunctionHeader) arguments =
                 bindArguments
                     name
@@ -1924,42 +2010,39 @@ module Binding =
                     target.ParameterModes
                     target.ParameterTypes
                     arguments
-                |> Result.bind (fun values ->
-                    match target.FailureType with
-                    | None ->
-                        Ok
-                            { Kind = BoundCall(target.FunctionId, None, None, values)
-                              Type = target.ResultType
-                              Origin = range }
-                    | Some failureType when captureFailure ->
-                        Ok
-                            { Kind = BoundCall(target.FunctionId, Some failureType, Some BoundCapture, values)
-                              Type = target.ResultType
-                              Origin = range }
-                    | Some failureType ->
-                        match header.FailureType with
-                        | None ->
-                            Error(
-                                diagnostic
-                                    "SEM127"
-                                    tree
-                                    range
-                                    $"call to failing function '{name.Text}' requires catch or attempt"
-                            )
-                        | Some ambient ->
-                            resolveFailureConversion failureType ambient range
-                            |> Result.map (fun conversion ->
-                                validateMustDropExit true range
+                |> Result.bind (bindCallValues name target)
 
-                                { Kind =
-                                    BoundCall(
-                                        target.FunctionId,
-                                        Some failureType,
-                                        Some(BoundPropagate conversion),
-                                        values
-                                    )
-                                  Type = target.ResultType
-                                  Origin = range }))
+            let bindInferredCall (name: Token) (target: FunctionHeader) arguments =
+                let previous = inferenceTypes
+                inferenceTypes <- target.GenericParameters |> List.map _.TypeId |> Set.ofList
+
+                let values =
+                    bindArguments
+                        name
+                        target.ParameterNames
+                        target.ParameterUsings
+                        target.ParameterModes
+                        target.ParameterTypes
+                        arguments
+
+                inferenceTypes <- previous
+
+                values
+                |> Result.bind (fun values ->
+                    let actualTypes =
+                        values
+                        |> List.choose (fun value ->
+                            match value.Kind with
+                            | BoundPass(index, _, _, _, _) -> Some(index, value.Type)
+                            | _ -> None)
+                        |> Map.ofList
+                        |> fun byIndex ->
+                            [ 0 .. target.ParameterTypes.Length - 1 ]
+                            |> List.map (fun index ->
+                                Map.tryFind index byIndex |> Option.defaultValue target.ParameterTypes[index])
+
+                    resolveInferredFunction target actualTypes
+                    |> Result.bind (fun application -> bindCallValues name application values))
 
             let bindInterfaceCall
                 (name: Token)
@@ -2739,8 +2822,7 @@ module Binding =
             | CallExpression(NameExpression name, arguments, _) ->
                 match headers |> Map.tryFind name.Text with
                 | None -> Error(diagnostic "SEM017" tree name.Range $"unknown function '{name.Text}'")
-                | Some target when not target.GenericParameters.IsEmpty ->
-                    Error(diagnostic "SEM083" tree name.Range $"generic function '{name.Text}' requires type arguments")
+                | Some target when not target.GenericParameters.IsEmpty -> bindInferredCall name target arguments
                 | Some target -> bindCall name target arguments
             | CallExpression((BracketExpression(NameExpression name, _, _) as targetSyntax), arguments, _) ->
                 resolveFunctionExpression targetSyntax
@@ -4189,7 +4271,18 @@ module Binding =
                 context
             )
 
-    let bindModule (context: SemanticContext) (tree: SyntaxTree) =
+    let private bindModuleCore
+        (importedTypes: SemanticTypeDefinition list)
+        (importedTypeTemplates: SemanticTypeTemplate list)
+        (importedTypeApplications: SemanticTypeApplication list)
+        (importedFixedArrays: SemanticFixedArray list)
+        (importedFunctions: ImportedFunction list)
+        (importedTemplates: ImportedGenericFunction list)
+        (importedInterfaces: SemanticInterface list)
+        (importedConformances: SemanticConformance list)
+        (context: SemanticContext)
+        (tree: SyntaxTree)
+        =
         if not (List.isEmpty tree.Diagnostics) then
             Error(syntaxDiagnostics tree)
         else
@@ -4331,15 +4424,86 @@ module Binding =
                 let uniqueInterfaceHeaders = interfaceHeaders |> Seq.distinctBy _.Name |> Seq.toList
 
                 let interfacesByName =
-                    uniqueInterfaceHeaders
+                    ((uniqueInterfaceHeaders
+                      |> List.map (fun header ->
+                          header.Name,
+                          { InterfaceId = header.InterfaceId
+                            SelfTypeId = header.SelfTypeId
+                            Name = header.Name
+                            Parameters = header.Parameters
+                            Origin = header.Syntax.Range }))
+                     @ (importedInterfaces
+                        |> List.map (fun interface' ->
+                            interface'.Name,
+                            { InterfaceId = interface'.InterfaceId
+                              SelfTypeId = interface'.SelfTypeId
+                              Name = interface'.Name
+                              Parameters = interface'.Parameters
+                              Origin = TextRange.create 0 0 })))
+                    |> Map.ofList
+
+                let importedTypeHeaders =
+                    importedTypeTemplates
+                    |> List.map (fun template ->
+                        let definition = template.Definition
+
+                        { Syntax =
+                            { Attributes = []
+                              ExportKeyword = None
+                              Kind =
+                                match definition.Kind with
+                                | StructType -> StructDeclaration
+                                | ViewStructType -> ViewStructDeclaration
+                                | EnumType -> EnumDeclaration
+                                | FlagsEnumType -> FlagsEnumDeclaration
+                                | UnionType -> UnionDeclaration
+                                | _ -> OpaqueDeclaration
+                              Name = None
+                              GenericParameters = []
+                              Representation = None
+                              Fields = []
+                              Cases = []
+                              Methods = []
+                              Range = TextRange.create 0 0 }
+                          TypeId = definition.TypeId
+                          Name = definition.Name
+                          Parameters = template.Parameters })
+
+                let headersByName =
+                    (importedTypeHeaders @ uniqueHeaders)
                     |> List.map (fun header -> header.Name, header)
                     |> Map.ofList
 
-                let headersByName =
-                    uniqueHeaders |> Seq.map (fun header -> header.Name, header) |> Map.ofSeq
+                let importedTypesByName =
+                    importedTypes
+                    |> List.map (fun definition -> definition.Name, definition.TypeId)
+                    |> Map.ofList
+
+                for definition in importedTypes do
+                    let name = definition.Name
+
+                    if uniqueHeaders |> List.exists (fun header -> header.Name = name) then
+                        errors.Add(
+                            diagnostic
+                                "SEM187"
+                                tree
+                                (TextRange.create 0 0)
+                                $"imported type '{name}' conflicts with a local declaration"
+                        )
+
+                for header in importedTypeHeaders do
+                    if uniqueHeaders |> List.exists (fun local -> local.Name = header.Name) then
+                        errors.Add(
+                            diagnostic
+                                "SEM187"
+                                tree
+                                (TextRange.create 0 0)
+                                $"imported type '{header.Name}' conflicts with a local declaration"
+                        )
 
                 let knownTypes =
-                    uniqueHeaders |> Seq.map (fun header -> header.Name, header.TypeId) |> Map.ofSeq
+                    (uniqueHeaders |> Seq.map (fun header -> header.Name, header.TypeId) |> Map.ofSeq)
+                    |> Map.fold (fun state name typeId -> Map.add name typeId state) importedTypesByName
 
                 let builtins = SemanticContext.builtins currentContext
                 let applications = ResizeArray<TypeApplicationDraft>()
@@ -4355,6 +4519,55 @@ module Binding =
                     | BuiltinTemplate BuiltinSpan -> builtins.Span
                     | BuiltinTemplate BuiltinMutableSpan -> builtins.MutableSpan
                     | BuiltinTemplate BuiltinList -> builtins.List
+
+                for definition in importedTypes do
+                    let template, arguments =
+                        match definition.Kind with
+                        | BoxType argument -> Some(BuiltinTemplate BuiltinBox), [ argument ]
+                        | ViewType argument -> Some(BuiltinTemplate BuiltinView), [ argument ]
+                        | MutViewType argument -> Some(BuiltinTemplate BuiltinMutView), [ argument ]
+                        | SpanType argument -> Some(BuiltinTemplate BuiltinSpan), [ argument ]
+                        | MutableSpanType argument -> Some(BuiltinTemplate BuiltinMutableSpan), [ argument ]
+                        | ListType argument -> Some(BuiltinTemplate BuiltinList), [ argument ]
+                        | _ -> None, []
+
+                    match template with
+                    | Some template ->
+                        let application =
+                            { TypeId = definition.TypeId
+                              Template = template
+                              Arguments = arguments
+                              Imported = true
+                              ImportedConcrete = Some true
+                              FieldIds = []
+                              CaseIds = [] }
+
+                        applicationsByKey.Add((applicationTemplateId template, arguments), application)
+                        applicationsById.Add(definition.TypeId, application)
+                        applications.Add application
+                    | None -> ()
+
+                let importedTypeHeadersById =
+                    importedTypeHeaders
+                    |> List.map (fun header -> header.TypeId, header)
+                    |> Map.ofList
+
+                for imported in importedTypeApplications do
+                    match Map.tryFind imported.TemplateTypeId importedTypeHeadersById with
+                    | Some template ->
+                        let application =
+                            { TypeId = imported.TypeId
+                              Template = DeclaredTemplate template
+                              Arguments = imported.Arguments
+                              Imported = true
+                              ImportedConcrete = Some imported.Concrete
+                              FieldIds = imported.FieldIds
+                              CaseIds = imported.CaseIds }
+
+                        applicationsByKey[(template.TypeId, imported.Arguments)] <- application
+                        applicationsById[imported.TypeId] <- application
+                        applications.Add application
+                    | None -> ()
 
                 let splitArguments (tokens: Token list) =
                     let result = ResizeArray<Token list>()
@@ -4410,6 +4623,8 @@ module Binding =
                     | Some _, _ ->
                         Error(diagnostic "SEM075" tree name.Range $"type parameter '{name.Text}' takes no arguments")
                     | None, None when name.Text = "i32" && arguments.IsEmpty -> Ok builtins.I32
+                    | None, None when arguments.IsEmpty && importedTypesByName.ContainsKey name.Text ->
+                        Ok importedTypesByName[name.Text]
                     | None, None when name.Text = "u8" && arguments.IsEmpty -> Ok builtins.U8
                     | None, None when name.Text = "usize" && arguments.IsEmpty -> Ok builtins.USize
                     | None, None when name.Text = "bool" && arguments.IsEmpty -> Ok builtins.Bool
@@ -4517,6 +4732,8 @@ module Binding =
                             { TypeId = typeId
                               Template = template
                               Arguments = arguments
+                              Imported = false
+                              ImportedConcrete = None
                               FieldIds = []
                               CaseIds = [] }
 
@@ -4777,19 +4994,25 @@ module Binding =
                         | _ -> false
 
                 let ordinaryTypes =
-                    allDefinitions
-                    |> List.choose (fun (header, definition) ->
-                        if header.Parameters.IsEmpty then Some definition else None)
+                    (importedTypes
+                     |> List.filter (fun definition ->
+                         importedTypeTemplates
+                         |> List.exists (fun template -> template.Definition.TypeId = definition.TypeId)
+                         |> not))
+                    @ (allDefinitions
+                       |> List.choose (fun (header, definition) ->
+                           if header.Parameters.IsEmpty then Some definition else None))
 
                 let templates =
-                    allDefinitions
-                    |> List.choose (fun (header, definition) ->
-                        if header.Parameters.IsEmpty then
-                            None
-                        else
-                            Some
-                                { Definition = definition
-                                  Parameters = header.Parameters })
+                    importedTypeTemplates
+                    @ (allDefinitions
+                       |> List.choose (fun (header, definition) ->
+                           if header.Parameters.IsEmpty then
+                               None
+                           else
+                               Some
+                                   { Definition = definition
+                                     Parameters = header.Parameters }))
 
                 let templateDefinitions =
                     templates
@@ -4903,7 +5126,7 @@ module Binding =
                                 "associated const default must be a matching primitive constant"
                         )
 
-                let semanticInterfaces = ResizeArray<SemanticInterface>()
+                let semanticInterfaces = ResizeArray<SemanticInterface>(importedInterfaces)
 
                 for header in uniqueInterfaceHeaders do
                     if
@@ -5206,6 +5429,7 @@ module Binding =
                                         (syntax.Receiver |> Option.map List.singleton |> Option.defaultValue [])
                                         @ (syntax.Parameters |> List.map _.Mode)
                                       ParameterTypes = parameterTypes
+                                      TakeFailureDispositions = []
                                       ResultType = resultType
                                       FailureType = failureType |> Option.bind Result.toOption
                                       Pure = effects.Contains "pure"
@@ -5352,9 +5576,11 @@ module Binding =
                                     { boundary.Value with
                                         Boundary = NamedTypeSyntax }
                                 |> Result.bind (fun (interface', arguments) ->
+                                    let semanticInterface = semanticInterfacesById[interface'.InterfaceId]
+
                                     if
-                                        not interface'.Syntax.AssociatedTypes.IsEmpty
-                                        || not interface'.Syntax.AssociatedConsts.IsEmpty
+                                        not semanticInterface.AssociatedTypes.IsEmpty
+                                        || not semanticInterface.AssociatedConsts.IsEmpty
                                     then
                                         Error(
                                             diagnostic
@@ -5594,11 +5820,106 @@ module Binding =
                                 symbolic.TypeId
                             | _ -> requestApplicationCore symbolic.Template arguments
 
+                let emptySyntax name =
+                    { Attributes = []
+                      ExportKeyword = None
+                      Name = None
+                      GenericParameters = []
+                      Receiver = None
+                      Parameters = []
+                      ReturnType = None
+                      FailureType = None
+                      Effects = []
+                      Constraints = []
+                      DeclarationOnly = true
+                      Body = []
+                      Range = TextRange.create 0 0 }
+
+                let importedHeaders =
+                    importedFunctions
+                    |> List.map (fun (imported: ImportedFunction) ->
+                        ({ Syntax =
+                            { emptySyntax imported.Name with
+                                Receiver =
+                                    if imported.HasReceiver then
+                                        imported.ParameterModes |> List.tryHead
+                                    else
+                                        None }
+                           FunctionId = imported.FunctionId
+                           BodyId = imported.BodyId
+                           Name = imported.Name
+                           Exported = true
+                           OwnerTypeId = imported.OwnerTypeId
+                           ConformanceId = None
+                           IsCleanup = imported.IsCleanup
+                           HasReceiver = imported.HasReceiver
+                           GenericParameters = []
+                           Constraints = []
+                           ParameterNames = imported.ParameterNames
+                           ParameterUsings = imported.ParameterUsings
+                           ParameterModes = imported.ParameterModes
+                           ParameterTypes = imported.ParameterTypes
+                           ResultType = imported.ResultType
+                           FailureType = imported.FailureType
+                           Pure = false
+                           NoAlloc = imported.NoAlloc
+                           Relations = imported.Relations }
+                        : FunctionHeader))
+
+                let importedTemplateHeaders =
+                    importedTemplates
+                    |> List.map (fun template ->
+                        let function' = template.Function
+
+                        ({ Syntax =
+                            { emptySyntax function'.Name with
+                                Receiver =
+                                    if function'.HasReceiver then
+                                        function'.ParameterModes |> List.tryHead
+                                    else
+                                        None }
+                           FunctionId = function'.FunctionId
+                           BodyId = function'.BodyId
+                           Name = function'.Name
+                           Exported = true
+                           OwnerTypeId = function'.OwnerTypeId
+                           ConformanceId = None
+                           IsCleanup = false
+                           HasReceiver = function'.HasReceiver
+                           GenericParameters = template.GenericParameters
+                           Constraints = template.Constraints
+                           ParameterNames = function'.ParameterNames
+                           ParameterUsings = function'.ParameterUsings
+                           ParameterModes = function'.ParameterModes
+                           ParameterTypes = function'.ParameterTypes
+                           ResultType = function'.ResultType
+                           FailureType = function'.FailureType
+                           Pure = template.Pure
+                           NoAlloc = template.NoAlloc
+                           Relations = function'.Relations }
+                        : FunctionHeader))
+
                 let headersByFunctionName =
-                    headers
-                    |> Seq.filter (fun header -> header.OwnerTypeId.IsNone)
-                    |> Seq.map (fun header -> header.Name, header)
-                    |> Map.ofSeq
+                    let localHeaders =
+                        headers |> Seq.filter (fun header -> header.OwnerTypeId.IsNone) |> Seq.toList
+
+                    for imported in
+                        (importedHeaders @ importedTemplateHeaders)
+                        |> List.filter (fun header -> header.OwnerTypeId.IsNone) do
+                        if localHeaders |> List.exists (fun local -> local.Name = imported.Name) then
+                            errors.Add(
+                                diagnostic
+                                    "SEM188"
+                                    tree
+                                    (TextRange.create 0 0)
+                                    $"imported function '{imported.Name}' conflicts with a local declaration"
+                            )
+
+                    ((importedHeaders @ importedTemplateHeaders)
+                     |> List.filter (fun header -> header.OwnerTypeId.IsNone))
+                    @ localHeaders
+                    |> List.map (fun header -> header.Name, header)
+                    |> Map.ofList
 
                 let conformanceDrafts = ResizeArray<ConformanceDraft>()
                 let functionApplications = ResizeArray<FunctionApplicationDraft>()
@@ -5646,12 +5967,18 @@ module Binding =
                                     let interfaceArguments =
                                         constraint'.Arguments |> List.map (substituteType substitution Set.empty)
 
-                                    conformanceDrafts
-                                    |> Seq.exists (fun conformance ->
-                                        conformance.TargetTypeId = subject
-                                        && conformance.Interface.InterfaceId = constraint'.InterfaceId
-                                        && conformance.InterfaceArguments = interfaceArguments)
-                                    |> not)
+                                    not (
+                                        (conformanceDrafts
+                                         |> Seq.exists (fun conformance ->
+                                             conformance.TargetTypeId = subject
+                                             && conformance.Interface.InterfaceId = constraint'.InterfaceId
+                                             && conformance.InterfaceArguments = interfaceArguments))
+                                        || (importedConformances
+                                            |> List.exists (fun conformance ->
+                                                conformance.TargetTypeId = subject
+                                                && conformance.InterfaceId = constraint'.InterfaceId
+                                                && conformance.InterfaceArguments = interfaceArguments))
+                                    ))
 
                             match unsatisfied with
                             | Some constraint' ->
@@ -5885,6 +6212,7 @@ module Binding =
                     let application = applications[applicationIndex]
 
                     match application.Template with
+                    | _ when application.Imported -> ()
                     | BuiltinTemplate builtin ->
                         let name, kind, moveOnly =
                             match builtin with
@@ -5964,7 +6292,7 @@ module Binding =
                           Kind = ErasedInterfaceType draft.Interface.InterfaceId
                           Fields = []
                           Cases = []
-                          Origin = draft.Interface.Syntax.Range })
+                          Origin = draft.Interface.Origin })
                     |> Seq.toList
 
                 let definitionsById =
@@ -6111,6 +6439,26 @@ module Binding =
                     |> Map.ofSeq
                     |> Map.fold (fun state typeId cleanup -> Map.add typeId cleanup state) declaredCleanupByType
 
+                let importedCleanupGroups =
+                    importedHeaders |> List.filter _.IsCleanup |> List.groupBy _.OwnerTypeId
+
+                for owner, values in importedCleanupGroups do
+                    if owner.IsNone || values.Length <> 1 then
+                        errors.Add(
+                            diagnostic
+                                "SEM160"
+                                tree
+                                (TextRange.create 0 0)
+                                "imported type has an invalid or duplicate @cleanup method"
+                        )
+
+                let cleanupByType =
+                    importedCleanupGroups
+                    |> List.choose (function
+                        | Some owner, [ cleanup ] -> Some(owner, cleanup)
+                        | _ -> None)
+                    |> List.fold (fun state (owner, cleanup) -> Map.add owner cleanup state) cleanupByType
+
                 let resolveTypeExpression substitution expression =
                     match expression with
                     | NameExpression name -> resolveName substitution name []
@@ -6229,6 +6577,7 @@ module Binding =
                 let genericParameterIds =
                     (uniqueHeaders |> List.collect _.Parameters |> List.map _.TypeId)
                     @ (headers |> Seq.collect _.GenericParameters |> Seq.map _.TypeId |> Seq.toList)
+                    @ (importedTemplates |> List.collect _.GenericParameters |> List.map _.TypeId)
                     @ (semanticInterfaces
                        |> Seq.collect (fun interface' ->
                            interface'.SelfTypeId
@@ -6256,6 +6605,8 @@ module Binding =
                     let functionTemplates = ResizeArray<SemanticFunctionTemplate>()
                     let syntheticHeaders = ResizeArray<FunctionHeader>()
 
+                    syntheticHeaders.AddRange importedTemplateHeaders
+
                     for header in headers do
                         let substitution =
                             header.GenericParameters
@@ -6268,8 +6619,8 @@ module Binding =
                                 |> List.tryFind (fun method' -> method'.Name = name.Text)
                                 |> Option.bind (fun method' ->
                                     let unsupportedTypes =
-                                        (interface'.Parameters |> List.map _.TypeId)
-                                        @ (interface'.AssociatedTypes |> List.map (fun (_, typeId, _) -> typeId))
+                                        interface'.AssociatedTypes
+                                        |> List.map (fun (_, typeId, _) -> typeId)
                                         |> Set.ofList
 
                                     let rec containsUnsupported visiting typeId =
@@ -6420,7 +6771,10 @@ module Binding =
                                 knownTypes
                                 definitionsById
                                 byName
-                                (headers
+                                (Seq.concat
+                                    [ headers :> seq<FunctionHeader>
+                                      importedHeaders :> seq<FunctionHeader>
+                                      importedTemplateHeaders :> seq<FunctionHeader> ]
                                  |> Seq.choose (fun candidate ->
                                      (if candidate.Syntax.Receiver.IsSome then
                                           candidate.OwnerTypeId
@@ -6433,6 +6787,73 @@ module Binding =
                                 (resolveType substitution)
                                 (resolveTypeExpression substitution)
                                 (resolveFunctionExpression substitution)
+                                (fun template actualTypes ->
+                                    let genericIds = template.GenericParameters |> List.map _.TypeId |> Set.ofList
+
+                                    let inferred =
+                                        List.zip template.ParameterTypes actualTypes
+                                        |> List.collect (fun (expected, actual) ->
+                                            let rec infer visiting expected actual =
+                                                if genericIds.Contains expected then
+                                                    [ expected, actual ]
+                                                elif Set.contains expected visiting then
+                                                    []
+                                                else
+                                                    match
+                                                        applicationsById.TryGetValue expected,
+                                                        applicationsById.TryGetValue actual
+                                                    with
+                                                    | (true, expectedApplication), (true, actualApplication) when
+                                                        applicationTemplateId expectedApplication.Template = applicationTemplateId
+                                                            actualApplication.Template
+                                                        && expectedApplication.Arguments.Length = actualApplication.Arguments.Length
+                                                        ->
+                                                        List.zip
+                                                            expectedApplication.Arguments
+                                                            actualApplication.Arguments
+                                                        |> List.collect (fun (nestedExpected, nestedActual) ->
+                                                            infer
+                                                                (Set.add expected visiting)
+                                                                nestedExpected
+                                                                nestedActual)
+                                                    | _ -> []
+
+                                            infer Set.empty expected actual)
+                                        |> List.groupBy fst
+
+                                    let conflict =
+                                        inferred
+                                        |> List.exists (snd >> List.map snd >> List.distinct >> List.length >> (<) 1)
+
+                                    let arguments =
+                                        template.GenericParameters
+                                        |> List.map (fun parameter ->
+                                            inferred
+                                            |> List.tryFind (fst >> (=) parameter.TypeId)
+                                            |> Option.bind (snd >> List.tryHead)
+                                            |> Option.map snd)
+
+                                    if conflict || arguments |> List.exists Option.isNone then
+                                        Error(
+                                            diagnostic
+                                                "SEM083"
+                                                tree
+                                                template.Syntax.Range
+                                                $"generic function '{template.Name}' requires type arguments"
+                                        )
+                                    else
+                                        arguments |> List.choose id |> requestFunctionApplication template)
+                                (fun genericIds typeId ->
+                                    let rec contains visiting current =
+                                        genericIds.Contains current
+                                        || (not (Set.contains current visiting)
+                                            && match applicationsById.TryGetValue current with
+                                               | true, application ->
+                                                   application.Arguments
+                                                   |> List.exists (contains (Set.add current visiting))
+                                               | _ -> false)
+
+                                    contains Set.empty typeId)
                                 (fun typeId ->
                                     match applicationsById.TryGetValue typeId with
                                     | true, application ->
@@ -6481,6 +6902,11 @@ module Binding =
                                                 conformance.TargetTypeId = value.Type
                                                 && conformance.Interface.InterfaceId = draft.Interface.InterfaceId
                                                 && conformance.InterfaceArguments = draft.InterfaceArguments)
+                                            || (importedConformances
+                                                |> List.exists (fun conformance ->
+                                                    conformance.TargetTypeId = value.Type
+                                                    && conformance.InterfaceId = draft.Interface.InterfaceId
+                                                    && conformance.InterfaceArguments = draft.InterfaceArguments))
 
                                         if not conforms then
                                             Error(
@@ -6567,7 +6993,8 @@ module Binding =
                             else
                                 functionTemplates.Add
                                     { Function = function'
-                                      Parameters = header.GenericParameters }
+                                      Parameters = header.GenericParameters
+                                      Constraints = header.Constraints }
 
                             for thunk, parameters, thunkHeader in thunks do
                                 syntheticHeaders.Add thunkHeader
@@ -6577,7 +7004,8 @@ module Binding =
                                 else
                                     functionTemplates.Add
                                         { Function = thunk
-                                          Parameters = parameters }
+                                          Parameters = parameters
+                                          Constraints = thunkHeader.Constraints }
 
                             currentContext <- next
                         | Error problems -> errors.AddRange problems
@@ -6781,7 +7209,7 @@ module Binding =
                         |> Seq.map (fun interface' -> interface'.InterfaceId, interface')
                         |> Map.ofSeq
 
-                    let semanticConformances = ResizeArray<SemanticConformance>()
+                    let semanticConformances = ResizeArray<SemanticConformance>(importedConformances)
                     let conformanceConstraints = Dictionary<ConformanceId, SemanticConstraint list>()
 
                     for conformance in conformanceDrafts do
@@ -7030,8 +7458,9 @@ module Binding =
 
                         let origin =
                             conformanceDrafts
-                            |> Seq.find (fun draft -> draft.ConformanceId = conformance.ConformanceId)
-                            |> _.Syntax.Range
+                            |> Seq.tryFind (fun draft -> draft.ConformanceId = conformance.ConformanceId)
+                            |> Option.map _.Syntax.Range
+                            |> Option.defaultValue (TextRange.create 0 0)
 
                         if
                             interface'.Parameters.Length = conformance.InterfaceArguments.Length
@@ -7312,7 +7741,13 @@ module Binding =
                         | Some function' when function'.FailureType.IsSome -> None
                         | Some function' when function'.IsCleanup -> Some(Discharged target)
                         | Some _ -> Some(Committed target)
-                        | None -> None
+                        | None ->
+                            importedFunctions
+                            |> List.tryFind (fun imported -> imported.FunctionId = target)
+                            |> Option.bind (fun imported ->
+                                if imported.FailureType.IsSome then None
+                                elif imported.IsCleanup then Some(Discharged target)
+                                else Some(Committed target))
 
                     let analyzeParameter (function': BoundFunction) (parameter: BoundParameter) =
                         let rec analyzeExpression inFailurePayload (value: BoundExpression) =
@@ -7443,7 +7878,13 @@ module Binding =
                         |> Map.ofList
 
                     let mutable summaries =
-                        analyses |> Map.map (fun _ (dispositions, _) -> dispositions)
+                        importedFunctions
+                        |> List.collect (fun imported ->
+                            imported.TakeFailureDispositions
+                            |> List.map (fun (index, values) -> (imported.FunctionId, index), Set.ofList values))
+                        |> List.fold
+                            (fun state (key, values) -> Map.add key values state)
+                            (analyses |> Map.map (fun _ (dispositions, _) -> dispositions))
 
                     let mutable changed = true
 
@@ -7506,13 +7947,87 @@ module Binding =
                                 Function = finalizeFunction template.Function })
                         |> Seq.toList
 
+                    let dispositionRows
+                        (functionId: FunctionId)
+                        (parameterModes: PassingMode list)
+                        (parameterTypes: TypeId list)
+                        (failureType: TypeId option)
+                        =
+                        if failureType.IsSome then
+                            List.zip parameterModes parameterTypes
+                            |> List.indexed
+                            |> List.choose (fun (index, (mode, typeId)) ->
+                                if mode = Take && not (isDispositionCopy Set.empty typeId) then
+                                    Map.tryFind (functionId, index) summaries
+                                    |> Option.map (Set.toList >> fun values -> index, values)
+                                else
+                                    None)
+                        else
+                            []
+
+                    let finalizedInterfaces =
+                        semanticInterfaces
+                        |> Seq.map (fun interface' ->
+                            { interface' with
+                                Methods =
+                                    interface'.Methods
+                                    |> List.map (fun method' ->
+                                        let implementations =
+                                            semanticConformances
+                                            |> Seq.choose (fun conformance ->
+                                                if conformance.InterfaceId = interface'.InterfaceId then
+                                                    conformance.MethodBindings
+                                                    |> List.tryFind (fst >> (=) method'.FunctionId)
+                                                    |> Option.map snd
+                                                else
+                                                    None)
+                                            |> Seq.distinct
+                                            |> Seq.toList
+
+                                        let candidates =
+                                            implementations
+                                            |> List.map (fun target ->
+                                                dispositionRows
+                                                    target
+                                                    method'.ParameterModes
+                                                    method'.ParameterTypes
+                                                    method'.FailureType)
+                                            |> List.distinct
+
+                                        let dispositions =
+                                            if not method'.TakeFailureDispositions.IsEmpty then
+                                                method'.TakeFailureDispositions
+                                            else
+                                                match candidates with
+                                                | [ values ] -> values
+                                                | _ -> []
+
+                                        if
+                                            (method'.FailureType.IsSome
+                                             && List.zip method'.ParameterModes method'.ParameterTypes
+                                                |> List.exists (fun (mode, typeId) ->
+                                                    mode = Take && not (isDispositionCopy Set.empty typeId)))
+                                            && (dispositions.IsEmpty || candidates |> List.exists ((<>) dispositions))
+                                        then
+                                            errors.Add(
+                                                diagnostic
+                                                    "SEM174"
+                                                    tree
+                                                    (TextRange.create 0 0)
+                                                    $"fallible Take interface method '{method'.Name}' has no single verified disposition"
+                                            )
+
+                                        { method' with
+                                            TakeFailureDispositions = dispositions }) })
+                        |> Seq.toList
+
                     for draft in opaqueDrafts.Values do
                         if draft.ImplementerTypeId.IsNone then
                             errors.Add(
                                 diagnostic
                                     "SEM186"
                                     tree
-                                    draft.Interface.Syntax.Range
+                                    draft.Interface.Origin
                                     "opaque return has no verified concrete implementer"
                             )
 
@@ -7521,9 +8036,13 @@ module Binding =
                     else
                         Ok
                             { ModuleId = moduleId
+                              Context = currentContext
                               Name = moduleName
                               FileId = tree.FileId
-                              Types = ordinaryTypes @ erasedDefinitions
+                              Types =
+                                (ordinaryTypes
+                                 |> List.filter (fun definition -> not (applicationsById.ContainsKey definition.TypeId)))
+                                @ erasedDefinitions
                               TypeTemplates = templates
                               TypeApplications =
                                 applications
@@ -7533,8 +8052,11 @@ module Binding =
                                       Arguments = application.Arguments
                                       FieldIds = application.FieldIds
                                       CaseIds = application.CaseIds
-                                      Concrete = isConcrete Set.empty application.TypeId })
+                                      Concrete =
+                                        application.ImportedConcrete
+                                        |> Option.defaultWith (fun () -> isConcrete Set.empty application.TypeId) })
                                 |> Seq.toList
+                              FixedArrays = importedFixedArrays
                               Functions = finalizedFunctions
                               FunctionTemplates = finalizedFunctionTemplates
                               FunctionApplications =
@@ -7547,7 +8069,8 @@ module Binding =
                                       LocalIds = application.LocalIds
                                       Concrete = application.Arguments |> List.forall (isConcrete Set.empty) })
                                 |> Seq.toList
-                              Interfaces = semanticInterfaces |> Seq.toList
+                              ImportedFunctions = importedFunctions
+                              Interfaces = finalizedInterfaces
                               Conformances = semanticConformances |> Seq.toList
                               OpaqueInterfaces =
                                 opaqueDrafts.Values
@@ -7569,6 +8092,33 @@ module Binding =
                                       InterfaceId = draft.Interface.InterfaceId
                                       InterfaceArguments = draft.InterfaceArguments })
                                 |> Seq.toList }
+
+    let bindModule context tree =
+        bindModuleCore [] [] [] [] [] [] [] [] context tree
+
+    let bindModuleWithImports
+        importedTypes
+        importedTypeTemplates
+        importedTypeApplications
+        importedFixedArrays
+        importedFunctions
+        importedTemplates
+        importedInterfaces
+        importedConformances
+        context
+        tree
+        =
+        bindModuleCore
+            importedTypes
+            importedTypeTemplates
+            importedTypeApplications
+            importedFixedArrays
+            importedFunctions
+            importedTemplates
+            importedInterfaces
+            importedConformances
+            context
+            tree
 
 [<RequireQualifiedAccess>]
 module EntryPoint =

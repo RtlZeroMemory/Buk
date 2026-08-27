@@ -8,5 +8,6 @@
     <Compile Include="SemanticContext.fs" />
     <Compile Include="Binding.fs" />
     <Compile Include="Hir.fs" />
+    <Compile Include="Projection.fs" />
   </ItemGroup>
 </Project>

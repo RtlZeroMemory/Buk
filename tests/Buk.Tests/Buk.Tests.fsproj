@@ -19,5 +19,6 @@
   <ItemGroup>
     <Compile Include="FormatFixture.fs" />
     <Compile Include="Tests.fs" />
+    <Compile Include="ProjectionTests.fs" />
   </ItemGroup>
 </Project>

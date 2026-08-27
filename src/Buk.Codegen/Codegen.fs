@@ -20,6 +20,7 @@ type PlannedCase =
 
 type PlannedTypeRepresentation =
     | PlannedAggregate
+    | PlannedFixedArray of TypeId * uint64
     | PlannedAddress of TypeId
     | PlannedAddressCount of TypeId
     | PlannedBoxOwner
@@ -97,7 +98,7 @@ type CodegenUnit =
 type LinkPlan =
     { Target: TargetIdentity
       LinkerPath: string
-      ObjectPath: string
+      ObjectPaths: string list
       OutputPath: string
       EntrySymbol: string
       SystemLibraryPath: string option
@@ -112,8 +113,36 @@ module Abi =
         ((value + alignment - 1) / alignment) * alignment
 
     let private layoutTypes builtins (mir: UncheckedMir) : Result<PlannedTypeLayout list, string> =
+        let symbolicTypes =
+            HashSet<TypeId>(
+                (mir.TypeTemplates
+                 |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+                @ (mir.FunctionTemplates
+                   |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+            )
+
+        let mutable symbolicChanged = true
+
+        while symbolicChanged do
+            symbolicChanged <- false
+
+            for application in mir.TypeApplications do
+                if application.Arguments |> List.exists symbolicTypes.Contains then
+                    symbolicChanged <- symbolicTypes.Add application.TypeId || symbolicChanged
+
+            for array in mir.FixedArrays do
+                if symbolicTypes.Contains array.ElementTypeId then
+                    symbolicChanged <- symbolicTypes.Add array.TypeId || symbolicChanged
+
+        let concreteFixedArrays =
+            mir.FixedArrays
+            |> List.filter (fun array -> not (symbolicTypes.Contains array.TypeId))
+
         let definitions =
             mir.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+        let fixedArrays =
+            concreteFixedArrays |> List.map (fun value -> value.TypeId, value) |> Map.ofList
 
         let layouts = Dictionary<TypeId, PlannedTypeLayout>()
         let visiting = HashSet<TypeId>()
@@ -137,9 +166,42 @@ module Abi =
                 let value = layouts[typeId]
                 Ok(value.Size, value.Alignment)
             else
-                match Map.tryFind typeId definitions with
-                | None -> Error "ABI002 layout references an unknown type"
-                | Some definition -> plan definition |> Result.map (fun value -> value.Size, value.Alignment)
+                match Map.tryFind typeId definitions, Map.tryFind typeId fixedArrays with
+                | None, Some array -> planFixedArray array |> Result.map (fun value -> value.Size, value.Alignment)
+                | None, None -> Error "ABI002 layout references an unknown type"
+                | Some definition, _ -> plan definition |> Result.map (fun value -> value.Size, value.Alignment)
+
+        and planFixedArray (array: MirFixedArray) : Result<PlannedTypeLayout, string> =
+            if layouts.ContainsKey array.TypeId then
+                Ok layouts[array.TypeId]
+            elif not (visiting.Add array.TypeId) then
+                Error "ABI003 recursive value layout"
+            else
+                match sizeAndAlignment array.ElementTypeId with
+                | Error error ->
+                    visiting.Remove array.TypeId |> ignore
+                    Error error
+                | Ok(elementSize, alignment) ->
+                    let stride = alignUp elementSize alignment
+
+                    if stride <> 0 && array.Length > uint64 Int32.MaxValue / uint64 stride then
+                        visiting.Remove array.TypeId |> ignore
+                        Error "ABI008 fixed-array layout exceeds the admitted target layout range"
+                    else
+                        let layout =
+                            { TypeId = array.TypeId
+                              Representation = PlannedFixedArray(array.ElementTypeId, array.Length)
+                              Size = int (uint64 stride * array.Length)
+                              Alignment = alignment
+                              Elements = []
+                              TagElementIndex = None
+                              TagOffset = None
+                              Fields = []
+                              Cases = [] }
+
+                        layouts.Add(array.TypeId, layout)
+                        visiting.Remove array.TypeId |> ignore
+                        Ok layout
 
         and plan (definition: MirTypeDefinition) : Result<PlannedTypeLayout, string> =
             if layouts.ContainsKey definition.TypeId then
@@ -264,13 +326,79 @@ module Abi =
                         layouts.Add(definition.TypeId, value)
                         Ok value
 
-        mir.Types
-        |> List.fold
-            (fun state definition ->
-                state
-                |> Result.bind (fun values -> plan definition |> Result.map (fun v -> v :: values)))
-            (Ok [])
-        |> Result.map List.rev
+        let items =
+            (mir.Types
+             |> List.map (fun definition -> definition.TypeId, Choice1Of2 definition))
+            @ (concreteFixedArrays |> List.map (fun array -> array.TypeId, Choice2Of2 array))
+            |> Map.ofList
+
+        let dependencies =
+            function
+            | Choice2Of2(array: MirFixedArray) -> [ array.ElementTypeId ]
+            | Choice1Of2(definition: MirTypeDefinition) ->
+                match definition.Kind with
+                | MirStruct
+                | MirViewStruct -> definition.Fields |> List.map _.Type
+                | MirEnum -> [ builtins.I32 ]
+                | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
+                | MirOpaque representation -> [ representation ]
+                | MirFlagsEnum
+                | MirBox _
+                | MirList _
+                | MirErasedInterface _
+                | MirView _
+                | MirMutView _
+                | MirSpan _
+                | MirMutableSpan _ -> []
+
+        let pending = Dictionary<TypeId, int>()
+        let dependents = Dictionary<TypeId, ResizeArray<TypeId>>()
+
+        for KeyValue(typeId, item) in items do
+            let dependencies =
+                dependencies item |> List.filter items.ContainsKey |> List.distinct
+
+            pending[typeId] <- dependencies.Length
+
+            for dependency in dependencies do
+                match dependents.TryGetValue dependency with
+                | true, values -> values.Add typeId
+                | false, _ -> dependents[dependency] <- ResizeArray([ typeId ])
+
+        let ready =
+            Queue<TypeId>(
+                pending
+                |> Seq.choose (fun pair -> if pair.Value = 0 then Some pair.Key else None)
+            )
+
+        let ordered = ResizeArray<Choice<MirTypeDefinition, MirFixedArray>>()
+
+        while ready.Count > 0 do
+            let typeId = ready.Dequeue()
+            ordered.Add items[typeId]
+
+            match dependents.TryGetValue typeId with
+            | true, values ->
+                for dependent in values do
+                    pending[dependent] <- pending[dependent] - 1
+
+                    if pending[dependent] = 0 then
+                        ready.Enqueue dependent
+            | false, _ -> ()
+
+        if ordered.Count <> items.Count then
+            Error "ABI003 recursive value layout"
+        else
+            ordered
+            |> Seq.fold
+                (fun state item ->
+                    state
+                    |> Result.bind (fun values ->
+                        match item with
+                        | Choice1Of2 definition -> plan definition |> Result.map (fun value -> value :: values)
+                        | Choice2Of2 array -> planFixedArray array |> Result.map (fun value -> value :: values)))
+                (Ok [])
+            |> Result.map List.rev
 
     let plan target mir =
         if not (Target.isAdmitted target) then
@@ -366,19 +494,31 @@ module Abi =
                       CallingConvention = "win64"
                       PanicExitCode = 101
                       FunctionExits =
-                        body.Functions
-                        |> List.map (fun function' ->
-                            let mayPanic = panicFunctions.Contains function'.FunctionId
+                        (body.Functions
+                         |> List.map (fun function' ->
+                             let mayPanic = panicFunctions.Contains function'.FunctionId
 
-                            { FunctionId = function'.FunctionId
-                              SuccessType = function'.ResultType
-                              FailureType = function'.FailureType
-                              MayPanic = mayPanic
-                              TagBits = if mayPanic then 8 else 1
-                              SuccessTag = if mayPanic then 0uy else 1uy
-                              FailureTag =
-                                function'.FailureType |> Option.map (fun _ -> if mayPanic then 1uy else 0uy)
-                              PanicTag = if mayPanic then Some 2uy else None })
+                             { FunctionId = function'.FunctionId
+                               SuccessType = function'.ResultType
+                               FailureType = function'.FailureType
+                               MayPanic = mayPanic
+                               TagBits = if mayPanic then 8 else 1
+                               SuccessTag = if mayPanic then 0uy else 1uy
+                               FailureTag =
+                                 function'.FailureType |> Option.map (fun _ -> if mayPanic then 1uy else 0uy)
+                               PanicTag = if mayPanic then Some 2uy else None }))
+                        @ (body.ImportedFunctions
+                           |> List.map (fun function' ->
+                               { FunctionId = function'.FunctionId
+                                 SuccessType = function'.ResultType
+                                 FailureType = function'.FailureType
+                                 MayPanic = function'.MayPanic
+                                 TagBits = if function'.MayPanic then 8 else 1
+                                 SuccessTag = if function'.MayPanic then 0uy else 1uy
+                                 FailureTag =
+                                   function'.FailureType
+                                   |> Option.map (fun _ -> if function'.MayPanic then 1uy else 0uy)
+                                 PanicTag = if function'.MayPanic then Some 2uy else None }))
                       Target = target } })
 
     let verify unit = plan unit.Abi.Target unit.Mir = Ok unit
@@ -403,7 +543,7 @@ module LinkPlan =
         else
             Path.Combine(root, "kernel32.lib")
 
-    let create target linkerPath objectPath outputPath usesSystemAllocator =
+    let createMany target linkerPath objectPaths outputPath usesSystemAllocator =
         let systemLibrary =
             if usesSystemAllocator then
                 let path = systemLibraryPath ()
@@ -418,17 +558,20 @@ module LinkPlan =
               "/subsystem:console"
               "/entry:mainCRTStartup"
               $"/out:{Path.GetFullPath outputPath}"
-              Path.GetFullPath objectPath ]
+              yield! objectPaths |> List.map Path.GetFullPath ]
             @ (systemLibrary |> Option.map (fst >> List.singleton) |> Option.defaultValue [])
 
         { Target = target
           LinkerPath = Path.GetFullPath linkerPath
-          ObjectPath = Path.GetFullPath objectPath
+          ObjectPaths = objectPaths |> List.map Path.GetFullPath
           OutputPath = Path.GetFullPath outputPath
           EntrySymbol = "mainCRTStartup"
           SystemLibraryPath = systemLibrary |> Option.map fst
           SystemLibraryHash = systemLibrary |> Option.map snd
           Arguments = arguments }
+
+    let create target linkerPath objectPath outputPath usesSystemAllocator =
+        createMany target linkerPath [ objectPath ] outputPath usesSystemAllocator
 
     let verify plan =
         let linkerName = Path.GetFileName plan.LinkerPath
@@ -440,7 +583,7 @@ module LinkPlan =
               "/subsystem:console"
               "/entry:mainCRTStartup"
               $"/out:{Path.GetFullPath plan.OutputPath}"
-              Path.GetFullPath plan.ObjectPath ]
+              yield! plan.ObjectPaths |> List.map Path.GetFullPath ]
             @ (plan.SystemLibraryPath |> Option.map List.singleton |> Option.defaultValue [])
 
         if not (Target.isAdmitted plan.Target) then
@@ -456,7 +599,7 @@ module LinkPlan =
             Error "LNK003 target requires lld-link"
         elif not (File.Exists plan.LinkerPath) then
             Error "LNK004 linker does not exist"
-        elif not (File.Exists plan.ObjectPath) then
+        elif plan.ObjectPaths.IsEmpty || plan.ObjectPaths |> List.exists (File.Exists >> not) then
             Error "LNK005 object file does not exist"
         elif plan.Arguments <> expectedArguments then
             Error "LNK006 link plan differs from the canonical plan"

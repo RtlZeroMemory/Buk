@@ -74,6 +74,17 @@ native `[T; N]` as canonical element type plus normalized N, never as a nominal
 `Array` compatibility declaration, so Phase 5 can consume fixed-array contracts
 source-free.
 
+Validated: deterministic independently identified projection sections, stable
+semantic keys rehydrated to local IDs, declaration and relation indexes,
+authenticated source-free dependency compilation, exact ordinary and Iterator
+relation contracts, generic capsules closed over private semantic dependencies,
+separate target and tooling companions with lazy loading, hostile decode and
+trust/hash/cohort rejection, semantic API diff, deterministic query cutoff,
+compiler-service declaration/contract lookup without dependency source, and
+canonical native `[T; N]` structural identity, hostile const/layout rejection,
+target-neutral symbolic projection, source-free rehydration, ABI planning, and
+canonical tooling synthesis. Phase 4 is complete.
+
 ## Phase 5 — Std core and Rift dogfood
 
 Deliver native `[T; N]` fixed arrays with canonical `[]` type/literal syntax,

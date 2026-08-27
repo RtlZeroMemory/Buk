@@ -182,6 +182,11 @@ type HirTypeApplication =
       CaseIds: (CaseId * CaseId) list
       Concrete: bool }
 
+type HirFixedArray =
+    { TypeId: TypeId
+      ElementTypeId: TypeId
+      Length: uint64 }
+
 type HirFunctionTemplate =
     { Body: HirBody
       Parameters: HirGenericParameter list }
@@ -207,6 +212,7 @@ type HirInterfaceMethod =
       ParameterUsings: bool list
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
       FailureType: TypeId option
       Pure: bool
@@ -250,14 +256,34 @@ type HirErasedInterface =
       InterfaceId: InterfaceId
       InterfaceArguments: TypeId list }
 
+type HirImportedFunction =
+    { FunctionId: FunctionId
+      Name: string
+      LinkName: string
+      OwnerTypeId: TypeId option
+      IsCleanup: bool
+      HasReceiver: bool
+      ParameterUsings: bool list
+      ParameterModes: PassingMode list
+      ParameterTypes: TypeId list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      ResultType: TypeId
+      FailureType: TypeId option
+      NoAlloc: bool
+      MayPanic: bool
+      MayTrap: bool
+      Relations: RelationDescriptor }
+
 type HirProgram =
     { ModuleName: string
       MainFunctionId: FunctionId
       Types: HirTypeDefinition list
       TypeTemplates: HirTypeTemplate list
       TypeApplications: HirTypeApplication list
+      FixedArrays: HirFixedArray list
       FunctionTemplates: HirFunctionTemplate list
       FunctionApplications: HirFunctionApplication list
+      ImportedFunctions: HirImportedFunction list
       Interfaces: HirInterface list
       Conformances: HirConformance list
       OpaqueInterfaces: HirOpaqueInterface list
@@ -508,6 +534,12 @@ module Hir =
                   FieldIds = application.FieldIds
                   CaseIds = application.CaseIds
                   Concrete = application.Concrete })
+          FixedArrays =
+            program.Module.FixedArrays
+            |> List.map (fun array ->
+                { TypeId = array.TypeId
+                  ElementTypeId = array.ElementTypeId
+                  Length = array.Length })
           FunctionTemplates =
             program.Module.FunctionTemplates
             |> List.map (fun template ->
@@ -522,6 +554,25 @@ module Hir =
                   Arguments = application.Arguments
                   LocalIds = application.LocalIds
                   Concrete = application.Concrete })
+          ImportedFunctions =
+            program.Module.ImportedFunctions
+            |> List.map (fun import ->
+                { FunctionId = import.FunctionId
+                  Name = import.Name
+                  LinkName = import.LinkName
+                  OwnerTypeId = import.OwnerTypeId
+                  IsCleanup = import.IsCleanup
+                  HasReceiver = import.HasReceiver
+                  ParameterUsings = import.ParameterUsings
+                  ParameterModes = import.ParameterModes
+                  ParameterTypes = import.ParameterTypes
+                  TakeFailureDispositions = import.TakeFailureDispositions
+                  ResultType = import.ResultType
+                  FailureType = import.FailureType
+                  NoAlloc = import.NoAlloc
+                  MayPanic = import.MayPanic
+                  MayTrap = import.MayTrap
+                  Relations = import.Relations })
           Interfaces =
             program.Module.Interfaces
             |> List.map (fun interface' ->
@@ -556,6 +607,7 @@ module Hir =
                           ParameterUsings = method'.ParameterUsings
                           ParameterModes = method'.ParameterModes
                           ParameterTypes = method'.ParameterTypes
+                          TakeFailureDispositions = method'.TakeFailureDispositions
                           ResultType = method'.ResultType
                           FailureType = method'.FailureType
                           Pure = method'.Pure
@@ -598,20 +650,23 @@ module Hir =
           Types = types
           TypeTemplates = []
           TypeApplications = []
+          FixedArrays = []
           FunctionTemplates = []
           FunctionApplications = []
+          ImportedFunctions = []
           Interfaces = []
           Conformances = []
           OpaqueInterfaces = []
           ErasedInterfaces = []
           Bodies = bodies }
 
-    let verify (builtins: BuiltinTypes) program =
+    let private verifyCore requireExecutableEntry (builtins: BuiltinTypes) program =
         let allBodies = program.Bodies @ (program.FunctionTemplates |> List.map _.Body)
 
         let functions =
             (allBodies |> List.map _.FunctionId)
             @ (program.FunctionApplications |> List.map _.FunctionId)
+            @ (program.ImportedFunctions |> List.map _.FunctionId)
             @ (program.Interfaces
                |> List.collect (fun interface' -> interface'.Methods |> List.map _.FunctionId))
             |> Set.ofList
@@ -629,6 +684,14 @@ module Hir =
         let applicationsByKey =
             program.TypeApplications
             |> List.map (fun application -> (application.TemplateTypeId, application.Arguments), application)
+            |> Map.ofList
+
+        let fixedArrays =
+            program.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+        let fixedArraysByKey =
+            program.FixedArrays
+            |> List.map (fun array -> (array.ElementTypeId, array.Length), array.TypeId)
             |> Map.ofList
 
         let validApplicationMetadata =
@@ -678,19 +741,55 @@ module Hir =
                         && validMapping fields application.FieldIds
                         && validMapping (template.Definition.Cases |> List.map _.CaseId) application.CaseIds))
 
-        let rec substitute substitution typeId =
-            match Map.tryFind typeId substitution with
-            | Some replacement -> replacement
-            | None ->
-                match Map.tryFind typeId applications with
-                | None -> typeId
-                | Some application ->
-                    let arguments = application.Arguments |> List.map (substitute substitution)
+        let substitute (substitution: Map<TypeId, TypeId>) (root: TypeId) =
+            let resolved = System.Collections.Generic.Dictionary<TypeId, TypeId>()
+            let active = System.Collections.Generic.HashSet<TypeId>()
+            let pending = System.Collections.Generic.Stack<TypeId * bool>()
+            pending.Push(root, false)
 
-                    applicationsByKey
-                    |> Map.tryFind (application.TemplateTypeId, arguments)
-                    |> Option.map _.TypeId
-                    |> Option.defaultValue typeId
+            let value typeId =
+                match resolved.TryGetValue typeId with
+                | true, replacement -> replacement
+                | false, _ -> typeId
+
+            while pending.Count > 0 do
+                let typeId, expanded = pending.Pop()
+
+                match Map.tryFind typeId substitution with
+                | Some replacement -> resolved[typeId] <- replacement
+                | None when resolved.ContainsKey typeId -> ()
+                | None when expanded ->
+                    active.Remove typeId |> ignore
+
+                    match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
+                    | None, None -> resolved[typeId] <- typeId
+                    | None, Some array ->
+                        let element = value array.ElementTypeId
+
+                        resolved[typeId] <-
+                            Map.tryFind (element, array.Length) fixedArraysByKey
+                            |> Option.defaultValue typeId
+                    | Some application, _ ->
+                        let arguments = application.Arguments |> List.map value
+
+                        resolved[typeId] <-
+                            applicationsByKey
+                            |> Map.tryFind (application.TemplateTypeId, arguments)
+                            |> Option.map _.TypeId
+                            |> Option.defaultValue typeId
+                | None when active.Add typeId ->
+                    pending.Push(typeId, true)
+
+                    match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
+                    | Some application, _ ->
+                        application.Arguments
+                        |> List.rev
+                        |> List.iter (fun dependency -> pending.Push(dependency, false))
+                    | None, Some array -> pending.Push(array.ElementTypeId, false)
+                    | _ -> ()
+                | None -> resolved[typeId] <- typeId
+
+            value root
 
         let materializedApplications =
             (if validApplicationMetadata then
@@ -777,6 +876,9 @@ module Hir =
                 | Some definition ->
                     (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                     |> List.exists (fun field -> carriesView (Set.add typeId visiting) field.Type)
+                | None when fixedArrays.ContainsKey typeId ->
+                    let array = fixedArrays[typeId]
+                    array.Length <> 0UL && carriesView (Set.add typeId visiting) array.ElementTypeId
                 | None -> false
 
         let fieldNames =
@@ -1144,13 +1246,13 @@ module Hir =
 
                 let noSuccess expression = outcome expression |> fst |> not
 
-                let rec facts target (expression: HirExpression) =
+                let rec facts (target: BoundaryPlace) (expression: HirExpression) =
                     match expression.Kind with
                     | HirLocal local ->
                         match Map.tryFind local localFacts with
                         | Some values ->
                             values
-                            |> List.map (fun (localTarget, source) ->
+                            |> List.map (fun (localTarget: BoundaryPlace, source) ->
                                 { target with
                                     Path = target.Path @ localTarget.Path },
                                 source)
@@ -1158,7 +1260,7 @@ module Hir =
                         | None -> factsCore target expression
                     | _ -> factsCore target expression
 
-                and factsCore target (expression: HirExpression) =
+                and factsCore (target: BoundaryPlace) (expression: HirExpression) =
                     match expression.Kind with
                     | HirCall(targetFunction, _, _, arguments) ->
                         Map.tryFind targetFunction directMethods
@@ -1996,6 +2098,7 @@ module Hir =
 
         let typeIdentities =
             (programTypes |> List.map _.TypeId)
+            @ (program.FixedArrays |> List.map _.TypeId)
             @ (program.TypeTemplates |> List.map (fun template -> template.Definition.TypeId))
             @ (program.TypeTemplates
                |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
@@ -2077,6 +2180,7 @@ module Hir =
                           |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId))))
 
             programTypes.Length
+            + program.FixedArrays.Length
             + program.TypeTemplates.Length
             + genericDeclarations.Length
             + (program.Interfaces
@@ -2158,6 +2262,9 @@ module Hir =
                 false
             else
                 match Map.tryFind typeId typeDefinitions with
+                | None when fixedArrays.ContainsKey typeId ->
+                    let array = fixedArrays[typeId]
+                    array.Length <> 0UL && isMustDrop (Set.add typeId visiting) array.ElementTypeId
                 | None -> false
                 | Some definition ->
                     definition.MustDropRoot
@@ -2211,6 +2318,16 @@ module Hir =
             || type' = builtins.AllocError
             || userTypes.Contains type'
 
+        let invalidFixedArrays =
+            fixedArrays.Count <> program.FixedArrays.Length
+            || (program.FixedArrays
+                |> List.map (fun array -> array.ElementTypeId, array.Length)
+                |> Set.ofList
+                |> Set.count)
+               <> program.FixedArrays.Length
+            || (program.FixedArrays
+                |> List.exists (fun array -> array.TypeId = array.ElementTypeId || not (validType array.ElementTypeId)))
+
         let interfaceIds = program.Interfaces |> List.map _.InterfaceId |> Set.ofList
         let conformanceIds = program.Conformances |> List.map _.ConformanceId |> Set.ofList
 
@@ -2237,13 +2354,17 @@ module Hir =
             |> Map.ofList
 
         let bodySignatures =
-            allBodies
-            |> List.map (fun body ->
-                body.FunctionId,
-                (body.Parameters |> List.map _.Mode,
-                 body.Parameters |> List.map _.Type,
-                 body.ResultType,
-                 body.FailureType))
+            (allBodies
+             |> List.map (fun body ->
+                 body.FunctionId,
+                 (body.Parameters |> List.map _.Mode,
+                  body.Parameters |> List.map _.Type,
+                  body.ResultType,
+                  body.FailureType)))
+            @ (program.ImportedFunctions
+               |> List.map (fun imported ->
+                   imported.FunctionId,
+                   (imported.ParameterModes, imported.ParameterTypes, imported.ResultType, imported.FailureType)))
             |> Map.ofList
 
         let bodiesById =
@@ -2586,12 +2707,38 @@ module Hir =
                                     ResultType = substitute substitution template.Body.ResultType
                                     FailureType = template.Body.FailureType |> Option.map (substitute substitution) }))
 
+        let importedFunctionsById =
+            program.ImportedFunctions
+            |> List.map (fun imported -> imported.FunctionId, imported)
+            |> Map.ofList
+
+        let importedCleanup owner target =
+            Map.tryFind target importedFunctionsById
+            |> Option.exists (fun cleanup ->
+                cleanup.IsCleanup
+                && cleanup.OwnerTypeId = Some owner
+                && cleanup.HasReceiver
+                && cleanup.ParameterUsings = [ false ]
+                && cleanup.ParameterModes = [ Take ]
+                && cleanup.ParameterTypes = [ owner ]
+                && cleanup.ResultType = builtins.Unit
+                && cleanup.FailureType.IsNone
+                && cleanup.NoAlloc
+                && not cleanup.MayPanic
+                && not cleanup.MayTrap)
+
         let rec cleanupBodySafe visiting functionId =
             if Set.contains functionId visiting then
                 true
             else
                 match effectiveBody functionId with
-                | None -> false
+                | None ->
+                    Map.tryFind functionId importedFunctionsById
+                    |> Option.exists (fun imported ->
+                        imported.FailureType.IsNone
+                        && imported.NoAlloc
+                        && not imported.MayPanic
+                        && not imported.MayTrap)
                 | Some body when body.FailureType.IsSome -> false
                 | Some body ->
                     let visiting = Set.add functionId visiting
@@ -2657,7 +2804,9 @@ module Hir =
                 true
             else
                 match effectiveBody functionId with
-                | None -> false
+                | None ->
+                    Map.tryFind functionId importedFunctionsById
+                    |> Option.exists (fun imported -> imported.NoAlloc)
                 | Some body ->
                     let visiting = Set.add functionId visiting
 
@@ -2740,6 +2889,11 @@ module Hir =
                 | Some definition ->
                     (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                     |> List.forall (fun field -> dispositionCopy (Set.add typeId visiting) field.Type)
+                | None when fixedArrays.ContainsKey typeId ->
+                    let array = fixedArrays[typeId]
+
+                    array.Length = 0UL
+                    || dispositionCopy (Set.add typeId visiting) array.ElementTypeId
                 | None -> false
 
         let interfaceTargets subject interfaceId slot =
@@ -2766,6 +2920,18 @@ module Hir =
             | Some body when body.FailureType.IsSome -> None
             | Some body when body.IsCleanup -> Some(Discharged target)
             | Some _ -> Some(Committed target)
+            | None when
+                Map.tryFind target importedFunctionsById
+                |> Option.exists (fun imported ->
+                    imported.OwnerTypeId
+                    |> Option.exists (fun owner -> importedCleanup owner target))
+                ->
+                Some(Discharged target)
+            | None when
+                Map.tryFind target importedFunctionsById
+                |> Option.exists (fun imported -> not imported.IsCleanup && imported.FailureType.IsNone)
+                ->
+                Some(Committed target)
             | None -> None
 
         let analyzeDisposition (body: HirBody) parameterLocal =
@@ -2887,7 +3053,13 @@ module Hir =
             |> Map.ofList
 
         let mutable verifiedDispositionSummaries =
-            dispositionAnalyses |> Map.map (fun _ (dispositions, _) -> dispositions)
+            program.ImportedFunctions
+            |> List.collect (fun imported ->
+                imported.TakeFailureDispositions
+                |> List.map (fun (index, values) -> (imported.FunctionId, index), Set.ofList values))
+            |> List.fold
+                (fun state (key, values) -> Map.add key values state)
+                (dispositionAnalyses |> Map.map (fun _ (dispositions, _) -> dispositions))
 
         let mutable dispositionChanged = true
 
@@ -2942,18 +3114,29 @@ module Hir =
                 || expected |> List.exists (snd >> List.isEmpty))
 
         let bodyUsings =
-            allBodies
-            |> List.map (fun body -> body.FunctionId, (body.Parameters |> List.map _.IsUsing))
+            (allBodies
+             |> List.map (fun body -> body.FunctionId, (body.Parameters |> List.map _.IsUsing)))
+            @ (program.ImportedFunctions
+               |> List.map (fun imported -> imported.FunctionId, imported.ParameterUsings))
             |> Map.ofList
 
         let bodyRelations =
-            allBodies
-            |> List.map (fun body -> body.FunctionId, body.Relations)
+            (allBodies |> List.map (fun body -> body.FunctionId, body.Relations))
+            @ (program.ImportedFunctions
+               |> List.map (fun imported -> imported.FunctionId, imported.Relations))
+            |> Map.ofList
+
+        let bodyDispositions =
+            (allBodies
+             |> List.map (fun body -> body.FunctionId, body.TakeFailureDispositions))
+            @ (program.ImportedFunctions
+               |> List.map (fun imported -> imported.FunctionId, imported.TakeFailureDispositions))
             |> Map.ofList
 
         let bodyReceivers =
-            allBodies
-            |> List.map (fun body -> body.FunctionId, body.HasReceiver)
+            (allBodies |> List.map (fun body -> body.FunctionId, body.HasReceiver))
+            @ (program.ImportedFunctions
+               |> List.map (fun imported -> imported.FunctionId, imported.HasReceiver))
             |> Map.ofList
 
         let callSignatures =
@@ -2995,7 +3178,7 @@ module Hir =
             RelationDescriptor.instantiateAssociated selected method'.RelationApplications method'.Relations
             |> Result.toOption
 
-        let validRelationApplication method' application =
+        let validRelationApplication (method': HirInterfaceMethod) application =
             let offset = if method'.HasReceiver then 1 else 0
 
             let valid place =
@@ -3094,6 +3277,31 @@ module Hir =
                             || method'.ParameterNames.Length <> method'.ParameterTypes.Length
                             || method'.ParameterUsings.Length <> method'.ParameterTypes.Length
                             || method'.ParameterModes.Length <> method'.ParameterTypes.Length
+                            || (let required =
+                                    if method'.FailureType.IsSome then
+                                        List.zip method'.ParameterModes method'.ParameterTypes
+                                        |> List.indexed
+                                        |> List.choose (fun (index, (mode, typeId)) ->
+                                            if mode = Take && not (dispositionCopy Set.empty typeId) then
+                                                Some index
+                                            else
+                                                None)
+                                    else
+                                        []
+
+                                method'.TakeFailureDispositions |> List.map fst <> required
+                                || method'.TakeFailureDispositions
+                                   |> List.exists (fun (_, values) ->
+                                       values.IsEmpty
+                                       || values <> (values |> List.distinct |> List.sort)
+                                       || values
+                                          |> List.exists (function
+                                              | Returned -> false
+                                              | Transferred typeId -> not (validType typeId)
+                                              | Discharged target ->
+                                                  directDisposition target <> Some(Discharged target)
+                                              | Committed target ->
+                                                  directDisposition target <> Some(Committed target))))
                             || method'.RelationApplications.Length
                                <> (method'.RelationApplications |> List.map _.Name |> Set.ofList |> Set.count)
                             || (RelationDescriptor.validateSignature
@@ -3192,6 +3400,17 @@ module Hir =
                                 match Map.tryFind slot interfaceMethods with
                                 | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
                                     Map.tryFind target bodyUsings <> Some method'.ParameterUsings
+                                    || Map.tryFind target bodyDispositions
+                                       <> Some(
+                                           method'.TakeFailureDispositions
+                                           |> List.map (fun (index, values) ->
+                                               index,
+                                               values
+                                               |> List.map (function
+                                                   | Transferred typeId ->
+                                                       Transferred(substitute substitution typeId)
+                                                   | value -> value))
+                                       )
                                     || (effectiveMethodRelations conformance.AssociatedRelations method'
                                         |> Option.bind (fun expected ->
                                             if
@@ -3357,6 +3576,45 @@ module Hir =
                         && application.LocalIds.Length = locals.Count
                         && (application.LocalIds |> List.map fst |> Set.ofList) = locals
                         && (application.LocalIds |> List.map snd |> Set.ofList |> Set.count) = application.LocalIds.Length))
+
+        let validImportedFunctions =
+            program.ImportedFunctions
+            |> List.forall (fun import ->
+                let requiredIndices =
+                    if import.FailureType.IsSome then
+                        List.zip import.ParameterModes import.ParameterTypes
+                        |> List.indexed
+                        |> List.choose (fun (index, (mode, typeId)) ->
+                            if mode = Take && not (dispositionCopy Set.empty typeId) then
+                                Some index
+                            else
+                                None)
+                    else
+                        []
+
+                import.Name <> ""
+                && import.ParameterUsings.Length = import.ParameterModes.Length
+                && import.ParameterModes.Length = import.ParameterTypes.Length
+                && import.ParameterTypes |> List.forall validType
+                && validType import.ResultType
+                && import.FailureType |> Option.forall validType
+                && (import.TakeFailureDispositions |> List.map fst) = requiredIndices
+                && (import.TakeFailureDispositions
+                    |> List.forall (fun (_, values) ->
+                        not values.IsEmpty
+                        && values = (values |> List.distinct |> List.sort)
+                        && (values
+                            |> List.forall (function
+                                | Returned -> true
+                                | Transferred typeId -> validType typeId
+                                | Discharged target -> directDisposition target = Some(Discharged target)
+                                | Committed target -> directDisposition target = Some(Committed target)))))
+                && (not import.IsCleanup
+                    || (import.OwnerTypeId
+                        |> Option.exists (fun owner ->
+                            isMustDrop Set.empty owner && importedCleanup owner import.FunctionId)))
+                && (RelationDescriptor.validateSignature import.HasReceiver import.ParameterModes import.Relations)
+                   |> List.isEmpty)
 
         let bodyIds =
             (allBodies |> List.map _.BodyId)
@@ -4342,15 +4600,16 @@ module Hir =
                         && not (Map.containsKey local locals)
                         && not (containsLocal value)
                         && isMustDrop Set.empty value.Type
-                        && (effectiveBody target
-                            |> Option.exists (fun cleanup ->
-                                cleanup.IsCleanup
-                                && cleanup.OwnerTypeId = Some value.Type
-                                && cleanup.Parameters.Length = 1
-                                && cleanup.Parameters.Head.Mode = Take
-                                && cleanup.Parameters.Head.Type = value.Type
-                                && cleanup.ResultType = builtins.Unit
-                                && cleanup.FailureType.IsNone))
+                        && ((effectiveBody target
+                             |> Option.exists (fun cleanup ->
+                                 cleanup.IsCleanup
+                                 && cleanup.OwnerTypeId = Some value.Type
+                                 && cleanup.Parameters.Length = 1
+                                 && cleanup.Parameters.Head.Mode = Take
+                                 && cleanup.Parameters.Head.Type = value.Type
+                                 && cleanup.ResultType = builtins.Unit
+                                 && cleanup.FailureType.IsNone))
+                            || importedCleanup value.Type target)
                         ->
                         verifyExpression locals value
                         |> Result.map (fun () -> Map.add local (value.Type, false) locals)
@@ -4480,6 +4739,9 @@ module Hir =
                 true
             else
                 match Map.tryFind typeId typeDefinitions with
+                | None when fixedArrays.ContainsKey typeId ->
+                    let array = fixedArrays[typeId]
+                    array.Length = 0UL || isCopy (Set.add typeId visiting) array.ElementTypeId
                 | None -> false
                 | Some definition ->
                     match definition.Kind with
@@ -5204,6 +5466,9 @@ module Hir =
                 true
             else
                 match Map.tryFind typeId typeDefinitions with
+                | None when fixedArrays.ContainsKey typeId ->
+                    let array = fixedArrays[typeId]
+                    hasValueCycle (Set.add typeId visiting) array.ElementTypeId
                 | None -> false
                 | Some definition ->
                     (definition.Fields @ (definition.Cases |> List.collect _.Fields))
@@ -5219,20 +5484,27 @@ module Hir =
                 | Some definition ->
                     (definition.Fields @ (definition.Cases |> List.collect _.Fields))
                     |> List.exists (fun field -> containsBox (Set.add typeId visiting) field.Type)
+                | None when fixedArrays.ContainsKey typeId ->
+                    let array = fixedArrays[typeId]
+                    array.Length <> 0UL && containsBox (Set.add typeId visiting) array.ElementTypeId
                 | None -> false
 
-        if program.ModuleName = "" || program.Bodies.IsEmpty then
+        if program.ModuleName = "" || allBodies.IsEmpty then
             Error "HIR005 program is empty"
         elif not validApplicationMetadata then
             Error "HIR023 invalid generic type application metadata"
         elif not validFunctionApplicationMetadata then
             Error "HIR025 invalid generic function application metadata"
+        elif not validImportedFunctions then
+            Error "HIR052 invalid imported function contract"
         elif invalidTransferPlacement then
             Error "HIR048 invalid storage transfer placement"
         elif invalidTakeFailureDispositions then
             Error "HIR049 invalid fallible Take disposition"
         elif (declaredTypeNames |> Set.ofList |> Set.count) <> declaredTypeNames.Length then
             Error "HIR011 duplicate type name"
+        elif invalidFixedArrays then
+            Error "HIR012 invalid fixed-array type"
         elif
             userTypes.Count <> typeIdentityCount
             || (Set.intersect
@@ -5363,23 +5635,25 @@ module Hir =
             functions.Count
             <> allBodies.Length
                + program.FunctionApplications.Length
+               + program.ImportedFunctions.Length
                + (program.Interfaces |> List.sumBy (fun interface' -> interface'.Methods.Length))
-            || not (functions.Contains program.MainFunctionId)
-            || (match
-                    program.Bodies
-                    |> List.tryFind (fun body -> body.FunctionId = program.MainFunctionId)
-                with
-                | Some body when body.ResultType = builtins.I32 && body.FailureType.IsNone ->
-                    match body.Parameters with
-                    | [] -> false
-                    | [ parameter ] ->
-                        not (
-                            parameter.IsUsing
-                            && parameter.Mode = Look
-                            && parameter.Type = builtins.Allocator
-                        )
-                    | _ -> true
-                | _ -> true)
+            || (requireExecutableEntry
+                && (not (functions.Contains program.MainFunctionId)
+                    || match
+                        program.Bodies
+                        |> List.tryFind (fun body -> body.FunctionId = program.MainFunctionId)
+                       with
+                       | Some body when body.ResultType = builtins.I32 && body.FailureType.IsNone ->
+                           match body.Parameters with
+                           | [] -> false
+                           | [ parameter ] ->
+                               not (
+                                   parameter.IsUsing
+                                   && parameter.Mode = Look
+                                   && parameter.Type = builtins.Allocator
+                               )
+                           | _ -> true
+                       | _ -> true))
         then
             Error "HIR006 invalid function identity"
         else
@@ -5449,7 +5723,330 @@ module Hir =
             |> Option.defaultValue (Ok())
             |> Result.map (fun () -> VerifiedHir program)
 
+    let verify builtins program = verifyCore true builtins program
+    let verifyLibrary builtins program = verifyCore false builtins program
+
     let value (VerifiedHir program) = program
+
+    let bodyLocals (body: HirBody) =
+        let rec pattern =
+            function
+            | HirBinding local -> [ local ]
+            | HirCasePattern(_, _, values) -> values |> List.collect pattern
+            | HirProductPattern(_, fields) -> fields |> List.collect (snd >> pattern)
+            | _ -> []
+
+        let rec expression (value: HirExpression) =
+            let many values = values |> List.collect expression
+
+            match value.Kind with
+            | HirLocal local -> [ local ]
+            | HirTransfer(_, _, nested)
+            | HirPass(_, _, _, _, nested)
+            | HirOpaquePack(_, nested)
+            | HirErasedPack(_, _, nested)
+            | HirUnary(_, nested)
+            | HirField(nested, _) -> expression nested
+            | HirCall(_, _, _, values)
+            | HirInterfaceCall(_, _, _, _, _, values)
+            | HirBoxCreate(_, _, values)
+            | HirSumCase(_, _, values) -> many values
+            | HirBinary(left, _, right) -> many [ left; right ]
+            | HirProduct(_, fields) -> fields |> List.map snd |> many
+            | HirMatch(subject, subjectLocal, arms, resultLocal) ->
+                subjectLocal :: resultLocal :: expression subject
+                @ (arms
+                   |> List.collect (fun arm ->
+                       pattern arm.Pattern
+                       @ (arm.Condition |> Option.map expression |> Option.defaultValue [])
+                       @ expression arm.Value))
+            | HirIs(subject, subjectLocal, valuePattern, resultLocal) ->
+                subjectLocal :: resultLocal :: expression subject @ pattern valuePattern
+            | HirFail(local, nested, _, _) -> local :: expression nested
+            | HirCatch(value, local, handler, resultLocal) -> local :: resultLocal :: many [ value; handler ]
+            | HirAttempt(value, _, _, payloadLocal, resultLocal) -> payloadLocal :: resultLocal :: expression value
+            | HirTryResult(value, _, _, _, _, payloadLocal, _, _) -> payloadLocal :: expression value
+            | _ -> []
+
+        let rec statements values =
+            values
+            |> List.collect (function
+                | HirLocalDeclaration(local, _, value, _)
+                | HirAssignment(local, value, _)
+                | HirReturn(local, value, _) -> local :: expression value
+                | HirFieldAssignment(target, value, _) -> expression target @ expression value
+                | HirExpressionStatement(value, _) -> expression value
+                | HirIf(condition, yes, no, _) -> expression condition @ statements yes @ statements no
+                | HirWhile(condition, nested, _) -> expression condition @ statements nested
+                | HirLoop(nested, _)
+                | HirBlock(nested, _) -> statements nested
+                | HirDefer(_, _, captures, _) -> captures |> List.map (fun (local, _, _, _) -> local)
+                | HirUse(_, local, _, value, _) -> local :: expression value
+                | _ -> [])
+
+        (body.Parameters |> List.map _.LocalId) @ statements body.Statements
+        |> List.distinct
+
+    let bodyTypes (body: HirBody) =
+        let rec expression (value: HirExpression) =
+            let many values = values |> List.collect expression
+
+            value.Type
+            :: (match value.Kind with
+                | HirCall(_, typeArgument, _, arguments) -> (typeArgument |> Option.toList) @ many arguments
+                | HirInterfaceCall(subject, _, _, typeArgument, _, arguments) ->
+                    subject :: (typeArgument |> Option.toList) @ many arguments
+                | HirBoxCreate(typeId, _, arguments)
+                | HirSumCase(typeId, _, arguments) -> typeId :: many arguments
+                | HirOpaquePack(typeId, nested)
+                | HirErasedPack(typeId, _, nested)
+                | HirProduct(typeId, [ (_, nested) ]) -> typeId :: expression nested
+                | HirTransfer(_, _, nested)
+                | HirPass(_, _, _, _, nested)
+                | HirUnary(_, nested)
+                | HirField(nested, _) -> expression nested
+                | HirBinary(left, _, right)
+                | HirCatch(left, _, right, _) -> many [ left; right ]
+                | HirProduct(typeId, fields) -> typeId :: (fields |> List.map snd |> many)
+                | HirMatch(subject, _, arms, _) ->
+                    expression subject
+                    @ (arms
+                       |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ] |> many))
+                | HirIs(subject, _, _, _) -> expression subject
+                | HirFail(_, nested, failureType, _) -> failureType :: expression nested
+                | HirAttempt(nested, _, _, _, _) -> expression nested
+                | HirTryResult(nested, _, _, _, _, _, failureType, _) -> failureType :: expression nested
+                | _ -> [])
+
+        let rec statements values =
+            values
+            |> List.collect (function
+                | HirLocalDeclaration(_, _, value, _)
+                | HirAssignment(_, value, _)
+                | HirExpressionStatement(value, _)
+                | HirReturn(_, value, _)
+                | HirUse(_, _, _, value, _) -> expression value
+                | HirFieldAssignment(target, value, _) -> expression target @ expression value
+                | HirIf(condition, yes, no, _) -> expression condition @ statements yes @ statements no
+                | HirWhile(condition, nested, _) -> expression condition @ statements nested
+                | HirLoop(nested, _)
+                | HirBlock(nested, _) -> statements nested
+                | HirDefer(_, _, captures, _) -> captures |> List.map (fun (_, _, typeId, _) -> typeId)
+                | _ -> [])
+
+        [ yield! body.OwnerTypeId |> Option.toList
+          yield! body.Parameters |> List.map _.Type
+          yield body.ResultType
+          yield! body.FailureType |> Option.toList
+          yield! statements body.Statements ]
+        |> List.distinct
+
+    let bodyCallTargets (body: HirBody) =
+        let rec expression (value: HirExpression) =
+            let many values = values |> List.collect expression
+
+            match value.Kind with
+            | HirCall(target, _, _, arguments) -> target :: many arguments
+            | HirInterfaceCall(_, _, _, _, _, arguments)
+            | HirBoxCreate(_, _, arguments)
+            | HirSumCase(_, _, arguments) -> many arguments
+            | HirTransfer(_, _, nested)
+            | HirPass(_, _, _, _, nested)
+            | HirOpaquePack(_, nested)
+            | HirErasedPack(_, _, nested)
+            | HirUnary(_, nested)
+            | HirField(nested, _)
+            | HirIs(nested, _, _, _)
+            | HirAttempt(nested, _, _, _, _) -> expression nested
+            | HirBinary(left, _, right)
+            | HirCatch(left, _, right, _) -> many [ left; right ]
+            | HirProduct(_, fields) -> fields |> List.map snd |> many
+            | HirMatch(subject, _, arms, _) ->
+                subject
+                :: (arms
+                    |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
+                |> many
+            | HirFail(_, nested, _, _)
+            | HirTryResult(nested, _, _, _, _, _, _, _) -> expression nested
+            | _ -> []
+
+        let rec statement =
+            function
+            | HirLocalDeclaration(_, _, value, _)
+            | HirAssignment(_, value, _)
+            | HirExpressionStatement(value, _)
+            | HirReturn(_, value, _) -> expression value
+            | HirFieldAssignment(target, value, _) -> expression target @ expression value
+            | HirIf(condition, yes, no, _) -> expression condition @ statements yes @ statements no
+            | HirWhile(condition, body, _) -> expression condition @ statements body
+            | HirLoop(body, _)
+            | HirBlock(body, _) -> statements body
+            | HirDefer(_, target, _, _)
+            | HirUse(_, _, target, _, _) -> [ target ]
+            | _ -> []
+
+        and statements values = values |> List.collect statement
+
+        statements body.Statements |> List.distinct
+
+    let exitFacts (VerifiedHir program) =
+        let applications =
+            program.FunctionApplications
+            |> List.map (fun application -> application.FunctionId, application.TemplateFunctionId)
+            |> Map.ofList
+
+        let interfaceTargets =
+            program.Conformances
+            |> List.collect _.MethodBindings
+            |> List.groupBy fst
+            |> List.map (fun (slot, targets) -> slot, targets |> List.map snd)
+            |> Map.ofList
+
+        let rec expressionFacts (expression: HirExpression) =
+            let many values =
+                values
+                |> List.map expressionFacts
+                |> List.fold
+                    (fun (panic, trap, calls) (nextPanic, nextTrap, nextCalls) ->
+                        panic || nextPanic, trap || nextTrap, calls @ nextCalls)
+                    (false, false, [])
+
+            match expression.Kind with
+            | HirPanic -> true, false, []
+            | HirTrap -> false, true, []
+            | HirCall(target, _, failure, arguments) ->
+                let panic, trap, calls = many arguments
+
+                let conversions =
+                    match failure with
+                    | Some(HirPropagate(HirFailureFrom functionId)) -> [ functionId ]
+                    | _ -> []
+
+                panic,
+                trap,
+                (Map.tryFind target applications |> Option.defaultValue target) :: conversions
+                @ calls
+            | HirInterfaceCall(_, _, slot, _, failure, arguments) ->
+                let panic, trap, calls = many arguments
+
+                let conversions =
+                    match failure with
+                    | Some(HirPropagate(HirFailureFrom functionId)) -> [ functionId ]
+                    | _ -> []
+
+                panic,
+                trap,
+                (Map.tryFind slot interfaceTargets |> Option.defaultValue [])
+                @ conversions
+                @ calls
+            | HirPass(_, _, _, _, value)
+            | HirUnary(_, value)
+            | HirField(value, _)
+            | HirIs(value, _, _, _)
+            | HirAttempt(value, _, _, _, _) -> expressionFacts value
+            | HirFail(_, value, _, failure)
+            | HirTryResult(value, _, _, _, _, _, _, failure) ->
+                let panic, trap, calls = expressionFacts value
+
+                match failure with
+                | HirPropagate(HirFailureFrom functionId) -> panic, trap, functionId :: calls
+                | _ -> panic, trap, calls
+            | HirBinary(left, operation, right) ->
+                let panic, trap, calls = many [ left; right ]
+                panic, trap || operation = HirDivide || operation = HirRemainder, calls
+            | HirProduct(_, fields) -> fields |> List.map snd |> many
+            | HirSumCase(_, _, values) -> many values
+            | HirMatch(subject, _, arms, _) ->
+                subject
+                :: (arms
+                    |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
+                |> many
+            | HirCatch(value, _, handler, _) -> many [ value; handler ]
+            | _ -> false, false, []
+
+        let rec statementFacts (statement: HirStatement) =
+            match statement with
+            | HirLocalDeclaration(_, _, value, _)
+            | HirAssignment(_, value, _)
+            | HirExpressionStatement(value, _)
+            | HirReturn(_, value, _) -> expressionFacts value
+            | HirFieldAssignment(target, value, _) ->
+                let firstPanic, firstTrap, firstCalls = expressionFacts target
+                let secondPanic, secondTrap, secondCalls = expressionFacts value
+                firstPanic || secondPanic, firstTrap || secondTrap, firstCalls @ secondCalls
+            | HirIf(condition, yes, no, _) ->
+                sequenceFacts (HirExpressionStatement(condition, condition.Origin) :: yes @ no)
+            | HirWhile(condition, body, _) ->
+                sequenceFacts (HirExpressionStatement(condition, condition.Origin) :: body)
+            | HirLoop(body, _)
+            | HirBlock(body, _) -> sequenceFacts body
+            | _ -> false, false, []
+
+        and sequenceFacts (statements: HirStatement list) =
+            statements
+            |> List.map statementFacts
+            |> List.fold
+                (fun (panic, trap, calls) (nextPanic, nextTrap, nextCalls) ->
+                    panic || nextPanic, trap || nextTrap, calls @ nextCalls)
+                (false, false, [])
+
+        let bodies = program.Bodies @ (program.FunctionTemplates |> List.map _.Body)
+
+        let facts =
+            bodies
+            |> List.map (fun body -> body.FunctionId, sequenceFacts body.Statements)
+            |> Map.ofList
+
+        let close (seed: Set<FunctionId>) fact =
+            let mutable functions = seed
+            let mutable changed = true
+
+            while changed do
+                let next =
+                    facts
+                    |> Map.fold
+                        (fun state functionId value ->
+                            let direct, calls = fact value
+
+                            if direct || calls |> List.exists functions.Contains then
+                                Set.add functionId state
+                            else
+                                state)
+                        functions
+
+                changed <- next <> functions
+                functions <- next
+
+            program.FunctionApplications
+            |> List.fold
+                (fun (state: Set<FunctionId>) application ->
+                    if state.Contains application.TemplateFunctionId then
+                        Set.add application.FunctionId state
+                    else
+                        state)
+                functions
+
+        let panic =
+            program.ImportedFunctions
+            |> List.choose (fun function' ->
+                if function'.MayPanic then
+                    Some function'.FunctionId
+                else
+                    None)
+            |> Set.ofList
+            |> fun seed -> close seed (fun (direct, _, calls) -> direct, calls)
+
+        let trap =
+            program.ImportedFunctions
+            |> List.choose (fun function' ->
+                if function'.MayTrap then
+                    Some function'.FunctionId
+                else
+                    None)
+            |> Set.ofList
+            |> fun seed -> close seed (fun (_, direct, calls) -> direct, calls)
+
+        panic, trap
 
     let fingerprint program =
         ContentHash.ofString (sprintf "%A" program)
