@@ -202,10 +202,12 @@ residual according to the existing Iterator/Discharge doctrine.
 
 ## SmallList[T,N]
 
-SmallList is a nominal Std collection with inline capacity N and runtime Count.
-Only the prefix `[0, Count)` is initialized and accessible. Its uninitialized
-tail is trusted implementation state and never a safe public `MaybeUninit`
-surface.
+SmallList is a nominal representation-hidden Std collection with inline capacity
+N and runtime Count. Only the prefix `[0, Count)` is initialized and accessible.
+Its uninitialized tail is trusted implementation state and never a safe public
+`MaybeUninit` surface. The `opaque` boundary hides fields while projection/layout
+still provides the compiler cohort with the layout token needed to store the
+value inline.
 
 SmallList allocates nothing and accepts no Allocator. It never spills when full.
 The canonical capacity failure is `CapacityError.Full`; insertion returns the
@@ -216,7 +218,7 @@ The minimum public surface is:
 ```buk
 export enum CapacityError { Full }
 
-export struct SmallList[T, const N: usize]
+export opaque SmallList[T, const N: usize]
 {
     export func Create(using Discharge[T] discharge): SmallList[T,N];
     export func Count(self): usize;
@@ -257,14 +259,16 @@ of the SmallList owner exactly like a native array.
 
 ## OwnedArray[T]
 
-OwnedArray is the canonical runtime-length fixed contiguous owner. Its Count is
-chosen at construction/materialization time and never changes afterward. It has
-no public Capacity distinct from Count and no Add/Reserve/Grow operations.
+OwnedArray is the canonical representation-hidden runtime-length fixed contiguous
+owner. Its Count is chosen at construction/materialization time and never changes
+afterward. It has no public Capacity distinct from Count and no
+Add/Reserve/Grow operations. Its `opaque` boundary hides pointer/count/captured
+policy representation without changing those semantic guarantees.
 
 Its minimum construction/access surface is:
 
 ```buk
-export struct OwnedArray[T]
+export opaque OwnedArray[T]
 {
     export func Create(
         usize count,
