@@ -67,6 +67,14 @@ reclaims final backing and is distinct from MustDrop and meaningful fallible
 finalization. New owned materialization uses in:; output into existing caller
 storage uses into:. There is no global allocator.
 
+Native fixed arrays use `[T; N]`, with exact compile-time length and inline
+storage. `SmallList[T,N]` is inline bounded runtime-count storage with no spill;
+`OwnedArray[T]` is separately allocated exact runtime-length ownership with no
+growth; `List[T]` is the growable contiguous owner. These distinctions expose
+real storage/lifetime/cost semantics rather than interchangeable collection
+spellings. Fixed/bounded inline storage never acquires hidden System fallback or
+hidden recursive resource destruction. See [arrays](arrays.md).
+
 ## Contracts
 
 Body-bearing code normally omits inferred effects, allocation, backing,
@@ -78,7 +86,7 @@ Bodyless, unsafe, foreign, trusted, and deliberate ceiling declarations use a
 single trailing fact list.
 
 Canonical owners are [syntax](syntax.md), [types](types.md),
-[failure](failure.md), [ownership](ownership.md),
+[arrays](arrays.md), [failure](failure.md), [ownership](ownership.md),
 [borrowing](borrowing.md), [memory](memory-allocation.md),
 [async execution](async-execution.md), [concurrency](concurrency.md), and
 [unsafe/FFI](unsafe-ffi.md).
