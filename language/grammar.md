@@ -109,9 +109,10 @@ relation_descriptor = balanced_token_subtree ;
 requires_clause = "requires", constraint, { ",", constraint } ;
 constraint      = type, ":", type, { "+", type } ;
 
-type            = type_path | meta_hole | tuple_type | callable_type |
-                  opaque_interface_type | erased_type |
+type            = type_path | meta_hole | tuple_type | array_type |
+                  callable_type | opaque_interface_type | erased_type |
                   extern_callable_type | type_lambda ;
+array_type      = "[", type, ";", expression, "]" ;
 type_path       = type_segment, { ".", type_segment } ;
 type_segment    = name, [ generic_arguments ] ;
 generic_arguments = "[", generic_argument,
@@ -212,8 +213,9 @@ tuple_or_group  = "(", expression,
                   [ ",", expression, { ",", expression }, [ "," ] ], ")" ;
 product_literal = case_path, { postfix_bracket },
                   "{", [ argument, { ",", argument }, [ "," ] ], "}" ;
-array_literal   = "[", [ expression, { ",", expression } |
-                  expression, ";", expression ], "]" ;
+array_literal   = "[", [ expression,
+                  ( ";", expression |
+                    { ",", expression }, [ "," ] ) ], "]" ;
 named_or_positional_args = argument, { ",", argument } ;
 tuple_type      = "(", type, { ",", type }, ")" ;
 literal         = integer | float | rune | byte | string | "true" | "false" ;
@@ -264,9 +266,12 @@ tokens, never runtime expressions. Unmatched braces, invalid escapes, empty
 placeholders, and malformed static specs are syntax errors; formatter/type
 agreement is checked semantically.
 
-Array literals are `[value, ...]` or `[value; const_count]`; fixed arrays have
-type `Array[T,N]`. A prefix bracket list is a capture list only when followed by
-`|` and its contents satisfy capture grammar.
+Native fixed-array types are `[T; N]`. Array literals are `[value, ...]` or
+`[value; const_count]`; their semantic typing, Copy repeat rule, inline layout,
+and ownership are owned by [arrays](arrays.md). `Array[T,N]` is not a type
+production or compatibility alias. A prefix bracket list is a capture list only
+when followed by `|` and its contents satisfy capture grammar. Array patterns
+are not a grammar production.
 
 Every expression postfix bracket is one lossless neutral syntax node. The
 parser balances delimiters and top-level commas without choosing generic
@@ -275,7 +280,8 @@ a generic declaration, constructor, or callable yields generic application; a
 runtime indexable value with one value item yields indexing; two viable
 categories diagnose ambiguity; neither diagnoses against the resolved base.
 The classified HIR is `GenericApply` or `Index`; neutral bracket syntax never
-survives binding. Type contexts classify brackets as generic application.
+survives binding. A leading bracket in a type context is the dedicated
+fixed-array production; brackets following a type path are generic application.
 Capitalization, whitespace, speculative rewind, and parser name resolution
 never affect the decision.
 
@@ -298,17 +304,3 @@ or-pattern. `take` occurs only on binding leaves/payload bindings; whole-subject
 transfer is spelled on the match subject. Alternatives bind identical names,
 modes, and compatible types. `name @ pattern` binds the whole matched value
 with authority derived from the subject and does not implicitly Take it.
-
-Positional generic arguments bind left-to-right and precede labeled arguments.
-Labels name exact remaining generic parameters and may reorder them. Unknown or
-duplicate labels, positional-after-labeled, double binding, missing required
-parameters, and kind mismatch diagnose. `_` is an argument value, not omission.
-
-`conform T to I;` is declaration-only nominal conformance. Omitted interface
-functions use an interface default or exactly one accessible normalized
-inherent member; associated items remain explicit unless defaulted. No wrapper,
-structural satisfaction, conversion, overload ranking, or target reopening is
-created. A `using` parameter has no default. Calls use ordinary positional or
-labeled arguments. The label `in:` selects the remaining `using Allocator`
-destination independently of that parameter's declared name; every other label
-binds the declared parameter name.
