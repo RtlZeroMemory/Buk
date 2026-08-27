@@ -63,11 +63,20 @@ export unsafe union CNumber
 }
 ```
 
-It has no hidden tag and active-member access is unsafe. `Array[T,N]` represents
-a supported fixed C array when T is C-safe. Flexible members, unsupported
-bitfields, vector shapes, and variadics fail closed. Bindgen may produce masked
-bitfield accessors over Clang-modeled raw storage; Buk promises no general C
-bitfield syntax.
+It has no hidden tag and active-member access is unsafe. The Buk native array
+spelling `[T; N]` may realize a supported fixed C array only when T is C-safe,
+N is the exact modeled C extent, and the containing/signature context is one for
+which the target classifier has evidence. Ordinary Buk default-array layout is
+not made C ABI merely by matching the current machine shape. Flexible members,
+unsupported bitfields, vector shapes, and variadics fail closed. Bindgen may
+produce masked bitfield accessors over Clang-modeled raw storage; Buk promises no
+general C bitfield syntax.
+
+Buk never performs C array-to-pointer decay in ordinary source. A C function
+parameter written as an array in a header is modeled according to Clang's
+adjusted parameter type, normally a raw pointer plus any separate extent treaty;
+it is not imported as a by-value `[T; N]` parameter. This keeps the native Buk
+array value model separate from C declarator rewriting.
 
 `@repr(C, packed: N)` is limited to supported target pack values. Packed fields
 allow by-value and explicit unaligned operations, never an aligned borrow. C
