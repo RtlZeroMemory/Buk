@@ -3,9 +3,11 @@
 This document owns generic parameters, full type-constructor abstraction,
 interfaces, associated items, coherence, and specialization.
 
-Square brackets are the sole parameter and application syntax. `List[User]`,
-`Array[u8,64]`, `Result[_,IoError]`, `F[_]`, and `F[_,_]` use the same grammar;
-Buk has no alternate application form.
+Square brackets are the sole parameter and nominal type/constructor application
+syntax. `List[User]`, `Result[_,IoError]`, `F[_]`, and `F[_,_]` use the same
+generic grammar; Buk has no alternate application form. Native fixed arrays are
+the dedicated structural type `[T; N]` owned by [arrays](arrays.md), not a
+nominal generic `Array[T,N]` application.
 
 One ordered parameter list admits types, typed const values, and constructor
 holes:
@@ -53,8 +55,11 @@ restrictions are part of the public stability contract and any widening reopens 
 
 Aliases may name partial constructors. The rare transparent type lambda is
 exactly `type[T] => Pair[T,T]` and handles constructor reshaping that partial
-application cannot express. Const arguments use the one typed evaluator and
-must freeze to the stage-stable const domain.
+application cannot express. Fixed-N array constructor abstraction, when it is
+actually needed after type-lambda implementation, uses the same mechanism:
+`type[T] => [T; N]`. There is no hidden `Array[_]` constructor family or array
+constructor-hole syntax. Const arguments use the one typed evaluator and must
+freeze to the stage-stable const domain.
 
 ## Constructor interfaces
 
@@ -163,9 +168,9 @@ Changing only a conversion body under the same contract changes implementation
 identity, and `catch` observes the native failure before ambient conversion.
 
 Higher-kinded constructor parameters, partial constructors, associated
-constructor families, constructor interfaces, type lambdas, and specialization
-remain designed. Implementation follows ordinary/const generics, interfaces,
-associated types/constants, relation polymorphism, and generic capsules. Before
+constructor families, type lambdas, and specialization remain designed.
+Implementation follows ordinary/const generics, interfaces, associated
+types/constants, relation polymorphism, and generic capsules. Before
 implementing type lambdas, dogfood must show a constructor reshaping that named
 generic aliases plus partial constructors cannot express equally; this staging
 does not remove any accepted syntax above.
