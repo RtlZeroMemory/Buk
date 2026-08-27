@@ -20,6 +20,14 @@ snapshot may enter another.
 
 Constructor identities include arity, holes, partial application, transparent
 aliases, type lambdas, associated constructors, and const/value arguments.
+Native fixed arrays are a separate canonical structural type identity
+`FixedArrayType(ElementTypeId, NormalizedConstUsize)` corresponding to source
+`[T; N]`; they are not constructor application and have no hidden `Array`
+declaration/DefPath. Alias and source const spelling disappear after canonical
+T/N normalization, so equivalent `[u8; 32]` shapes intern to one TypeId. A
+future `type[T] => [T; N]` has ordinary type-lambda constructor identity while
+the applied fixed-array result remains the same structural TypeId.
+
 Interface identities distinguish named explicit static generic parameters,
 declaration-scoped `opaque Interface` static results, and runtime `erased
 Interface` values;
@@ -48,9 +56,13 @@ ExclusiveBorrow, BackedBy, InvalidatedBy, RetainedUntil, GenerationBound,
 NoSuspendWhileLive, and CrossingRequirement over finite boundary places.
 Associated relation descriptors normalize compositions of that algebra and
 include Iterator `ItemRelation`; local Origin/Loan/Region/Point graphs remain
-snapshot-private. Fallible Take identities record one verifier-proven
-Returned, Transferred, Discharged, or Committed disposition for every owner on
-every failure edge.
+snapshot-private. Fixed-array element projections carry `(array place,
+normalized index)` identity independent of raw address equality, including for
+zero-sized elements, and array/SmallList inline backing is owner-relative for
+move/relocation invalidation.
+
+Fallible Take identities record one verifier-proven Returned, Transferred,
+Discharged, or Committed disposition for every owner on every failure edge.
 Using selection records one formal,
 explicit or lexical binding/place, disposition, direct satisfaction/conformance, and
 origin, never a recursive lookup sequence. Typed metadata records definition, allowed
@@ -83,6 +95,14 @@ constraints, constants/patterns, typed failure and conversion, ownership,
 borrowing, resources, backing/provenance, effects/allocation/execution/crossing,
 and compiler primitive identity.
 
+Binding recognizes the dedicated `[T; N]` type production before ordinary
+nominal generic application, evaluates N through the one const evaluator to a
+stage-stable `usize`, interns the structural fixed-array TypeId, and rejects the
+legacy nominal `Array[T,N]` spelling. Array literals bind to that same identity;
+repeat literals prove Copy and preserve one-evaluation semantics. Indexing a
+fixed array creates an authenticated element place and direct element Take is
+rejected when it would create an uninitialized hole.
+
 Binding classifies each neutral postfix bracket once as `GenericApply` or
 `Index` from the resolved base category; neutral syntax never enters HIR.
 It resolves constructor application and associated bindings before
@@ -113,7 +133,8 @@ product carries the generation needed to validate its references.
 
 Verification rejects unresolved accepted types, foreign-snapshot IDs,
 contradictory facts, ambiguous calls/conformances represented as success, unsupported
-success, and binder storage escaping into durable products.
+success, malformed/noncanonical fixed-array T/N identity, and binder storage
+escaping into durable products.
 
 Temporal identities distinguish every exact/civil/offset/zoned type, TZDB
 family/version/content/generator, resolver/adjustment, codec/schema, wall-clock
