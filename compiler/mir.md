@@ -18,9 +18,25 @@ Panic continuations, logical use obligations, ownership/loans/provenance,
 StorageReclaim plans, allocator/storage identity and CapturedCapabilityRef
 operands, callable/dispatch representation identity, execution mode,
 erased-environment cleanup thunk, fallible-Take dispositions, finite boundary
-relations/associated descriptors, and iterator/collection domain operations.
-It also retains resolved static-interface identities and explicit erased-
-interface dispatch; erasure never implies allocation or ownership storage.
+relations/associated descriptors, iterator/collection domain operations, and
+native fixed-array semantic operations. It also retains resolved static-
+interface identities and explicit erased-interface dispatch; erasure never
+implies allocation or ownership storage.
+
+Native fixed-array MIR uses the canonical structural `[T; N]` TypeId and keeps:
+
+- normalized compile-time N;
+- ordered element initialization and repeat evaluate-once/Copy semantics;
+- element Place projections independent of raw address equality;
+- checked/proven index semantics;
+- partial initialization/disposition for resource-bearing construction;
+- inline owner-relative backing and relocation invalidation;
+- authenticated View/MutView/Span construction;
+- Iter/Mut/IntoIter ownership and ItemRelation facts.
+
+It never models `[T; N]` as a nominal `Array[T,N]` call or as pointer+length
+runtime storage. Direct Take of one element that would leave a hole is not an
+admitted operation.
 
 The schema owns `BlockId`, ordered basic blocks, typed locals/places,
 single-assignment temporaries, operations, and exactly one terminator. Core
@@ -28,18 +44,20 @@ terminators are Goto, Branch, Switch, Call with success/failure/Panic edges,
 Return, Fail, Await, Cancel, Panic, and Trap. A verified no_panic Call omits the
 Panic edge. Panic propagates through statically elaborated caller cleanup to its
 caller or a declared containment boundary; it is never typed failure. Trap is
-a fatal terminator with no frame-cleanup edge. Phase-indexed operation unions make illegal
-semantic/primitive mixtures unrepresentable.
+a fatal terminator with no frame-cleanup edge. Phase-indexed operation unions
+make illegal semantic/primitive mixtures unrepresentable.
 
 Iterator creation, Next, adapter composition, Collect, callable invocation,
-constructor applications, Copy/Clone/ToOwned/Retain, and their static call/
-storage identities and Iterator ItemRelation remain semantic operations through specialization. A Call
-carries a selected `using` place as an ordinary argument operand; MIR has no
-implicit-resolution or `using`-specific operation. Fusion preserves item order,
-strict failure merge, execution, backing/relation descriptors, allocation, and
-residual discharge. Lazy FlatMap is rejected unless an inner iterator's backing
-is external/stable, the outer item has an independently stable address, or
-explicit stable storage prevents a movable self-reference.
+constructor applications, fixed-array Iter/Mut/IntoIter, Copy/Clone/ToOwned/
+Retain, and their static call/storage identities and Iterator ItemRelation remain
+semantic operations through specialization. A Call carries a selected `using`
+place as an ordinary argument operand; MIR has no implicit-resolution or
+`using`-specific operation. Fusion preserves item order, strict failure merge,
+execution, backing/relation descriptors, allocation, and residual discharge.
+Lazy FlatMap is rejected unless an inner iterator's backing is external/stable,
+the outer item has an independently stable address, or explicit stable storage
+prevents a movable self-reference. Inline fixed-array/SmallList backing therefore
+cannot be silently treated as independently stable after adapter movement.
 
 Catch redirects a failure continuation. Attempt joins it into Result data. Try
 branches Result data back to failure. Typed failure is not immediately lowered
@@ -53,7 +71,10 @@ runtime MIR operation or reflection table.
 Instantiated fixes concrete generic/type identities. Specialized consumes
 dispatch, callable, capture, allocator, execution, target-independent
 representation or ModeledTypeLayout facts, ownership, target,
-and profile facts while semantic fusion is still possible.
+and profile facts while semantic fusion is still possible. Native-array N is
+already part of structural type identity; specialization may use it for a real
+semantic/optimization decision but must not manufacture a nominal array generic
+instance family.
 Specialization resolves Selectable calls. A Direct selection removes Await and
 all frame/scheduler machinery; a Suspending selection retains the suspension
 path. Unresolved or runtime-erased Selectable execution is rejected before
@@ -63,13 +84,20 @@ Primitive elaborates compiler-owned StorageReclaim at final storage-owner
 death, static LIFO semantic cleanup for armed `use`/`defer` on normal,
 typed-failure, cancellation, and Panic exits, failure/Panic ABI control,
 Suspending state machines, runtime/domain/view operations, captured capability
-representation, and memory/control flow. StorageReclaim is Direct, infallible,
-noalloc, no_panic, no_trap, may specialize to no-op for grouped backing, and
-never recursively discharges semantic elements. There is no runtime semantic
-cleanup armed flag. Trap lowers as a fatal terminator without a cleanup successor.
+representation, fixed-array address/index operations, and memory/control flow.
+StorageReclaim is Direct, infallible, noalloc, no_panic, no_trap, may specialize
+to no-op for grouped backing, and never recursively discharges semantic
+elements. A raw `[T; N]` owns no separate StorageReclaim plan. Resource array
+prefix cleanup/disposition is semantic ownership work proved before Primitive;
+it is not converted into a universal destructor table. There is no runtime
+semantic cleanup armed flag. Trap lowers as a fatal terminator without a cleanup
+successor.
 
 CodegenReady contains only verified primitive operations and fresh proof facts.
-Only it reaches ABI/layout and backend.
+Only it reaches ABI/layout and backend. For fixed arrays it contains target-
+valid element stride/layout, address computations, and any remaining checked
+bounds branch; a proven bound may erase the check. N=0/ZST lowering may elide
+physical storage while preserving typed logical place/ownership truth.
 
 No phase contains meta execution, derive, quotation, splice, or unresolved
 expand. Generated code has already become ordinary verified HIR.
@@ -84,6 +112,8 @@ cannot place a clobbering call between the foreign call and errno/GetLastError
 capture. Primitive foreign calls, extern callbacks, exported entries,
 packed/unaligned access, union copies, and completion adapters carry verified
 plans. Generated wrappers are ordinary MIR, never pre-checked injected IR.
+Native `[T; N]` receives a C fixed-array realization only from an authenticated
+CAbiSafe/target plan; MIR never performs implicit C array decay.
 
 Builder Build is a consuming owner transfer with identical storage identity,
 cleanup disarm, and no copy/allocation operation. Text admission/slicing and
@@ -93,14 +123,17 @@ typed segments/placeholders and lowers directly to the chosen sink.
 Specialized MIR preserves fused loop/range/provenance and checked arithmetic
 through vector planning. Primitive introduces logical vectors, masks,
 full/partial memory operations, gather/scatter, shuffle, reductions, tail
-control, and target-constrained ISA operations. CodegenReady verifies every
+control, and target-constrained ISA operations. Native array/Span loops feed the
+same range/bounds/vector analyses; exact N may strengthen proofs but does not
+create a separate optimizer. CodegenReady verifies every
 range/bounds/alias/alignment/overflow/dependence/lane/feature proof and fallback.
 
 Every transition verifies phase legality, CFG, facts, generics, ownership,
 complete per-failure Take disposition, relation descriptors, StorageReclaim,
-cleanup, failure/Panic edges, and backend readiness. Passes declare proof preservation or
-invalidation. Generic MIR is body-identity keyed; concrete products include
-instance, target, profile, imported body, and optimizer policy.
+cleanup, failure/Panic edges, fixed-array type/N/count/index/partial-init and
+resource-disposition invariants, and backend readiness. Passes declare proof
+preservation or invalidation. Generic MIR is body-identity keyed; concrete
+products include instance, target, profile, imported body, and optimizer policy.
 
 The five phase identities remain even when Instantiated or Specialized has no
 transforming work for an early feature. Such a transition validates identity
