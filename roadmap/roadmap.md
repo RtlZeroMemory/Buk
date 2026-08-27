@@ -10,8 +10,9 @@ Freeze callable and pattern grammar, Panic continuation, StorageReclaim,
 captured capability representation, fallible-Take disposition, the finite
 boundary relation algebra and associated relation descriptors, stable keys,
 the logical `.bki` bundle and trust law, Select/DrainSet, `Discharge[T]`, body
-execution ceilings, interface boundary forms, scratch spelling, and delivery
-dependencies. This corpus is the Phase 0 artifact.
+execution ceilings, interface boundary forms, scratch spelling, native `[T; N]`
+fixed-array syntax/identity plus the SmallList/OwnedArray/List contiguous-family
+split, and delivery dependencies. This corpus is the Phase 0 artifact.
 
 ## Phase 1 — native spine
 
@@ -68,14 +69,26 @@ closed. Phase 3 is complete.
 Deliver stable cache-boundary keys, declaration index, relation chunks,
 generic capsules closed over private dependencies, target overlays, tooling
 companions, hostile decoding, authenticated receipts, source-free dependency
-compilation, API diff, and LSP over the compiler service.
+compilation, API diff, and LSP over the compiler service. Projection must carry
+native `[T; N]` as canonical element type plus normalized N, never as a nominal
+`Array` compatibility declaration, so Phase 5 can consume fixed-array contracts
+source-free.
 
 ## Phase 5 — Std core and Rift dogfood
 
-Deliver String/StringView, Span/MutableSpan, core collections, builders,
-Path/OsString/CString, formatting/sinks, files/process/environment/arguments,
-JSON, testing, Instant/Duration, and **Rift**, Buk's first public-only flagship
-dogfood application.
+Deliver native `[T; N]` fixed arrays with canonical `[]` type/literal syntax,
+SmallList inline bounded storage, OwnedArray runtime fixed-length ownership,
+List growable storage, String/StringView, Span/MutableSpan, remaining core
+collections, builders, Path/OsString/CString, formatting/sinks,
+files/process/environment/arguments, JSON, testing, Instant/Duration, and
+**Rift**, Buk's first public-only flagship dogfood application.
+
+The array/collection implementation follows the frozen taxonomy: `[T; N]` is
+inline and allocator-free; SmallList never spills; OwnedArray has one fixed
+runtime Count and captures explicit/lexical storage; List alone provides general
+growth. Inline array/SmallList views participate in owner-relocation backing
+checks, and resource elements follow the ordinary MustDrop/Discharge law without
+hidden recursive destruction.
 
 Rift is rebuilt from scratch in Buk as a deterministic file/directory comparison
 CLI. Earlier Rift source is not ported or treated as compiler truth; prior
