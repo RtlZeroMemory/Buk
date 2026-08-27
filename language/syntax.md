@@ -143,13 +143,27 @@ Match-arm conditions follow a pattern with `if expression`; matching is source
 ordered and closed sums are checked for exhaustiveness. Buk has no standalone
 guard statement.
 
-Generic parameters and every type or constructor application use square
-brackets: `List[User]`, `Array[u8,64]`, `Result[_,IoError]`, and `F[_]`.
-There is no alternate generic delimiter. Every expression postfix bracket is
-one neutral lossless syntax node; binding classifies it as generic application
-or indexing from the resolved base category. Ambiguous categories diagnose.
-Type contexts classify brackets as generic application. `<` and `>` are only
-comparison operators.
+Generic parameters and nominal type/constructor applications use square
+brackets: `List[User]`, `Result[_,IoError]`, and `F[_]`. There is no alternate
+generic delimiter. Native fixed arrays are the dedicated structural type
+`[T; N]`, for example `[u8; 64]`; there is no `Array[T,N]` compatibility type.
+Every expression postfix bracket is one neutral lossless syntax node; binding
+classifies it as generic application or indexing from the resolved base
+category. Ambiguous categories diagnose. A leading bracket in a type context is
+the native-array production. `<` and `>` are only comparison operators.
+
+Native array literals use the same deliberate `[]` family:
+
+```buk
+let magic: [u8; 4] = [0x42, 0x55, 0x4B, 0x21];
+let zeroes: [u8; 64] = [0; 64];
+let inferred = [1, 2, 3];
+```
+
+`[value; N]` is the Copy-only repeat form; `[]` requires an expected `[T; 0]`.
+Array patterns are not part of the core grammar. Exact typing, inline storage,
+checked indexing, views, resource obligations, and the SmallList/OwnedArray/List
+split are owned by [arrays](arrays.md).
 
 `using` appears only on a parameter declaration. An omitted argument may be
 filled from one unambiguous directly satisfying lexical `using` parameter.
