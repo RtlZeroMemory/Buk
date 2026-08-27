@@ -32,6 +32,22 @@ These view/span forms are InternalAbi/LayoutPlan truth, not stable cross-compile
 or C ABI. A foreign boundary still requires explicit C-safe representation and
 classification; it cannot pass Buk Span merely by matching its current shape.
 
+Native `[T; N]` layout is likewise compiler-owned structural InternalAbi. N is a
+normalized compile-time `usize`. The array has no header, pointer, length field,
+allocator, or hidden Discharge payload: it is N inline logical T places. For an
+ordinary non-zero-sized T the target layout uses T's element stride/alignment
+and checked total-size arithmetic; overflow/unrepresentable extent rejects
+before backend codegen. N = 0 and admitted zero-sized T are valid. Even when
+zero-sized element addresses alias, HIR/MIR/borrow identity remains the typed
+`(array place, index)` projection rather than raw pointer equality.
+
+A native array view addresses inline owner-relative backing, so LayoutPlan and
+the borrow solver preserve relocation invalidation: a live View/Span into the
+array blocks a move that would relocate the containing storage. Separately
+allocated OwnedArray/List backing has its own owner/backing identity and need not
+relocate when the small owner value moves. Optimizers may scalarize arrays or
+elide storage only after preserving these place/backing facts.
+
 Compiler-owned layouts include CapturedCapabilityRef provider/context plus
 verified operation-table/static-plan fields, callable environment/function/
 cleanup representation, runtime-erased interface data/table representation,
@@ -65,7 +81,9 @@ or indirect passing, register classes/pieces, sret, byval, coercion, integer
 extension, alignment, aggregate split, return classification, convention,
 ownership transfer, and forbidden unwind. LayoutPlan records C/transparent/
 packed/union/fixed-array decisions. LLVM never infers these policies from an IR
-struct shape.
+struct shape. `[T; N]` realizes a C fixed-array layout only in an explicitly
+admitted C-safe context with exact target evidence; ordinary Buk array layout
+and C parameter array-adjustment/decay are not inferred from one another.
 
 Callback trampolines and exported entries receive ordinary typed plans.
 Foreign-call/error capture remains ordered. Static/shared library and C-header
@@ -102,8 +120,10 @@ Plan identity includes concrete MIR, target/data layout, ABI/profile/runtime
 policy, and relevant toolchain. Backend receives plans, not policy.
 
 Type constructors, partial applications, type lambdas, iterator adapters, and
-meta executables have no runtime layout. Authorized meta layout views are
-target-bound query facts.
+meta executables have no runtime layout. Native `[T; N]` is a concrete structural
+value type and therefore does have ordinary modeled/final layout; a future type
+lambda such as `type[T] => [T; N]` itself has no runtime layout. Authorized meta
+layout views are target-bound query facts.
 
 Native Spine starts on one admitted host target, and a useful core alpha may
 advertise and validate one target. Portability/release closure later adds full
