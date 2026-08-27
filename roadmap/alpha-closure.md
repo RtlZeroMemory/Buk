@@ -5,10 +5,19 @@ designed capability.
 
 It requires Phases 1–5 on the declared host target: one real
 source-to-native pipeline; the semantic and borrow cores; source-free package
-projection; Foundation String/views/core collections/platform IO/formatting/
-JSON/testing; and **Rift**, the first public-only flagship dogfood application.
-Every included feature has diagnostics, focused negative/adversarial evidence,
-API projection, and no alternate owner.
+projection; Foundation native `[T; N]` fixed arrays, SmallList/OwnedArray/List,
+String/views/core collections/platform IO/formatting/JSON/testing; and **Rift**,
+the first public-only flagship dogfood application. Every included feature has
+diagnostics, focused negative/adversarial evidence, API projection, and no
+alternate owner.
+
+The contiguous collection slice must preserve the frozen semantic distinctions:
+`[T; N]` is compiler-known inline exact length with canonical `[]` syntax;
+SmallList is inline bounded runtime Count with no spill; OwnedArray is separately
+owned fixed runtime Count with no growth; List is the growable owner; Span and
+MutableSpan are borrowed access. Alpha evidence includes checked indexing,
+inline-backing view/relocation enforcement, source-free `[T; N]` element/N
+identity, and no hidden recursive resource destruction or System fallback.
 
 Rift is rebuilt from scratch in Buk and must build/test exclusively through
 public package, Std, projection, diagnostics, and tooling surfaces. Prior Rift
