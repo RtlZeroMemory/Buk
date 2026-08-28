@@ -32,12 +32,52 @@ source maps, deterministic `.bki` import/API diff, hostile-input rejection, and
 truthful optimized-versus-unoptimized behavior must work for that product.
 Release evidence binds source, compiler, toolchain, target, inputs, and receipt.
 
+## Phase-5 evidence versus the Phase-6 baseline
+
+Phase 5 may close and publish a truthful useful-core-alpha report on the source
+surface admitted when STD-001 began. That report is valuable implementation and
+dogfood evidence; the post-Phase-5 source reconciliation does not retroactively
+make it false.
+
+However, Phase 6 uses a stronger admission baseline. Before Async Core begins,
+Phase 5R must migrate and revalidate the same useful core under the final
+[Normal-Source Ergonomics](../language/source-ergonomics.md) design.
+
+The post-reconciliation alpha baseline additionally proves:
+
+- allocator-specific lexical `using` is gone from canonical Buk source;
+- caller-selected ownership propagation uses the dedicated StorageDestination
+  role with explicit first `in:` boundary and one authenticated forwarded path;
+- auxiliary allocator domains never become implicit candidates;
+- common bodyless relation contracts use normalized finite presentation or exact
+  atoms, while body-bearing code omits solver-proven ceremony;
+- simple exact custom Iterators are state + body-bearing Next + explicit nominal
+  conformance, with inferred associated protocol conclusions where unique;
+- principal local generic inference removes only uniquely determined call-site
+  arguments and source-free `.bki` consumers select the same instantiation;
+- canonical diagnostics/fix-its are semantics-proven and machine-readable;
+- Std/Rift have been migrated to Normal Buk with no compatibility source route;
+- future Phase-6+ design examples have been reconciled to the final source
+  doctrine;
+- equivalent pre/post shorthand programs preserve the same semantic HIR/MIR
+  truth modulo source presentation/origin metadata;
+- compiler performance and Rift black-box behavior have not regressed beyond the
+  accepted measured baseline.
+
+The Phase-5 report and Phase-5R receipt are therefore separate artifacts. Phase
+5R does not claim new application capability merely because source became
+cleaner; it establishes the final source-stable core baseline for subsequent
+runtime/FFI/advanced phases.
+
 Phase 6 async, Phase 7 FFI, and Phase 8+ capabilities are alpha requirements
 only when explicitly included in the advertised alpha product. HKT, general
 meta, Shared/Weak, advanced concurrency, Smart FFI generation, full target
 matrix, TZDB/globalization, SIMD, parallel plans, LTO, and PGO are not blockers
-for a useful core alpha and must be reported as designed but not implemented.
+for the initial useful core and must be reported as designed but not implemented.
 Bombaster is later systems stress dogfood and is not an alpha blocker.
+
+**Async Core is nevertheless dependency-blocked until the Phase-5R Normal-Buk
+reconciliation receipt exists.**
 
 The report states exact supported surface and target, Rift dogfood result,
 performance/size baseline, validation receipt, blockers, and nonclaims. It may
