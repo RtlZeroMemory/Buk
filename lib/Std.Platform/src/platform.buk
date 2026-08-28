@@ -104,7 +104,6 @@ func AppendNativeText(change List[u16] units, NativeTextView text)
         units.AddReserved(NativeCodeUnit(text, index));
         index = index + 1;
     }
-    return;
 }
 
 func AppendPathUnits(change List[u16] units, List[u16] path, usize count)
@@ -118,7 +117,6 @@ func AppendPathUnits(change List[u16] units, List[u16] path, usize count)
         }
         index = index + 1;
     }
-    return;
 }
 
 @move_only export opaque OsString: List[u16]
@@ -171,7 +169,6 @@ func AppendUnits(change List[u16] units, u16 value, usize count)
         units.AddReserved(value);
         index = index + 1;
     }
-    return;
 }
 
 func AppendQuoted(change List[u16] units, NativeTextView text)
@@ -203,7 +200,6 @@ func AppendQuoted(change List[u16] units, NativeTextView text)
     }
     AppendUnits(change units, 92, slashes * 2);
     units.AddReserved(34);
-    return;
 }
 
 @move_only export opaque ProcessCommand: List[u16]
@@ -213,7 +209,6 @@ func AppendQuoted(change List[u16] units, NativeTextView text)
         self.Value.Reserve(value.CodeUnitCount() * 2 + 4);
         self.Value.AddReserved(32);
         AppendQuoted(change self.Value, value.Value);
-        return;
     }
 
     export func Spawn(self, in: Allocator storage): ChildProcess fails ProcessError
@@ -249,7 +244,6 @@ func AppendQuoted(change List[u16] units, NativeTextView text)
     @cleanup export func Close(take self)
     {
         CloseProcess(self.Value);
-        return;
     }
 }
 
@@ -329,7 +323,6 @@ conform FileError to From[AllocError]
     @cleanup export func Close(take self)
     {
         CloseFile(self.Value);
-        return;
     }
 }
 
@@ -519,16 +512,10 @@ export opaque DirectoryEntry: DirectoryEntryValue
     @cleanup export func Close(take self)
     {
         CloseFind(self.Value.Handle);
-        return;
     }
 }
 
-conform Directory to Iterator
-{
-    type Item = DirectoryEntry;
-    type Error = FileError;
-    relation ItemRelation = .SharedLend;
-}
+conform Directory to Iterator;
 
 export func JoinEntry(Path parent, DirectoryEntry entry, in: Allocator storage): Path fails AllocError
 {
@@ -636,7 +623,6 @@ export enum Output
         {
             fail ConsoleError.WriteFailed;
         }
-        return;
     }
 
     export func WriteBytes(self, Span[u8] bytes) fails ConsoleError
@@ -645,7 +631,6 @@ export enum Output
         {
             fail ConsoleError.WriteFailed;
         }
-        return;
     }
 
     export func WriteBoolean(self, bool value) fails ConsoleError
@@ -658,7 +643,6 @@ export enum Output
         {
             self.Write("false");
         }
-        return;
     }
 }
 
@@ -672,6 +656,5 @@ export enum ErrorOutput
         {
             fail ConsoleError.WriteFailed;
         }
-        return;
     }
 }

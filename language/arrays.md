@@ -273,7 +273,7 @@ export opaque OwnedArray[T]
     export func Create(
         usize count,
         scoped func(usize): T initialize,
-        using Allocator storage,
+        in: Allocator storage,
         using Discharge[T] discharge,
     ): OwnedArray[T] fails AllocError;
 

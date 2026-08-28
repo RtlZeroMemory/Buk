@@ -8,7 +8,6 @@ export func ExpectEqual(i32 actual, i32 expected) fails TestError
     {
         fail TestError.NotEqual;
     }
-    return;
 }
 
 export func Expect(bool condition) fails TestError
@@ -17,5 +16,4 @@ export func Expect(bool condition) fails TestError
     {
         fail TestError.NotEqual;
     }
-    return;
 }

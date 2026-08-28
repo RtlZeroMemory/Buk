@@ -32,7 +32,7 @@ union ServerRunError
     Runtime(RuntimeRunError[ServeError]),
 }
 
-func RunServer(using Allocator storage) fails ServerRunError
+func RunServer(in: Allocator storage) fails ServerRunError
 {
     let io = SystemIo.Open() catch { error => fail .Io(error), };
     let config = RuntimeConfig.Create(
@@ -252,8 +252,8 @@ producers use the same protocol without scheduler machinery.
 
 Shared immutable state uses retained Shared claims. Shared mutation composes
 `Shared[Std.Runtime.Mutex[T,C]]` or a Service owner; Shared itself never locks. Refcount
-overflow panics before wrap. Control-block allocation occurs only in explicit
-Shared.Create storage.
+overflow panics before wrap. Control-block allocation occurs only through
+`Shared.Create(..., in: storage)`.
 
 ```buk
 use scope = Scope[AppError].Create(

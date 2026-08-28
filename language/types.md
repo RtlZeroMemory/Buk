@@ -122,13 +122,13 @@ domain duplication. See [ownership](ownership.md) and
 ```buk
 export interface Clone
 {
-    func Clone(self, using Allocator storage): Self fails AllocError;
+    func Clone(self, in: Allocator storage): Self fails AllocError;
 }
 
 export interface ToOwned
 {
     type Owned;
-    func ToOwned(self, using Allocator storage): Self.Owned fails AllocError;
+    func ToOwned(self, in: Allocator storage): Self.Owned fails AllocError;
 }
 ```
 

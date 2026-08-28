@@ -144,12 +144,10 @@ func WriteReport(Output output, Span[u8] bytes) fails RiftError
 {
     output.WriteBytes(bytes);
     output.Write("\n");
-    return;
 }
 
 func Ignore()
 {
-    return;
 }
 
 func Report(bool equal, in: Allocator storage): i32 fails RiftError

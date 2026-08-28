@@ -69,7 +69,7 @@ export view struct StringView
     export func FromBytes(ByteSpan bytes): StringView fails Utf8Error;
     export unsafe func FromUtf8Unchecked(ByteSpan bytes): StringView;
     export func SliceBytes(self, usize start, usize end): StringView fails TextBoundaryError;
-    export func ToOwned(self, using Allocator storage): String fails AllocError;
+    export func ToOwned(self, in: Allocator storage): String fails AllocError;
     export func Runes(self): opaque Iterator;
     export func RuneIndices(self): opaque Iterator;
     export func Graphemes(self): opaque Iterator;
@@ -83,8 +83,8 @@ export struct String
     export func ByteLength(self): usize;
     export func AsView(self): StringView;
     export func AsBytes(self): ByteSpan;
-    export func Clone(self, using Allocator storage): String fails AllocError;
-    export func Format(FormatExpr value, using Allocator storage): String fails AllocError;
+    export func Clone(self, in: Allocator storage): String fails AllocError;
+    export func Format(FormatExpr value, in: Allocator storage): String fails AllocError;
     export func StartsWith(self, StringView prefix): bool [pure, noalloc];
     export func Contains(self, StringView needle): bool [pure, noalloc];
 }
@@ -100,7 +100,7 @@ export opaque UnicodeCaselessString;
 
 export struct StringBuilder
 {
-    export func Create(usize capacity, using Allocator storage): StringBuilder fails AllocError;
+    export func Create(usize capacity, in: Allocator storage): StringBuilder fails AllocError;
     export func ByteLength(self): usize;
     export func AsView(self): StringView;
     export func Append(change self, StringView text) fails AllocError;
@@ -112,7 +112,7 @@ export struct StringBuilder
 
 export struct ByteBuilder
 {
-    export func Create(usize capacity, using Allocator storage): ByteBuilder fails AllocError;
+    export func Create(usize capacity, in: Allocator storage): ByteBuilder fails AllocError;
     export func AsSpan(self): ByteSpan;
     export func Append(change self, ByteSpan bytes) fails AllocError;
     export func Build(take self): OwnedBytes [noalloc];
@@ -174,7 +174,7 @@ export struct Ascii
     export func CompareIgnoreCase(StringView left, StringView right): Ordering [pure, noalloc];
     export func StartsWithIgnoreCase(StringView text, StringView prefix): bool [pure, noalloc];
     export func ContainsIgnoreCase(StringView text, StringView needle): bool [pure, noalloc];
-    export func CanonicalIgnoreCase(StringView text, using Allocator storage): AsciiFoldedString fails AllocError;
+    export func CanonicalIgnoreCase(StringView text, in: Allocator storage): AsciiFoldedString fails AllocError;
 }
 
 export struct Unicode
@@ -186,12 +186,12 @@ export struct Unicode
     export func ContainsCaseFolded(StringView text, StringView needle): bool [pure, noalloc];
     export func EqualsCaseless(StringView left, StringView right): bool [pure, noalloc];
     export func Normalize(StringView text, NormalizationForm form,
-        using Allocator storage): String fails AllocError;
+        in: Allocator storage): String fails AllocError;
     export func Normalize(StringView text, NormalizationForm form,
         change StringBuilder into) fails AllocError;
-    export func CaseFold(StringView text, using Allocator storage): String fails AllocError;
+    export func CaseFold(StringView text, in: Allocator storage): String fails AllocError;
     export func CaseFold(StringView text, change StringBuilder into) fails AllocError;
-    export func CanonicalCaseless(StringView text, using Allocator storage): UnicodeCaselessString fails AllocError;
+    export func CanonicalCaseless(StringView text, in: Allocator storage): UnicodeCaselessString fails AllocError;
 }
 
 export enum CollationStrength { Primary, Secondary, Tertiary, Identical }
@@ -199,12 +199,12 @@ export struct Locale { export func Parse(StringView tag): Locale fails LocaleErr
 export struct Collator
 {
     export func Create(Locale locale, CollationStrength strength,
-        using Allocator storage): Collator fails GlobalizationError;
+        in: Allocator storage): Collator fails GlobalizationError;
     export func Compare(self, StringView left, StringView right): Ordering [pure, noalloc];
 }
 export struct Globalization
 {
-    export func ToUpper(StringView text, Locale locale, using Allocator storage): String fails GlobalizationError;
+    export func ToUpper(StringView text, Locale locale, in: Allocator storage): String fails GlobalizationError;
     export func Format[T,W](T value, Locale locale, change W into) fails W.Error
         requires W: TextWriter;
     export func ParseDecimal(StringView text, Locale locale): Decimal fails GlobalizationError;
@@ -216,7 +216,7 @@ export enum DateTimeStyle { Short, Medium, Long, Full }
 
 export struct List[T]
 {
-    export func Create(usize capacity, using Allocator storage,
+    export func Create(usize capacity, in: Allocator storage,
         using Discharge[T] discharge): List[T] fails AllocError;
     export func Count(self): usize;
     export func Capacity(self): usize;
@@ -242,7 +242,7 @@ export struct List[T]
 @move_only
 export struct Box[T]
 {
-    export func Create(take T value, using Allocator storage,
+    export func Create(take T value, in: Allocator storage,
         using Discharge[T] discharge): Box[T] fails AllocError;
     export func Get(self): View[T];
     export func GetMut(change self): MutView[T];
@@ -253,7 +253,7 @@ export struct CallableBox
 {
     // F is inferred from the expected Box[erased <callable>] target. It fixes
     // invocation kind, execution ceiling, failure, and argument/result types.
-    export func Erase[F](take F callable, using Allocator storage,
+    export func Erase[F](take F callable, in: Allocator storage,
         using Discharge[F] callableDischarge): Box[erased F] fails AllocError;
 }
 
@@ -283,7 +283,7 @@ export struct Operation[T]
 export struct IoBuffer
 {
     export func Register(usize capacity, using IoAuthority io,
-        using Allocator storage): IoBuffer fails AllocError;
+        in: Allocator storage): IoBuffer fails AllocError;
     export func AsMutableSpan(change self): MutableByteSpan;
     @cleanup export func Unregister(take self);
 }
@@ -447,7 +447,7 @@ export struct FakeMonotonic
     @generative(C)
     export func Run[C,R,E](RuntimeConfig config,
         take Body[C,R,E] body, using Discharge[Body[C,R,E]] bodyDischarge,
-        using Allocator storage): R fails RuntimeRunError[E] suspends;
+        in: Allocator storage): R fails RuntimeRunError[E] suspends;
 }
 export conform[C] FakeMonotonicClock[C] to MonotonicClock
 {
@@ -458,17 +458,17 @@ export conform[C] FakeMonotonicClock[C] to MonotonicClock
 }
 export struct SystemTimeZones
 {
-    export func Load(using Allocator storage): TimeZoneDatabase
+    export func Load(in: Allocator storage): TimeZoneDatabase
         fails TimeZoneLoadError [uses(FileSystem, Environment)];
 }
 export struct PinnedTimeZones
 {
-    export func Load(using Allocator storage): TimeZoneDatabase
+    export func Load(in: Allocator storage): TimeZoneDatabase
         fails TimeZoneLoadError;
 }
 export struct SystemTimeZone
 {
-    export func Detect(using Allocator storage): TimeZoneId
+    export func Detect(in: Allocator storage): TimeZoneId
         fails TimeZoneDetectError [uses(Environment)];
 }
 ```
@@ -481,13 +481,13 @@ export view struct Args
 {
     export func Current(): Args;
     export func Get(self, usize index): Option[OsStringView];
-    export func ToOwned(self, using Allocator storage): OwnedArgs fails AllocError;
+    export func ToOwned(self, in: Allocator storage): OwnedArgs fails AllocError;
 }
 
 export view struct OsStringView
 {
     export func ToText(self): StringView fails NativeTextError;
-    export func ToOwned(self, using Allocator storage): OsString fails AllocError;
+    export func ToOwned(self, in: Allocator storage): OsString fails AllocError;
 }
 
 @move_only
@@ -509,27 +509,27 @@ export union PathFromTextError
 @move_only
 export struct Path
 {
-    export func FromText(StringView value, using Allocator storage): Path fails PathFromTextError;
-    export func FromOsString(OsStringView value, using Allocator storage): Path fails AllocError;
+    export func FromText(StringView value, in: Allocator storage): Path fails PathFromTextError;
+    export func FromOsString(OsStringView value, in: Allocator storage): Path fails AllocError;
     export func AsView(self): PathView;
 }
 
 export view struct PathView
 {
     export func ToText(self): StringView fails NativeTextError;
-    export func ToOwned(self, using Allocator storage): Path fails AllocError;
+    export func ToOwned(self, in: Allocator storage): Path fails AllocError;
 }
 
 export struct CString
 {
-    export func Copy(StringView text, using Allocator storage): CString fails CStringError;
+    export func Copy(StringView text, in: Allocator storage): CString fails CStringError;
     export func AsCStr(self): CStr;
 }
 
 @move_only
 export struct NativePathArg
 {
-    export func Copy(PathView path, using Allocator storage): NativePathArg fails NativePathError;
+    export func Copy(PathView path, in: Allocator storage): NativePathArg fails NativePathError;
     export unsafe func AsPointer(self): Ptr[C.Void];
 }
 
@@ -539,7 +539,7 @@ export struct File
 {
     export func OpenRead(PathView path): File fails OpenError;
     export func OpenWrite(PathView path): FileWriter fails OpenError;
-    export func ReadAll(PathView path, using Allocator storage): OwnedBytes fails ReadAllError;
+    export func ReadAll(PathView path, in: Allocator storage): OwnedBytes fails ReadAllError;
     export func Read(change self, MutableByteSpan into): usize fails ReadError;
     @cleanup export func Close(take self);
     export func DuplicateHandle(self): File fails DuplicateError;
@@ -590,7 +590,7 @@ export struct ScopeOutcome[E]
 export struct Scope[E]
 {
     export func Create(Executor executor, ScopePolicy policy, usize capacity,
-        using Allocator storage, using Discharge[ScopeEvent[E]] eventDischarge): Scope[E] fails AllocError;
+        in: Allocator storage, using Discharge[ScopeEvent[E]] eventDischarge): Scope[E] fails AllocError;
     export func Spawn[T](change self, take ChildWork[T,E] work,
         using Discharge[T] childDischarge): ScopeSpawn[T,E];
     export func Finish(take self): ScopeOutcome[E] suspends;
@@ -666,7 +666,7 @@ export struct RuntimeHost
     @generative(C)
     export func Run[C,R,E](RuntimeConfig config,
         take Body[C,R,E] body, using Discharge[Body[C,R,E]] bodyDischarge,
-        using Allocator storage): R fails RuntimeRunError[E] suspends;
+        in: Allocator storage): R fails RuntimeRunError[E] suspends;
 }
 export struct SystemIo
 {
@@ -691,7 +691,7 @@ export union SendUntilError[T]
 export struct Channel
 {
     export func Create[T,C](usize capacity, using Runtime[C] runtime,
-        using Allocator storage, using Discharge[T] messageDischarge): (Sender[T,C], Receiver[T,C]) fails AllocError;
+        in: Allocator storage, using Discharge[T] messageDischarge): (Sender[T,C], Receiver[T,C]) fails AllocError;
 }
 
 export union SelectOutcome[A,B]
@@ -712,11 +712,11 @@ export struct Select
 {
     export func Two[A,B,C](take Operation[A] first, take Operation[B] second,
         Deadline[C] deadline, using Runtime[C] runtime,
-        using Allocator storage, using Discharge[A] firstDischarge,
+        in: Allocator storage, using Discharge[A] firstDischarge,
         using Discharge[B] secondDischarge): SelectResult[A,B] suspends;
     export func TwoAndDrain[A,B,C](take Operation[A] first, take Operation[B] second,
         Deadline[C] deadline, using Runtime[C] runtime,
-        using Allocator storage, using Discharge[A] firstDischarge,
+        in: Allocator storage, using Discharge[A] firstDischarge,
         using Discharge[B] secondDischarge): SelectAndDrainResult[A,B] suspends;
 }
 export union SelectResult[A,B]
@@ -780,7 +780,7 @@ export struct ServiceHandle[E]
 @must_drop
 export struct Shared[T]
 {
-    export func Create(take T value, using Allocator storage,
+    export func Create(take T value, in: Allocator storage,
         using Discharge[T] payloadDischarge): Shared[T] fails AllocError;
     export func Get(self): View[T];
     export func Retain(self): Shared[T] [noalloc];
@@ -839,7 +839,7 @@ export struct Thread
     export type ScopeBody[E] = scoped func take(change ThreadScope[E]) fails E;
     export func Scope[E](usize capacity,
         take ScopeBody[E] body, using Discharge[ScopeBody[E]] bodyDischarge,
-        using Allocator storage): ThreadScopeOutcome[E]
+        in: Allocator storage): ThreadScopeOutcome[E]
         fails AllocError [uses(Thread), Blocking];
 }
 export view struct ThreadScope[E]
@@ -987,7 +987,7 @@ export interface ParallelUnorderedSumValue { }
 export struct ParallelExecutor[C]
 {
     export func Create(usize workers, usize capacity, using Runtime[C] runtime,
-        using Allocator storage): ParallelExecutor[C] fails AllocError;
+        in: Allocator storage): ParallelExecutor[C] fails AllocError;
     export func ForEach[I](self, take I iterator,
         scoped nonblocking no_panic no_trap func(take I.Item) action,
         using Discharge[I.Item] itemDischarge) suspends

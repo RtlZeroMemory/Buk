@@ -2899,12 +2899,14 @@ module Projection =
                             |> Result.bind (fun expected ->
                                 descriptor boundRelations
                                 |> Result.bind (fun actual ->
-                                    if signatureMatches && actual = expected then
+                                    let relationsMatch = RelationDescriptor.refines expected actual
+
+                                    if signatureMatches && relationsMatch then
                                         Ok()
                                     else
                                         Error(
                                             VerificationFailed
-                                                $"BKI202 conformance member contract mismatch for '{method'.Name}': receiver={bound.HasReceiver = method'.HasReceiver}, parameters={bound.Parameters = expectedParameters}, result={bound.ResultType = substitute method'.ResultType}, failure={failureMatches}, execution={bound.Execution = method'.Execution}, relations={actual = expected}, effects={signatureMatches}"
+                                                $"BKI202 conformance member contract mismatch for '{method'.Name}': receiver={bound.HasReceiver = method'.HasReceiver}, parameters={bound.Parameters = expectedParameters}, result={bound.ResultType = substitute method'.ResultType}, failure={failureMatches}, execution={bound.Execution = method'.Execution}, relations={relationsMatch}, effects={signatureMatches}"
                                         ))))
                     | _ -> Error(VerificationFailed "BKI202 conformance member target is unavailable"))
                 |> collect

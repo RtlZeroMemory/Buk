@@ -216,7 +216,7 @@ func InputArgument(): Option[OsStringView]
 
 export opaque Config
 {
-    export func Parse(ByteSpan input, using Allocator storage): Config
+    export func Parse(ByteSpan input, in: Allocator storage): Config
         fails ConfigParseError;
 }
 
@@ -226,7 +226,7 @@ union LoadError
     Parse(ConfigParseError),
 }
 
-func Load(Path path, using Allocator storage): Config fails LoadError
+func Load(Path path, in: Allocator storage): Config fails LoadError
 {
     let bytes = File.ReadAll(path, in: storage)
         catch { error => fail .Read(error), };
@@ -306,7 +306,7 @@ requires I: Iterator
     }
 }
 
-func ActiveIds(Span[User] users, using Allocator storage): List[UserId]
+func ActiveIds(Span[User] users, in: Allocator storage): List[UserId]
     fails AllocError
 {
     return users.Iter()
@@ -380,7 +380,7 @@ union ServerRunError
     Runtime(RuntimeRunError[ServeError]),
 }
 
-func RunServer(using Allocator storage) fails ServerRunError
+func RunServer(in: Allocator storage) fails ServerRunError
 {
     let io = SystemIo.Open() catch { error => fail .Io(error), };
     let config = RuntimeConfig.Create(
@@ -405,7 +405,7 @@ union AppError
     ScopeCapacity,
 }
 
-func LoadDashboard[C](Runtime[C] runtime, using Allocator storage)
+func LoadDashboard[C](Runtime[C] runtime, in: Allocator storage)
     fails AppError
 {
     use scope = Scope[AppError].Create(

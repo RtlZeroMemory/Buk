@@ -36,23 +36,22 @@ New ownership uses in:
 
     let users = List[User].Create(capacity: 64, in: arena);
 
-Omitted storage is legal only when the callee declares `using Allocator
-storage` and the general lexical `using` rule selects exactly one directly
-satisfying caller binding, or when the operation is fixed and nonallocating and
-therefore has no storage slot. It never selects System implicitly.
+Omitted storage is legal only when the callee declares `in: Allocator storage`
+and the caller has one StorageDestination parameter to forward, or when the
+operation is fixed and nonallocating and therefore has no storage slot. It never
+selects System implicitly.
 
-Only the callee's declared storage slot is omission-eligible. Same-name lexical
-shadowing applies normally; multiple visible different-name candidates
-diagnose, and imports/globals/factories never create implicit allocator
-candidates. Explicit `in:` or the formal label supplies the ordinary argument
-and suppresses lookup.
+Only the caller's one StorageDestination is omission-eligible. Ordinary
+allocator locals, auxiliary parameters, imports, globals, and factories are
+never implicit candidates. Explicit `in: allocatorValue` may select any
+compatible allocator value and suppresses forwarding.
 
 Existing destination uses into:
 
     Hex.Encode(bytes, into: output);
 
-A repeated-allocation boundary may accept `using Allocator storage`. Resolution
-is deterministic, contract-visible, and explainable. Explicit in: overrides it.
+A repeated-allocation boundary declares `in: Allocator storage`. Forwarding is
+deterministic, contract-visible, and explainable. Explicit `in:` overrides it.
 Collections capture storage once; Add and Reserve do not request it again.
 
 Arena supports bounded reservation, child regions, reset, mark/rewind, and
@@ -108,13 +107,7 @@ Unicode materialization, semantic text keys, Collator creation, and localized
 owned output name `in:` storage. Existing sinks use direct methods or `into:`;
 direct interpolation owns no temporary String allocation.
 
-## Design-cemented post-Phase-5 source migration
-
-The semantic model above remains unchanged, but its allocator-forwarding source
-surface is replaced by the mandatory Phase-5R migration in
-[source-ergonomics.md](source-ergonomics.md).
-
-Final source declares the one caller-selected forwarding destination as:
+The one caller-selected forwarding destination is declared as:
 
 ```buk
 func Build(
@@ -122,8 +115,6 @@ func Build(
     in: Allocator storage,
 ): Artifact fails BuildError;
 ```
-
-After migration:
 
 - `StorageDestination` is a distinct parameter role from ordinary parameters and
   `UsingCapability`;
@@ -142,11 +133,4 @@ After migration:
 - owner capture, allocator specialization, runtime allocator instances,
   backing/invalidation, allocation failure, and StorageReclaim are unchanged;
 - no System/default allocator is synthesized;
-- the old `using Allocator storage` source path is deleted with no compatibility
-  alias after Phase 5R.
-
-The current `using Allocator storage` paragraphs above remain an explicit record
-of the Phase-2/Phase-5 executable surface until the in-flight Phase-5 goal closes;
-they are not the source contract for Phase 6 or later. Phase 5R must rewrite
-this owner to contain only the final StorageDestination path once implementation
-migration is complete.
+- the replaced allocator-specific `using` path has no compatibility alias.

@@ -249,7 +249,7 @@ An executable selects one Main. Minimal programs need no allocator:
 
 Programs needing process-root allocation declare it explicitly:
 
-    export func Main(Args args, using Allocator storage): i32 fails StartupError
+    export func Main(Args args, in: Allocator storage): i32 fails StartupError
     {
         ...
     }

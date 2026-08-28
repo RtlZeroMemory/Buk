@@ -91,7 +91,7 @@ OwnedArray has one runtime Count chosen at construction/materialization and then
 fixed forever. It has no public Capacity distinct from Count and no
 Add/Reserve/Grow behavior.
 
-Construction/materialization names `in:`/lexical storage, captures the resulting
+Construction/materialization names `in:` storage, captures the resulting
 storage policy and compiler-owned StorageReclaim plan, and publishes only after
 every element is initialized. Safe APIs never expose an uninitialized
 OwnedArray. The core initialization route may use an infallible per-index

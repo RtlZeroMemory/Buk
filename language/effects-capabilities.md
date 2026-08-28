@@ -9,7 +9,7 @@ panic/trap potential.
 
 Body-bearing code normally relies on projection:
 
-export func ReadConfig(Path path, using Allocator storage): Config fails ConfigError
+export func ReadConfig(Path path, in: Allocator storage): Config fails ConfigError
 {
     let bytes = File.ReadAll(path, in: storage);
     return Config.Parse(bytes);

@@ -103,7 +103,7 @@ lost.
 | independent duplicate of owned data | `Clone` |
 | detach a view/borrow into ownership | `ToOwned` |
 | another claim to the same shared object | `Retain` |
-| new owned materialization | `in:` / lexical `using Allocator storage` |
+| new owned materialization | `in: Allocator storage` |
 | write into caller-owned destination | `into:` |
 | exact compile-time-length inline storage | `[T; N]` |
 | bounded runtime-count inline storage | `SmallList[T,N]` |
@@ -416,7 +416,7 @@ defer.
 
 ## 8. Storage is explicit at ownership boundaries and quiet inside them
 
-A repeated-allocation boundary should usually accept `using Allocator storage`.
+A repeated-allocation boundary should usually accept `in: Allocator storage`.
 Owned materialization uses `in:`; an existing caller-owned destination uses
 `into:`. Once a collection/builder captures storage, its normal mutations do not
 ask for the allocator again.
@@ -425,8 +425,8 @@ Do not:
 
 - hide a System fallback;
 - put allocator instances in ordinary generic type parameters;
-- pass an allocator through every internal call when lexical `using` already
-  expresses the capability;
+- pass an allocator through every internal call when StorageDestination
+  forwarding already expresses the selection;
 - use Arena for every object instead of a meaningful grouped lifetime;
 - use scratch for variable-sized/recoverable/escaping work.
 

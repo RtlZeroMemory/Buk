@@ -24,8 +24,9 @@ specialize away dispatch; runtime allocator identity is not a generic key.
     let name = input.ToOwned(in: arena);
     Hex.Encode(bytes, into: output);
 
-Repeated allocation may use a lexical `using Allocator storage`. It remains in
-the public contract and explanations; explicit `in:` overrides it.
+Repeated allocation uses a storage destination, `in: Allocator storage`. The
+role remains in the public contract and explanations; explicit `in:` overrides
+forwarding.
 
 System is explicit process-root policy and never fallback.
 
@@ -166,7 +167,7 @@ resource payload obligations remain separate and require the captured generic
 Discharge policy on fallback paths.
 
 ```buk
-func ReadToken(change ByteReader reader, using Allocator storage): String fails ParseError
+func ReadToken(change ByteReader reader, in: Allocator storage): String fails ParseError
 {
     let length = usize.From(reader.ReadByte());
     let token = reader.ReadSpan(length);

@@ -171,7 +171,7 @@ union FakeTimeTestError
     Runtime(RuntimeRunError[TimeError]),
 }
 
-func TestFakeTime(using Allocator storage) fails FakeTimeTestError
+func TestFakeTime(in: Allocator storage) fails FakeTimeTestError
 {
     let config = RuntimeConfig.Create(
         workers: 1, queueCapacity: 16, io: FakeIo.Create(),

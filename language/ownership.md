@@ -110,7 +110,7 @@ does not unwind and is not recoverable inside the process.
 | Retain | acquire another claim over the same shared object |
 
 Prefer borrow, then transfer, before duplicating. `Clone(in: storage)` and
-`ToOwned(in: storage)` use the normal explicit/lexical destination.
+`ToOwned(in: storage)` use the normal explicit/forwarded destination.
 `Shared[T].Retain()` preserves identity and never calls `T.Clone`.
 
 `Shared[T]` and `Weak[T]` are explicit MoveOnly MustDrop ownership claims.
@@ -130,7 +130,7 @@ let snapshot = config.Clone(in: serviceArena);
 values.Add(take value);
 values.Add(other.Clone(in: valuesStorage));
 
-func Snapshot(Config config, using Allocator storage): Config fails AllocError
+func Snapshot(Config config, in: Allocator storage): Config fails AllocError
 {
     return config.Clone();
 }

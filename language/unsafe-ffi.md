@@ -201,7 +201,6 @@ Final FFI source follows these rules:
   Shared, source lifetime glyphs, or an unsafe escape that bypasses the relation
   verifier.
 
-Before Phase 7 is admitted, future C/FFI examples and Foundation/Std signatures
-must be reconciled to these source rules. Pre-migration allocator spelling in an
-old design example is historical text, not permission to implement a second
-path.
+Future C/FFI examples and Foundation/Std signatures are reconciled to these
+source rules. Pre-migration allocator spelling in an old design example is
+historical text, not permission to implement a second path.

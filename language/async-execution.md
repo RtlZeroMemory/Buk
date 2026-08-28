@@ -142,7 +142,7 @@ Final async/runtime source follows these rules:
 - structured Scope/Child ownership, cancellation/drain, Select/DrainSet, and
   NoSend/ThreadLocal semantics are unchanged.
 
-Future `std/runtime-async.md` examples and Foundation signatures must be migrated
-to these final source rules before the Phase-6 implementation goal is admitted.
-No future runtime documentation may copy pre-migration `using Allocator`
-spelling merely because it existed in early design examples.
+`std/runtime-async.md` examples and Foundation signatures are reconciled to
+these final source rules. Future runtime documentation may not copy
+pre-migration allocator-specific `using` spelling merely because it existed in
+early design examples.

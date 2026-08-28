@@ -2396,7 +2396,7 @@ module Hir =
                                     RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
                                 else
                                     Some expected)
-                            |> Option.map ((=) targetBody.Relations))
+                            |> Option.map (fun expected -> RelationDescriptor.refines expected targetBody.Relations))
                         |> Option.defaultValue false
                     | _ -> false)
 
@@ -2454,7 +2454,16 @@ module Hir =
                     match value with
                     | ExactRelation _ -> name, value
                     | ForwardedRelation ->
-                        derive name
+                        [ RelationDescriptor.independent
+                          RelationDescriptor.stableShared
+                          RelationDescriptor.sharedLend
+                          RelationDescriptor.exclusiveLend ]
+                        |> List.filter (fun descriptor ->
+                            selected |> Map.add name (ExactRelation descriptor) |> Map.toList |> matches)
+                        |> List.distinct
+                        |> function
+                            | [ descriptor ] -> Some descriptor
+                            | _ -> derive name |> Option.filter RelationDescriptor.isAssociatedPreset
                         |> Option.map (fun descriptor -> name, ExactRelation descriptor)
                         |> Option.defaultValue (name, value))
 

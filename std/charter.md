@@ -28,7 +28,7 @@ module function owns the concept.
 
     func Load(
         Path path,
-        using Allocator storage,
+        in: Allocator storage,
     ): Config fails LoadError
     {
         let bytes = File.ReadAll(path, in: storage);
@@ -60,7 +60,7 @@ Minimal entry needs no allocator. A process that allocates declares the root
 capability explicitly:
 
 ```buk
-export func Main(Args args, using Allocator storage): i32 fails StartupError
+export func Main(Args args, in: Allocator storage): i32 fails StartupError
 {
     return Run(args, in: storage);
 }

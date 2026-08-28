@@ -56,10 +56,9 @@ Returned, Transferred, Discharged, or Committed outcomes, represented opaque
 types, static opaque interface returns, scoped allocation-free erased dispatch,
 and the dependency-ready public Buk source for Std.Kernel. Phase 2 is complete.
 
-The allocator-specific lexical `using` surface described above remains
-historical validated evidence until Phase 5R atomically migrates it to the final
-dedicated StorageDestination role. This status statement is not permission for
-new future APIs to copy the old spelling.
+The allocator-specific lexical `using` surface described above is historical
+validated evidence. Phase 5R replaces it atomically with the dedicated
+StorageDestination role; future APIs use only the final spelling.
 
 ## Phase 3 — borrow core
 
@@ -114,7 +113,7 @@ files/process/environment/arguments, JSON, testing, Instant/Duration, and
 
 The array/collection implementation follows the frozen taxonomy: `[T; N]` is
 inline and allocator-free; SmallList never spills; OwnedArray has one fixed
-runtime Count and captures explicit/lexical storage; List alone provides general
+runtime Count and captures explicit storage; List alone provides general
 growth. Inline array/SmallList views participate in owner-relocation backing
 checks, and resource elements follow the ordinary MustDrop/Discharge law without
 hidden recursive destruction.
