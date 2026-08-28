@@ -79,6 +79,25 @@ payload; reservation failure preserves or discharges it according to the public
 operation; return, typed failure, and panic paths reclaim residual resource and
 nested storage owners exactly once.
 
+## Phase 5R Normal-Buk reconciliation
+
+Phase 5R migrated the validated product to the final source model without adding
+application capability. `in: Allocator storage` is the one forwarded ownership
+destination; ordinary and auxiliary Allocator values remain explicit, and
+generic non-storage `using` remains distinct. Finite relation presentations,
+sealed Iterator inference, and principal local generic application inference
+lower to the existing exact semantic truth and project source-free through the
+same `.bki` owner.
+
+The one compiler service now supplies versioned check, allocation, borrow,
+Iterator, ownership, failure, and test facts plus source-fingerprint-bound
+canonical fixes. Std and Rift contain no allocator-specific `using Allocator`
+source or compatibility route. Rift's observed friction was classified without
+inventing syntax: nested Options remain algebraic construction; direct From
+wrappers remain the later `@derive(From)` target; the Unit Ignore helper remains
+under the admitted failure surface; byte comparison awaits a named Std
+algorithm; and Directory/reparse flags remain independent Boolean domain facts.
+
 ## Product evidence
 
 The focused clean Rift source-free build and black-box corpus completed in
@@ -89,6 +108,15 @@ These numbers are an environment baseline, not an optimization claim.
 
 Environment: Microsoft Windows 10.0.26200, x64, AMD Ryzen 7 9800X3D,
 .NET SDK 10.0.303, and LLD 21.1.8.
+
+The Phase 5R focused source-free Rift/black-box run completed in 5.793 seconds.
+The executable was 288,256 bytes. After five warmups, 25 fresh equal-file
+processes had a 5.115 ms median (4.859 ms minimum; one 15.519 ms scheduler
+outlier). Against the Phase-5 values above, compile time was unchanged within
+measurement noise, size decreased, and median startup/compare time increased
+4.4%, which is accepted for this source-only reconciliation. No new destination
+lookup, allocation-forwarding runtime operation, or backend allocation path was
+introduced.
 
 Independent adversarial review covered correctness, ownership/resource
 cleanup, projection/source-free consumption, phase acceptance, and first-party
@@ -104,6 +132,8 @@ added before the terminal profile.
 - Std/Rift closure: `stdlib-core`; the final ignored receipt is
   `.buk/receipts/stdlib-core/<tracked-content-digest>.json` because the receipt
   filename is derived from the complete tracked closure, including this report.
+- Normal-Buk reconciliation: `stdlib-core`; its final ignored Phase 5R receipt
+  is the same tracked-content-digest form and is published with Issue #6.
 
 ## Retained friction and nonclaims
 
@@ -111,6 +141,7 @@ Direct checked Span indexing and path-prefix composition remain more verbose
 than desired, so a small amount of private first-party helper ceremony remains.
 This is language-ergonomics work, not a missing Phase 5 capability.
 
-This closure makes no performance, optimization, async/runtime, C ABI/FFI,
-SIMD, concurrency, globalization, or post-alpha compatibility claim. Phase 6
-and later roadmap work were not started.
+This closure makes no optimization, async/runtime, C ABI/FFI, SIMD,
+concurrency, globalization, or post-alpha compatibility claim. The measurements
+above are regression evidence, not an optimization claim. Phase 6 and later
+roadmap work were not started.

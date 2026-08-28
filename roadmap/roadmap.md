@@ -176,7 +176,13 @@ There is no `for change` syntax, no free Collect alternate, no generator/yield,
 no general associated-item inference, no hidden allocator, and no loss of
 advanced language power.
 
-**Phase 6 is blocked until Phase 5R is validated and its receipt is published.**
+Validated: the compiler, projection, Std, Rift, semantic service, diagnostics,
+and future-phase owners now use the final Normal-Buk model. Source-free and
+native behavior, the adversarial review, performance baseline, and the
+`stdlib-core` receipt close Phase 5R without implementing Phase 6.
+
+Phase 6 remains `designed-implement-later` in machine truth until a separate
+post-closure goal activates it.
 
 ## Phase 6 — async core
 

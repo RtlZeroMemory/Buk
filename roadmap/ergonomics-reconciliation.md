@@ -1,8 +1,8 @@
 # Post-Phase-5 Ergonomics Reconciliation Gate
 
-**Status:** mandatory, design-cemented, implementation deferred until Phase 5
-STD/Rift closes. Phase 6 Async Core may not begin before this gate is validated
-and published.
+**Status:** validated and published by the Phase 5R `stdlib-core` receipt.
+Phase 6 Async Core was not implemented by this gate and is activated only by a
+later post-closure goal.
 
 This gate exists because Phase-5 Rift dogfood and the independent ergonomics
 review demonstrated that Buk's semantic core is substantially better than its
