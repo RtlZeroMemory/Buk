@@ -30,6 +30,96 @@ and never hide recursive resource destruction; dynamic/bounded resource
 containers use the ordinary explicit Discharge doctrine. Exact array semantics
 are owned by [arrays](../language/arrays.md).
 
+## Post-Phase-5 normal-source amendment
+
+Real Rift dogfood plus a second independent adversarial language review provided
+the implementation/dogfood evidence required by this freeze to refine the
+normal source boundary without reducing language power. The final target is
+owned by [Normal-Source Ergonomics](../language/source-ergonomics.md) and is
+implemented only by the mandatory
+[Phase 5R reconciliation gate](ergonomics-reconciliation.md) after the active
+Phase-5 goal closes.
+
+The design-cemented amendment is:
+
+- preserve the semantic allocation doctrine `choose -> propagate -> capture`,
+  but replace allocator-specific `using Allocator storage` with a dedicated
+  `StorageDestination` parameter role spelled `in: Allocator storage`;
+- retain generic `using` for genuine non-storage lexical capabilities;
+- allow at most one forwarded StorageDestination per function; auxiliary
+  allocators remain ordinary explicitly selected values;
+- never infer storage from locals/names/imports/globals and never synthesize
+  System;
+- keep all body-bearing borrowing inference and add a very small source
+  presentation layer for common bodyless/public relation contracts while exact
+  finite relation atoms remain the power road;
+- admit sealed Iterator-specific inference so an exact body-bearing
+  `conform X to Iterator;` may derive Item, Error, ItemRelation, and selected
+  Next execution only when each has one authenticated principal solution;
+- do not generalize that rule into arbitrary associated-item inference;
+- add principal local generic call inference from receiver/arguments/expected
+  result/already-resolved projections, with constraints validating rather than
+  searching and ambiguity falling back to explicit arguments;
+- preserve `if` for Boolean control/early exit, `match` for algebraic/value
+  branching, `is` for one refutable case, explicit return in statement bodies,
+  and the existing loop forms;
+- use objective semantics-preserving canonical diagnostics rather than
+  subjective functional-style warnings;
+- define Normal Buk as the default human/AI subset and require escalation only
+  for a unique boundary/power capability;
+- keep one canonical `Create` road per owner family and the existing Iterator
+  `.Collect(...)` terminal as the materialization road;
+- keep mutable collection iteration as `for item in values.Mut()`; no new
+  `for change` syntax is introduced;
+- keep storage-only builders under StorageReclaim and preserve `Build` for
+  consuming ownership transfer rather than treating allocation as MustDrop or
+  renaming it to semantic `Finish`;
+- reserve unambiguous unary-case `@derive(From)` for the existing derive stage
+  based on Rift boilerplate evidence; it does not create conversion chains and
+  is not a bespoke pre-derive syntax.
+
+All source shorthand must normalize before verified HIR/MIR and `.bki` to the
+same explicit semantic truth as fully spelled source. No new runtime model,
+allocation, boxing, reflection, exception control, GC, Future wrapper, or
+Iterator universe is introduced.
+
+The active Phase-5 implementation remains valid historical/executable evidence
+until Phase 5R performs the atomic migration. This temporary implementation gap
+is explicit machine truth, not permission for future Phase-6+ APIs to copy the
+old allocator spelling. Phase 6 is dependency-blocked until the reconciliation
+receipt exists.
+
+## Rejected ergonomics alternatives
+
+The reconciliation specifically rejects:
+
+- merely renaming allocator `using` while retaining generalized allocator
+  candidate search;
+- allocator context/dynamic-scope-looking blocks;
+- hidden System/default allocation;
+- allocator type parameters on ordinary owner identities;
+- lifetime glyphs or runtime borrow counters as the normal model;
+- implicit Clone/Shared/erased dispatch or unsafe ownership bypass;
+- universal `?`, exceptions, universal Result-returning functions, or
+  Task/Future coloring;
+- generator/yield before post-inference Iterator dogfood proves a real need;
+- AsyncIterator/LendingIterator/FallibleIterator parallel protocols;
+- structural interface satisfaction or general associated-item inference;
+- arbitrary relation theorem/preset-composition syntax;
+- active/extractor/property/regex pattern ecosystems or if-let/while-let/
+  let-else/standalone-guard proliferation;
+- universal tail-valued statement blocks;
+- a free `Collect(source, ...)` alternate alongside the Iterator terminal;
+- `for change` mutable-loop syntax during this reconciliation;
+- universal collection aliases or constructor alias proliferation;
+- subjective compiler warnings such as "prefer functional style";
+- removing/depowering HKT, type lambdas, meta, FFI, unsafe, colorless async,
+  specialization, or projection to achieve surface simplicity.
+
+An `if` expression remains unadmitted, not constitutionally impossible forever.
+Future dogfood must show a net reduction in normal-source entropy that cannot be
+served cleanly by `match` before such a form can reopen design.
+
 Preserved for later dependency milestones are HKT, constructor interfaces and
 possible type lambdas; general meta, quotes, expand, ProgramView, cross-package
 meta and expr providers; Shared/Weak; Smart FFI wrapper automation and complex
@@ -42,4 +132,5 @@ Future design changes require an implementation-discovered correctness defect,
 dogfood evidence, measurable usability/performance evidence, or a capability
 that cannot compose through these frozen owners. This is the last broad
 speculative design pass. Remaining intentionally unresolved language questions:
-**none**.
+**none in the admitted surface**; explicitly deferred forms remain absent until
+their evidence gate is met.
