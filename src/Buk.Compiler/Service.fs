@@ -16,341 +16,13 @@ open Buk.Project
 open Buk.Semantics
 open Buk.SourceSyntax
 
-type CompilerFailure =
-    | UserDiagnostics of Diagnostic list
-    | InfrastructureFailure of string
-
-type BuildArtifact =
-    { ExecutablePath: string
-      ObjectPath: string
-      LlvmText: string }
-
-type SemanticRangeV1 = { Start: int; Length: int }
-
-type SemanticDiagnosticV1 =
-    { Id: string
-      Severity: string
-      Category: string
-      Stage: string
-      Range: SemanticRangeV1 option
-      Message: string
-      Related: SemanticRangeV1 list
-      Notes: string list }
-
-type SemanticFactV1 =
-    { Kind: string
-      Subject: string
-      Properties: (string * string) list }
-
-type SemanticFixV1 =
-    { Id: string
-      Applicability: string
-      SourceFingerprint: string
-      Range: SemanticRangeV1
-      Replacement: string
-      Message: string
-      Facts: (string * string) list }
-
-type SemanticTestResultV1 =
-    { Name: string
-      Outcome: string
-      Details: string list }
-
-type SemanticReportV1 =
-    { SchemaVersion: int
-      Operation: string
-      SourceFingerprint: string
-      Diagnostics: SemanticDiagnosticV1 list
-      Facts: SemanticFactV1 list
-      Fixes: SemanticFixV1 list
-      Tests: SemanticTestResultV1 list }
-
-type SourceFreeCompilation =
-    { Contracts: DeclarationContract list
-      TypeApplications: TypeApplicationContract list
-      FixedArrays: FixedArrayContract list
-      Conformances: ConformanceContract list
-      Relations: RelationSummary list
-      Generics: GenericCapsule list
-      PublicContract: ContentHash }
-
-type SourceFreeConsumerFailure =
-    | DependencyFailure of BkiError
-    | ConsumerDiagnostics of Diagnostic list
-    | ConsumerVerification of string
-
-type SourceFreeConsumerCompilation =
-    { Bound: BoundModule
-      ProjectionBound: BoundModule
-      ProjectionDeclarations: DeclarationContract list
-      Hir: VerifiedHir
-      Mir: VerifiedCodegenReady
-      Artifact: BackendArtifact }
-
-type private RehydratedDeclarationId =
-    | RehydratedType of TypeId
-    | RehydratedFunction of FunctionId * BodyId
-    | RehydratedInterface of InterfaceId
-
-type SourceFreeDependency =
-    private
-        { Bundle: VerifiedBundle
-          Cohort: string
-          Context: SemanticContext
-          LocalDeclarations: Map<StableKey, RehydratedDeclarationId> }
-
-type private CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor) =
-    let cancellation = CancellationToken.None
-    let semantics = SemanticContext.create ()
-    let builtins = SemanticContext.builtins semantics
-
-    let borrowDiagnostics body =
-        let source = Text.content snapshot.EntrySource
-        let keywords = Set.ofList [ "change"; "let"; "take"; "using"; "var" ]
-
-        let names (range: TextRange) =
-            if range.Start < 0 || range.Start + range.Length > source.Length then
-                []
-            else
-                Regex.Matches(source.Substring(range.Start, range.Length), "[A-Za-z_][A-Za-z0-9_]*")
-                |> Seq.cast<Match>
-                |> Seq.map _.Value
-                |> Seq.filter (keywords.Contains >> not)
-                |> Seq.toList
-
-        let placeName fallback takeLast (origin: TextRange option) =
-            origin
-            |> Option.bind (fun range ->
-                match names range with
-                | [] -> None
-                | values -> Some(if takeLast then List.last values else List.head values))
-            |> Option.defaultValue fallback
-
-        let loanName =
-            function
-            | SharedLoan -> "shared loan"
-            | ExclusiveLoan -> "exclusive lending loan"
-            | BackingLoan -> "authenticated backing"
-            | InvalidationLoan
-            | NextChangeRetentionLoan -> "next conflicting Change invalidator"
-            | ResetInvalidationLoan
-            | ResetRetentionLoan -> "reset invalidator"
-            | RewindInvalidationLoan
-            | RewindRetentionLoan -> "rewind invalidator"
-            | ReleaseInvalidationLoan
-            | ReleaseRetentionLoan -> "release invalidator"
-            | GenerationBoundLoan -> "generation bound"
-
-        let conflictName =
-            function
-            | ResetInvalidationLoan
-            | ResetRetentionLoan -> "reset"
-            | RewindInvalidationLoan
-            | RewindRetentionLoan -> "rewind"
-            | ReleaseInvalidationLoan
-            | ReleaseRetentionLoan -> "release"
-            | _ -> "Next/Change"
-
-        let rank conflict =
-            match conflict.LoanKind with
-            | ExclusiveLoan -> 0
-            | InvalidationLoan
-            | ResetInvalidationLoan
-            | RewindInvalidationLoan
-            | ReleaseInvalidationLoan -> 1
-            | SharedLoan -> 2
-            | BackingLoan -> 3
-            | _ -> 4
-
-        let conflicts = Pipeline.borrowConflicts body
-
-        conflicts
-        |> List.groupBy (fun conflict -> conflict.FunctionId, conflict.Item, conflict.ConflictAt)
-        |> List.map (fun (_, grouped) ->
-            let conflict = grouped |> List.minBy rank
-            let origins = Pipeline.borrowConflictOrigins body conflict
-
-            let sourceName =
-                placeName
-                    $"local#{LocalId.value conflict.Source.Root}"
-                    conflict.SourceParameterIndex.IsSome
-                    origins.SourceOrigin
-
-            let itemName =
-                placeName $"local#{LocalId.value conflict.Item.Root}" false origins.ItemOrigin
-
-            let backingNames =
-                List.zip conflict.Backings origins.BackingOrigins
-                |> List.map (fun ((backing, parameterIndex), origin) ->
-                    placeName $"local#{LocalId.value backing.Root}" parameterIndex.IsSome origin)
-
-            let conflictOrigin = origins.ConflictOrigin |> Option.orElse origins.FunctionOrigin
-
-            let related =
-                [ origins.SourceOrigin; origins.IssuedOrigin; origins.WitnessUseOrigin ]
-                @ origins.BackingOrigins
-                |> List.choose id
-                |> List.distinct
-
-            { Id = "SEM202"
-              Category = Semantic
-              Stage = "borrow"
-              FileId = Some(Text.fileId snapshot.EntrySource)
-              Range = conflictOrigin
-              Message =
-                $"conflicting {conflictName conflict.LoanKind} on source place '{sourceName}' while yielded item '{itemName}' remains live"
-              Related = related
-              Notes =
-                [ $"yielded item: {itemName}"; $"authenticated relation source: {sourceName}" ]
-                @ (if backingNames.IsEmpty then
-                       [ "storage backing: none" ]
-                   else
-                       backingNames |> List.map (fun backing -> $"storage backing: {backing}"))
-                @ [ $"relation witness: {loanName conflict.LoanKind}"
-                    "loan issue: related source span"
-                    (if origins.WitnessUseOrigin.IsSome then
-                         "witness use: related source span reachable on the conflicting CFG path"
-                     else
-                         "witness use: none")
-                    "conflicting activation: primary source span" ] })
-        |> Diagnostics.order
-
-    let query key compute fingerprint =
-        match queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint) with
-        | Ok value -> Ok value
-        | Error QueryError.Cancelled -> Error(InfrastructureFailure "QRY001 compilation cancelled")
-        | Error(QueryError.Cycle keys) ->
-            let cycle = String.concat " -> " keys
-            Error(InfrastructureFailure $"QRY002 query cycle: {cycle}")
-        | Error(QueryError.Failed failure) -> Error failure
-
-    member _.Snapshot = snapshot
-    member _.Queries = queries
-    member _.BorrowDiagnostics(body) = borrowDiagnostics body
-
-    member _.Workspace() =
-        query "Manifest:package" (fun () -> Ok snapshot) _.Identity
-
-    member this.Parse() =
-        query
-            "ParseFile:entry"
-            (fun () ->
-                query "SourceText:entry" (fun () -> this.Workspace() |> Result.map _.EntrySource) Text.hash
-                |> Result.map Parser.parse)
-            (Parser.dump >> ContentHash.ofString)
-
-    member this.ModuleHeader() =
-        query "ModuleHeader:entry" (fun () -> this.Parse()) (Parser.dump >> ContentHash.ofString)
-
-    member this.Typecheck() =
-        query
-            "TypecheckBody:Main"
-            (fun () ->
-                this.ModuleHeader()
-                |> Result.map (fun tree ->
-                    Binding.bindModule semantics tree
-                    |> Result.bind (EntryPoint.validateExecutable builtins)))
-            (function
-             | Ok program -> ContentHash.ofString (sprintf "ok|%A" program)
-             | Error diagnostics ->
-                 diagnostics
-                 |> Diagnostics.order
-                 |> List.map Diagnostics.render
-                 |> String.concat "\n"
-                 |> fun text -> ContentHash.ofString $"error|{text}")
-
-    member this.Diagnostics() =
-        query
-            "Diagnostics:entry"
-            (fun () ->
-                this.Typecheck()
-                |> Result.map (function
-                    | Ok _ -> []
-                    | Error diagnostics -> Diagnostics.order diagnostics))
-            (Diagnostics.order
-             >> List.map Diagnostics.render
-             >> String.concat "\n"
-             >> ContentHash.ofString)
-
-    member this.Bind() =
-        this.Typecheck()
-        |> Result.bind (function
-            | Ok program -> Ok program
-            | Error diagnostics ->
-                this.Diagnostics()
-                |> Result.bind (fun _ -> Error(UserDiagnostics(Diagnostics.order diagnostics))))
-
-    member this.HirBody() =
-        query "HirBody:Main" (fun () -> this.Bind() |> Result.map Hir.lower) Hir.fingerprint
-
-    member this.Hir() =
-        query
-            "VerifyHir:Main"
-            (fun () ->
-                this.HirBody()
-                |> Result.bind (Hir.verify builtins >> Result.mapError InfrastructureFailure))
-            (Hir.dump >> ContentHash.ofString)
-
-    member this.MirGeneric() =
-        query "MirGeneric:Main" (fun () -> this.Hir() |> Result.map (Pipeline.lower builtins)) Pipeline.fingerprint
-
-    member this.InstantiatedMir() =
-        query
-            "InstantiateMir:Main"
-            (fun () ->
-                this.MirGeneric()
-                |> Result.bind (fun body ->
-                    match Pipeline.instantiate body with
-                    | Ok instantiated -> Ok instantiated
-                    | Error problem when problem = "MIR061 conflicting imported boundary relation" ->
-                        match borrowDiagnostics body with
-                        | [] -> Error(InfrastructureFailure problem)
-                        | diagnostics -> Error(UserDiagnostics diagnostics)
-                    | Error problem -> Error(InfrastructureFailure problem)))
-            Pipeline.fingerprint
-
-    member this.SpecializedMir() =
-        query
-            "SpecializeMir:Main"
-            (fun () ->
-                this.InstantiatedMir()
-                |> Result.bind (Pipeline.specialize >> Result.mapError InfrastructureFailure))
-            Pipeline.fingerprint
-
-    member this.PrimitiveMir() =
-        query
-            "PrimitiveMir:Main"
-            (fun () ->
-                this.SpecializedMir()
-                |> Result.bind (Pipeline.primitive >> Result.mapError InfrastructureFailure))
-            Pipeline.fingerprint
-
-    member this.Mir() =
-        query
-            "CodegenReadyMir:Main"
-            (fun () ->
-                this.PrimitiveMir()
-                |> Result.bind (Pipeline.codegenReady >> Result.mapError InfrastructureFailure))
-            (Pipeline.dump >> ContentHash.ofString)
-
-    member this.CodegenUnit() =
-        query
-            "CodegenUnit:Main"
-            (fun () ->
-                this.Mir()
-                |> Result.bind (Abi.plan snapshot.Target >> Result.mapError InfrastructureFailure))
-            (fun unit -> ContentHash.ofString (Pipeline.dump unit.Mir + unit.Abi.Target.Triple + unit.Abi.Symbol))
-
-    member this.ObjectFile() =
-        query
-            "ObjectFile:Main"
-            (fun () ->
-                this.CodegenUnit()
-                |> Result.bind (Backend.emitObject >> Result.mapError InfrastructureFailure))
-            (fun artifact -> ContentHash.ofBytes artifact.ObjectBytes)
-
 [<RequireQualifiedAccess>]
 module Service =
+    // Alpha source-free artifacts are admitted only inside this compiler process.
+    // Persisted package-authority trust is a publication concern, not public toolchain metadata.
+    let private localProjectionSigner, private localProjectionTrust =
+        ProjectionAuthority.createEphemeral ()
+
     let private projectionCohort = "buk-0.1|projection-2|generic-ir-1|relation-1"
 
     let private sourceFreeFailure =
@@ -358,116 +30,7 @@ module Service =
         | ConsumerDiagnostics diagnostics -> UserDiagnostics diagnostics
         | problem -> InfrastructureFailure $"{problem}"
 
-    let private trustedStdSourceHashes =
-        Map.ofList
-            [ "Buk.Std.Memory", "568cd0d3164814b0bd1eddd327f04498cf3613d495728d11bb4cd5d99ac88f21"
-              "Buk.Std.Sys", "595d6f6266a638bb050f55d44a995ceb8266f4a8495e1283d372ef25b34ef765" ]
-
-    let private trustedStdPackage packageName source =
-        Map.tryFind packageName trustedStdSourceHashes
-        |> Option.contains (ContentHash.value (ContentHash.ofBytes source))
-
-    let private isTrustedStdPrimitiveName =
-        function
-        | "WriteStandardError"
-        | "WriteStandardOutput"
-        | "WriteStandardOutputBytes"
-        | "CurrentProcessArguments"
-        | "CurrentProcessId"
-        | "SpawnProcess"
-        | "WaitProcess"
-        | "CloseProcess"
-        | "EnvironmentVariableExists"
-        | "ProcessArgument"
-        | "NativeCodeUnit"
-        | "NativeCodeUnitEqualsByte"
-        | "OpenFileRead"
-        | "OpenFileReadUnits"
-        | "ReadFileChunk"
-        | "CloseFile"
-        | "FindFirstFile"
-        | "FindNextFile"
-        | "CloseFind"
-        | "FindDataIsDirectory"
-        | "FindDataIsReparsePoint"
-        | "WallClockTicks"
-        | "MonotonicTicks"
-        | "MonotonicFrequency" -> true
-        | _ -> false
-
-    let private authenticateStdPrimitives packageName (bound: BoundModule) =
-        if packageName = "Buk.Std.Memory" && bound.Name = "Std.Memory" then
-            let builtins = SemanticContext.builtins bound.Context
-
-            match
-                bound.Functions
-                |> List.tryFind (fun function' -> function'.Name = "TrustedUtf8View")
-            with
-            | Some function' when
-                not function'.Exported
-                && function'.Parameters.Length = 1
-                && function'.ResultType = builtins.StringView
-                ->
-                let parameter = function'.Parameters.Head
-
-                let statements =
-                    function'.Body.Statements
-                    |> List.map (function
-                        | BoundReturn(local, _, origin) ->
-                            BoundReturn(
-                                local,
-                                { Kind =
-                                    BoundUnary(
-                                        BoundSpanUtf8View,
-                                        { Kind = BoundLocal parameter.LocalId
-                                          Type = parameter.Type
-                                          Origin = origin }
-                                    )
-                                  Type = builtins.StringView
-                                  Origin = origin },
-                                origin
-                            )
-                        | statement -> statement)
-
-                Ok
-                    { bound with
-                        Functions =
-                            bound.Functions
-                            |> List.map (fun candidate ->
-                                if candidate.FunctionId = function'.FunctionId then
-                                    { candidate with
-                                        Body =
-                                            { candidate.Body with
-                                                Statements = statements } }
-                                else
-                                    candidate) }
-            | _ -> Error "authenticated Std.Memory UTF-8 bridge has the wrong declaration shape"
-        elif packageName = "Buk.Std.Sys" && bound.Name = "Std.Sys" then
-            Ok
-                { bound with
-                    Functions =
-                        bound.Functions
-                        |> List.map (fun function' ->
-                            if isTrustedStdPrimitiveName function'.Name then
-                                { function' with
-                                    Pure = false
-                                    NoAlloc = function'.Name <> "CurrentProcessArguments" }
-                            else
-                                function') }
-        else
-            Ok bound
-
-    let private trustedStdPrimitives packageName (bound: BoundModule) =
-        if packageName = "Buk.Std.Sys" && bound.Name = "Std.Sys" then
-            bound.Functions
-            |> List.choose (fun function' ->
-                if isTrustedStdPrimitiveName function'.Name then
-                    Some(function'.FunctionId, function'.Name)
-                else
-                    None)
-            |> Map.ofList
-        else
-            Map.empty
+    open TrustedStd
 
     let private usesSystemLibrary body =
         let mir = Pipeline.value body
@@ -1268,26 +831,9 @@ module Service =
                         | _ -> ()
 
                 let builtinTypes =
-                    [ "buk.builtin/i32", builtins.I32
-                      "buk.builtin/i64", builtins.I64
-                      "buk.builtin/u8", builtins.U8
-                      "buk.builtin/u16", builtins.U16
-                      "buk.builtin/u32", builtins.U32
-                      "buk.builtin/usize", builtins.USize
-                      "buk.builtin/bool", builtins.Bool
-                      "buk.builtin/Unit", builtins.Unit
-                      "buk.builtin/StringView", builtins.StringView
-                      "buk.builtin/Allocator", builtins.Allocator
-                      "buk.builtin/AllocError", builtins.AllocError
-                      "buk.builtin/Box", builtins.Box
-                      "buk.builtin/View", builtins.View
-                      "buk.builtin/MutView", builtins.MutView
-                      "buk.builtin/Span", builtins.Span
-                      "buk.builtin/MutableSpan", builtins.MutableSpan
-                      "buk.builtin/List", builtins.List
-                      "buk.builtin/SmallList", builtins.SmallList
-                      "buk.builtin/SmallListIterator", builtins.SmallListIterator
-                      "buk.builtin/OwnedArray", builtins.OwnedArray ]
+                    BuiltinTypeIdentity.all
+                    |> List.map (fun (identity, _) ->
+                        BuiltinTypeIdentity.stableKey identity, BuiltinTypes.id builtins identity)
                     |> List.choose (fun (key, typeId) ->
                         StableKey.create key |> Result.toOption |> Option.map (fun key -> key, typeId))
                     |> Map.ofList
@@ -1873,8 +1419,19 @@ module Service =
                             let constraints =
                                 interface'.Constraints
                                 |> List.choose (fun constraint' ->
-                                    match Map.tryFind constraint'.InterfaceKey localDeclarations with
-                                    | Some(RehydratedInterface requiredId) ->
+                                    let allocatorConstraint =
+                                        StableKey.value constraint'.InterfaceKey = BuiltinTypeIdentity.stableKey
+                                            BuiltinTypeIdentity.Allocator
+
+                                    match
+                                        allocatorConstraint, Map.tryFind constraint'.InterfaceKey localDeclarations
+                                    with
+                                    | true, _ ->
+                                        Some
+                                            { Subject = resolveType constraint'.SubjectTypeKey
+                                              InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
+                                              Arguments = [] }
+                                    | false, Some(RehydratedInterface requiredId) ->
                                         Some
                                             { Subject = resolveType constraint'.SubjectTypeKey
                                               InterfaceId = requiredId
@@ -2135,14 +1692,24 @@ module Service =
                             let constraints =
                                 definition.Constraints
                                 |> List.map (fun constraint' ->
+                                    let allocatorConstraint =
+                                        StableKey.value constraint'.InterfaceKey = BuiltinTypeIdentity.stableKey
+                                            BuiltinTypeIdentity.Allocator
+
                                     match
                                         resolveDefinitionType definition constraint'.SubjectTypeKey,
+                                        allocatorConstraint,
                                         Map.tryFind constraint'.InterfaceKey localDeclarations,
                                         constraint'.ArgumentTypeKeys
                                         |> List.map (resolveDefinitionType definition)
                                         |> resolveAll
                                     with
-                                    | Some subject, Some(RehydratedInterface interfaceId), Some arguments ->
+                                    | Some subject, true, _, Some [] ->
+                                        Some
+                                            { Subject = subject
+                                              InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
+                                              Arguments = [] }
+                                    | Some subject, false, Some(RehydratedInterface interfaceId), Some arguments ->
                                         Some
                                             { Subject = subject
                                               InterfaceId = interfaceId
@@ -2314,7 +1881,7 @@ module Service =
                                         definition.Body
                                     |> Result.mapError (fun problem -> $"{problem}")
                                     |> Result.map (fun statements ->
-                                        { Body =
+                                        let body: HirBody =
                                             { BodyId = bodyId
                                               FunctionId = functionId
                                               OwnerTypeId = header.Function.OwnerTypeId
@@ -2329,9 +1896,12 @@ module Service =
                                               FailureType = header.Function.FailureType
                                               Statements = statements
                                               Origin = TextRange.create 0 0 }
+
+                                        { Body = body
                                           Parameters =
                                             header.GenericParameters
-                                            |> List.map (fun parameter -> { TypeId = parameter.TypeId }) })))
+                                            |> List.map (fun parameter -> { TypeId = parameter.TypeId })
+                                          Constraints = header.Constraints })))
                             |> List.fold
                                 (fun state value ->
                                     state
@@ -2864,13 +2434,11 @@ module Service =
         match findLinker () with
         | None -> Error(ConsumerVerification "TOOL001 lld-link.exe was not found")
         | Some linker ->
-            let trustKey = SHA256.HashData(Encoding.UTF8.GetBytes(toolchainIdentity linker))
-
             let rec load context dependencies remaining =
                 match remaining with
                 | [] -> Ok(List.rev dependencies)
                 | (package, path, names) :: rest ->
-                    loadSourceFreeDependencyWithContext trustKey package projectionCohort path context
+                    loadSourceFreeDependencyWithContext localProjectionTrust package projectionCohort path context
                     |> Result.mapError (sprintf "%A" >> ConsumerVerification)
                     |> Result.bind (fun dependency ->
                         let required =
@@ -2930,45 +2498,15 @@ module Service =
 
                     Error(UserDiagnostics diagnostics)
 
-    let private semanticRange (range: TextRange) : SemanticRangeV1 =
-        { Start = range.Start
-          Length = range.Length }
-
-    let private semanticDiagnostic (diagnostic: Diagnostic) : SemanticDiagnosticV1 =
-        { Id = diagnostic.Id
-          Severity = "error"
-          Category = $"{diagnostic.Category}"
-          Stage = diagnostic.Stage
-          Range = diagnostic.Range |> Option.map semanticRange
-          Message = diagnostic.Message
-          Related = diagnostic.Related |> List.map semanticRange
-          Notes = diagnostic.Notes }
-
-    let private semanticFix fingerprint (candidate: CanonicalFixCandidate) : SemanticFixV1 =
-        { Id = candidate.Id
-          Applicability = "machine-applicable"
-          SourceFingerprint = fingerprint
-          Range = semanticRange candidate.Range
-          Replacement = candidate.Replacement
-          Message = candidate.Message
-          Facts = candidate.Facts }
+    open SemanticServices
 
     let private semanticFacts operation (bound: BoundModule) borrowFacts =
         let builtins = SemanticContext.builtins bound.Context
 
         let builtinNames =
-            Map.ofList
-                [ builtins.I32, "i32"
-                  builtins.I64, "i64"
-                  builtins.U8, "u8"
-                  builtins.U16, "u16"
-                  builtins.U32, "u32"
-                  builtins.USize, "usize"
-                  builtins.Bool, "bool"
-                  builtins.Unit, "Unit"
-                  builtins.StringView, "StringView"
-                  builtins.Allocator, "Allocator"
-                  builtins.AllocError, "AllocError" ]
+            BuiltinTypeIdentity.all
+            |> List.map (fun (identity, name) -> BuiltinTypes.id builtins identity, name)
+            |> Map.ofList
 
         let typeNames =
             bound.Types
@@ -3136,517 +2674,7 @@ module Service =
         | "test" -> checkFacts ()
         | _ -> []
 
-    let private sourceCanonicalFixes fingerprint (source: string) (tree: SyntaxTree) (program: ExecutableProgram) =
-        let expressionRange =
-            function
-            | IntegerExpression token
-            | StringExpression token
-            | BooleanExpression(token, _)
-            | NameExpression token -> token.Range
-            | PassingExpression(_, _, range)
-            | FailExpression(_, range)
-            | CatchExpression(_, _, range)
-            | AttemptExpression(_, range)
-            | TryExpression(_, range)
-            | PanicExpression range
-            | TrapExpression range
-            | LabeledExpression(_, _, range)
-            | UnaryExpression(_, _, range)
-            | BinaryExpression(_, _, _, range)
-            | BracketExpression(_, _, range)
-            | CallExpression(_, _, range)
-            | MemberExpression(_, _, range)
-            | ProductExpression(_, _, range)
-            | FixedArrayExpression(_, range)
-            | FixedArrayRepeatExpression(_, _, range)
-            | MatchExpression(_, _, range)
-            | IsExpression(_, _, range)
-            | ClosureExpression(_, _, _, range)
-            | InvalidExpression range -> range
-
-        let patternRange =
-            function
-            | WildcardPattern range
-            | CasePattern(_, _, _, range)
-            | ProductPattern(_, _, _, range)
-            | IntegerRangePattern(_, _, _, range) -> range
-            | BindingPattern token
-            | IntegerPattern token
-            | BooleanPattern(token, _) -> token.Range
-
-        let mutable booleanMatches = Set.empty<TextRange>
-
-        let rec collectBound statement =
-            match statement with
-            | BoundExpressionStatement({ Kind = BoundMatch(_, _, arms, _)
-                                         Type = typeId },
-                                       range) when
-                typeId = (SemanticContext.builtins program.Module.Context).Unit
-                && arms.Length = 2
-                && arms |> List.forall (fun arm -> arm.Condition.IsNone && arm.Value.Type = typeId)
-                && (arms |> List.map _.Pattern |> Set.ofList) = set
-                    [ BoundBooleanPattern true; BoundBooleanPattern false ]
-                ->
-                booleanMatches <- Set.add range booleanMatches
-            | BoundIf(_, yes, no, _) ->
-                List.iter collectBound yes
-                List.iter collectBound no
-            | BoundWhile(_, body, _)
-            | BoundLoop(body, _)
-            | BoundBlock(body, _) -> List.iter collectBound body
-            | _ -> ()
-
-        program.Module.Functions
-        |> List.collect (_.Body.Statements)
-        |> List.iter collectBound
-
-        let slice (range: TextRange) =
-            source.Substring(range.Start, range.Length)
-
-        let fixes = ResizeArray<SemanticFixV1>()
-
-        let relationNames =
-            set
-                [ "borrows"
-                  "backed_by"
-                  "invalidated_by"
-                  "retained_until"
-                  "generation_bound"
-                  "no_suspend_while_live"
-                  "crossing_requirement" ]
-
-        let relationsByOrigin =
-            let functions =
-                program.Module.Functions
-                |> List.map (fun value -> value.Origin, value.Relations)
-
-            let interfaces =
-                tree.Interfaces
-                |> List.collect (fun syntax ->
-                    match
-                        syntax.Name
-                        |> Option.bind (fun name ->
-                            program.Module.Interfaces |> List.tryFind (_.Name >> (=) name.Text))
-                    with
-                    | Some interface' ->
-                        syntax.Methods
-                        |> List.choose (fun methodSyntax ->
-                            methodSyntax.Name
-                            |> Option.bind (fun name ->
-                                interface'.Methods
-                                |> List.tryFind (_.Name >> (=) name.Text)
-                                |> Option.map (fun method' -> methodSyntax.Range, method'.Relations)))
-                    | None -> [])
-
-            functions @ interfaces |> Map.ofList
-
-        let presentation (syntax: FunctionSyntax) descriptor =
-            let place (value: BoundaryPlace) =
-                let root =
-                    match value.Root with
-                    | ReceiverRoot -> "self"
-                    | ResultRoot -> "result"
-                    | ParameterRoot index ->
-                        syntax.Parameters
-                        |> List.tryItem index
-                        |> Option.bind _.Name
-                        |> Option.map _.Text
-                        |> Option.defaultValue $"parameter{index}"
-
-                root + (value.Path |> List.map (fun name -> "." + name) |> String.concat "")
-
-            let exact expected =
-                RelationDescriptor.create expected |> Result.contains descriptor
-
-            let relations = RelationDescriptor.relations descriptor
-
-            relations
-            |> List.tryPick (function
-                | SharedBorrow(target, [ source ]) -> Some(target, source, false)
-                | ExclusiveBorrow(target, source) -> Some(target, source, true)
-                | _ -> None)
-            |> function
-                | Some(target, source, exclusive) ->
-                    let facts =
-                        [ if exclusive then
-                              ExclusiveBorrow(target, source)
-                          else
-                              SharedBorrow(target, [ source ])
-                          BackedBy(target, [ source ]) ]
-
-                    let untilChange = facts @ [ InvalidatedBy(target, NextChange source) ]
-                    let authority = if exclusive then "Exclusive" else "Shared"
-
-                    if exact untilChange then
-                        Some $"relation {place target} = .{authority}UntilChange({place source})"
-                    elif exact facts then
-                        Some $"relation {place target} = .{authority}From({place source})"
-                    else
-                        None
-                | None ->
-                    match relations with
-                    | [ RetainedUntil(target, Release owner) ] ->
-                        Some $"relation {place target} = .RetainedBy({place owner})"
-                    | _ -> None
-
-        let collectBoundaryPresentation (syntax: FunctionSyntax) =
-            if syntax.DeclarationOnly && not syntax.Effects.IsEmpty then
-                let exactItems =
-                    syntax.Effects
-                    |> List.filter (fun item ->
-                        item.Tokens
-                        |> List.tryHead
-                        |> Option.exists (fun token -> relationNames.Contains token.Text))
-
-                match exactItems, Map.tryFind syntax.Range relationsByOrigin with
-                | _ :: _, Some relations ->
-                    presentation syntax relations
-                    |> Option.iter (fun normal ->
-                        let retained =
-                            syntax.Effects
-                            |> List.except exactItems
-                            |> List.map (fun item -> slice item.Range)
-
-                        let replacement = String.concat ", " (retained @ [ normal ])
-                        let first, last = syntax.Effects.Head, syntax.Effects |> List.last
-
-                        fixes.Add(
-                            { Id = "CAN007"
-                              Applicability = "machine-applicable"
-                              SourceFingerprint = fingerprint
-                              Range =
-                                semanticRange (
-                                    TextRange.create
-                                        first.Range.Start
-                                        (TextRange.finish last.Range - first.Range.Start)
-                                )
-                              Replacement = replacement
-                              Message = "exact boundary atoms have one canonical finite presentation"
-                              Facts = [ "proof", "normalized-relation-equality" ] }
-                        ))
-                | _ -> ()
-
-        let rec collectSyntax statement =
-            match statement with
-            | IfStatement(IsExpression(NameExpression subject, _, _), _, _, range) as ladder ->
-                let rec flatten expected cases statement =
-                    match statement with
-                    | IfStatement(IsExpression(NameExpression current, (CasePattern _ as pattern), _),
-                                  [ ReturnStatement(Some value, _) ],
-                                  [ nested ],
-                                  _) when current.Text = expected -> flatten expected ((pattern, value) :: cases) nested
-                    | ReturnStatement(Some fallback, _) -> Some(List.rev cases, fallback)
-                    | _ -> None
-
-                match flatten subject.Text [] ladder with
-                | Some(cases, fallback) when cases.Length >= 2 ->
-                    let arms =
-                        cases
-                        |> List.map (fun (pattern, value) ->
-                            $"{slice (patternRange pattern)} => {slice (expressionRange value)}")
-                        |> fun values -> values @ [ $"_ => {slice (expressionRange fallback)}" ]
-                        |> String.concat ", "
-
-                    fixes.Add(
-                        { Id = "CAN009"
-                          Applicability = "machine-applicable"
-                          SourceFingerprint = fingerprint
-                          Range = semanticRange range
-                          Replacement = $"return match {subject.Text} {{ {arms}, }};"
-                          Message = "repeated closed-subject is ladder is one exhaustive match"
-                          Facts = [ "proof", "same-local-case-return-ladder" ] }
-                    )
-                | _ -> ()
-
-                match ladder with
-                | IfStatement(_, yes, no, _) ->
-                    List.iter collectSyntax yes
-                    List.iter collectSyntax no
-                | _ -> ()
-            | ExpressionStatement(MatchExpression(subject, arms, _), range) when booleanMatches.Contains range ->
-                let trueArm =
-                    arms
-                    |> List.find (fun arm ->
-                        match arm.Pattern with
-                        | BooleanPattern(_, true) -> true
-                        | _ -> false)
-
-                let falseArm =
-                    arms
-                    |> List.find (fun arm ->
-                        match arm.Pattern with
-                        | BooleanPattern(_, false) -> true
-                        | _ -> false)
-
-                fixes.Add(
-                    { Id = "CAN003"
-                      Applicability = "machine-applicable"
-                      SourceFingerprint = fingerprint
-                      Range = semanticRange range
-                      Replacement =
-                        $"if {slice (expressionRange subject)} {{ {slice (expressionRange trueArm.Value)}; }} else {{ {slice (expressionRange falseArm.Value)}; }}"
-                      Message = "Boolean-complete Unit match is identical to if/else control"
-                      Facts = [ "proof", "closed-bool-unit-match" ] }
-                )
-            | IfStatement(_, yes, no, _) ->
-                List.iter collectSyntax yes
-                List.iter collectSyntax no
-            | WhileStatement(_, body, _)
-            | ForStatement(_, _, body, _)
-            | LoopStatement(body, _)
-            | DeferStatement(body, _)
-            | BlockStatement(body, _) -> List.iter collectSyntax body
-            | _ -> ()
-
-        let rec containsLocal local (expression: BoundExpression) =
-            let any values =
-                values |> List.exists (containsLocal local)
-
-            match expression.Kind with
-            | BoundLocal value -> value = local
-            | BoundTransfer(_, _, value)
-            | BoundOpaquePack(_, value)
-            | BoundErasedPack(_, _, value)
-            | BoundPass(_, _, _, _, value)
-            | BoundUnary(_, value)
-            | BoundField(value, _)
-            | BoundIs(value, _, _, _)
-            | BoundFail(_, value, _, _)
-            | BoundAttempt(value, _, _, _, _)
-            | BoundTryResult(value, _, _, _, _, _, _, _) -> containsLocal local value
-            | BoundCall(_, _, _, values)
-            | BoundBoxCreate(_, _, values)
-            | BoundInterfaceCall(_, _, _, _, _, values)
-            | BoundSumCase(_, _, values)
-            | BoundFixedArray values -> any values
-            | BoundListReserve(owner, capacity, _)
-            | BoundBinary(owner, _, capacity) -> any [ owner; capacity ]
-            | BoundListAdd(_, owner, value, _, _, _, _)
-            | BoundSmallListSet(owner, _, value, _, _, _, _) -> any [ owner; value ]
-            | BoundProduct(_, fields) -> fields |> List.exists (snd >> containsLocal local)
-            | BoundFixedArrayRepeat(value, _) -> containsLocal local value
-            | BoundMatch(subject, _, arms, _) ->
-                containsLocal local subject
-                || (arms
-                    |> List.exists (fun arm ->
-                        arm.Condition |> Option.exists (containsLocal local)
-                        || containsLocal local arm.Value))
-            | BoundCatch(value, _, handler, _) -> containsLocal local value || containsLocal local handler
-            | _ -> false
-
-        let rec assigns local statement =
-            match statement with
-            | BoundAssignment(target, _, _) -> target = local
-            | BoundIf(_, yes, no, _) -> List.exists (assigns local) yes || List.exists (assigns local) no
-            | BoundWhile(_, body, _)
-            | BoundLoop(body, _)
-            | BoundBlock(body, _) -> List.exists (assigns local) body
-            | _ -> false
-
-        let collectMutableMerge (syntax: FunctionSyntax) (bound: BoundFunction) =
-            let rec scan syntaxStatements boundStatements =
-                match syntaxStatements, boundStatements with
-                | BindingStatement(Mutable, Some name, _, initial, bindingRange) :: IfStatement(condition,
-                                                                                                [ AssignmentStatement(trueName,
-                                                                                                                      trueValue,
-                                                                                                                      _) ],
-                                                                                                [ AssignmentStatement(falseName,
-                                                                                                                      falseValue,
-                                                                                                                      _) ],
-                                                                                                ifRange) :: syntaxRest,
-                  BoundLocalDeclaration(local, true, boundInitial, _) :: BoundIf(boundCondition,
-                                                                                 [ BoundAssignment(trueLocal,
-                                                                                                   boundTrue,
-                                                                                                   _) ],
-                                                                                 [ BoundAssignment(falseLocal,
-                                                                                                   boundFalse,
-                                                                                                   _) ],
-                                                                                 _) :: boundRest when
-                    name.Text = trueName.Text
-                    && name.Text = falseName.Text
-                    && local = trueLocal
-                    && local = falseLocal
-                    && (match boundInitial.Kind with
-                        | BoundInt32Constant _
-                        | BoundInt64Constant _
-                        | BoundUnsignedConstant _
-                        | BoundStringConstant _
-                        | BoundBooleanConstant _
-                        | BoundUnitConstant -> true
-                        | _ -> false)
-                    && not (containsLocal local boundCondition)
-                    && not (containsLocal local boundTrue)
-                    && not (containsLocal local boundFalse)
-                    && not (boundRest |> List.exists (assigns local))
-                    ->
-                    fixes.Add(
-                        { Id = "CAN005"
-                          Applicability = "machine-applicable"
-                          SourceFingerprint = fingerprint
-                          Range =
-                            semanticRange (
-                                TextRange.create bindingRange.Start (TextRange.finish ifRange - bindingRange.Start)
-                            )
-                          Replacement =
-                            $"let {name.Text} = match {slice (expressionRange condition)} {{ true => {slice (expressionRange trueValue)}, false => {slice (expressionRange falseValue)}, }};"
-                          Message = "single-merge mutable local is an immutable match result"
-                          Facts = [ "proof", "single-assignment-closed-bool-merge" ] }
-                    )
-
-                    scan syntaxRest boundRest
-                | _ :: syntaxRest, _ :: boundRest -> scan syntaxRest boundRest
-                | _ -> ()
-
-            scan syntax.Body bound.Body.Statements
-
-        let functions =
-            tree.Functions
-            @ (tree.Types |> List.collect _.Methods)
-            @ (tree.Interfaces |> List.collect _.Methods)
-            @ (tree.Conformances |> List.collect _.Methods)
-
-        functions |> List.iter collectBoundaryPresentation
-
-        functions
-        |> List.iter (fun syntax ->
-            program.Module.Functions
-            |> List.tryFind (_.Origin >> (=) syntax.Range)
-            |> Option.iter (collectMutableMerge syntax))
-
-        functions |> List.collect _.Body |> List.iter collectSyntax
-        fixes |> Seq.toList
-
-    let private authenticatedIteratorRelationFixes (session: CompilerSession) fingerprint (tree: SyntaxTree) =
-        session.Hir()
-        |> Result.map (fun original ->
-            let source = Text.content session.Snapshot.EntrySource
-
-            tree.Conformances
-            |> List.filter (fun conformance -> conformance.Interface.Name |> Option.exists (_.Text >> (=) "Iterator"))
-            |> List.collect _.AssociatedRelations
-            |> List.filter (fun relation -> relation.Name |> Option.exists (_.Text >> (=) "ItemRelation"))
-            |> List.choose (fun relation ->
-                let padded =
-                    source
-                        .Remove(relation.Range.Start, relation.Range.Length)
-                        .Insert(relation.Range.Start, System.String(' ', relation.Range.Length))
-
-                match Text.admit tree.FileId (Encoding.UTF8.GetBytes padded) with
-                | Error _ -> None
-                | Ok candidateSource ->
-                    let candidateSnapshot =
-                        { session.Snapshot with
-                            EntrySource = candidateSource
-                            Identity = Text.hash candidateSource }
-
-                    let candidate = CompilerSession(candidateSnapshot, QueryExecutor())
-
-                    match candidate.Hir() with
-                    | Ok value when Hir.dump value = Hir.dump original ->
-                        Some
-                            { Id = "CAN008"
-                              Applicability = "machine-applicable"
-                              SourceFingerprint = fingerprint
-                              Range = semanticRange relation.Range
-                              Replacement = ""
-                              Message = "Iterator ItemRelation is uniquely inferred from authenticated Next truth"
-                              Facts = [ "proof", "source-equivalent-verified-hir"; "associated-item", "ItemRelation" ] }
-                    | _ -> None))
-
-    let private authenticatedBodyRelationFixes (session: CompilerSession) fingerprint (tree: SyntaxTree) =
-        session.Hir()
-        |> Result.map (fun original ->
-            let source = Text.content session.Snapshot.EntrySource
-
-            let relationNames =
-                set
-                    [ "borrows"
-                      "backed_by"
-                      "invalidated_by"
-                      "retained_until"
-                      "generation_bound"
-                      "no_suspend_while_live"
-                      "crossing_requirement" ]
-
-            let functions =
-                tree.Functions
-                @ (tree.Types |> List.collect _.Methods)
-                @ (tree.Conformances |> List.collect _.Methods)
-
-            functions
-            |> List.choose (fun function' ->
-                let exactItems =
-                    function'.Effects
-                    |> List.filter (fun item ->
-                        item.Tokens
-                        |> List.tryHead
-                        |> Option.exists (fun token -> relationNames.Contains token.Text))
-
-                if function'.DeclarationOnly || exactItems.IsEmpty then
-                    None
-                else
-                    let retained = function'.Effects |> List.except exactItems
-                    let first, last = function'.Effects.Head, function'.Effects |> List.last
-
-                    let range =
-                        TextRange.create first.Range.Start (TextRange.finish last.Range - first.Range.Start)
-
-                    let replacement =
-                        retained
-                        |> List.map (fun item -> source.Substring(item.Range.Start, item.Range.Length))
-                        |> String.concat ", "
-
-                    let padded = replacement.PadRight(range.Length)
-
-                    let candidateText =
-                        source.Remove(range.Start, range.Length).Insert(range.Start, padded)
-
-                    match Text.admit tree.FileId (Encoding.UTF8.GetBytes candidateText) with
-                    | Error _ -> None
-                    | Ok candidateSource ->
-                        let candidateSnapshot =
-                            { session.Snapshot with
-                                EntrySource = candidateSource
-                                Identity = Text.hash candidateSource }
-
-                        match CompilerSession(candidateSnapshot, QueryExecutor()).Hir() with
-                        | Ok value when Hir.dump value = Hir.dump original ->
-                            Some
-                                { Id = "CAN006"
-                                  Applicability = "machine-applicable"
-                                  SourceFingerprint = fingerprint
-                                  Range = semanticRange range
-                                  Replacement = replacement
-                                  Message = "body relation source is identical to authenticated inferred truth"
-                                  Facts = [ "proof", "source-equivalent-verified-hir" ] }
-                        | _ -> None))
-
-    let private allocatorMigrationFixes fingerprint (tree: SyntaxTree) =
-        let functions =
-            tree.Functions
-            @ (tree.Types |> List.collect _.Methods)
-            @ (tree.Interfaces |> List.collect _.Methods)
-            @ (tree.Conformances |> List.collect _.Methods)
-
-        functions
-        |> List.collect _.Parameters
-        |> List.choose (fun parameter ->
-            if
-                parameter.Role = UsingCapability
-                && parameter.Type.Name |> Option.exists (_.Text >> (=) "Allocator")
-            then
-                Some
-                    { Id = "CAN010"
-                      Applicability = "machine-applicable"
-                      SourceFingerprint = fingerprint
-                      Range =
-                        { Start = parameter.Range.Start
-                          Length = parameter.Type.Range.Start - parameter.Range.Start }
-                      Replacement = "in: "
-                      Message = "allocator storage uses the dedicated StorageDestination role"
-                      Facts = [ "proof", "allocator-role-migration" ] }
-            else
-                None)
+    open CanonicalFixes
 
     let semanticReport operation manifestPath =
         let admitted =
@@ -3971,7 +2999,7 @@ module Service =
         else
             Ok(Projection.targetOverlay snapshot.Target.Triple 64 layouts)
 
-    let private compileLeafLibrary trustKey cohort outputRoot (snapshot: WorkspaceSnapshot) =
+    let private compileLeafLibrary signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) =
         let context = SemanticContext.create ()
         let builtins = SemanticContext.builtins context
         let source = Encoding.UTF8.GetBytes(Text.content snapshot.EntrySource)
@@ -4042,7 +3070,7 @@ module Service =
                                                     Path.Combine(outputRoot, snapshot.Manifest.Name + ".obj")
 
                                                 emitPackageInterface
-                                                    trustKey
+                                                    signer
                                                     bundlePath
                                                     package
                                                     cohort
@@ -4055,11 +3083,7 @@ module Service =
                                                 |> Result.bind (fun _ ->
                                                     File.WriteAllBytes(objectPath, artifact.ObjectBytes)
 
-                                                    loadSourceFreeDependency
-                                                        trustKey
-                                                        package
-                                                        cohort
-                                                        bundlePath
+                                                    loadSourceFreeDependency trust package cohort bundlePath
                                                     |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
                                                     |> Result.map (fun dependency ->
                                                         dependency, objectPath, mir)))))))))))
@@ -4156,7 +3180,7 @@ module Service =
                 (Ok [])
             |> Result.map List.rev
 
-    let private compileDependentLibrary trustKey cohort outputRoot (snapshot: WorkspaceSnapshot) dependencies =
+    let private compileDependentLibrary signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) dependencies =
         StableKey.create snapshot.Manifest.Name
         |> Result.mapError InfrastructureFailure
         |> Result.bind (fun package ->
@@ -4207,12 +3231,12 @@ module Service =
                                     [ target ]
                                     None
                                     None
-                                |> Result.bind (Projection.emit trustKey bundlePath)
+                                |> Result.bind (Projection.emit signer bundlePath)
                                 |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
                                 |> Result.bind (fun _ ->
                                     File.WriteAllBytes(objectPath, compilation.Artifact.ObjectBytes)
 
-                                    loadSourceFreeDependency trustKey package cohort bundlePath
+                                    loadSourceFreeDependency trust package cohort bundlePath
                                     |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
                                     |> Result.map (fun projected -> projected, objectPath, compilation.Mir))))))))
 
@@ -4237,8 +3261,7 @@ module Service =
 
                 let cohort = projectionCohort
 
-                let trustKey =
-                    SHA256.HashData(Encoding.UTF8.GetBytes session.Snapshot.ToolchainIdentity)
+                let signer, trust = localProjectionSigner, localProjectionTrust
 
                 let compiled =
                     Collections.Generic.Dictionary<string, string * string * VerifiedCodegenReady>(
@@ -4261,7 +3284,7 @@ module Service =
                             StableKey.create snapshot.Manifest.Name
                             |> Result.mapError InfrastructureFailure
                             |> Result.bind (fun package ->
-                                loadSourceFreeDependencyWithContext trustKey package cohort bundlePath context
+                                loadSourceFreeDependencyWithContext trust package cohort bundlePath context
                                 |> Result.mapError (sprintf "%A" >> InfrastructureFailure))
                             |> Result.bind (fun dependency ->
                                 load dependency.Context ((snapshot, dependency) :: values) rest)
@@ -4279,10 +3302,10 @@ module Service =
                             (Ok())
                         |> Result.bind (fun () ->
                             match snapshot.Dependencies with
-                            | [] -> compileLeafLibrary trustKey cohort staging snapshot
+                            | [] -> compileLeafLibrary signer trust cohort staging snapshot
                             | dependencies ->
                                 loadDirectDependencies dependencies
-                                |> Result.bind (compileDependentLibrary trustKey cohort staging snapshot))
+                                |> Result.bind (compileDependentLibrary signer trust cohort staging snapshot))
                         |> Result.map (fun (_, objectPath, mir) ->
                             let artifact = Path.ChangeExtension(objectPath, ".bki"), objectPath, mir
                             compiled.Add(snapshot.ManifestPath, artifact)

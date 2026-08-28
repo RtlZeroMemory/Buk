@@ -8,12 +8,7 @@ open Buk.Codegen
 open Buk.Mir
 open LLVMSharp.Interop
 
-type BackendArtifact =
-    { LlvmText: string
-      ObjectBytes: byte array }
-
-[<RequireQualifiedAccess>]
-module Backend =
+module internal LlvmLowering =
     let private initialization =
         lazy
             LLVM.InitializeX86TargetInfo()
@@ -21,7 +16,7 @@ module Backend =
             LLVM.InitializeX86TargetMC()
             LLVM.InitializeX86AsmPrinter()
 
-    let private withModule functionSymbols trustedPrimitives emitStartup unit action =
+    let internal withModule functionSymbols trustedPrimitives emitStartup unit action =
         if not (Abi.verify unit) then
             Error $"LLVM001 unsupported target '{unit.Abi.Target.Triple}'"
         else
@@ -108,6 +103,14 @@ module Backend =
                         elif type' = unit.Builtins.StringView then
                             stringViewType
                         elif type' = unit.Builtins.Allocator then
+                            allocatorType
+                        elif
+                            Map.tryFind type' mirTypes
+                            |> Option.exists (fun definition ->
+                                match definition.Kind with
+                                | MirOpaque representation -> representation = unit.Builtins.Allocator
+                                | _ -> false)
+                        then
                             allocatorType
                         elif type' = unit.Builtins.AllocError then
                             context.Int32Type
@@ -271,6 +274,9 @@ module Backend =
 
                     let functions = Dictionary<FunctionId, LLVMValueRef * LLVMTypeRef>()
                     let exitTypes = Dictionary<FunctionId, LLVMTypeRef>()
+
+                    let overflowIntrinsics =
+                        Dictionary<string, LLVMValueRef * LLVMTypeRef>(StringComparer.Ordinal)
 
                     let exits =
                         unit.Abi.FunctionExits
@@ -1400,11 +1406,7 @@ module Backend =
                             )
                         | MirErasedPack _ -> invalidOp "verified erased interface pack has no stable local"
                         | MirUnary(MirNegate, operand) ->
-                            builder.BuildSub(
-                                LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false),
-                                emitValue locals operand,
-                                "neg"
-                            )
+                            invalidOp $"checked negation remained nested in codegen-ready MIR: {operand}"
                         | MirUnary(MirNot, operand) -> builder.BuildNot(emitValue locals operand, "not")
                         | MirUnary(MirUSizeFromU8, operand) ->
                             builder.BuildZExt(emitValue locals operand, context.Int64Type, "usize_from_u8")
@@ -2405,19 +2407,11 @@ module Backend =
                             let left, right = emitValue locals left, emitValue locals right
 
                             match operation with
-                            | MirAdd -> builder.BuildAdd(left, right, "add")
-                            | MirSubtract -> builder.BuildSub(left, right, "sub")
-                            | MirMultiply -> builder.BuildMul(left, right, "mul")
-                            | MirDivide ->
-                                if unsigned then
-                                    builder.BuildUDiv(left, right, "div")
-                                else
-                                    builder.BuildSDiv(left, right, "div")
-                            | MirRemainder ->
-                                if unsigned then
-                                    builder.BuildURem(left, right, "rem")
-                                else
-                                    builder.BuildSRem(left, right, "rem")
+                            | MirAdd
+                            | MirSubtract
+                            | MirMultiply
+                            | MirDivide
+                            | MirRemainder -> invalidOp "checked arithmetic remained nested at LLVM emission"
                             | MirEqual -> builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, left, right, "eq")
                             | MirNotEqual -> builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, left, right, "ne")
                             | MirLess ->
@@ -2706,6 +2700,11 @@ module Backend =
                                     )
 
                                 invokeSlots.Add(block.Id, (success, success))
+                            | Some(MirCheckedBinary(left, _, _, _, _)) ->
+                                let success =
+                                    builder.BuildAlloca(llvmType left.Type, $"checked_success_{BlockId.value block.Id}")
+
+                                invokeSlots.Add(block.Id, (success, success))
                             | _ -> ()
 
                         for block in function'.Blocks do
@@ -2802,7 +2801,9 @@ module Backend =
                             | Some(MirReturn value) ->
                                 let returned =
                                     match Map.tryFind function'.FunctionId trustedPrimitives with
-                                    | Some("WriteStandardError" | "WriteStandardOutput" | "WriteStandardOutputBytes" as primitive) ->
+                                    | Some(Semantics.TrustedPrimitiveId.WriteStandardError as primitive)
+                                    | Some(Semantics.TrustedPrimitiveId.WriteStandardOutput as primitive)
+                                    | Some(Semantics.TrustedPrimitiveId.WriteStandardOutputBytes as primitive) ->
                                         let text = functionValue.GetParam(0u)
                                         let address = builder.BuildExtractValue(text, 0u, "stderr_address")
                                         let length = builder.BuildExtractValue(text, 1u, "stderr_length")
@@ -2819,7 +2820,12 @@ module Backend =
                                                        context.Int32Type,
                                                        uint64 (
                                                            uint32 (
-                                                               if primitive = "WriteStandardError" then -12 else -11
+                                                               if
+                                                                   primitive = Semantics.TrustedPrimitiveId.WriteStandardError
+                                                               then
+                                                                   -12
+                                                               else
+                                                                   -11
                                                            )
                                                        ),
                                                        false
@@ -2872,7 +2878,7 @@ module Backend =
                                             builder.BuildAnd(succeeded, complete, "stderr_write_ok"),
                                             "stderr_result"
                                         )
-                                    | Some "CurrentProcessArguments" ->
+                                    | Some Semantics.TrustedPrimitiveId.CurrentProcessArguments ->
                                         let cached = context.AppendBasicBlock(functionValue, "arguments_cached")
                                         let initialize = context.AppendBasicBlock(functionValue, "arguments_initialize")
                                         let continuation = context.AppendBasicBlock(functionValue, "arguments_continue")
@@ -3013,14 +3019,14 @@ module Backend =
                                             0u,
                                             "native_arguments"
                                         )
-                                    | Some "CurrentProcessId" ->
+                                    | Some Semantics.TrustedPrimitiveId.CurrentProcessId ->
                                         builder.BuildCall2(
                                             currentProcessIdType,
                                             currentProcessId,
                                             Array.empty,
                                             "current_process_id"
                                         )
-                                    | Some "SpawnProcess" ->
+                                    | Some Semantics.TrustedPrimitiveId.SpawnProcess ->
                                         let commandType = llvmType function'.Parameters[0].Type
 
                                         let command =
@@ -3181,7 +3187,7 @@ module Backend =
                                             1u,
                                             "spawn_result_error"
                                         )
-                                    | Some "WaitProcess" ->
+                                    | Some Semantics.TrustedPrimitiveId.WaitProcess ->
                                         let handle =
                                             builder.BuildIntToPtr(
                                                 builder.BuildExtractValue(
@@ -3286,7 +3292,7 @@ module Backend =
                                             1u,
                                             "wait_result_error"
                                         )
-                                    | Some "CloseProcess" ->
+                                    | Some Semantics.TrustedPrimitiveId.CloseProcess ->
                                         builder.BuildICmp(
                                             LLVMIntPredicate.LLVMIntNE,
                                             builder.BuildCall2(
@@ -3306,7 +3312,7 @@ module Backend =
                                             zero32,
                                             "process_closed"
                                         )
-                                    | Some "EnvironmentVariableExists" ->
+                                    | Some Semantics.TrustedPrimitiveId.EnvironmentVariableExists ->
                                         let name =
                                             builder.BuildExtractValue(
                                                 functionValue.GetParam(0u),
@@ -3353,7 +3359,7 @@ module Backend =
                                             ),
                                             "environment_variable_exists"
                                         )
-                                    | Some "ProcessArgument" ->
+                                    | Some Semantics.TrustedPrimitiveId.ProcessArgument ->
                                         let representation =
                                             builder.BuildExtractValue(
                                                 functionValue.GetParam(0u),
@@ -3485,7 +3491,8 @@ module Backend =
                                             0u,
                                             "native_text"
                                         )
-                                    | Some("NativeCodeUnit" | "NativeCodeUnitEqualsByte" as primitive) ->
+                                    | Some(Semantics.TrustedPrimitiveId.NativeCodeUnit as primitive)
+                                    | Some(Semantics.TrustedPrimitiveId.NativeCodeUnitEqualsByte as primitive) ->
                                         let representation =
                                             builder.BuildExtractValue(
                                                 functionValue.GetParam(0u),
@@ -3549,7 +3556,7 @@ module Backend =
                                                 "native_code_unit"
                                             )
 
-                                        if primitive = "NativeCodeUnitEqualsByte" then
+                                        if primitive = Semantics.TrustedPrimitiveId.NativeCodeUnitEqualsByte then
                                             builder.BuildAnd(
                                                 present,
                                                 builder.BuildICmp(
@@ -3566,9 +3573,10 @@ module Backend =
                                             )
                                         else
                                             codeUnit
-                                    | Some("OpenFileRead" | "OpenFileReadUnits" as primitive) ->
+                                    | Some(Semantics.TrustedPrimitiveId.OpenFileRead as primitive)
+                                    | Some(Semantics.TrustedPrimitiveId.OpenFileReadUnits as primitive) ->
                                         let path =
-                                            if primitive = "OpenFileRead" then
+                                            if primitive = Semantics.TrustedPrimitiveId.OpenFileRead then
                                                 builder.BuildExtractValue(functionValue.GetParam(0u), 0u, "native_path")
                                             else
                                                 functionValue.GetParam(0u)
@@ -3576,7 +3584,7 @@ module Backend =
                                         let pathAddress =
                                             let address = builder.BuildExtractValue(path, 0u, "path_address_value")
 
-                                            if primitive = "OpenFileRead" then
+                                            if primitive = Semantics.TrustedPrimitiveId.OpenFileRead then
                                                 builder.BuildExtractValue(address, 0u, "path_address")
                                             else
                                                 address
@@ -3657,7 +3665,7 @@ module Backend =
                                             1u,
                                             "open_result_error"
                                         )
-                                    | Some "ReadFileChunk" ->
+                                    | Some Semantics.TrustedPrimitiveId.ReadFileChunk ->
                                         let handle =
                                             builder.BuildExtractValue(
                                                 functionValue.GetParam(0u),
@@ -3757,7 +3765,7 @@ module Backend =
                                             1u,
                                             "read_result_error"
                                         )
-                                    | Some "CloseFile" ->
+                                    | Some Semantics.TrustedPrimitiveId.CloseFile ->
                                         builder.BuildICmp(
                                             LLVMIntPredicate.LLVMIntNE,
                                             builder.BuildCall2(
@@ -3777,7 +3785,7 @@ module Backend =
                                             LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false),
                                             "file_closed"
                                         )
-                                    | Some "FindFirstFile" ->
+                                    | Some Semantics.TrustedPrimitiveId.FindFirstFile ->
                                         let pattern = functionValue.GetParam(0u)
                                         let data = functionValue.GetParam(1u)
 
@@ -3846,7 +3854,7 @@ module Backend =
                                             1u,
                                             "find_result_error"
                                         )
-                                    | Some "FindNextFile" ->
+                                    | Some Semantics.TrustedPrimitiveId.FindNextFile ->
                                         let handle =
                                             builder.BuildIntToPtr(
                                                 builder.BuildExtractValue(
@@ -3908,7 +3916,7 @@ module Backend =
                                             1u,
                                             "find_next_result_error"
                                         )
-                                    | Some "CloseFind" ->
+                                    | Some Semantics.TrustedPrimitiveId.CloseFind ->
                                         builder.BuildICmp(
                                             LLVMIntPredicate.LLVMIntNE,
                                             builder.BuildCall2(
@@ -3928,7 +3936,8 @@ module Backend =
                                             zero32,
                                             "find_closed"
                                         )
-                                    | Some("FindDataIsDirectory" | "FindDataIsReparsePoint" as primitive) ->
+                                    | Some(Semantics.TrustedPrimitiveId.FindDataIsDirectory as primitive)
+                                    | Some(Semantics.TrustedPrimitiveId.FindDataIsReparsePoint as primitive) ->
                                         builder.BuildICmp(
                                             LLVMIntPredicate.LLVMIntNE,
                                             builder.BuildAnd(
@@ -3939,7 +3948,12 @@ module Backend =
                                                 ),
                                                 LLVMValueRef.CreateConstInt(
                                                     context.Int32Type,
-                                                    (if primitive = "FindDataIsDirectory" then 16UL else 1024UL),
+                                                    (if
+                                                         primitive = Semantics.TrustedPrimitiveId.FindDataIsDirectory
+                                                     then
+                                                         16UL
+                                                     else
+                                                         1024UL),
                                                     false
                                                 ),
                                                 "find_attribute"
@@ -3947,18 +3961,19 @@ module Backend =
                                             zero32,
                                             "find_attribute_present"
                                         )
-                                    | Some "WallClockTicks" ->
+                                    | Some Semantics.TrustedPrimitiveId.WallClockTicks ->
                                         let ticksAddress = builder.BuildAlloca(context.Int64Type, "wall_clock_address")
 
                                         builder.BuildCall2(systemTimeType, getSystemTime, [| ticksAddress |], "")
                                         |> ignore
 
                                         builder.BuildLoad2(context.Int64Type, ticksAddress, "wall_clock_ticks")
-                                    | Some("MonotonicTicks" | "MonotonicFrequency" as primitive) ->
+                                    | Some(Semantics.TrustedPrimitiveId.MonotonicTicks as primitive)
+                                    | Some(Semantics.TrustedPrimitiveId.MonotonicFrequency as primitive) ->
                                         let ticksAddress = builder.BuildAlloca(context.Int64Type, "monotonic_address")
 
                                         let query =
-                                            if primitive = "MonotonicTicks" then
+                                            if primitive = Semantics.TrustedPrimitiveId.MonotonicTicks then
                                                 queryPerformanceCounter
                                             else
                                                 queryPerformanceFrequency
@@ -3982,7 +3997,6 @@ module Backend =
                                             LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false),
                                             "monotonic_result"
                                         )
-                                    | Some name -> invalidOp $"unknown trusted Std primitive '{name}'"
                                     | None -> emitValue locals value
 
                                 match function'.FailureType, exits[function'.FunctionId].MayPanic with
@@ -5039,6 +5053,139 @@ module Backend =
 
                                 builder.BuildStore(emitValue locals replacement, element) |> ignore
                                 builder.BuildBr(blocks[success]) |> ignore
+                            | Some(MirCheckedBinary(left, operation, right, success, panic)) ->
+                                let unsigned =
+                                    left.Type = unit.Builtins.U8
+                                    || left.Type = unit.Builtins.U16
+                                    || left.Type = unit.Builtins.U32
+                                    || left.Type = unit.Builtins.USize
+
+                                let leftValue, rightValue = emitValue locals left, emitValue locals right
+                                let successSlot, _ = invokeSlots[block.Id]
+
+                                match operation with
+                                | MirAdd
+                                | MirSubtract
+                                | MirMultiply ->
+                                    let stem =
+                                        match operation with
+                                        | MirAdd -> "add"
+                                        | MirSubtract -> "sub"
+                                        | MirMultiply -> "mul"
+                                        | _ -> invalidOp "unreachable checked arithmetic"
+
+                                    let width =
+                                        if left.Type = unit.Builtins.U8 then
+                                            8
+                                        elif left.Type = unit.Builtins.U16 then
+                                            16
+                                        elif left.Type = unit.Builtins.I32 || left.Type = unit.Builtins.U32 then
+                                            32
+                                        else
+                                            64
+
+                                    let prefix = if unsigned then "u" else "s"
+                                    let name = $"llvm.{prefix}{stem}.with.overflow.i{width}"
+
+                                    let intrinsic, intrinsicType =
+                                        match overflowIntrinsics.TryGetValue name with
+                                        | true, value -> value
+                                        | false, _ ->
+                                            let resultType =
+                                                context.GetStructType([| llvmType left.Type; context.Int1Type |], false)
+
+                                            let functionType =
+                                                LLVMTypeRef.CreateFunction(
+                                                    resultType,
+                                                    [| llvmType left.Type; llvmType right.Type |],
+                                                    false
+                                                )
+
+                                            let value = llvmModule.AddFunction(name, functionType), functionType
+                                            overflowIntrinsics.Add(name, value)
+                                            value
+
+                                    let outcome =
+                                        builder.BuildCall2(
+                                            intrinsicType,
+                                            intrinsic,
+                                            [| leftValue; rightValue |],
+                                            $"checked_{stem}"
+                                        )
+
+                                    builder.BuildStore(
+                                        builder.BuildExtractValue(outcome, 0u, $"checked_{stem}_value"),
+                                        successSlot
+                                    )
+                                    |> ignore
+
+                                    builder.BuildCondBr(
+                                        builder.BuildExtractValue(outcome, 1u, $"checked_{stem}_overflow"),
+                                        blocks[panic],
+                                        blocks[success]
+                                    )
+                                    |> ignore
+                                | MirDivide
+                                | MirRemainder ->
+                                    let zero = LLVMValueRef.CreateConstInt(llvmType right.Type, 0UL, false)
+
+                                    let invalidZero =
+                                        builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, rightValue, zero, "checked_zero")
+
+                                    let invalid =
+                                        if unsigned then
+                                            invalidZero
+                                        else
+                                            let width = if left.Type = unit.Builtins.I32 then 32 else 64
+                                            let minimum = 1UL <<< (width - 1)
+
+                                            let negativeOne =
+                                                if width = 32 then
+                                                    uint64 UInt32.MaxValue
+                                                else
+                                                    UInt64.MaxValue
+
+                                            builder.BuildOr(
+                                                invalidZero,
+                                                builder.BuildAnd(
+                                                    builder.BuildICmp(
+                                                        LLVMIntPredicate.LLVMIntEQ,
+                                                        leftValue,
+                                                        LLVMValueRef.CreateConstInt(llvmType left.Type, minimum, false),
+                                                        "checked_minimum"
+                                                    ),
+                                                    builder.BuildICmp(
+                                                        LLVMIntPredicate.LLVMIntEQ,
+                                                        rightValue,
+                                                        LLVMValueRef.CreateConstInt(
+                                                            llvmType right.Type,
+                                                            negativeOne,
+                                                            false
+                                                        ),
+                                                        "checked_negative_one"
+                                                    ),
+                                                    "checked_signed_division_overflow"
+                                                ),
+                                                "checked_division_invalid"
+                                            )
+
+                                    let valid = context.AppendBasicBlock(functionValue, "checked_division_valid")
+                                    builder.BuildCondBr(invalid, blocks[panic], valid) |> ignore
+                                    builder.PositionAtEnd valid
+
+                                    let result =
+                                        match operation, unsigned with
+                                        | MirDivide, true -> builder.BuildUDiv(leftValue, rightValue, "checked_divide")
+                                        | MirDivide, false -> builder.BuildSDiv(leftValue, rightValue, "checked_divide")
+                                        | MirRemainder, true ->
+                                            builder.BuildURem(leftValue, rightValue, "checked_remainder")
+                                        | MirRemainder, false ->
+                                            builder.BuildSRem(leftValue, rightValue, "checked_remainder")
+                                        | _ -> invalidOp "unreachable checked division"
+
+                                    builder.BuildStore(result, successSlot) |> ignore
+                                    builder.BuildBr(blocks[success]) |> ignore
+                                | _ -> invalidOp "non-arithmetic operator reached checked arithmetic terminator"
                             | Some(MirTryResult(result, okCase, success, _, failure)) ->
                                 let condition =
                                     { Kind = MirCaseTest(result, okCase)
@@ -5207,58 +5354,3 @@ module Backend =
                     llvmModule.Dispose()
             with problem ->
                 Error $"LLVM002 {problem.Message}"
-
-    let render unit =
-        withModule Map.empty Map.empty true unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
-
-    let renderLibrary functionSymbols unit =
-        withModule functionSymbols Map.empty false unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
-
-    let private emitObjectWith functionSymbols trustedPrimitives emitStartup unit =
-        withModule functionSymbols trustedPrimitives emitStartup unit (fun llvmModule ->
-            let root =
-                Path.Combine(Path.GetTempPath(), "buk-object-" + Guid.NewGuid().ToString("N"))
-
-            let path = Path.Combine(root, "module.obj")
-            Directory.CreateDirectory root |> ignore
-            let target = LLVMTargetRef.GetTargetFromTriple unit.Abi.Target.Triple
-
-            let machine =
-                target.CreateTargetMachine(
-                    unit.Abi.Target.Triple,
-                    "generic",
-                    "",
-                    LLVMCodeGenOptLevel.LLVMCodeGenLevelDefault,
-                    LLVMRelocMode.LLVMRelocDefault,
-                    LLVMCodeModel.LLVMCodeModelDefault
-                )
-
-            try
-                machine.EmitToFile(llvmModule, path, LLVMCodeGenFileType.LLVMObjectFile)
-
-                Ok
-                    { LlvmText = llvmModule.PrintToString()
-                      ObjectBytes = File.ReadAllBytes path }
-            finally
-                LLVM.DisposeTargetMachine machine
-
-                let tempPrefix =
-                    Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar)
-                    + string Path.DirectorySeparatorChar
-
-                let resolved = Path.GetFullPath root
-
-                if
-                    resolved.StartsWith(tempPrefix, StringComparison.OrdinalIgnoreCase)
-                    && Path.GetFileName(resolved).StartsWith("buk-object-", StringComparison.Ordinal)
-                then
-                    Directory.Delete(resolved, true))
-
-    let emitObject unit =
-        emitObjectWith Map.empty Map.empty true unit
-
-    let emitLibraryObject functionSymbols unit =
-        emitObjectWith functionSymbols Map.empty false unit
-
-    let emitTrustedLibraryObject functionSymbols trustedPrimitives unit =
-        emitObjectWith functionSymbols trustedPrimitives false unit

@@ -225,7 +225,8 @@ type HirFixedArray =
 
 type HirFunctionTemplate =
     { Body: HirBody
-      Parameters: HirGenericParameter list }
+      Parameters: HirGenericParameter list
+      Constraints: SemanticConstraint list }
 
 type HirFunctionApplication =
     { FunctionId: FunctionId
@@ -639,7 +640,8 @@ module Hir =
             program.Module.FunctionTemplates
             |> List.map (fun template ->
                 { Body = lowerBody template.Function
-                  Parameters = template.Parameters |> List.map (fun parameter -> { TypeId = parameter.TypeId }) })
+                  Parameters = template.Parameters |> List.map (fun parameter -> { TypeId = parameter.TypeId })
+                  Constraints = template.Constraints })
           FunctionApplications =
             program.Module.FunctionApplications
             |> List.map (fun application ->
@@ -2594,6 +2596,31 @@ module Hir =
                 Map.tryFind typeId boundaryApplicationTemplates
                 |> Option.bind (fun template -> Map.tryFind template typeDefinitions))
 
+        let allocatorConstrainedTypes =
+            program.FunctionTemplates
+            |> List.collect _.Constraints
+            |> List.choose (fun constraint' ->
+                if
+                    constraint'.InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
+                    && constraint'.Arguments.IsEmpty
+                then
+                    Some constraint'.Subject
+                else
+                    None)
+            |> Set.ofList
+
+        let rec isAllocatorImplementation visiting typeId =
+            if typeId = builtins.Allocator || allocatorConstrainedTypes.Contains typeId then
+                true
+            elif Set.contains typeId visiting then
+                false
+            else
+                boundaryDefinition typeId
+                |> Option.exists (fun definition ->
+                    match definition.Kind with
+                    | HirOpaque representation -> isAllocatorImplementation (Set.add typeId visiting) representation
+                    | _ -> false)
+
         let rec validBoundaryPath typeId path =
             match path, boundaryDefinition typeId with
             | [], _ -> true
@@ -3648,6 +3675,11 @@ module Hir =
         let bodyRoles =
             (allBodies
              |> List.map (fun body -> body.FunctionId, (body.Parameters |> List.map _.Role)))
+            @ (program.FunctionApplications
+               |> List.choose (fun application ->
+                   Map.tryFind application.TemplateFunctionId applicationTemplates
+                   |> Option.map (fun template ->
+                       application.FunctionId, (template.Body.Parameters |> List.map _.Role))))
             @ (program.ImportedFunctions
                |> List.map (fun imported -> imported.FunctionId, imported.ParameterRoles))
             |> Map.ofList
@@ -4113,8 +4145,23 @@ module Hir =
                             @ (template.Body.Statements |> List.collect statementDefinitions)
                             |> Set.ofList
 
+                        let allocatorArgumentsAdmitted =
+                            application.Arguments.Length = template.Parameters.Length
+                            && (List.zip template.Parameters application.Arguments
+                                |> List.forall (fun (parameter, argument) ->
+                                    not (isAllocatorImplementation Set.empty argument)
+                                    || ((template.Constraints
+                                         |> List.exists (fun constraint' ->
+                                             constraint'.Subject = parameter.TypeId
+                                             && constraint'.InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
+                                             && constraint'.Arguments.IsEmpty))
+                                        && (template.Body.Parameters
+                                            |> List.exists (fun bodyParameter ->
+                                                bodyParameter.Type = parameter.TypeId
+                                                && bodyParameter.Role = StorageDestination)))))
+
                         application.Arguments.Length = template.Parameters.Length
-                        && not (List.contains builtins.Allocator application.Arguments)
+                        && allocatorArgumentsAdmitted
                         && application.Concrete = (application.Arguments |> List.forall (isConcrete Set.empty))
                         && application.LocalIds.Length = locals.Count
                         && (application.LocalIds |> List.map fst |> Set.ofList) = locals
@@ -4486,8 +4533,8 @@ module Hir =
                     | false, None, _ -> verifyExpression locals operand
                     | _ -> Error "HIR048 invalid storage transfer"
                 | HirCall(target, failureType, failure, arguments) ->
-                    match Map.tryFind target callSignatures with
-                    | Some(parameterModes, parameterTypes, resultType, declaredFailure) when
+                    match Map.tryFind target callSignatures, Map.tryFind target bodyRoles with
+                    | Some(parameterModes, parameterTypes, resultType, declaredFailure), Some parameterRoles when
                         resultType = expression.Type
                         && declaredFailure = failureType
                         && (match failureType, failure with
@@ -4497,6 +4544,7 @@ module Hir =
                             | _ -> false)
                         && parameterModes.Length = arguments.Length
                         && parameterTypes.Length = arguments.Length
+                        && parameterRoles.Length = arguments.Length
                         ->
                         arguments
                         |> List.sortBy (fun argument ->
@@ -4507,13 +4555,19 @@ module Hir =
                             let expectedMode = parameterModes[index]
                             let expectedType = parameterTypes[index]
 
+                            let compatibleType actualType =
+                                actualType = expectedType
+                                || (parameterRoles[index] = StorageDestination
+                                    && isAllocatorImplementation Set.empty actualType
+                                    && isAllocatorImplementation Set.empty expectedType)
+
                             match argument.Kind with
                             | HirPass(parameterIndex, mode, retires, _, passed) when
                                 parameterIndex = index
                                 && mode = expectedMode
                                 && (mode = Take || not retires)
-                                && argument.Type = expectedType
-                                && passed.Type = expectedType
+                                && compatibleType argument.Type
+                                && compatibleType passed.Type
                                 && (not retires
                                     || (match passed.Kind with
                                         | HirLocal _ -> true
@@ -4539,8 +4593,8 @@ module Hir =
                             | HirPass(0, Take, retires, _, passed), HirPass(1, Look, false, _, selected) when
                                 payload.Type = payloadType
                                 && passed.Type = payloadType
-                                && allocator.Type = builtins.Allocator
-                                && selected.Type = builtins.Allocator
+                                && isAllocatorImplementation Set.empty allocator.Type
+                                && isAllocatorImplementation Set.empty selected.Type
                                 && (not retires
                                     || (match passed.Kind with
                                         | HirLocal _ -> true
@@ -4564,8 +4618,8 @@ module Hir =
                               HirPass(2, Look, false, _, selectedDischarge) when
                                 capacity.Type = builtins.USize
                                 && selectedCapacity.Type = builtins.USize
-                                && allocator.Type = builtins.Allocator
-                                && selectedAllocator.Type = builtins.Allocator
+                                && isAllocatorImplementation Set.empty allocator.Type
+                                && isAllocatorImplementation Set.empty selectedAllocator.Type
                                 && discharge.Type = builtins.USize
                                 && selectedDischarge.Type = builtins.USize
                                 ->
@@ -4608,8 +4662,8 @@ module Hir =
                                 if
                                     count.Type = builtins.USize
                                     && selectedCount.Type = builtins.USize
-                                    && allocator.Type = builtins.Allocator
-                                    && selectedAllocator.Type = builtins.Allocator
+                                    && isAllocatorImplementation Set.empty allocator.Type
+                                    && isAllocatorImplementation Set.empty selectedAllocator.Type
                                     && discharge.Type = builtins.USize
                                     && selectedDischarge.Type = builtins.USize
                                     && initialize.Type = payloadType
@@ -6758,11 +6812,18 @@ module Hir =
         let invalidTypeDefinition definition =
             let allFields = definition.Fields @ (definition.Cases |> List.collect _.Fields)
 
+            let opaqueAllocator =
+                match definition.Kind with
+                | HirOpaque representation -> representation = builtins.Allocator
+                | _ -> false
+
             allFields.Length <> (allFields |> List.map _.FieldId |> Set.ofList |> Set.count)
             || definition.Cases.Length
                <> (definition.Cases |> List.map _.CaseId |> Set.ofList |> Set.count)
             || (allFields
-                |> List.exists (fun field -> not (validType field.Type) || field.Type = builtins.Allocator))
+                |> List.exists (fun field ->
+                    not (validType field.Type)
+                    || (field.Type = builtins.Allocator && not opaqueAllocator)))
             || (not definition.MoveOnlyRoot
                 && not definition.MustDropRoot
                 && (allFields |> List.exists (fun field -> containsBox Set.empty field.Type)))
@@ -7268,6 +7329,9 @@ module Hir =
                 (Map.tryFind slot interfaceTargets |> Option.defaultValue [])
                 @ conversions
                 @ calls
+            | HirUnary(HirNegate, value) ->
+                let _, trap, calls = expressionFacts value
+                true, trap, calls
             | HirPass(_, _, _, _, value)
             | HirUnary(_, value)
             | HirField(value, _)
@@ -7283,11 +7347,15 @@ module Hir =
             | HirBinary(left, operation, right) ->
                 let panic, trap, calls = many [ left; right ]
 
-                panic || operation = HirSpanPrefix || operation = HirFixedArrayIndex,
-                trap
+                panic
+                || operation = HirAdd
+                || operation = HirSubtract
+                || operation = HirMultiply
                 || operation = HirDivide
                 || operation = HirRemainder
-                || operation = HirListAddReserved,
+                || operation = HirSpanPrefix
+                || operation = HirFixedArrayIndex,
+                trap || operation = HirListAddReserved,
                 calls
             | HirBoxCreate(_, _, values) -> many values
             | HirProduct(_, fields) -> fields |> List.map snd |> many

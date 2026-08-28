@@ -184,6 +184,21 @@ native behavior, the adversarial review, performance baseline, and the
 Phase 6 remains `designed-implement-later` in machine truth until a separate
 post-closure goal activates it.
 
+## Pre-Async compiler hardening gate
+
+Validated after Phase 5R: ordinary integer arithmetic now reaches the normal
+Panic cleanup path; `.bki` semantic trust uses non-derivable asymmetric producer
+authority plus structural verification; compiler-known types/protocols/trusted
+primitives use canonical semantic identities; generic/custom
+StorageDestination survives specialization and source-free import; query keys
+are result-typed; and the existing physical assembly DAG has smaller logical
+owners. Hostile cleanup, projection, MIR, ABI, zero-sized, native, Rift, and
+source-free evidence is bound by the terminal `stdlib-core` receipt.
+
+This gate implements no RuntimeHost, Scope/Child, Operation, cancellation,
+async frame, await lowering, or other Phase 6 capability. The next goal is a
+separate Phase 6 admission decision.
+
 ## Phase 6 — async core
 
 Only after validated Phase 5R, deliver RuntimeHost, Scope/Child,

@@ -1,0 +1,1973 @@
+namespace Buk.Semantics
+
+open System
+open System.Buffers.Binary
+open System.Collections.Generic
+open System.IO
+open System.Globalization
+open System.Security.Cryptography
+open System.Text
+open System.Text.Json
+open System.Text.RegularExpressions
+open Buk.Base
+
+[<AllowNullLiteral>]
+type GenericHirDto() =
+    member val EncodedKind = "" with get, set
+    member val EncodedTypeKey = "" with get, set
+    member val EncodedKeys = Array.empty<string> with get, set
+    member val EncodedNumbers = Array.empty<int64> with get, set
+    member val EncodedFlags = Array.empty<bool> with get, set
+    member val EncodedTexts = Array.empty<string> with get, set
+    member val EncodedChildren = Array.empty<GenericHirDto> with get, set
+
+module internal ProjectionCodec =
+    let utf8 = UTF8Encoding(false, true)
+    let magic = utf8.GetBytes "BUKBKI01"
+
+    let fixedArrayKey (elementTypeKey: StableKey) (length: uint64) =
+        let identity =
+            $"buk.native-fixed-array|{StableKey.value elementTypeKey}|{length.ToString(CultureInfo.InvariantCulture)}"
+            |> ContentHash.ofString
+            |> ContentHash.value
+
+        StableKey.create $"buk.structural/native-array/{identity}"
+        |> Result.defaultWith invalidOp
+
+    let typeApplicationKey (templateKey: StableKey) (argumentKeys: StableKey list) =
+        let identity =
+            StableKey.value templateKey
+            + "["
+            + (argumentKeys |> List.map StableKey.value |> String.concat ",")
+            + "]"
+            |> ContentHash.ofString
+            |> ContentHash.value
+
+        StableKey.create $"buk.structural/type-application/{identity}"
+        |> Result.defaultWith invalidOp
+
+    let tryParseFixedArrayLength (value: string) =
+        let mutable parsed = 0UL
+
+        if
+            String.IsNullOrEmpty value
+            || (value.Length > 1 && value[0] = '0')
+            || not (value |> Seq.forall Char.IsAsciiDigit)
+            || not (UInt64.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, &parsed))
+            || parsed.ToString(CultureInfo.InvariantCulture) <> value
+        then
+            None
+        else
+            Some parsed
+
+    let maxArchiveBytes = 16L * 1024L * 1024L
+    let maxSectionBytes = 4 * 1024 * 1024
+    let maxSections = 256
+    let maxRows = 16384
+    let maxStringBytes = 64 * 1024
+
+    let encodeText (value: string) =
+        Convert.ToBase64String(utf8.GetBytes value)
+
+    let decodeText (value: string) =
+        try
+            let bytes = Convert.FromBase64String value
+
+            if bytes.Length > maxStringBytes then
+                Error(Malformed "BKI102 encoded string exceeds limit")
+            else
+                Ok(utf8.GetString bytes)
+        with
+        | :? FormatException -> Error(Malformed "BKI103 invalid base64 string")
+        | :? DecoderFallbackException -> Error(Malformed "BKI104 invalid UTF-8")
+
+    let decodeRows (bytes: byte array) =
+        let value = utf8.GetString bytes
+
+        if value = "\n" then
+            Ok []
+        elif not (value.EndsWith('\n')) || value.Contains('\r') || value.Length = 0 then
+            Error(Malformed "BKI138 noncanonical row framing")
+        elif value |> Seq.filter ((=) '\n') |> Seq.truncate (maxRows + 1) |> Seq.length > maxRows then
+            Error(Malformed "BKI139 oversized or empty row set")
+        else
+            let rows = value.Substring(0, value.Length - 1).Split('\n') |> Array.toList
+
+            if rows.Length > maxRows || rows |> List.exists String.IsNullOrEmpty then
+                Error(Malformed "BKI139 oversized or empty row set")
+            else
+                Ok rows
+
+    let hashText (value: string) =
+        ContentHash.ofBytes (utf8.GetBytes value)
+
+    let key (value: string) =
+        StableKey.create value |> Result.mapError Malformed
+
+    let contentHash (value: string) =
+        ContentHash.tryParse value
+        |> Option.map Ok
+        |> Option.defaultValue (Error(Malformed $"BKI105 invalid content hash '{value}'"))
+
+    let collect values =
+        values
+        |> List.fold
+            (fun state value ->
+                state
+                |> Result.bind (fun accumulated -> value |> Result.map (fun item -> item :: accumulated)))
+            (Ok [])
+        |> Result.map List.rev
+
+    let codeSymbol declarationKey =
+        "buk_"
+        + (StableKey.value declarationKey |> hashText |> ContentHash.value).Substring(0, 32)
+
+    let packageFunctionSymbols package (boundModule: BoundModule) =
+        let prefix = StableKey.value package + "/" + boundModule.Name
+
+        let types =
+            boundModule.Types
+            |> List.map (fun value -> value.TypeId, value.Name)
+            |> Map.ofList
+
+        boundModule.Functions
+        |> List.map (fun function' ->
+            let value =
+                match function'.OwnerTypeId |> Option.bind (fun typeId -> Map.tryFind typeId types) with
+                | Some owner -> $"{prefix}/type/{owner}/member/{function'.Name}"
+                | None -> $"{prefix}/function/{function'.Name}"
+
+            StableKey.create value
+            |> Result.mapError Malformed
+            |> Result.map (fun key -> function'.FunctionId, codeSymbol key))
+        |> collect
+        |> Result.map Map.ofList
+
+    let canonicalRows (rows: string list) =
+        rows
+        |> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
+        |> String.concat "\n"
+        |> fun value -> value + "\n"
+
+    let optionHash (value: ContentHash option) =
+        match value with
+        | Some hash -> ContentHash.value hash
+        | None -> "-"
+
+    let parseOptionHash (value: string) =
+        if value = "-" then
+            Ok None
+        else
+            contentHash value |> Result.map Some
+
+    let splitDelimited delimiter limit problem (value: string) =
+        if value |> Seq.filter ((=) delimiter) |> Seq.truncate limit |> Seq.length >= limit then
+            Error(Malformed problem)
+        else
+            Ok(value.Split delimiter)
+
+    let splitTabs fields (value: string) =
+        splitDelimited '\t' fields "BKI144 tab-separated field count exceeds limit" value
+        |> Result.bind (fun values ->
+            if values.Length = fields then
+                Ok values
+            else
+                Error(Malformed "BKI144 invalid tab-separated field count"))
+
+    let parseHashes (value: string) =
+        splitDelimited ',' maxRows "BKI140 comma-separated value count exceeds limit" value
+        |> Result.bind (fun values ->
+            let values =
+                if String.IsNullOrEmpty value then
+                    []
+                else
+                    values |> Array.toList
+
+            if
+                values <> List.sort values
+                || values.Length <> (values |> Set.ofList |> Set.count)
+            then
+                Error(Malformed "BKI137 noncanonical content hash list")
+            else
+                values |> List.map contentHash |> collect)
+
+    let splitComma (value: string) =
+        if String.IsNullOrEmpty value then
+            Ok []
+        else
+            splitDelimited ',' maxRows "BKI140 comma-separated value count exceeds limit" value
+            |> Result.map Array.toList
+
+    let relationPlace (place: BoundaryPlace) =
+        let root =
+            match place.Root with
+            | ReceiverRoot -> "r"
+            | ResultRoot -> "o"
+            | ParameterRoot index -> $"p{index}"
+
+        String.concat "/" (root :: (place.Path |> List.map encodeText))
+
+    let relationEvent (event: BoundaryEvent) =
+        match event with
+        | NextChange place -> "n:" + relationPlace place
+        | Reset place -> "s:" + relationPlace place
+        | Rewind place -> "w:" + relationPlace place
+        | Release place -> "l:" + relationPlace place
+
+    let relationAtom (relation: BoundaryRelation) =
+        match relation with
+        | Owned place -> "owned|" + relationPlace place
+        | SharedBorrow(place, sources) ->
+            "shared|"
+            + relationPlace place
+            + "|"
+            + (sources |> List.map relationPlace |> String.concat ",")
+        | ExclusiveBorrow(place, source) -> "exclusive|" + relationPlace place + "|" + relationPlace source
+        | BackedBy(place, sources) ->
+            "backed|"
+            + relationPlace place
+            + "|"
+            + (sources |> List.map relationPlace |> String.concat ",")
+        | InvalidatedBy(place, event) -> "invalidated|" + relationPlace place + "|" + relationEvent event
+        | RetainedUntil(place, event) -> "retained|" + relationPlace place + "|" + relationEvent event
+        | GenerationBound(place, source) -> "generation|" + relationPlace place + "|" + relationPlace source
+        | NoSuspendWhileLive place -> "nosuspend|" + relationPlace place
+        | CrossingRequirement(place, fact) ->
+            let value =
+                match fact with
+                | ShareRequired -> "share"
+                | SendRequired -> "send"
+                | StableAddressRequired -> "stable"
+
+            "crossing|" + relationPlace place + "|" + value
+
+    let parsePlace (value: string) =
+        splitDelimited '/' 256 "BKI141 boundary place depth exceeds limit" value
+        |> Result.bind (fun parts ->
+            match parts |> Array.toList with
+            | [] -> Error(Malformed "BKI106 empty boundary place")
+            | root :: path ->
+                let rootResult =
+                    if root = "r" then
+                        Ok ReceiverRoot
+                    elif root = "o" then
+                        Ok ResultRoot
+                    elif root.StartsWith("p", StringComparison.Ordinal) then
+                        match Int32.TryParse(root.AsSpan 1) with
+                        | true, index when index >= 0 -> Ok(ParameterRoot index)
+                        | _ -> Error(Malformed "BKI107 invalid boundary parameter")
+                    else
+                        Error(Malformed "BKI108 invalid boundary root")
+
+                rootResult
+                |> Result.bind (fun parsedRoot ->
+                    path
+                    |> List.map decodeText
+                    |> collect
+                    |> Result.map (fun parsedPath -> { Root = parsedRoot; Path = parsedPath })))
+
+    let parseEvent (value: string) =
+        if value.Length < 3 || value[1] <> ':' then
+            Error(Malformed "BKI109 invalid boundary event")
+        else
+            parsePlace (value.Substring 2)
+            |> Result.bind (fun place ->
+                match value[0] with
+                | 'n' -> Ok(NextChange place)
+                | 's' -> Ok(Reset place)
+                | 'w' -> Ok(Rewind place)
+                | 'l' -> Ok(Release place)
+                | _ -> Error(Malformed "BKI109 invalid boundary event"))
+
+    let parseRelationAtom (line: string) =
+        let sources (value: string) =
+            splitDelimited ',' maxRows "BKI140 relation source count exceeds limit" value
+            |> Result.bind (
+                Array.filter (String.IsNullOrEmpty >> not)
+                >> Array.toList
+                >> List.map parsePlace
+                >> collect
+            )
+
+        splitDelimited '|' 4 "BKI142 relation field count exceeds limit" line
+        |> Result.bind (function
+            | [| "owned"; place |] -> parsePlace place |> Result.map Owned
+            | [| "shared"; place; values |] ->
+                parsePlace place
+                |> Result.bind (fun place -> sources values |> Result.map (fun values -> SharedBorrow(place, values)))
+            | [| "exclusive"; place; source |] ->
+                parsePlace place
+                |> Result.bind (fun place ->
+                    parsePlace source |> Result.map (fun source -> ExclusiveBorrow(place, source)))
+            | [| "backed"; place; values |] ->
+                parsePlace place
+                |> Result.bind (fun place -> sources values |> Result.map (fun values -> BackedBy(place, values)))
+            | [| "invalidated"; place; event |] ->
+                parsePlace place
+                |> Result.bind (fun place -> parseEvent event |> Result.map (fun event -> InvalidatedBy(place, event)))
+            | [| "retained"; place; event |] ->
+                parsePlace place
+                |> Result.bind (fun place -> parseEvent event |> Result.map (fun event -> RetainedUntil(place, event)))
+            | [| "generation"; place; source |] ->
+                parsePlace place
+                |> Result.bind (fun place ->
+                    parsePlace source |> Result.map (fun source -> GenerationBound(place, source)))
+            | [| "nosuspend"; place |] -> parsePlace place |> Result.map NoSuspendWhileLive
+            | [| "crossing"; place; fact |] ->
+                parsePlace place
+                |> Result.bind (fun place ->
+                    match fact with
+                    | "share" -> Ok(CrossingRequirement(place, ShareRequired))
+                    | "send" -> Ok(CrossingRequirement(place, SendRequired))
+                    | "stable" -> Ok(CrossingRequirement(place, StableAddressRequired))
+                    | _ -> Error(Malformed "BKI110 invalid crossing fact"))
+            | _ -> Error(Malformed "BKI111 invalid relation atom"))
+
+    let encodeDeclarations (values: DeclarationContract list) =
+        let boolean value = if value then "1" else "0"
+
+        let execution =
+            function
+            | DirectContract -> "d"
+            | SelectableContract -> "s"
+            | SuspendingContract -> "a"
+
+        let constant =
+            function
+            | Int32ConstantContract value -> "i:" + string value
+            | UnsignedConstantContract value -> "u:" + string value
+            | BooleanConstantContract value -> "b:" + boolean value
+            | UnitConstantContract -> "z"
+
+        let parameter (value: ParameterContract) =
+            let role =
+                match value.Role with
+                | Ordinary -> "ordinary"
+                | UsingCapability -> "using"
+                | StorageDestination -> "storage"
+
+            String.concat
+                ":"
+                [ role
+                  match value.Mode with
+                  | Look -> "look"
+                  | Change -> "change"
+                  | Take -> "take"
+                  StableKey.value value.TypeKey
+                  encodeText value.Name ]
+
+        let items encode values =
+            values |> List.map (encode >> encodeText) |> String.concat ","
+
+        let generic (name, typeKey) =
+            encodeText name + ":" + StableKey.value typeKey
+
+        let field (value: FieldContract) =
+            encodeText value.Name + ":" + StableKey.value value.TypeKey
+
+        let case (value: CaseContract) =
+            encodeText value.Name + ":" + items field value.Fields
+
+        let kind =
+            function
+            | StructContract -> "s"
+            | ViewStructContract -> "v"
+            | EnumContract -> "e"
+            | FlagsEnumContract -> "f"
+            | UnionContract -> "u"
+            | OpaqueContract payload -> "o:" + StableKey.value payload
+
+        let optionKey = Option.map StableKey.value >> Option.defaultValue "-"
+
+        let constraint' (value: ConstraintContract) =
+            String.concat
+                ":"
+                [ StableKey.value value.SubjectTypeKey
+                  StableKey.value value.InterfaceKey
+                  value.ArgumentTypeKeys |> List.map StableKey.value |> String.concat "," ]
+
+        let relationApplication (value: RelationApplicationContract) =
+            String.concat
+                ":"
+                [ encodeText value.Name
+                  relationPlace value.Target
+                  relationPlace value.Source ]
+
+        let takeFailures values =
+            values
+            |> List.map (fun (index, dispositions) ->
+                string index
+                + "="
+                + (dispositions
+                   |> List.map (function
+                       | ReturnedContract -> "r"
+                       | TransferredContract key -> "t:" + StableKey.value key
+                       | DischargedContract key -> "d:" + StableKey.value key
+                       | CommittedContract key -> "c:" + StableKey.value key)
+                   |> String.concat ";"))
+            |> String.concat ","
+
+        let method' (value: InterfaceMethodContract) =
+            String.concat
+                "|"
+                [ StableKey.value value.MemberKey
+                  encodeText value.Name
+                  items generic value.GenericParameters
+                  boolean value.HasReceiver
+                  items parameter value.Parameters
+                  StableKey.value value.ResultType
+                  optionKey value.FailureType
+                  boolean value.Pure
+                  boolean value.NoAlloc
+                  boolean value.NoPanic
+                  boolean value.NoTrap
+                  execution value.Execution
+                  value.Relations |> List.sort |> List.map ContentHash.value |> String.concat ","
+                  items relationApplication value.RelationApplications
+                  takeFailures value.TakeFailureDispositions ]
+
+        let associatedType (name, typeKey, defaultType) =
+            String.concat ":" [ encodeText name; StableKey.value typeKey; optionKey defaultType ]
+
+        let associatedConst (name, typeKey, defaultValue) =
+            String.concat
+                ":"
+                [ encodeText name
+                  StableKey.value typeKey
+                  defaultValue |> Option.map (constant >> encodeText) |> Option.defaultValue "-" ]
+
+        let associatedRelation (name, hash) =
+            encodeText name + ":" + ContentHash.value hash
+
+        let shape =
+            function
+            | TypeDeclaration value ->
+                String.concat
+                    "|"
+                    [ "t"
+                      kind value.Kind
+                      items generic value.GenericParameters
+                      boolean value.MoveOnlyRoot
+                      boolean value.MustDropRoot
+                      items field value.Fields
+                      items case value.Cases ]
+            | FunctionDeclaration value ->
+                String.concat
+                    "|"
+                    [ "f"
+                      items generic value.GenericParameters
+                      items constraint' value.Constraints
+                      boolean value.IsCleanup
+                      boolean value.HasReceiver
+                      items parameter value.Parameters
+                      StableKey.value value.ResultType
+                      optionKey value.FailureType
+                      boolean value.Pure
+                      boolean value.NoAlloc
+                      boolean value.MayPanic
+                      boolean value.MayTrap
+                      execution value.Execution
+                      takeFailures value.TakeFailureDispositions ]
+            | InterfaceDeclaration value ->
+                String.concat
+                    "|"
+                    [ "i"
+                      StableKey.value value.SelfTypeKey
+                      items generic value.GenericParameters
+                      items constraint' value.Constraints
+                      items associatedType value.AssociatedTypes
+                      items associatedConst value.AssociatedConsts
+                      items associatedRelation value.AssociatedRelations
+                      items method' value.Methods ]
+
+        values
+        |> List.map (fun value ->
+            String.concat
+                "\t"
+                [ StableKey.value value.DeclarationKey
+                  StableKey.value value.ModuleKey
+                  encodeText value.Name
+                  value.Shape |> shape |> encodeText
+                  value.Relations |> List.sort |> List.map ContentHash.value |> String.concat ","
+                  optionHash value.GenericCapsule
+                  value.CodeSymbol |> Option.map encodeText |> Option.defaultValue "-" ])
+        |> canonicalRows
+        |> utf8.GetBytes
+
+    let decodeDeclarations (bytes: byte array) =
+        let invalid () =
+            Error(Malformed "BKI113 invalid declaration")
+
+        let parseBool =
+            function
+            | "1" -> Ok true
+            | "0" -> Ok false
+            | _ -> invalid ()
+
+        let parseExecution =
+            function
+            | "d" -> Ok DirectContract
+            | "s" -> Ok SelectableContract
+            | "a" -> Ok SuspendingContract
+            | _ -> invalid ()
+
+        let parseConstant (value: string) =
+            match value.Split(':', 2) with
+            | [| "i"; value |] ->
+                match Int32.TryParse value with
+                | true, value -> Ok(Int32ConstantContract value)
+                | _ -> invalid ()
+            | [| "u"; value |] ->
+                match UInt64.TryParse value with
+                | true, value -> Ok(UnsignedConstantContract value)
+                | _ -> invalid ()
+            | [| "b"; value |] -> parseBool value |> Result.map BooleanConstantContract
+            | [| "z" |] -> Ok UnitConstantContract
+            | _ -> invalid ()
+
+        let parseParameter (value: string) =
+            match value.Split(':') with
+            | [| role; mode; typeKey; name |] ->
+                (match role with
+                 | "ordinary" -> Ok Ordinary
+                 | "using" -> Ok UsingCapability
+                 | "storage" -> Ok StorageDestination
+                 | _ -> Error(Malformed "BKI144 invalid parameter role"))
+                |> Result.bind (fun role ->
+                    (match mode with
+                     | "look" -> Ok Look
+                     | "change" -> Ok Change
+                     | "take" -> Ok Take
+                     | _ -> Error(Malformed "BKI145 invalid parameter passing mode"))
+                    |> Result.bind (fun mode ->
+                        key typeKey
+                        |> Result.bind (fun typeKey ->
+                            decodeText name
+                            |> Result.map (fun name ->
+                                { Name = name
+                                  Role = role
+                                  Mode = mode
+                                  TypeKey = typeKey }))))
+            | _ -> Error(Malformed "BKI146 invalid parameter contract")
+
+        let parseItems parser value =
+            splitComma value
+            |> Result.bind (List.map decodeText >> collect)
+            |> Result.bind (List.map parser >> collect)
+
+        let parseGeneric (value: string) =
+            match value.Split(':', 2) with
+            | [| name; typeKey |] ->
+                decodeText name
+                |> Result.bind (fun name -> key typeKey |> Result.map (fun key -> name, key))
+            | _ -> invalid ()
+
+        let parseField value =
+            parseGeneric value
+            |> Result.map (fun (name, key) -> { Name = name; TypeKey = key })
+
+        let parseCase (value: string) =
+            match value.Split(':', 2) with
+            | [| name; fields |] ->
+                decodeText name
+                |> Result.bind (fun name ->
+                    parseItems parseField fields
+                    |> Result.map (fun fields -> { Name = name; Fields = fields }))
+            | _ -> invalid ()
+
+        let parseOptionKey value =
+            if value = "-" then
+                Ok None
+            else
+                key value |> Result.map Some
+
+        let parseKind (value: string) =
+            match value.Split(':', 2) with
+            | [| "s" |] -> Ok StructContract
+            | [| "v" |] -> Ok ViewStructContract
+            | [| "e" |] -> Ok EnumContract
+            | [| "f" |] -> Ok FlagsEnumContract
+            | [| "u" |] -> Ok UnionContract
+            | [| "o"; payload |] -> key payload |> Result.map OpaqueContract
+            | _ -> invalid ()
+
+        let parseConstraint (value: string) =
+            match value.Split(':') with
+            | [| subject; interface'; arguments |] ->
+                key subject
+                |> Result.bind (fun subject ->
+                    key interface'
+                    |> Result.bind (fun interface' ->
+                        (if String.IsNullOrEmpty arguments then
+                             Ok []
+                         else
+                             splitComma arguments |> Result.bind (List.map key >> collect))
+                        |> Result.map (fun arguments ->
+                            { SubjectTypeKey = subject
+                              InterfaceKey = interface'
+                              ArgumentTypeKeys = arguments })))
+            | _ -> invalid ()
+
+        let parseApplication (value: string) : Result<RelationApplicationContract, BkiError> =
+            match value.Split(':') with
+            | [| name; target; source |] ->
+                decodeText name
+                |> Result.bind (fun name ->
+                    parsePlace target
+                    |> Result.bind (fun target ->
+                        parsePlace source
+                        |> Result.map (fun source ->
+                            { Name = name
+                              Target = target
+                              Source = source })))
+            | _ -> invalid ()
+
+        let parseTakeFailure value =
+            splitDelimited '=' 2 "BKI154 invalid take-failure disposition row" value
+            |> Result.bind (function
+                | [| index; dispositions |] ->
+                    match Int32.TryParse index with
+                    | false, _ -> invalid ()
+                    | true, index ->
+                        splitDelimited ';' maxRows "BKI154 take-failure disposition count exceeds limit" dispositions
+                        |> Result.bind (
+                            Array.toList
+                            >> List.map (fun disposition ->
+                                match disposition with
+                                | "r" -> Ok ReturnedContract
+                                | _ when disposition.Length > 2 && disposition[1] = ':' ->
+                                    key (disposition.Substring 2)
+                                    |> Result.bind (fun key ->
+                                        match disposition[0] with
+                                        | 't' -> Ok(TransferredContract key)
+                                        | 'd' -> Ok(DischargedContract key)
+                                        | 'c' -> Ok(CommittedContract key)
+                                        | _ -> invalid ())
+                                | _ -> invalid ())
+                            >> collect
+                        )
+                        |> Result.map (fun dispositions -> index, dispositions)
+                | _ -> invalid ())
+
+        let parseMethod value =
+            splitDelimited '|' 15 "BKI143 interface method field count exceeds limit" value
+            |> Result.bind (function
+                | [| memberKey
+                     name
+                     genericParameters
+                     receiver
+                     parameters
+                     resultType
+                     failureType
+                     pureText
+                     noAlloc
+                     mayPanic
+                     mayTrap
+                     execution
+                     relations
+                     applications
+                     takeFailures |] ->
+                    key memberKey
+                    |> Result.bind (fun memberKey ->
+                        decodeText name
+                        |> Result.bind (fun name ->
+                            parseItems parseGeneric genericParameters
+                            |> Result.bind (fun genericParameters ->
+                                parseBool receiver
+                                |> Result.bind (fun hasReceiver ->
+                                    parseItems parseParameter parameters
+                                    |> Result.bind (fun parameters ->
+                                        key resultType
+                                        |> Result.bind (fun resultType ->
+                                            parseOptionKey failureType
+                                            |> Result.bind (fun failureType ->
+                                                [ parseBool pureText
+                                                  parseBool noAlloc
+                                                  parseBool mayPanic
+                                                  parseBool mayTrap ]
+                                                |> collect
+                                                |> Result.bind (fun effects ->
+                                                    parseExecution execution
+                                                    |> Result.bind (fun execution ->
+                                                        parseHashes relations
+                                                        |> Result.bind (fun relations ->
+                                                            parseItems parseApplication applications
+                                                            |> Result.bind (fun applications ->
+                                                                splitComma takeFailures
+                                                                |> Result.bind (
+                                                                    List.map parseTakeFailure >> collect
+                                                                )
+                                                                |> Result.map (fun takeFailures ->
+                                                                    { MemberKey = memberKey
+                                                                      Name = name
+                                                                      GenericParameters = genericParameters
+                                                                      HasReceiver = hasReceiver
+                                                                      Parameters = parameters
+                                                                      ResultType = resultType
+                                                                      FailureType = failureType
+                                                                      TakeFailureDispositions = takeFailures
+                                                                      Pure = effects[0]
+                                                                      NoAlloc = effects[1]
+                                                                      NoPanic = effects[2]
+                                                                      NoTrap = effects[3]
+                                                                      Execution = execution
+                                                                      Relations = relations
+                                                                      RelationApplications = applications }))))))))))))
+                | _ -> invalid ())
+
+        let parseAssociatedType (value: string) =
+            match value.Split(':') with
+            | [| name; typeKey; defaultType |] ->
+                decodeText name
+                |> Result.bind (fun name ->
+                    key typeKey
+                    |> Result.bind (fun typeKey ->
+                        parseOptionKey defaultType
+                        |> Result.map (fun defaultType -> name, typeKey, defaultType)))
+            | _ -> invalid ()
+
+        let parseAssociatedConst (value: string) =
+            match value.Split(':') with
+            | [| name; typeKey; defaultValue |] ->
+                decodeText name
+                |> Result.bind (fun name ->
+                    key typeKey
+                    |> Result.bind (fun typeKey ->
+                        (if defaultValue = "-" then
+                             Ok None
+                         else
+                             decodeText defaultValue |> Result.bind parseConstant |> Result.map Some)
+                        |> Result.map (fun defaultValue -> name, typeKey, defaultValue)))
+            | _ -> invalid ()
+
+        let parseAssociatedRelation (value: string) =
+            match value.Split(':') with
+            | [| name; hash |] ->
+                decodeText name
+                |> Result.bind (fun name -> contentHash hash |> Result.map (fun hash -> name, hash))
+            | _ -> invalid ()
+
+        let parseShape value =
+            splitDelimited '|' 14 "BKI143 declaration shape field count exceeds limit" value
+            |> Result.bind (function
+                | [| "t"; kind; genericParameters; moveOnly; mustDrop; fields; cases |] ->
+                    parseKind kind
+                    |> Result.bind (fun kind ->
+                        parseItems parseGeneric genericParameters
+                        |> Result.bind (fun genericParameters ->
+                            parseBool moveOnly
+                            |> Result.bind (fun moveOnly ->
+                                parseBool mustDrop
+                                |> Result.bind (fun mustDrop ->
+                                    parseItems parseField fields
+                                    |> Result.bind (fun fields ->
+                                        parseItems parseCase cases
+                                        |> Result.map (fun cases ->
+                                            TypeDeclaration
+                                                { Kind = kind
+                                                  GenericParameters = genericParameters
+                                                  MoveOnlyRoot = moveOnly
+                                                  MustDropRoot = mustDrop
+                                                  Fields = fields
+                                                  Cases = cases }))))))
+                | [| "f"
+                     genericParameters
+                     constraints
+                     cleanup
+                     receiver
+                     parameters
+                     resultType
+                     failureType
+                     pureText
+                     noAlloc
+                     mayPanic
+                     mayTrap
+                     execution
+                     takeFailures |] ->
+                    parseItems parseGeneric genericParameters
+                    |> Result.bind (fun genericParameters ->
+                        parseItems parseConstraint constraints
+                        |> Result.bind (fun constraints ->
+                            parseBool cleanup
+                            |> Result.bind (fun cleanup ->
+                                parseBool receiver
+                                |> Result.bind (fun receiver ->
+                                    parseItems parseParameter parameters
+                                    |> Result.bind (fun parameters ->
+                                        key resultType
+                                        |> Result.bind (fun resultType ->
+                                            parseOptionKey failureType
+                                            |> Result.bind (fun failureType ->
+                                                [ parseBool pureText
+                                                  parseBool noAlloc
+                                                  parseBool mayPanic
+                                                  parseBool mayTrap ]
+                                                |> collect
+                                                |> Result.bind (fun effects ->
+                                                    parseExecution execution
+                                                    |> Result.bind (fun execution ->
+                                                        splitComma takeFailures
+                                                        |> Result.bind (List.map parseTakeFailure >> collect)
+                                                        |> Result.map (fun takeFailures ->
+                                                            FunctionDeclaration
+                                                                { GenericParameters = genericParameters
+                                                                  Constraints = constraints
+                                                                  IsCleanup = cleanup
+                                                                  HasReceiver = receiver
+                                                                  Parameters = parameters
+                                                                  ResultType = resultType
+                                                                  FailureType = failureType
+                                                                  Pure = effects[0]
+                                                                  NoAlloc = effects[1]
+                                                                  MayPanic = effects[2]
+                                                                  MayTrap = effects[3]
+                                                                  Execution = execution
+                                                                  TakeFailureDispositions = takeFailures }))))))))))
+                | [| "i"
+                     selfType
+                     genericParameters
+                     constraints
+                     associatedTypes
+                     associatedConsts
+                     associatedRelations
+                     methods |] ->
+                    key selfType
+                    |> Result.bind (fun selfType ->
+                        parseItems parseGeneric genericParameters
+                        |> Result.bind (fun genericParameters ->
+                            parseItems parseConstraint constraints
+                            |> Result.bind (fun constraints ->
+                                parseItems parseAssociatedType associatedTypes
+                                |> Result.bind (fun associatedTypes ->
+                                    parseItems parseAssociatedConst associatedConsts
+                                    |> Result.bind (fun associatedConsts ->
+                                        parseItems parseAssociatedRelation associatedRelations
+                                        |> Result.bind (fun associatedRelations ->
+                                            parseItems parseMethod methods
+                                            |> Result.map (fun methods ->
+                                                InterfaceDeclaration
+                                                    { SelfTypeKey = selfType
+                                                      GenericParameters = genericParameters
+                                                      Constraints = constraints
+                                                      AssociatedTypes = associatedTypes
+                                                      AssociatedConsts = associatedConsts
+                                                      AssociatedRelations = associatedRelations
+                                                      Methods = methods })))))))
+                | _ -> invalid ())
+
+        let parseRow (row: string) =
+            match splitTabs 7 row with
+            | Ok [| declaration; module'; name; shape; relation; capsule; codeSymbol |] ->
+                key declaration
+                |> Result.bind (fun declaration ->
+                    key module'
+                    |> Result.bind (fun module' ->
+                        decodeText name
+                        |> Result.bind (fun name ->
+                            decodeText shape
+                            |> Result.bind parseShape
+                            |> Result.bind (fun shape ->
+                                parseHashes relation
+                                |> Result.bind (fun relations ->
+                                    parseOptionHash capsule
+                                    |> Result.bind (fun capsule ->
+                                        (if codeSymbol = "-" then
+                                             Ok None
+                                         else
+                                             decodeText codeSymbol |> Result.map Some)
+                                        |> Result.map (fun codeSymbol ->
+                                            { DeclarationKey = declaration
+                                              ModuleKey = module'
+                                              Name = name
+                                              Shape = shape
+                                              Relations = relations
+                                              GenericCapsule = capsule
+                                              CodeSymbol = codeSymbol })))))))
+            | _ -> invalid ()
+
+        decodeRows bytes
+        |> Result.bind (fun rows ->
+            if
+                rows
+                <> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right)) rows
+            then
+                Error(Malformed "BKI112 declarations are oversized or noncanonical")
+            else
+                rows |> List.map parseRow |> collect)
+
+    let encodeConformances (values: ConformanceContract list) =
+        let constant =
+            function
+            | Int32ConstantContract value -> "i:" + string value
+            | UnsignedConstantContract value -> "u:" + string value
+            | BooleanConstantContract value -> "b:" + if value then "1" else "0"
+            | UnitConstantContract -> "z"
+
+        let associatedValue =
+            function
+            | AssociatedTypeContract key -> "type:" + StableKey.value key
+            | AssociatedRelationContract hash -> "relation:" + ContentHash.value hash
+            | AssociatedConstContract value -> "const:" + encodeText (constant value)
+
+        values
+        |> List.map (fun value ->
+            let associated =
+                value.AssociatedItems
+                |> List.sortBy fst
+                |> List.map (fun (name, item) -> encodeText name + ":" + encodeText (associatedValue item))
+                |> String.concat ","
+
+            let members =
+                value.MemberBindings
+                |> List.sort
+                |> List.map (fun (contract, bound) -> StableKey.value contract + ":" + StableKey.value bound)
+                |> String.concat ","
+
+            String.concat
+                "\t"
+                [ StableKey.value value.ConformanceKey
+                  StableKey.value value.TargetTypeKey
+                  StableKey.value value.InterfaceKey
+                  value.InterfaceArguments |> List.map StableKey.value |> String.concat ","
+                  associated
+                  members ])
+        |> canonicalRows
+        |> utf8.GetBytes
+
+    let parsePairs
+        (parseLeft: string -> Result<'left, BkiError>)
+        (parseRight: string -> Result<'right, BkiError>)
+        (value: string)
+        =
+        if String.IsNullOrEmpty value then
+            Ok []
+        else
+            splitComma value
+            |> Result.bind (fun pairs ->
+                if pairs <> List.sort pairs || pairs.Length <> (pairs |> Set.ofList |> Set.count) then
+                    Error(Malformed "BKI141 noncanonical pair set")
+                else
+                    pairs
+                    |> List.map (fun pair ->
+                        match pair.Split(':') with
+                        | [| left; right |] ->
+                            parseLeft left
+                            |> Result.bind (fun left -> parseRight right |> Result.map (fun right -> left, right))
+                        | _ -> Error(Malformed "BKI114 invalid pair"))
+                    |> collect)
+
+    let decodeConformances (bytes: byte array) =
+        let constant (value: string) =
+            match value.Split(':', 2) with
+            | [| "i"; value |] ->
+                match Int32.TryParse value with
+                | true, value -> Ok(Int32ConstantContract value)
+                | _ -> Error(Malformed "BKI137 invalid associated const")
+            | [| "u"; value |] ->
+                match UInt64.TryParse value with
+                | true, value -> Ok(UnsignedConstantContract value)
+                | _ -> Error(Malformed "BKI137 invalid associated const")
+            | [| "b"; "1" |] -> Ok(BooleanConstantContract true)
+            | [| "b"; "0" |] -> Ok(BooleanConstantContract false)
+            | [| "z" |] -> Ok UnitConstantContract
+            | _ -> Error(Malformed "BKI137 invalid associated const")
+
+        let associatedValue value =
+            decodeText value
+            |> Result.bind (fun value ->
+                match value.Split(':', 2) with
+                | [| "type"; keyValue |] -> key keyValue |> Result.map AssociatedTypeContract
+                | [| "relation"; hashValue |] -> contentHash hashValue |> Result.map AssociatedRelationContract
+                | [| "const"; constValue |] ->
+                    decodeText constValue
+                    |> Result.bind constant
+                    |> Result.map AssociatedConstContract
+                | _ -> Error(Malformed "BKI137 invalid associated item"))
+
+        decodeRows bytes
+        |> Result.bind (fun rows ->
+            if
+                rows
+                <> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right)) rows
+            then
+                Error(Malformed "BKI115 conformances are oversized or noncanonical")
+            else
+                rows
+                |> List.map (fun row ->
+                    match splitTabs 6 row with
+                    | Ok [| conformance; target; interface'; arguments; associated; members |] ->
+                        key conformance
+                        |> Result.bind (fun conformance ->
+                            key target
+                            |> Result.bind (fun target ->
+                                key interface'
+                                |> Result.bind (fun interface' ->
+                                    (if String.IsNullOrEmpty arguments then
+                                         Ok []
+                                     else
+                                         splitComma arguments |> Result.bind (List.map key >> collect))
+                                    |> Result.bind (fun arguments ->
+                                        parsePairs decodeText associatedValue associated
+                                        |> Result.bind (fun associated ->
+                                            parsePairs key key members
+                                            |> Result.map (fun members ->
+                                                { ConformanceKey = conformance
+                                                  TargetTypeKey = target
+                                                  InterfaceKey = interface'
+                                                  InterfaceArguments = arguments
+                                                  AssociatedItems = associated
+                                                  MemberBindings = members }))))))
+                    | _ -> Error(Malformed "BKI116 invalid conformance"))
+                |> collect)
+
+    let encodeTypeApplications (values: TypeApplicationContract list) =
+        values
+        |> List.map (fun value ->
+            String.concat
+                "\t"
+                [ StableKey.value value.TypeKey
+                  StableKey.value value.TemplateKey
+                  value.ArgumentKeys |> List.map StableKey.value |> String.concat "," ])
+        |> canonicalRows
+        |> utf8.GetBytes
+
+    let decodeTypeApplications (bytes: byte array) =
+        decodeRows bytes
+        |> Result.bind (fun rows ->
+            if
+                rows
+                <> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right)) rows
+            then
+                Error(Malformed "BKI145 type applications are oversized or noncanonical")
+            else
+                rows
+                |> List.map (fun row ->
+                    match splitTabs 3 row with
+                    | Ok [| typeKey; templateKey; arguments |] ->
+                        key typeKey
+                        |> Result.bind (fun typeKey ->
+                            key templateKey
+                            |> Result.bind (fun templateKey ->
+                                (if String.IsNullOrEmpty arguments then
+                                     Ok []
+                                 else
+                                     splitComma arguments |> Result.bind (List.map key >> collect))
+                                |> Result.map (fun arguments ->
+                                    { TypeKey = typeKey
+                                      TemplateKey = templateKey
+                                      ArgumentKeys = arguments })))
+                    | _ -> Error(Malformed "BKI146 invalid type application"))
+                |> collect)
+
+    let encodeFixedArrays (values: FixedArrayContract list) =
+        values
+        |> List.map (fun value ->
+            String.concat
+                "\t"
+                [ StableKey.value value.TypeKey
+                  StableKey.value value.ElementTypeKey
+                  value.Length.ToString(CultureInfo.InvariantCulture) ])
+        |> canonicalRows
+        |> utf8.GetBytes
+
+    let decodeFixedArrays (bytes: byte array) =
+        decodeRows bytes
+        |> Result.bind (fun rows ->
+            if
+                rows
+                <> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right)) rows
+            then
+                Error(Malformed "BKI156 fixed arrays are oversized or noncanonical")
+            else
+                rows
+                |> List.map (fun row ->
+                    match splitTabs 3 row with
+                    | Ok [| typeKey; elementTypeKey; length |] ->
+                        match tryParseFixedArrayLength length with
+                        | Some parsed ->
+                            key typeKey
+                            |> Result.bind (fun typeKey ->
+                                key elementTypeKey
+                                |> Result.map (fun elementTypeKey ->
+                                    { TypeKey = typeKey
+                                      ElementTypeKey = elementTypeKey
+                                      Length = parsed }))
+                        | None -> Error(Malformed "BKI157 invalid fixed-array length")
+                    | _ -> Error(Malformed "BKI157 invalid fixed-array contract"))
+                |> collect)
+
+    let encodeRelation (value: RelationSummary) =
+        RelationDescriptor.relations value.Descriptor
+        |> List.map relationAtom
+        |> canonicalRows
+        |> utf8.GetBytes
+
+    let decodeRelation (bytes: byte array) =
+        decodeRows bytes
+        |> Result.bind (fun rows ->
+            if
+                rows
+                <> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right)) rows
+            then
+                Error(Malformed "BKI117 relation is oversized or noncanonical")
+            else
+                rows
+                |> List.map parseRelationAtom
+                |> collect
+                |> Result.bind (fun atoms ->
+                    RelationDescriptor.create atoms
+                    |> Result.mapError (fun _ -> VerificationFailed "BKI201 impossible relation summary")))
+
+    let encodeGenericHir (nodes: GenericHirNode list) =
+        let rec dto (node: GenericHirNode) : GenericHirDto =
+            let value = GenericHirDto()
+            value.EncodedKind <- node.Kind
+            value.EncodedTypeKey <- StableKey.value node.NodeTypeKey
+            value.EncodedKeys <- node.Keys |> List.map StableKey.value |> List.toArray
+            value.EncodedNumbers <- List.toArray node.Numbers
+            value.EncodedFlags <- List.toArray node.Flags
+            value.EncodedTexts <- List.toArray node.Texts
+            value.EncodedChildren <- node.Children |> List.map dto |> List.toArray
+            value
+
+        nodes
+        |> List.map dto
+        |> List.toArray
+        |> JsonSerializer.SerializeToUtf8Bytes
+        |> Convert.ToBase64String
+
+    let decodeGenericHir value =
+        try
+            let bytes = Convert.FromBase64String value
+
+            if bytes.Length > maxSectionBytes then
+                Error(Malformed "BKI153 generic HIR exceeds section limit")
+            else
+                let options = JsonSerializerOptions(MaxDepth = 128)
+                let values = JsonSerializer.Deserialize<GenericHirDto array>(bytes, options)
+                let mutable count = 0
+
+                let rec node depth (value: GenericHirDto) =
+                    count <- count + 1
+
+                    if
+                        obj.ReferenceEquals(value, null)
+                        || depth > 128
+                        || count > maxRows
+                        || String.IsNullOrWhiteSpace value.EncodedKind
+                        || value.EncodedKind.Length > 80
+                        || isNull value.EncodedTypeKey
+                        || isNull value.EncodedKeys
+                        || isNull value.EncodedNumbers
+                        || isNull value.EncodedFlags
+                        || isNull value.EncodedTexts
+                        || isNull value.EncodedChildren
+                        || value.EncodedKeys.Length > maxRows
+                        || value.EncodedNumbers.Length > maxRows
+                        || value.EncodedFlags.Length > maxRows
+                        || value.EncodedTexts.Length > maxRows
+                        || value.EncodedChildren.Length > maxRows
+                    then
+                        Error(
+                            Malformed(
+                                "BKI153 invalid generic HIR node '"
+                                + (if obj.ReferenceEquals(value, null) then
+                                       "<null>"
+                                   else
+                                       value.EncodedKind)
+                                + "'"
+                            )
+                        )
+                    else
+                        key value.EncodedTypeKey
+                        |> Result.bind (fun typeKey ->
+                            value.EncodedKeys
+                            |> Array.toList
+                            |> List.map key
+                            |> collect
+                            |> Result.bind (fun keys ->
+                                value.EncodedChildren
+                                |> Array.toList
+                                |> List.map (node (depth + 1))
+                                |> collect
+                                |> Result.map (fun children ->
+                                    { Kind = value.EncodedKind
+                                      NodeTypeKey = typeKey
+                                      Keys = keys
+                                      Numbers = Array.toList value.EncodedNumbers
+                                      Flags = Array.toList value.EncodedFlags
+                                      Texts = Array.toList value.EncodedTexts
+                                      Children = children })))
+
+                if isNull values || values.Length > maxRows then
+                    Error(Malformed "BKI153 invalid generic HIR body")
+                else
+                    values |> Array.toList |> List.map (node 0) |> collect
+        with
+        | :? FormatException
+        | :? JsonException -> Error(Malformed "BKI153 invalid generic HIR encoding")
+
+    let encodeGenericDefinition (value: GenericDefinition) =
+        let parameter (value: ParameterContract) =
+            let role =
+                match value.Role with
+                | Ordinary -> "ordinary"
+                | UsingCapability -> "using"
+                | StorageDestination -> "storage"
+
+            String.concat
+                ":"
+                [ encodeText value.Name
+                  role
+                  (match value.Mode with
+                   | Look -> "look"
+                   | Change -> "change"
+                   | Take -> "take")
+                  StableKey.value value.TypeKey ]
+
+        String.concat
+            "\t"
+            [ StableKey.value value.DefinitionKey
+              value.GenericParameters |> List.map StableKey.value |> String.concat ","
+              value.Constraints
+              |> List.map (fun constraint' ->
+                  String.concat
+                      ":"
+                      [ StableKey.value constraint'.SubjectTypeKey
+                        StableKey.value constraint'.InterfaceKey
+                        constraint'.ArgumentTypeKeys |> List.map StableKey.value |> String.concat ";" ])
+              |> String.concat ","
+              value.Parameters |> List.map parameter |> String.concat ","
+              StableKey.value value.ResultType
+              value.FailureType |> Option.map StableKey.value |> Option.defaultValue "-"
+              if value.IsCleanup then "1" else "0"
+              if value.Pure then "1" else "0"
+              if value.NoAlloc then "1" else "0"
+              if value.MayPanic then "1" else "0"
+              if value.MayTrap then "1" else "0"
+              (match value.Execution with
+               | DirectContract -> "d"
+               | SelectableContract -> "s"
+               | SuspendingContract -> "u")
+              value.Relations |> List.map ContentHash.value |> String.concat ","
+              value.TakeFailureDispositions
+              |> List.map (fun (index, dispositions) ->
+                  string index
+                  + "="
+                  + (dispositions
+                     |> List.map (function
+                         | ReturnedContract -> "r"
+                         | TransferredContract key -> "t:" + StableKey.value key
+                         | DischargedContract key -> "d:" + StableKey.value key
+                         | CommittedContract key -> "c:" + StableKey.value key)
+                     |> String.concat ";"))
+              |> String.concat ","
+              value.Body |> encodeGenericHir |> encodeText ]
+
+    let decodeGenericDefinition (value: string) =
+        let parameter (value: string) =
+            match value.Split(':') with
+            | [| name; role; mode; typeKey |] ->
+                decodeText name
+                |> Result.bind (fun name ->
+                    let roleResult =
+                        match role with
+                        | "ordinary" -> Ok Ordinary
+                        | "using" -> Ok UsingCapability
+                        | "storage" -> Ok StorageDestination
+                        | _ -> Error(Malformed "BKI148 invalid generic parameter role")
+
+                    let modeResult =
+                        match mode with
+                        | "look" -> Ok Look
+                        | "change" -> Ok Change
+                        | "take" -> Ok Take
+                        | _ -> Error(Malformed "BKI149 invalid generic parameter mode")
+
+                    roleResult
+                    |> Result.bind (fun role ->
+                        modeResult
+                        |> Result.bind (fun mode ->
+                            key typeKey
+                            |> Result.map (fun typeKey ->
+                                { Name = name
+                                  Role = role
+                                  Mode = mode
+                                  TypeKey = typeKey }))))
+            | _ -> Error(Malformed "BKI150 invalid generic parameter")
+
+        let boolean =
+            function
+            | "1" -> Ok true
+            | "0" -> Ok false
+            | _ -> Error(Malformed "BKI151 invalid generic effect")
+
+        let execution =
+            function
+            | "d" -> Ok DirectContract
+            | "s" -> Ok SelectableContract
+            | "u" -> Ok SuspendingContract
+            | _ -> Error(Malformed "BKI151 invalid generic execution")
+
+        let constraint' value =
+            splitDelimited ':' 3 "BKI152 invalid generic constraint" value
+            |> Result.bind (function
+                | [| subject; interface'; arguments |] ->
+                    key subject
+                    |> Result.bind (fun subject ->
+                        key interface'
+                        |> Result.bind (fun interface' ->
+                            (if String.IsNullOrEmpty arguments then
+                                 Ok []
+                             else
+                                 splitDelimited
+                                     ';'
+                                     maxRows
+                                     "BKI140 generic constraint argument count exceeds limit"
+                                     arguments
+                                 |> Result.bind (Array.toList >> List.map key >> collect))
+                            |> Result.map (fun arguments ->
+                                { SubjectTypeKey = subject
+                                  InterfaceKey = interface'
+                                  ArgumentTypeKeys = arguments })))
+                | _ -> Error(Malformed "BKI152 invalid generic constraint"))
+
+        let takeFailure value =
+            splitDelimited '=' 2 "BKI154 invalid take-failure disposition row" value
+            |> Result.bind (function
+                | [| index; dispositions |] ->
+                    match Int32.TryParse index with
+                    | false, _ -> Error(Malformed "BKI154 invalid take-failure parameter index")
+                    | true, index ->
+                        splitDelimited ';' maxRows "BKI154 take-failure disposition count exceeds limit" dispositions
+                        |> Result.bind (
+                            Array.toList
+                            >> List.map (fun disposition ->
+                                match disposition with
+                                | "r" -> Ok ReturnedContract
+                                | _ when disposition.Length > 2 && disposition[1] = ':' ->
+                                    key (disposition.Substring 2)
+                                    |> Result.bind (fun key ->
+                                        match disposition[0] with
+                                        | 't' -> Ok(TransferredContract key)
+                                        | 'd' -> Ok(DischargedContract key)
+                                        | 'c' -> Ok(CommittedContract key)
+                                        | _ -> Error(Malformed "BKI154 invalid take-failure disposition"))
+                                | _ -> Error(Malformed "BKI154 invalid take-failure disposition"))
+                            >> collect
+                        )
+                        |> Result.map (fun dispositions -> index, dispositions)
+                | _ -> Error(Malformed "BKI154 invalid take-failure disposition row"))
+
+        match splitTabs 15 value with
+        | Ok [| definition
+                genericParameters
+                constraints
+                parameters
+                resultType
+                failureType
+                cleanupText
+                pureText
+                noAlloc
+                mayPanic
+                mayTrap
+                executionText
+                relations
+                takeFailures
+                body |] ->
+            key definition
+            |> Result.bind (fun definition ->
+                splitComma genericParameters
+                |> Result.bind (List.map key >> collect)
+                |> Result.bind (fun genericParameters ->
+                    splitComma constraints
+                    |> Result.bind (List.map constraint' >> collect)
+                    |> Result.bind (fun constraints ->
+                        splitComma parameters
+                        |> Result.bind (List.map parameter >> collect)
+                        |> Result.bind (fun parameters ->
+                            key resultType
+                            |> Result.bind (fun resultType ->
+                                (if failureType = "-" then
+                                     Ok None
+                                 else
+                                     key failureType |> Result.map Some)
+                                |> Result.bind (fun failureType ->
+                                    [ boolean cleanupText
+                                      boolean pureText
+                                      boolean noAlloc
+                                      boolean mayPanic
+                                      boolean mayTrap ]
+                                    |> collect
+                                    |> Result.bind (fun effects ->
+                                        execution executionText
+                                        |> Result.bind (fun execution ->
+                                            splitComma relations
+                                            |> Result.bind (List.map contentHash >> collect)
+                                            |> Result.bind (fun relations ->
+                                                splitComma takeFailures
+                                                |> Result.bind (List.map takeFailure >> collect)
+                                                |> Result.bind (fun takeFailures ->
+                                                    decodeText body
+                                                    |> Result.bind decodeGenericHir
+                                                    |> Result.map (fun body ->
+                                                        { DefinitionKey = definition
+                                                          GenericParameters = genericParameters
+                                                          Constraints = constraints
+                                                          Parameters = parameters
+                                                          ResultType = resultType
+                                                          FailureType = failureType
+                                                          IsCleanup = effects[0]
+                                                          Pure = effects[1]
+                                                          NoAlloc = effects[2]
+                                                          MayPanic = effects[3]
+                                                          MayTrap = effects[4]
+                                                          Execution = execution
+                                                          Relations = relations
+                                                          TakeFailureDispositions = takeFailures
+                                                          Body = body })))))))))))
+        | _ -> Error(Malformed "BKI151 invalid generic definition")
+
+    let encodeGeneric (value: GenericCapsule) =
+        canonicalRows
+            [ String.concat
+                  "\t"
+                  [ StableKey.value value.DefinitionKey
+                    StableKey.value value.BodyKey
+                    value.Cohort |> encodeText
+                    value.PrivateClosure
+                    |> List.map StableKey.value
+                    |> List.sort
+                    |> String.concat ","
+                    value.RelationInputs
+                    |> List.map ContentHash.value
+                    |> List.sort
+                    |> String.concat ","
+                    value.Definitions
+                    |> List.sortBy _.DefinitionKey
+                    |> List.map encodeGenericDefinition
+                    |> String.concat "\n"
+                    |> encodeText
+                    value.Applications
+                    |> List.sortBy _.ApplicationKey
+                    |> List.map (fun application ->
+                        String.concat
+                            ":"
+                            [ StableKey.value application.ApplicationKey
+                              StableKey.value application.TemplateKey
+                              application.ArgumentKeys |> List.map StableKey.value |> String.concat ";"
+                              if application.Concrete then "1" else "0" ])
+                    |> String.concat ","
+                    value.PrivateDeclarations |> encodeDeclarations |> Convert.ToBase64String
+                    value.PrivateTypeApplications
+                    |> encodeTypeApplications
+                    |> Convert.ToBase64String
+                    value.PrivateFixedArrays |> encodeFixedArrays |> Convert.ToBase64String
+                    value.PrivateConformances |> encodeConformances |> Convert.ToBase64String ] ]
+        |> utf8.GetBytes
+
+    let decodeGeneric (expectedHash: ContentHash) (bytes: byte array) =
+        let nested decode value =
+            try
+                Convert.FromBase64String value |> decode
+            with :? FormatException ->
+                Error(Malformed "BKI154 invalid generic closure encoding")
+
+        let application value =
+            splitDelimited ':' 4 "BKI155 invalid generic application" value
+            |> Result.bind (function
+                | [| application; template; arguments; concrete |] ->
+                    key application
+                    |> Result.bind (fun application ->
+                        key template
+                        |> Result.bind (fun template ->
+                            (if String.IsNullOrEmpty arguments then
+                                 Ok []
+                             else
+                                 splitDelimited ';' maxRows "BKI155 invalid generic application arguments" arguments
+                                 |> Result.bind (Array.toList >> List.map key >> collect))
+                            |> Result.bind (fun arguments ->
+                                (match concrete with
+                                 | "0" -> Ok false
+                                 | "1" -> Ok true
+                                 | _ -> Error(Malformed "BKI155 invalid generic application concrete flag"))
+                                |> Result.map (fun concrete ->
+                                    { ApplicationKey = application
+                                      TemplateKey = template
+                                      ArgumentKeys = arguments
+                                      Concrete = concrete }))))
+                | _ -> Error(Malformed "BKI155 invalid generic application"))
+
+        decodeRows bytes
+        |> Result.bind (function
+            | [ row ] ->
+                match splitTabs 11 row with
+                | Ok [| definition
+                        body
+                        cohort
+                        closure
+                        relations
+                        definitions
+                        applications
+                        privateDeclarations
+                        privateTypeApplications
+                        privateFixedArrays
+                        privateConformances |] ->
+                    key definition
+                    |> Result.bind (fun definition ->
+                        key body
+                        |> Result.bind (fun body ->
+                            decodeText cohort
+                            |> Result.bind (fun cohort ->
+                                splitComma closure
+                                |> Result.bind (List.map key >> collect)
+                                |> Result.bind (fun closure ->
+                                    splitComma relations
+                                    |> Result.bind (List.map contentHash >> collect)
+                                    |> Result.bind (fun relations ->
+                                        decodeText definitions
+                                        |> Result.bind (fun definitions ->
+                                            let values =
+                                                if String.IsNullOrEmpty definitions then
+                                                    []
+                                                else
+                                                    definitions.Split('\n') |> Array.toList
+
+                                            values
+                                            |> List.map decodeGenericDefinition
+                                            |> collect
+                                            |> Result.bind (fun definitions ->
+                                                splitComma applications
+                                                |> Result.bind (List.map application >> collect)
+                                                |> Result.bind (fun applications ->
+                                                    nested decodeDeclarations privateDeclarations
+                                                    |> Result.bind (fun privateDeclarations ->
+                                                        nested decodeTypeApplications privateTypeApplications
+                                                        |> Result.bind (fun privateTypeApplications ->
+                                                            nested decodeFixedArrays privateFixedArrays
+                                                            |> Result.bind (fun privateFixedArrays ->
+                                                                nested decodeConformances privateConformances
+                                                                |> Result.map (fun privateConformances ->
+                                                                    { Hash = expectedHash
+                                                                      DefinitionKey = definition
+                                                                      BodyKey = body
+                                                                      PrivateClosure = closure
+                                                                      RelationInputs = relations
+                                                                      Cohort = cohort
+                                                                      Definitions = definitions
+                                                                      Applications = applications
+                                                                      PrivateDeclarations =
+                                                                        privateDeclarations
+                                                                      PrivateTypeApplications =
+                                                                        privateTypeApplications
+                                                                      PrivateFixedArrays =
+                                                                        privateFixedArrays
+                                                                      PrivateConformances =
+                                                                        privateConformances }))))))))))))
+                | _ -> Error(Malformed "BKI118 invalid generic capsule")
+            | _ -> Error(Malformed "BKI118 invalid generic capsule"))
+
+    let encodeTarget (value: TargetOverlay) =
+        let layouts =
+            value.Layouts
+            |> List.map (fun (key, layout) ->
+                StableKey.value key + ":" + encodeText $"{layout.Size}:{layout.Alignment}")
+            |> List.sort
+            |> String.concat ","
+
+        canonicalRows [ String.concat "\t" [ encodeText value.Triple; string value.PointerBits; layouts ] ]
+        |> utf8.GetBytes
+
+    let validLayout value =
+        value.Size >= 0
+        && value.Alignment > 0
+        && value.Alignment <= 65536
+        && (value.Alignment &&& (value.Alignment - 1)) = 0
+        && (value.Size = 0 || value.Size % value.Alignment = 0)
+
+    let decodeLayout value =
+        decodeText value
+        |> Result.bind (fun value ->
+            match value.Split(':') with
+            | [| size; alignment |] ->
+                match Int32.TryParse size, Int32.TryParse alignment with
+                | (true, size), (true, alignment) -> Ok { Size = size; Alignment = alignment }
+                | _ -> Error(Malformed "BKI216 invalid target layout")
+            | _ -> Error(Malformed "BKI216 invalid target layout"))
+
+    let validTriple (value: string) =
+        not (String.IsNullOrWhiteSpace value)
+        && value.Length <= 120
+        && Regex.IsMatch(value, "^[a-z0-9_]+(?:-[a-z0-9_]+)+$", RegexOptions.CultureInvariant)
+
+    let realizedFixedArrayKeys
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        (fixedArrays: FixedArrayContract list)
+        =
+        let realized = HashSet<StableKey>()
+
+        BuiltinTypeIdentity.all
+        |> List.map (fst >> BuiltinTypeIdentity.stableKey)
+        |> List.iter (fun value -> StableKey.create value |> Result.iter (realized.Add >> ignore))
+
+        declarations
+        |> List.iter (fun declaration ->
+            match declaration.Shape with
+            | TypeDeclaration shape when shape.GenericParameters.IsEmpty ->
+                match shape.Kind with
+                | OpaqueContract _ -> ()
+                | _ -> realized.Add declaration.DeclarationKey |> ignore
+            | _ -> ())
+
+        let pending = Dictionary<StableKey, int>()
+        let dependents = Dictionary<StableKey, ResizeArray<StableKey>>()
+
+        let add key dependencies =
+            let dependencies =
+                dependencies |> List.distinct |> List.filter (realized.Contains >> not)
+
+            pending[key] <- dependencies.Length
+
+            for dependency in dependencies do
+                match dependents.TryGetValue dependency with
+                | true, values -> values.Add key
+                | false, _ -> dependents[dependency] <- ResizeArray([ key ])
+
+        typeApplications
+        |> List.iter (fun application -> add application.TypeKey application.ArgumentKeys)
+
+        fixedArrays
+        |> List.iter (fun array -> add array.TypeKey [ array.ElementTypeKey ])
+
+        let ready = Queue<StableKey>(realized)
+
+        for KeyValue(key, count) in pending do
+            if count = 0 && realized.Add key then
+                ready.Enqueue key
+
+        while ready.Count > 0 do
+            let key = ready.Dequeue()
+
+            match dependents.TryGetValue key with
+            | true, values ->
+                for dependent in values do
+                    pending[dependent] <- pending[dependent] - 1
+
+                    if pending[dependent] = 0 && realized.Add dependent then
+                        ready.Enqueue dependent
+            | false, _ -> ()
+
+        fixedArrays
+        |> List.choose (fun array ->
+            if realized.Contains array.TypeKey then
+                Some array.TypeKey
+            else
+                None)
+        |> Set.ofList
+
+    let validFixedArrayLayouts fixedArrays (target: TargetOverlay) =
+        if
+            (target.PointerBits <> 32 && target.PointerBits <> 64)
+            || (target.Layouts
+                |> List.exists (fun (_, layout) -> layout.Size < 0 || layout.Alignment <= 0))
+            || (target.Layouts |> List.map fst |> Set.ofList |> Set.count)
+               <> target.Layouts.Length
+        then
+            false
+        else
+            let layouts = target.Layouts |> Map.ofList
+            let resolved = Dictionary<StableKey, uint64 * int>()
+
+            let builtin key =
+                match StableKey.value key with
+                | "buk.builtin/i32"
+                | "buk.builtin/AllocError" -> Some(4UL, 4)
+                | "buk.builtin/i64" -> Some(8UL, 8)
+                | "buk.builtin/u8"
+                | "buk.builtin/bool" -> Some(1UL, 1)
+                | "buk.builtin/u16" -> Some(2UL, 2)
+                | "buk.builtin/u32" -> Some(4UL, 4)
+                | "buk.builtin/usize" -> Some(uint64 (target.PointerBits / 8), target.PointerBits / 8)
+                | "buk.builtin/Unit" -> Some(0UL, 1)
+                | "buk.builtin/StringView" -> Some(uint64 (target.PointerBits / 4), target.PointerBits / 8)
+                | "buk.builtin/Allocator" -> Some(uint64 (target.PointerBits / 4), target.PointerBits / 8)
+                | _ ->
+                    Map.tryFind key layouts
+                    |> Option.map (fun value -> uint64 value.Size, value.Alignment)
+
+            let arrays =
+                fixedArrays |> List.map (fun array -> array.TypeKey, array) |> Map.ofList
+
+            let pending = HashSet<StableKey>(arrays.Keys)
+            let dependents = Dictionary<StableKey, ResizeArray<StableKey>>()
+            let ready = Queue<StableKey>()
+            let mutable valid = true
+
+            let resolve key (elementSize, alignment) =
+                let array = arrays[key]
+
+                let stride =
+                    if elementSize = 0UL then
+                        0UL
+                    else
+                        ((elementSize + uint64 alignment - 1UL) / uint64 alignment) * uint64 alignment
+
+                if
+                    (target.PointerBits = 32 && array.Length > uint64 UInt32.MaxValue)
+                    || (stride <> 0UL && array.Length > uint64 Int32.MaxValue / stride)
+                then
+                    valid <- false
+                else
+                    let expectedSize = stride * array.Length
+
+                    match Map.tryFind key layouts with
+                    | Some actual when uint64 actual.Size = expectedSize && actual.Alignment = alignment ->
+                        resolved[key] <- expectedSize, alignment
+                        pending.Remove key |> ignore
+                        ready.Enqueue key
+                    | _ -> valid <- false
+
+            for KeyValue(key, array) in arrays do
+                if arrays.ContainsKey array.ElementTypeKey then
+                    match dependents.TryGetValue array.ElementTypeKey with
+                    | true, values -> values.Add key
+                    | false, _ -> dependents[array.ElementTypeKey] <- ResizeArray([ key ])
+                else
+                    match builtin array.ElementTypeKey with
+                    | Some element -> resolve key element
+                    | None -> valid <- false
+
+            while valid && ready.Count > 0 do
+                let key = ready.Dequeue()
+
+                match dependents.TryGetValue key, resolved.TryGetValue key with
+                | (true, values), (true, element) -> values |> Seq.iter (fun dependent -> resolve dependent element)
+                | _ -> ()
+
+            valid && pending.Count = 0
+
+    let decodeTarget (expectedHash: ContentHash) (bytes: byte array) =
+        decodeRows bytes
+        |> Result.bind (function
+            | [ row ] ->
+                match splitTabs 3 row with
+                | Ok [| triple; pointerBits; layouts |] ->
+                    decodeText triple
+                    |> Result.bind (fun triple ->
+                        if not (validTriple triple) then
+                            Error(VerificationFailed "BKI218 invalid target triple")
+                        else
+                            match Int32.TryParse pointerBits with
+                            | true, bits when bits = 32 || bits = 64 ->
+                                parsePairs key decodeLayout layouts
+                                |> Result.bind (fun layouts ->
+                                    if
+                                        layouts.Length <> (layouts |> List.map fst |> Set.ofList |> Set.count)
+                                        || layouts |> List.exists (snd >> validLayout >> not)
+                                    then
+                                        Error(VerificationFailed "BKI216 invalid target layout")
+                                    else
+                                        Ok
+                                            { Hash = expectedHash
+                                              Triple = triple
+                                              PointerBits = bits
+                                              Layouts = layouts })
+                            | _ -> Error(VerificationFailed "BKI202 invalid pointer width"))
+                | _ -> Error(Malformed "BKI119 invalid target overlay")
+            | _ -> Error(Malformed "BKI119 invalid target overlay"))
+
+    let encodeTooling (value: ToolingCompanion) =
+        value.Declarations
+        |> List.map (fun (key, text) -> StableKey.value key + "\t" + encodeText text)
+        |> canonicalRows
+        |> utf8.GetBytes
+
+    let decodeTooling (expectedHash: ContentHash) (bytes: byte array) =
+        decodeRows bytes
+        |> Result.bind (fun rows ->
+            if rows <> List.sort rows || rows.Length <> (rows |> Set.ofList |> Set.count) then
+                Error(Malformed "BKI142 noncanonical tooling companion")
+            else
+                rows
+                |> List.map (fun row ->
+                    match splitTabs 2 row with
+                    | Ok [| declaration; text |] ->
+                        key declaration
+                        |> Result.bind (fun declaration ->
+                            decodeText text |> Result.map (fun text -> declaration, text))
+                    | _ -> Error(Malformed "BKI120 invalid tooling companion"))
+                |> collect)
+        |> Result.map (fun declarations ->
+            { Hash = expectedHash
+              Declarations = declarations })
+
+    let encodeNative (value: NativeCompanion) =
+        value.Requirements |> List.map StableKey.value |> canonicalRows |> utf8.GetBytes
+
+    let decodeNative (expectedHash: ContentHash) (bytes: byte array) =
+        decodeRows bytes
+        |> Result.bind (fun rows ->
+            if rows <> List.sort rows || rows.Length <> (rows |> Set.ofList |> Set.count) then
+                Error(Malformed "BKI143 noncanonical native companion")
+            else
+                rows |> List.map key |> collect)
+        |> Result.map (fun requirements ->
+            { Hash = expectedHash
+              Requirements = requirements })
+
+    let manifestUnsigned
+        (authority: ContentHash)
+        (package: StableKey)
+        (cohort: string)
+        (publicContract: ContentHash)
+        (sections: (string * ContentHash) list)
+        =
+        ([ $"package\t{StableKey.value package}"
+           $"cohort\t{encodeText cohort}"
+           $"public\t{ContentHash.value publicContract}"
+           $"authority\t{ContentHash.value authority}" ]
+         @ (sections
+            |> List.sortBy fst
+            |> List.map (fun (name, hash) -> $"section\t{encodeText name}\t{ContentHash.value hash}")))
+        |> String.concat "\n"
+        |> fun value -> value + "\n"
+
+    let signature (signer: ProjectionSigner) (unsigned: string) =
+        use authority = RSA.Create()
+        let mutable read = 0
+        authority.ImportPkcs8PrivateKey(signer.PrivateKey, &read)
+
+        authority.SignData(utf8.GetBytes unsigned, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+        |> Convert.ToBase64String
+
+    let encodeManifest (signer: ProjectionSigner) package cohort publicContract sections =
+        let unsigned =
+            manifestUnsigned signer.Authority package cohort publicContract sections
+
+        unsigned + $"signature\t{signature signer unsigned}\n" |> utf8.GetBytes
+
+    let decodeManifest (bytes: byte array) =
+        decodeRows bytes
+        |> Result.bind (function
+            | packageRow :: cohortRow :: publicRow :: authorityRow :: rest ->
+                match
+                    splitTabs 2 packageRow,
+                    splitTabs 2 cohortRow,
+                    splitTabs 2 publicRow,
+                    splitTabs 2 authorityRow,
+                    List.tryLast rest
+                with
+                | Ok [| "package"; package |],
+                  Ok [| "cohort"; cohort |],
+                  Ok [| "public"; publicHash |],
+                  Ok [| "authority"; authority |],
+                  Some signatureRow ->
+                    match splitTabs 2 signatureRow with
+                    | Ok [| "signature"; signature |] when signature.Length <= 512 ->
+                        key package
+                        |> Result.bind (fun package ->
+                            decodeText cohort
+                            |> Result.bind (fun cohort ->
+                                contentHash publicHash
+                                |> Result.bind (fun publicHash ->
+                                    contentHash authority
+                                    |> Result.bind (fun authority ->
+                                        rest
+                                        |> List.take (rest.Length - 1)
+                                        |> List.map (fun row ->
+                                            match splitTabs 3 row with
+                                            | Ok [| "section"; name; hash |] ->
+                                                decodeText name
+                                                |> Result.bind (fun name ->
+                                                    contentHash hash |> Result.map (fun hash -> name, hash))
+                                            | _ -> Error(Malformed "BKI121 invalid manifest section"))
+                                        |> collect
+                                        |> Result.map (fun sections ->
+                                            { Package = package
+                                              Cohort = cohort
+                                              PublicContract = publicHash
+                                              Authority = authority
+                                              Sections = sections
+                                              Signature = signature })))))
+                    | _ -> Error(Malformed "BKI122 missing signature")
+                | _ -> Error(Malformed "BKI123 invalid manifest")
+            | _ -> Error(Malformed "BKI123 invalid manifest"))
+
+    let validateSectionName (name: string) =
+        name.Length > 0
+        && name.Length <= 240
+        && not (
+            name.StartsWith('/')
+            || name.Contains('\\')
+            || name.Split('/') |> Array.contains ".."
+        )
+        && Regex.IsMatch(name, "^[a-z0-9][a-z0-9._/-]*$", RegexOptions.CultureInvariant)
+
+    let writeArchive (path: string) (sections: (string * byte array) list) =
+        let sections = sections |> List.sortBy fst
+
+        if
+            sections.Length > maxSections
+            || sections.Length <> (sections |> List.map fst |> Set.ofList |> Set.count)
+            || sections
+               |> List.exists (fun (name, bytes) -> not (validateSectionName name) || bytes.Length > maxSectionBytes)
+        then
+            Error(Malformed "BKI124 invalid section set")
+        else
+            let entries =
+                sections
+                |> List.map (fun (name, bytes) -> name, bytes, ContentHash.ofBytes bytes)
+
+            let directoryLength =
+                entries
+                |> List.sumBy (fun (name, _, _) -> 2 + utf8.GetByteCount name + 8 + 4 + 64)
+
+            let mutable offset = int64 (magic.Length + 4 + directoryLength)
+
+            use stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None)
+            stream.Write magic
+            let count = Array.zeroCreate<byte> 4
+            BinaryPrimitives.WriteInt32LittleEndian(count, entries.Length)
+            stream.Write count
+
+            for name, bytes, hash in entries do
+                let nameBytes = utf8.GetBytes name
+                let length = Array.zeroCreate<byte> 2
+                BinaryPrimitives.WriteUInt16LittleEndian(length, uint16 nameBytes.Length)
+                stream.Write length
+                stream.Write nameBytes
+                let offsetBytes = Array.zeroCreate<byte> 8
+                BinaryPrimitives.WriteInt64LittleEndian(offsetBytes, offset)
+                stream.Write offsetBytes
+                let sectionLength = Array.zeroCreate<byte> 4
+                BinaryPrimitives.WriteInt32LittleEndian(sectionLength, bytes.Length)
+                stream.Write sectionLength
+                stream.Write(utf8.GetBytes(ContentHash.value hash))
+                offset <- offset + int64 bytes.Length
+
+            for _, bytes, _ in entries do
+                stream.Write bytes
+
+            Ok()
+
+    let publicContractHash declarations typeApplications fixedArrays conformances relationHashes =
+        let publicDeclarations =
+            declarations
+            |> List.map (fun declaration ->
+                { declaration with
+                    GenericCapsule = None
+                    CodeSymbol = None })
+            |> encodeDeclarations
+
+        [ ContentHash.value (ContentHash.ofBytes publicDeclarations)
+          ContentHash.value (ContentHash.ofBytes (encodeTypeApplications typeApplications))
+          ContentHash.value (ContentHash.ofBytes (encodeFixedArrays fixedArrays))
+          ContentHash.value (ContentHash.ofBytes conformances)
+          relationHashes
+          |> List.distinct
+          |> List.sort
+          |> List.map ContentHash.value
+          |> String.concat "|" ]
+        |> String.concat "|"
+        |> hashText

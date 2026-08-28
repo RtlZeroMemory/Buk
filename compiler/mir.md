@@ -63,6 +63,13 @@ Catch redirects a failure continuation. Attempt joins it into Result data. Try
 branches Result data back to failure. Typed failure is not immediately lowered
 to a tag.
 
+Ordinary integer arithmetic remains `MirCheckedBinary` through CodegenReady.
+Add/subtract/multiply lower through LLVM overflow intrinsics; divide and
+remainder branch around zero and signed MIN/-1 before the raw operation. Every
+invalid edge enters the ordinary Panic continuation and its expanded cleanup.
+Only authenticated proof may remove a check; there is no parallel unchecked
+lowering for an admitted ordinary operator.
+
 Ordinary Branch plus Return, Fail, Break/Continue CFG edges, Panic, Trap, and
 other Never-producing terminators own divergence. MIR has no standalone Guard
 operation. Compile-time metadata has already been consumed and creates no

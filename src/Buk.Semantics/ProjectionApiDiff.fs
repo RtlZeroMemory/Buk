@@ -1,0 +1,133 @@
+namespace Buk.Semantics
+
+[<RequireQualifiedAccess>]
+module ProjectionApiDiff =
+    let semanticDiff (before: DeclarationContract list) (after: DeclarationContract list) =
+        let index (values: DeclarationContract list) =
+            values |> List.map (fun value -> value.DeclarationKey, value) |> Map.ofList
+
+        let before = index before
+        let after = index after
+
+        let keys =
+            Set.union (before |> Map.keys |> Set.ofSeq) (after |> Map.keys |> Set.ofSeq)
+
+        keys
+        |> Seq.choose (fun key ->
+            match Map.tryFind key before, Map.tryFind key after with
+            | None, Some _ -> Some(Added key)
+            | Some _, None -> Some(Removed key)
+            | Some(left: DeclarationContract), Some(right: DeclarationContract) ->
+                let kind =
+                    function
+                    | TypeDeclaration value -> box value.Kind
+                    | FunctionDeclaration _ -> box "function"
+                    | InterfaceDeclaration _ -> box "interface"
+
+                let ownership =
+                    function
+                    | TypeDeclaration value -> box (value.MoveOnlyRoot, value.MustDropRoot)
+                    | FunctionDeclaration value -> box (value.Parameters |> List.map (fun parameter -> parameter.Mode))
+                    | InterfaceDeclaration _ -> box "nominal-static"
+
+                let failure =
+                    function
+                    | FunctionDeclaration value -> box (value.FailureType, value.TakeFailureDispositions)
+                    | _ -> box None
+
+                let execution =
+                    function
+                    | FunctionDeclaration value -> Some value.Execution
+                    | _ -> None
+
+                let signature =
+                    function
+                    | TypeDeclaration value ->
+                        box (
+                            value.GenericParameters,
+                            value.Fields,
+                            value.Cases,
+                            match value.Kind with
+                            | OpaqueContract key -> Some key
+                            | _ -> None
+                        )
+                    | FunctionDeclaration value ->
+                        box (
+                            value.GenericParameters,
+                            value.Constraints,
+                            value.IsCleanup,
+                            value.HasReceiver,
+                            value.Parameters
+                            |> List.map (fun parameter -> parameter.Name, parameter.Role, parameter.TypeKey),
+                            value.ResultType,
+                            value.Pure,
+                            value.NoAlloc,
+                            value.MayPanic,
+                            value.MayTrap
+                        )
+                    | InterfaceDeclaration value -> box value
+
+                let changes =
+                    [ if kind left.Shape <> kind right.Shape then
+                          "kind"
+                      if signature left.Shape <> signature right.Shape then
+                          "signature"
+                      if ownership left.Shape <> ownership right.Shape then
+                          "ownership"
+                      if failure left.Shape <> failure right.Shape then
+                          "failure"
+                      if execution left.Shape <> execution right.Shape then
+                          "execution"
+                      if left.Relations <> right.Relations then
+                          "relation" ]
+
+                if changes.IsEmpty then
+                    None
+                else
+                    Some(Changed(key, changes))
+            | None, None -> None)
+        |> Seq.toList
+
+    let semanticPackageDiff
+        beforeDeclarations
+        beforeFixedArrays
+        beforeConformances
+        afterDeclarations
+        afterFixedArrays
+        afterConformances
+        =
+        let declarationChanges = semanticDiff beforeDeclarations afterDeclarations
+
+        let fixedArrayIndex (values: FixedArrayContract list) =
+            values |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+        let beforeArrays = fixedArrayIndex beforeFixedArrays
+        let afterArrays = fixedArrayIndex afterFixedArrays
+
+        let fixedArrayChanges =
+            Set.union (beforeArrays |> Map.keys |> Set.ofSeq) (afterArrays |> Map.keys |> Set.ofSeq)
+            |> Seq.choose (fun key ->
+                match Map.tryFind key beforeArrays, Map.tryFind key afterArrays with
+                | None, Some _ -> Some(Added key)
+                | Some _, None -> Some(Removed key)
+                | Some left, Some right when left <> right -> Some(Changed(key, [ "native-array" ]))
+                | _ -> None)
+            |> Seq.toList
+
+        let index (values: ConformanceContract list) =
+            values |> List.map (fun value -> value.ConformanceKey, value) |> Map.ofList
+
+        let before = index beforeConformances
+        let after = index afterConformances
+
+        let conformanceChanges =
+            Set.union (before |> Map.keys |> Set.ofSeq) (after |> Map.keys |> Set.ofSeq)
+            |> Seq.choose (fun key ->
+                match Map.tryFind key before, Map.tryFind key after with
+                | None, Some _ -> Some(Added key)
+                | Some _, None -> Some(Removed key)
+                | Some left, Some right when left <> right -> Some(Changed(key, [ "conformance" ]))
+                | _ -> None)
+            |> Seq.toList
+
+        declarationChanges @ fixedArrayChanges @ conformanceChanges

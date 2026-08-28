@@ -5,12 +5,15 @@ open System.Collections.Generic
 open System.Threading
 open Buk.Base
 
-type QueryKey = private QueryKey of string
+type QueryKey<'result> = private QueryKey of string
 
 [<RequireQualifiedAccess>]
 module QueryKey =
-    let create value = QueryKey value
+    let create<'result> value : QueryKey<'result> = QueryKey value
     let value (QueryKey value) = value
+
+[<Struct>]
+type private QueryIdentity = { Name: string; ResultType: Type }
 
 type CacheDisposition =
     | Hit
@@ -36,17 +39,23 @@ type private CacheEntry =
     { Value: obj; Fingerprint: ContentHash }
 
 type QueryExecutor() =
-    let cache = Dictionary<string, CacheEntry>(StringComparer.Ordinal)
-    let stale = Dictionary<string, CacheEntry>(StringComparer.Ordinal)
-    let dependencies = Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
+    let cache = Dictionary<QueryIdentity, CacheEntry>()
+    let stale = Dictionary<QueryIdentity, CacheEntry>()
+    let dependencies = Dictionary<QueryIdentity, HashSet<QueryIdentity>>()
 
-    let reverseDependencies =
-        Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
+    let reverseDependencies = Dictionary<QueryIdentity, HashSet<QueryIdentity>>()
 
-    let observed = Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
-    let dirty = HashSet<string>(StringComparer.Ordinal)
-    let records = Dictionary<string, QueryRecord>(StringComparer.Ordinal)
-    let stack = ResizeArray<string>()
+    let observed = Dictionary<QueryIdentity, HashSet<QueryIdentity>>()
+    let dirty = HashSet<QueryIdentity>()
+    let records = Dictionary<QueryIdentity, QueryRecord>()
+    let stack = ResizeArray<QueryIdentity>()
+
+    let display (identity: QueryIdentity) = identity.Name
+
+    let dependencyNames key =
+        match dependencies.TryGetValue key with
+        | true, values -> values |> Seq.map display |> Seq.sort |> Seq.toList
+        | false, _ -> []
 
     let rec markDirty key =
         if dirty.Add key then
@@ -85,13 +94,15 @@ type QueryExecutor() =
                 match reverseDependencies.TryGetValue dependency with
                 | true, existing -> existing
                 | false, _ ->
-                    let created = HashSet<string>(StringComparer.Ordinal)
+                    let created = HashSet<QueryIdentity>()
                     reverseDependencies[dependency] <- created
                     created
 
             parents.Add key |> ignore
 
-    member _.Invalidate(QueryKey key) =
+    member _.Invalidate<'T>(QueryKey name: QueryKey<'T>) =
+        let key = { Name = name; ResultType = typeof<'T> }
+
         match cache.TryGetValue key with
         | true, entry ->
             cache.Remove key |> ignore
@@ -100,12 +111,13 @@ type QueryExecutor() =
 
         markDirty key
 
-    member _.Dependencies(QueryKey key) =
-        match dependencies.TryGetValue key with
-        | true, values -> values |> Seq.sort |> Seq.toList
-        | false, _ -> []
+    member _.Dependencies<'T>(QueryKey name: QueryKey<'T>) =
+        let key = { Name = name; ResultType = typeof<'T> }
+        dependencyNames key
 
-    member _.Record(QueryKey key) =
+    member _.Record<'T>(QueryKey name: QueryKey<'T>) =
+        let key = { Name = name; ResultType = typeof<'T> }
+
         match records.TryGetValue key with
         | true, value -> Some value
         | false, _ -> None
@@ -115,11 +127,13 @@ type QueryExecutor() =
 
     member this.Evaluate<'T, 'error>
         (
-            QueryKey key,
+            QueryKey name: QueryKey<'T>,
             cancellation: CancellationToken,
             compute: unit -> Result<'T, 'error>,
             fingerprint: 'T -> ContentHash
         ) =
+        let key = { Name = name; ResultType = typeof<'T> }
+
         if stack.Count > 0 then
             let parent = stack[stack.Count - 1]
 
@@ -127,7 +141,7 @@ type QueryExecutor() =
                 match observed.TryGetValue parent with
                 | true, value -> value
                 | false, _ ->
-                    let value = HashSet<string>(StringComparer.Ordinal)
+                    let value = HashSet<QueryIdentity>()
                     observed[parent] <- value
                     value
 
@@ -135,7 +149,7 @@ type QueryExecutor() =
 
         if cancellation.IsCancellationRequested then
             records[key] <-
-                { Key = key
+                { Key = name
                   Dependencies = []
                   Fingerprint = None
                   Disposition = CancelledRun
@@ -146,19 +160,19 @@ type QueryExecutor() =
             let start = stack.IndexOf key
 
             records[key] <-
-                { Key = key
+                { Key = name
                   Dependencies = []
                   Fingerprint = None
                   Disposition = CycleRun
                   Why = "query cycle detected" }
 
-            Error(Cycle((stack |> Seq.skip start |> Seq.toList) @ [ key ]))
+            Error(Cycle((stack |> Seq.skip start |> Seq.map display |> Seq.toList) @ [ name ]))
         else
             match cache.TryGetValue key with
             | true, entry when not (dirty.Contains key) ->
                 records[key] <-
-                    { Key = key
-                      Dependencies = this.Dependencies(QueryKey key)
+                    { Key = name
+                      Dependencies = dependencyNames key
                       Fingerprint = Some entry.Fingerprint
                       Disposition = Hit
                       Why = "successful cache entry" }
@@ -171,7 +185,7 @@ type QueryExecutor() =
                     stale[key] <- entry
                 | false, _ -> ()
 
-                observed[key] <- HashSet<string>(StringComparer.Ordinal)
+                observed[key] <- HashSet<QueryIdentity>()
                 stack.Add key
 
                 let computed =
@@ -188,11 +202,11 @@ type QueryExecutor() =
 
                 match computed with
                 | Error problem ->
-                    let edges = observed[key] |> Seq.sort |> Seq.toList
+                    let edges = observed[key] |> Seq.map display |> Seq.sort |> Seq.toList
                     observed.Remove key |> ignore
 
                     records[key] <-
-                        { Key = key
+                        { Key = name
                           Dependencies = edges
                           Fingerprint = None
                           Disposition =
@@ -228,8 +242,8 @@ type QueryExecutor() =
                           Fingerprint = resultFingerprint }
 
                     records[key] <-
-                        { Key = key
-                          Dependencies = this.Dependencies(QueryKey key)
+                        { Key = name
+                          Dependencies = dependencyNames key
                           Fingerprint = Some resultFingerprint
                           Disposition = disposition
                           Why = why }

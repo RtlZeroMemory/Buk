@@ -431,7 +431,10 @@ module Abi =
                     if
                         function'.Blocks
                         |> List.exists (fun block ->
-                            block.Terminator = Some MirPanic || Pipeline.blockHasCheckedIndex block)
+                            match block.Terminator with
+                            | Some MirPanic
+                            | Some(MirCheckedBinary _) -> true
+                            | _ -> Pipeline.blockHasCheckedIndex block)
                     then
                         Some function'.FunctionId
                     else

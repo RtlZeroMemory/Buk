@@ -79,6 +79,12 @@ Bombaster is later systems stress dogfood and is not an alpha blocker.
 **Async Core is nevertheless dependency-blocked until the Phase-5R Normal-Buk
 reconciliation receipt exists.**
 
+Phase 6 admission also consumes the validated pre-Async compiler-hardening
+receipt: checked arithmetic/Panic cleanup, authenticated `.bki` provenance,
+canonical compiler identities, generic StorageDestination, typed query identity,
+and the decomposed current compiler owners. This is an implementation-safety
+gate, not Async implementation or an advertised new application capability.
+
 The report states exact supported surface and target, Rift dogfood result,
 performance/size baseline, validation receipt, blockers, and nonclaims. It may
 not upgrade `implemented` to `validated` without executable evidence.

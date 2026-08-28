@@ -5,9 +5,16 @@
   <ItemGroup>
     <Compile Include="Diagnostics.fs" />
     <Compile Include="Query.fs" />
+    <Compile Include="Builtins.fs" />
     <Compile Include="SemanticContext.fs" />
+    <Compile Include="SemanticModel.fs" />
+    <Compile Include="SignatureBinding.fs" />
     <Compile Include="Binding.fs" />
+    <Compile Include="EntryPoint.fs" />
     <Compile Include="Hir.fs" />
+    <Compile Include="ProjectionContracts.fs" />
+    <Compile Include="ProjectionApiDiff.fs" />
+    <Compile Include="ProjectionEncoding.fs" />
     <Compile Include="Projection.fs" />
   </ItemGroup>
 </Project>

@@ -73,6 +73,12 @@ All tools use the same query engine. Latency comes from reuse/cutoff/focus, not
 duplicate compiler paths. Unsupported facts are omitted with an exact reason,
 never guessed from spelling or LLVM names.
 
+Each public query is named by `QueryKey<'T>`. The internal cache identity is the
+printable name plus the exact result `System.Type`; callers cannot evaluate an
+arbitrary string as an unrelated result type. Dependency records keep compact
+printable names, while invalidation, cycle detection, cancellation, retry, and
+fingerprint cutoff remain properties of the same serial in-memory executor.
+
 Service results crossing snapshots contain stable keys/content hashes and are
 rehydrated to current-snapshot handles. Stale dense IDs are never reused. A
 rebuild-cause explanation is the query record's actual dependency/cutoff story,

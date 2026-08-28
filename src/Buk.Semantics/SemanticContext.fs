@@ -24,6 +24,39 @@ type BuiltinTypes =
       OwnedArray: TypeId
       StringView: TypeId }
 
+[<RequireQualifiedAccess>]
+module BuiltinTypes =
+    let id builtins =
+        function
+        | BuiltinTypeIdentity.I32 -> builtins.I32
+        | BuiltinTypeIdentity.I64 -> builtins.I64
+        | BuiltinTypeIdentity.U8 -> builtins.U8
+        | BuiltinTypeIdentity.U16 -> builtins.U16
+        | BuiltinTypeIdentity.U32 -> builtins.U32
+        | BuiltinTypeIdentity.USize -> builtins.USize
+        | BuiltinTypeIdentity.Bool -> builtins.Bool
+        | BuiltinTypeIdentity.Unit -> builtins.Unit
+        | BuiltinTypeIdentity.StringView -> builtins.StringView
+        | BuiltinTypeIdentity.Allocator -> builtins.Allocator
+        | BuiltinTypeIdentity.AllocError -> builtins.AllocError
+        | BuiltinTypeIdentity.Box -> builtins.Box
+        | BuiltinTypeIdentity.View -> builtins.View
+        | BuiltinTypeIdentity.MutView -> builtins.MutView
+        | BuiltinTypeIdentity.Span -> builtins.Span
+        | BuiltinTypeIdentity.MutableSpan -> builtins.MutableSpan
+        | BuiltinTypeIdentity.List -> builtins.List
+        | BuiltinTypeIdentity.SmallList -> builtins.SmallList
+        | BuiltinTypeIdentity.SmallListIterator -> builtins.SmallListIterator
+        | BuiltinTypeIdentity.OwnedArray -> builtins.OwnedArray
+
+    let tryIdentity builtins typeId =
+        BuiltinTypeIdentity.all
+        |> List.tryPick (fun (identity, _) ->
+            if id builtins identity = typeId then
+                Some identity
+            else
+                None)
+
 type SemanticContext =
     private
         { NextModule: int

@@ -1,0 +1,888 @@
+namespace Buk.Tests
+
+open System
+open System.Diagnostics
+open System.IO
+open System.Text
+open System.Threading
+open Buk.Backend.Llvm
+open Buk.Base
+open Buk.Codegen
+open Buk.Compiler
+open Buk.Mir
+open Buk.Project
+open Buk.Semantics
+open Buk.SourceSyntax
+open Xunit
+
+type BackendTests() =
+    [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
+    member _.``zero sized aggregates emit without unproved pointer attributes``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; func Empty() { return; } func Value(Unit value): i32 { return 42; } export func Main(): i32 { return Value(Empty()); }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.DoesNotContain("noalias", artifact.LlvmText, StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain("nonnull", artifact.LlvmText, StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain("dereferenceable", artifact.LlvmText, StringComparison.OrdinalIgnoreCase)
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``layout plan owns aggregate offsets consumed by LLVM``() =
+        let mir =
+            Helpers.codegenReadySource
+                "module Main; struct Padded { bool Flag; i32 Value; } export func Main(): i32 { let value = Padded { Flag: true, Value: 42 }; if value.Flag { return value.Value; } return 0; }"
+
+        let unit = Abi.plan Helpers.target mir |> Helpers.get
+        let layout = unit.Layout.Types |> List.exactlyOne
+        Assert.Equal(8, layout.Size)
+        Assert.Equal(4, layout.Alignment)
+        Assert.Equal<int list>([ 0; 4 ], layout.Fields |> List.map _.Offset)
+        Assert.True(Backend.render unit |> Result.isOk)
+
+        let forgedLayout =
+            { layout with
+                Fields = { layout.Fields.Head with Offset = 1 } :: layout.Fields.Tail }
+
+        let forged =
+            { unit with
+                Layout =
+                    { unit.Layout with
+                        Types = [ forgedLayout ] } }
+
+        Assert.True(Backend.render forged |> Result.isError)
+
+        let captured = unit.Layout.CapturedCapabilities |> List.exactlyOne
+
+        let forgedCaptured =
+            { unit with
+                Layout =
+                    { unit.Layout with
+                        CapturedCapabilities = [ { captured with Size = 8 } ] } }
+
+        Assert.True(Backend.render forgedCaptured |> Result.isError)
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``LLVM verifies and emits object from CodegenReady``() =
+        let unit = Abi.plan Helpers.target (Helpers.codegenReady 42) |> Helpers.get
+
+        let artifact = Backend.emitObject unit |> Helpers.get
+
+        Assert.NotEmpty artifact.ObjectBytes
+        Assert.Contains("ret i32", artifact.LlvmText)
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``ABI target policy fails closed``() =
+        let unsupported =
+            { Helpers.target with
+                Triple = "unsupported" }
+
+        Assert.True(Abi.plan unsupported (Helpers.codegenReady 42) |> Result.isError)
+
+        let wrongLayout =
+            { Helpers.target with
+                DataLayout = "wrong" }
+
+        Assert.True(Abi.plan wrongLayout (Helpers.codegenReady 42) |> Result.isError)
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``backend rejects forged ABI before LLVM emission``() =
+        let unit = Abi.plan Helpers.target (Helpers.codegenReady 42) |> Helpers.get
+
+        let forged =
+            { unit with
+                Abi = { unit.Abi with ReturnType = "i64" } }
+
+        match Backend.render forged with
+        | Error message -> Assert.StartsWith("LLVM001", message)
+        | Ok _ -> failwith "forged ABI reached LLVM emission"
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``link plan rejects argument mutation and missing object``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-link-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+        let objectPath = Path.Combine(root, "main.obj")
+        File.WriteAllBytes(objectPath, [| 0uy |])
+
+        let plan =
+            LinkPlan.create
+                Helpers.target
+                (Helpers.executableOnPath "lld-link.exe")
+                objectPath
+                (Path.Combine(root, "main.exe"))
+                false
+
+        Assert.True(LinkPlan.verify plan |> Result.isOk)
+        Assert.True(LinkPlan.verify { plan with Arguments = [] } |> Result.isError)
+
+        Assert.True(LinkPlan.verify { plan with OutputPath = "." } |> Result.isError)
+
+        File.Delete objectPath
+        Assert.True(LinkPlan.verify plan |> Result.isError)
+
+type SemanticClosureTests() =
+    let kernelSource () =
+        Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, "lib", "Std.Kernel", "src", "kernel.buk")
+        |> File.ReadAllText
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``interface boundary keywords remain lossless typed syntax``() =
+        let tree =
+            Helpers.parse
+                "module Main; interface Reader { func Read(self): i32; } func Static(): opaque Reader { panic; } func Dynamic(erased Reader reader): i32 { return 0; } export func Main(): i32 { return 42; }"
+
+        Assert.Empty tree.Diagnostics
+        Assert.Equal(OpaqueInterfaceSyntax, tree.Functions[0].ReturnType.Value.Boundary)
+        Assert.Equal(ErasedInterfaceSyntax, tree.Functions[1].Parameters[0].Type.Boundary)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``represented opaque type stays nominal and reaches native layout``() =
+        let source =
+            "module Main; export opaque HashState: i32; export func Main(): i32 { return 42; }"
+
+        let context = Helpers.semanticContext ()
+
+        let hir =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify (Helpers.builtins context)
+            |> Helpers.get
+
+        let opaque =
+            (Hir.value hir).Types
+            |> List.find (fun (definition: HirTypeDefinition) -> definition.Name = "HashState")
+
+        Assert.Equal(HirOpaque(Helpers.i32 context), opaque.Kind)
+
+        let unit =
+            hir
+            |> Pipeline.lower (Helpers.builtins context)
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Result.bind (Abi.plan Helpers.target)
+            |> Helpers.get
+
+        let layout =
+            unit.Layout.Types |> List.find (fun layout -> layout.TypeId = opaque.TypeId)
+
+        Assert.Equal(4, layout.Size)
+        Assert.Equal(4, layout.Alignment)
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``canonical Std Kernel source binds and runs through an executable package``() =
+        let source = kernelSource ()
+        let context = Helpers.semanticContext ()
+        let module' = source |> Helpers.parse |> Binding.bindModule context |> Helpers.get
+
+        Assert.Equal("Std.Kernel", module'.Name)
+
+        Assert.Equal<string list>(
+            [ "CapacityError"
+              "HashState"
+              "Never"
+              "Option"
+              "Ordering"
+              "Rejected"
+              "Result" ],
+            (module'.Types @ (module'.TypeTemplates |> List.map _.Definition))
+            |> List.map _.Name
+            |> List.sort
+        )
+
+        Assert.Equal<string list>(
+            [ "Eq"; "From"; "Hash"; "Iterator"; "Ord" ],
+            module'.Interfaces |> List.map _.Name |> List.sort
+        )
+
+        let iterator =
+            module'.Interfaces |> List.find (fun interface' -> interface'.Name = "Iterator")
+
+        Assert.Single(iterator.AssociatedRelations) |> ignore
+        Assert.Empty(RelationDescriptor.relations iterator.Methods.Head.Relations)
+
+        let executableSource =
+            source.Replace("module Std.Kernel;", "module Main;")
+            + "\nexport func Main(): i32 { return Min(41, 42) + Max(1, 0); }\n"
+
+        let root = Helpers.tempSourcePackage executableSource
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("interface Eq { func Equals(self, Self other): bool; }")>]
+    [<InlineData("interface Eq { func Equals(self, Self other): bool; } interface Ord requires Self: Eq { func Compare(self, Self other): i32; }")>]
+    [<InlineData("interface From[S] { func From(S value): Self; }")>]
+    member _.``kernel interface contracts survive HIR verification``(declarations: string) =
+        let context = Helpers.semanticContext ()
+
+        let bound =
+            $"module Main; {declarations} export func Main(): i32 {{ return 42; }}"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+
+        bound
+        |> Hir.lower
+        |> Hir.verify (Helpers.builtins context)
+        |> function
+            | Ok _ -> ()
+            | Error problem -> failwith problem
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``interface prerequisites require nominal conformances``() =
+        let source =
+            "module Main; interface Eq { func Equals(self, Self other): bool; } interface Ord requires Self: Eq { func Compare(self, Self other): i32; } struct Number { func Equals(self, Number other): bool { return true; } func Compare(self, Number other): i32 { return 0; } } conform Number to Ord; export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM187")
+        | Ok _ -> failwith "missing interface prerequisite reached accepted semantics"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``explicit control ceilings reject panic implementations``() =
+        let source =
+            "module Main; interface PureRead { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct Bad { func Read(self): i32 { panic; } } conform Bad to PureRead; export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM191")
+        | Ok _ -> failwith "effectful implementation exceeded interface ceiling"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``no trap ceilings reject reserved List insertion``() =
+        let source =
+            "module Main; interface SafeAdd { func Add(self, change List[i32] values) [noalloc, no_panic, no_trap]; } struct Bad { func Add(self, change List[i32] values) { values.AddReserved(42); } } conform Bad to SafeAdd; export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM191")
+        | Ok _ -> failwith "trapping implementation exceeded interface ceiling"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``pure noalloc ceilings remain orthogonal to panic``() =
+        let source =
+            "module Main; interface PureRead { func Read(self): i32 [pure, noalloc]; } struct PanicRead { func Read(self): i32 { panic; } } conform PanicRead to PureRead; export func Main(): i32 { return 42; }"
+
+        let context = Helpers.semanticContext ()
+
+        source
+        |> Helpers.parse
+        |> Binding.bindModule context
+        |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify (Helpers.builtins context)
+        |> Helpers.get
+        |> ignore
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``opaque interface return keeps one static implementer through native execution``() =
+        let source =
+            "module Main; interface Reader { func Read(self): i32; } struct File { i32 Value; func Read(self): i32 { return self.Value; } } conform File to Reader; func Open(): opaque Reader { return File { Value: 42 }; } export func Main(): i32 { let reader = Open(); return reader.Read(); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``opaque return survives cleanup return spill natively``() =
+        let source =
+            "module Main; interface Reader { func Read(self): i32; } struct File { i32 Value; func Read(self): i32 { return self.Value; } } conform File to Reader; @must_drop struct Guard { i32 Value; @cleanup func Close(take self) { return; } } func Open(): opaque Reader { use guard = Guard { Value: 1 }; return File { Value: 42 }; } export func Main(): i32 { let reader = Open(); return reader.Read(); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``scoped erased interface dispatch is allocation free and native``() =
+        let source =
+            "module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { i32 Value; func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; } } conform File to Reader; func ReadDynamic(erased Reader reader): i32 { return reader.Read(); } func Through[T](T ignored): i32 { let file = File { Value: 42 }; return ReadDynamic(file); } export func Main(): i32 { return Through[i32](0); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("call i32 %", artifact.LlvmText)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``erased dispatch metadata and pack origin are authenticated``() =
+        let source =
+            "module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { i32 Value; func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; } } struct A[T] { T Value; } struct B[U] { U Value; } conform File to Reader; func ReadDynamic(erased Reader reader): i32 { return reader.Read(); } func Identity[T](T value): T { return value; } func Other[U](U value): U { return value; } export func Main(): i32 { let unused = A[i32] { Value: 0 }; let file = File { Value: 42 }; return ReadDynamic(file); }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let program =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let rec hirPack (value: HirExpression) =
+            match value.Kind with
+            | HirErasedPack _ -> Some value
+            | HirPass(_, _, _, _, nested) -> hirPack nested
+            | HirCall(_, _, _, arguments) -> arguments |> List.tryPick hirPack
+            | _ -> None
+
+        let main =
+            program.Bodies
+            |> List.find (fun body -> body.FunctionId = program.MainFunctionId)
+
+        let pack =
+            main.Statements
+            |> List.pick (function
+                | HirReturn(_, value, _) -> hirPack value
+                | _ -> None)
+
+        let forgedOrigin =
+            { program with
+                Bodies =
+                    program.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = main.FunctionId then
+                            { body with
+                                Statements = HirExpressionStatement(pack, pack.Origin) :: body.Statements }
+                        else
+                            body) }
+
+        Assert.Equal(Error "HIR052 invalid erased interface pack origin", Hir.verify builtins forgedOrigin)
+
+        Assert.Equal(
+            Error "HIR052 invalid erased interface metadata",
+            Hir.verify builtins { program with ErasedInterfaces = [] }
+        )
+
+        let erased = program.ErasedInterfaces |> List.exactlyOne
+
+        let forgedHiddenConformance =
+            { program with
+                Conformances =
+                    program.Conformances
+                    |> List.map (fun conformance ->
+                        { conformance with
+                            TargetTypeId = erased.TypeId }) }
+
+        Assert.Equal(
+            Error "HIR052 hidden type in interface or conformance metadata",
+            Hir.verify builtins forgedHiddenConformance
+        )
+
+        let forgedAssociatedIdentity =
+            { program with
+                Interfaces =
+                    program.Interfaces
+                    |> List.map (fun interface' ->
+                        { interface' with
+                            AssociatedTypes = (erased.TypeId, None) :: interface'.AssociatedTypes })
+                Conformances =
+                    program.Conformances
+                    |> List.map (fun conformance ->
+                        { conformance with
+                            AssociatedTypes = builtins.I32 :: conformance.AssociatedTypes }) }
+
+        Assert.Equal(Error "HIR011 duplicate type identity", Hir.verify builtins forgedAssociatedIdentity)
+
+        let forgedGenericIdentity =
+            { program with
+                FunctionTemplates =
+                    program.FunctionTemplates
+                    |> List.map (fun template ->
+                        { template with
+                            Parameters =
+                                template.Parameters
+                                |> List.map (fun parameter ->
+                                    { parameter with
+                                        TypeId = erased.TypeId }) }) }
+
+        Assert.Equal(Error "HIR011 duplicate type identity", Hir.verify builtins forgedGenericIdentity)
+
+        let firstGeneric = program.FunctionTemplates.Head.Parameters.Head.TypeId
+
+        let forgedUnrelatedGenericIdentity =
+            { program with
+                FunctionTemplates =
+                    program.FunctionTemplates
+                    |> List.mapi (fun index template ->
+                        if index = 1 then
+                            { template with
+                                Parameters =
+                                    template.Parameters
+                                    |> List.map (fun parameter -> { parameter with TypeId = firstGeneric }) }
+                        else
+                            template) }
+
+        Assert.Equal(Error "HIR011 duplicate type identity", Hir.verify builtins forgedUnrelatedGenericIdentity)
+
+        let firstTypeGeneric = program.TypeTemplates.Head.Parameters.Head.TypeId
+
+        let forgedUnrelatedTypeGenericIdentity =
+            { program with
+                TypeTemplates =
+                    program.TypeTemplates
+                    |> List.mapi (fun index template ->
+                        if index = 1 then
+                            { template with
+                                Parameters = [ { TypeId = firstTypeGeneric } ] }
+                        else
+                            template) }
+
+        Assert.Equal(Error "HIR011 duplicate type identity", Hir.verify builtins forgedUnrelatedTypeGenericIdentity)
+
+        let forgedFunctionTypeGenericIdentity =
+            { program with
+                FunctionTemplates =
+                    program.FunctionTemplates
+                    |> List.mapi (fun index template ->
+                        if index = 0 then
+                            { template with
+                                Parameters = [ { TypeId = firstTypeGeneric } ] }
+                        else
+                            template) }
+
+        Assert.Equal(Error "HIR011 duplicate type identity", Hir.verify builtins forgedFunctionTypeGenericIdentity)
+
+        let firstTypeApplication =
+            program.TypeApplications
+            |> List.find (fun application -> application.TemplateTypeId = program.TypeTemplates.Head.Definition.TypeId)
+
+        let forgedFunctionOwnerIdentity =
+            { program with
+                FunctionTemplates =
+                    program.FunctionTemplates
+                    |> List.mapi (fun index template ->
+                        if index = 0 then
+                            { template with
+                                Body =
+                                    { template.Body with
+                                        OwnerTypeId = Some firstTypeApplication.TypeId }
+                                Parameters = [ { TypeId = firstTypeGeneric } ] }
+                        else
+                            template) }
+
+        Assert.Equal(Error "HIR007 invalid body", Hir.verify builtins forgedFunctionOwnerIdentity)
+
+        let generic =
+            program |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        Assert.Equal(
+            Error "MIR060 invalid erased interface metadata",
+            Pipeline.tryAdmitSemanticGenericUnchecked (fun body -> { body with ErasedInterfaces = [] }) generic
+        )
+
+        Assert.Equal(
+            Error "MIR060 hidden type in interface or conformance metadata",
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        Conformances =
+                            body.Conformances
+                            |> List.map (fun conformance ->
+                                { conformance with
+                                    TargetTypeId = erased.TypeId }) })
+                generic
+        )
+
+        match
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        Interfaces =
+                            body.Interfaces
+                            |> List.map (fun interface' ->
+                                { interface' with
+                                    AssociatedTypes = (erased.TypeId, None) :: interface'.AssociatedTypes })
+                        Conformances =
+                            body.Conformances
+                            |> List.map (fun conformance ->
+                                { conformance with
+                                    AssociatedTypes = builtins.I32 :: conformance.AssociatedTypes }) })
+                generic
+        with
+        | Error problem -> Assert.Equal("MIR030 invalid generic application metadata", problem)
+        | Ok _ -> failwith "forged function owner reached MIR"
+
+        match
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        FunctionTemplates =
+                            body.FunctionTemplates
+                            |> List.mapi (fun index template ->
+                                if index = 0 then
+                                    { template with
+                                        Function =
+                                            { template.Function with
+                                                OwnerTypeId = Some firstTypeApplication.TypeId }
+                                        Parameters = [ { TypeId = firstTypeGeneric } ] }
+                                else
+                                    template) })
+                generic
+        with
+        | Error problem -> Assert.Equal("MIR025 invalid parameters", problem)
+        | Ok _ -> failwith "forged function owner reached MIR"
+
+        Assert.Equal(
+            Error "MIR030 invalid generic application metadata",
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        TypeTemplates =
+                            body.TypeTemplates
+                            |> List.mapi (fun index template ->
+                                if index = 1 then
+                                    { template with
+                                        Parameters = [ { TypeId = firstTypeGeneric } ] }
+                                else
+                                    template) })
+                generic
+        )
+
+        Assert.Equal(
+            Error "MIR030 invalid generic application metadata",
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        FunctionTemplates =
+                            body.FunctionTemplates
+                            |> List.mapi (fun index template ->
+                                if index = 0 then
+                                    { template with
+                                        Parameters = [ { TypeId = firstTypeGeneric } ] }
+                                else
+                                    template) })
+                generic
+        )
+
+        Assert.Equal(
+            Error "MIR030 invalid generic application metadata",
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        FunctionTemplates =
+                            body.FunctionTemplates
+                            |> List.mapi (fun index template ->
+                                if index = 1 then
+                                    { template with
+                                        Parameters =
+                                            template.Parameters
+                                            |> List.map (fun parameter -> { parameter with TypeId = firstGeneric }) }
+                                else
+                                    template) })
+                generic
+        )
+
+        Assert.Equal(
+            Error "MIR030 invalid generic application metadata",
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        FunctionTemplates =
+                            body.FunctionTemplates
+                            |> List.map (fun template ->
+                                { template with
+                                    Parameters =
+                                        template.Parameters
+                                        |> List.map (fun parameter ->
+                                            { parameter with
+                                                TypeId = erased.TypeId }) }) })
+                generic
+        )
+
+        let forgeMirOrigin (body: UncheckedMir) =
+            let rec mirPack (value: MirValue) =
+                match value.Kind with
+                | MirErasedPack _ -> Some value
+                | MirPass(_, _, _, _, nested) -> mirPack nested
+                | MirCall(_, arguments) -> arguments |> List.tryPick mirPack
+                | _ -> None
+
+            let main =
+                body.Functions
+                |> List.find (fun function' -> function'.FunctionId = body.MainFunctionId)
+
+            let pack =
+                main.Blocks
+                |> List.collect (fun block ->
+                    (block.Instructions
+                     |> List.choose (function
+                         | MirStoreLocal(_, value)
+                         | MirEvaluate value -> Some value
+                         | _ -> None))
+                    @ (block.Terminator
+                       |> Option.bind (function
+                           | MirReturn value -> Some value
+                           | _ -> None)
+                       |> Option.toList))
+                |> List.pick mirPack
+
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId = main.FunctionId then
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.mapi (fun index block ->
+                                        if index = 0 then
+                                            { block with
+                                                Instructions = block.Instructions @ [ MirEvaluate pack ] }
+                                        else
+                                            block) }
+                        else
+                            function') }
+
+        Assert.Equal(
+            Error "MIR060 invalid erased interface pack origin",
+            Pipeline.tryAdmitSemanticGenericUnchecked forgeMirOrigin generic
+        )
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``erased borrows preserve source authority through HIR and MIR``() =
+        let source =
+            "module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { i32 Value; func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; } } conform File to Reader; func Pair(erased Reader reader, change File other): i32 { return reader.Read(); } export func Main(): i32 { var first = File { Value: 42 }; var second = File { Value: 0 }; return Pair(first, change second); }"
+
+        match Helpers.bind (source.Replace("change second", "change first")) with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM125")
+        | Ok _ -> failwith "conflicting erased borrow reached accepted semantics"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let program =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        program |> Hir.verify builtins |> Helpers.get |> ignore
+
+        let rec hirErasedRoot (value: HirExpression) =
+            match value.Kind with
+            | HirLocal root -> Some root
+            | HirErasedPack(_, _, nested)
+            | HirPass(_, _, _, _, nested) -> hirErasedRoot nested
+            | _ -> None
+
+        let forgeHirArguments (arguments: HirExpression list) =
+            match arguments with
+            | [ first; ({ Kind = HirPass(index, mode, retires, cleanup, nested) } as second) ] ->
+                match hirErasedRoot first with
+                | Some root ->
+                    [ first
+                      { second with
+                          Kind = HirPass(index, mode, retires, cleanup, { nested with Kind = HirLocal root }) } ]
+                | None -> arguments
+            | values -> values
+
+        let forgedHir =
+            { program with
+                Bodies =
+                    program.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirReturn(local,
+                                                ({ Kind = HirCall(target, owner, failure, arguments) } as value),
+                                                origin) ->
+                                        HirReturn(
+                                            local,
+                                            { value with
+                                                Kind = HirCall(target, owner, failure, forgeHirArguments arguments) },
+                                            origin
+                                        )
+                                    | statement -> statement) }) }
+
+        match Hir.verify builtins forgedHir with
+        | Error problem -> Assert.Equal("HIR027 conflicting call authority", problem)
+        | Ok verified -> failwith (Hir.dump verified)
+
+        let generic =
+            program |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let rec mirErasedRoot (value: MirValue) =
+            match value.Kind with
+            | MirLoadLocal root -> Some root
+            | MirErasedPack(_, _, nested)
+            | MirPass(_, _, _, _, nested) -> mirErasedRoot nested
+            | _ -> None
+
+        let forgeMirArguments (arguments: MirValue list) =
+            match arguments with
+            | [ first; ({ Kind = MirPass(index, mode, retires, cleanup, nested) } as second) ] ->
+                match mirErasedRoot first with
+                | Some root ->
+                    [ first
+                      { second with
+                          Kind = MirPass(index, mode, retires, cleanup, { nested with Kind = MirLoadLocal root }) } ]
+                | None -> arguments
+            | values -> values
+
+        let forgeMirValue (value: MirValue) =
+            match value.Kind with
+            | MirCall(target, arguments) ->
+                { value with
+                    Kind = MirCall(target, forgeMirArguments arguments) }
+            | _ -> value
+
+        let forgeTerminator =
+            function
+            | Some(MirReturn value) -> Some(MirReturn(forgeMirValue value))
+            | Some(MirInvoke(target, arguments, success, failure)) ->
+                Some(MirInvoke(target, forgeMirArguments arguments, success, failure))
+            | Some(MirInvokePanic(target, arguments, success, panic)) ->
+                Some(MirInvokePanic(target, forgeMirArguments arguments, success, panic))
+            | terminator -> terminator
+
+        match
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        Functions =
+                            body.Functions
+                            |> List.map (fun function' ->
+                                { function' with
+                                    Blocks =
+                                        function'.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Instructions =
+                                                    block.Instructions
+                                                    |> List.map (function
+                                                        | MirStoreLocal(local, value) ->
+                                                            MirStoreLocal(local, forgeMirValue value)
+                                                        | instruction -> instruction)
+                                                Terminator = forgeTerminator block.Terminator }) }) })
+                generic
+        with
+        | Error problem -> Assert.Equal("MIR033 conflicting call authority", problem)
+        | Ok() -> failwith "forged MIR erased borrow reached accepted semantics"
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR rejects forged opaque constructors and hidden storage``() =
+        let source =
+            "module Main; interface Reader { func Read(self): i32; } struct File { i32 Value; func Read(self): i32 { return self.Value; } } conform File to Reader; func Open(): opaque Reader { return File { Value: 42 }; } export func Main(): i32 { let reader = Open(); return reader.Read(); }"
+
+        let context = Helpers.semanticContext ()
+
+        let program =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+            |> Hir.lower
+
+        let opaque = program.OpaqueInterfaces |> List.exactlyOne
+
+        let owner =
+            program.Bodies |> List.find (fun body -> body.FunctionId = opaque.FunctionId)
+
+        let pack =
+            owner.Statements
+            |> List.pick (function
+                | HirReturn(_, ({ Kind = HirOpaquePack _ } as value), _) -> Some value
+                | _ -> None)
+
+        let main =
+            program.Bodies
+            |> List.find (fun body -> body.FunctionId = program.MainFunctionId)
+
+        let forgedConstructor =
+            { program with
+                Bodies =
+                    program.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = main.FunctionId then
+                            { body with
+                                Statements = HirExpressionStatement(pack, pack.Origin) :: body.Statements }
+                        else
+                            body) }
+
+        Assert.Equal(
+            Error "HIR050 invalid opaque static pack origin",
+            Hir.verify (Helpers.builtins context) forgedConstructor
+        )
+
+        let forgedStorage =
+            { program with
+                Types =
+                    program.Types
+                    |> List.map (fun definition ->
+                        if definition.TypeId = opaque.ImplementerTypeId then
+                            { definition with
+                                Fields =
+                                    definition.Fields |> List.map (fun field -> { field with Type = opaque.TypeId }) }
+                        else
+                            definition) }
+
+        Assert.Equal(
+            Error "HIR050 invalid opaque static type position",
+            Hir.verify (Helpers.builtins context) forgedStorage
+        )
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; export opaque Token; export func Main(): i32 { return 42; }", "SEM177")>]
+    [<InlineData("module Main; interface Reader { func Read(self): i32; } func Open(): opaque Reader { panic; } export func Main(): i32 { return 42; }",
+                 "SEM186")>]
+    [<InlineData("module Main; interface Reader { func Read(self): i32; } func Use(erased Reader reader): i32 { return 0; } export func Main(): i32 { return 42; }",
+                 "SEM193")>]
+    [<InlineData("module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { i32 Value; } func Use(erased Reader reader): i32 { return reader.Read(); } export func Main(): i32 { let file = File { Value: 42 }; return Use(file); }",
+                 "SEM195")>]
+    [<InlineData("module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { i32 Value; func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; } } conform File to Reader; func Use(erased Reader reader): i32 { return reader.Read(); } export func Main(): i32 { return Use(File { Value: 42 }); }",
+                 "SEM194")>]
+    [<InlineData("module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } func Open(): erased Reader { panic; } export func Main(): i32 { return 42; }",
+                 "SEM180")>]
+    [<InlineData("module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; func Peek(self): i32 [pure, noalloc, no_panic, no_trap]; } func Use(erased Reader reader): i32 { return reader.Read(); } export func Main(): i32 { return 42; }",
+                 "SEM193")>]
+    [<InlineData("module Main; interface Clone { func Clone(self): Self [pure, noalloc, no_panic, no_trap]; } func Use(erased Clone value): i32 { return 0; } export func Main(): i32 { return 42; }",
+                 "SEM193")>]
+    [<InlineData("module Main; func OnlyPure(): i32 [pure] { return 1; } export func Main(): i32 { return 42; }",
+                 "SEM196")>]
+    [<InlineData("module Main; interface Reader { type Item; func Read(self): Self.Item; } func Open(): opaque Reader { panic; } export func Main(): i32 { return 42; }",
+                 "SEM188")>]
+    [<InlineData("module Main; interface Reader { func Read(self): i32; } @must_drop struct File { i32 Value; func Read(self): i32 { return self.Value; } @cleanup func Close(take self) { return; } } conform File to Reader; func Open(): opaque Reader { return File { Value: 42 }; } export func Main(): i32 { return 42; }",
+                 "SEM189")>]
+    member _.``unproved opaque and erased shapes fail closed``(source: string, id: string) =
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = id)
+        | Ok _ -> failwith "unsupported boundary reached accepted semantics"

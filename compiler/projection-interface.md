@@ -160,6 +160,17 @@ through schema, semantic, relation/ownership, local lowering, ABI, and backend
 verification and never directly emit native code. Incompatible executable
 cohorts require rebuild. Source remains rebuild truth when available.
 
+The alpha implementation makes the trust pipeline explicit: bytes decode to a
+bounded `ParsedBundle`, an admitted `ProjectionTrust` verifies an RSA-SHA256
+signature over the canonical manifest and yields `AuthenticatedBundle`, and
+structural/semantic verification alone yields `VerifiedBundle`. The matching
+private key is process-local compiler authority and is never derived from public
+compiler, LLVM, linker, or cohort metadata. Section hashes provide integrity;
+schema/cohort and package identity provide compatibility; the signature provides
+producer authentication. A new compiler process therefore cannot trust arbitrary
+filesystem bundles from an unrelated process without an admitted authority or
+local source reverification.
+
 Language semantics, bundle manifest/container, type encoding, relation summary,
 generic IR, later meta IR, tooling, target/ABI overlay, and native closure have
 independent versions. Serialization is deterministic and stable-ordered and

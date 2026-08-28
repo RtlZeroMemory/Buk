@@ -1,0 +1,311 @@
+namespace Buk.Semantics
+
+open System
+open System.Buffers.Binary
+open System.Collections.Generic
+open System.IO
+open System.Globalization
+open System.Security.Cryptography
+open System.Text
+open System.Text.Json
+open System.Text.RegularExpressions
+open Buk.Base
+
+type StableKey = private StableKey of string
+
+[<RequireQualifiedAccess>]
+module StableKey =
+    let private pattern =
+        Regex("^[A-Za-z][A-Za-z0-9]*(?:[._/-][A-Za-z0-9]+)*$", RegexOptions.CultureInvariant)
+
+    let create value =
+        if
+            not (String.IsNullOrWhiteSpace value)
+            && value.Length <= 240
+            && pattern.IsMatch value
+        then
+            Ok(StableKey value)
+        else
+            Error $"BKI101 invalid stable key '{value}'"
+
+    let value (StableKey value) = value
+
+type ParameterContract =
+    { Name: string
+      Role: ParameterRole
+      Mode: PassingMode
+      TypeKey: StableKey }
+
+type ConstantContract =
+    | Int32ConstantContract of int32
+    | UnsignedConstantContract of uint64
+    | BooleanConstantContract of bool
+    | UnitConstantContract
+
+type TypeKindContract =
+    | StructContract
+    | ViewStructContract
+    | EnumContract
+    | FlagsEnumContract
+    | UnionContract
+    | OpaqueContract of StableKey
+
+type FieldContract = { Name: string; TypeKey: StableKey }
+
+type CaseContract =
+    { Name: string
+      Fields: FieldContract list }
+
+type TypeDeclarationContract =
+    { Kind: TypeKindContract
+      GenericParameters: (string * StableKey) list
+      MoveOnlyRoot: bool
+      MustDropRoot: bool
+      Fields: FieldContract list
+      Cases: CaseContract list }
+
+type ConstraintContract =
+    { SubjectTypeKey: StableKey
+      InterfaceKey: StableKey
+      ArgumentTypeKeys: StableKey list }
+
+type RelationApplicationContract =
+    { Name: string
+      Target: BoundaryPlace
+      Source: BoundaryPlace }
+
+type ExecutionContract =
+    | DirectContract
+    | SelectableContract
+    | SuspendingContract
+
+type TakeFailureDispositionContract =
+    | ReturnedContract
+    | TransferredContract of StableKey
+    | DischargedContract of StableKey
+    | CommittedContract of StableKey
+
+type InterfaceMethodContract =
+    { MemberKey: StableKey
+      Name: string
+      GenericParameters: (string * StableKey) list
+      HasReceiver: bool
+      Parameters: ParameterContract list
+      ResultType: StableKey
+      FailureType: StableKey option
+      TakeFailureDispositions: (int * TakeFailureDispositionContract list) list
+      Pure: bool
+      NoAlloc: bool
+      NoPanic: bool
+      NoTrap: bool
+      Execution: ExecutionContract
+      Relations: ContentHash list
+      RelationApplications: RelationApplicationContract list }
+
+type InterfaceContract =
+    { SelfTypeKey: StableKey
+      GenericParameters: (string * StableKey) list
+      Constraints: ConstraintContract list
+      AssociatedTypes: (string * StableKey * StableKey option) list
+      AssociatedConsts: (string * StableKey * ConstantContract option) list
+      AssociatedRelations: (string * ContentHash) list
+      Methods: InterfaceMethodContract list }
+
+type FunctionContract =
+    { GenericParameters: (string * StableKey) list
+      Constraints: ConstraintContract list
+      IsCleanup: bool
+      HasReceiver: bool
+      Parameters: ParameterContract list
+      ResultType: StableKey
+      FailureType: StableKey option
+      Pure: bool
+      NoAlloc: bool
+      MayPanic: bool
+      MayTrap: bool
+      Execution: ExecutionContract
+      TakeFailureDispositions: (int * TakeFailureDispositionContract list) list }
+
+type DeclarationShape =
+    | TypeDeclaration of TypeDeclarationContract
+    | FunctionDeclaration of FunctionContract
+    | InterfaceDeclaration of InterfaceContract
+
+type DeclarationContract =
+    { DeclarationKey: StableKey
+      ModuleKey: StableKey
+      Name: string
+      Shape: DeclarationShape
+      Relations: ContentHash list
+      GenericCapsule: ContentHash option
+      CodeSymbol: string option }
+
+type AssociatedItemContract =
+    | AssociatedTypeContract of StableKey
+    | AssociatedRelationContract of ContentHash
+    | AssociatedConstContract of ConstantContract
+
+type ConformanceContract =
+    { ConformanceKey: StableKey
+      TargetTypeKey: StableKey
+      InterfaceKey: StableKey
+      InterfaceArguments: StableKey list
+      AssociatedItems: (string * AssociatedItemContract) list
+      MemberBindings: (StableKey * StableKey) list }
+
+type TypeApplicationContract =
+    { TypeKey: StableKey
+      TemplateKey: StableKey
+      ArgumentKeys: StableKey list }
+
+type FixedArrayContract =
+    { TypeKey: StableKey
+      ElementTypeKey: StableKey
+      Length: uint64 }
+
+type RelationSummary =
+    { Hash: ContentHash
+      Descriptor: RelationDescriptor }
+
+type GenericHirNode =
+    { Kind: string
+      NodeTypeKey: StableKey
+      Keys: StableKey list
+      Numbers: int64 list
+      Flags: bool list
+      Texts: string list
+      Children: GenericHirNode list }
+
+type GenericDefinition =
+    { DefinitionKey: StableKey
+      GenericParameters: StableKey list
+      Constraints: ConstraintContract list
+      Parameters: ParameterContract list
+      ResultType: StableKey
+      FailureType: StableKey option
+      IsCleanup: bool
+      Pure: bool
+      NoAlloc: bool
+      MayPanic: bool
+      MayTrap: bool
+      Execution: ExecutionContract
+      Relations: ContentHash list
+      TakeFailureDispositions: (int * TakeFailureDispositionContract list) list
+      Body: GenericHirNode list }
+
+type GenericFunctionApplication =
+    { ApplicationKey: StableKey
+      TemplateKey: StableKey
+      ArgumentKeys: StableKey list
+      Concrete: bool }
+
+type GenericCapsule =
+    { Hash: ContentHash
+      DefinitionKey: StableKey
+      BodyKey: StableKey
+      PrivateClosure: StableKey list
+      RelationInputs: ContentHash list
+      Cohort: string
+      Definitions: GenericDefinition list
+      Applications: GenericFunctionApplication list
+      PrivateDeclarations: DeclarationContract list
+      PrivateTypeApplications: TypeApplicationContract list
+      PrivateFixedArrays: FixedArrayContract list
+      PrivateConformances: ConformanceContract list }
+
+type LayoutContract = { Size: int; Alignment: int }
+
+type TargetOverlay =
+    { Hash: ContentHash
+      Triple: string
+      PointerBits: int
+      Layouts: (StableKey * LayoutContract) list }
+
+type ToolingCompanion =
+    { Hash: ContentHash
+      Declarations: (StableKey * string) list }
+
+type NativeCompanion =
+    { Hash: ContentHash
+      Requirements: StableKey list }
+
+type ProjectionInput =
+    { Package: StableKey
+      Cohort: string
+      Declarations: DeclarationContract list
+      TypeApplications: TypeApplicationContract list
+      FixedArrays: FixedArrayContract list
+      Conformances: ConformanceContract list
+      Relations: RelationSummary list
+      Generics: GenericCapsule list
+      Targets: TargetOverlay list
+      Tooling: ToolingCompanion option
+      Native: NativeCompanion option }
+
+type ApiChange =
+    | Added of StableKey
+    | Removed of StableKey
+    | Changed of StableKey * string list
+
+type BkiError =
+    | Malformed of string
+    | HashMismatch of string
+    | AuthenticationFailed of string
+    | VerificationFailed of string
+    | MissingSection of string
+    | WrongTarget of string
+    | WrongCohort of string
+
+type private SectionEntry =
+    { Name: string
+      Offset: int64
+      Length: int
+      Hash: ContentHash }
+
+type internal BundleManifest =
+    { Package: StableKey
+      Cohort: string
+      PublicContract: ContentHash
+      Authority: ContentHash
+      Sections: (string * ContentHash) list
+      Signature: string }
+
+type ProjectionSigner =
+    private
+        { PrivateKey: byte array
+          Authority: ContentHash }
+
+type ProjectionTrust =
+    private
+        { PublicKey: byte array
+          Authority: ContentHash }
+
+[<RequireQualifiedAccess>]
+module ProjectionAuthority =
+    let createEphemeral () =
+        use authority = RSA.Create(2048)
+        let publicKey = authority.ExportSubjectPublicKeyInfo()
+        let identity = ContentHash.ofBytes publicKey
+
+        { PrivateKey = authority.ExportPkcs8PrivateKey()
+          Authority = identity },
+        { PublicKey = publicKey
+          Authority = identity }
+
+type ParsedBundle =
+    private
+        { ArchivePath: string
+          Entries: Map<string, SectionEntry>
+          Manifest: BundleManifest
+          Loaded: HashSet<string> }
+
+type AuthenticatedBundle = private AuthenticatedBundle of ParsedBundle
+
+type VerifiedBundle =
+    private
+        { Parsed: ParsedBundle
+          Manifest: BundleManifest
+          Declarations: DeclarationContract list
+          TypeApplications: TypeApplicationContract list
+          FixedArrays: FixedArrayContract list
+          Conformances: ConformanceContract list }

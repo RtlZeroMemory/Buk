@@ -27,6 +27,9 @@ HIR preserves meaning needed downstream:
 - compiler-owned CapturedCapabilityRef operands and plans for selected
   allocator/capability capture, never ambient capability lookup;
 - Fail, Catch, Attempt, TryResult;
+- ordinary integer add/subtract/multiply/divide/remainder as checked semantic
+  operators that contribute `MayPanic`; wrapping or saturating behavior requires
+  a distinct named operation;
 - UseBinding and consuming finalization;
 - products, sums, native fixed-array construction/repeat/index/element places,
   patterns, typed Take product update with source retirement, unchanged-field
@@ -84,6 +87,11 @@ selected lexical place, disposition, direct satisfaction identity, and inserted
 origin. No implicit lookup survives HIR. An auto-bound conformance call names
 the explicit nominal conformance identity and existing inherent declaration;
 no forwarding body is synthesized.
+
+Compiler-known types, special protocols, and trusted Std primitives enter HIR by
+their canonical `BuiltinTypeIdentity`, `BuiltinProtocolIdentity`, or
+`TrustedPrimitiveId`. Source spelling is diagnostic data only and cannot select
+compiler semantics after binding.
 
 HIR bodies are Runtime or CompileTimeOnly. The latter may use versioned
 semantic-view/output primitives and normalize to MetaExecutable. Runtime HIR

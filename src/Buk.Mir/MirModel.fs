@@ -1,0 +1,416 @@
+namespace Buk.Mir
+
+open System.Collections.Generic
+open Buk.Base
+open Buk.Semantics
+
+type MirPhase =
+    | SemanticGeneric
+    | Instantiated
+    | Specialized
+    | Primitive
+    | CodegenReady
+
+type SemanticGenericState = class end
+type InstantiatedState = class end
+type SpecializedState = class end
+type PrimitiveState = class end
+type CodegenReadyState = class end
+type BlockId = private BlockId of int
+
+[<RequireQualifiedAccess>]
+module BlockId =
+    let create value = BlockId value
+    let value (BlockId value) = value
+
+type MirUnaryOperator =
+    | MirNegate
+    | MirNot
+    | MirUSizeFromU8
+    | MirViewRead
+    | MirStringByteCount
+    | MirStringAsBytes
+    | MirBoxGet
+    | MirBoxGetMut
+    | MirSpanCount
+    | MirMutableSpanCount
+    | MirMutableSpanAsSpan
+    | MirSpanUtf8View
+    | MirSpanIter
+    | MirMutableSpanIter
+    | MirMutableSpanMut
+    | MirSpanNext
+    | MirMutableSpanNext
+    | MirFixedArrayCount
+    | MirFixedArrayAsSpan
+    | MirFixedArrayAsMutableSpan
+    | MirListCount
+    | MirListCapacity
+    | MirListIsEmpty
+    | MirListAsSpan
+    | MirListAsMutableSpan
+    | MirListIntoIter
+    | MirListNext
+    | MirListDischargeRemaining
+    | MirOwnedArrayFromList
+    | MirSmallListCreate
+    | MirSmallListDischargeRemaining
+    | MirSmallListCount
+    | MirSmallListCapacity
+    | MirSmallListClear
+    | MirSmallListIntoIter
+    | MirSmallListAsSpan
+    | MirSmallListAsMutableSpan
+
+type MirBinaryOperator =
+    | MirAdd
+    | MirSubtract
+    | MirMultiply
+    | MirDivide
+    | MirRemainder
+    | MirEqual
+    | MirNotEqual
+    | MirLess
+    | MirLessEqual
+    | MirGreater
+    | MirGreaterEqual
+    | MirAnd
+    | MirStringGetByteChecked
+    | MirSpanPrefix
+    | MirSpanGetChecked
+    | MirMutableSpanGetChecked
+    | MirMutableSpanGetMutChecked
+    | MirFixedArrayGetChecked
+    | MirFixedArrayGetMutChecked
+    | MirFixedArrayIndex
+    | MirFixedArrayIntoIter
+    | MirListGetChecked
+    | MirListAddReserved
+    | MirSmallListRemove
+    | MirSmallListDrain
+
+type MirValueKind =
+    | MirInt32Constant of int32
+    | MirInt64Constant of int64
+    | MirUnsignedConstant of uint64
+    | MirStringConstant of byte array
+    | MirBooleanConstant of bool
+    | MirUnitConstant
+    | MirLoadLocal of LocalId
+    | MirFunctionAddress of FunctionId
+    | MirTransfer of bool * CleanupId option * MirValue
+    | MirPass of int * PassingMode * bool * CleanupId option * MirValue
+    | MirCall of FunctionId * MirValue list
+    | MirInterfaceCall of TypeId * InterfaceId * FunctionId * MirValue list
+    | MirOpaquePack of TypeId * MirValue
+    | MirErasedPack of TypeId * InterfaceId * MirValue
+    | MirUnary of MirUnaryOperator * MirValue
+    | MirBinary of MirValue * MirBinaryOperator * MirValue
+    | MirProduct of TypeId * (FieldId * MirValue) list
+    | MirFixedArrayValue of MirValue list
+    | MirFixedArrayRepeat of MirValue * uint64
+    | MirField of MirValue * FieldId
+    | MirSumCase of TypeId * CaseId * MirValue list
+    | MirCaseTest of MirValue * CaseId
+    | MirCasePayload of MirValue * CaseId * FieldId
+    | MirInvokeSuccess of BlockId
+    | MirInvokeFailure of BlockId
+
+and MirValue = { Kind: MirValueKind; Type: TypeId }
+
+type MirCleanupAction =
+    | MirDeferredThunk of FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list
+    | MirStaticCleanup of LocalId * TypeId * FunctionId
+
+type MirInstruction =
+    | MirDeclareLocal of LocalId * bool * TypeId
+    | MirStoreLocal of LocalId * MirValue
+    | MirStoreField of LocalId * (TypeId * FieldId) list * MirValue
+    | MirEvaluate of MirValue
+    | MirRegisterCleanup of CleanupId * MirCleanupAction
+    | MirRunCleanups of CleanupId list
+    | MirStorageReclaim of LocalId * TypeId
+
+type MirTerminator =
+    | MirReturn of MirValue
+    | MirFail of MirValue
+    | MirInvoke of FunctionId * MirValue list * BlockId * BlockId
+    | MirInvokeNoPanic of FunctionId * MirValue list * BlockId
+    | MirInvokePanic of FunctionId * MirValue list * BlockId * BlockId
+    | MirInvokeFailurePanic of FunctionId * MirValue list * BlockId * BlockId * BlockId
+    | MirInterfaceInvoke of TypeId * InterfaceId * FunctionId * MirValue list * BlockId * BlockId
+    | MirInterfaceInvokePanic of TypeId * InterfaceId * FunctionId * MirValue list * BlockId * BlockId
+    | MirInterfaceInvokeFailurePanic of TypeId * InterfaceId * FunctionId * MirValue list * BlockId * BlockId * BlockId
+    | MirBoxCreate of TypeId * TypeId * MirValue list * BlockId * BlockId
+    | MirSystemBoxAllocate of TypeId * TypeId * MirValue list * BlockId * BlockId
+    | MirListReserve of MirValue * MirValue * BlockId * BlockId
+    | MirSystemListReserve of MirValue * MirValue * BlockId * BlockId
+    | MirSmallListAdd of MirValue * MirValue * BlockId * BlockId
+    | MirSmallListSet of MirValue * MirValue * MirValue * BlockId * BlockId
+    | MirCheckedBinary of MirValue * MirBinaryOperator * MirValue * BlockId * BlockId
+    | MirTryResult of MirValue * CaseId * BlockId * CaseId * BlockId
+    | MirPanic
+    | MirTrap
+    | MirGoto of BlockId
+    | MirBranch of MirValue * BlockId * BlockId
+    | MirUnreachable
+
+type MirBlock =
+    { Id: BlockId
+      Instructions: MirInstruction list
+      Terminator: MirTerminator option }
+
+type MirParameter =
+    { LocalId: LocalId
+      Role: ParameterRole
+      Mode: PassingMode
+      Type: TypeId }
+
+type MirFunction =
+    { FunctionId: FunctionId
+      BodyId: BodyId
+      OwnerTypeId: TypeId option
+      IsCleanup: bool
+      HasReceiver: bool
+      Pure: bool
+      NoAlloc: bool
+      Relations: RelationDescriptor
+      Parameters: MirParameter list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      ResultType: TypeId
+      FailureType: TypeId option
+      Blocks: MirBlock list }
+
+type MirFieldDefinition =
+    { FieldId: FieldId
+      Name: string
+      Type: TypeId }
+
+type MirTypeKind =
+    | MirStruct
+    | MirViewStruct
+    | MirEnum
+    | MirFlagsEnum
+    | MirUnion
+    | MirOpaque of TypeId
+    | MirErasedInterface of InterfaceId
+    | MirBox of TypeId
+    | MirView of TypeId
+    | MirMutView of TypeId
+    | MirSpan of TypeId
+    | MirMutableSpan of TypeId
+    | MirList of TypeId
+    | MirSmallList of TypeId * TypeId * uint64
+    | MirOwnedArray of TypeId
+
+type MirCaseDefinition =
+    { CaseId: CaseId
+      Name: string
+      Fields: MirFieldDefinition list }
+
+type MirTypeDefinition =
+    { TypeId: TypeId
+      Name: string
+      Kind: MirTypeKind
+      MoveOnlyRoot: bool
+      MustDropRoot: bool
+      Fields: MirFieldDefinition list
+      Cases: MirCaseDefinition list }
+
+type MirGenericParameter = { TypeId: TypeId }
+
+type MirTypeTemplate =
+    { Definition: MirTypeDefinition
+      Parameters: MirGenericParameter list }
+
+type MirTypeApplication =
+    { TypeId: TypeId
+      TemplateTypeId: TypeId
+      Arguments: TypeId list
+      FieldIds: (FieldId * FieldId) list
+      CaseIds: (CaseId * CaseId) list
+      Concrete: bool }
+
+type MirFixedArray =
+    { TypeId: TypeId
+      ElementTypeId: TypeId
+      Length: uint64 }
+
+type MirFunctionTemplate =
+    { Function: MirFunction
+      Parameters: MirGenericParameter list
+      Constraints: SemanticConstraint list }
+
+type MirFunctionApplication =
+    { FunctionId: FunctionId
+      BodyId: BodyId
+      TemplateFunctionId: FunctionId
+      Arguments: TypeId list
+      LocalIds: (LocalId * LocalId) list
+      Concrete: bool }
+
+type MirConstraint =
+    { Subject: TypeId
+      InterfaceId: InterfaceId
+      Arguments: TypeId list }
+
+type MirInterfaceMethod =
+    { FunctionId: FunctionId
+      HasReceiver: bool
+      Parameters: MirGenericParameter list
+      ParameterNames: string list
+      ParameterRoles: ParameterRole list
+      ParameterModes: PassingMode list
+      ParameterTypes: TypeId list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      ResultType: TypeId
+      FailureType: TypeId option
+      Pure: bool
+      NoAlloc: bool
+      NoPanic: bool
+      NoTrap: bool
+      Relations: RelationDescriptor
+      RelationApplications: AssociatedRelationApplication list
+      HasDefault: bool }
+
+type MirInterface =
+    { InterfaceId: InterfaceId
+      SelfTypeId: TypeId
+      FailureConversion: bool
+      Parameters: MirGenericParameter list
+      Constraints: MirConstraint list
+      AssociatedTypes: (TypeId * TypeId option) list
+      AssociatedConsts: (TypeId * MirValue option) list
+      AssociatedRelations: (string * AssociatedRelationValue) list
+      Methods: MirInterfaceMethod list }
+
+type MirConformance =
+    { ConformanceId: ConformanceId
+      TargetTypeId: TypeId
+      InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list
+      AssociatedTypes: TypeId list
+      AssociatedConsts: MirValue list
+      AssociatedRelations: (string * AssociatedRelationValue) list
+      MethodBindings: (FunctionId * FunctionId) list }
+
+type MirOpaqueInterface =
+    { TypeId: TypeId
+      FunctionId: FunctionId
+      InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list
+      ImplementerTypeId: TypeId }
+
+type MirErasedInterface =
+    { TypeId: TypeId
+      InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list }
+
+type MirImportedFunction =
+    { FunctionId: FunctionId
+      Name: string
+      LinkName: string
+      OwnerTypeId: TypeId option
+      IsCleanup: bool
+      HasReceiver: bool
+      ParameterRoles: ParameterRole list
+      ParameterModes: PassingMode list
+      ParameterTypes: TypeId list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      ResultType: TypeId
+      FailureType: TypeId option
+      NoAlloc: bool
+      MayPanic: bool
+      MayTrap: bool
+      Relations: RelationDescriptor }
+
+type MirSourcePoint =
+    { FunctionId: FunctionId
+      BlockId: BlockId
+      Index: int
+      Origin: TextRange }
+
+type MirFunctionOrigin =
+    { FunctionId: FunctionId
+      Origin: TextRange }
+
+type MirLocalOrigin =
+    { FunctionId: FunctionId
+      LocalId: LocalId
+      Origin: TextRange }
+
+type BorrowConflict =
+    { FunctionId: FunctionId
+      Error: RelationError
+      Source: Place
+      SourceParameterIndex: int option
+      Backings: (Place * int option) list
+      Item: Place
+      LoanKind: LoanKind
+      IssuedAt: PointId
+      IssuedLocation: BlockId * int
+      WitnessUse: PointId option
+      WitnessUseLocation: (BlockId * int) option
+      ConflictAt: PointId
+      ConflictLocation: BlockId * int }
+
+type BorrowConflictOrigins =
+    { FunctionOrigin: TextRange option
+      SourceOrigin: TextRange option
+      BackingOrigins: TextRange option list
+      ItemOrigin: TextRange option
+      IssuedOrigin: TextRange option
+      WitnessUseOrigin: TextRange option
+      ConflictOrigin: TextRange option }
+
+type SourceMapProof =
+    private | SourceMapProof of
+        (FunctionId * BlockId * int) list *
+        (FunctionId * LocalId) list *
+        MirSourcePoint list *
+        MirFunctionOrigin list *
+        MirLocalOrigin list
+
+type UncheckedMir =
+    { Phase: MirPhase
+      ModuleName: string
+      MainFunctionId: FunctionId
+      RequireExecutableEntry: bool
+      Types: MirTypeDefinition list
+      TypeTemplates: MirTypeTemplate list
+      TypeApplications: MirTypeApplication list
+      FixedArrays: MirFixedArray list
+      FunctionTemplates: MirFunctionTemplate list
+      FunctionApplications: MirFunctionApplication list
+      ImportedFunctions: MirImportedFunction list
+      Interfaces: MirInterface list
+      Conformances: MirConformance list
+      OpaqueInterfaces: MirOpaqueInterface list
+      ErasedInterfaces: MirErasedInterface list
+      SourceMapProof: SourceMapProof
+      SourceBlocks: (FunctionId * BlockId * int) list
+      SourceLocals: (FunctionId * LocalId) list
+      SourcePoints: MirSourcePoint list
+      FunctionOrigins: MirFunctionOrigin list
+      LocalOrigins: MirLocalOrigin list
+      Functions: MirFunction list }
+
+type internal AssociatedEventAuthority =
+    { Relations: (string * AssociatedRelationValue) list
+      Applications: (FunctionId * AssociatedRelationApplication list) list }
+
+type internal EventEffectAuthority =
+    { Rows: Map<FunctionId, BoundaryRelation list>
+      FunctionIds: Set<FunctionId>
+      TemplateIds: Set<FunctionId>
+      ApplicationIds: Set<FunctionId>
+      InterfaceIds: Set<FunctionId>
+      AssociatedAuthority: Map<InterfaceId, AssociatedEventAuthority>
+      SourceBlocks: (FunctionId * BlockId * int) list
+      SourceLocals: (FunctionId * LocalId) list
+      SourcePoints: MirSourcePoint list
+      FunctionOrigins: MirFunctionOrigin list
+      LocalOrigins: MirLocalOrigin list }
+
+type MirBody<'phase> = private MirBody of BuiltinTypes * EventEffectAuthority * UncheckedMir
+type VerifiedCodegenReady = private VerifiedCodegenReady of MirBody<CodegenReadyState>

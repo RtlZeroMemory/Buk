@@ -18,7 +18,15 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="FormatFixture.fs" />
-    <Compile Include="Tests.fs" />
+    <Compile Include="TestHelpers.fs" />
+    <Compile Include="SyntaxBindingTests.fs" />
+    <Compile Include="SemanticTests.fs" />
+    <Compile Include="QueryTests.fs" />
+    <Compile Include="MirVerifierTests.fs" />
+    <Compile Include="BackendTests.fs" />
+    <Compile Include="CheckedArithmeticTests.fs" />
+    <Compile Include="MemoryBorrowTests.fs" />
+    <Compile Include="NativeTests.fs" />
     <Compile Include="ProjectionTests.fs" />
   </ItemGroup>
 </Project>

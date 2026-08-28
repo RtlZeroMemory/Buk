@@ -1,0 +1,1859 @@
+namespace Buk.Tests
+
+open System
+open System.Diagnostics
+open System.IO
+open System.Text
+open System.Threading
+open Buk.Backend.Llvm
+open Buk.Base
+open Buk.Codegen
+open Buk.Compiler
+open Buk.Mir
+open Buk.Project
+open Buk.Semantics
+open Buk.SourceSyntax
+open Xunit
+
+type SemanticFoundationTests() =
+    let program =
+        "module Main;\n"
+        + "func Compute(i32 limit): i32 {\n"
+        + "  var total: i32 = 0; var i = 0;\n"
+        + "  while i < limit {\n"
+        + "    i = i + 1;\n"
+        + "    if i == 2 { continue; }\n"
+        + "    total = total + i;\n"
+        + "    if total > 10 { break; }\n"
+        + "  }\n"
+        + "  return total;\n"
+        + "}\n"
+        + "export func Main(): i32 { let answer = Compute(6); return answer; }\n"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``functions locals calls and control cross HIR and MIR``() =
+        let root = Helpers.tempSourcePackage program
+        let manifest = Path.Combine(root, "buk.toml")
+        let hir = Service.emitHir manifest |> Helpers.get
+        let mir = Service.emitMir manifest |> Helpers.get
+        Assert.Contains("call func#", hir)
+        Assert.Contains("local#", hir)
+        Assert.Contains("branch", mir)
+        Assert.Contains("goto", mir)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``functions locals calls and control execute natively``() =
+        let root = Helpers.tempSourcePackage program
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(13, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``defer runs lexical actions in reverse order on scope and loop exits``() =
+        let source =
+            "module Main; export func Main(): i32 { var marker = false; var lifo = false; { defer { lifo = marker; } defer { marker = true; } } var continued = false; var broken = false; var i = 0; while i < 3 { i = i + 1; defer { continued = true; } if i == 1 { continue; } defer { broken = true; } break; } if lifo { if continued { if broken { return 42; } } } return 0; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``general defer thunks execute calls conditionals and LIFO natively``() =
+        let source =
+            "module Main; func Set(change i32 value) [noalloc, no_panic, no_trap] { value = 42; return; } export func Main(): i32 { var value = 0; { defer { if true { Set(change value); } } defer { value = 20; } } return value; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; export func Main(): i32 { defer { } return 42; }")>]
+    [<InlineData("module Main; export func Main(): i32 { defer { return; } return 42; }")>]
+    [<InlineData("module Main; export func Main(): i32 { defer { panic; } return 42; }")>]
+    [<InlineData("module Main; export func Main(): i32 { defer { trap; } return 42; }")>]
+    [<InlineData("module Main; export func Main(): i32 { var value = 1; defer { value = value / 1; } return 42; }")>]
+    [<InlineData("module Main; union E { Bad } export func Main(): i32 { defer { fail E.Bad; } return 42; }")>]
+    member _.``defer rejects empty control-transfer and effectful actions``(source: string) =
+        Assert.True(Helpers.bind source |> Result.isError)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``defer admits general safe actions and pins captures``() =
+        let source =
+            "module Main; func Value(): i32 { return 1; } export func Main(): i32 { var value = 0; defer { value = Value(); } return value; }"
+
+        Helpers.bind source |> Helpers.get |> ignore
+
+        let retirement =
+            "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var output = 0; let source = 1; defer { output = source; } let ignored = Consume(take source); return output + ignored; }"
+
+        match Helpers.bind retirement with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM155")
+        | Ok _ -> failwith "active defer local was retired"
+
+        let deferredReinitialization =
+            "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var value = 1; let ignored = Consume(take value); defer { value = 2; } return value + ignored; }"
+
+        match Helpers.bind deferredReinitialization with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
+        | Ok _ -> failwith "deferred assignment reinitialized its target at registration"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``defer preserves Return and Fail payloads before cleanup``() =
+        let source =
+            "module Main; union E { Bad(i32) } func R(): i32 { var value = 1; defer { value = 2; } return value; } func F(): i32 fails E { var value = 1; defer { value = 2; } fail E.Bad(value); } export func Main(): i32 { let failed = F() catch { .Bad(value) => value, }; return R() + failed + 40; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; export func Main(): i32 { let value = 1; value = 2; return value; }")>]
+    [<InlineData("module Main; export func Main(): i32 { return Missing(); }")>]
+    [<InlineData("module Main; export func Main(): i32 { if 1 { return 1; } return 0; }")>]
+    [<InlineData("module Main; export func Main(): i32 { break; return 0; }")>]
+    [<InlineData("module Main; export func Main(): i32 { if true { return 1; } }")>]
+    [<InlineData("module Main; export func Main(): i32 { if true { let hidden = 1; } return hidden; }")>]
+    [<InlineData("module Main; export func Main(): i32 { if true { let hidden = 1; } else { return hidden; } return 0; }")>]
+    member _.``invalid ordinary semantics fail closed``(source: string) =
+        let root = Helpers.tempSourcePackage source
+
+        Assert.True(
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Result.isError
+        )
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``structs and safe view structs execute through native layout``() =
+        let source =
+            "module Main;\n"
+            + "export struct Pair { i32 Left; i32 Right; }\n"
+            + "view struct PairView { i32 Left; i32 Right; }\n"
+            + "func Sum(Pair value): i32 { return value.Left + value.Right; }\n"
+            + "func SumView(PairView value): i32 { return value.Left + value.Right; }\n"
+            + "export func Main(): i32 {\n"
+            + "  let pair = Pair { Right: 22, Left: 19 };\n"
+            + "  let pairView = PairView { Left: 1, Right: 0 };\n"
+            + "  return Sum(pair) + SumView(pairView);\n"
+            + "}\n"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        Assert.Contains("field#", Service.emitHir (Path.Combine(root, "buk.toml")) |> Helpers.get)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; struct Pair { i32 Left; i32 Right; } export func Main(): i32 { let p = Pair { Left: 1 }; return 0; }")>]
+    [<InlineData("module Main; struct Pair { i32 Left; } export func Main(): i32 { let p = Pair { Left: true }; return 0; }")>]
+    [<InlineData("module Main; struct Pair { i32 Left; } export func Main(): i32 { let p = Pair { Left: 1, Other: 2 }; return 0; }")>]
+    [<InlineData("module Main; struct Node { Node Next; } export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; struct Pair { i32 Left; i32 Right; } export func Main(): i32 { let p = Pair { Left: 1, Right: 2 }; return match p { Pair { Left } => Left, }; }")>]
+    [<InlineData("module Main; struct Pair { i32 Left; } export func Main(): i32 { let p = Pair { Left: 1 }; return match p { Pair { Other: value, .. } => value, }; }")>]
+    member _.``invalid product layouts and construction fail closed``(source: string) =
+        let root = Helpers.tempSourcePackage source
+
+        Assert.True(
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Result.isError
+        )
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``closed sums patterns and guarded match execute natively``() =
+        let source =
+            "module Main;\n"
+            + "enum Color { Red, Green, Blue }\n"
+            + "union Maybe { None, Some(i32) }\n"
+            + "union Nested { Missing, Present(Maybe) }\n"
+            + "struct Cell { Maybe Value; bool Active; }\n"
+            + "func ColorValue(Color color): i32 {\n"
+            + "  return match color { .Red => 1, .Green => 2, .Blue => 3, };\n"
+            + "}\n"
+            + "func Value(Maybe input): i32 {\n"
+            + "  return match input {\n"
+            + "    .None => 0,\n"
+            + "    .Some(value) if value > 40 => value,\n"
+            + "    .Some(_) => 1,\n"
+            + "  };\n"
+            + "}\n"
+            + "func Make(): Maybe { return Maybe.Some(42); }\n"
+            + "func Direct(): i32 {\n"
+            + "  return match Make() { .None => 0, .Some(value) => value, };\n"
+            + "}\n"
+            + "func NestedValue(Nested input): i32 {\n"
+            + "  return match input {\n"
+            + "    .Missing => 0,\n"
+            + "    .Present(candidate) if candidate is .Some(value) => value,\n"
+            + "    .Present(_) => 0,\n"
+            + "  };\n"
+            + "}\n"
+            + "func NestedPattern(Nested input): i32 {\n"
+            + "  return match input {\n"
+            + "    .Missing => 0,\n"
+            + "    .Present(.Some(value)) => value,\n"
+            + "    .Present(_) => 0,\n"
+            + "  };\n"
+            + "}\n"
+            + "func Exact(Maybe input): i32 {\n"
+            + "  let exact = input is .Some(42);\n"
+            + "  if exact { return 42; }\n"
+            + "  return 0;\n"
+            + "}\n"
+            + "func Range(Maybe input): i32 {\n"
+            + "  if input is .Some(40..=50) { return 42; }\n"
+            + "  return 0;\n"
+            + "}\n"
+            + "func Unbox(Cell box): i32 {\n"
+            + "  return match box {\n"
+            + "    Cell { Value: .Some(value), Active: true } => value,\n"
+            + "    Cell { .. } => 0,\n"
+            + "  };\n"
+            + "}\n"
+            + "func UnboxIs(Cell box): i32 {\n"
+            + "  if box is Cell { Value: .Some(value), Active: true } { return value; }\n"
+            + "  return 0;\n"
+            + "}\n"
+            + "export func Main(): i32 {\n"
+            + "  let input = Maybe.Some(Direct());\n"
+            + "  let nested = Nested.Present(input);\n"
+            + "  let box = Cell { Value: input, Active: true };\n"
+            + "  if input is .Some(inner) {\n"
+            + "    return Value(input) + inner - 42 + ColorValue(Color.Red) - 1 + NestedValue(nested) - 42 + NestedPattern(nested) - 42 + Exact(input) - 42 + Range(input) - 42 + Unbox(box) - 42 + UnboxIs(box) - 42;\n"
+            + "  }\n"
+            + "  return 0;\n"
+            + "}\n"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        Assert.Contains("match", Service.emitHir (Path.Combine(root, "buk.toml")) |> Helpers.get)
+
+        let llvm = Service.emitLlvm (Path.Combine(root, "buk.toml")) |> Helpers.get
+        Assert.Equal(1, llvm.Split("call %buk_type_", StringSplitOptions.None).Length - 1)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic union application reaches native execution``() =
+        let source =
+            "module Main; union Maybe[T] { None, Some(T) } func Value(Maybe[i32] input): i32 { return match input { .None => 0, .Some(value) => value, }; } export func Main(): i32 { return Value(Maybe[i32].Some(42)); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``typed failure remains control while Result remains ordinary data``() =
+        let source =
+            "module Main;\n"
+            + "union CheckError { Bad(i32) }\n"
+            + "union Result[T,E] { Ok(T), Err(E) }\n"
+            + "func Check(i32 value): i32 fails CheckError { if value < 0 { fail CheckError.Bad(2); } return value; }\n"
+            + "func Propagate(): i32 fails CheckError { return Check(42); }\n"
+            + "func CatchIt(): i32 { return Check(-1) catch { .Bad(code) => code + 40, }; }\n"
+            + "func AttemptIt(): i32 fails CheckError { let stored: Result[i32,CheckError] = attempt Check(42); return try stored; }\n"
+            + "func Data(): i32 { let stored: Result[i32,CheckError] = attempt Check(-1); return match stored { .Ok(value) => value, .Err(_) => 42, }; }\n"
+            + "export func Main(): i32 { let propagated = Propagate() catch { .Bad(code) => code, }; let attempted = AttemptIt() catch { .Bad(code) => code, }; return propagated + CatchIt() + attempted + Data() - 126; }\n"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        let hir = Service.emitHir (Path.Combine(root, "buk.toml")) |> Helpers.get
+        Assert.Contains("catch", hir)
+        Assert.Contains("attempt", hir)
+        Assert.Contains("try", hir)
+        let mir = Service.emitMir (Path.Combine(root, "buk.toml")) |> Helpers.get
+        Assert.Contains("invoke", mir)
+        Assert.Contains("try-result", mir)
+        let llvm = Service.emitLlvm (Path.Combine(root, "buk.toml")) |> Helpers.get
+        Assert.Contains("%buk_exit_", llvm)
+        Assert.Contains("invoke_tag", llvm)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``nested capture try temporaries and fail expressions preserve control``() =
+        let source =
+            "module Main; "
+            + "union E { Bad } union Result[T,E] { Ok(T), Err(E) } struct S { bool Flag; } union U { Flag(bool) } "
+            + "func Inner(): i32 fails E { fail E.Bad; } "
+            + "func Outer(i32 value): i32 fails E { return value; } "
+            + "func Nested(): i32 { let result = attempt Outer(Inner() catch { .Bad => 42, }); return match result { .Ok(value) => value, .Err(_) => 0, }; } "
+            + "func Make(change i32 count): Result[i32,E] { count = count + 1; return Result[i32,E].Ok(42); } "
+            + "func Temporary(change i32 count): i32 fails E { return try Make(change count); } "
+            + "func AssignFail(): i32 fails E { var value = 0; value = fail E.Bad; return value; } "
+            + "func CatchFail(): i32 { return fail E.Bad catch { .Bad => 1, }; } "
+            + "func Composite(): i32 { return (Inner() + 1) catch { .Bad => 1, }; } "
+            + "func CatchTry(): i32 { let stored = Result[i32,E].Err(E.Bad); return (try stored) catch { .Bad => 1, }; } "
+            + "func AttemptFail(): i32 { let stored = attempt (fail E.Bad); return match stored { .Ok(_) => 0, .Err(_) => 1, }; } "
+            + "func CrossCatch(): bool { return (fail E.Bad) catch { .Bad => true, }; } "
+            + "func AttemptContext(): i32 { let stored: Result[bool,E] = attempt (fail E.Bad); return match stored { .Ok(_) => 0, .Err(_) => 1, }; } "
+            + "func CrossAssign(): i32 fails E { var flag = false; flag = fail E.Bad; return 0; } "
+            + "func CatchDiverges(): i32 fails E { return (fail E.Bad) catch { .Bad => fail E.Bad, }; } "
+            + "func ProductFail(): S fails E { return S { Flag: fail E.Bad }; } "
+            + "func SumFail(): U fails E { return U.Flag(fail E.Bad); } "
+            + "func InferredCatch(): i32 { let flag = (fail E.Bad) catch { .Bad => true, }; if flag { return 1; } return 0; } "
+            + "func AssignNestedFail(): i32 fails E { var value = 0; value = (fail E.Bad) + 1; return value; } "
+            + "func ConditionFail(): i32 fails E { if (fail E.Bad) == 0 { return 0; } return 0; } "
+            + "export func Main(): i32 { var count = 0; let temporary = Temporary(change count) catch { .Bad => 0, }; let assigned = attempt AssignFail(); let failure = match assigned { .Ok(_) => 0, .Err(_) => 1, }; let nestedAssigned = attempt AssignNestedFail(); let nestedFailure = match nestedAssigned { .Ok(_) => 0, .Err(_) => 1, }; let condition = attempt ConditionFail(); let conditionFailure = match condition { .Ok(_) => 0, .Err(_) => 1, }; let crossAssigned = attempt CrossAssign(); let crossFailure = match crossAssigned { .Ok(_) => 0, .Err(_) => 1, }; let diverged = attempt CatchDiverges(); let divergedFailure = match diverged { .Ok(_) => 0, .Err(_) => 1, }; let product: Result[S,E] = attempt ProductFail(); let productFailure = match product { .Ok(_) => 0, .Err(_) => 1, }; let sum: Result[U,E] = attempt SumFail(); let sumFailure = match sum { .Ok(_) => 0, .Err(_) => 1, }; var cross = 0; if CrossCatch() { cross = 1; } return Nested() + temporary + count + failure + CatchFail() + Composite() + CatchTry() + AttemptFail() + nestedFailure + conditionFailure + AttemptContext() + crossFailure + divergedFailure + productFailure + sumFailure + InferredCatch() + cross - 57; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``typed failure selects one direct nominal From edge``() =
+        let source =
+            "module Main; "
+            + "union Low { Bad(i32) } union High { Low(Low) } union Result[T,E] { Ok(T), Err(E) } "
+            + "interface From[S] { func From(S value): Self; } "
+            + "conform High to From[Low] { func From(Low value): High { return High.Low(value); } } "
+            + "func LowCall(): i32 fails Low { fail Low.Bad(42); } "
+            + "func HighCall(): i32 fails High { return LowCall(); } "
+            + "func NativeCatch(): i32 fails High { return LowCall() catch { .Bad(code) => code, }; } "
+            + "func TryConvert(): i32 fails High { let stored: Result[i32,Low] = attempt LowCall(); return try stored; } "
+            + "export func Main(): i32 { let converted = HighCall() catch { .Low(_) => 42, }; let native = NativeCatch() catch { .Low(_) => 0, }; let tried = TryConvert() catch { .Low(_) => 42, }; return converted + native + tried - 84; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``panic propagates to startup while trap remains fatal``() =
+        let build source =
+            let root = Helpers.tempSourcePackage source
+
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        let panic =
+            build
+                "module Main; func Deep(): i32 { panic; } func Middle(): i32 { return Deep() + 1; } export func Main(): i32 { return Middle(); }"
+
+        Assert.Equal(101, Helpers.run panic.ExecutablePath)
+
+        let distinct =
+            build
+                "module Main; union E { Bad } func Both(): i32 fails E { panic; } export func Main(): i32 { return Both() catch { .Bad => 42, }; }"
+
+        Assert.Equal(101, Helpers.run distinct.ExecutablePath)
+
+        let interfacePanic =
+            build
+                "module Main; interface Value { func Get(Self value): i32; } struct Cell { i32 Item; } conform Cell to Value { func Get(Cell value): i32 { panic; } } func Use[T](T value): i32 requires T: Value { return T.Get(value); } export func Main(): i32 { return Use[Cell](Cell { Item: 0 }); }"
+
+        Assert.Equal(101, Helpers.run interfacePanic.ExecutablePath)
+
+        let mixedInterface =
+            "module Main; interface Value { func Get(Self value): i32; } struct Safe { i32 Item; } struct Boom { i32 Item; } conform Safe to Value { func Get(Safe value): i32 { return value.Item; } } conform Boom to Value { func Get(Boom value): i32 { panic; } } func Use[T](T value): i32 requires T: Value { return T.Get(value); } "
+
+        let safe =
+            build (
+                mixedInterface
+                + "export func Main(): i32 { return Use[Safe](Safe { Item: 42 }); }"
+            )
+
+        Assert.Equal(42, Helpers.run safe.ExecutablePath)
+
+        let boom =
+            build (
+                mixedInterface
+                + "export func Main(): i32 { return Use[Boom](Boom { Item: 0 }); }"
+            )
+
+        Assert.Equal(101, Helpers.run boom.ExecutablePath)
+
+        let conversionPanic =
+            build
+                "module Main; union Low { Bad } union High { Low(Low) } interface From[S] { func From(S value): Self; } conform High to From[Low] { func From(Low value): High { panic; } } func LowCall(): i32 fails Low { fail Low.Bad; } func HighCall(): i32 fails High { return LowCall(); } export func Main(): i32 { return HighCall() catch { .Low(_) => 42, }; }"
+
+        Assert.Equal(101, Helpers.run conversionPanic.ExecutablePath)
+
+        let trap =
+            build
+                "module Main; func Deep(): i32 { trap; } func Middle(): i32 { return Deep() + 1; } export func Main(): i32 { return Middle(); }"
+
+        let trapExit = Helpers.run trap.ExecutablePath
+        Assert.NotEqual(42, trapExit)
+        Assert.NotEqual(101, trapExit)
+
+        let contextual =
+            build
+                "module Main; func Match(bool value): i32 { return match value { true => panic, false => 42, }; } func TrapMatch(bool value): bool { return match value { true => trap, false => true, }; } func Equality(): i32 { let value = panic == true; return 0; } func Negate(): i32 { let value = -panic; return 0; } export func Main(): i32 { let ignored = TrapMatch(false); return Match(false); }"
+
+        Assert.Equal(42, Helpers.run contextual.ExecutablePath)
+
+        let takeFailure =
+            build
+                "module Main; union E { Bad(i32) } func Consume(take i32 value): i32 { return value; } func F(): i32 fails E { let resource = 42; let comparison = (fail E.Bad(Consume(take resource))) == true; return 0; } export func Main(): i32 { return F() catch { .Bad(code) => code, }; }"
+
+        Assert.Equal(42, Helpers.run takeFailure.ExecutablePath)
+
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; func Deep(): i32 { panic; } export func Main(): i32 { return Deep(); }"
+
+        Assert.Contains("panic", Service.emitHir (Path.Combine(root, "buk.toml")) |> Helpers.get)
+        Assert.Contains("panic bb", Service.emitMir (Path.Combine(root, "buk.toml")) |> Helpers.get)
+        Assert.Contains("main_tag", Service.emitLlvm (Path.Combine(root, "buk.toml")) |> Helpers.get)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``Box create binds through explicit System storage``() =
+        let source =
+            "module Main; func Consume(take Box[i32] box): i32 { return 42; } func Run(in: Allocator storage): i32 fails AllocError { let box = Box[i32].Create(42); return Consume(take box); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("call ptr @HeapAlloc", artifact.LlvmText)
+        Assert.Contains("call i32 @HeapFree", artifact.LlvmText)
+        Assert.Contains("storage_is_balanced", artifact.LlvmText)
+
+        let ready = Helpers.codegenReadySource source
+
+        let reclaims =
+            (Pipeline.value ready).Functions
+            |> List.collect _.Blocks
+            |> List.collect _.Instructions
+            |> List.choose (function
+                | MirStorageReclaim(local, typeId) -> Some(local, typeId)
+                | _ -> None)
+
+        Assert.Single reclaims |> ignore
+
+        let plan = Abi.plan Helpers.target ready |> Helpers.get
+        Assert.Single plan.Layout.StorageOwners |> ignore
+        Assert.Equal("kernel32.lib", plan.Layout.SystemAllocator.Library)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``in: Allocator resolves explicit and lexical destinations``() =
+        let source =
+            "module Main; func Allocate(i32 value, in: Allocator storage): i32 { return value; } func Explicit(in: Allocator storage): i32 { return Allocate(40, in: storage); } func Lexical(in: Allocator storage): i32 { return Allocate(41); } func Auxiliary(Allocator scratch, in: Allocator storage): i32 { return Allocate(42, in: scratch); } func Leading(in: Allocator storage, i32 value): i32 { return value; } func Into(change i32 output): i32 { output = output + 1; return output; } export func Main(in: Allocator system): i32 { var output = 40; let written = Into(into: change output); return Explicit(in: system) + Lexical() + Auxiliary(system) + Leading(42) + written - 164; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("%buk_captured_allocator = type { i64, i64 }", artifact.LlvmText)
+
+        let allocatorLayout =
+            source
+            |> Helpers.codegenReadySource
+            |> Abi.plan Helpers.target
+            |> Helpers.get
+            |> _.Layout.CapturedCapabilities
+            |> List.exactlyOne
+
+        Assert.Equal(16, allocatorLayout.Size)
+        Assert.Equal(8, allocatorLayout.Alignment)
+
+        let ordered =
+            Helpers.tempSourcePackage
+                "module Main; func Next(change i32 counter): i32 { counter = counter + 1; return counter; } func Pair(i32 first, i32 second): i32 { return first * 10 + second; } export func Main(): i32 { var counter = 0; return Pair(second: Next(change counter), first: Next(change counter)) + 21; }"
+
+        let orderedArtifact =
+            Service.build (Path.Combine(ordered, "buk.toml")) (Path.Combine(ordered, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run orderedArtifact.ExecutablePath)
+
+        let interfaceRouting =
+            Helpers.tempSourcePackage
+                "module Main; interface Factory { func Make(Self value, in: Allocator storage): i32; } struct Cell { i32 Value; } conform Cell to Factory { func Make(Cell value, in: Allocator storage): i32 { return value.Value; } } func Explicit[T](T value, in: Allocator storage): i32 requires T: Factory { return T.Make(value, in: storage); } func Lexical[T](T value, in: Allocator storage): i32 requires T: Factory { return T.Make(value); } export func Main(in: Allocator system): i32 { let cell = Cell { Value: 21 }; return Explicit[Cell](cell, in: system) + Lexical[Cell](cell); }"
+
+        let interfaceArtifact =
+            Service.build (Path.Combine(interfaceRouting, "buk.toml")) (Path.Combine(interfaceRouting, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run interfaceArtifact.ExecutablePath)
+
+        let consumedCandidate =
+            Helpers.tempSourcePackage
+                "module Main; func Route[T](take T consumed, using T storage): T { return storage; } func Pick[T](using T first, using T second): T { return Route[T](take first); } export func Main(): i32 { return Pick[i32](first: 0, second: 42); }"
+
+        let candidateArtifact =
+            Service.build (Path.Combine(consumedCandidate, "buk.toml")) (Path.Combine(consumedCandidate, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run candidateArtifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; func Allocate(in: Allocator storage): i32 { return 42; } export func Main(): i32 { return Allocate(); }")>]
+    [<InlineData("module Main; func Allocate(in: Allocator storage): i32 { return 42; } func Auxiliary(Allocator scratch): i32 { return Allocate(); } export func Main(in: Allocator storage): i32 { return Auxiliary(storage); }")>]
+    [<InlineData("module Main; func Allocate(in: Allocator storage): i32 { return 42; } func Ambiguous(in: Allocator first, in: Allocator second): i32 { return Allocate(); } export func Main(in: Allocator storage): i32 { return 42; }")>]
+    [<InlineData("module Main; func Allocate(i32 value, in: Allocator storage): i32 { return value; } export func Main(in: Allocator storage): i32 { return Allocate(in: storage, 42); }")>]
+    [<InlineData("module Main; func Consume(take i32 first, i32 second): i32 { return first + second; } export func Main(): i32 { let value = 21; return Consume(first: take value, second: value); }")>]
+    [<InlineData("module Main; func Route[T](take T consumed, using T storage): T { return storage; } func AllRetired[T](using T only): T { return Route[T](take only); } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Factory { func Make(Self value, in: Allocator storage): i32; } struct Cell { } conform Cell to Factory { func Make(Cell value, Allocator storage): i32 { return 42; } } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; struct Allocator { i32 Id; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; struct Box { i32 Id; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; struct AllocError { i32 Id; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Allocator { func Get(Self value): i32; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Consume(take Allocator storage): i32 { return 42; } export func Main(in: Allocator storage): i32 { return Consume(storage); }")>]
+    [<InlineData("module Main; func Inspect(using Allocator value): i32 { return 42; } export func Main(in: Allocator storage): i32 { return Inspect(); }")>]
+    [<InlineData("module Main; func Inspect(in: Allocator value): i32 { return 42; } export func Main(in: Allocator storage): i32 { return Inspect(storage); }")>]
+    [<InlineData("module Main; func Inspect(in: Allocator value): i32 { return 42; } export func Main(in: Allocator storage): i32 { return Inspect(value: storage); }")>]
+    [<InlineData("module Main; func Inspect(using i32 value): i32 { return value; } export func Main(): i32 { return Inspect(42); }")>]
+    [<InlineData("module Main; func Use(in: Allocator value): i32 { return 42; } export func Main(in: Allocator storage): i32 { let duplicate = storage; return Use(in: storage) + Use(in: duplicate) - 42; }")>]
+    [<InlineData("module Main; func Identity[T](T value): T { return value; } export func Main(in: Allocator storage): i32 { let duplicate = Identity[Allocator](storage); return 42; }")>]
+    [<InlineData("module Main; struct Holder { Allocator Storage; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; struct Holder { Box[i32] Storage; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(in: Allocator storage): i32 fails AllocError { let box = Box[Allocator].Create(storage); return 42; } export func Main(in: Allocator storage): i32 { return 42; }")>]
+    [<InlineData("module Main; func Observe(Box[i32] box): i32 { return 42; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Replace(change Box[i32] box): i32 { return 42; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Identity[T](T value): T { return value; } func Run(in: Allocator storage): i32 fails AllocError { let box = Box[i32].Create(42); let duplicate = Identity[Box[i32]](box); return 42; } export func Main(in: Allocator storage): i32 { return 42; }")>]
+    [<InlineData("module Main; func Echo(take Box[i32] box): Box[i32] { return match true { true => box, false => box, }; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Fail(take Box[i32] box): i32 fails Box[i32] { fail box; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Bad { func Fail(Self value): i32 fails Box[i32]; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Bad { func Observe(Self value, Box[i32] box): i32; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(take Box[i32] box): i32 { return match box { _ => 42, }; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(take Box[i32] box): i32 { let matched = box is _; return 42; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(take Box[i32] box): i32 { if box is _ { return 42; } return 0; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(take Box[i32] box): i32 { return match true { true if box is _ => 42, _ => 0, }; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(in: Allocator storage): i32 fails AllocError { if true { let box = Box[i32].Create(42); } return 42; } export func Main(in: Allocator storage): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(in: Allocator storage): i32 fails AllocError { loop { let box = Box[i32].Create(42); break; } return 42; } export func Main(in: Allocator storage): i32 { return 42; }")>]
+    [<InlineData("module Main; func Run(in: Allocator storage): i32 fails AllocError { Box[i32].Create(42); return 42; } export func Main(in: Allocator storage): i32 { return 42; }")>]
+    [<InlineData("module Main; func Return(in: Allocator storage): Allocator { return storage; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; func Fail(in: Allocator storage): i32 fails Allocator { fail storage; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface From[S] { func From(using S value): Self; } struct E { } conform E to From[Allocator] { func From(in: Allocator value): E { return E { }; } } export func Main(): i32 { return 42; }")>]
+    member _.``using selection has no local fallback or ambiguity``(source: string) =
+        let root = Helpers.tempSourcePackage source
+
+        Assert.True(
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Result.isError
+        )
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; union A { Value } union B { Value } func F(): i32 fails A { fail A.Value; } func G(): i32 fails B { return F(); } export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; union E { Value } func F(): i32 fails E { fail E.Value; } export func Main(): i32 { return F(); }")>]
+    [<InlineData("module Main; union E { Value } export func Main(): i32 { return attempt 42; }")>]
+    [<InlineData("module Main; union E { Bad } union Result { Ok(i32), Err(E) } func F(): i32 fails E { fail E.Bad; } export func Main(): i32 { let value = attempt F(); return 0; }")>]
+    [<InlineData("module Main; union E { Bad } union Result[T,E] { Ok(T), Err(E), Other } func F(): i32 fails E { fail E.Bad; } export func Main(): i32 { let value = attempt F(); return 0; }")>]
+    [<InlineData("module Main; union E { Bad } union Result[T,E] { Ok(i32), Err(E) } func F(): bool fails E { fail E.Bad; } export func Main(): i32 { let value: Result[bool,E] = attempt F(); return 0; }")>]
+    [<InlineData("module Main; union A { Value } union B { A(A) } union C { B(B) } interface From[S] { func From(S value): Self; } conform B to From[A] { func From(A value): B { return B.A(value); } } conform C to From[B] { func From(B value): C { return C.B(value); } } func F(): i32 fails A { fail A.Value; } func G(): i32 fails C { return F(); } export func Main(): i32 { return 0; }")>]
+    member _.``invalid typed failure boundaries fail closed``(source: string) =
+        let root = Helpers.tempSourcePackage source
+
+        Assert.True(
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Result.isError
+        )
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``failing constrained interface calls propagate and capture``() =
+        let source =
+            "module Main; union E { Bad } interface Fallible { func Get(Self value): i32 fails E; } interface QuietFallible { func Get(Self value): i32 fails E; } struct Safe { i32 Value; } struct Boom { i32 Value; } struct Quiet { i32 Value; } conform Safe to Fallible { func Get(Safe value): i32 fails E { fail E.Bad; } } conform Boom to Fallible { func Get(Boom value): i32 fails E { if value.Value == 0 { panic; } fail E.Bad; } } conform Quiet to QuietFallible { func Get(Quiet value): i32 fails E { fail E.Bad; } } func Propagate[T](T value): i32 fails E requires T: QuietFallible { return T.Get(value); } func Capture[T](T value): i32 requires T: Fallible { return T.Get(value) catch { .Bad => 21, }; } export func Main(): i32 { let propagated = Propagate[Quiet](Quiet { Value: 1 }) catch { .Bad => 0, }; return propagated + Capture[Safe](Safe { Value: 1 }) + Capture[Boom](Boom { Value: 1 }); }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let instantiated = generic |> Pipeline.instantiate |> Helpers.get
+        let specialized = instantiated |> Pipeline.specialize |> Helpers.get
+        specialized |> Pipeline.primitive |> Helpers.get |> ignore
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``MIR rejects a failing interface slot forged as a value call``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.parse
+                "module Main; union E { Bad } interface Mixed { func Read(Self value): i32; func Get(Self value): i32 fails E; } struct Cell { i32 Value; } conform Cell to Mixed { func Read(Cell value): i32 { return value.Value; } func Get(Cell value): i32 fails E { fail E.Bad; } } func Use[T](T value): i32 requires T: Mixed { return T.Read(value); } export func Main(): i32 { return Use[Cell](Cell { Value: 42 }); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let forge (body: UncheckedMir) =
+            let failingSlot =
+                body.Interfaces
+                |> List.collect _.Methods
+                |> List.find (fun method' -> method'.FailureType.IsSome)
+                |> _.FunctionId
+
+            let forgeValue (value: MirValue) =
+                match value.Kind with
+                | MirInterfaceCall(subject, interfaceId, _, arguments) ->
+                    { value with
+                        Kind = MirInterfaceCall(subject, interfaceId, failingSlot, arguments) }
+                | _ -> value
+
+            let forgeFunction function' =
+                { function' with
+                    Blocks =
+                        function'.Blocks
+                        |> List.map (fun block ->
+                            { block with
+                                Instructions =
+                                    block.Instructions
+                                    |> List.map (function
+                                        | MirStoreLocal(local, value) -> MirStoreLocal(local, forgeValue value)
+                                        | MirEvaluate value -> MirEvaluate(forgeValue value)
+                                        | instruction -> instruction)
+                                Terminator =
+                                    block.Terminator
+                                    |> Option.map (function
+                                        | MirReturn value -> MirReturn(forgeValue value)
+                                        | terminator -> terminator) }) }
+
+            { body with
+                Functions = body.Functions |> List.map forgeFunction
+                FunctionTemplates =
+                    body.FunctionTemplates
+                    |> List.map (fun template ->
+                        { template with
+                            Function = forgeFunction template.Function }) }
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked forge generic with
+        | Error problem -> Assert.Contains("MIR031", problem)
+        | Ok _ -> failwith "forged failing interface value call reached specialization"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic function applications instantiate distinct bodies``() =
+        let source =
+            "module Main; func Identity[T](T value): T { return value; } func Through[T](T value): T { return Identity[T](value); } export func Main(): i32 { let flag = Through[bool](true); if flag { return Through[i32](42); } return 0; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic function substitutes product identities``() =
+        let source =
+            "module Main; struct Crate[T] { T Value; } func Unbox[T](Crate[T] box): T { return box.Value; } export func Main(): i32 { return Unbox[i32](Crate[i32] { Value: 42 }); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``nested generic call arguments discover every application``() =
+        let source =
+            "module Main; func Identity[T](T value): T { return value; } func Outer[T](T value): T { return value; } func Compose[T](T value): T { return Outer[T](Identity[T](value)); } export func Main(): i32 { return Compose[i32](42); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``principal generic calls infer arguments receiver and expected result``() =
+        let source =
+            "module Main; union Option[T] { None, Some(T) } struct Holder { i32 Value; func Keep[T](self, T value): T { return value; } } func Identity[T](T value): T { return value; } func Empty[T](): Option[T] { return Option[T].None; } func Convert[S,T](S value): Option[T] { value; return Option[T].None; } export func Main(): i32 { let direct = Identity(40); let empty: Option[i32] = Empty(); let converted: Option[bool] = Convert(42); empty; converted; let holder = Holder { Value: 0 }; return direct + holder.Keep(2); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``partial generic calls combine positional labeled and inferred arguments``() =
+        let source =
+            "module Main; func Pick[T,U](T value, U selected): T { selected; return value; } export func Main(): i32 { return Pick[i32](20, true) + Pick[U: bool](22, true); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``redundant explicit generic arguments have a proven omission fix``() =
+        let context = Helpers.semanticContext ()
+
+        let program =
+            Helpers.parse
+                "module Main; func Identity[T](T value): T { return value; } export func Main(): i32 { return Identity[i32](42); }"
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let fix = program.CanonicalFixCandidates |> List.exactlyOne
+        Assert.Equal("CAN004", fix.Id)
+        Assert.Equal("", fix.Replacement)
+        Assert.Contains(("proof", "principal-local-inference"), fix.Facts)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; union Option[T] { None, Some(T) } func Empty[T](): Option[T] { return Option[T].None; } export func Main(): i32 { Empty(); return 0; }",
+                 "SEM083")>]
+    [<InlineData("module Main; func Identity[T](T value): T { return value; } export func Main(): i32 { let value: bool = Identity(42); value; return 0; }",
+                 "SEM083")>]
+    [<InlineData("module Main; interface Marker { } func Keep[T](T value): T requires T: Marker { return value; } export func Main(): i32 { return Keep(42); }",
+                 "SEM095")>]
+    [<InlineData("module Main; func Pick[T,U](T left, U right): T { right; return left; } export func Main(): i32 { return Pick[Missing: i32](42, true); }",
+                 "SEM229")>]
+    [<InlineData("module Main; func Pick[T,U](T left, U right): T { right; return left; } export func Main(): i32 { return Pick[T: i32, T: i32](42, true); }",
+                 "SEM230")>]
+    [<InlineData("module Main; func Pick[T,U](T left, U right): T { right; return left; } export func Main(): i32 { return Pick[U: bool, i32](42, true); }",
+                 "SEM231")>]
+    member _.``generic inference ambiguity conflicts constraints and labels fail deterministically``
+        (source: string, expected: string)
+        =
+        let root = Helpers.tempSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | result -> failwithf "expected %s diagnostic, got %A" expected result
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``nominal conformance dispatches named static method``() =
+        let source =
+            "module Main; interface Valued { type Item = i32; const Default: i32 = 1; func Value(Self input): i32; } struct Cell { i32 Value; func Value(Cell input): i32 { return input.Value; } } conform Cell to Valued; func Read[T](T value): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { return Read[Cell](Cell { Value: 42 }); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``explicit conformance binds associated items and adaptation body``() =
+        let source =
+            "module Main; interface Valued { type Item; const Default: i32; func Value(Self input): Self.Item; } struct Cell { i32 Value; } conform Cell to Valued { type Item = i32; const Default: i32 = 42; func Value(Cell input): i32 { return input.Value; } } func Keep[T](T value): T requires T: Valued { return value; } export func Main(): i32 { let cell = Keep[Cell](Cell { Value: 42 }); return cell.Value; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``look change and take execute with their frozen authority``() =
+        let source =
+            "module Main; func Bump(change i32 value): i32 { value = value + 1; return value; } func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var value = 41; let changed = Bump(change value); let consumed = Consume(take value); return changed + consumed - 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``bare Copy take stays live and assignment reinitializes explicit take``() =
+        let source =
+            "module Main; func Consume(take i32 value): i32 { return value; } func BeforeChange(i32 copy, change i32 value): i32 { value = value + 2; return copy; } export func Main(): i32 { var value = 20; let copy = Consume(value); let ordered = BeforeChange(value, change value); let moved = Consume(take value); value = 2; return copy + ordered + moved + value - 22; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``ownership joins preserve only surviving control edges``() =
+        let source =
+            "module Main; enum Choice { A, B } func Consume(take i32 value): i32 { return value; } func Match(Choice choice): i32 { let value = 21; let selected = match choice { .A => Consume(take value), .B => Consume(take value), }; return selected + 21; } func Diverge(): i32 { let value = 42; if true { let consumed = Consume(take value); return consumed; } return value; } export func Main(): i32 { return Match(Choice.A) + Diverge() - 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic static dispatch preserves Change authority``() =
+        let source =
+            "module Main; interface Bumpable { func Bump(change Self value): i32; } struct Cell { i32 Value; func Bump(change Cell value): i32 { value = Cell { Value: value.Value + 1 }; return value.Value; } } conform Cell to Bumpable; func Apply[T](change T value): i32 requires T: Bumpable { return T.Bump(change value); } export func Main(): i32 { var cell = Cell { Value: 41 }; let changed = Apply[Cell](change cell); return changed + cell.Value - 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; func Edit(change i32 value): i32 { return value; } export func Main(): i32 { var value = 42; return Edit(value); }",
+                 "SEM119")>]
+    [<InlineData("module Main; func Edit(change i32 value): i32 { return value; } export func Main(): i32 { let value = 42; return Edit(change value); }",
+                 "SEM122")>]
+    [<InlineData("module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let value = 42; let consumed = Consume(take value); return value; }",
+                 "SEM117")>]
+    [<InlineData("module Main; func Consume[T](take T value): T { return value; } func Forward[T](T value): T { return Consume[T](value); } export func Main(): i32 { return 42; }",
+                 "SEM120")>]
+    [<InlineData("module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let value = 42; if true { let consumed = Consume(take value); } return value; }",
+                 "SEM117")>]
+    [<InlineData("module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let value = 42; while true { let consumed = Consume(take value); } return 0; }",
+                 "SEM123")>]
+    [<InlineData("module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var value = 42; loop { let consumed = Consume(take value); break; value = 42; } return value; }",
+                 "SEM123")>]
+    [<InlineData("module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { var value = 42; let consumed = Consume(take value); while false { value = 42; } return value; }",
+                 "SEM117")>]
+    [<InlineData("module Main; struct Cell { i32 Value; } func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let cell = Cell { Value: 42 }; return Consume(cell.Value); }",
+                 "SEM124")>]
+    [<InlineData("module Main; func Both(change i32 left, change i32 right): i32 { return left + right; } export func Main(): i32 { var value = 21; return Both(change value, change value); }",
+                 "SEM125")>]
+    [<InlineData("module Main; func Ordered(change i32 left, i32 right): i32 { return left + right; } export func Main(): i32 { var value = 21; return Ordered(change value, value); }",
+                 "SEM125")>]
+    [<InlineData("module Main; struct Owner[T] { T Value; } func Both[T](change Owner[T] owner, T value): T { return value; } func Forward[T](change Owner[T] owner): T { return Both[T](change owner, owner.Value); } export func Main(): i32 { return 42; }",
+                 "SEM125")>]
+    [<InlineData("module Main; struct Owner[T] { T Value; i32 Count; } func Use[T](T first, i32 second, change Owner[T] third): i32 { return second; } func Forward[T](change Owner[T] owner): i32 { return Use[T](owner.Value, owner.Count, change owner); } export func Main(): i32 { return 42; }",
+                 "SEM125")>]
+    member _.``invalid ownership authority fails closed``(source: string, expected: string) =
+        let root = Helpers.tempSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | result -> failwithf "expected %s diagnostic, got %A" expected result
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; interface Valued { func Value(Self input): i32 { return 1; } } export func Main(): i32 { return 0; }",
+                 "SEM109")>]
+    [<InlineData("module Main; interface Convert[T] { } export func Main(): i32 { return 0; }", "SEM108")>]
+    [<InlineData("module Main; interface Factory { func Make[T](T value): T; } export func Main(): i32 { return 0; }",
+                 "SEM110")>]
+    [<InlineData("module Main; interface Marker { } struct Cell[T] { T Value; } conform[T] Cell[T] to Marker; export func Main(): i32 { return 0; }",
+                 "SEM111")>]
+    [<InlineData("module Main; interface A { } interface B { } struct Cell { } conform Cell to A requires Cell: B; export func Main(): i32 { return 0; }",
+                 "SEM113")>]
+    [<InlineData("module Main; interface A { func Value(Self input): i32 requires Self: A; } export func Main(): i32 { return 0; }",
+                 "SEM116")>]
+    [<InlineData("module Main; interface Valued { type Item; func Value(Self input): Self.Item; } struct Cell { i32 Value; } conform Cell to Valued { type Item = i32; func Value(Cell input): i32 { return input.Value; } } func Read[T](T value): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { return 0; }",
+                 "SEM105")>]
+    [<InlineData("module Main; interface Fallible { type Error; func Get(Self input): i32 fails Self.Error; } func Read[T](T value): i32 requires T: Fallible { return T.Get(value) catch { _ => 0, }; } export func Main(): i32 { return 0; }",
+                 "SEM105")>]
+    [<InlineData("module Main; union E { Bad } interface Fallible[F] { func Get(Self input): i32 fails F; } func Read[T](T value): i32 requires T: Fallible[E] { return T.Get(value) catch { _ => 0, }; } export func Main(): i32 { return 0; }",
+                 "SEM108")>]
+    member _.``unimplemented interface variants fail closed``(source: string, expected: string) =
+        let root = Helpers.tempSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) ->
+            Assert.True(
+                diagnostics |> List.exists (fun diagnostic -> diagnostic.Id = expected),
+                $"expected {expected}, got {diagnostics |> List.map _.Id}"
+            )
+        | result -> failwithf "expected %s diagnostic, got %A" expected result
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; union Maybe { None, Some(i32) } export func Main(): i32 { let value = Maybe.Some(true); return 0; }")>]
+    [<InlineData("module Main; union Maybe { None, Some(i32) } export func Main(): i32 { let value = Maybe.Some(); return 0; }")>]
+    [<InlineData("module Main; enum Bad { Value(i32) } export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; flags enum Access { Read, Write } export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; enum Color { Red, Blue } export func Main(): i32 { return match Color.Red { .Red => 1, }; }")>]
+    [<InlineData("module Main; enum Color { Red, Blue } export func Main(): i32 { return match Color.Red { .Red => 1, .Red => 2, .Blue => 3, }; }")>]
+    [<InlineData("module Main; export func Main(): i32 { return match true { true => 1, true if false => 2, false => 3, }; }")>]
+    [<InlineData("module Main; export func Main(): i32 { return match 1 { 2..2 => 1, _ => 0, }; }")>]
+    [<InlineData("module Main; union Maybe { None, Some(i32) } export func Main(): i32 { let value = Maybe.Some(1); if value is .Some(inner) { let copy = inner; } return inner; }")>]
+    [<InlineData("module Main; interface Marker { } struct Cell { i32 Value; } func Keep[T](T value): T requires T: Marker { return value; } export func Main(): i32 { let cell = Keep[Cell](Cell { Value: 42 }); return cell.Value; }")>]
+    [<InlineData("module Main; interface Valued { func Value(Self input): i32; } struct Cell { func Value(Cell input): bool { return true; } } conform Cell to Valued; export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; interface HasItem { type Item; } struct Cell { i32 Value; } conform Cell to HasItem; export func Main(): i32 { return 0; }")>]
+    [<InlineData("module Main; interface Marker { } struct Cell { i32 Value; } conform Cell to Marker; conform Cell to Marker; export func Main(): i32 { return 0; }")>]
+    member _.``invalid sum construction and matches fail closed``(source: string) =
+        let root = Helpers.tempSourcePackage source
+
+        Assert.True(
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Result.isError
+        )
+
+type MustDropUseTests() =
+    let source consume =
+        $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Make(): Resource {{ return Resource {{ Value: 42 }}; }} export func Main(): i32 {{ use resource = Make(); {consume} return 42; }}"
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``attributes receivers use and omitted Unit result parse canonically``() =
+        let tree = Helpers.parse (source "")
+        Assert.Empty tree.Diagnostics
+        let resource = tree.Types |> List.exactlyOne
+        Assert.Equal("must_drop", resource.Attributes.Head.Text)
+        Assert.Equal(Some Take, resource.Methods.Head.Receiver)
+        Assert.True(resource.Methods.Head.ReturnType.IsNone)
+
+        match
+            tree.Functions
+            |> List.find (fun function' -> function'.Name.Value.Text = "Main")
+            |> _.Body.Head
+        with
+        | UseStatement(Some name, _, _) -> Assert.Equal("resource", name.Text)
+        | statement -> failwithf "unexpected use syntax: %A" statement
+
+        Assert.Contains(
+            (Helpers.parse "module Main; struct R { func Bad(self i32 value) { return; } }").Diagnostics,
+            fun diagnostic -> diagnostic.Id = "SYN173"
+        )
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("")>]
+    [<InlineData("resource.Close();")>]
+    member _.``Unit cleanup and consuming disarm lower natively``(consume: string) =
+        let root = Helpers.tempSourcePackage (source consume)
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic cleanup specializes for two owners natively``() =
+        let source =
+            "module Main; func Ignore[T](T value) { return; } @must_drop struct Resource[T] { T Value; @cleanup func Close(take self) { Ignore[T](self.Value); return; } } export func Main(): i32 { { use first = Resource[i32] { Value: 1 }; } { use second = Resource[bool] { Value: true }; } return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``HIR and MIR authenticate exact generic cleanup specialization``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            "module Main; @must_drop struct Resource[T] { T Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { { use first = Resource[i32] { Value: 1 }; } { use second = Resource[bool] { Value: true }; } return 42; }"
+
+        let hir =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let uses =
+            hir.Bodies
+            |> List.collect _.Statements
+            |> List.collect (function
+                | HirBlock(body, _) -> body
+                | statement -> [ statement ])
+            |> List.choose (function
+                | HirUse(_, _, target, value, _) -> Some(target, value.Type)
+                | _ -> None)
+
+        let firstTarget, firstType = uses[0]
+        let secondTarget, _ = uses[1]
+        Assert.NotEqual(firstTarget, secondTarget)
+
+        let forgedHir =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirBlock([ HirUse(cleanup, local, target, value, origin) ], blockOrigin) when
+                                        target = firstTarget && value.Type = firstType
+                                        ->
+                                        HirBlock([ HirUse(cleanup, local, secondTarget, value, origin) ], blockOrigin)
+                                    | statement -> statement) }) }
+
+        Assert.True(Hir.verify builtins forgedHir |> Result.isError)
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let forgeMir (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirRegisterCleanup(cleanup, MirStaticCleanup(local, typeId, target)) when
+                                                    target = firstTarget
+                                                    ->
+                                                    MirRegisterCleanup(
+                                                        cleanup,
+                                                        MirStaticCleanup(local, typeId, secondTarget)
+                                                    )
+                                                | instruction -> instruction) }) }) }
+
+        Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic |> Result.isError)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic defer thunk follows its enclosing application``() =
+        let source =
+            "module Main; func Identity[T](T input): T { return input; } func Deferred[T](T input): T { var output = input; defer { output = Identity[T](input); } return output; } export func Main(): i32 { let number = Deferred[i32](42); let flag = Deferred[bool](true); if flag { return number; } return 0; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``defer preserves its internal use cleanup``() =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Make(): Resource { return Resource { Value: 1 }; } export func Main(): i32 { defer { use inner = Make(); inner.Close(); } return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``MustDrop return transfer survives other active cleanup``() =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Make(): Resource { use value = Resource { Value: 42 }; var marker = 0; defer { marker = 1; } return take value; } export func Main(): i32 { use value = Make(); let result = value.Value; return result; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``MustDrop return and aggregate carriers rearm cleanup natively``() =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } @must_drop struct Pair { Resource Item; @cleanup func Close(take self) { return; } } @must_drop union Choice { Item(Resource), @cleanup func Close(take self) { return; } } func Make(): Resource { use value = Resource { Value: 1 }; return take value; } func MakePair(): Pair { use value = Make(); return Pair { Item: take value }; } func MakeChoice(): Choice { use value = Make(); return Choice.Item(take value); } export func Main(): i32 { { use pair = MakePair(); } { use choice = MakeChoice(); } return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``deferred Take consumes its still-readable use owner at cleanup``() =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { use resource = Resource { Value: 42 }; defer { resource.Close(); } let result = resource.Value; return result; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``mutable owner can be reinitialized after deferred Take``() =
+        let source =
+            "module Main; @move_only struct Token { i32 Value; } func Consume(take Token value) { return; } export func Main(): i32 { var token = Token { Value: 1 }; { defer { Consume(take token); } } token = Token { Value: 42 }; let result = token.Value; Consume(take token); return result; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``fallible Take discharged and committed dispositions execute natively``() =
+        let source =
+            "module Main; union E { Bad } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Commit(take Resource value) { value.Close(); return; } func DischargeOnFailure(take Resource value): i32 fails E { value.Close(); fail E.Bad; } func CommitThenFail(take Resource value): i32 fails E { Commit(take value); fail E.Bad; } export func Main(): i32 { use first = Resource { Value: 1 }; let a = DischargeOnFailure(take first) catch { .Bad => 20, }; use second = Resource { Value: 2 }; let b = CommitThenFail(take second) catch { .Bad => 22, }; return a + b; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``Rejected failure payload returns fallible Take owner``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            "module Main; union E { Bad } struct Rejected[T,F] { T Value; F Error; } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Reject(take Resource value): i32 fails Rejected[Resource,E] { fail Rejected[Resource,E] { Value: take value, Error: E.Bad }; } export func Main(): i32 { return 42; }"
+
+        let bound =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let reject =
+            bound.Module.Functions |> List.find (fun function' -> function'.Name = "Reject")
+
+        Assert.Equal<(int * TakeFailureDisposition list) list>([ 0, [ Returned ] ], reject.TakeFailureDispositions)
+
+        let hir = bound |> Hir.lower
+        let verified = Hir.verify builtins hir |> Helpers.get
+        verified |> Pipeline.lower builtins |> ignore
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Bad(take R value): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } func Bad[T](take T value): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } func Drop[T](take T value) { return; } func Bad[T](take T value): i32 fails E { if true { fail E.Bad; } Drop[T](take value); return 0; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Bad(take R value): i32 fails E { if true { fail E.Bad; } value.Close(); return 0; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Bad(take R value): i32 fails E { let n = Maybe(); value.Close(); return n; } export func Main(): i32 { return 42; }")>]
+    member _.``fallible Take missing generic and late dispositions diagnose``(source: string) =
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM174")
+        | Ok _ -> failwith "fallible Take disposition was assumed"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Bad(take R value): i32 fails E { if true { value.Close(); } let n = Maybe(); return n; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(take R value, i32 code) { value.Close(); return; } func Bad(take R value): i32 fails E { Consume(take value, Maybe()); return 0; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(i32 code, take R value): i32 { value.Close(); return code; } func Bad(take R value): i32 { return Consume(Maybe(), take value) catch { .Bad => 42, }; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; union E { Bad } union Result[T,F] { Ok(T), Err(F) } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { fail E.Bad; } func Consume(i32 code, take R value): i32 { value.Close(); return code; } func Bad(take R value): i32 { let outcome = attempt Consume(Maybe(), take value); return 42; } export func Main(): i32 { return 42; }")>]
+    member _.``conditional and argument-order failure cannot strand Take``(source: string) =
+        match Helpers.bind source with
+        | Error _ -> ()
+        | Ok _ -> failwith "fallible edge stranded a taken owner"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``catch cannot discard a Rejected MustDrop carrier``() =
+        let source =
+            "module Main; union E { Bad } struct Rejected[T,F] { T Value; F Error; } @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Reject(take R value): i32 fails Rejected[R,E] { fail Rejected[R,E] { Value: take value, Error: E.Bad }; } export func Main(): i32 { use value = R { Value: 1 }; return Reject(take value) catch { _ => 42, }; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM175")
+        | Ok _ -> failwith "catch discarded a Rejected MustDrop carrier"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``attempt cannot hide a Rejected MustDrop carrier in Result``() =
+        let source =
+            "module Main; union E { Bad } union Result[T,F] { Ok(T), Err(F) } struct Rejected[T,F] { T Value; F Error; } @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Reject(take R value): i32 fails Rejected[R,E] { fail Rejected[R,E] { Value: take value, Error: E.Bad }; } export func Main(): i32 { use value = R { Value: 1 }; let outcome = attempt Reject(take value); return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM175")
+        | Ok _ -> failwith "attempt hid a Rejected MustDrop carrier"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``Returned disposition supports MoveOnly failure payload``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            "module Main; @move_only struct R { i32 Value; } union E { Bad(R) } func Reject(take R value): i32 fails E { fail E.Bad(take value); } export func Main(): i32 { return 42; }"
+
+        let bound =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let reject =
+            bound.Module.Functions |> List.find (fun function' -> function'.Name = "Reject")
+
+        Assert.Equal<(int * TakeFailureDisposition list) list>([ 0, [ Returned ] ], reject.TakeFailureDispositions)
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let instantiated =
+            generic
+            |> Pipeline.instantiate
+            |> Result.mapError ((+) "instantiate: ")
+            |> Helpers.get
+
+        let specialized =
+            instantiated
+            |> Pipeline.specialize
+            |> Result.mapError ((+) "specialize: ")
+            |> Helpers.get
+
+        let primitive =
+            specialized
+            |> Pipeline.primitive
+            |> Result.mapError ((+) "primitive: ")
+            |> Helpers.get
+
+        primitive
+        |> Pipeline.codegenReady
+        |> Result.mapError ((+) "codegen: ")
+        |> Helpers.get
+        |> ignore
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``HIR and MIR authenticate fallible Take disposition summaries``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            "module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Finish(take R value): i32 fails E { value.Close(); fail E.Bad; } export func Main(): i32 { return 42; }"
+
+        let hir =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let forgedHir =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FailureType.IsSome then
+                            { body with
+                                TakeFailureDispositions = [ 0, [ Returned ] ] }
+                        else
+                            body) }
+
+        Assert.Equal(Error "HIR049 invalid fallible Take disposition", Hir.verify builtins forgedHir)
+
+        let semantic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let forgeMir (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.FailureType.IsSome then
+                            { function' with
+                                TakeFailureDispositions = [ 0, [ Returned ] ] }
+                        else
+                            function') }
+
+        Assert.Equal(
+            Error "MIR057 invalid fallible Take disposition",
+            Pipeline.tryAdmitSemanticGenericUnchecked forgeMir semantic
+        )
+
+        let erased = Helpers.codegenReadySource source |> Pipeline.value
+
+        let missingErasedDisposition =
+            { erased with
+                Functions =
+                    erased.Functions
+                    |> List.map (fun function' ->
+                        if function'.FailureType.IsSome then
+                            { function' with
+                                TakeFailureDispositions = [] }
+                        else
+                            function') }
+
+        Assert.Equal(
+            Error "MIR057 invalid fallible Take disposition",
+            Pipeline.tryAdmitUnchecked builtins missingErasedDisposition
+        )
+
+        let forgedErasedDisposition =
+            { erased with
+                Functions =
+                    erased.Functions
+                    |> List.map (fun function' ->
+                        if function'.FailureType.IsSome then
+                            { function' with
+                                TakeFailureDispositions = [ 0, [ Returned ] ] }
+                        else
+                            function') }
+
+        Assert.Equal(
+            Error "MIR057 invalid fallible Take disposition",
+            Pipeline.tryAdmitUnchecked builtins forgedErasedDisposition
+        )
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``MIR checks each fallible Take failure branch``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let bound =
+            Helpers.parse
+                "module Main; union E { Bad } @move_only struct R { i32 Value; } func Consume(take R value) { return; } func Finish(take R value, bool first): i32 fails E { if first { Consume(take value); fail E.Bad; } Consume(take value); fail E.Bad; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let consume =
+            bound.Module.Functions
+            |> List.find (fun function' -> function'.Name = "Consume")
+            |> _.FunctionId
+
+        let finish =
+            bound.Module.Functions
+            |> List.find (fun function' -> function'.Name = "Finish")
+            |> _.FunctionId
+
+        let semantic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let removeOneDisposition (body: UncheckedMir) =
+            let mutable removed = false
+
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> finish then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        let instructions =
+                                            block.Instructions
+                                            |> List.choose (fun instruction ->
+                                                match instruction with
+                                                | MirEvaluate { Kind = MirCall(target, _) } when
+                                                    not removed && target = consume
+                                                    ->
+                                                    removed <- true
+                                                    None
+                                                | _ -> Some instruction)
+
+                                        if removed then
+                                            { block with
+                                                Instructions = instructions }
+                                        else
+                                            match block.Terminator with
+                                            | Some(MirInvokeNoPanic(target, _, success)) when target = consume ->
+                                                removed <- true
+
+                                                { block with
+                                                    Instructions = instructions
+                                                    Terminator = Some(MirGoto success) }
+                                            | Some(MirInvokePanic(target, _, success, _)) when target = consume ->
+                                                removed <- true
+
+                                                { block with
+                                                    Instructions = instructions
+                                                    Terminator = Some(MirGoto success) }
+                                            | _ ->
+                                                { block with
+                                                    Instructions = instructions }) }) }
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked removeOneDisposition semantic with
+        | Error problem -> Assert.Equal("MIR057 fallible Take owner escapes failure", problem)
+        | Ok _ -> failwith "one valid branch masked a missing fallible Take disposition"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``consuming condition disarms and panic-capable call preserves cleanup``() =
+        let condition =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } func Consume(take self): bool { self.Close(); return true; } } export func Main(): i32 { use resource = Resource { Value: 1 }; if resource.Consume() { return 42; } return 0; }"
+
+        let conditionRoot = Helpers.tempSourcePackage condition
+
+        let conditionArtifact =
+            Service.build (Path.Combine(conditionRoot, "buk.toml")) (Path.Combine(conditionRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run conditionArtifact.ExecutablePath)
+
+        let acrossPanic =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Maybe(): i32 { if false { panic; } return 1; } export func Main(): i32 { use resource = Resource { Value: 1 }; return Maybe() + 41; }"
+
+        let panicRoot = Helpers.tempSourcePackage acrossPanic
+
+        let panicArtifact =
+            Service.build (Path.Combine(panicRoot, "buk.toml")) (Path.Combine(panicRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run panicArtifact.ExecutablePath)
+
+        let scalarFed =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { let n = 1; use resource = Resource { Value: n }; return n + 41; }"
+
+        let scalarRoot = Helpers.tempSourcePackage scalarFed
+
+        let scalarArtifact =
+            Service.build (Path.Combine(scalarRoot, "buk.toml")) (Path.Combine(scalarRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run scalarArtifact.ExecutablePath)
+
+        let terminalArm =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { use resource = Resource { Value: 1 }; if true { resource.Close(); return 42; } return 0; }"
+
+        let terminalRoot = Helpers.tempSourcePackage terminalArm
+
+        let terminalArtifact =
+            Service.build (Path.Combine(terminalRoot, "buk.toml")) (Path.Combine(terminalRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run terminalArtifact.ExecutablePath)
+
+        let branchLocal =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { if true { use resource = Resource { Value: 1 }; } return 42; }"
+
+        let branchRoot = Helpers.tempSourcePackage branchLocal
+
+        let branchArtifact =
+            Service.build (Path.Combine(branchRoot, "buk.toml")) (Path.Combine(branchRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run branchArtifact.ExecutablePath)
+
+        let capturedFail =
+            "module Main; union E { Bad } @must_drop struct Resource { @cleanup func Close(take self) { return; } } func Recover(take Resource resource): i32 { let value = (fail E.Bad) catch { .Bad => 42, }; resource.Close(); return value; } export func Main(): i32 { return 42; }"
+
+        Helpers.codegenReadySource capturedFail |> Pipeline.value |> ignore
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; @unknown struct R { } export func Main(): i32 { return 42; }", "SEM156")>]
+    [<InlineData("module Main; @must_drop @must_drop struct R { } export func Main(): i32 { return 42; }", "SEM157")>]
+    [<InlineData("module Main; @must_drop struct R { @cleanup func Close(self) { return; } } export func Main(): i32 { return 42; }",
+                 "SEM163")>]
+    [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self): i32 { return 0; } } export func Main(): i32 { return 42; }",
+                 "SEM163")>]
+    [<InlineData("module Main; struct R { @cleanup func Close(take self) { return; } } export func Main(): i32 { return 42; }",
+                 "SEM162")>]
+    [<InlineData("module Main; @must_drop struct R { @cleanup func A(take self) { return; } @cleanup func B(take self) { return; } } export func Main(): i32 { return 42; }",
+                 "SEM160")>]
+    [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self) { panic; } } export func Main(): i32 { return 42; }",
+                 "SEM168")>]
+    [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self) { trap; } } export func Main(): i32 { return 42; }",
+                 "SEM168")>]
+    [<InlineData("module Main; @must_drop struct R[T] { i32 Value; @cleanup func Close[U](take self) { return; } } export func Main(): i32 { use value = R[i32] { Value: 1 }; return 42; }",
+                 "SEM163")>]
+    [<InlineData("module Main; func Bad(take self) { return; } export func Main(): i32 { return 42; }", "SEM154")>]
+    [<InlineData("module Main; struct R { i32 Value; } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
+                 "SEM164")>]
+    [<InlineData("module Main; @must_drop struct R { i32 Value; } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
+                 "SEM165")>]
+    [<InlineData("module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { use a = R { Value: 1 }; use b = a; return 42; }",
+                 "SEM171")>]
+    [<InlineData("module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Escape(): R { use a = R { Value: 1 }; return a; } export func Main(): i32 { return 42; }",
+                 "SEM120")>]
+    [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self) { return; } } func Leak(take R value) { panic; } export func Main(): i32 { return 42; }",
+                 "SEM170")>]
+    [<InlineData("module Main; @must_drop struct R { @cleanup func Close(take self) { return; } } func Leak(take R value, bool stop) { return match stop { true => panic, false => value.Close(), }; } export func Main(): i32 { return 42; }",
+                 "SEM170")>]
+    [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Maybe(): i32 fails E { return 1; } func Consume(take R value): i32 { value.Close(); return 1; } func Leak(take R value): i32 { return Maybe() catch { .Bad => Consume(take value), }; } export func Main(): i32 { return 42; }",
+                 "SEM169")>]
+    [<InlineData("module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } @must_drop struct Pair { R Item; i32 Code; @cleanup func Close(take self) { return; } } func Maybe(): i32 { return 1; } func Bad(): Pair { use value = R { Value: 1 }; return Pair { Item: take value, Code: Maybe() }; } export func Main(): i32 { return 42; }",
+                 "SEM173")>]
+    [<InlineData("module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } @must_drop struct Pair { R Item; i32 Code; @cleanup func Close(take self) { return; } } func Make(): R { return R { Value: 1 }; } func Maybe(): i32 { return 1; } func Bad(): Pair { return Pair { Item: Make(), Code: Maybe() }; } export func Main(): i32 { return 42; }",
+                 "SEM173")>]
+    member _.``MustDrop and cleanup contracts fail closed``(program: string, expected: string) =
+        match Helpers.bind program with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Ok _ -> failwithf "expected %s" expected
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``MustDrop and MoveOnly propagate ownership``() =
+        let transitive =
+            "module Main; @must_drop struct Leaf { i32 Value; @cleanup func Close(take self) { return; } } struct Wrapper { Leaf Item; } func Make(): Wrapper { return Wrapper { Item: Leaf { Value: 1 } }; } export func Main(): i32 { let value = Make(); return 42; }"
+
+        match Helpers.bind transitive with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM166")
+        | Ok _ -> failwith "transitive MustDrop value was admitted as an ordinary binding"
+
+        let moveOnly =
+            "module Main; @move_only struct Token { i32 Value; } func Consume(take Token value) { return; } export func Main(): i32 { let value = Token { Value: 1 }; Consume(value); return 42; }"
+
+        match Helpers.bind moveOnly with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM120")
+        | Ok _ -> failwith "MoveOnly value was implicitly copied"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``branch-only resource consumption is rejected before MIR``() =
+        let program = source "if true { resource.Close(); }"
+
+        match Helpers.bind program with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM169")
+        | Ok _ -> failwith "asymmetric resource ownership reached HIR"
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``Panic runs static cleanup and Trap bypasses it``() =
+        let lower terminal =
+            let context = Helpers.semanticContext ()
+            let builtins = Helpers.builtins context
+
+            Helpers.parse (source terminal)
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+            |> Pipeline.value
+
+        let cleanupCalls expected terminal =
+            lower terminal
+            |> _.Functions
+            |> List.collect _.Blocks
+            |> List.filter (fun block -> block.Terminator = expected)
+            |> List.collect _.Instructions
+            |> List.filter (function
+                | MirEvaluate { Kind = MirCall(_, [ { Kind = MirPass(_, Take, true, None, _) } ]) } -> true
+                | _ -> false)
+            |> List.length
+
+        Assert.Equal(1, cleanupCalls (Some MirPanic) "panic;")
+        Assert.Equal(0, cleanupCalls (Some MirTrap) "trap;")
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR and MIR require authenticated use provenance``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse (source "")
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let forgedHir =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirUse(_, local, _, value, origin) ->
+                                        HirLocalDeclaration(local, false, value, origin)
+                                    | statement -> statement) }) }
+
+        Assert.True(Hir.verify builtins forgedHir |> Result.isError)
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let deleteRegistration (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.filter (function
+                                                | MirRegisterCleanup(_, MirStaticCleanup _) -> false
+                                                | _ -> true) }) }) }
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked deleteRegistration generic
+            |> Result.isError
+        )
+
+        let replayCleanup (body: UncheckedMir) =
+            let action =
+                body.Functions
+                |> List.collect _.Blocks
+                |> List.collect _.Instructions
+                |> List.pick (function
+                    | MirRegisterCleanup(_, (MirStaticCleanup _ as action)) -> Some action
+                    | _ -> None)
+
+            let replayId = CleanupId.create 996
+
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.collect (function
+                                                | MirRunCleanups cleanupIds as run ->
+                                                    [ run
+                                                      MirRegisterCleanup(replayId, action)
+                                                      MirRunCleanups [ replayId ] ]
+                                                | instruction -> [ instruction ]) }) }) }
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked replayCleanup generic
+            |> Result.isError
+        )
+
+        let consumeContext = Helpers.semanticContext ()
+        let consumeBuiltins = Helpers.builtins consumeContext
+
+        let consumingHir =
+            Helpers.parse (source "resource.Close();")
+            |> Binding.bindModule consumeContext
+            |> Result.bind (EntryPoint.validateExecutable consumeBuiltins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let forgeDisarm replacement =
+            let expression (value: HirExpression) =
+                match value.Kind with
+                | HirCall(target, failure, disposition, arguments) ->
+                    { value with
+                        Kind =
+                            HirCall(
+                                target,
+                                failure,
+                                disposition,
+                                arguments
+                                |> List.map (fun argument ->
+                                    match argument.Kind with
+                                    | HirPass(index, mode, retires, Some _, passed) ->
+                                        { argument with
+                                            Kind = HirPass(index, mode, retires, replacement, passed) }
+                                    | _ -> argument)
+                            ) }
+                | _ -> value
+
+            { consumingHir with
+                Bodies =
+                    consumingHir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirExpressionStatement(value, origin) ->
+                                        HirExpressionStatement(expression value, origin)
+                                    | statement -> statement) }) }
+
+        Assert.True(Hir.verify consumeBuiltins (forgeDisarm None) |> Result.isError)
+
+        Assert.True(
+            Hir.verify consumeBuiltins (forgeDisarm (Some(CleanupId.create 999)))
+            |> Result.isError
+        )
+
+        let obligationContext = Helpers.semanticContext ()
+        let obligationBuiltins = Helpers.builtins obligationContext
+
+        let obligationHir =
+            Helpers.parse
+                "module Main; @must_drop struct R { @cleanup func Close(take self) { return; } } func Dispose(take R value) { value.Close(); return; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule obligationContext
+            |> Result.bind (EntryPoint.validateExecutable obligationBuiltins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let forgedObligation =
+            { obligationHir with
+                Bodies =
+                    obligationHir.Bodies
+                    |> List.map (fun body ->
+                        if
+                            not body.IsCleanup
+                            && (body.Parameters |> List.exists (fun parameter -> parameter.Mode = Take))
+                        then
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.filter (function
+                                        | HirExpressionStatement _ -> false
+                                        | _ -> true) }
+                        else
+                            body) }
+
+        Assert.True(Hir.verify obligationBuiltins forgedObligation |> Result.isError)
+
+        let returnCleanup = CleanupId.create 997
+        let returnOwner = LocalId.create 997
+
+        let forgedReturn =
+            let target = hir.Bodies |> List.find _.IsCleanup |> _.FunctionId
+
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.ResultType <> builtins.I32 && not body.IsCleanup then
+                            match body.Statements with
+                            | [ HirReturn(returnLocal, value, origin) ] ->
+                                { body with
+                                    Statements =
+                                        [ HirUse(returnCleanup, returnOwner, target, value, origin)
+                                          HirReturn(
+                                              returnLocal,
+                                              { Kind = HirLocal returnOwner
+                                                Type = value.Type
+                                                Origin = origin },
+                                              origin
+                                          ) ] }
+                            | _ -> body
+                        else
+                            body) }
+
+        Assert.True(Hir.verify builtins forgedReturn |> Result.isError)
+
+        let cleanupTarget = obligationHir.Bodies |> List.find _.IsCleanup |> _.FunctionId
+
+        let aliasLocal = LocalId.create 998
+        let aliasCleanup = CleanupId.create 998
+
+        let forgedAlias =
+            { obligationHir with
+                Bodies =
+                    obligationHir.Bodies
+                    |> List.map (fun body ->
+                        match
+                            body.IsCleanup, body.Parameters |> List.tryFind (fun parameter -> parameter.Mode = Take)
+                        with
+                        | false, Some parameter ->
+                            { body with
+                                Statements =
+                                    HirUse(
+                                        aliasCleanup,
+                                        aliasLocal,
+                                        cleanupTarget,
+                                        { Kind = HirLocal parameter.LocalId
+                                          Type = parameter.Type
+                                          Origin = body.Origin },
+                                        body.Origin
+                                    )
+                                    :: body.Statements }
+                        | _ -> body) }
+
+        Assert.True(Hir.verify obligationBuiltins forgedAlias |> Result.isError)
+
+        let obligationMir =
+            obligationHir
+            |> Hir.verify obligationBuiltins
+            |> Helpers.get
+            |> Pipeline.lower obligationBuiltins
+
+        let forgeMirAlias (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        match
+                            function'.IsCleanup,
+                            function'.Parameters |> List.tryFind (fun parameter -> parameter.Mode = Take)
+                        with
+                        | false, Some parameter ->
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.mapi (fun index block ->
+                                        if index = 0 then
+                                            { block with
+                                                Instructions =
+                                                    [ MirDeclareLocal(aliasLocal, false, parameter.Type)
+                                                      MirStoreLocal(
+                                                          aliasLocal,
+                                                          { Kind = MirLoadLocal parameter.LocalId
+                                                            Type = parameter.Type }
+                                                      )
+                                                      MirRegisterCleanup(
+                                                          aliasCleanup,
+                                                          MirStaticCleanup(aliasLocal, parameter.Type, cleanupTarget)
+                                                      ) ]
+                                                    @ block.Instructions }
+                                        else
+                                            block) }
+                        | _ -> function') }
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked forgeMirAlias obligationMir
+            |> Result.isError
+        )

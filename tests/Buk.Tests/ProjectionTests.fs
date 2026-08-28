@@ -1,8 +1,10 @@
 namespace Buk.Tests
 
 open System
+open System.Buffers.Binary
 open System.Diagnostics
 open System.IO
+open System.Security.Cryptography
 open System.Text
 open Buk.Base
 open Buk.Backend.Llvm
@@ -20,7 +22,54 @@ module private ProjectionFixture =
         | Error problem -> failwithf "expected success, got %A" problem
 
     let key value = StableKey.create value |> get
-    let trust = Array.init 32 (fun index -> byte (index + 1))
+    let trust, verifier = ProjectionAuthority.createEphemeral ()
+
+    let rewriteSection (path: string) (expectedName: string) (rewrite: byte array -> byte array) =
+        let bytes = File.ReadAllBytes path
+        let count = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8, 4))
+        let mutable cursor = 12
+        let mutable found = None
+
+        for _ in 1..count do
+            let nameLength =
+                int (BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(cursor, 2)))
+
+            cursor <- cursor + 2
+            let name = Encoding.UTF8.GetString(bytes, cursor, nameLength)
+            cursor <- cursor + nameLength
+            let offset = int (BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(cursor, 8)))
+            cursor <- cursor + 8
+            let length = int (BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(cursor, 4)))
+            cursor <- cursor + 4
+            let hashOffset = cursor
+            cursor <- cursor + 64
+
+            if name = expectedName then
+                found <- Some(offset, length, hashOffset)
+
+        let offset, length, hashOffset =
+            found |> Option.defaultWith (fun () -> failwith $"missing {expectedName}")
+
+        let original = bytes[offset .. offset + length - 1]
+        let changed: byte array = rewrite (Array.copy original)
+        Assert.Equal(length, changed.Length)
+        Buffer.BlockCopy(changed, 0, bytes, offset, length)
+        let oldHash = ContentHash.ofBytes original |> ContentHash.value
+        let newHash = ContentHash.ofBytes changed |> ContentHash.value
+        Buffer.BlockCopy(Encoding.ASCII.GetBytes newHash, 0, bytes, hashOffset, 64)
+        File.WriteAllBytes(path, bytes)
+        oldHash, newHash
+
+    let replaceAscii (oldText: string) (newText: string) (bytes: byte array) =
+        Assert.Equal(oldText.Length, newText.Length)
+        let oldBytes = Encoding.ASCII.GetBytes oldText
+
+        let index =
+            bytes |> Array.windowed oldBytes.Length |> Array.findIndex ((=) oldBytes)
+
+        Buffer.BlockCopy(Encoding.ASCII.GetBytes newText, 0, bytes, index, newText.Length)
+        bytes
+
     let cohort = "buk-0.1|projection-2|generic-ir-1|relation-1"
     let package = key "model"
     let moduleKey = key "model.core"
@@ -247,6 +296,99 @@ module private ProjectionFixture =
             Directory.Delete(root, true)
 
 type ProjectionCoreTests() =
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
+    member _.``generic StorageDestination proof survives source-free projection``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-generic-storage-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "library")
+        let tool = Path.Combine(root, "tool")
+
+        try
+            for directory in [ library; tool ] do
+                Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+            File.WriteAllText(
+                Path.Combine(library, "src", "storage.buk"),
+                "module Generic.Storage; export opaque CustomAllocator: Allocator; export func Seed(): i32 { return 0; } export func Answer[A](in: A storage): i32 fails AllocError requires A: Allocator { let values = List[i32].Create(1); return 42; }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(library, "buk.toml"),
+                "[package]\nname = \"generic-storage\"\nkind = \"library\"\nroot = \"src\"\n"
+            )
+
+            File.WriteAllText(
+                Path.Combine(tool, "src", "main.buk"),
+                "module Main; import Generic.Storage.{Answer, CustomAllocator}; export func Main(in: Allocator storage): i32 { return Answer[CustomAllocator]() catch { _ => 0, }; }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(tool, "buk.toml"),
+                "[package]\nname = \"generic-storage-tool\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nstorage = { path = \"../library\" }\n"
+            )
+
+            let artifact =
+                Service.build (Path.Combine(tool, "buk.toml")) (Path.Combine(root, "out"))
+                |> ProjectionFixture.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        finally
+            if Directory.Exists root then
+                Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``legitimate source-free A to B to C package chain executes``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-chain-" + Guid.NewGuid().ToString("N"))
+
+        let packageA = Path.Combine(root, "a")
+        let packageB = Path.Combine(root, "b")
+        let packageC = Path.Combine(root, "c")
+
+        try
+            for directory in [ packageA; packageB; packageC ] do
+                Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+            File.WriteAllText(
+                Path.Combine(packageA, "src", "a.buk"),
+                "module Alpha.Api; export func Base(): i32 { return 40; }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(packageA, "buk.toml"),
+                "[package]\nname = \"alpha\"\nkind = \"library\"\nroot = \"src\"\n"
+            )
+
+            File.WriteAllText(
+                Path.Combine(packageB, "src", "b.buk"),
+                "module Beta.Api; import Alpha.Api.{Base}; export func Answer(): i32 { return Base() + 2; }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(packageB, "buk.toml"),
+                "[package]\nname = \"beta\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nalpha = { path = \"../a\" }\n"
+            )
+
+            File.WriteAllText(
+                Path.Combine(packageC, "src", "main.buk"),
+                "module Main; import Beta.Api.{Answer}; export func Main(): i32 { return Answer(); }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(packageC, "buk.toml"),
+                "[package]\nname = \"chain-tool\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nbeta = { path = \"../b\" }\n"
+            )
+
+            let artifact =
+                Service.build (Path.Combine(packageC, "buk.toml")) (Path.Combine(root, "out"))
+                |> ProjectionFixture.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        finally
+            if Directory.Exists root then
+                Directory.Delete(root, true)
+
     [<Fact; Trait("Category", "Projection"); Trait("Category", "StdCore")>]
     member _.``fixed and owned collection operations execute through public source-free projection``() =
         let root =
@@ -355,7 +497,7 @@ export func Main(in: Allocator storage): i32
 
         File.WriteAllText(
             Path.Combine(library, "src", "small.buk"),
-            "module Small.Api; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Add(change i32 total, take i32 value) [noalloc, no_panic, no_trap] { total = total + value; return; } export func Sum(change SmallList[i32, 2] values): i32 { var total = 0; values.Drain([change total] |take value| Add(change total, take value)); return total; }"
+            "module Small.Api; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Add(change i32 total, take i32 value) [noalloc, no_panic, no_trap] { if value == 20 { total = 20; } if value == 22 { total = 42; } return; } export func Sum(change SmallList[i32, 2] values): i32 { var total = 0; values.Drain([change total] |take value| Add(change total, take value)); return total; }"
         )
 
         File.WriteAllText(
@@ -512,7 +654,7 @@ export func Main(in: Allocator storage): i32
 
             let dependency =
                 Service.loadSourceFreeDependency
-                    ProjectionFixture.trust
+                    ProjectionFixture.verifier
                     ProjectionFixture.package
                     ProjectionFixture.cohort
                     bundlePath
@@ -773,7 +915,8 @@ export func Main(in: Allocator storage): i32
         match readContract.Shape, divideContract.Shape, addReservedContract.Shape with
         | FunctionDeclaration read, FunctionDeclaration divide, FunctionDeclaration addReserved ->
             Assert.True(read.MayPanic)
-            Assert.True(divide.MayTrap)
+            Assert.True(divide.MayPanic)
+            Assert.False(divide.MayTrap)
             Assert.True(addReserved.MayTrap)
         | _ -> failwith "expected callable exit contracts"
 
@@ -815,7 +958,7 @@ export func Main(in: Allocator storage): i32
 
             let dependency =
                 Service.loadSourceFreeDependency
-                    ProjectionFixture.trust
+                    ProjectionFixture.verifier
                     ProjectionFixture.package
                     ProjectionFixture.cohort
                     bundlePath
@@ -1169,7 +1312,7 @@ export func Main(in: Allocator storage): i32
 
             let dependency =
                 Service.loadSourceFreeDependency
-                    ProjectionFixture.trust
+                    ProjectionFixture.verifier
                     ProjectionFixture.package
                     ProjectionFixture.cohort
                     bundlePath
@@ -1233,7 +1376,10 @@ export func Main(in: Allocator storage): i32
             let verified =
                 Projection.openBundle bundlePath
                 |> Result.bind (
-                    Projection.authenticate ProjectionFixture.trust ProjectionFixture.package ProjectionFixture.cohort
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
                 )
                 |> Result.bind Projection.verify
                 |> ProjectionFixture.get
@@ -1299,13 +1445,25 @@ export func Main(in: Allocator storage): i32
     member _.``authentication hash truncation and cohort attacks fail closed``() =
         ProjectionFixture.withBundle (fun _ bundlePath ->
             let parsed = Projection.openBundle bundlePath |> ProjectionFixture.get
-            let wrongTrust = Array.replicate 32 0uy
+            let _, wrongTrust = ProjectionAuthority.createEphemeral ()
 
             match Projection.authenticate wrongTrust ProjectionFixture.package ProjectionFixture.cohort parsed with
             | Error(AuthenticationFailed _) -> ()
             | result -> failwithf "expected authentication rejection, got %A" result
 
-            match Projection.authenticate ProjectionFixture.trust ProjectionFixture.package "wrong-cohort" parsed with
+            match
+                Projection.authenticate
+                    ProjectionFixture.verifier
+                    (ProjectionFixture.key "wrong.package")
+                    ProjectionFixture.cohort
+                    parsed
+            with
+            | Error(AuthenticationFailed _) -> ()
+            | result -> failwithf "expected package identity rejection, got %A" result
+
+            match
+                Projection.authenticate ProjectionFixture.verifier ProjectionFixture.package "wrong-cohort" parsed
+            with
             | Error(WrongCohort _) -> ()
             | result -> failwithf "expected cohort rejection, got %A" result
 
@@ -1315,6 +1473,204 @@ export func Main(in: Allocator storage): i32
             match Projection.openBundle bundlePath with
             | Error(Malformed _) -> ()
             | result -> failwithf "expected truncation rejection, got %A" result)
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``recomputed section and manifest hashes cannot forge compiler provenance``() =
+        ProjectionFixture.withBundle (fun _ bundlePath ->
+            let oldHash, newHash =
+                ProjectionFixture.rewriteSection bundlePath "declarations" (fun bytes ->
+                    let marker =
+                        Encoding.ASCII.GetBytes(Convert.ToBase64String(Encoding.UTF8.GetBytes "Cell"))
+
+                    let index = bytes |> Array.windowed marker.Length |> Array.findIndex ((=) marker)
+                    bytes[index] <- if bytes[index] = byte 'Q' then byte 'R' else byte 'Q'
+                    bytes)
+
+            ProjectionFixture.rewriteSection bundlePath "manifest" (ProjectionFixture.replaceAscii oldHash newHash)
+            |> ignore
+
+            let parsed = Projection.openBundle bundlePath |> ProjectionFixture.get
+
+            match
+                Projection.authenticate
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    parsed
+            with
+            | Error(AuthenticationFailed _) -> ()
+            | result -> failwithf "rehashed payload forged compiler provenance: %A" result)
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``public contract hash edits and the former toolchain HMAC cannot mint trust``() =
+        let assertRejected rewrite =
+            ProjectionFixture.withBundle (fun _ bundlePath ->
+                ProjectionFixture.rewriteSection bundlePath "manifest" rewrite |> ignore
+                let parsed = Projection.openBundle bundlePath |> ProjectionFixture.get
+
+                match
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                        parsed
+                with
+                | Error(AuthenticationFailed _) -> ()
+                | result -> failwithf "public metadata forged compiler provenance: %A" result)
+
+        assertRejected (fun bytes ->
+            let marker = Encoding.ASCII.GetBytes "public\t"
+
+            let index =
+                bytes
+                |> Array.windowed marker.Length
+                |> Array.findIndex ((=) marker)
+                |> (+) marker.Length
+
+            bytes[index] <- if bytes[index] = byte '0' then byte '1' else byte '0'
+            bytes)
+
+        assertRejected (fun bytes ->
+            let text = Encoding.UTF8.GetString bytes
+            let signatureMarker = "signature\t"
+            let signatureStart = text.IndexOf(signatureMarker, StringComparison.Ordinal)
+            let unsigned = text[.. signatureStart - 1]
+
+            let oldUnsigned =
+                unsigned.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                |> Array.filter (fun row -> not (row.StartsWith("authority\t", StringComparison.Ordinal)))
+                |> String.concat "\n"
+                |> fun value -> value + "\n"
+
+            let where = ProcessStartInfo("where.exe", "lld-link.exe")
+            where.RedirectStandardOutput <- true
+            where.UseShellExecute <- false
+            use child = Process.Start where
+            let linker = child.StandardOutput.ReadLine()
+            child.WaitForExit()
+            Assert.Equal(0, child.ExitCode)
+
+            let linkerHash =
+                File.ReadAllBytes linker |> ContentHash.ofBytes |> ContentHash.value
+
+            let identity = $"dotnet-10.0.303|llvm-20.1.2|lld-link:{linkerHash}"
+            let oldKey = SHA256.HashData(Encoding.UTF8.GetBytes identity)
+            use hmac = new HMACSHA256(oldKey)
+            let oldReceipt = hmac.ComputeHash(Encoding.UTF8.GetBytes oldUnsigned)
+
+            let forgedSignature =
+                Convert.ToBase64String(Array.append oldReceipt (Array.zeroCreate<byte> 224))
+
+            let valueStart = signatureStart + signatureMarker.Length
+            let valueLength = text.IndexOf('\n', valueStart) - valueStart
+            Assert.Equal(valueLength, forgedSignature.Length)
+            Buffer.BlockCopy(Encoding.ASCII.GetBytes forgedSignature, 0, bytes, valueStart, valueLength)
+            bytes)
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``untrusted authorities cannot mint semantic safety claims``() =
+        let input = ProjectionFixture.input ()
+
+        let storageRole =
+            { input with
+                Declarations =
+                    input.Declarations
+                    |> List.map (fun declaration ->
+                        if declaration.DeclarationKey = ProjectionFixture.next then
+                            match declaration.Shape with
+                            | FunctionDeclaration callable ->
+                                { declaration with
+                                    Shape =
+                                        FunctionDeclaration
+                                            { callable with
+                                                Parameters =
+                                                    callable.Parameters
+                                                    |> List.map (fun parameter ->
+                                                        { parameter with
+                                                            Role = StorageDestination }) } }
+                            | _ -> declaration
+                        else
+                            declaration) }
+
+        let forgedRelation = Projection.relationSummary RelationDescriptor.exclusiveLend
+
+        let backingAndIterator =
+            { input with
+                Relations = [ forgedRelation ]
+                Declarations =
+                    input.Declarations
+                    |> List.map (fun declaration ->
+                        let shape =
+                            match declaration.Shape with
+                            | InterfaceDeclaration interface' ->
+                                InterfaceDeclaration
+                                    { interface' with
+                                        AssociatedRelations = [ "ItemRelation", forgedRelation.Hash ]
+                                        Methods =
+                                            interface'.Methods
+                                            |> List.map (fun method' ->
+                                                { method' with
+                                                    Relations = [ forgedRelation.Hash ] }) }
+                            | shape -> shape
+
+                        { declaration with
+                            Shape = shape
+                            Relations =
+                                if declaration.Relations.IsEmpty then
+                                    []
+                                else
+                                    [ forgedRelation.Hash ] })
+                Conformances =
+                    input.Conformances
+                    |> List.map (fun conformance ->
+                        { conformance with
+                            AssociatedItems =
+                                conformance.AssociatedItems
+                                |> List.map (function
+                                    | "ItemRelation", AssociatedRelationContract _ ->
+                                        "ItemRelation", AssociatedRelationContract forgedRelation.Hash
+                                    | item -> item) }) }
+
+        let forgedGeneric =
+            { input with
+                Generics =
+                    [ { input.Generics.Head with
+                          Cohort = "forged-cohort" } ] }
+
+        let attacker, _ = ProjectionAuthority.createEphemeral ()
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-attacker-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        try
+            for name, forged in
+                [ "no-panic", input
+                  "storage-destination", storageRole
+                  "backing-and-iterator", backingAndIterator
+                  "generic-capsule", forgedGeneric ] do
+                let path = Path.Combine(root, name + ".bki")
+
+                match Projection.emit attacker path forged with
+                | Error(VerificationFailed _)
+                | Error(AuthenticationFailed _)
+                | Error(WrongCohort _) -> ()
+                | Error problem -> failwithf "unexpected structural result for %s: %A" name problem
+                | Ok _ ->
+                    let parsed = Projection.openBundle path |> ProjectionFixture.get
+
+                    match
+                        Projection.authenticate
+                            ProjectionFixture.verifier
+                            ProjectionFixture.package
+                            ProjectionFixture.cohort
+                            parsed
+                    with
+                    | Error(AuthenticationFailed _) -> ()
+                    | result -> failwithf "untrusted %s claim reached semantic verification: %A" name result
+        finally
+            Directory.Delete(root, true)
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``indexed payload corruption is rejected before semantic trust``() =
@@ -1333,7 +1689,7 @@ export func Main(in: Allocator storage): i32
 
             let authenticated =
                 Projection.authenticate
-                    ProjectionFixture.trust
+                    ProjectionFixture.verifier
                     ProjectionFixture.package
                     ProjectionFixture.cohort
                     parsed
@@ -1351,7 +1707,7 @@ export func Main(in: Allocator storage): i32
 
             let compute () =
                 Service.loadSourceFreeDependency
-                    ProjectionFixture.trust
+                    ProjectionFixture.verifier
                     ProjectionFixture.package
                     ProjectionFixture.cohort
                     bundlePath
@@ -1485,7 +1841,10 @@ export func Main(in: Allocator storage): i32
             let verified =
                 Projection.openBundle bundlePath
                 |> Result.bind (
-                    Projection.authenticate ProjectionFixture.trust ProjectionFixture.package ProjectionFixture.cohort
+                    Projection.authenticate
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
                 )
                 |> Result.bind Projection.verify
                 |> ProjectionFixture.get
@@ -1731,7 +2090,7 @@ export func Main(in: Allocator storage): i32
 
             let dependency =
                 Service.loadSourceFreeDependency
-                    ProjectionFixture.trust
+                    ProjectionFixture.verifier
                     ProjectionFixture.package
                     ProjectionFixture.cohort
                     bundlePath
@@ -1904,7 +2263,7 @@ export func Main(in: Allocator storage): i32
 
             let symbolicDependency =
                 Service.loadSourceFreeDependency
-                    ProjectionFixture.trust
+                    ProjectionFixture.verifier
                     ProjectionFixture.package
                     ProjectionFixture.cohort
                     symbolicPath
@@ -1967,7 +2326,7 @@ export func Main(in: Allocator storage): i32
 
             let zeroDependency =
                 Service.loadSourceFreeDependency
-                    ProjectionFixture.trust
+                    ProjectionFixture.verifier
                     ProjectionFixture.package
                     ProjectionFixture.cohort
                     zeroPath
@@ -2025,7 +2384,7 @@ export func Main(in: Allocator storage): i32
             |> ignore
 
             Service.loadSourceFreeDependency
-                ProjectionFixture.trust
+                ProjectionFixture.verifier
                 ProjectionFixture.package
                 ProjectionFixture.cohort
                 recursivePath

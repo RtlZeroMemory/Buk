@@ -4,6 +4,10 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Relations.fs" />
+    <Compile Include="MirModel.fs" />
     <Compile Include="Mir.fs" />
+    <Compile Include="MirTransforms.fs" />
+    <Compile Include="MirBorrow.fs" />
+    <Compile Include="Pipeline.fs" />
   </ItemGroup>
 </Project>

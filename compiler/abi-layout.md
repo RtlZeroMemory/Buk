@@ -13,6 +13,12 @@ or layout depending on current expansion output. Specialization/meta may consume
 it; final `LayoutPlan(CodegenReadyMirIdentity, TargetIdentity)` remains
 post-lowering and cannot be a specialization input.
 
+LLVM emission adds no `noalias`, `nonnull`, `dereferenceable`, or equivalent
+stronger pointer promise without a fact owned by the verified plan. In-bounds
+addressing is limited to verified aggregate fields and constant global byte
+layout. Zero-sized values and aggregates remain valid and require no fabricated
+pointer attribute.
+
 LayoutPlan records size/alignment, field offsets/padding, aggregate/sum tag and
 payload disposition, owner/view/pointer representation, address/storage
 requirements, safe niche choices, and target identity. Internal layout is not

@@ -1,0 +1,321 @@
+namespace Buk.Semantics
+
+open Buk.Base
+open Buk.SourceSyntax
+
+module internal SignatureBinding =
+    let bindRelationDescriptor (tokens: Token list) =
+        match tokens with
+        | [ { Kind = Dot }
+            { Kind = Identifier
+              Text = "Independent" } ] -> Ok(ExactRelation RelationDescriptor.independent)
+        | [ { Kind = Dot }
+            { Kind = Identifier
+              Text = "StableShared" } ] -> Ok(ExactRelation RelationDescriptor.stableShared)
+        | [ { Kind = Dot }
+            { Kind = Identifier
+              Text = "SharedLend" } ] -> Ok(ExactRelation RelationDescriptor.sharedLend)
+        | [ { Kind = Dot }
+            { Kind = Identifier
+              Text = "ExclusiveLend" } ] -> Ok(ExactRelation RelationDescriptor.exclusiveLend)
+        | [ { Kind = Dot }
+            { Kind = Identifier
+              Text = "Forwarded" } ] -> Ok ForwardedRelation
+        | _ ->
+            Error "associated relation must be .Independent, .StableShared, .SharedLend, .ExclusiveLend, or .Forwarded"
+
+    let private relationNames =
+        set
+            [ "borrows"
+              "backed_by"
+              "invalidated_by"
+              "retained_until"
+              "generation_bound"
+              "no_suspend_while_live"
+              "crossing_requirement" ]
+
+    let private relationPresentationNames =
+        set
+            [ "SharedFrom"
+              "ExclusiveFrom"
+              "SharedUntilChange"
+              "ExclusiveUntilChange"
+              "RetainedBy" ]
+
+    let private effectNames = set [ "pure"; "noalloc"; "no_panic"; "no_trap" ]
+
+    let bindEffectNames (items: BracketItemSyntax list) =
+        items
+        |> List.choose (fun item ->
+            match item.Tokens with
+            | [ { Kind = Identifier; Text = name } ] when effectNames.Contains name -> Some name
+            | _ -> None)
+        |> Set.ofList
+
+    let private splitRelationArguments (tokens: Token list) =
+        let rec split depth (current: Token list) arguments (remaining: Token list) =
+            match remaining with
+            | [] -> List.rev (List.rev current :: arguments)
+            | (token: Token) :: rest when token.Kind = TokenKind.Comma && depth = 0 ->
+                split depth [] (List.rev current :: arguments) rest
+            | (token: Token) :: rest ->
+                let nextDepth =
+                    match token.Kind with
+                    | TokenKind.LeftParen -> depth + 1
+                    | TokenKind.RightParen -> depth - 1
+                    | _ -> depth
+
+                split nextDepth (token :: current) arguments rest
+
+        split 0 [] [] tokens
+
+    let bindFunctionRelations
+        (receiverMode: PassingMode option)
+        (parameters: ParameterSyntax list)
+        (validatePath: BoundaryRoot -> string list -> bool)
+        (resolveApplied: string -> AssociatedRelationValue option)
+        (items: BracketItemSyntax list)
+        =
+        let map2 mapping left right =
+            match left, right with
+            | Ok left, Ok right -> Ok(mapping left right)
+            | Error message, _
+            | _, Error message -> Error message
+
+        let sequenceResults values =
+            List.foldBack (map2 (fun value rest -> value :: rest)) values (Ok [])
+
+        let parameterNames =
+            parameters
+            |> List.mapi (fun index parameter ->
+                parameter.Name |> Option.map (fun name -> name.Text, index, parameter.Mode))
+            |> List.choose id
+
+        let bindPlace (tokens: Token list) =
+            let rec bindPath path (remaining: Token list) =
+                match remaining with
+                | [] -> Ok(List.rev path)
+                | (dot: Token) :: (name: Token) :: rest when
+                    dot.Kind = TokenKind.Dot && name.Kind = TokenKind.Identifier
+                    ->
+                    bindPath (name.Text :: path) rest
+                | _ -> Error "boundary place must be receiver, parameter, result, or a dotted field"
+
+            match tokens with
+            | (token: Token) :: rest when token.Kind = TokenKind.Identifier ->
+                let root = token.Text
+                let rendered = tokens |> List.map _.Text |> String.concat ""
+
+                let boundaryRoot =
+                    if root = "self" && receiverMode.IsSome then
+                        Some ReceiverRoot
+                    elif root = "result" then
+                        Some ResultRoot
+                    else
+                        parameterNames
+                        |> List.tryPick (fun (name, index, _) ->
+                            if name = root then Some(ParameterRoot index) else None)
+
+                match boundaryRoot, bindPath [] rest with
+                | Some root, Ok path when validatePath root path -> Ok { Root = root; Path = path }
+                | Some _, Ok _ -> Error $"unknown boundary path '{rendered}'"
+                | None, _ -> Error $"unknown boundary place '{root}'"
+                | _, Error message -> Error message
+            | _ -> Error "boundary place is missing"
+
+        let sourceMode place =
+            match place.Root with
+            | ReceiverRoot -> receiverMode
+            | ParameterRoot index -> parameters |> List.tryItem index |> Option.map _.Mode
+            | ResultRoot -> None
+
+        let bindEvent (tokens: Token list) =
+            match tokens with
+            | { Kind = Identifier; Text = name } :: { Kind = LeftParen } :: rest when rest.Length >= 2 ->
+                match List.last rest with
+                | { Kind = RightParen } ->
+                    bindPlace (rest |> List.take (rest.Length - 1))
+                    |> Result.bind (fun place ->
+                        match name with
+                        | "next_change" -> Ok(NextChange place)
+                        | "reset" -> Ok(Reset place)
+                        | "rewind" -> Ok(Rewind place)
+                        | "release" -> Ok(Release place)
+                        | _ -> Error $"unknown boundary event '{name}'")
+                | _ -> Error "boundary event is missing ')'"
+            | _ -> Error "boundary event must be next_change, reset, rewind, or release"
+
+        let bindRelation (item: BracketItemSyntax) =
+            match item.Tokens with
+            | { Kind = Identifier; Text = name } :: { Kind = LeftParen } :: rest when
+                relationNames.Contains name && rest.Length >= 1
+                ->
+                match List.last rest with
+                | { Kind = RightParen } ->
+                    let arguments = rest |> List.take (rest.Length - 1) |> splitRelationArguments
+
+                    let place index =
+                        match arguments |> List.tryItem index with
+                        | Some value -> bindPlace value
+                        | None -> Error "relation argument is missing"
+
+                    let exact count =
+                        if arguments.Length = count then
+                            Ok()
+                        else
+                            Error $"'{name}' expects {count} arguments"
+
+                    match name with
+                    | "borrows" when arguments.Length >= 2 ->
+                        map2
+                            (fun target sources -> target, sources)
+                            (place 0)
+                            (arguments.Tail |> List.map bindPlace |> sequenceResults)
+                        |> Result.bind (fun (target, sources) ->
+                            match sources |> List.filter (sourceMode >> (=) (Some Change)) with
+                            | [ source ] when sources.Length = 1 -> Ok(ExclusiveBorrow(target, source))
+                            | [] when sources |> List.forall (sourceMode >> (=) (Some Look)) ->
+                                Ok(SharedBorrow(target, sources))
+                            | _ -> Error "borrows sources must be Look, or one Change source for an exclusive borrow")
+                    | "backed_by" when arguments.Length >= 2 ->
+                        map2
+                            (fun target sources -> BackedBy(target, sources))
+                            (place 0)
+                            (arguments.Tail |> List.map bindPlace |> sequenceResults)
+                    | "invalidated_by" ->
+                        exact 2
+                        |> Result.bind (fun () ->
+                            map2 (fun target event -> InvalidatedBy(target, event)) (place 0) (bindEvent arguments[1]))
+                    | "retained_until" ->
+                        exact 2
+                        |> Result.bind (fun () ->
+                            map2 (fun target event -> RetainedUntil(target, event)) (place 0) (bindEvent arguments[1]))
+                    | "generation_bound" ->
+                        exact 2
+                        |> Result.bind (fun () ->
+                            map2 (fun target source -> GenerationBound(target, source)) (place 0) (place 1))
+                    | "no_suspend_while_live" ->
+                        exact 1 |> Result.bind (fun () -> place 0 |> Result.map NoSuspendWhileLive)
+                    | "crossing_requirement" ->
+                        exact 2
+                        |> Result.bind (fun () ->
+                            let fact =
+                                match arguments[1] with
+                                | [ { Kind = Identifier; Text = "share" } ] -> Ok ShareRequired
+                                | [ { Kind = Identifier; Text = "send" } ] -> Ok SendRequired
+                                | [ { Kind = Identifier
+                                      Text = "stable_address" } ] -> Ok StableAddressRequired
+                                | _ -> Error "crossing requirement must be share, send, or stable_address"
+
+                            map2 (fun target value -> CrossingRequirement(target, value)) (place 0) fact)
+                    | _ -> Error $"malformed '{name}' relation"
+                | _ -> Error $"'{name}' relation is missing ')'"
+            | _ -> Error "malformed boundary relation"
+
+        let bindPresentation (item: BracketItemSyntax) =
+            match item.Tokens with
+            | { Text = "relation" } :: rest ->
+                match rest |> List.tryFindIndex (fun token -> token.Kind = Equal) with
+                | Some equals when equals > 0 ->
+                    let targetTokens = rest |> List.take equals
+                    let presentation = rest |> List.skip (equals + 1)
+
+                    match presentation with
+                    | { Kind = Dot } :: { Kind = Identifier; Text = name } :: { Kind = LeftParen } :: sourceTokens when
+                        relationPresentationNames.Contains name
+                        && sourceTokens.Length >= 2
+                        && (List.last sourceTokens).Kind = RightParen
+                        ->
+                        let sourceTokens = sourceTokens |> List.take (sourceTokens.Length - 1)
+
+                        map2 (fun target source -> target, source) (bindPlace targetTokens) (bindPlace sourceTokens)
+                        |> Result.bind (fun (target, source) ->
+                            let shared () =
+                                match sourceMode source with
+                                | Some Look
+                                | Some Change -> Ok [ SharedBorrow(target, [ source ]); BackedBy(target, [ source ]) ]
+                                | _ -> Error "shared relation presentation source must use Look or Change authority"
+
+                            let exclusive () =
+                                match sourceMode source with
+                                | Some Change -> Ok [ ExclusiveBorrow(target, source); BackedBy(target, [ source ]) ]
+                                | _ -> Error "exclusive relation presentation source must use Change authority"
+
+                            match name with
+                            | "SharedFrom" -> shared ()
+                            | "ExclusiveFrom" -> exclusive ()
+                            | "SharedUntilChange" ->
+                                shared ()
+                                |> Result.map (fun relations ->
+                                    relations @ [ InvalidatedBy(target, NextChange source) ])
+                            | "ExclusiveUntilChange" ->
+                                exclusive ()
+                                |> Result.map (fun relations ->
+                                    relations @ [ InvalidatedBy(target, NextChange source) ])
+                            | "RetainedBy" -> Ok [ RetainedUntil(target, Release source) ]
+                            | _ -> Error "unknown relation presentation")
+                    | { Kind = Dot } :: { Kind = Identifier; Text = name } :: _ when
+                        relationPresentationNames.Contains name
+                        ->
+                        Error $"malformed '.{name}' relation presentation"
+                    | _ -> Error "unknown relation presentation"
+                | _ -> Error "relation presentation requires 'relation target = .Presentation(source)'"
+            | _ -> Error "malformed relation presentation"
+
+        let bindApplied (item: BracketItemSyntax) =
+            match item.Tokens with
+            | { Kind = Identifier; Text = "applies" } :: { Kind = LeftParen } :: rest when rest.Length >= 1 ->
+                match List.last rest with
+                | { Kind = RightParen } ->
+                    let arguments = rest |> List.take (rest.Length - 1) |> splitRelationArguments
+
+                    if arguments.Length < 2 then
+                        Error "'applies' expects a relation and at least one boundary place"
+                    else
+                        let relationName =
+                            match arguments.Head with
+                            | [ { Kind = Identifier; Text = "Self" }; { Kind = Dot }; { Kind = Identifier; Text = name } ] ->
+                                Some name
+                            | _ -> None
+
+                        arguments.Tail
+                        |> List.map bindPlace
+                        |> sequenceResults
+                        |> Result.bind (fun places ->
+                            match relationName |> Option.bind resolveApplied with
+                            | Some(ExactRelation descriptor) when places.Length = 2 ->
+                                RelationDescriptor.apply places[0] places[1] descriptor
+                                |> Result.map (fun _ ->
+                                    { Name = relationName.Value
+                                      Target = places[0]
+                                      Source = places[1] })
+                                |> Result.mapError (sprintf "%A")
+                            | Some(ExactRelation _) -> Error "'applies' expects exactly target and source places"
+                            | Some ForwardedRelation when places.Length = 2 ->
+                                Ok
+                                    { Name = relationName.Value
+                                      Target = places[0]
+                                      Source = places[1] }
+                            | Some ForwardedRelation -> Error "'applies' expects exactly target and source places"
+                            | None -> Error "unknown associated relation in 'applies'")
+                | _ -> Error "'applies' contract is missing ')'"
+            | _ -> Error "malformed 'applies' contract"
+
+        items
+        |> List.map (fun item ->
+            match item.Tokens with
+            | [ { Kind = Identifier; Text = name } ] when effectNames.Contains name -> Ok([], [])
+            | { Kind = Identifier; Text = name } :: _ when relationNames.Contains name ->
+                bindRelation item |> Result.map (fun relation -> [ relation ], [])
+            | { Text = "relation" } :: _ -> bindPresentation item |> Result.map (fun relations -> relations, [])
+            | { Kind = Identifier; Text = "applies" } :: _ ->
+                bindApplied item |> Result.map (fun application -> [], [ application ])
+            | { Text = name } :: _ -> Error $"unsupported function contract '{name}'"
+            | [] -> Error "empty function contract")
+        |> sequenceResults
+        |> Result.bind (fun values ->
+            values
+            |> List.collect fst
+            |> RelationDescriptor.create
+            |> Result.mapError (sprintf "%A")
+            |> Result.map (fun descriptor -> descriptor, (values |> List.collect snd)))

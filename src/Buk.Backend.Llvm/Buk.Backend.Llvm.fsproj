@@ -8,6 +8,9 @@
     <PackageReference Include="libLLVM" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="BackendModel.fs" />
     <Compile Include="Backend.fs" />
+    <Compile Include="LlvmModule.fs" />
+    <Compile Include="BackendApi.fs" />
   </ItemGroup>
 </Project>

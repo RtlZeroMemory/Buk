@@ -50,6 +50,13 @@ and Smart FFI wrapper automation remain designed later capabilities.
 Production has one source/package loader, lexer/parser, semantic context and
 binder, HIR lowerer, MIR schema, borrow solver, projector, query executor,
 ABI/layout planner, LLVM backend, and diagnostic model.
+Within the existing assemblies, semantic records/signature/entry policy,
+projection contracts/codec/API diff, MIR model/transforms/borrow/pipeline,
+compiler session/trusted Std/semantic services/canonical fixes, and LLVM model/
+lowering/module emission are separate file owners.
+`status/compiler-architecture.json` marks each owner as actual or planned;
+unimplemented Meta, FFI, Runtime, globalization, SIMD, and parallel owners are
+not production claims.
 The package loader also owns one target-resolved native dependency graph;
 Codegen owns one typed LinkPlan/RuntimePackagePlan and the terminal linker or
 packager only executes those plans. FFI and bindgen attach symbols to that
@@ -59,16 +66,18 @@ terminal adapter may consume it.
 
 ## Dependency direction
 
-The initial physical assemblies are deliberately collapsed to `Buk.Base`,
+The physical assemblies remain deliberately collapsed to `Buk.Base`,
 `Buk.SourceSyntax`, `Buk.Project`, `Buk.Semantics`, `Buk.Mir`, `Buk.Codegen`,
-`Buk.Backend.Llvm`, and `Buk.Compiler`. Query, HIR, Analysis, Projection, Meta,
-FFI, ABI, Diagnostics, services, and CLI remain distinct logical modules and
-owners inside those assemblies. A measured dependency or deployment boundary,
+`Buk.Backend.Llvm`, and `Buk.Compiler`. Query, HIR, Analysis, Projection,
+ABI, Diagnostics, services, and CLI remain distinct logical modules and owners
+inside those assemblies. Meta and FFI are planned logical owners until their
+phases implement them. A measured dependency or deployment boundary,
 not a planned feature name, justifies a later physical split.
 
 Base is lowest. SourceSyntax depends only on Base. Project depends on
-SourceSyntax; Semantics owns Query plus binding, HIR, analysis, projection,
-meta/FFI semantic contracts, and diagnostics over Project/SourceSyntax. Mir
+SourceSyntax; Semantics owns Query plus binding, HIR, analysis, projection, and
+diagnostics over Project/SourceSyntax. Planned meta/FFI semantic contracts will
+join that assembly without being claimed as current modules. Mir
 owns CFG and lowering. Codegen consumes verified MIR/analysis and owns ABI and
 layout plans. Backend.Llvm depends on Codegen. Compiler assembles services and
 terminal CLI/LSP adapters.

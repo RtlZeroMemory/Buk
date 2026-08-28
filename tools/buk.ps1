@@ -203,10 +203,24 @@ function Get-TruthErrors([string] $Root = $script:RepositoryRoot) {
     $capabilities = @($language.capabilities) + @($stdlib.capabilities)
     foreach ($group in ($capabilities | Group-Object id | Where-Object Count -GT 1)) { $errors.Add("duplicate capability ID '$($group.Name)'") }
     $capabilityIds = @($capabilities.id)
-    $ownerNames = @($architecture.owners.productionOwner)
+    $actualOwners = @($architecture.owners | Where-Object state -EQ 'actual')
+    $plannedOwners = @($architecture.owners | Where-Object state -EQ 'planned')
+    $ownerNames = @($actualOwners.productionOwner) + @($plannedOwners.plannedOwner)
 
     foreach ($group in (@($architecture.owners) | Group-Object id | Where-Object Count -GT 1)) { $errors.Add("duplicate architecture responsibility '$($group.Name)'") }
-    foreach ($group in (@($architecture.owners) | Group-Object productionOwner | Where-Object Count -GT 1)) { $errors.Add("duplicate production owner '$($group.Name)'") }
+    foreach ($owner in @($architecture.owners)) {
+        if ($owner.state -notin @('actual', 'planned')) { $errors.Add("illegal architecture state '$($owner.state)' on '$($owner.id)'") }
+    }
+    foreach ($owner in $actualOwners) {
+        if (-not $owner.productionOwner) { $errors.Add("actual architecture responsibility '$($owner.id)' has no production owner") }
+        if ($owner.plannedOwner) { $errors.Add("actual architecture responsibility '$($owner.id)' also claims a planned owner") }
+    }
+    foreach ($owner in $plannedOwners) {
+        if (-not $owner.plannedOwner) { $errors.Add("planned architecture responsibility '$($owner.id)' has no planned owner") }
+        if ($owner.productionOwner) { $errors.Add("planned architecture responsibility '$($owner.id)' claims a production owner") }
+    }
+    foreach ($group in ($actualOwners | Group-Object productionOwner | Where-Object Count -GT 1)) { $errors.Add("duplicate production owner '$($group.Name)'") }
+    foreach ($group in ($plannedOwners | Group-Object plannedOwner | Where-Object Count -GT 1)) { $errors.Add("duplicate planned owner '$($group.Name)'") }
     foreach ($requiredId in $script:RequiredArchitectureIds) {
         if ($requiredId -notin @($architecture.owners.id)) { $errors.Add("missing required architecture responsibility '$requiredId'") }
     }
@@ -360,6 +374,7 @@ function Test-Harness {
     Assert-SelfTestDetection 'unknown dependency' 'unknown capability dependency' { param($r) $p=Join-Path $r 'status/language-capabilities.json'; $j=Read-Json $p; $j.capabilities[0].dependsOn=@('missing.capability'); Write-TestJson $p $j }
     Assert-SelfTestDetection 'unknown owner' 'unknown owner' { param($r) $p=Join-Path $r 'status/language-capabilities.json'; $j=Read-Json $p; $j.capabilities[0].owner='Missing.Owner'; Write-TestJson $p $j }
     Assert-SelfTestDetection 'duplicate owner' 'duplicate production owner' { param($r) $p=Join-Path $r 'status/compiler-architecture.json'; $j=Read-Json $p; $j.owners[1].productionOwner=$j.owners[0].productionOwner; Write-TestJson $p $j }
+    Assert-SelfTestDetection 'planned owner claimed as production' 'claims a production owner' { param($r) $p=Join-Path $r 'status/compiler-architecture.json'; $j=Read-Json $p; $owner=@($j.owners | Where-Object state -EQ 'planned')[0]; $owner | Add-Member -NotePropertyName productionOwner -NotePropertyValue $owner.plannedOwner; Write-TestJson $p $j }
     Assert-SelfTestDetection 'missing required owner' 'missing required architecture responsibility' { param($r) $p=Join-Path $r 'status/compiler-architecture.json'; $j=Read-Json $p; $j.owners=@($j.owners | Where-Object id -NE 'source-text'); Write-TestJson $p $j }
     Assert-SelfTestDetection 'illegal state' 'illegal state' { param($r) $p=Join-Path $r 'status/language-capabilities.json'; $j=Read-Json $p; $j.capabilities[0].state='Proposed'; Write-TestJson $p $j }
     Assert-SelfTestDetection 'duplicate vocabulary state' 'vocabulary is not canonical' { param($r) $p=Join-Path $r 'status/project-state.json'; $j=Read-Json $p; $j.statusVocabulary[1]=$j.statusVocabulary[0]; Write-TestJson $p $j }
@@ -508,7 +523,9 @@ function Test-Architecture([string] $Root = $script:RepositoryRoot) {
     $bindingPath = Join-Path $Root 'src/Buk.Semantics/Binding.fs'
     $binding = Get-Content -Raw -LiteralPath $bindingPath
     if ($binding -match '(FunctionId|BodyId|TypeId|ModuleId)\.create') { throw 'binding assigns numeric semantic ID meaning instead of using SemanticContext' }
-    if ($binding -notmatch '(?m)^module\s+EntryPoint\s*=' -or $binding -notmatch '\bbindModule\b') { throw 'binding and executable entry policy are not separated' }
+    $entryPointPath = Join-Path $Root 'src/Buk.Semantics/EntryPoint.fs'
+    $entryPoint = if (Test-Path -LiteralPath $entryPointPath) { Get-Content -Raw -LiteralPath $entryPointPath } else { '' }
+    if ($entryPoint -notmatch '(?m)^module\s+EntryPoint\s*=' -or $binding -notmatch '\bbindModule\b') { throw 'binding and executable entry policy are not separated' }
     if ($binding -match 'SEM099') { throw 'impossible binding state is represented as a user diagnostic' }
     if (($allSource -join "`n") -match 'TypeId\.value[^\r\n]*(?:=|<>)\s*1\b') { throw 'production assigns numeric meaning to TypeId outside SemanticContext' }
     Write-Host 'PASS architecture'

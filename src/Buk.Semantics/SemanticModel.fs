@@ -1,0 +1,385 @@
+namespace Buk.Semantics
+
+open System
+open System.Collections.Generic
+open System.Globalization
+open System.Text
+open Buk.Base
+open Buk.SourceSyntax
+
+type BoundUnaryOperator =
+    | BoundNegate
+    | BoundNot
+    | BoundUSizeFromU8
+    | BoundViewRead
+    | BoundStringByteCount
+    | BoundStringAsBytes
+    | BoundBoxGet
+    | BoundBoxGetMut
+    | BoundSpanCount
+    | BoundMutableSpanCount
+    | BoundMutableSpanAsSpan
+    | BoundSpanUtf8View
+    | BoundSpanIter
+    | BoundMutableSpanIter
+    | BoundMutableSpanMut
+    | BoundSpanNext
+    | BoundMutableSpanNext
+    | BoundFixedArrayCount
+    | BoundFixedArrayAsSpan
+    | BoundFixedArrayAsMutableSpan
+    | BoundListCount
+    | BoundListCapacity
+    | BoundListIsEmpty
+    | BoundListAsSpan
+    | BoundListAsMutableSpan
+    | BoundListIntoIter
+    | BoundListNext
+    | BoundListDischargeRemaining
+    | BoundOwnedArrayFromList
+    | BoundSmallListCreate
+    | BoundSmallListDischargeRemaining
+    | BoundSmallListCount
+    | BoundSmallListCapacity
+    | BoundSmallListClear
+    | BoundSmallListIntoIter
+    | BoundSmallListAsSpan
+    | BoundSmallListAsMutableSpan
+
+type BoundFailureConversion =
+    | BoundFailureIdentity
+    | BoundFailureFrom of FunctionId
+
+type BoundCallFailure =
+    | BoundPropagate of BoundFailureConversion
+    | BoundCapture
+
+type TakeFailureDisposition =
+    | Returned
+    | Transferred of TypeId
+    | Discharged of FunctionId
+    | Committed of FunctionId
+
+type BoundBinaryOperator =
+    | BoundAdd
+    | BoundSubtract
+    | BoundMultiply
+    | BoundDivide
+    | BoundRemainder
+    | BoundEqual
+    | BoundNotEqual
+    | BoundLess
+    | BoundLessEqual
+    | BoundGreater
+    | BoundGreaterEqual
+    | BoundStringGetByteChecked
+    | BoundSpanPrefix
+    | BoundSpanGetChecked
+    | BoundMutableSpanGetChecked
+    | BoundMutableSpanGetMutChecked
+    | BoundFixedArrayGetChecked
+    | BoundFixedArrayGetMutChecked
+    | BoundFixedArrayIndex
+    | BoundFixedArrayIntoIter
+    | BoundListGetChecked
+    | BoundListAddReserved
+    | BoundSmallListRemove
+    | BoundSmallListDrain
+
+type BoundPattern =
+    | BoundWildcard
+    | BoundBinding of LocalId
+    | BoundInt32Pattern of int32
+    | BoundInt32RangePattern of int32 * int32 * bool
+    | BoundBooleanPattern of bool
+    | BoundCasePattern of TypeId * CaseId * BoundPattern list
+    | BoundProductPattern of TypeId * (FieldId * BoundPattern) list
+
+type BoundMatchArm =
+    { Pattern: BoundPattern
+      Condition: BoundExpression option
+      Value: BoundExpression
+      Origin: TextRange }
+
+and BoundExpressionKind =
+    | BoundInt32Constant of int32
+    | BoundInt64Constant of int64
+    | BoundUnsignedConstant of uint64
+    | BoundStringConstant of byte array
+    | BoundBooleanConstant of bool
+    | BoundUnitConstant
+    | BoundLocal of LocalId
+    | BoundFunctionAddress of FunctionId
+    | BoundTransfer of bool * CleanupId option * BoundExpression
+    | BoundPass of int * PassingMode * bool * CleanupId option * BoundExpression
+    | BoundCall of FunctionId * TypeId option * BoundCallFailure option * BoundExpression list
+    | BoundBoxCreate of TypeId * BoundCallFailure * BoundExpression list
+    | BoundListReserve of BoundExpression * BoundExpression * BoundCallFailure
+    | BoundListAdd of bool * BoundExpression * BoundExpression * TypeId * FieldId * FieldId * BoundCallFailure
+    | BoundSmallListSet of
+        BoundExpression *
+        BoundExpression *
+        BoundExpression *
+        TypeId *
+        FieldId *
+        FieldId *
+        BoundCallFailure
+    | BoundInterfaceCall of
+        TypeId *
+        InterfaceId *
+        FunctionId *
+        TypeId option *
+        BoundCallFailure option *
+        BoundExpression list
+    | BoundOpaquePack of TypeId * BoundExpression
+    | BoundErasedPack of TypeId * InterfaceId * BoundExpression
+    | BoundUnary of BoundUnaryOperator * BoundExpression
+    | BoundBinary of BoundExpression * BoundBinaryOperator * BoundExpression
+    | BoundProduct of TypeId * (FieldId * BoundExpression) list
+    | BoundFixedArray of BoundExpression list
+    | BoundFixedArrayRepeat of BoundExpression * uint64
+    | BoundField of BoundExpression * FieldId
+    | BoundSumCase of TypeId * CaseId * BoundExpression list
+    | BoundMatch of BoundExpression * LocalId * BoundMatchArm list * LocalId
+    | BoundIs of BoundExpression * LocalId * BoundPattern * LocalId
+    | BoundFail of LocalId * BoundExpression * TypeId * BoundCallFailure
+    | BoundCatch of BoundExpression * LocalId * BoundExpression * LocalId
+    | BoundAttempt of BoundExpression * CaseId * CaseId * LocalId * LocalId
+    | BoundTryResult of BoundExpression * CaseId * FieldId * CaseId * FieldId * LocalId * TypeId * BoundCallFailure
+    | BoundPanic
+    | BoundTrap
+
+and BoundExpression =
+    { Kind: BoundExpressionKind
+      Type: TypeId
+      Origin: TextRange }
+
+type BoundStatement =
+    | BoundLocalDeclaration of LocalId * bool * BoundExpression * TextRange
+    | BoundAssignment of LocalId * BoundExpression * TextRange
+    | BoundFieldAssignment of BoundExpression * BoundExpression * TextRange
+    | BoundExpressionStatement of BoundExpression * TextRange
+    | BoundReturn of LocalId * BoundExpression * TextRange
+    | BoundIf of BoundExpression * BoundStatement list * BoundStatement list * TextRange
+    | BoundWhile of BoundExpression * BoundStatement list * TextRange
+    | BoundLoop of BoundStatement list * TextRange
+    | BoundBreak of TextRange
+    | BoundContinue of TextRange
+    | BoundDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
+    | BoundUse of CleanupId * LocalId * FunctionId * BoundExpression * TextRange
+    | BoundBlock of BoundStatement list * TextRange
+
+type BoundParameter =
+    { LocalId: LocalId
+      Name: string
+      Role: ParameterRole
+      Mode: PassingMode
+      Type: TypeId
+      Origin: TextRange }
+
+type BoundBody =
+    { ResultType: TypeId
+      FailureType: TypeId option
+      Parameters: BoundParameter list
+      Statements: BoundStatement list }
+
+type BoundFunction =
+    { FunctionId: FunctionId
+      BodyId: BodyId
+      Name: string
+      Exported: bool
+      OwnerTypeId: TypeId option
+      ConformanceId: ConformanceId option
+      IsCleanup: bool
+      HasReceiver: bool
+      Pure: bool
+      NoAlloc: bool
+      Relations: RelationDescriptor
+      Parameters: BoundParameter list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      ResultType: TypeId
+      FailureType: TypeId option
+      Body: BoundBody
+      Origin: TextRange }
+
+type ImportedFunction =
+    { FunctionId: FunctionId
+      BodyId: BodyId
+      Name: string
+      DeclarationKey: string
+      LinkName: string
+      OwnerTypeId: TypeId option
+      IsCleanup: bool
+      HasReceiver: bool
+      ParameterNames: string list
+      ParameterRoles: ParameterRole list
+      ParameterModes: PassingMode list
+      ParameterTypes: TypeId list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      ResultType: TypeId
+      FailureType: TypeId option
+      NoAlloc: bool
+      MayPanic: bool
+      MayTrap: bool
+      Relations: RelationDescriptor }
+
+type SemanticTypeKind =
+    | StructType
+    | ViewStructType
+    | EnumType
+    | FlagsEnumType
+    | UnionType
+    | OpaqueType of TypeId
+    | ErasedInterfaceType of InterfaceId
+    | BoxType of TypeId
+    | ViewType of TypeId
+    | MutViewType of TypeId
+    | SpanType of TypeId
+    | MutableSpanType of TypeId
+    | ListType of TypeId
+    | SmallListType of TypeId * TypeId * uint64
+    | OwnedArrayType of TypeId
+
+type SemanticField =
+    { FieldId: FieldId
+      Name: string
+      Type: TypeId
+      Origin: TextRange }
+
+type SemanticTypeDefinition =
+    { TypeId: TypeId
+      Name: string
+      Exported: bool
+      Kind: SemanticTypeKind
+      MoveOnlyRoot: bool
+      MustDropRoot: bool
+      Fields: SemanticField list
+      Cases: SemanticCase list
+      Origin: TextRange }
+
+and SemanticCase =
+    { CaseId: CaseId
+      Name: string
+      Fields: SemanticField list
+      Origin: TextRange }
+
+type SemanticGenericParameter = { TypeId: TypeId; Name: string }
+
+type SemanticTypeTemplate =
+    { Definition: SemanticTypeDefinition
+      Parameters: SemanticGenericParameter list }
+
+type SemanticTypeApplication =
+    { TypeId: TypeId
+      TemplateTypeId: TypeId
+      Arguments: TypeId list
+      FieldIds: (FieldId * FieldId) list
+      CaseIds: (CaseId * CaseId) list
+      Concrete: bool }
+
+type SemanticFixedArray =
+    { TypeId: TypeId
+      ElementTypeId: TypeId
+      Length: uint64 }
+
+type SemanticConstraint =
+    { Subject: TypeId
+      InterfaceId: InterfaceId
+      Arguments: TypeId list }
+
+type ImportedGenericFunction =
+    { Function: ImportedFunction
+      GenericParameters: SemanticGenericParameter list
+      Constraints: SemanticConstraint list
+      Pure: bool
+      NoAlloc: bool }
+
+type SemanticFunctionTemplate =
+    { Function: BoundFunction
+      Parameters: SemanticGenericParameter list
+      Constraints: SemanticConstraint list }
+
+type SemanticFunctionApplication =
+    { FunctionId: FunctionId
+      BodyId: BodyId
+      TemplateFunctionId: FunctionId
+      Arguments: TypeId list
+      LocalIds: (LocalId * LocalId) list
+      Concrete: bool }
+
+type SemanticInterfaceMethod =
+    { FunctionId: FunctionId
+      Name: string
+      HasReceiver: bool
+      GenericParameters: SemanticGenericParameter list
+      ParameterNames: string list
+      ParameterRoles: ParameterRole list
+      ParameterModes: PassingMode list
+      ParameterTypes: TypeId list
+      TakeFailureDispositions: (int * TakeFailureDisposition list) list
+      ResultType: TypeId
+      FailureType: TypeId option
+      Pure: bool
+      NoAlloc: bool
+      NoPanic: bool
+      NoTrap: bool
+      Relations: RelationDescriptor
+      RelationApplications: AssociatedRelationApplication list
+      HasDefault: bool }
+
+type SemanticInterface =
+    { InterfaceId: InterfaceId
+      SelfTypeId: TypeId
+      Name: string
+      Exported: bool
+      Parameters: SemanticGenericParameter list
+      Constraints: SemanticConstraint list
+      AssociatedTypes: (string * TypeId * TypeId option) list
+      AssociatedConsts: (string * TypeId * BoundExpression option) list
+      AssociatedRelations: (string * AssociatedRelationValue) list
+      Methods: SemanticInterfaceMethod list }
+
+type SemanticConformance =
+    { ConformanceId: ConformanceId
+      TargetTypeId: TypeId
+      InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list
+      AssociatedTypes: (string * TypeId) list
+      AssociatedConsts: (string * BoundExpression) list
+      AssociatedRelations: (string * AssociatedRelationValue) list
+      MethodBindings: (FunctionId * FunctionId) list }
+
+type SemanticOpaqueInterface =
+    { TypeId: TypeId
+      FunctionId: FunctionId
+      InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list
+      ImplementerTypeId: TypeId }
+
+type SemanticErasedInterface =
+    { TypeId: TypeId
+      InterfaceId: InterfaceId
+      InterfaceArguments: TypeId list }
+
+type BoundModule =
+    { ModuleId: ModuleId
+      Context: SemanticContext
+      Name: string
+      FileId: SourceFileId
+      Types: SemanticTypeDefinition list
+      TypeTemplates: SemanticTypeTemplate list
+      TypeApplications: SemanticTypeApplication list
+      FixedArrays: SemanticFixedArray list
+      Functions: BoundFunction list
+      FunctionTemplates: SemanticFunctionTemplate list
+      FunctionApplications: SemanticFunctionApplication list
+      ImportedFunctions: ImportedFunction list
+      Interfaces: SemanticInterface list
+      Conformances: SemanticConformance list
+      OpaqueInterfaces: SemanticOpaqueInterface list
+      ErasedInterfaces: SemanticErasedInterface list
+      CanonicalFixCandidates: CanonicalFixCandidate list }
+
+type ExecutableProgram =
+    { Module: BoundModule
+      Main: BoundFunction }

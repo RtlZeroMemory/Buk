@@ -129,6 +129,14 @@ new shorthand, runs native/negative/hostile evidence, compares equivalent
 pre/post programs for the same semantic HIR/MIR truth, and records compiler
 performance regression. Runtime lowering is blocked until this receipt exists.
 
+Before Runtime lowering, the validated pre-Async hardening gate additionally
+requires checked integer Panic semantics and cleanup, authenticated asymmetric
+`.bki` provenance, canonical compiler-known and trusted-primitive identities,
+generic/custom StorageDestination preservation, typed query keys, logical
+mega-owner decomposition inside the same eight-assembly DAG, hostile MIR/ABI
+review, source-free Rift evidence, and one terminal receipt. Completion makes a
+Phase 6 admission goal possible; it does not activate or implement Async.
+
 Typed Metaprogramming is staged over one evaluator: const evaluation, then
 compiler-known derives, typed metadata, restricted user derive over TypeView,
 typed quote/expand and general meta, and finally ProgramView, artifacts, and
