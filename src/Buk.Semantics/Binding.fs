@@ -377,7 +377,8 @@ type BoundModule =
       Interfaces: SemanticInterface list
       Conformances: SemanticConformance list
       OpaqueInterfaces: SemanticOpaqueInterface list
-      ErasedInterfaces: SemanticErasedInterface list }
+      ErasedInterfaces: SemanticErasedInterface list
+      CanonicalFixCandidates: CanonicalFixCandidate list }
 
 type ExecutableProgram =
     { Module: BoundModule
@@ -987,6 +988,7 @@ module Binding =
 
     let private bindBody
         (tree: SyntaxTree)
+        (recordCanonicalFix: CanonicalFixCandidate -> unit)
         (knownTypes: Map<string, TypeId>)
         (typeDefinitions: Map<TypeId, SemanticTypeDefinition>)
         (isLocalType: TypeId -> bool)
@@ -999,8 +1001,10 @@ module Binding =
         (resolveType: TypeSyntax option -> Result<TypeId, Diagnostic>)
         (resolveTypeExpression: ExpressionSyntax -> Result<TypeId, Diagnostic>)
         (resolveFunctionExpression: ExpressionSyntax -> Result<FunctionHeader, Diagnostic>)
+        (resolvePartialFunctionExpression: ExpressionSyntax -> Result<FunctionHeader * TypeId option list, Diagnostic>)
         (isDischargeConformance: ConformanceId -> TypeId -> bool)
-        (resolveInferredFunction: FunctionHeader -> TypeId list -> Result<FunctionHeader, Diagnostic>)
+        (resolveInferredFunction:
+            FunctionHeader -> TypeId option list -> TypeId list -> TypeId option -> Result<FunctionHeader, Diagnostic>)
         (containsInferenceType: Set<TypeId> -> TypeId -> bool)
         (isResultApplication: TypeId -> bool)
         (resolveInterfaceMethod:
@@ -2796,7 +2800,8 @@ module Binding =
                     arguments
                 |> Result.bind (bindCallValues name target)
 
-            let bindInferredCall (name: Token) (target: FunctionHeader) arguments =
+            let bindInferredCall (name: Token) (target: FunctionHeader) explicitArguments explicitRange arguments =
+                let expectedResult = expectedType
                 let previous = inferenceTypes
                 inferenceTypes <- target.GenericParameters |> List.map _.TypeId |> Set.ofList
 
@@ -2825,8 +2830,28 @@ module Binding =
                             |> List.map (fun index ->
                                 Map.tryFind index byIndex |> Option.defaultValue target.ParameterTypes[index])
 
-                    resolveInferredFunction target actualTypes
-                    |> Result.bind (fun application -> bindCallValues name application values))
+                    resolveInferredFunction target explicitArguments actualTypes expectedResult
+                    |> Result.bind (fun application ->
+                        match explicitRange with
+                        | Some range when explicitArguments |> List.exists Option.isSome ->
+                            match
+                                resolveInferredFunction
+                                    target
+                                    (List.replicate target.GenericParameters.Length None)
+                                    actualTypes
+                                    expectedResult
+                            with
+                            | Ok inferred when inferred.FunctionId = application.FunctionId ->
+                                recordCanonicalFix
+                                    { Id = "CAN004"
+                                      Range = range
+                                      Replacement = ""
+                                      Message = "generic arguments are uniquely inferable and may be omitted"
+                                      Facts = [ "template", target.Name; "proof", "principal-local-inference" ] }
+                            | _ -> ()
+                        | _ -> ()
+
+                        bindCallValues name application values))
 
             let bindInterfaceCall
                 (name: Token)
@@ -3834,6 +3859,18 @@ module Binding =
                           Origin = range })
                 | _ ->
                     match resolveOwned methods true local.Type methodName with
+                    | Ok(Some target) when not target.GenericParameters.IsEmpty ->
+                        let receiver =
+                            match target.ParameterModes with
+                            | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
+                            | _ -> receiverSyntax
+
+                        bindInferredCall
+                            methodName
+                            target
+                            (List.replicate target.GenericParameters.Length None)
+                            None
+                            [ receiver ]
                     | Ok(Some target) ->
                         let receiver =
                             match target.ParameterModes with
@@ -4208,6 +4245,18 @@ module Binding =
                                           Origin = range })))
                 | _ ->
                     match resolveOwned methods true receiverType methodName with
+                    | Ok(Some target) when not target.GenericParameters.IsEmpty ->
+                        let receiver =
+                            match target.ParameterModes with
+                            | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
+                            | _ -> receiverSyntax
+
+                        bindInferredCall
+                            methodName
+                            target
+                            (List.replicate target.GenericParameters.Length None)
+                            None
+                            (receiver :: arguments)
                     | Ok(Some target) ->
                         let receiver =
                             match target.ParameterModes with
@@ -4259,7 +4308,13 @@ module Binding =
                 | Ok definition ->
                     match resolveOwned staticMethods false definition.TypeId caseName with
                     | Ok(Some target) when target.GenericParameters.IsEmpty -> bindCall caseName target arguments
-                    | Ok(Some target) -> bindInferredCall caseName target arguments
+                    | Ok(Some target) ->
+                        bindInferredCall
+                            caseName
+                            target
+                            (List.replicate target.GenericParameters.Length None)
+                            None
+                            arguments
                     | Ok None -> bindSumCase definition caseName arguments
                     | Error problem -> Error problem
             | CallExpression(MemberExpression((BracketExpression(NameExpression _, _, _) as typeExpression),
@@ -4278,7 +4333,13 @@ module Binding =
                 | Ok definition ->
                     match resolveOwned staticMethods false definition.TypeId caseName with
                     | Ok(Some target) when target.GenericParameters.IsEmpty -> bindCall caseName target arguments
-                    | Ok(Some target) -> bindInferredCall caseName target arguments
+                    | Ok(Some target) ->
+                        bindInferredCall
+                            caseName
+                            target
+                            (List.replicate target.GenericParameters.Length None)
+                            None
+                            arguments
                     | Ok None ->
                         match definition.Kind with
                         | BoxType payloadType when caseName.Text = "Create" ->
@@ -4344,11 +4405,18 @@ module Binding =
             | CallExpression(NameExpression name, arguments, _) ->
                 match headers |> Map.tryFind name.Text with
                 | None -> Error(diagnostic "SEM017" tree name.Range $"unknown function '{name.Text}'")
-                | Some target when not target.GenericParameters.IsEmpty -> bindInferredCall name target arguments
+                | Some target when not target.GenericParameters.IsEmpty ->
+                    bindInferredCall name target (List.replicate target.GenericParameters.Length None) None arguments
                 | Some target -> bindCall name target arguments
-            | CallExpression((BracketExpression(NameExpression name, _, _) as targetSyntax), arguments, _) ->
-                resolveFunctionExpression targetSyntax
-                |> Result.bind (fun target -> bindCall name target arguments)
+            | CallExpression((BracketExpression(NameExpression name, _, targetRange) as targetSyntax), arguments, _) ->
+                resolvePartialFunctionExpression targetSyntax
+                |> Result.bind (fun (target, explicitArguments) ->
+                    let suffix =
+                        TextRange.create
+                            (TextRange.finish name.Range)
+                            (TextRange.finish targetRange - TextRange.finish name.Range)
+
+                    bindInferredCall name target explicitArguments (Some suffix) arguments)
             | CallExpression(MemberExpression(receiverSyntax, Some methodName, _), arguments, _) ->
                 let rec mutablePlace =
                     function
@@ -4754,6 +4822,18 @@ module Binding =
                             | _ -> receiver.Type
 
                         match resolveOwned methods true methodOwner methodName with
+                        | Ok(Some target) when not target.GenericParameters.IsEmpty ->
+                            let receiverSyntax =
+                                match target.ParameterModes with
+                                | mode :: _ when mode <> Look -> PassingExpression(mode, receiverSyntax, range)
+                                | _ -> receiverSyntax
+
+                            bindInferredCall
+                                methodName
+                                target
+                                (List.replicate target.GenericParameters.Length None)
+                                None
+                                (receiverSyntax :: arguments)
                         | Ok(Some target) ->
                             let receiverSyntax =
                                 match target.ParameterModes with
@@ -6695,6 +6775,7 @@ module Binding =
                 let interfaceHeaders = ResizeArray<InterfaceHeader>()
                 let headers = ResizeArray<FunctionHeader>()
                 let errors = ResizeArray<Diagnostic>()
+                let canonicalFixCandidates = ResizeArray<CanonicalFixCandidate>()
 
                 for syntax in tree.Types do
                     match syntax.Name with
@@ -8644,6 +8725,78 @@ module Binding =
                             diagnostic "SEM031" tree (expressionRange expression) "call target must be a function name"
                         )
 
+                let resolvePartialFunctionExpression substitution expression =
+                    match expression with
+                    | BracketExpression(NameExpression name, arguments, _) ->
+                        match Map.tryFind name.Text headersByFunctionName with
+                        | None -> Error(diagnostic "SEM017" tree name.Range $"unknown function '{name.Text}'")
+                        | Some header when header.GenericParameters.IsEmpty ->
+                            Error(diagnostic "SEM075" tree name.Range $"function '{name.Text}' is not generic")
+                        | Some header ->
+                            let rec bind remaining nextPosition labeled assigned =
+                                match remaining with
+                                | [] ->
+                                    Ok(
+                                        header,
+                                        [ 0 .. header.GenericParameters.Length - 1 ]
+                                        |> List.map (fun index -> Map.tryFind index assigned)
+                                    )
+                                | item :: rest ->
+                                    match item.Tokens with
+                                    | label :: colon :: value when
+                                        label.Kind = Identifier && colon.Kind = Colon && not value.IsEmpty
+                                        ->
+                                        match
+                                            header.GenericParameters
+                                            |> List.tryFindIndex (fun parameter -> parameter.Name = label.Text)
+                                        with
+                                        | None ->
+                                            Error(
+                                                diagnostic
+                                                    "SEM229"
+                                                    tree
+                                                    label.Range
+                                                    $"unknown generic parameter '{label.Text}' on function '{name.Text}'"
+                                            )
+                                        | Some index when Map.containsKey index assigned ->
+                                            Error(
+                                                diagnostic
+                                                    "SEM230"
+                                                    tree
+                                                    label.Range
+                                                    $"generic parameter '{label.Text}' is supplied more than once"
+                                            )
+                                        | Some index ->
+                                            resolveTokens substitution value
+                                            |> Result.bind (fun argument ->
+                                                bind rest nextPosition true (Map.add index argument assigned))
+                                    | _ when labeled ->
+                                        Error(
+                                            diagnostic
+                                                "SEM231"
+                                                tree
+                                                item.Range
+                                                "positional generic arguments must precede labeled arguments"
+                                        )
+                                    | _ when nextPosition >= header.GenericParameters.Length ->
+                                        Error(
+                                            diagnostic
+                                                "SEM076"
+                                                tree
+                                                item.Range
+                                                $"function '{name.Text}' expects {header.GenericParameters.Length} generic arguments"
+                                        )
+                                    | _ ->
+                                        resolveTokens substitution item.Tokens
+                                        |> Result.bind (fun argument ->
+                                            bind rest (nextPosition + 1) false (Map.add nextPosition argument assigned))
+
+                            bind arguments 0 false Map.empty
+                    | _ ->
+                        Error(
+                            diagnostic "SEM031" tree (expressionRange expression) "call target must be a function name"
+                        )
+
                 for syntax in tree.Conformances do
                     if not syntax.Constraints.IsEmpty then
                         errors.Add(
@@ -9680,6 +9833,7 @@ module Binding =
                         match
                             bindBody
                                 tree
+                                canonicalFixCandidates.Add
                                 knownTypes
                                 definitionsById
                                 (let localTypes =
@@ -9815,6 +9969,7 @@ module Binding =
                                 (resolveType substitution)
                                 (resolveTypeExpression substitution)
                                 (resolveFunctionExpression substitution)
+                                (resolvePartialFunctionExpression substitution)
                                 (fun conformanceId payloadType ->
                                     let safeInterface interfaceId =
                                         Seq.append semanticInterfaces importedInterfaces
@@ -9849,38 +10004,38 @@ module Binding =
                                             && conformance.InterfaceArguments = [ payloadType ]
                                             && canonicalDischargeInterfaces.Contains conformance.InterfaceId
                                             && safeInterface conformance.InterfaceId)))
-                                (fun template actualTypes ->
+                                (fun template explicitArguments actualTypes expectedResult ->
                                     let genericIds = template.GenericParameters |> List.map _.TypeId |> Set.ofList
 
-                                    let inferred =
-                                        List.zip template.ParameterTypes actualTypes
-                                        |> List.collect (fun (expected, actual) ->
-                                            let rec infer visiting expected actual =
-                                                if genericIds.Contains expected then
-                                                    [ expected, actual ]
-                                                elif Set.contains expected visiting then
-                                                    []
-                                                else
-                                                    match
-                                                        applicationsById.TryGetValue expected,
-                                                        applicationsById.TryGetValue actual
-                                                    with
-                                                    | (true, expectedApplication), (true, actualApplication) when
-                                                        applicationTemplateId expectedApplication.Template = applicationTemplateId
-                                                            actualApplication.Template
-                                                        && expectedApplication.Arguments.Length = actualApplication.Arguments.Length
-                                                        ->
-                                                        List.zip
-                                                            expectedApplication.Arguments
-                                                            actualApplication.Arguments
-                                                        |> List.collect (fun (nestedExpected, nestedActual) ->
-                                                            infer
-                                                                (Set.add expected visiting)
-                                                                nestedExpected
-                                                                nestedActual)
-                                                    | _ -> []
+                                    let rec infer visiting expected actual =
+                                        if genericIds.Contains expected then
+                                            [ expected, actual ]
+                                        elif Set.contains expected visiting then
+                                            []
+                                        else
+                                            match
+                                                applicationsById.TryGetValue expected,
+                                                applicationsById.TryGetValue actual
+                                            with
+                                            | (true, expectedApplication), (true, actualApplication) when
+                                                applicationTemplateId expectedApplication.Template = applicationTemplateId
+                                                    actualApplication.Template
+                                                && expectedApplication.Arguments.Length = actualApplication.Arguments.Length
+                                                ->
+                                                List.zip expectedApplication.Arguments actualApplication.Arguments
+                                                |> List.collect (fun (nestedExpected, nestedActual) ->
+                                                    infer (Set.add expected visiting) nestedExpected nestedActual)
+                                            | _ -> []
 
-                                            infer Set.empty expected actual)
+                                    let inferred =
+                                        (List.zip template.GenericParameters explicitArguments
+                                         |> List.choose (fun (parameter, argument) ->
+                                             argument |> Option.map (fun argument -> parameter.TypeId, argument)))
+                                        @ (List.zip template.ParameterTypes actualTypes
+                                           |> List.collect (fun (expected, actual) -> infer Set.empty expected actual))
+                                        @ (expectedResult
+                                           |> Option.map (infer Set.empty template.ResultType)
+                                           |> Option.defaultValue [])
                                         |> List.groupBy fst
 
                                     let conflict =
@@ -11508,7 +11663,8 @@ module Binding =
                                     { TypeId = draft.TypeId
                                       InterfaceId = draft.Interface.InterfaceId
                                       InterfaceArguments = draft.InterfaceArguments })
-                                |> Seq.toList }
+                                |> Seq.toList
+                              CanonicalFixCandidates = canonicalFixCandidates |> Seq.toList }
 
     let bindModule context tree =
         bindModuleCore [] [] [] [] [] [] [] [] Set.empty false context tree

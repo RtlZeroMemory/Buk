@@ -20,6 +20,13 @@ type Diagnostic =
       Related: TextRange list
       Notes: string list }
 
+type CanonicalFixCandidate =
+    { Id: string
+      Range: TextRange
+      Replacement: string
+      Message: string
+      Facts: (string * string) list }
+
 [<RequireQualifiedAccess>]
 module Diagnostics =
     let render diagnostic =

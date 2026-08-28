@@ -1905,6 +1905,69 @@ type SemanticFoundationTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``principal generic calls infer arguments receiver and expected result``() =
+        let source =
+            "module Main; union Option[T] { None, Some(T) } struct Holder { i32 Value; func Keep[T](self, T value): T { return value; } } func Identity[T](T value): T { return value; } func Empty[T](): Option[T] { return Option[T].None; } func Convert[S,T](S value): Option[T] { value; return Option[T].None; } export func Main(): i32 { let direct = Identity(40); let empty: Option[i32] = Empty(); let converted: Option[bool] = Convert(42); empty; converted; let holder = Holder { Value: 0 }; return direct + holder.Keep(2); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``partial generic calls combine positional labeled and inferred arguments``() =
+        let source =
+            "module Main; func Pick[T,U](T value, U selected): T { selected; return value; } export func Main(): i32 { return Pick[i32](20, true) + Pick[U: bool](22, true); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``redundant explicit generic arguments have a proven omission fix``() =
+        let context = Helpers.semanticContext ()
+
+        let program =
+            Helpers.parse
+                "module Main; func Identity[T](T value): T { return value; } export func Main(): i32 { return Identity[i32](42); }"
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let fix = program.CanonicalFixCandidates |> List.exactlyOne
+        Assert.Equal("CAN004", fix.Id)
+        Assert.Equal("", fix.Replacement)
+        Assert.Contains(("proof", "principal-local-inference"), fix.Facts)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; union Option[T] { None, Some(T) } func Empty[T](): Option[T] { return Option[T].None; } export func Main(): i32 { Empty(); return 0; }",
+                 "SEM083")>]
+    [<InlineData("module Main; func Identity[T](T value): T { return value; } export func Main(): i32 { let value: bool = Identity(42); value; return 0; }",
+                 "SEM083")>]
+    [<InlineData("module Main; interface Marker { } func Keep[T](T value): T requires T: Marker { return value; } export func Main(): i32 { return Keep(42); }",
+                 "SEM095")>]
+    [<InlineData("module Main; func Pick[T,U](T left, U right): T { right; return left; } export func Main(): i32 { return Pick[Missing: i32](42, true); }",
+                 "SEM229")>]
+    [<InlineData("module Main; func Pick[T,U](T left, U right): T { right; return left; } export func Main(): i32 { return Pick[T: i32, T: i32](42, true); }",
+                 "SEM230")>]
+    [<InlineData("module Main; func Pick[T,U](T left, U right): T { right; return left; } export func Main(): i32 { return Pick[U: bool, i32](42, true); }",
+                 "SEM231")>]
+    member _.``generic inference ambiguity conflicts constraints and labels fail deterministically``
+        (source: string, expected: string)
+        =
+        let root = Helpers.tempSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | result -> failwithf "expected %s diagnostic, got %A" expected result
+
+    [<Fact; Trait("Category", "SemanticCore")>]
     member _.``nominal conformance dispatches named static method``() =
         let source =
             "module Main; interface Valued { type Item = i32; const Default: i32 = 1; func Value(Self input): i32; } struct Cell { i32 Value; func Value(Cell input): i32 { return input.Value; } } conform Cell to Valued; func Read[T](T value): i32 requires T: Valued { return T.Value(value); } export func Main(): i32 { return Read[Cell](Cell { Value: 42 }); }"
