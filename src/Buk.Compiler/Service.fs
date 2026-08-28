@@ -961,6 +961,7 @@ module Service =
                                         | OpaqueContract target -> OpaqueType(resolveType target)
                                       MoveOnlyRoot = shape.MoveOnlyRoot
                                       MustDropRoot = shape.MustDropRoot
+                                      NoSuspendRoot = shape.NoSuspendRoot
                                       Fields = fields |> List.choose id
                                       Cases = cases |> List.choose id
                                       Origin = TextRange.create 0 0 }
@@ -1183,6 +1184,7 @@ module Service =
                                   Kind = kind
                                   MoveOnlyRoot = false
                                   MustDropRoot = false
+                                  NoSuspendRoot = false
                                   Fields = []
                                   Cases = []
                                   Origin = TextRange.create 0 0 }
@@ -1250,6 +1252,7 @@ module Service =
                                             | OpaqueContract _ -> OpaqueType fields.Head.Type
                                           MoveOnlyRoot = shape.MoveOnlyRoot
                                           MustDropRoot = shape.MustDropRoot
+                                          NoSuspendRoot = shape.NoSuspendRoot
                                           Fields = fields
                                           Cases = cases
                                           Origin = TextRange.create 0 0 }
@@ -1284,6 +1287,25 @@ module Service =
                                         { TypeId = resolveType key
                                           Name = name }) })
                         | _ -> None)
+
+                let importedApplicationsByKey =
+                    expandedTypeApplications
+                    |> Seq.map (fun application -> application.TypeKey, application)
+                    |> Map.ofSeq
+
+                let importedFixedArraysByKey =
+                    expandedFixedArrays |> Seq.map (fun array -> array.TypeKey, array) |> Map.ofSeq
+
+                let rec importedTypeConcrete visiting key =
+                    if symbolicTypes.Contains key || Set.contains key visiting then
+                        false
+                    else
+                        match Map.tryFind key importedApplicationsByKey, Map.tryFind key importedFixedArraysByKey with
+                        | Some application, _ ->
+                            application.ArgumentKeys
+                            |> List.forall (importedTypeConcrete (Set.add key visiting))
+                        | None, Some array -> importedTypeConcrete (Set.add key visiting) array.ElementTypeKey
+                        | _ -> true
 
                 let importedTypeApplications =
                     expandedTypeApplications
@@ -1373,7 +1395,7 @@ module Service =
                           Arguments = application.ArgumentKeys |> List.map resolveType
                           FieldIds = fieldIds
                           CaseIds = caseIds
-                          Concrete = not (symbolicTypes.Contains application.TypeKey) })
+                          Concrete = importedTypeConcrete Set.empty application.TypeKey })
                     |> List.distinctBy _.TypeId
 
                 let importedFixedArrays =
@@ -1484,6 +1506,11 @@ module Service =
                                               NoAlloc = method'.NoAlloc
                                               NoPanic = method'.NoPanic
                                               NoTrap = method'.NoTrap
+                                              Execution =
+                                                match method'.Execution with
+                                                | DirectContract -> Direct
+                                                | SelectableContract -> Selectable
+                                                | SuspendingContract -> Suspending
                                               Relations = relation method'.Relations
                                               RelationApplications =
                                                 method'.RelationApplications
@@ -1756,6 +1783,16 @@ module Service =
                                           NoAlloc = definition.NoAlloc
                                           MayPanic = definition.MayPanic
                                           MayTrap = definition.MayTrap
+                                          ActualExecution =
+                                            match definition.Execution with
+                                            | DirectContract -> Direct
+                                            | SelectableContract -> Selectable
+                                            | SuspendingContract -> Suspending
+                                          Execution =
+                                            match definition.Execution with
+                                            | DirectContract -> Direct
+                                            | SelectableContract -> Selectable
+                                            | SuspendingContract -> Suspending
                                           Relations = relation definition.Relations }
                                       GenericParameters =
                                         definition.GenericParameters
@@ -1886,6 +1923,13 @@ module Service =
                                               HasReceiver = header.Function.HasReceiver
                                               Pure = header.Pure
                                               NoAlloc = header.NoAlloc
+                                              IntrinsicExecution =
+                                                if header.Function.Execution = Suspending then
+                                                    Suspending
+                                                else
+                                                    Direct
+                                              ActualExecution = header.Function.Execution
+                                              PublishedExecution = header.Function.Execution
                                               Relations = header.Function.Relations
                                               Parameters = parameters
                                               TakeFailureDispositions = takeFailureDispositions
@@ -2011,14 +2055,28 @@ module Service =
                                           NoAlloc = callable.NoAlloc
                                           MayPanic = callable.MayPanic
                                           MayTrap = callable.MayTrap
+                                          ActualExecution =
+                                            match callable.ActualExecution with
+                                            | DirectContract -> Direct
+                                            | SelectableContract -> Selectable
+                                            | SuspendingContract -> Suspending
+                                          Execution =
+                                            match callable.Execution with
+                                            | DirectContract -> Direct
+                                            | SelectableContract -> Selectable
+                                            | SuspendingContract -> Suspending
                                           Relations = relation }
                                 else
                                     None)
                         | _ -> None)
 
+                let mutable projectionImportedFunctions = []
+
                 importedTemplates
                 |> Result.mapError ConsumerVerification
                 |> Result.bind (fun (importedTemplates, importedHirTemplates, importedHirApplications) ->
+                    projectionImportedFunctions <- importedTemplates
+
                     Text.admit fileId source
                     |> Result.mapError ConsumerVerification
                     |> Result.map Parser.parse
@@ -2034,6 +2092,7 @@ module Service =
                             importedConformances
                             canonicalDischargeInterfaces
                             (trustedPackageName = "Buk.Std.Memory")
+                            (trustedPackageName = "Buk.Std.Runtime")
                             context
                             tree
                         |> Result.mapError ConsumerDiagnostics
@@ -2094,6 +2153,8 @@ module Service =
                              template.Definition.TypeId :: (template.Parameters |> List.map _.TypeId)))
                         @ (hir.FunctionTemplates
                            |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+                        @ (importedHirTemplates
+                           |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
                         |> Set.ofList
 
                     let fixedArrays =
@@ -2109,6 +2170,16 @@ module Service =
                         )
 
                     let generatedFixedArrays = ResizeArray<HirFixedArray>()
+
+                    let rec isConcreteType visiting typeId =
+                        if symbolicTypes.Contains typeId || Set.contains typeId visiting then
+                            false
+                        else
+                            match Map.tryFind typeId typeApplications, fixedArrays.TryGetValue typeId with
+                            | Some application, _ ->
+                                application.Arguments |> List.forall (isConcreteType (Set.add typeId visiting))
+                            | None, (true, array) -> isConcreteType (Set.add typeId visiting) array.ElementTypeId
+                            | _ -> true
 
                     let substituteType concrete substitution root =
                         let resolved = Collections.Generic.Dictionary<TypeId, TypeId>()
@@ -2184,8 +2255,7 @@ module Service =
                                               FieldIds = fields
                                               CaseIds = cases
                                               Concrete =
-                                                concrete
-                                                && (arguments |> List.forall (symbolicTypes.Contains >> not)) }
+                                                concrete && (arguments |> List.forall (isConcreteType Set.empty)) }
 
                                         typeApplications <- Map.add replacement generated typeApplications
 
@@ -2291,7 +2361,16 @@ module Service =
 
                                     let key = nested.TemplateFunctionId, arguments
 
-                                    if not (byKey.ContainsKey key) then
+                                    let concrete =
+                                        outer.Concrete && (arguments |> List.forall (isConcreteType Set.empty))
+
+                                    match byKey.TryGetValue key with
+                                    | true, existing when concrete && not existing.Concrete ->
+                                        let upgraded = { existing with Concrete = true }
+                                        byKey[key] <- upgraded
+                                        byId[existing.FunctionId] <- upgraded
+                                        pending.Enqueue upgraded
+                                    | false, _ ->
                                         let functionId, bodyId = allocateApplication ()
 
                                         let application =
@@ -2299,12 +2378,47 @@ module Service =
                                                 FunctionId = functionId
                                                 BodyId = bodyId
                                                 Arguments = arguments
-                                                Concrete = outer.Concrete }
+                                                Concrete = concrete }
 
                                         byId.Add(functionId, application)
                                         byKey.Add(key, application)
                                         pending.Enqueue application
-                                | _ -> ()
+                                    | _ -> ()
+                                | _ ->
+                                    match Map.tryFind target importedById with
+                                    | Some nestedTemplate ->
+                                        let arguments =
+                                            nestedTemplate.Parameters
+                                            |> List.map (fun parameter ->
+                                                substituteType outer.Concrete substitution parameter.TypeId)
+
+                                        let key = target, arguments
+
+                                        let concrete =
+                                            outer.Concrete && (arguments |> List.forall (isConcreteType Set.empty))
+
+                                        match byKey.TryGetValue key with
+                                        | true, existing when concrete && not existing.Concrete ->
+                                            let upgraded = { existing with Concrete = true }
+                                            byKey[key] <- upgraded
+                                            byId[existing.FunctionId] <- upgraded
+                                            pending.Enqueue upgraded
+                                        | false, _ ->
+                                            let functionId, bodyId = allocateApplication ()
+
+                                            let application: HirFunctionApplication =
+                                                { FunctionId = functionId
+                                                  BodyId = bodyId
+                                                  TemplateFunctionId = target
+                                                  Arguments = arguments
+                                                  LocalIds = []
+                                                  Concrete = concrete }
+
+                                            byId.Add(functionId, application)
+                                            byKey.Add(key, application)
+                                            pending.Enqueue application
+                                        | _ -> ()
+                                    | None -> ()
                         | Some _ -> ()
 
                     let applications =
@@ -2401,15 +2515,25 @@ module Service =
                                          @ compiledBound.Value.TypeTemplates)
                                         |> List.distinctBy _.Definition.TypeId
                                     TypeApplications =
-                                        (importedTypeApplications @ compiledBound.Value.TypeApplications)
+                                        ((importedTypeApplications |> List.filter _.Concrete)
+                                         @ compiledBound.Value.TypeApplications)
                                         |> List.distinctBy _.TypeId
                                     FixedArrays =
                                         (importedFixedArrays @ compiledBound.Value.FixedArrays)
-                                        |> List.distinctBy _.TypeId }
+                                        |> List.distinctBy _.TypeId
+                                    ImportedFunctions =
+                                        (importedFunctions @ (projectionImportedFunctions |> List.map _.Function))
+                                        |> List.distinctBy _.FunctionId }
 
                             { Bound = compiledBound.Value
                               ProjectionBound = projectionBound
                               ProjectionDeclarations = compilation.Contracts
+                              ProjectionGenerics = compilation.Generics
+                              ProjectionRelations = compilation.Relations
+                              ProjectionTypeApplications =
+                                compilation.TypeApplications
+                                @ (dependencies |> List.collect (snd >> _.Bundle >> Projection.typeApplications))
+                                |> List.distinctBy _.TypeKey
                               Hir = hir
                               Mir = mir
                               Artifact = artifact })))))
@@ -3013,7 +3137,10 @@ module Service =
         package
         |> Result.bind (fun package ->
             Parser.parse snapshot.EntrySource
-            |> Binding.bindPackageModule (trustedPackageName = "Buk.Std.Memory") context
+            |> Binding.bindPackageModule
+                (trustedPackageName = "Buk.Std.Memory")
+                (trustedPackageName = "Buk.Std.Runtime")
+                context
             |> Result.mapError (Diagnostics.order >> UserDiagnostics)
             |> Result.bind (fun bound ->
                 authenticateStdPrimitives trustedPackageName bound
@@ -3195,6 +3322,9 @@ module Service =
                 |> Result.bind (fun compilation ->
                     Projection.projectModuleWithClosure
                         compilation.ProjectionDeclarations
+                        compilation.ProjectionGenerics
+                        compilation.ProjectionRelations
+                        compilation.ProjectionTypeApplications
                         package
                         cohort
                         (SemanticContext.builtins compilation.Bound.Context)
@@ -3220,6 +3350,9 @@ module Service =
 
                                 Projection.projectModuleWithClosure
                                     compilation.ProjectionDeclarations
+                                    compilation.ProjectionGenerics
+                                    compilation.ProjectionRelations
+                                    compilation.ProjectionTypeApplications
                                     package
                                     cohort
                                     (SemanticContext.builtins compilation.Bound.Context)

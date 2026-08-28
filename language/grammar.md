@@ -30,9 +30,12 @@ function_tail = [ execution ], [ facts ], [ requires_clause ], ";" |
 execution     = "suspends", [ "always" ] ;
 facts         = "[", fact, { ",", fact }, "]" ;
 parameters    = "(", [ parameter, { ",", parameter }, [ "," ] ], ")" ;
-parameter     = receiver |
-                [ "using" ], [ passing_mode ], type, parameter_name,
+parameter     = receiver | storage_destination | using_parameter |
+                [ passing_mode ], type, parameter_name,
                 [ "=", expression ] ;
+storage_destination = "in", ":", type, parameter_name ;
+using_parameter = "using", [ passing_mode ], type, parameter_name,
+                  [ "=", expression ] ;
 receiver      = "self" | "change", "self" | "take", "self" ;
 passing_mode  = "change" | "take" ;
 parameter_name = name | "in" | "into" ;

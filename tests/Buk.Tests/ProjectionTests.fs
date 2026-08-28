@@ -173,6 +173,7 @@ module private ProjectionFixture =
                     GenericParameters = []
                     MoveOnlyRoot = false
                     MustDropRoot = false
+                    NoSuspendRoot = false
                     Fields =
                       [ { Name = "Value"
                           TypeKey = key "buk.builtin/i32" } ]
@@ -234,6 +235,7 @@ module private ProjectionFixture =
                     NoAlloc = false
                     MayPanic = false
                     MayTrap = false
+                    ActualExecution = DirectContract
                     Execution = DirectContract
                     TakeFailureDispositions = [] }
             Relations = [ relationHash ]
@@ -255,6 +257,7 @@ module private ProjectionFixture =
                     NoAlloc = false
                     MayPanic = false
                     MayTrap = false
+                    ActualExecution = DirectContract
                     Execution = DirectContract
                     TakeFailureDispositions = [] }
             Relations = []
@@ -1421,6 +1424,7 @@ export func Main(in: Allocator storage): i32
                           GenericParameters = []
                           MoveOnlyRoot = false
                           MustDropRoot = false
+                          NoSuspendRoot = false
                           Fields = []
                           Cases = [] }
                   Relations = []
@@ -1934,6 +1938,7 @@ export func Main(in: Allocator storage): i32
                                   GenericParameters = []
                                   MoveOnlyRoot = false
                                   MustDropRoot = false
+                                  NoSuspendRoot = false
                                   Fields = []
                                   Cases = [] } }
                 else
@@ -2062,6 +2067,7 @@ export func Main(in: Allocator storage): i32
                               GenericParameters = []
                               MoveOnlyRoot = false
                               MustDropRoot = false
+                              NoSuspendRoot = false
                               Fields = [ { Name = "Bytes"; TypeKey = arrayKey } ]
                               Cases = [] }
                       Relations = []
@@ -2225,6 +2231,7 @@ export func Main(in: Allocator storage): i32
                           GenericParameters = [ "T", parameterKey ]
                           MoveOnlyRoot = false
                           MustDropRoot = false
+                          NoSuspendRoot = false
                           Fields =
                             [ { Name = "Items"
                                 TypeKey = symbolicArrayKey } ]
@@ -2293,6 +2300,7 @@ export func Main(in: Allocator storage): i32
                           GenericParameters = []
                           MoveOnlyRoot = false
                           MustDropRoot = false
+                          NoSuspendRoot = false
                           Fields =
                             [ { Name = "Items"
                                 TypeKey = zeroArrayKey } ]
@@ -2354,6 +2362,7 @@ export func Main(in: Allocator storage): i32
                           GenericParameters = []
                           MoveOnlyRoot = false
                           MustDropRoot = false
+                          NoSuspendRoot = false
                           Fields =
                             [ { Name = "Items"
                                 TypeKey = recursiveArrayKey } ]
@@ -2578,6 +2587,7 @@ export func Main(in: Allocator storage): i32
                           GenericParameters = [ "T", chainParameter ]
                           MoveOnlyRoot = false
                           MustDropRoot = false
+                          NoSuspendRoot = false
                           Fields = []
                           Cases = [] }
                   Relations = []

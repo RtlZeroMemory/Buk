@@ -226,6 +226,26 @@ type PackageTests() =
         | result -> failwithf "expected one typed manifest error, got %A" result
 
 type BindingHirTests() =
+    [<Fact; Trait("Category", "Semantics")>]
+    member _.``call authority distinguishes disjoint fields``() =
+        let context = Helpers.semanticContext ()
+
+        let admitted =
+            "module Main; struct Pair { i32 Left; i32 Right; } func ObserveAndChange(i32 observed, change i32 changed) { return; } export func Main(): i32 { var pair = Pair { Left: 1, Right: 41 }; ObserveAndChange(pair.Left, change pair.Right); return pair.Left + pair.Right; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+
+        Assert.True(Result.isOk admitted)
+
+        let rejected =
+            "module Main; struct Pair { i32 Left; i32 Right; } func ChangeAndObserve(change i32 changed, i32 observed) { return; } export func Main(): i32 { var pair = Pair { Left: 1, Right: 41 }; ChangeAndObserve(change pair.Left, pair.Left); return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+
+        match rejected with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM125")
+        | Ok _ -> failwith "overlapping Change and Look authority was admitted"
+
     [<Theory; Trait("Category", "Semantics")>]
     [<InlineData("i64")>]
     [<InlineData("u16")>]
@@ -582,6 +602,7 @@ type BindingHirTests() =
               Kind = HirStruct
               MoveOnlyRoot = false
               MustDropRoot = false
+              NoSuspendRoot = false
               Fields =
                 [ { FieldId = FieldId.create 999
                     Name = "Self"
@@ -891,6 +912,7 @@ type BindingHirTests() =
               Kind = HirStruct
               MoveOnlyRoot = false
               MustDropRoot = false
+              NoSuspendRoot = false
               Fields =
                 [ { FieldId = FieldId.create 999
                     Name = "Value"

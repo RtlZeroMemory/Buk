@@ -42,6 +42,13 @@ module internal LlvmLowering =
                                     | Some(MirSystemListReserve _) -> true
                                     | _ -> false)))
 
+                    let usesRuntimeSuspend =
+                        (trustedPrimitives
+                         |> Map.exists (fun _ primitive -> primitive = Semantics.TrustedPrimitiveId.RuntimeSuspendOnce))
+                        || (mir.Functions
+                            |> List.exists (fun function' ->
+                                function'.Frame |> Option.exists (fun frame -> not frame.AwaitPoints.IsEmpty)))
+
 
                     let mirTypes =
                         mir.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
@@ -509,6 +516,15 @@ module internal LlvmLowering =
 
                     let queryPerformanceFrequency =
                         llvmModule.AddFunction("QueryPerformanceFrequency", performanceCounterType)
+
+                    let switchToThreadType =
+                        LLVMTypeRef.CreateFunction(context.Int32Type, Array.empty, false)
+
+                    let switchToThread =
+                        if usesRuntimeSuspend then
+                            Some(llvmModule.AddFunction("SwitchToThread", switchToThreadType))
+                        else
+                            None
 
                     let zero32 = LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
 
@@ -1293,6 +1309,7 @@ module internal LlvmLowering =
                         | MirTransfer(_, None, transferred) -> emitValue locals transferred
                         | MirTransfer _ -> invalidOp "unresolved transfer cleanup reached LLVM backend"
                         | MirPass(_, _, _, _, passed) -> emitValue locals passed
+                        | MirAwait _ -> invalidOp "semantic await reached LLVM emission"
                         | MirUnary(MirListDischargeRemaining, operand) ->
                             let operand =
                                 match operand.Kind with
@@ -1312,6 +1329,17 @@ module internal LlvmLowering =
                                         builder.BuildExtractValue(source, index, $"owned_array_field_{index}"),
                                         index,
                                         $"owned_array_{index}"
+                                    ))
+                                (llvmType value.Type).Undef
+                        | MirClosedThunk(_, captures, _, _) ->
+                            captures
+                            |> List.fold
+                                (fun environment (field, capture) ->
+                                    builder.BuildInsertValue(
+                                        environment,
+                                        emitValue locals capture,
+                                        fieldIndexes[field],
+                                        "closed_thunk_capture"
                                     ))
                                 (llvmType value.Type).Undef
                         | MirCall(target, arguments) ->
@@ -1955,6 +1983,252 @@ module internal LlvmLowering =
                             match mirTypes.TryGetValue value.Type with
                             | true, { Kind = MirView viewed } when viewed = payload -> address
                             | _ -> builder.BuildLoad2(llvmType payload, address, "array_element")
+                        | MirBinary(scope,
+                                    MirScopeSpawn,
+                                    ({ Kind = MirClosedThunk(target, captures, resultType, _) } as work)) ->
+                            let sumCase typeId name payload =
+                                let case = mirTypes[typeId].Cases |> List.find (fun case -> case.Name = name)
+
+                                let tagged =
+                                    builder.BuildInsertValue(
+                                        (llvmType typeId).Undef,
+                                        LLVMValueRef.CreateConstInt(
+                                            context.Int32Type,
+                                            uint64 (uint32 caseTags[case.CaseId]),
+                                            false
+                                        ),
+                                        tagIndexes[typeId],
+                                        $"scope_{name}_tag"
+                                    )
+
+                                List.zip case.Fields payload
+                                |> List.fold
+                                    (fun aggregate (field, item) ->
+                                        builder.BuildInsertValue(
+                                            aggregate,
+                                            item,
+                                            fieldIndexes[field.FieldId],
+                                            $"scope_{name}_payload"
+                                        ))
+                                    tagged
+
+                            let scopeDefinition = mirTypes[scope.Type]
+                            let scopeAddress = addressOf locals scope
+
+                            let scopeValue =
+                                builder.BuildLoad2(llvmType scope.Type, scopeAddress, "scope_owner")
+
+                            let field name =
+                                scopeDefinition.Fields |> List.find (fun field -> field.Name = name)
+
+                            let capacityField, acceptedField = field "Capacity", field "Accepted"
+
+                            let capacity =
+                                builder.BuildExtractValue(
+                                    scopeValue,
+                                    fieldIndexes[capacityField.FieldId],
+                                    "scope_capacity"
+                                )
+
+                            let accepted =
+                                builder.BuildExtractValue(
+                                    scopeValue,
+                                    fieldIndexes[acceptedField.FieldId],
+                                    "scope_accepted"
+                                )
+
+                            let acceptedBlock =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "scope_spawn_accepted")
+
+                            let capacityBlock =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "scope_spawn_capacity")
+
+                            let continuation =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "scope_spawn_continue")
+
+                            let resultAddress = builder.BuildAlloca(llvmType value.Type, "scope_spawn_result")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, accepted, capacity, "scope_has_capacity"),
+                                acceptedBlock,
+                                capacityBlock
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd capacityBlock
+
+                            builder.BuildStore(sumCase value.Type "Capacity" [ emitValue locals work ], resultAddress)
+                            |> ignore
+
+                            builder.BuildBr continuation |> ignore
+
+                            builder.PositionAtEnd acceptedBlock
+
+                            builder.BuildStore(
+                                builder.BuildInsertValue(
+                                    scopeValue,
+                                    builder.BuildAdd(
+                                        accepted,
+                                        LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                        "scope_next_accepted"
+                                    ),
+                                    fieldIndexes[acceptedField.FieldId],
+                                    "scope_accepted_owner"
+                                ),
+                                scopeAddress
+                            )
+                            |> ignore
+
+                            let targetValue, targetType = functions[target]
+
+                            let captureArgument (_, capture: MirValue) =
+                                match capture.Kind with
+                                | MirPass(_, Change, _, _, passed) -> addressOf locals passed
+                                | MirPass(_, _, _, _, passed) -> emitValue locals passed
+                                | _ -> emitValue locals capture
+
+                            let called =
+                                builder.BuildCall2(
+                                    targetType,
+                                    targetValue,
+                                    captures |> List.map captureArgument |> List.toArray,
+                                    "scope_work"
+                                )
+
+                            let targetExit = exits[target]
+
+                            let completedValue, failureValue, panicked =
+                                if targetExit.FailureTag.IsNone && not targetExit.MayPanic then
+                                    called, None, None
+                                else
+                                    let tag = builder.BuildExtractValue(called, 0u, "scope_work_tag")
+                                    let completed = builder.BuildExtractValue(called, 1u, "scope_work_result")
+
+                                    let failure =
+                                        targetExit.FailureTag
+                                        |> Option.map (fun failureTag ->
+                                            builder.BuildICmp(
+                                                LLVMIntPredicate.LLVMIntEQ,
+                                                tag,
+                                                tagValue targetExit failureTag,
+                                                "scope_work_failed"
+                                            ),
+                                            builder.BuildExtractValue(called, 2u, "scope_work_failure"))
+
+                                    let panic =
+                                        targetExit.PanicTag
+                                        |> Option.map (fun panicTag ->
+                                            builder.BuildICmp(
+                                                LLVMIntPredicate.LLVMIntEQ,
+                                                tag,
+                                                tagValue targetExit panicTag,
+                                                "scope_work_panicked"
+                                            ))
+
+                                    completed, failure, panic
+
+                            let startedCase =
+                                mirTypes[value.Type].Cases |> List.find (fun case -> case.Name = "Started")
+
+                            let childType = startedCase.Fields.Head.Type
+                            let childDefinition = mirTypes[childType]
+
+                            let outcomeType =
+                                match childDefinition.Kind with
+                                | MirOpaque outcome -> outcome
+                                | _ -> invalidOp "verified Scope.Spawn child is not opaque"
+
+                            let mutable outcome = sumCase outcomeType "Completed" [ completedValue ]
+
+                            match failureValue with
+                            | Some(condition, failed) ->
+                                outcome <-
+                                    builder.BuildSelect(
+                                        condition,
+                                        sumCase outcomeType "Failed" [ failed ],
+                                        outcome,
+                                        "scope_terminal_failure"
+                                    )
+                            | None -> ()
+
+                            match panicked with
+                            | Some condition ->
+                                outcome <-
+                                    builder.BuildSelect(
+                                        condition,
+                                        sumCase outcomeType "Panicked" [ zero32 ],
+                                        outcome,
+                                        "scope_terminal_panic"
+                                    )
+                            | None -> ()
+
+                            let child =
+                                builder.BuildInsertValue(
+                                    (llvmType childType).Undef,
+                                    outcome,
+                                    fieldIndexes[childDefinition.Fields.Head.FieldId],
+                                    "scope_child"
+                                )
+
+                            builder.BuildStore(sumCase value.Type "Started" [ child ], resultAddress)
+                            |> ignore
+
+                            builder.BuildBr continuation |> ignore
+                            builder.PositionAtEnd continuation
+                            builder.BuildLoad2(llvmType value.Type, resultAddress, "scope_spawn")
+                        | MirBinary(config, MirRuntimeRun, { Kind = MirCall(target, captures) }) ->
+                            emitValue locals config |> ignore
+
+                            let body, bodyType = functions[target]
+
+                            let captureArgument (capture: MirValue) =
+                                match capture.Kind with
+                                | MirPass(_, Change, _, _, passed) -> addressOf locals passed
+                                | MirPass(_, _, _, _, passed) -> emitValue locals passed
+                                | _ -> invalidOp "verified RuntimeHost.Run capture has no passing mode"
+
+                            let outcome =
+                                let runtimeType =
+                                    mirFunctions[target].Parameters
+                                    |> List.last
+                                    |> fun parameter -> parameter.Type
+
+                                let runtime =
+                                    builder.BuildInsertValue(
+                                        (llvmType runtimeType).Undef,
+                                        emitValue locals config,
+                                        0u,
+                                        "runtime_domain"
+                                    )
+
+                                builder.BuildCall2(
+                                    bodyType,
+                                    body,
+                                    [| yield! captures |> List.map captureArgument; yield runtime |],
+                                    "runtime_body"
+                                )
+
+                            let exit = exits[target]
+
+                            if exit.MayPanic then
+                                let tag = builder.BuildExtractValue(outcome, 0u, "runtime_body_tag")
+
+                                let succeeded =
+                                    builder.BuildICmp(
+                                        LLVMIntPredicate.LLVMIntEQ,
+                                        tag,
+                                        tagValue exit exit.SuccessTag,
+                                        "runtime_body_succeeded"
+                                    )
+
+                                builder.BuildSelect(
+                                    succeeded,
+                                    builder.BuildExtractValue(outcome, 1u, "runtime_body_result"),
+                                    zero32,
+                                    "runtime_body_contained"
+                                )
+                            else
+                                outcome
                         | MirBinary(operand, MirSmallListDrain, { Kind = MirCall(target, captures) }) ->
                             let payload, storageType, capacity =
                                 match mirTypes[operand.Type].Kind with
@@ -2468,6 +2742,8 @@ module internal LlvmLowering =
                             | MirListAddReserved -> invalidOp "verified List.AddReserved missed intrinsic lowering"
                             | MirSmallListRemove -> invalidOp "verified SmallList.Remove missed intrinsic lowering"
                             | MirSmallListDrain -> invalidOp "verified SmallList.Drain missed intrinsic lowering"
+                            | MirRuntimeRun -> invalidOp "verified RuntimeHost.Run missed intrinsic lowering"
+                            | MirScopeSpawn -> invalidOp "verified Scope.Spawn missed intrinsic lowering"
                         | MirProduct(typeId, fields) ->
                             fields
                             |> List.fold
@@ -2791,6 +3067,14 @@ module internal LlvmLowering =
                                 | MirEvaluate value -> emitValue locals value |> ignore
                                 | MirRegisterCleanup _
                                 | MirRunCleanups _ -> invalidOp "semantic cleanup reached LLVM emission"
+                                | MirSuspendPoint _ ->
+                                    builder.BuildCall2(
+                                        switchToThreadType,
+                                        Option.get switchToThread,
+                                        Array.empty,
+                                        "runtime_suspend"
+                                    )
+                                    |> ignore
                                 | MirStorageReclaim(local, typeId) ->
                                     reclaimValue
                                         typeId
@@ -3996,6 +4280,16 @@ module internal LlvmLowering =
                                             LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false),
                                             "monotonic_result"
                                         )
+                                    | Some Semantics.TrustedPrimitiveId.RuntimeSuspendOnce ->
+                                        builder.BuildCall2(
+                                            switchToThreadType,
+                                            Option.get switchToThread,
+                                            Array.empty,
+                                            "runtime_yield"
+                                        )
+                                        |> ignore
+
+                                        functionValue.GetParam(0u)
                                     | None -> emitValue locals value
 
                                 match function'.FailureType, exits[function'.FunctionId].MayPanic with

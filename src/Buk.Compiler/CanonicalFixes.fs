@@ -20,6 +20,7 @@ module internal CanonicalFixes =
             | CatchExpression(_, _, range)
             | AttemptExpression(_, range)
             | TryExpression(_, range)
+            | AwaitExpression(_, range)
             | PanicExpression range
             | TrapExpression range
             | LabeledExpression(_, _, range)
@@ -65,6 +66,7 @@ module internal CanonicalFixes =
                 List.iter collectBound no
             | BoundWhile(_, body, _)
             | BoundLoop(body, _)
+            | BoundAwaitFor(body, _)
             | BoundBlock(body, _) -> List.iter collectBound body
             | _ -> ()
 

@@ -498,6 +498,7 @@ export func Main(in: Allocator storage): i32
 
         let publishedPackages =
             [ "Buk.Std.Json", [ "BooleanObject"; "Document" ]
+              "Buk.Std.Kernel", [ "From" ]
               "Buk.Std.Platform",
               [ "Args"
                 "ConsoleError"

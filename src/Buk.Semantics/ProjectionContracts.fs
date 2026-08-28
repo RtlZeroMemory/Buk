@@ -56,6 +56,7 @@ type TypeDeclarationContract =
       GenericParameters: (string * StableKey) list
       MoveOnlyRoot: bool
       MustDropRoot: bool
+      NoSuspendRoot: bool
       Fields: FieldContract list
       Cases: CaseContract list }
 
@@ -118,6 +119,7 @@ type FunctionContract =
       NoAlloc: bool
       MayPanic: bool
       MayTrap: bool
+      ActualExecution: ExecutionContract
       Execution: ExecutionContract
       TakeFailureDispositions: (int * TakeFailureDispositionContract list) list }
 

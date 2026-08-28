@@ -72,6 +72,9 @@ type SourceFreeConsumerCompilation =
     { Bound: BoundModule
       ProjectionBound: BoundModule
       ProjectionDeclarations: DeclarationContract list
+      ProjectionGenerics: GenericCapsule list
+      ProjectionRelations: RelationSummary list
+      ProjectionTypeApplications: TypeApplicationContract list
       Hir: VerifiedHir
       Mir: VerifiedCodegenReady
       Artifact: BackendArtifact }

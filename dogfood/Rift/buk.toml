@@ -6,4 +6,5 @@ entry = "src/main.buk"
 
 [dependencies]
 json = { path = "../../lib/Std.Json" }
+kernel = { path = "../../lib/Std.Kernel" }
 platform = { path = "../../lib/Std.Platform" }

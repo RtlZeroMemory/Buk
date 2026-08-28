@@ -135,7 +135,10 @@ requires checked integer Panic semantics and cleanup, authenticated asymmetric
 generic/custom StorageDestination preservation, typed query keys, logical
 mega-owner decomposition inside the same eight-assembly DAG, hostile MIR/ABI
 review, source-free Rift evidence, and one terminal receipt. Completion makes a
-Phase 6 admission goal possible; it does not activate or implement Async.
+Phase 6 admission goal possible; it did not itself activate or implement Async.
+The later Phase-6 receipt validates execution inference, await/await-for,
+source-free execution contracts, async MIR/frame verification, native lowering,
+and Direct erasure.
 
 Typed Metaprogramming is staged over one evaluator: const evaluation, then
 compiler-known derives, typed metadata, restricted user derive over TypeView,

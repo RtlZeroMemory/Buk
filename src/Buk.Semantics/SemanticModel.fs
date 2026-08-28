@@ -80,6 +80,8 @@ type BoundBinaryOperator =
     | BoundListAddReserved
     | BoundSmallListRemove
     | BoundSmallListDrain
+    | BoundRuntimeRun
+    | BoundScopeSpawn
 
 type BoundPattern =
     | BoundWildcard
@@ -108,6 +110,7 @@ and BoundExpressionKind =
     | BoundTransfer of bool * CleanupId option * BoundExpression
     | BoundPass of int * PassingMode * bool * CleanupId option * BoundExpression
     | BoundCall of FunctionId * TypeId option * BoundCallFailure option * BoundExpression list
+    | BoundClosedThunk of FunctionId * (FieldId * BoundExpression) list * TypeId * TypeId option
     | BoundBoxCreate of TypeId * BoundCallFailure * BoundExpression list
     | BoundListReserve of BoundExpression * BoundExpression * BoundCallFailure
     | BoundListAdd of bool * BoundExpression * BoundExpression * TypeId * FieldId * FieldId * BoundCallFailure
@@ -141,6 +144,7 @@ and BoundExpressionKind =
     | BoundCatch of BoundExpression * LocalId * BoundExpression * LocalId
     | BoundAttempt of BoundExpression * CaseId * CaseId * LocalId * LocalId
     | BoundTryResult of BoundExpression * CaseId * FieldId * CaseId * FieldId * LocalId * TypeId * BoundCallFailure
+    | BoundAwait of BoundExpression
     | BoundPanic
     | BoundTrap
 
@@ -162,6 +166,7 @@ type BoundStatement =
     | BoundContinue of TextRange
     | BoundDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
     | BoundUse of CleanupId * LocalId * FunctionId * BoundExpression * TextRange
+    | BoundAwaitFor of BoundStatement list * TextRange
     | BoundBlock of BoundStatement list * TextRange
 
 type BoundParameter =
@@ -189,6 +194,9 @@ type BoundFunction =
       HasReceiver: bool
       Pure: bool
       NoAlloc: bool
+      IntrinsicExecution: ExecutionKind
+      ActualExecution: ExecutionKind
+      PublishedExecution: ExecutionKind
       Relations: RelationDescriptor
       Parameters: BoundParameter list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
@@ -216,6 +224,8 @@ type ImportedFunction =
       NoAlloc: bool
       MayPanic: bool
       MayTrap: bool
+      ActualExecution: ExecutionKind
+      Execution: ExecutionKind
       Relations: RelationDescriptor }
 
 type SemanticTypeKind =
@@ -248,6 +258,7 @@ type SemanticTypeDefinition =
       Kind: SemanticTypeKind
       MoveOnlyRoot: bool
       MustDropRoot: bool
+      NoSuspendRoot: bool
       Fields: SemanticField list
       Cases: SemanticCase list
       Origin: TextRange }
@@ -318,6 +329,7 @@ type SemanticInterfaceMethod =
       NoAlloc: bool
       NoPanic: bool
       NoTrap: bool
+      Execution: ExecutionKind
       Relations: RelationDescriptor
       RelationApplications: AssociatedRelationApplication list
       HasDefault: bool }

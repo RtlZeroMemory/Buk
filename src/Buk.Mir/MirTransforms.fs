@@ -80,6 +80,13 @@ module internal MirTransforms =
             | MirCall(target, arguments) ->
                 mapResults value arguments
                 |> Result.bind (fun arguments -> result (MirCall(target, arguments)))
+            | MirClosedThunk(target, captures, resultType, failureType) ->
+                captures
+                |> mapResults (fun (field, capture) -> value capture |> Result.map (fun capture -> field, capture))
+                |> Result.bind (fun captures ->
+                    result (
+                        MirClosedThunk(target, captures, eraseType resultType, failureType |> Option.map eraseType)
+                    ))
             | MirUnary(operation, operand) ->
                 value operand
                 |> Result.bind (fun operand -> result (MirUnary(operation, operand)))
@@ -111,6 +118,7 @@ module internal MirTransforms =
             | MirCasePayload(receiver, caseId, fieldId) ->
                 value receiver
                 |> Result.bind (fun receiver -> result (MirCasePayload(receiver, caseId, fieldId)))
+            | MirAwait awaited -> value awaited |> Result.bind (fun awaited -> result (MirAwait awaited))
             | _ ->
                 Ok
                     { input with
@@ -405,24 +413,27 @@ module internal MirTransforms =
         |> Result.bind (fun _ ->
             resolveInterfaceCalls instantiated
             |> Result.bind (fun functions ->
-                let erasedInterfaceIds =
-                    instantiated.ErasedInterfaces |> List.map _.InterfaceId |> Set.ofList
+                MirAsync.specialize instantiated.Types instantiated.ImportedFunctions functions
+                |> Result.bind (fun functions ->
+                    let erasedInterfaceIds =
+                        instantiated.ErasedInterfaces |> List.map _.InterfaceId |> Set.ofList
 
-                let specialized =
-                    { instantiated with
-                        Phase = Specialized
-                        Interfaces =
-                            instantiated.Interfaces
-                            |> List.filter (fun interface' -> erasedInterfaceIds.Contains interface'.InterfaceId)
-                        Conformances =
-                            instantiated.Conformances
-                            |> List.filter (fun conformance -> erasedInterfaceIds.Contains conformance.InterfaceId)
-                        OpaqueInterfaces = []
-                        Functions = functions }
+                    let specialized =
+                        { instantiated with
+                            Phase = Specialized
+                            Interfaces =
+                                instantiated.Interfaces
+                                |> List.filter (fun interface' -> erasedInterfaceIds.Contains interface'.InterfaceId)
+                            Conformances =
+                                instantiated.Conformances
+                                |> List.filter (fun conformance ->
+                                    erasedInterfaceIds.Contains conformance.InterfaceId)
+                            OpaqueInterfaces = []
+                            Functions = functions }
 
-                verifyEventEffectAuthority authority specialized
-                |> Result.bind (verifyUnchecked Specialized builtins)
-                |> Result.map (fun verified -> MirBody(builtins, authority, verified))))
+                    verifyEventEffectAuthority authority specialized
+                    |> Result.bind (verifyUnchecked Specialized builtins)
+                    |> Result.map (fun verified -> MirBody(builtins, authority, verified)))))
 
     let primitive (MirBody(builtins, authority, body)) : Result<MirBody<PrimitiveState>, string> =
         verifyEventEffectAuthority authority body
@@ -478,6 +489,7 @@ module internal MirTransforms =
                     | MirCall(_, values)
                     | MirInterfaceCall(_, _, _, values)
                     | MirSumCase(_, _, values) -> List.fold visit available values
+                    | MirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> List.fold visit available
                     | MirBinary(left, _, right) -> visit (visit available left) right
                     | MirProduct(_, values) -> values |> List.map snd |> List.fold visit available
                     | MirFixedArrayValue values -> values |> List.fold visit available
@@ -499,6 +511,7 @@ module internal MirTransforms =
                 | MirFixedArrayValue values -> values |> List.collect storageOwners
                 | MirFixedArrayRepeat(value, _) -> storageOwners value
                 | MirSumCase(_, _, values) -> values |> List.collect storageOwners
+                | MirClosedThunk(_, captures, _, _) -> captures |> List.collect (snd >> storageOwners)
                 | _ -> []
 
             let expandDefers (function': MirFunction) =
@@ -584,6 +597,9 @@ module internal MirTransforms =
                         stack,
                         { value with
                             Kind = MirPass(index, mode, retires, None, nested) }
+                    | MirAwait nested ->
+                        let stack, nested = rewriteValue preserveTransfers stack nested
+                        stack, { value with Kind = MirAwait nested }
                     | MirUnary((MirListIntoIter | MirSmallListIntoIter as operation), nested) ->
                         let stack, nested = rewriteValue true stack nested
 
@@ -620,6 +636,18 @@ module internal MirTransforms =
                         stack,
                         { value with
                             Kind = MirSumCase(typeId, caseId, values) }
+                    | MirClosedThunk(target, captures, resultType, failureType) ->
+                        let stack, captures =
+                            captures
+                            |> List.fold
+                                (fun (stack, captures) (field, capture) ->
+                                    let stack, capture = rewriteValue true stack capture
+                                    stack, (field, capture) :: captures)
+                                (stack, [])
+
+                        stack,
+                        { value with
+                            Kind = MirClosedThunk(target, List.rev captures, resultType, failureType) }
                     | MirBinary(left, MirListAddReserved, right) ->
                         let stack, left = rewriteValue false stack left
                         let stack, right = rewriteValue true stack right
@@ -1002,6 +1030,7 @@ module internal MirTransforms =
                         | MirEvaluate value -> available <- retirements available value
                         | MirStorageReclaim(local, _) -> available <- Set.remove local available
                         | MirRegisterCleanup _
+                        | MirSuspendPoint _
                         | MirRunCleanups _ -> ()
 
                     beforeTerminator[block.Id] <- available
@@ -1151,7 +1180,7 @@ module internal MirTransforms =
                 let primitive =
                     { body with
                         Phase = Primitive
-                        Functions = functions |> List.rev |> List.map addReclaims }
+                        Functions = functions |> List.rev |> List.map addReclaims |> MirAsync.primitive }
 
                 verifyEventEffectAuthority authority primitive
                 |> Result.bind (verifyUnchecked Primitive builtins)

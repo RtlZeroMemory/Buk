@@ -87,6 +87,8 @@ type MirBinaryOperator =
     | MirListAddReserved
     | MirSmallListRemove
     | MirSmallListDrain
+    | MirRuntimeRun
+    | MirScopeSpawn
 
 type MirValueKind =
     | MirInt32Constant of int32
@@ -100,6 +102,7 @@ type MirValueKind =
     | MirTransfer of bool * CleanupId option * MirValue
     | MirPass of int * PassingMode * bool * CleanupId option * MirValue
     | MirCall of FunctionId * MirValue list
+    | MirClosedThunk of FunctionId * (FieldId * MirValue) list * TypeId * TypeId option
     | MirInterfaceCall of TypeId * InterfaceId * FunctionId * MirValue list
     | MirOpaquePack of TypeId * MirValue
     | MirErasedPack of TypeId * InterfaceId * MirValue
@@ -114,6 +117,7 @@ type MirValueKind =
     | MirCasePayload of MirValue * CaseId * FieldId
     | MirInvokeSuccess of BlockId
     | MirInvokeFailure of BlockId
+    | MirAwait of MirValue
 
 and MirValue = { Kind: MirValueKind; Type: TypeId }
 
@@ -129,6 +133,7 @@ type MirInstruction =
     | MirRegisterCleanup of CleanupId * MirCleanupAction
     | MirRunCleanups of CleanupId list
     | MirStorageReclaim of LocalId * TypeId
+    | MirSuspendPoint of int * LocalId list
 
 type MirTerminator =
     | MirReturn of MirValue
@@ -165,6 +170,14 @@ type MirParameter =
       Mode: PassingMode
       Type: TypeId }
 
+type MirAwaitPoint =
+    { Point: int
+      BlockId: BlockId
+      InstructionIndex: int
+      LiveLocals: LocalId list }
+
+type MirFramePlan = { AwaitPoints: MirAwaitPoint list }
+
 type MirFunction =
     { FunctionId: FunctionId
       BodyId: BodyId
@@ -173,6 +186,9 @@ type MirFunction =
       HasReceiver: bool
       Pure: bool
       NoAlloc: bool
+      Execution: ExecutionKind
+      PublishedExecution: ExecutionKind
+      Frame: MirFramePlan option
       Relations: RelationDescriptor
       Parameters: MirParameter list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
@@ -213,6 +229,7 @@ type MirTypeDefinition =
       Kind: MirTypeKind
       MoveOnlyRoot: bool
       MustDropRoot: bool
+      NoSuspendRoot: bool
       Fields: MirFieldDefinition list
       Cases: MirCaseDefinition list }
 
@@ -268,6 +285,7 @@ type MirInterfaceMethod =
       NoAlloc: bool
       NoPanic: bool
       NoTrap: bool
+      Execution: ExecutionKind
       Relations: RelationDescriptor
       RelationApplications: AssociatedRelationApplication list
       HasDefault: bool }
@@ -321,6 +339,7 @@ type MirImportedFunction =
       NoAlloc: bool
       MayPanic: bool
       MayTrap: bool
+      Execution: ExecutionKind
       Relations: RelationDescriptor }
 
 type MirSourcePoint =

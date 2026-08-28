@@ -181,8 +181,8 @@ and future-phase owners now use the final Normal-Buk model. Source-free and
 native behavior, the adversarial review, performance baseline, and the
 `stdlib-core` receipt close Phase 5R without implementing Phase 6.
 
-Phase 6 remains `designed-implement-later` in machine truth until a separate
-post-closure goal activates it.
+Phase 6 was admitted only after this receipt and is now validated by the
+Phase-6 Async Core receipt.
 
 ## Pre-Async compiler hardening gate
 
@@ -195,13 +195,13 @@ are result-typed; and the existing physical assembly DAG has smaller logical
 owners. Hostile cleanup, projection, MIR, ABI, zero-sized, native, Rift, and
 source-free evidence is bound by the terminal `stdlib-core` receipt.
 
-This gate implements no RuntimeHost, Scope/Child, Operation, cancellation,
-async frame, await lowering, or other Phase 6 capability. The next goal is a
-separate Phase 6 admission decision.
+This gate itself implemented no RuntimeHost, Scope/Child, Operation,
+cancellation, async frame, or await lowering. Those capabilities were delivered
+separately by Phase 6 after the gate closed.
 
 ## Phase 6 — async core
 
-Only after validated Phase 5R, deliver RuntimeHost, Scope/Child,
+Validated after Phase 5R: RuntimeHost, Scope/Child,
 Operation/ExternalCompleter, cancellation/drain, IoBuffer, Deadline,
 BlockingExecutor, and Select/DrainSet without colored function or wrapper
 families.
@@ -213,6 +213,13 @@ the same sealed Iterator inference; retained buffers/Operations use inferred or
 finite-presented relation contracts. Phase 6 must not reintroduce allocator
 candidate search, Future/Task coloring, generators, or alternate Iterator
 families.
+
+The compiler owns Direct/Suspending/Selectable inference, explicit await and
+await-for admission, autonomous HIR execution facts, five-state MIR
+specialization, exact cross-suspension liveness, and verified native frame
+plans. Direct specialization removes await/frame/runtime machinery. The initial
+Windows runtime is explicit, bounded, single-worker, and native; broader worker
+topologies and the later concurrency surface remain future work.
 
 ## Phase 7 — C/FFI core
 

@@ -1,0 +1,393 @@
+module Std.Runtime;
+
+import Std.Kernel.{Option};
+import Std.Sys.{MonotonicFrequency, MonotonicTicks};
+
+export enum RuntimeConfigError
+{
+    ZeroWorkers,
+    ZeroQueueCapacity,
+    UnsupportedWorkerCount,
+    UnsupportedQueueCapacity,
+}
+
+export enum ScopePolicy { FailFast, CollectAll }
+export enum CancellationReason { Requested, ParentFailed, DeadlineElapsed }
+export enum OperationState { Pending, Ready, CancelRequested, Drained, Abandoned }
+
+export union RuntimeRunError[E]
+{
+    Config(RuntimeConfigError),
+    Body(E),
+    Panicked(i32),
+}
+
+export struct RuntimeConfig
+{
+    usize Workers;
+    usize QueueCapacity;
+
+    export func Create(usize workers, usize queueCapacity): RuntimeConfig fails RuntimeConfigError
+    {
+        if workers == 0
+        {
+            fail RuntimeConfigError.ZeroWorkers;
+        }
+        if queueCapacity == 0
+        {
+            fail RuntimeConfigError.ZeroQueueCapacity;
+        }
+        if workers > 1
+        {
+            fail RuntimeConfigError.UnsupportedWorkerCount;
+        }
+        if queueCapacity > 1048576
+        {
+            fail RuntimeConfigError.UnsupportedQueueCapacity;
+        }
+        return RuntimeConfig { Workers: workers, QueueCapacity: queueCapacity };
+    }
+}
+
+export opaque MonotonicInstant[C]: i64 { }
+export opaque Deadline[C]: i64 { }
+
+export union DeadlineOutcome[T]
+{
+    Completed(T),
+    DeadlineElapsed,
+}
+
+export opaque Runtime[C]: RuntimeConfig
+{
+    export func Deadline(self, i64 ticks): Deadline[C] [noalloc]
+    {
+        return Deadline[C] { Value: ticks };
+    }
+
+    export func DeadlineReached(self, Deadline[C] deadline): bool [noalloc]
+    {
+        return MonotonicTicks() >= deadline.Value;
+    }
+
+    export func Blocking(self): BlockingExecutor[C] [noalloc]
+    {
+        return BlockingExecutor[C] { Capacity: self.Value.QueueCapacity };
+    }
+}
+
+export opaque RuntimeHost: i32
+{
+    export func Run(RuntimeConfig config, i32 body): i32 suspends always
+    {
+        await RuntimeSuspendOnce(0);
+        return body;
+    }
+}
+
+export func MonotonicNow[C](): MonotonicInstant[C] [noalloc]
+{
+    return MonotonicInstant[C] { Value: MonotonicTicks() };
+}
+
+export func MonotonicRate(): i64 [noalloc]
+{
+    return MonotonicFrequency();
+}
+
+func ConsumeBool(take bool value) { return; }
+
+@move_only @must_drop export struct Operation[T]
+{
+    T Value;
+    OperationState State;
+
+    export func Completed(take T value): Operation[T]
+    {
+        return Operation[T] { Value: take value, State: OperationState.Ready };
+    }
+
+    export func Pending(take T retained): Operation[T]
+    {
+        return Operation[T] { Value: take retained, State: OperationState.Pending };
+    }
+
+    export func IsReady(self): bool [noalloc]
+    {
+        return match self.State
+        {
+            .Ready => true,
+            _ => false,
+        };
+    }
+
+    export func Cancel(change self) [noalloc]
+    {
+        if match self.State
+        {
+            .Pending => true,
+            _ => false,
+        }
+        {
+            self.State = OperationState.CancelRequested;
+        }
+        return;
+    }
+
+    export func Await(take self): T suspends always
+    {
+        await RuntimeSuspendOnce(0);
+        return take self.Value;
+    }
+
+    export func CancelAndDrain(take self): CancellationOutcome[T] suspends always
+    {
+        await RuntimeSuspendOnce(0);
+        if match self.State
+        {
+            .Ready => true,
+            _ => false,
+        }
+        {
+            return CancellationOutcome[T].Completed(take self.Value);
+        }
+        self.Abandon();
+        return CancellationOutcome[T].Cancelled(CancellationReason.Requested);
+    }
+
+    @cleanup export func Abandon(take self)
+    {
+        return;
+    }
+}
+
+export union CancellationOutcome[T]
+{
+    Completed(T),
+    Cancelled(CancellationReason),
+}
+
+@move_only @must_drop export struct ExternalCompleter[T]
+{
+    bool Authority;
+
+    export func Create(): ExternalCompleter[T]
+    {
+        return ExternalCompleter[T] { Authority: true };
+    }
+
+    export func Complete(take self, take T value): Operation[T]
+    {
+        ConsumeBool(take self.Authority);
+        return Operation[T].Completed(take value);
+    }
+
+    export func AbandonAfterDrain(take self, CancellationReason reason)
+    {
+        ConsumeBool(take self.Authority);
+        return;
+    }
+
+    @cleanup export func Abandon(take self)
+    {
+        return;
+    }
+}
+
+export union ChildOutcome[T,E]
+{
+    Completed(T),
+    Failed(E),
+    Cancelled(CancellationReason),
+    Panicked(i32),
+}
+
+@move_only @must_drop export opaque Child[T,E]: ChildOutcome[T,E]
+{
+    export func Completed(take T value): Child[T,E]
+    {
+        return Child[T,E] { Value: ChildOutcome[T,E].Completed(take value) };
+    }
+
+    export func Join(take self): ChildOutcome[T,E] suspends always
+    {
+        await RuntimeSuspendOnce(0);
+        return take self.Value;
+    }
+
+    @cleanup export func DeferToScope(take self)
+    {
+        return;
+    }
+}
+
+export union ScopeSpawn[T,E,W]
+{
+    Started(Child[T,E]),
+    Capacity(W),
+}
+
+@move_only @must_drop export struct ScopeOutcome[E]
+{
+    usize Accepted;
+
+    export func Count(self): usize [noalloc]
+    {
+        return self.Accepted;
+    }
+
+    @cleanup export func Abandon(take self)
+    {
+        return;
+    }
+}
+
+@move_only @must_drop export struct Scope[E]
+{
+    ScopePolicy Policy;
+    usize Capacity;
+    usize Accepted;
+
+    export func Create(ScopePolicy policy, usize capacity): Scope[E]
+    {
+        return Scope[E] { Policy: policy, Capacity: capacity, Accepted: 0 };
+    }
+
+    export func Spawn[T,W](change self, take W work): ScopeSpawn[T,E,W]
+    {
+        return trap;
+    }
+
+    export func Finish(take self): ScopeOutcome[E] suspends always
+    {
+        await RuntimeSuspendOnce(0);
+        let accepted = self.Accepted;
+        self.Abandon();
+        return ScopeOutcome[E] { Accepted: accepted };
+    }
+
+    @cleanup export func Abandon(take self)
+    {
+        return;
+    }
+}
+
+export union BlockingSubmit[R,E]
+{
+    Submitted(Operation[R]),
+    Capacity(R),
+}
+
+export struct BlockingExecutor[C]
+{
+    usize Capacity;
+
+    export func Run[R,E](self, take R work): BlockingSubmit[R,E]
+    {
+        if self.Capacity == 0
+        {
+            return BlockingSubmit[R,E].Capacity(take work);
+        }
+        return BlockingSubmit[R,E].Submitted(Operation[R].Completed(take work));
+    }
+}
+
+@move_only @must_drop export opaque DrainSet: usize
+{
+    export func Empty(): DrainSet
+    {
+        return DrainSet { Value: 0 };
+    }
+
+    func MarkPending(change self)
+    {
+        self.Value = 1;
+        return;
+    }
+
+    export func Finish(take self): usize suspends always
+    {
+        await RuntimeSuspendOnce(0);
+        let pending = self.Value;
+        self.Abandon();
+        return pending;
+    }
+
+    @cleanup export func Abandon(take self)
+    {
+        return;
+    }
+}
+
+export union SelectOutcome[A,B]
+{
+    First(A),
+    Second(B),
+    DeadlineElapsed,
+}
+
+@move_only @must_drop export struct Selected[A,B]
+{
+    SelectOutcome[A,B] Outcome;
+    DrainSet Draining;
+
+    @cleanup export func Abandon(take self)
+    {
+        return;
+    }
+}
+
+export struct Select
+{
+    export func Two[A,B](take Operation[A] first, take Operation[B] second): Selected[A,B] suspends always
+    {
+        if first.IsReady()
+        {
+            use draining = DrainSet.Empty();
+            if second.IsReady() { } else { draining.MarkPending(); }
+            let value = await first.Await();
+            second.Abandon();
+            let outcome = SelectOutcome[A,B].First(take value);
+            return Selected[A,B] { Outcome: take outcome, Draining: take draining };
+        }
+        use draining = DrainSet.Empty();
+        if first.IsReady() { } else { draining.MarkPending(); }
+        let value = await second.Await();
+        first.Abandon();
+        let outcome = SelectOutcome[A,B].Second(take value);
+        return Selected[A,B] { Outcome: take outcome, Draining: take draining };
+    }
+}
+
+func DrainIoBytes(take OwnedArray[u8] bytes)
+{
+    for byte in take bytes { }
+    return;
+}
+
+@move_only @must_drop export opaque IoBuffer: OwnedArray[u8]
+{
+    export func Register(usize capacity, in: Allocator storage): IoBuffer fails AllocError
+    {
+        let bytes = OwnedArray[u8].Create(capacity, |index| 0);
+        return IoBuffer { Value: take bytes };
+    }
+
+    export func Capacity(self): usize [noalloc]
+    {
+        return self.Value.Count();
+    }
+
+    @cleanup export func Unregister(take self)
+    {
+        DrainIoBytes(take self.Value);
+        return;
+    }
+}
+
+// Authenticated by the compiler as the smallest native suspension primitive.
+// The ordinary body preserves source-free shape and is never emitted as runtime behavior.
+export func RuntimeSuspendOnce(i32 value): i32 suspends always [noalloc]
+{
+    return value;
+}

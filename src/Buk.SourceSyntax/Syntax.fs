@@ -28,6 +28,9 @@ type TokenKind =
     | ElseKeyword
     | WhileKeyword
     | ForKeyword
+    | AwaitKeyword
+    | SuspendsKeyword
+    | AlwaysKeyword
     | InKeyword
     | LoopKeyword
     | BreakKeyword
@@ -127,6 +130,10 @@ type GenericParameterSyntax =
     | TypeParameterSyntax of Token
     | ConstParameterSyntax of Token * TypeSyntax
 
+type ExecutionSyntax =
+    | SelectableExecutionSyntax
+    | SuspendingExecutionSyntax
+
 type ParameterSyntax =
     { Role: ParameterRole
       Mode: PassingMode
@@ -186,6 +193,7 @@ and ExpressionSyntax =
     | CatchExpression of ExpressionSyntax * MatchArmSyntax list * TextRange
     | AttemptExpression of ExpressionSyntax * TextRange
     | TryExpression of ExpressionSyntax * TextRange
+    | AwaitExpression of ExpressionSyntax * TextRange
     | PanicExpression of TextRange
     | TrapExpression of TextRange
     | LabeledExpression of Token * ExpressionSyntax * TextRange
@@ -215,6 +223,7 @@ type StatementSyntax =
     | IfStatement of ExpressionSyntax * StatementSyntax list * StatementSyntax list * TextRange
     | WhileStatement of ExpressionSyntax * StatementSyntax list * TextRange
     | ForStatement of PatternSyntax * ExpressionSyntax * StatementSyntax list * TextRange
+    | AwaitForStatement of PatternSyntax * ExpressionSyntax * StatementSyntax list * TextRange
     | LoopStatement of StatementSyntax list * TextRange
     | BreakStatement of TextRange
     | ContinueStatement of TextRange
@@ -231,6 +240,7 @@ type FunctionSyntax =
       Parameters: ParameterSyntax list
       ReturnType: TypeSyntax option
       FailureType: TypeSyntax option
+      Execution: ExecutionSyntax option
       Effects: BracketItemSyntax list
       Constraints: ConstraintSyntax list
       DeclarationOnly: bool
@@ -352,6 +362,9 @@ module Lexer =
         | "else" -> ElseKeyword
         | "while" -> WhileKeyword
         | "for" -> ForKeyword
+        | "await" -> AwaitKeyword
+        | "suspends" -> SuspendsKeyword
+        | "always" -> AlwaysKeyword
         | "in" -> InKeyword
         | "loop" -> LoopKeyword
         | "break" -> BreakKeyword
@@ -564,6 +577,7 @@ module Parser =
         | CatchExpression(_, _, range)
         | AttemptExpression(_, range)
         | TryExpression(_, range)
+        | AwaitExpression(_, range)
         | PanicExpression range
         | TrapExpression range
         | LabeledExpression(_, _, range)
@@ -856,13 +870,14 @@ module Parser =
             left
 
         and parseUnary () =
-            if at FailKeyword || at AttemptKeyword || at TryKeyword then
+            if at FailKeyword || at AttemptKeyword || at TryKeyword || at AwaitKeyword then
                 let token = advance ()
                 let operand = parseUnary ()
 
                 match token.Kind with
                 | FailKeyword -> FailExpression(operand, rangeFrom token.Range.Start)
                 | AttemptKeyword -> AttemptExpression(operand, rangeFrom token.Range.Start)
+                | AwaitKeyword -> AwaitExpression(operand, rangeFrom token.Range.Start)
                 | _ -> TryExpression(operand, rangeFrom token.Range.Start)
             elif at ChangeKeyword || at TakeKeyword then
                 let token = advance ()
@@ -1274,6 +1289,13 @@ module Parser =
                 expect "SYN082" InKeyword "expected 'in' after for pattern" |> ignore
                 let source = parseExpression ()
                 ForStatement(pattern, source, parseBlock (), rangeFrom start)
+            | AwaitKeyword when position + 1 < tokens.Length && tokens[position + 1].Kind = ForKeyword ->
+                advance () |> ignore
+                advance () |> ignore
+                let pattern = parsePattern ()
+                expect "SYN042" InKeyword "expected 'in' after await-for pattern" |> ignore
+                let source = parseExpression ()
+                AwaitForStatement(pattern, source, parseBlock (), rangeFrom start)
             | LoopKeyword ->
                 advance () |> ignore
                 LoopStatement(parseBlock (), rangeFrom start)
@@ -1477,6 +1499,18 @@ module Parser =
                 else
                     None
 
+            let execution =
+                if at SuspendsKeyword then
+                    advance () |> ignore
+
+                    if at AlwaysKeyword then
+                        advance () |> ignore
+                        Some SuspendingExecutionSyntax
+                    else
+                        Some SelectableExecutionSyntax
+                else
+                    None
+
             let failureType, trailingEffects = splitEffects parsedFailureType
 
             let effects =
@@ -1503,6 +1537,7 @@ module Parser =
               Parameters = parameters |> Seq.toList
               ReturnType = returnType
               FailureType = failureType
+              Execution = execution
               Effects = effects
               Constraints = constraints
               DeclarationOnly = declarationOnly

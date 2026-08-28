@@ -12,7 +12,7 @@
     { "id": "signature-binding", "state": "actual", "productionOwner": "Buk.Semantics.SignatureBinding", "assembly": "Buk.Semantics" },
     { "id": "entry-point-policy", "state": "actual", "productionOwner": "Buk.Semantics.EntryPoint", "assembly": "Buk.Semantics" },
     { "id": "hir", "state": "actual", "productionOwner": "Buk.Semantics.Hir", "assembly": "Buk.Semantics" },
-    { "id": "ownership", "state": "actual", "productionOwner": "Buk.Semantics.Ownership", "assembly": "Buk.Semantics" },
+    { "id": "ownership", "state": "planned", "plannedOwner": "Buk.Semantics.Ownership", "plannedAssembly": "Buk.Semantics" },
     { "id": "execution", "state": "actual", "productionOwner": "Buk.Semantics.Execution", "assembly": "Buk.Semantics" },
     { "id": "projection-contracts", "state": "actual", "productionOwner": "Buk.Semantics.ProjectionContracts", "assembly": "Buk.Semantics" },
     { "id": "projection-encoding", "state": "actual", "productionOwner": "Buk.Semantics.ProjectionEncoding", "assembly": "Buk.Semantics" },
@@ -45,7 +45,7 @@
     { "id": "stdlib-foundation", "state": "actual", "productionOwner": "Std package graph", "location": "lib" },
     { "id": "meta-semantic-owner", "state": "planned", "plannedOwner": "Buk.Semantics.Meta", "plannedAssembly": "Buk.Semantics" },
     { "id": "ffi-semantic-owner", "state": "planned", "plannedOwner": "Buk.Semantics.Ffi", "plannedAssembly": "Buk.Semantics" },
-    { "id": "stdlib-runtime", "state": "planned", "plannedOwner": "Std.Runtime", "plannedLocation": "lib/Std.Runtime" },
+    { "id": "stdlib-runtime", "state": "actual", "productionOwner": "Std.Runtime", "location": "lib/Std.Runtime" },
     { "id": "stdlib-globalization", "state": "planned", "plannedOwner": "Std.Globalization", "plannedLocation": "lib/Std.Globalization" },
     { "id": "stdlib-simd", "state": "planned", "plannedOwner": "Std.Simd", "plannedLocation": "lib/Std.Simd" },
     { "id": "stdlib-parallel", "state": "planned", "plannedOwner": "Std.Parallel", "plannedLocation": "lib/Std.Parallel" }

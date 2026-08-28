@@ -1,6 +1,7 @@
 module Main;
 
 import Std.Json.{BooleanObject};
+import Std.Kernel.{From};
 import Std.Platform.{Args, ConsoleError, Directory, DirectoryEntry, ErrorOutput, File, FileError, JoinEntry, OsStringView, Output, Path, PathView};
 
 union RiftError { File(FileError), Console(ConsoleError), Allocation(AllocError) }
@@ -95,7 +96,7 @@ func EntryCount(Path path, in: Allocator storage): usize fails FileError
     return count;
 }
 
-func CompareEntry(Path leftParent, DirectoryEntry leftEntry, Path rightParent, in: Allocator storage): bool fails FileError
+func CompareEntry(Path leftParent, DirectoryEntry leftEntry, Path rightParent, in: Allocator storage): bool fails RiftError
 {
     // ponytail: O(n²) directory matching; sort entries when large-tree profiles justify storage and ordering machinery.
     use rightEntries = Directory.Open(rightParent);
@@ -122,7 +123,7 @@ func CompareEntry(Path leftParent, DirectoryEntry leftEntry, Path rightParent, i
     return false;
 }
 
-func CompareDirectories(Path left, Path right, in: Allocator storage): bool fails FileError
+func CompareDirectories(Path left, Path right, in: Allocator storage): bool fails RiftError
 {
     if EntryCount(left) != EntryCount(right)
     {

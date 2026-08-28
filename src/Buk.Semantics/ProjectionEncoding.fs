@@ -449,6 +449,7 @@ module internal ProjectionCodec =
                       items generic value.GenericParameters
                       boolean value.MoveOnlyRoot
                       boolean value.MustDropRoot
+                      boolean value.NoSuspendRoot
                       items field value.Fields
                       items case value.Cases ]
             | FunctionDeclaration value ->
@@ -466,6 +467,7 @@ module internal ProjectionCodec =
                       boolean value.NoAlloc
                       boolean value.MayPanic
                       boolean value.MayTrap
+                      execution value.ActualExecution
                       execution value.Execution
                       takeFailures value.TakeFailureDispositions ]
             | InterfaceDeclaration value ->
@@ -748,9 +750,9 @@ module internal ProjectionCodec =
             | _ -> invalid ()
 
         let parseShape value =
-            splitDelimited '|' 14 "BKI143 declaration shape field count exceeds limit" value
+            splitDelimited '|' 15 "BKI143 declaration shape field count exceeds limit" value
             |> Result.bind (function
-                | [| "t"; kind; genericParameters; moveOnly; mustDrop; fields; cases |] ->
+                | [| "t"; kind; genericParameters; moveOnly; mustDrop; noSuspend; fields; cases |] ->
                     parseKind kind
                     |> Result.bind (fun kind ->
                         parseItems parseGeneric genericParameters
@@ -759,17 +761,20 @@ module internal ProjectionCodec =
                             |> Result.bind (fun moveOnly ->
                                 parseBool mustDrop
                                 |> Result.bind (fun mustDrop ->
-                                    parseItems parseField fields
-                                    |> Result.bind (fun fields ->
-                                        parseItems parseCase cases
-                                        |> Result.map (fun cases ->
-                                            TypeDeclaration
-                                                { Kind = kind
-                                                  GenericParameters = genericParameters
-                                                  MoveOnlyRoot = moveOnly
-                                                  MustDropRoot = mustDrop
-                                                  Fields = fields
-                                                  Cases = cases }))))))
+                                    parseBool noSuspend
+                                    |> Result.bind (fun noSuspend ->
+                                        parseItems parseField fields
+                                        |> Result.bind (fun fields ->
+                                            parseItems parseCase cases
+                                            |> Result.map (fun cases ->
+                                                TypeDeclaration
+                                                    { Kind = kind
+                                                      GenericParameters = genericParameters
+                                                      MoveOnlyRoot = moveOnly
+                                                      MustDropRoot = mustDrop
+                                                      NoSuspendRoot = noSuspend
+                                                      Fields = fields
+                                                      Cases = cases })))))))
                 | [| "f"
                      genericParameters
                      constraints
@@ -782,6 +787,7 @@ module internal ProjectionCodec =
                      noAlloc
                      mayPanic
                      mayTrap
+                     actualExecution
                      execution
                      takeFailures |] ->
                     parseItems parseGeneric genericParameters
@@ -804,25 +810,30 @@ module internal ProjectionCodec =
                                                   parseBool mayTrap ]
                                                 |> collect
                                                 |> Result.bind (fun effects ->
-                                                    parseExecution execution
-                                                    |> Result.bind (fun execution ->
-                                                        splitComma takeFailures
-                                                        |> Result.bind (List.map parseTakeFailure >> collect)
-                                                        |> Result.map (fun takeFailures ->
-                                                            FunctionDeclaration
-                                                                { GenericParameters = genericParameters
-                                                                  Constraints = constraints
-                                                                  IsCleanup = cleanup
-                                                                  HasReceiver = receiver
-                                                                  Parameters = parameters
-                                                                  ResultType = resultType
-                                                                  FailureType = failureType
-                                                                  Pure = effects[0]
-                                                                  NoAlloc = effects[1]
-                                                                  MayPanic = effects[2]
-                                                                  MayTrap = effects[3]
-                                                                  Execution = execution
-                                                                  TakeFailureDispositions = takeFailures }))))))))))
+                                                    parseExecution actualExecution
+                                                    |> Result.bind (fun actualExecution ->
+                                                        parseExecution execution
+                                                        |> Result.bind (fun execution ->
+                                                            splitComma takeFailures
+                                                            |> Result.bind (
+                                                                List.map parseTakeFailure >> collect
+                                                            )
+                                                            |> Result.map (fun takeFailures ->
+                                                                FunctionDeclaration
+                                                                    { GenericParameters = genericParameters
+                                                                      Constraints = constraints
+                                                                      IsCleanup = cleanup
+                                                                      HasReceiver = receiver
+                                                                      Parameters = parameters
+                                                                      ResultType = resultType
+                                                                      FailureType = failureType
+                                                                      Pure = effects[0]
+                                                                      NoAlloc = effects[1]
+                                                                      MayPanic = effects[2]
+                                                                      MayTrap = effects[3]
+                                                                      ActualExecution = actualExecution
+                                                                      Execution = execution
+                                                                      TakeFailureDispositions = takeFailures })))))))))))
                 | [| "i"
                      selfType
                      genericParameters

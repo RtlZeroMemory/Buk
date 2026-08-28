@@ -1,0 +1,8 @@
+[package]
+name = "Buk.Std.Runtime"
+kind = "library"
+root = "src"
+
+[dependencies]
+kernel = { path = "../Std.Kernel" }
+sys = { path = "../Std.Sys" }

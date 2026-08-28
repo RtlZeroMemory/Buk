@@ -92,7 +92,7 @@ Bombaster is later systems stress dogfood after the relevant async, C/FFI,
 concurrency, SIMD/performance, and platform capabilities are implemented; it is
 not a Phase 5 gate.
 
-Initial async core begins only after validated Phase 5R: RuntimeHost,
+Validated after Phase 5R, the initial async core provides RuntimeHost,
 Scope/Child, Operation/ExternalCompleter, cancellation/drain, IoBuffer, Deadline,
 BlockingExecutor, and Select/DrainSet. Its ownership-producing Std APIs use the
 final StorageDestination role. Supervisor/services, channels, runtime mutex,

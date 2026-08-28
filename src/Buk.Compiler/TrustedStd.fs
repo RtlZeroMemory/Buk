@@ -8,10 +8,11 @@ module internal TrustedStd =
         Map.ofList
             [ "Buk.Std.Memory", "568cd0d3164814b0bd1eddd327f04498cf3613d495728d11bb4cd5d99ac88f21"
               "Buk.Std.Sys", "595d6f6266a638bb050f55d44a995ceb8266f4a8495e1283d372ef25b34ef765" ]
+        |> Map.add "Buk.Std.Runtime" "386a8bcca221d3eb36cf725c71aac04513e1ac82e418f6a24751438f90c3afe6"
 
     let trustedStdPackage packageName source =
-        Map.tryFind packageName trustedStdSourceHashes
-        |> Option.contains (ContentHash.value (ContentHash.ofBytes source))
+        let actual = ContentHash.value (ContentHash.ofBytes source)
+        Map.tryFind packageName trustedStdSourceHashes |> Option.contains actual
 
     let authenticateStdPrimitives packageName (bound: BoundModule) =
         if packageName = "Buk.Std.Memory" && bound.Name = "Std.Memory" then
@@ -60,7 +61,10 @@ module internal TrustedStd =
                                 else
                                     candidate) }
             | _ -> Error "authenticated Std.Memory UTF-8 bridge has the wrong declaration shape"
-        elif packageName = "Buk.Std.Sys" && bound.Name = "Std.Sys" then
+        elif
+            (packageName = "Buk.Std.Sys" && bound.Name = "Std.Sys")
+            || (packageName = "Buk.Std.Runtime" && bound.Name = "Std.Runtime")
+        then
             Ok
                 { bound with
                     Functions =
@@ -78,7 +82,10 @@ module internal TrustedStd =
             Ok bound
 
     let trustedStdPrimitives packageName (bound: BoundModule) =
-        if packageName = "Buk.Std.Sys" && bound.Name = "Std.Sys" then
+        if
+            (packageName = "Buk.Std.Sys" && bound.Name = "Std.Sys")
+            || (packageName = "Buk.Std.Runtime" && bound.Name = "Std.Runtime")
+        then
             bound.Functions
             |> List.choose (fun function' ->
                 TrustedPrimitive.tryParse function'.Name

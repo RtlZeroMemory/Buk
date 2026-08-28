@@ -30,14 +30,13 @@ export interface Ord requires Self: Eq
     func Compare(self, Self other): Ordering [pure, noalloc];
 }
 
-// Direct iteration uses the same associated relation contract as later
-// suspending iteration; the execution ceiling is added with async core.
+// Direct and suspending iteration share this single colorless protocol.
 export interface Iterator
 {
     type Item;
     type Error = Never;
     relation ItemRelation = .Independent;
-    func Next(change self): Option[Self.Item] fails Self.Error
+    func Next(change self): Option[Self.Item] fails Self.Error suspends
         [applies(Self.ItemRelation, result.Some, self)];
 }
 

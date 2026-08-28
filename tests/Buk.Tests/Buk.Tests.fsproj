@@ -20,6 +20,9 @@
     <Compile Include="FormatFixture.fs" />
     <Compile Include="TestHelpers.fs" />
     <Compile Include="SyntaxBindingTests.fs" />
+    <Compile Include="AsyncExecutionTests.fs" />
+    <Compile Include="RuntimeScopeTests.fs" />
+    <Compile Include="RuntimeOperationTests.fs" />
     <Compile Include="SemanticTests.fs" />
     <Compile Include="QueryTests.fs" />
     <Compile Include="MirVerifierTests.fs" />

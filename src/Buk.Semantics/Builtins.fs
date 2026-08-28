@@ -115,6 +115,7 @@ type TrustedPrimitiveId =
     | WallClockTicks
     | MonotonicTicks
     | MonotonicFrequency
+    | RuntimeSuspendOnce
 
 [<RequireQualifiedAccess>]
 module TrustedPrimitive =
@@ -142,7 +143,8 @@ module TrustedPrimitive =
           TrustedPrimitiveId.FindDataIsReparsePoint, "FindDataIsReparsePoint"
           TrustedPrimitiveId.WallClockTicks, "WallClockTicks"
           TrustedPrimitiveId.MonotonicTicks, "MonotonicTicks"
-          TrustedPrimitiveId.MonotonicFrequency, "MonotonicFrequency" ]
+          TrustedPrimitiveId.MonotonicFrequency, "MonotonicFrequency"
+          TrustedPrimitiveId.RuntimeSuspendOnce, "RuntimeSuspendOnce" ]
 
     let tryParse name =
         all

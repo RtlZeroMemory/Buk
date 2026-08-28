@@ -26,7 +26,7 @@ module ProjectionApiDiff =
 
                 let ownership =
                     function
-                    | TypeDeclaration value -> box (value.MoveOnlyRoot, value.MustDropRoot)
+                    | TypeDeclaration value -> box (value.MoveOnlyRoot, value.MustDropRoot, value.NoSuspendRoot)
                     | FunctionDeclaration value -> box (value.Parameters |> List.map (fun parameter -> parameter.Mode))
                     | InterfaceDeclaration _ -> box "nominal-static"
 
