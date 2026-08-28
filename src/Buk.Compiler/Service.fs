@@ -4,10 +4,7 @@ open System
 open System.Collections.Generic
 open System.Diagnostics
 open System.IO
-open System.Security.Cryptography
 open System.Text
-open System.Text.RegularExpressions
-open System.Threading
 open Buk.Backend.Llvm
 open Buk.Base
 open Buk.Codegen

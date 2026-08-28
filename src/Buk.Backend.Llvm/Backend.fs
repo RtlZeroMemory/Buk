@@ -2,7 +2,6 @@ namespace Buk.Backend.Llvm
 
 open System
 open System.Collections.Generic
-open System.IO
 open Buk.Base
 open Buk.Codegen
 open Buk.Mir

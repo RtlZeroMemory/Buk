@@ -1,6 +1,5 @@
 namespace Buk.Mir
 
-open System.Collections.Generic
 open Buk.Base
 open Buk.Semantics
 

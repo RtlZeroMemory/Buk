@@ -1,11 +1,6 @@
 namespace Buk.Semantics
 
-open System
-open System.Collections.Generic
-open System.Globalization
-open System.Text
 open Buk.Base
-open Buk.SourceSyntax
 
 type BoundUnaryOperator =
     | BoundNegate

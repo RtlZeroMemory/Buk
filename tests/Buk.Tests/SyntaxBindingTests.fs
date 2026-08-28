@@ -1,14 +1,8 @@
 namespace Buk.Tests
 
 open System
-open System.Diagnostics
 open System.IO
-open System.Text
-open System.Threading
-open Buk.Backend.Llvm
 open Buk.Base
-open Buk.Codegen
-open Buk.Compiler
 open Buk.Mir
 open Buk.Project
 open Buk.Semantics

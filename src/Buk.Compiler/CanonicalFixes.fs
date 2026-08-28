@@ -1,9 +1,6 @@
 namespace Buk.Compiler
 
-open System
-open System.Collections.Generic
 open System.Text
-open System.Text.RegularExpressions
 open Buk.Base
 open Buk.Semantics
 open Buk.SourceSyntax

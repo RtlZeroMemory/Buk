@@ -1,7 +1,6 @@
 namespace Buk.Mir
 
 open Buk.Base
-open Buk.Semantics
 open MirCore
 
 [<RequireQualifiedAccess>]
