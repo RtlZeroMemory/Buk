@@ -6286,7 +6286,8 @@ module Pipeline =
                                 && valueSafe right
                                 && (match operation with
                                     | MirDivide
-                                    | MirRemainder -> false
+                                    | MirRemainder
+                                    | MirListAddReserved -> false
                                     | _ -> true)
                             | MirProduct(_, fields) -> fields |> List.forall (snd >> valueSafe)
                             | MirFixedArrayValue values -> many values
@@ -6349,6 +6350,7 @@ module Pipeline =
                                 && valueSafe right
                                 && operation <> MirDivide
                                 && operation <> MirRemainder
+                                && operation <> MirListAddReserved
                             | MirProduct(_, fields) -> fields |> List.forall (snd >> valueSafe)
                             | MirFixedArrayValue values -> many values
                             | MirFixedArrayRepeat(value, _) -> valueSafe value

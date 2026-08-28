@@ -6,18 +6,73 @@ The publication profile is `stdlib-core`; its ignored receipt is stored under
 
 ## Delivered surface
 
+### Language
+
+The validated language surface is the union recorded by
+[`language-capabilities.json`](../status/language-capabilities.json): the native
+syntax/query/HIR/MIR/LLVM spine; ordinary functions and control flow; products,
+sums, patterns, generics and static interfaces; ownership passing modes; typed
+failure, panic and trap; explicit allocation routing and captured storage;
+automatic storage reclaim; lexical defer, `use`, MustDrop and fallible-Take
+dispositions; and the complete Borrow Core.
+
+Borrow Core includes deterministic place-sensitive NLL, two-phase `Change`,
+backing and generation invalidation, exact boundary relations, body-relation
+inference, typed reset/rewind/release events, `u8` and `usize`, compiler-owned
+machine addresses, real address-backed `View`/`MutView` and
+`Span`/`MutableSpan`, checked access, source-linked diagnostics, and stable
+shared, exclusive lending, and owned consuming iteration. The canonical
+`Independent`, `StableShared`, `SharedLend`, `ExclusiveLend`, and `Forwarded`
+Iterator relation forms normalize to authenticated finite relation truth.
+
+Phase 5 adds native canonical `[T; N]` syntax, identity, layout and checked
+operations plus the collection/storage primitives used by the public Std
+implementation. It adds no second parser, binder, relation solver, MIR,
+backend, pointer model, or compatibility route.
+
+### Projection and tooling
+
+Projection Core provides independently identified declaration, relation,
+generic-capsule, target and tooling sections; stable semantic keys rehydrated
+to snapshot-local IDs; authenticated trust/hash/cohort validation; hostile
+decode rejection; exact relation and associated-item round trips; private
+generic dependency closure; lazy companion loading; deterministic query
+cutoff; semantic API comparison; and compiler-service declaration, contract,
+hover and definition lookup without dependency source. Native fixed-array
+identity remains structural and target-neutral until ABI planning.
+
+The executable acceptance compiles a consumer against an authenticated `.bki`
+with the dependency source unavailable. There is no dependency-source fallback
+and no alternate projection parser or binder.
+
+### Std and Rift
+
 - Ordinary public packages: `Std.Kernel`, `Std.Memory`, `Std.Platform`,
   `Std.Json`, and `Std.Testing`. `Std.Sys` is the authenticated internal native
   substrate and is not an application-facing API.
 - Native fixed arrays, `Span`/`MutableSpan`, `List`, `SmallList`, `OwnedArray`,
   strings and builders, paths and OS strings, files/directories, processes,
-  environment and arguments, JSON values/parser/writer, testing support, and
+  environment and arguments, JSON document/boolean helpers, testing support, and
   monotonic `Instant`/`Duration` behavior required by the alpha mission.
 - Authenticated source-free package dependencies and public projection/tooling
   for the delivered declarations, generic and fixed-array structure, native
   target facts, hover/definition, API comparison, and executable compilation.
 - Rift, built from repository-owned Buk source through only public package and
   Std surfaces, with file and directory comparison black-box coverage.
+
+The exact exported declarations are owned by the package sources:
+[`Std.Kernel`](../lib/Std.Kernel/src/kernel.buk),
+[`Std.Memory`](../lib/Std.Memory/src/memory.buk),
+[`Std.Platform`](../lib/Std.Platform/src/platform.buk),
+[`Std.Json`](../lib/Std.Json/src/json.buk), and
+[`Std.Testing`](../lib/Std.Testing/src/testing.buk). In particular, the alpha
+surface includes `String`, `StringBuilder`, owned bytes and byte builders,
+`StringMap`, `Path`/`PathView`, `OsString`/`OsStringView`, `CString`, arguments,
+environment, files, directories, child processes, output sinks, `Instant`,
+`MonotonicInstant`, `Duration`, JSON document/boolean helpers, and testing
+assertions. The compiler-known fixed-array, List, SmallList, OwnedArray,
+View/MutView and Span/MutableSpan families are public Foundation identities used
+by these packages.
 
 Collection payload ownership is native: successful insertion transfers the
 payload; reservation failure preserves or discharges it according to the public
@@ -39,6 +94,16 @@ Independent adversarial review covered correctness, ownership/resource
 cleanup, projection/source-free consumption, phase acceptance, and first-party
 Buk/Std ergonomics. Confirmed defects were fixed and targeted regressions were
 added before the terminal profile.
+
+## Validation identities
+
+- Borrow Core: `borrow-core`, digest
+  `f21819a44c039a04f99d8481a937066242a564b40b0cad89b56c296362e5369d`.
+- Projection Core: `projection-core`, digest
+  `cb7ab09687c30208de1404c16089f50139c538ed0260d7e8c197054ddd5f2dcd`.
+- Std/Rift closure: `stdlib-core`; the final ignored receipt is
+  `.buk/receipts/stdlib-core/<tracked-content-digest>.json` because the receipt
+  filename is derived from the complete tracked closure, including this report.
 
 ## Retained friction and nonclaims
 

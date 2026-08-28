@@ -4606,6 +4606,15 @@ type SemanticClosureTests() =
         | Ok _ -> failwith "effectful implementation exceeded interface ceiling"
 
     [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``no trap ceilings reject reserved List insertion``() =
+        let source =
+            "module Main; interface SafeAdd { func Add(self, change List[i32] values) [noalloc, no_panic, no_trap]; } struct Bad { func Add(self, change List[i32] values) { values.AddReserved(42); } } conform Bad to SafeAdd; export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM191")
+        | Ok _ -> failwith "trapping implementation exceeded interface ceiling"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
     member _.``pure noalloc ceilings remain orthogonal to panic``() =
         let source =
             "module Main; interface PureRead { func Read(self): i32 [pure, noalloc]; } struct PanicRead { func Read(self): i32 { panic; } } conform PanicRead to PureRead; export func Main(): i32 { return 42; }"
@@ -9510,7 +9519,7 @@ export func Main(using Allocator storage): i32
             Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]
-    member _.``List AddReserved reservation violation panics safely``() =
+    member _.``List AddReserved reservation violation traps safely``() =
         let root =
             Helpers.tempSourcePackage
                 """module Main;

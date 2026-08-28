@@ -1546,7 +1546,7 @@ module Binding =
             | BoundCall _
             | BoundBoxCreate _
             | BoundInterfaceCall _ -> true
-            | BoundBinary(_, (BoundDivide | BoundRemainder), _) -> true
+            | BoundBinary(_, (BoundDivide | BoundRemainder | BoundListAddReserved), _) -> true
             | BoundTransfer(_, _, value)
             | BoundOpaquePack(_, value)
             | BoundErasedPack(_, _, value)
@@ -10615,7 +10615,8 @@ module Binding =
                                         && expressionSafe right
                                         && (match operation with
                                             | BoundDivide
-                                            | BoundRemainder -> false
+                                            | BoundRemainder
+                                            | BoundListAddReserved -> false
                                             | _ -> true)
                                     | BoundProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
                                     | BoundFixedArray values -> many values
@@ -10710,6 +10711,7 @@ module Binding =
                                         && expressionSafe right
                                         && operation <> BoundDivide
                                         && operation <> BoundRemainder
+                                        && operation <> BoundListAddReserved
                                     | BoundProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
                                     | BoundFixedArrayRepeat(value, _) -> expressionSafe value
                                     | BoundMatch(subject, _, arms, _) ->

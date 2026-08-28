@@ -3200,7 +3200,8 @@ module Hir =
                             && expressionSafe right
                             && (match operation with
                                 | HirDivide
-                                | HirRemainder -> false
+                                | HirRemainder
+                                | HirListAddReserved -> false
                                 | _ -> true)
                         | HirProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
                         | HirFixedArray values -> many values
@@ -3280,6 +3281,7 @@ module Hir =
                             && expressionSafe right
                             && operation <> HirDivide
                             && operation <> HirRemainder
+                            && operation <> HirListAddReserved
                         | HirProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
                         | HirFixedArrayRepeat(value, _) -> expressionSafe value
                         | HirMatch(subject, _, arms, _) ->
@@ -7255,7 +7257,10 @@ module Hir =
                 let panic, trap, calls = many [ left; right ]
 
                 panic || operation = HirSpanPrefix || operation = HirFixedArrayIndex,
-                trap || operation = HirDivide || operation = HirRemainder,
+                trap
+                || operation = HirDivide
+                || operation = HirRemainder
+                || operation = HirListAddReserved,
                 calls
             | HirBoxCreate(_, _, values) -> many values
             | HirProduct(_, fields) -> fields |> List.map snd |> many
