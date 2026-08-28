@@ -32,7 +32,7 @@ module StableKey =
 
 type ParameterContract =
     { Name: string
-      IsUsing: bool
+      Role: ParameterRole
       Mode: PassingMode
       TypeKey: StableKey }
 
@@ -617,9 +617,15 @@ module Projection =
             | UnitConstantContract -> "z"
 
         let parameter (value: ParameterContract) =
+            let role =
+                match value.Role with
+                | Ordinary -> "ordinary"
+                | UsingCapability -> "using"
+                | StorageDestination -> "storage"
+
             String.concat
                 ":"
-                [ if value.IsUsing then "using" else "ordinary"
+                [ role
                   match value.Mode with
                   | Look -> "look"
                   | Change -> "change"
@@ -798,12 +804,13 @@ module Projection =
 
         let parseParameter (value: string) =
             match value.Split(':') with
-            | [| using'; mode; typeKey; name |] ->
-                (match using' with
-                 | "using" -> Ok true
-                 | "ordinary" -> Ok false
-                 | _ -> Error(Malformed "BKI144 invalid parameter using mode"))
-                |> Result.bind (fun isUsing ->
+            | [| role; mode; typeKey; name |] ->
+                (match role with
+                 | "ordinary" -> Ok Ordinary
+                 | "using" -> Ok UsingCapability
+                 | "storage" -> Ok StorageDestination
+                 | _ -> Error(Malformed "BKI144 invalid parameter role"))
+                |> Result.bind (fun role ->
                     (match mode with
                      | "look" -> Ok Look
                      | "change" -> Ok Change
@@ -815,7 +822,7 @@ module Projection =
                             decodeText name
                             |> Result.map (fun name ->
                                 { Name = name
-                                  IsUsing = isUsing
+                                  Role = role
                                   Mode = mode
                                   TypeKey = typeKey }))))
             | _ -> Error(Malformed "BKI146 invalid parameter contract")
@@ -1479,10 +1486,16 @@ module Projection =
 
     let private encodeGenericDefinition (value: GenericDefinition) =
         let parameter (value: ParameterContract) =
+            let role =
+                match value.Role with
+                | Ordinary -> "ordinary"
+                | UsingCapability -> "using"
+                | StorageDestination -> "storage"
+
             String.concat
                 ":"
                 [ encodeText value.Name
-                  if value.IsUsing then "using" else "ordinary"
+                  role
                   (match value.Mode with
                    | Look -> "look"
                    | Change -> "change"
@@ -1531,14 +1544,15 @@ module Projection =
     let private decodeGenericDefinition (value: string) =
         let parameter (value: string) =
             match value.Split(':') with
-            | [| name; using'; mode; typeKey |] ->
+            | [| name; role; mode; typeKey |] ->
                 decodeText name
                 |> Result.bind (fun name ->
-                    let usingResult =
-                        match using' with
-                        | "using" -> Ok true
-                        | "ordinary" -> Ok false
-                        | _ -> Error(Malformed "BKI148 invalid generic parameter using")
+                    let roleResult =
+                        match role with
+                        | "ordinary" -> Ok Ordinary
+                        | "using" -> Ok UsingCapability
+                        | "storage" -> Ok StorageDestination
+                        | _ -> Error(Malformed "BKI148 invalid generic parameter role")
 
                     let modeResult =
                         match mode with
@@ -1547,14 +1561,14 @@ module Projection =
                         | "take" -> Ok Take
                         | _ -> Error(Malformed "BKI149 invalid generic parameter mode")
 
-                    usingResult
-                    |> Result.bind (fun isUsing ->
+                    roleResult
+                    |> Result.bind (fun role ->
                         modeResult
                         |> Result.bind (fun mode ->
                             key typeKey
                             |> Result.map (fun typeKey ->
                                 { Name = name
-                                  IsUsing = isUsing
+                                  Role = role
                                   Mode = mode
                                   TypeKey = typeKey }))))
             | _ -> Error(Malformed "BKI150 invalid generic parameter")
@@ -2323,7 +2337,20 @@ module Projection =
             concreteType key || genericType declaration key
 
         let validParameter declaration (parameter: ParameterContract) =
-            validName parameter.Name && validType declaration parameter.TypeKey
+            let allocator = StableKey.value parameter.TypeKey = "buk.builtin/Allocator"
+
+            validName parameter.Name
+            && validType declaration parameter.TypeKey
+            && (match parameter.Role with
+                | Ordinary -> not allocator || parameter.Mode = Look
+                | UsingCapability -> not allocator && parameter.Mode = Look
+                | StorageDestination -> allocator && parameter.Mode = Look)
+
+        let validParameterRoles (parameters: ParameterContract list) =
+            parameters
+            |> List.filter (fun parameter -> parameter.Role = StorageDestination)
+            |> List.length
+            |> fun count -> count <= 1
 
         let validConstant typeKey value =
             match StableKey.value typeKey, value with
@@ -2425,7 +2452,7 @@ module Projection =
                         && function'.HasReceiver
                         && function'.Parameters.Length = 1
                         && function'.Parameters.Head.Name = "self"
-                        && not function'.Parameters.Head.IsUsing
+                        && function'.Parameters.Head.Role = Ordinary
                         && function'.Parameters.Head.Mode = Take
                         && (cleanupOwner |> Option.exists ((=) function'.Parameters.Head.TypeKey))
                         && StableKey.value function'.ResultType = "buk.builtin/Unit"
@@ -2438,6 +2465,7 @@ module Projection =
                 if
                     not (validType declaration function'.ResultType)
                     || (function'.FailureType |> Option.exists (validType declaration >> not))
+                    || not (validParameterRoles function'.Parameters)
                     || (function'.Parameters |> List.exists (validParameter declaration >> not))
                     || (function'.GenericParameters
                         |> List.exists (fun (name, key) -> not (validName name) || not (genericType declaration key)))
@@ -2504,6 +2532,7 @@ module Projection =
                     || interface'.Methods
                        |> List.exists (fun method' ->
                            StableKey.value method'.MemberKey <> memberPrefix + method'.Name
+                           || not (validParameterRoles method'.Parameters)
                            || method'.Parameters
                               |> List.exists (fun parameter -> not (validParameter declaration parameter))
                            || not (validType declaration method'.ResultType)
@@ -3217,7 +3246,10 @@ module Projection =
                             |> List.map (fun parameter ->
                                 resolveType parameter.Type
                                 |> Result.map (fun typeKey ->
-                                    (if parameter.IsUsing then "using-" else "")
+                                    (match parameter.Role with
+                                     | Ordinary -> ""
+                                     | UsingCapability -> "using-"
+                                     | StorageDestination -> "storage-")
                                     + passingMode parameter.Mode
                                     + " "
                                     + StableKey.value typeKey
@@ -3235,7 +3267,7 @@ module Projection =
                                 resolveType parameter.Type
                                 |> Result.map (fun typeKey ->
                                     { Name = parameter.Name
-                                      IsUsing = parameter.IsUsing
+                                      Role = parameter.Role
                                       Mode = parameter.Mode
                                       TypeKey = typeKey }))
                             |> collect
@@ -3244,7 +3276,7 @@ module Projection =
                             if
                                 method'.ParameterNames.Length <> method'.ParameterTypes.Length
                                 || method'.ParameterNames.Length <> method'.ParameterModes.Length
-                                || method'.ParameterNames.Length <> method'.ParameterUsings.Length
+                                || method'.ParameterNames.Length <> method'.ParameterRoles.Length
                             then
                                 Error(VerificationFailed "BKI215 malformed interface method parameters")
                             else
@@ -3252,7 +3284,10 @@ module Projection =
                                 |> List.map (fun index ->
                                     resolveType method'.ParameterTypes[index]
                                     |> Result.map (fun typeKey ->
-                                        (if method'.ParameterUsings[index] then "using-" else "")
+                                        (match method'.ParameterRoles[index] with
+                                         | Ordinary -> ""
+                                         | UsingCapability -> "using-"
+                                         | StorageDestination -> "storage-")
                                         + passingMode method'.ParameterModes[index]
                                         + " "
                                         + StableKey.value typeKey
@@ -4484,7 +4519,7 @@ module Projection =
                                                         resolveType method'.ParameterTypes[index]
                                                         |> Result.map (fun typeKey ->
                                                             { Name = method'.ParameterNames[index]
-                                                              IsUsing = method'.ParameterUsings[index]
+                                                              Role = method'.ParameterRoles[index]
                                                               Mode = method'.ParameterModes[index]
                                                               TypeKey = typeKey }))
                                                     |> collect
@@ -6107,7 +6142,21 @@ module Projection =
                     || relations <> definition.Relations
                 | _ -> true
 
-            let invalidDefinition = capsule.Definitions |> List.exists _.Body.IsEmpty
+            let invalidDefinition =
+                capsule.Definitions
+                |> List.exists (fun definition ->
+                    definition.Body.IsEmpty
+                    || ((definition.Parameters
+                         |> List.filter (fun parameter -> parameter.Role = StorageDestination)
+                         |> List.length) > 1)
+                    || (definition.Parameters
+                        |> List.exists (fun parameter ->
+                            let allocator = StableKey.value parameter.TypeKey = "buk.builtin/Allocator"
+
+                            match parameter.Role with
+                            | Ordinary -> allocator && parameter.Mode <> Look
+                            | UsingCapability -> allocator || parameter.Mode <> Look
+                            | StorageDestination -> not allocator || parameter.Mode <> Look)))
 
             let invalidDefinitionRelations =
                 capsule.Definitions
@@ -6976,7 +7025,7 @@ module Projection =
                             value.IsCleanup,
                             value.HasReceiver,
                             value.Parameters
-                            |> List.map (fun parameter -> parameter.Name, parameter.IsUsing, parameter.TypeKey),
+                            |> List.map (fun parameter -> parameter.Name, parameter.Role, parameter.TypeKey),
                             value.ResultType,
                             value.Pure,
                             value.NoAlloc,
@@ -7109,7 +7158,10 @@ module Projection =
         let parameters values =
             values
             |> List.map (fun parameter ->
-                (if parameter.IsUsing then "using " else "")
+                (match parameter.Role with
+                 | Ordinary -> ""
+                 | UsingCapability -> "using "
+                 | StorageDestination -> "in: ")
                 + mode parameter.Mode
                 + " "
                 + typeName parameter.TypeKey

@@ -80,7 +80,7 @@ func CompareFiles(Path left, Path right): bool fails FileError
     }
 }
 
-func EntryCount(Path path, using Allocator storage): usize fails FileError
+func EntryCount(Path path, in: Allocator storage): usize fails FileError
 {
     use entries = Directory.Open(path);
     var count: usize = 0;
@@ -95,7 +95,7 @@ func EntryCount(Path path, using Allocator storage): usize fails FileError
     return count;
 }
 
-func CompareEntry(Path leftParent, DirectoryEntry leftEntry, Path rightParent, using Allocator storage): bool fails FileError
+func CompareEntry(Path leftParent, DirectoryEntry leftEntry, Path rightParent, in: Allocator storage): bool fails FileError
 {
     // ponytail: O(n²) directory matching; sort entries when large-tree profiles justify storage and ordering machinery.
     use rightEntries = Directory.Open(rightParent);
@@ -122,7 +122,7 @@ func CompareEntry(Path leftParent, DirectoryEntry leftEntry, Path rightParent, u
     return false;
 }
 
-func CompareDirectories(Path left, Path right, using Allocator storage): bool fails FileError
+func CompareDirectories(Path left, Path right, in: Allocator storage): bool fails FileError
 {
     if EntryCount(left) != EntryCount(right)
     {
@@ -152,7 +152,7 @@ func Ignore()
     return;
 }
 
-func Report(bool equal, using Allocator storage): i32 fails RiftError
+func Report(bool equal, in: Allocator storage): i32 fails RiftError
 {
     let document = BooleanObject("equal", equal);
     let output = Output.Standard;
@@ -171,7 +171,7 @@ func Usage(): i32 fails RiftError
     return 2;
 }
 
-func RunMode(OsStringView mode, PathView leftView, PathView rightView, using Allocator storage): i32 fails RiftError
+func RunMode(OsStringView mode, PathView leftView, PathView rightView, in: Allocator storage): i32 fails RiftError
 {
     let left = Path.ToOwned(leftView);
     let right = Path.ToOwned(rightView);
@@ -186,7 +186,7 @@ func RunMode(OsStringView mode, PathView leftView, PathView rightView, using All
     return Usage();
 }
 
-func Run(using Allocator storage): i32 fails RiftError
+func Run(in: Allocator storage): i32 fails RiftError
 {
     let arguments = Args.Current();
     if arguments.Count() != 4
@@ -215,7 +215,7 @@ func OperationalFailure(): i32
     return 2;
 }
 
-export func Main(using Allocator storage): i32
+export func Main(in: Allocator storage): i32
 {
     return Run() catch
     {

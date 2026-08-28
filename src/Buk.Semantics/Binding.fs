@@ -172,7 +172,7 @@ type BoundStatement =
 type BoundParameter =
     { LocalId: LocalId
       Name: string
-      IsUsing: bool
+      Role: ParameterRole
       Mode: PassingMode
       Type: TypeId
       Origin: TextRange }
@@ -212,7 +212,7 @@ type ImportedFunction =
       IsCleanup: bool
       HasReceiver: bool
       ParameterNames: string list
-      ParameterUsings: bool list
+      ParameterRoles: ParameterRole list
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
@@ -313,7 +313,7 @@ type SemanticInterfaceMethod =
       HasReceiver: bool
       GenericParameters: SemanticGenericParameter list
       ParameterNames: string list
-      ParameterUsings: bool list
+      ParameterRoles: ParameterRole list
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
@@ -396,7 +396,7 @@ type private FunctionHeader =
       GenericParameters: SemanticGenericParameter list
       Constraints: SemanticConstraint list
       ParameterNames: string list
-      ParameterUsings: bool list
+      ParameterRoles: ParameterRole list
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       ResultType: TypeId
@@ -845,10 +845,10 @@ module Binding =
                      | Ok _ -> None))
                 @ (syntax.Parameters
                    |> List.choose (fun parameter ->
-                       if parameter.IsUsing && parameter.Mode <> Look then
-                           Some(diagnostic "SEM146" tree parameter.Range "using parameter must use Look authority")
-                       else
-                           None))
+                        if parameter.Role <> Ordinary && parameter.Mode <> Look then
+                            Some(diagnostic "SEM146" tree parameter.Range "using and storage-destination parameters must use Look authority")
+                        else
+                            None))
 
             match errors, receiverType, resultType, failureType with
             | problem :: _, _, _, _ -> Error problem
@@ -902,9 +902,9 @@ module Binding =
                             @ (syntax.Parameters
                                |> List.map (fun parameter ->
                                    parameter.Name |> Option.map _.Text |> Option.defaultValue ""))
-                          ParameterUsings =
-                            (syntax.Receiver |> Option.map (fun _ -> [ false ]) |> Option.defaultValue [])
-                            @ (syntax.Parameters |> List.map _.IsUsing)
+                          ParameterRoles =
+                            (syntax.Receiver |> Option.map (fun _ -> [ Ordinary ]) |> Option.defaultValue [])
+                            @ (syntax.Parameters |> List.map _.Role)
                           ParameterModes =
                             (syntax.Receiver |> Option.map List.singleton |> Option.defaultValue [])
                             @ (syntax.Parameters |> List.map _.Mode)
@@ -945,7 +945,7 @@ module Binding =
                     InterfaceId *
                     FunctionId *
                     string list *
-                    bool list *
+                    ParameterRole list *
                     PassingMode list *
                     TypeId list *
                     TypeId *
@@ -1198,10 +1198,10 @@ module Binding =
 
             List.zip
                 (List.zip
-                    (List.zip3 header.ParameterNames header.ParameterUsings header.ParameterModes)
+                    (List.zip3 header.ParameterNames header.ParameterRoles header.ParameterModes)
                     header.ParameterTypes)
                 origins
-            |> List.choose (fun (((name, isUsing, mode), type'), origin) ->
+            |> List.choose (fun (((name, role, mode), type'), origin) ->
                 if String.IsNullOrEmpty name then
                     errors.Add(diagnostic "SEM012" tree header.Syntax.Range "parameter name is missing")
                     None
@@ -1210,7 +1210,7 @@ module Binding =
                     |> Option.map (fun localId ->
                         { LocalId = localId
                           Name = name
-                          IsUsing = isUsing
+                          Role = role
                           Mode = mode
                           Type = type'
                           Origin = origin }))
@@ -1674,7 +1674,7 @@ module Binding =
                             parameters.Add
                                 { LocalId = localId
                                   Name = capture.Name.Text
-                                  IsUsing = false
+                                  Role = Ordinary
                                   Mode = capture.Mode
                                   Type = outerBinding.Type
                                   Origin = capture.Range }
@@ -1808,7 +1808,7 @@ module Binding =
                                     parameters.Add
                                         { LocalId = localId
                                           Name = name
-                                          IsUsing = false
+                                          Role = Ordinary
                                           Mode = Look
                                           Type = binding.Type
                                           Origin = closureRange }
@@ -1830,7 +1830,7 @@ module Binding =
                                 parameters.Add
                                     { LocalId = payloadLocal
                                       Name = closureParameter.Name.Text
-                                      IsUsing = false
+                                      Role = Ordinary
                                       Mode = parameterMode
                                       Type = parameterType
                                       Origin = closureParameter.Range }
@@ -2014,7 +2014,7 @@ module Binding =
                                     HasReceiver = false
                                     IsCleanup = false
                                     ParameterNames = parameters |> List.map _.Name
-                                    ParameterUsings = parameters |> List.map _.IsUsing
+                                    ParameterRoles = parameters |> List.map _.Role
                                     ParameterModes = parameters |> List.map _.Mode
                                     ParameterTypes = parameters |> List.map _.Type
                                     ResultType = resultType
@@ -2035,7 +2035,7 @@ module Binding =
                     if
                         target.OwnerTypeId.IsNone
                         && target.GenericParameters.IsEmpty
-                        && target.ParameterUsings = [ false ]
+                        && target.ParameterRoles = [ Ordinary ]
                         && (target.ParameterModes = [ parameterMode ]
                             || target.ParameterModes = [ closureMode ])
                         && target.ParameterTypes = [ parameterType ]
@@ -2243,7 +2243,7 @@ module Binding =
             let bindArguments
                 (name: Token)
                 (parameterNames: string list)
-                (parameterUsings: bool list)
+                (parameterRoles: ParameterRole list)
                 (parameterModes: PassingMode list)
                 (parameterTypes: TypeId list)
                 (arguments: ExpressionSyntax list)
@@ -2269,12 +2269,12 @@ module Binding =
 
                             let matchesLabel index =
                                 if label.Text = "in" then
-                                    parameterUsings[index] && parameterTypes[index] = builtins.Allocator
+                                    parameterRoles[index] = StorageDestination
                                 elif label.Text = "into" then
                                     parameterModes[index] = Change
                                 else
                                     parameterNames[index] = label.Text
-                                    && not (parameterUsings[index] && parameterTypes[index] = builtins.Allocator)
+                                    && parameterRoles[index] <> StorageDestination
 
                             let candidates =
                                 [ 0 .. parameterTypes.Length - 1 ]
@@ -2301,7 +2301,7 @@ module Binding =
                                 )
                         | value ->
                             while positional < slots.Length
-                                  && (slots[positional].IsSome || parameterUsings[positional]) do
+                                  && (slots[positional].IsSome || parameterRoles[positional] <> Ordinary) do
                                 positional <- positional + 1
 
                             if positional = slots.Length then
@@ -2315,7 +2315,7 @@ module Binding =
                 | Some problem -> Error problem
                 | None when
                     slots
-                    |> Array.mapi (fun index value -> value.IsNone && not parameterUsings[index])
+                    |> Array.mapi (fun index value -> value.IsNone && parameterRoles[index] = Ordinary)
                     |> Array.exists id
                     ->
                     Error(
@@ -2576,10 +2576,11 @@ module Binding =
                         elif slots[index].IsSome then
                             bindImplicit (index + 1)
                         else
+                            let role = parameterRoles[index]
+
                             let typed =
                                 parameters
-                                |> List.filter (fun parameter ->
-                                    parameter.IsUsing && parameter.Type = parameterTypes[index])
+                                |> List.filter (fun parameter -> parameter.Role = role && parameter.Type = parameterTypes[index])
 
                             let candidates =
                                 typed
@@ -2590,6 +2591,24 @@ module Binding =
                                         | true, (_, true, _) -> false
                                         | _ -> true))
 
+                            let missingMessage =
+                                if role = StorageDestination then
+                                    $"missing StorageDestination argument 'in: {parameterNames[index]}'"
+                                else
+                                    $"missing lexical using argument '{parameterNames[index]}'"
+
+                            let unavailableMessage =
+                                if role = StorageDestination then
+                                    $"forwarded StorageDestination '{parameterNames[index]}' is not passable"
+                                else
+                                    $"lexical using argument '{parameterNames[index]}' is not passable"
+
+                            let ambiguousMessage =
+                                if role = StorageDestination then
+                                    $"ambiguous StorageDestination forwarding for '{parameterNames[index]}'"
+                                else
+                                    $"ambiguous lexical using argument '{parameterNames[index]}'"
+
                             match typed, candidates with
                             | [], _ ->
                                 Error(
@@ -2597,7 +2616,7 @@ module Binding =
                                         "SEM144"
                                         tree
                                         range
-                                        $"missing lexical using argument '{parameterNames[index]}'"
+                                        missingMessage
                                 )
                             | _, [] ->
                                 Error(
@@ -2605,7 +2624,7 @@ module Binding =
                                         "SEM147"
                                         tree
                                         range
-                                        $"lexical using argument '{parameterNames[index]}' is not passable"
+                                        unavailableMessage
                                 )
                             | _, [ candidate ] ->
                                 let token =
@@ -2623,7 +2642,7 @@ module Binding =
                                         "SEM145"
                                         tree
                                         range
-                                        $"ambiguous lexical using argument '{parameterNames[index]}'"
+                                        ambiguousMessage
                                 )
 
                     let rec bindAll values =
@@ -2726,7 +2745,7 @@ module Binding =
                 bindArguments
                     name
                     target.ParameterNames
-                    target.ParameterUsings
+                    target.ParameterRoles
                     target.ParameterModes
                     target.ParameterTypes
                     arguments
@@ -2740,7 +2759,7 @@ module Binding =
                     bindArguments
                         name
                         target.ParameterNames
-                        target.ParameterUsings
+                        target.ParameterRoles
                         target.ParameterModes
                         target.ParameterTypes
                         arguments
@@ -2770,14 +2789,14 @@ module Binding =
                 interfaceId
                 functionId
                 parameterNames
-                parameterUsings
+                parameterRoles
                 parameterModes
                 parameterTypes
                 resultType
                 failureType
                 arguments
                 =
-                bindArguments name parameterNames parameterUsings parameterModes parameterTypes arguments
+                bindArguments name parameterNames parameterRoles parameterModes parameterTypes arguments
                 |> Result.bind (fun values ->
                     match failureType with
                     | None ->
@@ -2826,7 +2845,7 @@ module Binding =
                                   Origin = range }))
 
             let bindStorageCreate (name: Token) ownerType payloadType names modes types arguments =
-                bindArguments name names [ false; true ] modes types arguments
+                bindArguments name names [ Ordinary; StorageDestination ] modes types arguments
                 |> Result.bind (fun values ->
                     if captureFailure then
                         Ok
@@ -2878,7 +2897,7 @@ module Binding =
                                 (target.ConformanceId
                                  |> Option.exists (fun conformance -> isDischargeConformance conformance payloadType))
                                 && target.GenericParameters.IsEmpty
-                                && target.ParameterUsings = [ false ]
+                                && target.ParameterRoles = [ Ordinary ]
                                 && target.ParameterModes = [ Take ]
                                 && target.ParameterTypes = [ payloadType ]
                                 && target.ResultType = builtins.Unit
@@ -2921,7 +2940,7 @@ module Binding =
                 | [] ->
                     let candidates =
                         parameters
-                        |> List.filter _.IsUsing
+                        |> List.filter (fun parameter -> parameter.Role = UsingCapability)
                         |> List.choose (fun parameter ->
                             let binding = locals[parameter.Name]
 
@@ -3784,7 +3803,7 @@ module Binding =
                                 (interfaceId,
                                  functionId,
                                  parameterNames,
-                                 parameterUsings,
+                                 parameterRoles,
                                  parameterModes,
                                  parameterTypes,
                                  resultType,
@@ -3800,7 +3819,7 @@ module Binding =
                                     interfaceId
                                     functionId
                                     parameterNames
-                                    parameterUsings
+                                    parameterRoles
                                     parameterModes
                                     parameterTypes
                                     resultType
@@ -3970,7 +3989,7 @@ module Binding =
                         |> Result.bind (fun receiver ->
                             bindExpected builtins.USize bindExpression index
                             |> Result.bind (fun index ->
-                                bindArguments methodName [ "value" ] [ false ] [ Take ] [ payloadType ] [ value ]
+                                bindArguments methodName [ "value" ] [ Ordinary ] [ Take ] [ payloadType ] [ value ]
                                 |> Result.bind (fun values ->
                                     let failure =
                                         if captureFailure then
@@ -4016,7 +4035,7 @@ module Binding =
                     | Some(rejectedType, valueField, errorField) ->
                         bindExpression receiverSyntax
                         |> Result.bind (fun receiver ->
-                            bindArguments methodName [ "value" ] [ false ] [ Take ] [ payloadType ] [ value ]
+                            bindArguments methodName [ "value" ] [ Ordinary ] [ Take ] [ payloadType ] [ value ]
                             |> Result.bind (fun values ->
                                 let failure =
                                     if captureFailure then
@@ -4059,7 +4078,7 @@ module Binding =
                     | Some(rejectedType, valueField, errorField) ->
                         bindExpression receiverSyntax
                         |> Result.bind (fun receiver ->
-                            bindArguments methodName [ "value" ] [ false ] [ Take ] [ payloadType ] [ value ]
+                            bindArguments methodName [ "value" ] [ Ordinary ] [ Take ] [ payloadType ] [ value ]
                             |> Result.bind (fun values ->
                                 if captureFailure then
                                     Ok
@@ -4107,7 +4126,7 @@ module Binding =
                 | Some { Kind = ListType payloadType }, "AddReserved", [ value ] ->
                     bindExpression receiverSyntax
                     |> Result.bind (fun receiver ->
-                        bindArguments methodName [ "value" ] [ false ] [ Take ] [ payloadType ] [ value ]
+                        bindArguments methodName [ "value" ] [ Ordinary ] [ Take ] [ payloadType ] [ value ]
                         |> Result.map (fun values ->
                             { Kind = BoundBinary(receiver, BoundListAddReserved, values.Head)
                               Type = builtins.Unit
@@ -4158,7 +4177,7 @@ module Binding =
                                 (interfaceId,
                                  functionId,
                                  parameterNames,
-                                 parameterUsings,
+                                 parameterRoles,
                                  parameterModes,
                                  parameterTypes,
                                  resultType,
@@ -4174,7 +4193,7 @@ module Binding =
                                     interfaceId
                                     functionId
                                     parameterNames
-                                    parameterUsings
+                                    parameterRoles
                                     parameterModes
                                     parameterTypes
                                     resultType
@@ -4230,7 +4249,7 @@ module Binding =
                             bindArguments
                                 caseName
                                 [ "values" ]
-                                [ false ]
+                                [ Ordinary ]
                                 [ Take ]
                                 [ requestBuiltinApplication BuiltinList payloadType ]
                                 arguments
@@ -4260,7 +4279,7 @@ module Binding =
                             (interfaceId,
                              functionId,
                              parameterNames,
-                             parameterUsings,
+                             parameterRoles,
                              parameterModes,
                              parameterTypes,
                              resultType,
@@ -4271,7 +4290,7 @@ module Binding =
                                 interfaceId
                                 functionId
                                 parameterNames
-                                parameterUsings
+                                parameterRoles
                                 parameterModes
                                 parameterTypes
                                 resultType
@@ -4436,7 +4455,7 @@ module Binding =
 
                         match arguments, rejected with
                         | [ value ], Some(rejectedType, valueField, errorField) ->
-                            bindArguments methodName [ "value" ] [ false ] [ Take ] [ payloadType ] [ value ]
+                            bindArguments methodName [ "value" ] [ Ordinary ] [ Take ] [ payloadType ] [ value ]
                             |> Result.bind (fun values ->
                                 let failure =
                                     if captureFailure then
@@ -4479,7 +4498,7 @@ module Binding =
                     | Some { Kind = ListType payloadType }, "Add" ->
                         match arguments, requestRejectedApplication payloadType builtins.AllocError with
                         | [ value ], Some(rejectedType, valueField, errorField) ->
-                            bindArguments methodName [ "value" ] [ false ] [ Take ] [ payloadType ] [ value ]
+                            bindArguments methodName [ "value" ] [ Ordinary ] [ Take ] [ payloadType ] [ value ]
                             |> Result.bind (fun values ->
                                 if captureFailure then
                                     Ok
@@ -4530,7 +4549,7 @@ module Binding =
                     | Some { Kind = ListType payloadType }, "AddReserved" ->
                         match arguments with
                         | [ value ] ->
-                            bindArguments methodName [ "value" ] [ false ] [ Take ] [ payloadType ] [ value ]
+                            bindArguments methodName [ "value" ] [ Ordinary ] [ Take ] [ payloadType ] [ value ]
                             |> Result.map (fun values ->
                                 { Kind = BoundBinary(receiver, BoundListAddReserved, values.Head)
                                   Type = builtins.Unit
@@ -4623,7 +4642,7 @@ module Binding =
                         | [ index; value ], Some(rejectedType, valueField, errorField) ->
                             bindExpected builtins.USize bindExpression index
                             |> Result.bind (fun index ->
-                                bindArguments methodName [ "value" ] [ false ] [ Take ] [ payloadType ] [ value ]
+                                bindArguments methodName [ "value" ] [ Ordinary ] [ Take ] [ payloadType ] [ value ]
                                 |> Result.bind (fun values ->
                                     let failure =
                                         if captureFailure then
@@ -6320,7 +6339,7 @@ module Binding =
 
                             { LocalId = parameterLocal
                               Name = "$capture"
-                              IsUsing = false
+                              Role = Ordinary
                               Mode = mode
                               Type = typeId
                               Origin = range })
@@ -6500,7 +6519,7 @@ module Binding =
                             HasReceiver = false
                             IsCleanup = false
                             ParameterNames = parameters |> List.map _.Name
-                            ParameterUsings = parameters |> List.map _.IsUsing
+                            ParameterRoles = parameters |> List.map _.Role
                             ParameterModes = parameters |> List.map _.Mode
                             ParameterTypes = parameters |> List.map _.Type
                             ResultType = builtins.Unit
@@ -7787,10 +7806,14 @@ module Binding =
                                 |> Option.map (fun syntax -> resolveType substitution (Some syntax))
 
                             syntax.Parameters
-                            |> List.tryFind (fun parameter -> parameter.IsUsing && parameter.Mode <> Look)
+                            |> List.tryFind (fun parameter -> parameter.Role <> Ordinary && parameter.Mode <> Look)
                             |> Option.iter (fun parameter ->
                                 errors.Add(
-                                    diagnostic "SEM146" tree parameter.Range "using parameter must use Look authority"
+                                    diagnostic
+                                        "SEM146"
+                                        tree
+                                        parameter.Range
+                                        "using and storage-destination parameters must use Look authority"
                                 ))
 
                             match collectResults parameterTypes, resultType, failureType with
@@ -7808,14 +7831,41 @@ module Binding =
                                     List.zip explicitParameterTypes syntax.Parameters
                                     |> List.exists (fun (typeId, parameter) ->
                                         typeId = builtins.Allocator
-                                        && (not parameter.IsUsing || parameter.Mode <> Look))
+                                        && (parameter.Role = UsingCapability || parameter.Mode <> Look))
                                 then
                                     errors.Add(
                                         diagnostic
                                             "SEM148"
                                             tree
                                             syntax.Range
-                                            "Allocator parameters require using Look authority"
+                                            "Allocator cannot be a using capability and must use Look authority"
+                                    )
+
+                                if
+                                    List.zip explicitParameterTypes syntax.Parameters
+                                    |> List.exists (fun (typeId, parameter) ->
+                                        parameter.Role = StorageDestination && typeId <> builtins.Allocator)
+                                then
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM148"
+                                            tree
+                                            syntax.Range
+                                            "StorageDestination requires an Allocator value"
+                                    )
+
+                                if
+                                    syntax.Parameters
+                                    |> List.filter (fun parameter -> parameter.Role = StorageDestination)
+                                    |> List.length
+                                    |> fun count -> count > 1
+                                then
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM145"
+                                            tree
+                                            syntax.Range
+                                            "a function may declare at most one StorageDestination"
                                     )
 
                                 if
@@ -7909,9 +7959,9 @@ module Binding =
                                         @ (syntax.Parameters
                                            |> List.map (fun parameter ->
                                                parameter.Name |> Option.map _.Text |> Option.defaultValue ""))
-                                      ParameterUsings =
-                                        (syntax.Receiver |> Option.map (fun _ -> [ false ]) |> Option.defaultValue [])
-                                        @ (syntax.Parameters |> List.map _.IsUsing)
+                                      ParameterRoles =
+                                        (syntax.Receiver |> Option.map (fun _ -> [ Ordinary ]) |> Option.defaultValue [])
+                                        @ (syntax.Parameters |> List.map _.Role)
                                       ParameterModes =
                                         (syntax.Receiver |> Option.map List.singleton |> Option.defaultValue [])
                                         @ (syntax.Parameters |> List.map _.Mode)
@@ -8350,7 +8400,7 @@ module Binding =
                            GenericParameters = []
                            Constraints = []
                            ParameterNames = imported.ParameterNames
-                           ParameterUsings = imported.ParameterUsings
+                           ParameterRoles = imported.ParameterRoles
                            ParameterModes = imported.ParameterModes
                            ParameterTypes = imported.ParameterTypes
                            ResultType = imported.ResultType
@@ -8383,7 +8433,7 @@ module Binding =
                            GenericParameters = template.GenericParameters
                            Constraints = template.Constraints
                            ParameterNames = function'.ParameterNames
-                           ParameterUsings = function'.ParameterUsings
+                           ParameterRoles = function'.ParameterRoles
                            ParameterModes = function'.ParameterModes
                            ParameterTypes = function'.ParameterTypes
                            ResultType = function'.ResultType
@@ -9031,7 +9081,7 @@ module Binding =
                         let parameter =
                             { LocalId = ownerLocal
                               Name = "self"
-                              IsUsing = false
+                              Role = Ordinary
                               Mode = Take
                               Type = definition.TypeId
                               Origin = range }
@@ -9049,7 +9099,7 @@ module Binding =
                               GenericParameters = []
                               Constraints = []
                               ParameterNames = [ "self" ]
-                              ParameterUsings = [ false ]
+                              ParameterRoles = [ Ordinary ]
                               ParameterModes = [ Take ]
                               ParameterTypes = [ definition.TypeId ]
                               ResultType = builtins.Unit
@@ -9327,16 +9377,37 @@ module Binding =
                         )
 
                     if
-                        List.zip3 header.ParameterTypes header.ParameterUsings header.ParameterModes
-                        |> List.exists (fun (typeId, using', mode) ->
-                            typeId = builtins.Allocator && (not using' || mode <> Look))
+                        List.zip3 header.ParameterTypes header.ParameterRoles header.ParameterModes
+                        |> List.exists (fun (typeId, role, mode) ->
+                            typeId = builtins.Allocator && (role = UsingCapability || mode <> Look))
                     then
                         errors.Add(
                             diagnostic
                                 "SEM148"
                                 tree
                                 header.Syntax.Range
-                                "Allocator parameters require using Look authority"
+                                "Allocator cannot be a using capability and must use Look authority"
+                        )
+
+                    if
+                        List.zip header.ParameterTypes header.ParameterRoles
+                        |> List.exists (fun (typeId, role) -> role = StorageDestination && typeId <> builtins.Allocator)
+                    then
+                        errors.Add(
+                            diagnostic
+                                "SEM148"
+                                tree
+                                header.Syntax.Range
+                                "StorageDestination requires an Allocator value"
+                        )
+
+                    if (header.ParameterRoles |> List.filter ((=) StorageDestination) |> List.length) > 1 then
+                        errors.Add(
+                            diagnostic
+                                "SEM145"
+                                tree
+                                header.Syntax.Range
+                                "a function may declare at most one StorageDestination"
                         )
 
                     if
@@ -9427,7 +9498,7 @@ module Binding =
                                             interface'.InterfaceId,
                                             method'.FunctionId,
                                             method'.ParameterNames,
-                                            method'.ParameterUsings,
+                                            method'.ParameterRoles,
                                             method'.ParameterModes,
                                             method'.ParameterTypes
                                             |> List.map (substituteType typeSubstitution Set.empty),
@@ -9709,7 +9780,7 @@ module Binding =
                                                 method'.Name = "Discharge"
                                                 && not method'.HasReceiver
                                                 && method'.GenericParameters.IsEmpty
-                                                && method'.ParameterUsings = [ false ]
+                                                && method'.ParameterRoles = [ Ordinary ]
                                                 && method'.ParameterModes = [ Take ]
                                                 && method'.ResultType = builtins.Unit
                                                 && method'.FailureType.IsNone
@@ -10448,7 +10519,7 @@ module Binding =
                                                 (fun state (source, target) -> Map.add source target state)
                                                 substitution
 
-                                        candidate.ParameterUsings = method.ParameterUsings
+                                        candidate.ParameterRoles = method.ParameterRoles
                                         && candidate.ParameterModes = method.ParameterModes
                                         && candidate.ParameterTypes = (method.ParameterTypes
                                                                        |> List.map (
@@ -11363,13 +11434,13 @@ module EntryPoint =
                 | [] -> false
                 | [ parameter ] ->
                     not (
-                        parameter.IsUsing
+                        parameter.Role = StorageDestination
                         && parameter.Mode = Look
                         && parameter.Type = builtins.Allocator
                     )
                 | _ -> true
                 ->
-                Error [ diagnostic "SEM004" module' main.Origin "Main accepts only one 'using Allocator' parameter" ]
+                Error [ diagnostic "SEM004" module' main.Origin "Main accepts only one 'in: Allocator' parameter" ]
             | [ main ] when main.ResultType <> builtins.I32 ->
                 Error [ diagnostic "SEM005" module' main.Origin "Main must return i32" ]
             | [ main ] when main.FailureType.IsSome ->

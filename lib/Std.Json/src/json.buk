@@ -69,7 +69,7 @@ func AppendName(change ByteBuilder output, StringView name) fails AllocError
     return;
 }
 
-export func BooleanObject(StringView name, bool value, using Allocator storage): Document fails AllocError
+export func BooleanObject(StringView name, bool value, in: Allocator storage): Document fails AllocError
 {
     var output = ByteBuilder.Create(name.ByteLength() + 16);
     output.AppendText("{\"");

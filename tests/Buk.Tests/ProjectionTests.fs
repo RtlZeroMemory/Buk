@@ -149,7 +149,7 @@ module private ProjectionFixture =
                           HasReceiver = true
                           Parameters =
                             [ { Name = "self"
-                                IsUsing = false
+                                Role = Ordinary
                                 Mode = Change
                                 TypeKey = iteratorSelf } ]
                           ResultType = key "buk.builtin/i32"
@@ -176,7 +176,7 @@ module private ProjectionFixture =
                     HasReceiver = true
                     Parameters =
                       [ { Name = "self"
-                          IsUsing = false
+                          Role = Ordinary
                           Mode = Change
                           TypeKey = cell } ]
                     ResultType = key "buk.builtin/i32"
@@ -286,7 +286,7 @@ export func Fixed(): i32
     return total;
 }
 
-export func Owned(using Allocator storage): i32 fails AllocError
+export func Owned(in: Allocator storage): i32 fails AllocError
 {
     var values = OwnedArray[i32].Create(2, Initialize);
     let prior = values.Set(0, 20) catch { failure => Recover(take failure), };
@@ -306,7 +306,7 @@ export func Owned(using Allocator storage): i32 fails AllocError
             """module Main;
 import Collections.Api.{Fixed, Owned};
 
-export func Main(using Allocator storage): i32
+export func Main(in: Allocator storage): i32
 {
     let owned = Owned() catch { _ => 0, };
     if Fixed() == 42
@@ -805,7 +805,7 @@ export func Main(using Allocator storage): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 4)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Run(using Allocator storage): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let shared = Shared(box.Get()); var exclusiveView = box.GetMut(); let exclusive = Exclusive(exclusiveView); var values = List[Cell].Create(1); values.AddReserved(cell); let sliced = Slice(values.AsSpan()); var mutableSpan = values.AsMutableSpan(); let changed = Mutable(mutableSpan); return shared + exclusive + sliced + changed - 125; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 2, }; }")
+                        "module Main; func Run(in: Allocator storage): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let shared = Shared(box.Get()); var exclusiveView = box.GetMut(); let exclusive = Exclusive(exclusiveView); var values = List[Cell].Create(1); values.AddReserved(cell); let sliced = Slice(values.AsSpan()); var mutableSpan = values.AsMutableSpan(); let changed = Mutable(mutableSpan); return shared + exclusive + sliced + changed - 125; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }")
                     [ cellContract.DeclarationKey
                       borrowContract.DeclarationKey
                       sharedContract.DeclarationKey
@@ -863,7 +863,7 @@ export func Main(using Allocator storage): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 6)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Run(using Allocator storage): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(box.Get()); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 2, }; }")
+                        "module Main; func Run(in: Allocator storage): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(box.Get()); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }")
                     [ cellContract.DeclarationKey
                       borrowContract.DeclarationKey
                       exclusiveContract.DeclarationKey ]
@@ -877,7 +877,7 @@ export func Main(using Allocator storage): i32
                     (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
                     (SourceFileId.create 9)
                     (Encoding.UTF8.GetBytes
-                        "module Main; func Run(using Allocator storage): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(BorrowFallible(box.Get(), 1)); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(using Allocator storage): i32 { return Run() catch { _ => 2, }; }")
+                        "module Main; func Run(in: Allocator storage): i32 fails AllocError { let cell = Cell { Value: 41 }; var box = Box[Cell].Create(cell); let borrowed = Borrow(BorrowFallible(box.Get(), 1)); let changed = Exclusive(box.GetMut()); return borrowed.Value + changed; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 2, }; }")
                     [ cellContract.DeclarationKey
                       borrowContract.DeclarationKey
                       borrowFallibleContract.DeclarationKey
@@ -1937,7 +1937,7 @@ export func Main(using Allocator storage): i32
                                                         callable.Parameters
                                                         |> List.mapi (fun index parameter ->
                                                             if index = 0 then
-                                                                { parameter with IsUsing = true }
+                                                                { parameter with Role = UsingCapability }
                                                             else
                                                                 parameter) } }
                                 | _ -> declaration

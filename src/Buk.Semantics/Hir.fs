@@ -147,7 +147,7 @@ type HirStatement =
 
 type HirParameter =
     { LocalId: LocalId
-      IsUsing: bool
+      Role: ParameterRole
       Mode: PassingMode
       Type: TypeId
       Origin: TextRange }
@@ -245,7 +245,7 @@ type HirInterfaceMethod =
       HasReceiver: bool
       Parameters: HirGenericParameter list
       ParameterNames: string list
-      ParameterUsings: bool list
+      ParameterRoles: ParameterRole list
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
@@ -299,7 +299,7 @@ type HirImportedFunction =
       OwnerTypeId: TypeId option
       IsCleanup: bool
       HasReceiver: bool
-      ParameterUsings: bool list
+      ParameterRoles: ParameterRole list
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
@@ -602,7 +602,7 @@ module Hir =
                 function'.Parameters
                 |> List.map (fun parameter ->
                     { LocalId = parameter.LocalId
-                      IsUsing = parameter.IsUsing
+                      Role = parameter.Role
                       Mode = parameter.Mode
                       Type = parameter.Type
                       Origin = parameter.Origin })
@@ -658,7 +658,7 @@ module Hir =
                   OwnerTypeId = import.OwnerTypeId
                   IsCleanup = import.IsCleanup
                   HasReceiver = import.HasReceiver
-                  ParameterUsings = import.ParameterUsings
+                  ParameterRoles = import.ParameterRoles
                   ParameterModes = import.ParameterModes
                   ParameterTypes = import.ParameterTypes
                   TakeFailureDispositions = import.TakeFailureDispositions
@@ -699,7 +699,7 @@ module Hir =
                             method'.GenericParameters
                             |> List.map (fun parameter -> { TypeId = parameter.TypeId })
                           ParameterNames = method'.ParameterNames
-                          ParameterUsings = method'.ParameterUsings
+                          ParameterRoles = method'.ParameterRoles
                           ParameterModes = method'.ParameterModes
                           ParameterTypes = method'.ParameterTypes
                           TakeFailureDispositions = method'.TakeFailureDispositions
@@ -3153,7 +3153,7 @@ module Hir =
                 cleanup.IsCleanup
                 && cleanup.OwnerTypeId = Some owner
                 && cleanup.HasReceiver
-                && cleanup.ParameterUsings = [ false ]
+                && cleanup.ParameterRoles = [ Ordinary ]
                 && cleanup.ParameterModes = [ Take ]
                 && cleanup.ParameterTypes = [ owner ]
                 && cleanup.ResultType = builtins.Unit
@@ -3623,11 +3623,11 @@ module Hir =
                 expected <> body.TakeFailureDispositions
                 || expected |> List.exists (snd >> List.isEmpty))
 
-        let bodyUsings =
+        let bodyRoles =
             (allBodies
-             |> List.map (fun body -> body.FunctionId, (body.Parameters |> List.map _.IsUsing)))
+             |> List.map (fun body -> body.FunctionId, (body.Parameters |> List.map _.Role)))
             @ (program.ImportedFunctions
-               |> List.map (fun imported -> imported.FunctionId, imported.ParameterUsings))
+               |> List.map (fun imported -> imported.FunctionId, imported.ParameterRoles))
             |> Map.ofList
 
         let bodyRelations =
@@ -3789,7 +3789,7 @@ module Hir =
                             not method'.Parameters.IsEmpty
                             || method'.HasDefault
                             || method'.ParameterNames.Length <> method'.ParameterTypes.Length
-                            || method'.ParameterUsings.Length <> method'.ParameterTypes.Length
+                            || method'.ParameterRoles.Length <> method'.ParameterTypes.Length
                             || method'.ParameterModes.Length <> method'.ParameterTypes.Length
                             || (let required =
                                     if method'.FailureType.IsSome then
@@ -3852,16 +3852,16 @@ module Hir =
                             || (method'.Pure && not method'.NoAlloc)
                             || (method'.NoPanic && not method'.NoAlloc)
                             || method'.NoPanic <> method'.NoTrap
-                            || (List.zip method'.ParameterUsings method'.ParameterModes
-                                |> List.exists (fun (using', mode) -> using' && mode <> Look))
+                            || (List.zip method'.ParameterRoles method'.ParameterModes
+                                |> List.exists (fun (role, mode) -> role <> Ordinary && mode <> Look))
                             || not (validType method'.ResultType)
                             || method'.ResultType = builtins.Allocator
                             || method'.FailureType
                                |> Option.exists (fun typeId ->
                                    not (validType typeId) || typeId = builtins.Allocator || isBox typeId)
-                            || List.zip3 method'.ParameterTypes method'.ParameterUsings method'.ParameterModes
-                               |> List.exists (fun (typeId, using', mode) ->
-                                   (typeId = builtins.Allocator && (not using' || mode <> Look))
+                            || List.zip3 method'.ParameterTypes method'.ParameterRoles method'.ParameterModes
+                               |> List.exists (fun (typeId, role, mode) ->
+                                   (typeId = builtins.Allocator && (role = UsingCapability || mode <> Look))
                                    || (isBox typeId && mode <> Take))
                             || (method'.ParameterTypes |> List.exists (validType >> not))))))
             || (program.Conformances
@@ -3913,7 +3913,7 @@ module Hir =
                             |> List.exists (fun (slot, target) ->
                                 match Map.tryFind slot interfaceMethods with
                                 | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
-                                    Map.tryFind target bodyUsings <> Some method'.ParameterUsings
+                                    Map.tryFind target bodyRoles <> Some method'.ParameterRoles
                                     || Map.tryFind target bodyDispositions
                                        <> Some(
                                            method'.TakeFailureDispositions
@@ -4109,7 +4109,7 @@ module Hir =
                         []
 
                 import.Name <> ""
-                && import.ParameterUsings.Length = import.ParameterModes.Length
+                && import.ParameterRoles.Length = import.ParameterModes.Length
                 && import.ParameterModes.Length = import.ParameterTypes.Length
                 && import.ParameterTypes |> List.forall validType
                 && validType import.ResultType
@@ -6943,7 +6943,7 @@ module Hir =
                            | [] -> false
                            | [ parameter ] ->
                                not (
-                                   parameter.IsUsing
+                                    parameter.Role = StorageDestination
                                    && parameter.Mode = Look
                                    && parameter.Type = builtins.Allocator
                                )
@@ -6971,9 +6971,9 @@ module Hir =
                 elif
                     body.Parameters
                     |> List.exists (fun parameter ->
-                        (parameter.IsUsing && parameter.Mode <> Look)
+                        (parameter.Role <> Ordinary && parameter.Mode <> Look)
                         || (parameter.Type = builtins.Allocator
-                            && (not parameter.IsUsing || parameter.Mode <> Look))
+                            && (parameter.Role = UsingCapability || parameter.Mode <> Look))
                         || (Map.tryFind parameter.Type typeDefinitions
                             |> Option.exists (fun definition ->
                                 match definition.Kind with

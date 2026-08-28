@@ -5110,7 +5110,7 @@ module Backend =
                         match mirFunctions[mir.MainFunctionId].Parameters with
                         | [] -> Array.empty
                         | [ parameter ] when
-                            parameter.IsUsing
+                            parameter.Role = StorageDestination
                             && parameter.Mode = Look
                             && parameter.Type = unit.Builtins.Allocator
                             ->

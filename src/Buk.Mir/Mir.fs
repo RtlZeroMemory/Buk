@@ -161,7 +161,7 @@ type MirBlock =
 
 type MirParameter =
     { LocalId: LocalId
-      IsUsing: bool
+      Role: ParameterRole
       Mode: PassingMode
       Type: TypeId }
 
@@ -257,7 +257,7 @@ type MirInterfaceMethod =
       HasReceiver: bool
       Parameters: MirGenericParameter list
       ParameterNames: string list
-      ParameterUsings: bool list
+      ParameterRoles: ParameterRole list
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
@@ -311,7 +311,7 @@ type MirImportedFunction =
       OwnerTypeId: TypeId option
       IsCleanup: bool
       HasReceiver: bool
-      ParameterUsings: bool list
+      ParameterRoles: ParameterRole list
       ParameterModes: PassingMode list
       ParameterTypes: TypeId list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
@@ -4550,7 +4550,7 @@ module Pipeline =
                             template.Function.Parameters
                             |> List.map (fun parameter ->
                                 { LocalId = local parameter.LocalId
-                                  IsUsing = parameter.IsUsing
+                                  Role = parameter.Role
                                   Mode = parameter.Mode
                                   Type = substituteType substitution parameter.Type })
                           TakeFailureDispositions =
@@ -5822,7 +5822,7 @@ module Pipeline =
                     cleanup.IsCleanup
                     && cleanup.OwnerTypeId = Some owner
                     && cleanup.HasReceiver
-                    && cleanup.ParameterUsings = [ false ]
+                    && cleanup.ParameterRoles = [ Ordinary ]
                     && cleanup.ParameterModes = [ Take ]
                     && cleanup.ParameterTypes = [ owner ]
                     && cleanup.ResultType = builtins.Unit
@@ -6475,11 +6475,11 @@ module Pipeline =
                             List.forall instructionSafe block.Instructions
                             && terminatorSafe block.Terminator)
 
-            let functionUsings =
+            let functionRoles =
                 (effectiveFunctions
-                 |> List.map (fun function' -> function'.FunctionId, (function'.Parameters |> List.map _.IsUsing)))
+                 |> List.map (fun function' -> function'.FunctionId, (function'.Parameters |> List.map _.Role)))
                 @ (body.ImportedFunctions
-                   |> List.map (fun imported -> imported.FunctionId, imported.ParameterUsings))
+                   |> List.map (fun imported -> imported.FunctionId, imported.ParameterRoles))
                 |> Map.ofList
 
             let functionDispositions =
@@ -7122,7 +7122,7 @@ module Pipeline =
                                 not method'.Parameters.IsEmpty
                                 || method'.HasDefault
                                 || method'.ParameterNames.Length <> method'.ParameterTypes.Length
-                                || method'.ParameterUsings.Length <> method'.ParameterTypes.Length
+                                || method'.ParameterRoles.Length <> method'.ParameterTypes.Length
                                 || method'.ParameterModes.Length <> method'.ParameterTypes.Length
                                 || (let required =
                                         if method'.FailureType.IsSome then
@@ -7185,8 +7185,8 @@ module Pipeline =
                                 || (method'.Pure && not method'.NoAlloc)
                                 || (method'.NoPanic && not method'.NoAlloc)
                                 || method'.NoPanic <> method'.NoTrap
-                                || (List.zip method'.ParameterUsings method'.ParameterModes
-                                    |> List.exists (fun (using', mode) -> using' && mode <> Look))
+                                || (List.zip method'.ParameterRoles method'.ParameterModes
+                                    |> List.exists (fun (role, mode) -> role <> Ordinary && mode <> Look))
                                 || not (validTypes.Contains method'.ResultType)
                                 || method'.ResultType = builtins.Allocator
                                 || method'.FailureType
@@ -7199,9 +7199,9 @@ module Pipeline =
                                                | MirBox _
                                                | MirList _ -> true
                                                | _ -> false)))
-                                || List.zip3 method'.ParameterTypes method'.ParameterUsings method'.ParameterModes
-                                   |> List.exists (fun (typeId, using', mode) ->
-                                       (typeId = builtins.Allocator && (not using' || mode <> Look))
+                                || List.zip3 method'.ParameterTypes method'.ParameterRoles method'.ParameterModes
+                                   |> List.exists (fun (typeId, role, mode) ->
+                                       (typeId = builtins.Allocator && (role = UsingCapability || mode <> Look))
                                        || (mode <> Take
                                            && (Map.tryFind typeId typeDefinitions
                                                |> Option.exists (fun definition ->
@@ -7259,7 +7259,7 @@ module Pipeline =
                                 |> List.exists (fun (slot, target) ->
                                     match Map.tryFind slot interfaceMethods with
                                     | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
-                                        Map.tryFind target functionUsings <> Some method'.ParameterUsings
+                                        Map.tryFind target functionRoles <> Some method'.ParameterRoles
                                         || Map.tryFind target functionDispositions
                                            <> Some(
                                                method'.TakeFailureDispositions
@@ -7499,10 +7499,10 @@ module Pipeline =
                 || not (signatures.ContainsKey body.MainFunctionId)
                 || (body.RequireExecutableEntry
                     && (match
-                            Map.tryFind body.MainFunctionId signatures, Map.tryFind body.MainFunctionId functionUsings
+                            Map.tryFind body.MainFunctionId signatures, Map.tryFind body.MainFunctionId functionRoles
                         with
                         | Some([], [], result, None), Some [] when result = builtins.I32 -> false
-                        | Some([ Look ], [ allocator ], result, None), Some [ true ] when
+                        | Some([ Look ], [ allocator ], result, None), Some [ StorageDestination ] when
                             allocator = builtins.Allocator && result = builtins.I32
                             ->
                             false
@@ -7623,9 +7623,9 @@ module Pipeline =
                         || (function'.Parameters
                             |> List.exists (fun parameter ->
                                 not (validTypes.Contains parameter.Type)
-                                || (parameter.IsUsing && parameter.Mode <> Look)
+                                || (parameter.Role <> Ordinary && parameter.Mode <> Look)
                                 || (parameter.Type = builtins.Allocator
-                                    && (not parameter.IsUsing || parameter.Mode <> Look))
+                                    && (parameter.Role = UsingCapability || parameter.Mode <> Look))
                                 || (Map.tryFind parameter.Type typeDefinitions
                                     |> Option.exists (fun definition ->
                                         match definition.Kind with
@@ -11006,7 +11006,7 @@ module Pipeline =
             body.Parameters
             |> List.map (fun parameter ->
                 { LocalId = parameter.LocalId
-                  IsUsing = parameter.IsUsing
+                  Role = parameter.Role
                   Mode = parameter.Mode
                   Type = parameter.Type })
           TakeFailureDispositions = body.TakeFailureDispositions
@@ -11393,7 +11393,7 @@ module Pipeline =
                       OwnerTypeId = imported.OwnerTypeId
                       IsCleanup = imported.IsCleanup
                       HasReceiver = imported.HasReceiver
-                      ParameterUsings = imported.ParameterUsings
+                      ParameterRoles = imported.ParameterRoles
                       ParameterModes = imported.ParameterModes
                       ParameterTypes = imported.ParameterTypes
                       TakeFailureDispositions = imported.TakeFailureDispositions
@@ -11431,7 +11431,7 @@ module Pipeline =
                               Parameters =
                                 method'.Parameters |> List.map (fun parameter -> { TypeId = parameter.TypeId })
                               ParameterNames = method'.ParameterNames
-                              ParameterUsings = method'.ParameterUsings
+                              ParameterRoles = method'.ParameterRoles
                               ParameterModes = method'.ParameterModes
                               ParameterTypes = method'.ParameterTypes
                               TakeFailureDispositions = method'.TakeFailureDispositions

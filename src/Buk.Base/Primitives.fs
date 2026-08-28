@@ -5,6 +5,11 @@ type PassingMode =
     | Change
     | Take
 
+type ParameterRole =
+    | Ordinary
+    | UsingCapability
+    | StorageDestination
+
 open System
 open System.Security.Cryptography
 open System.Text

@@ -8,14 +8,14 @@ export enum BoundsError { OutOfBounds }
 // capability selected at the ownership boundary.
 export interface Clone
 {
-    func Clone(self, using Allocator storage): Self fails AllocError;
+    func Clone(self, in: Allocator storage): Self fails AllocError;
 }
 
 // ToOwned detaches a borrowed representation into its one named owner type.
 export interface ToOwned
 {
     type Owned;
-    func ToOwned(self, using Allocator storage): Self.Owned fails AllocError;
+    func ToOwned(self, in: Allocator storage): Self.Owned fails AllocError;
 }
 
 // Containers capture one exact fallback for residual element ownership.
@@ -53,7 +53,7 @@ func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
 
 @move_only export opaque String: List[u8]
 {
-    export func ToOwned(StringView value, using Allocator storage): String fails AllocError
+    export func ToOwned(StringView value, in: Allocator storage): String fails AllocError
     {
         var bytes = List[u8].Create(value.ByteLength());
         AppendText(change bytes, value);
@@ -75,7 +75,7 @@ func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
         return self.Value.AsSpan();
     }
 
-    export func Clone(self, using Allocator storage): String fails AllocError
+    export func Clone(self, in: Allocator storage): String fails AllocError
     {
         return String.ToOwned(self.AsView());
     }
@@ -93,7 +93,7 @@ func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
 
 @move_only export opaque StringBuilder: List[u8]
 {
-    export func Create(usize capacity, using Allocator storage): StringBuilder fails AllocError
+    export func Create(usize capacity, in: Allocator storage): StringBuilder fails AllocError
     {
         return StringBuilder { Value: List[u8].Create(capacity) };
     }
@@ -135,7 +135,7 @@ func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
 
 @move_only export opaque ByteBuilder: List[u8]
 {
-    export func Create(usize capacity, using Allocator storage): ByteBuilder fails AllocError
+    export func Create(usize capacity, in: Allocator storage): ByteBuilder fails AllocError
     {
         return ByteBuilder { Value: List[u8].Create(capacity) };
     }
@@ -184,7 +184,7 @@ export union StringMapAddError
 
 @move_only export opaque StringMap[V]: List[StringMapEntry[V]]
 {
-    export func Create(usize capacity, using Allocator storage): StringMap[V] fails AllocError
+    export func Create(usize capacity, in: Allocator storage): StringMap[V] fails AllocError
     {
         return StringMap[V] { Value: List[StringMapEntry[V]].Create(capacity) };
     }

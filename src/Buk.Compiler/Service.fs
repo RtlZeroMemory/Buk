@@ -320,7 +320,7 @@ module Service =
 
     let private trustedStdSourceHashes =
         Map.ofList
-            [ "Buk.Std.Memory", "0e3fc5dd341ec0d9f91005f5026dc7b7cffb099fabc8baecdcd92c3783258b5d"
+            [ "Buk.Std.Memory", "891d7af536531ba1c5dfa79ae702628c90cf4e16c35e5afe6a2dcfee47139ba9"
               "Buk.Std.Sys", "595d6f6266a638bb050f55d44a995ceb8266f4a8495e1283d372ef25b34ef765" ]
 
     let private trustedStdPackage packageName source =
@@ -1856,7 +1856,7 @@ module Service =
                                                     { TypeId = resolveType key
                                                       Name = name })
                                               ParameterNames = method'.Parameters |> List.map _.Name
-                                              ParameterUsings = method'.Parameters |> List.map _.IsUsing
+                                              ParameterRoles = method'.Parameters |> List.map _.Role
                                               ParameterModes = method'.Parameters |> List.map _.Mode
                                               ParameterTypes =
                                                 method'.Parameters |> List.map (_.TypeKey >> resolveType)
@@ -2143,7 +2143,7 @@ module Service =
                                             |> List.tryHead
                                             |> Option.exists (fun parameter -> parameter.Name = "self")
                                           ParameterNames = definition.Parameters |> List.map _.Name
-                                          ParameterUsings = definition.Parameters |> List.map _.IsUsing
+                                          ParameterRoles = definition.Parameters |> List.map _.Role
                                           ParameterModes = definition.Parameters |> List.map _.Mode
                                           ParameterTypes = parameterTypes
                                           TakeFailureDispositions = []
@@ -2183,7 +2183,7 @@ module Service =
                                         context <- next
 
                                         { LocalId = localId
-                                          IsUsing = header.Function.ParameterUsings[index]
+                                          Role = header.Function.ParameterRoles[index]
                                           Mode = header.Function.ParameterModes[index]
                                           Type = typeId
                                           Origin = TextRange.create 0 0 })
@@ -2394,7 +2394,7 @@ module Service =
                                                     None)
                                           HasReceiver = callable.HasReceiver
                                           ParameterNames = callable.Parameters |> List.map _.Name
-                                          ParameterUsings = callable.Parameters |> List.map _.IsUsing
+                                          ParameterRoles = callable.Parameters |> List.map _.Role
                                           ParameterModes = callable.Parameters |> List.map _.Mode
                                           ParameterTypes =
                                             callable.Parameters |> List.map (_.TypeKey >> resolveType)

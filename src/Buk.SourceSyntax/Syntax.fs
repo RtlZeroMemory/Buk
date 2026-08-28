@@ -128,7 +128,7 @@ type GenericParameterSyntax =
     | ConstParameterSyntax of Token * TypeSyntax
 
 type ParameterSyntax =
-    { IsUsing: bool
+    { Role: ParameterRole
       Mode: PassingMode
       Type: TypeSyntax
       Name: Token option
@@ -1394,12 +1394,16 @@ module Parser =
                 while more && not (at EndOfFile) do
                     let parameterStart = (current ()).Range.Start
 
-                    let isUsing =
+                    let role =
                         if at UsingKeyword then
                             advance () |> ignore
-                            true
+                            UsingCapability
+                        elif at InKeyword then
+                            advance () |> ignore
+                            expect "SYN174" Colon "expected ':' after storage destination 'in'" |> ignore
+                            StorageDestination
                         else
-                            false
+                            Ordinary
 
                     let mode =
                         if at ChangeKeyword then
@@ -1415,7 +1419,7 @@ module Parser =
                     let parameterName = expect "SYN016" Identifier "expected parameter name"
 
                     parameters.Add
-                        { IsUsing = isUsing
+                        { Role = role
                           Mode = mode
                           Type = parameterType
                           Name = parameterName

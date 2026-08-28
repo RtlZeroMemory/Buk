@@ -80,7 +80,7 @@ export struct Process
         return CurrentProcessId();
     }
 
-    export func Command(PathView executable, using Allocator storage): ProcessCommand fails ProcessError
+    export func Command(PathView executable, in: Allocator storage): ProcessCommand fails ProcessError
     {
         var units = List[u16].Create(executable.Value.CodeUnitCount() * 2 + 3);
         AppendQuoted(change units, executable.Value.Value);
@@ -123,7 +123,7 @@ func AppendPathUnits(change List[u16] units, List[u16] path, usize count)
 
 @move_only export opaque OsString: List[u16]
 {
-    export func ToOwned(OsStringView value, using Allocator storage): OsString fails AllocError
+    export func ToOwned(OsStringView value, in: Allocator storage): OsString fails AllocError
     {
         var units = List[u16].Create(value.CodeUnitCount() + 1);
         AppendNativeText(change units, value.Value);
@@ -139,7 +139,7 @@ func AppendPathUnits(change List[u16] units, List[u16] path, usize count)
 
 @move_only export opaque Path: List[u16]
 {
-    export func ToOwned(PathView value, using Allocator storage): Path fails AllocError
+    export func ToOwned(PathView value, in: Allocator storage): Path fails AllocError
     {
         var units = List[u16].Create(value.Value.CodeUnitCount() + 1);
         AppendNativeText(change units, value.Value.Value);
@@ -216,7 +216,7 @@ func AppendQuoted(change List[u16] units, NativeTextView text)
         return;
     }
 
-    export func Spawn(self, using Allocator storage): ChildProcess fails ProcessError
+    export func Spawn(self, in: Allocator storage): ChildProcess fails ProcessError
     {
         var units = List[u16].Create(self.Value.Count() + 1);
         for value in self.Value
@@ -265,7 +265,7 @@ conform CStringError to From[AllocError]
 
 @move_only export opaque CString: List[u8]
 {
-    export func ToOwned(StringView value, using Allocator storage): CString fails CStringError
+    export func ToOwned(StringView value, in: Allocator storage): CString fails CStringError
     {
         var bytes = List[u8].Create(value.ByteLength() + 1);
         for byte in value.AsBytes()
@@ -374,7 +374,7 @@ func IsPathSeparator(u16 value): bool
     return value == 92;
 }
 
-func DirectoryPattern(Path path, using Allocator storage): Path fails AllocError
+func DirectoryPattern(Path path, in: Allocator storage): Path fails AllocError
 {
     let count = path.CodeUnitCount();
     var units = List[u16].Create(count + 3);
@@ -456,7 +456,7 @@ export opaque DirectoryEntry: DirectoryEntryValue
 
 @move_only @must_drop export opaque Directory: DirectoryState
 {
-    export func Open(Path path, using Allocator storage): Directory fails FileError
+    export func Open(Path path, in: Allocator storage): Directory fails FileError
     {
         let pattern = DirectoryPattern(path);
         var data = EmptyFindData();
@@ -530,7 +530,7 @@ conform Directory to Iterator
     relation ItemRelation = .SharedLend;
 }
 
-export func JoinEntry(Path parent, DirectoryEntry entry, using Allocator storage): Path fails AllocError
+export func JoinEntry(Path parent, DirectoryEntry entry, in: Allocator storage): Path fails AllocError
 {
     let parentCount = parent.CodeUnitCount();
     let name = entry.Value.Name;
