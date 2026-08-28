@@ -48,21 +48,65 @@ ported; prior behavior/corpus may serve only as product reference. Rift findings
 repair canonical language/compiler/Std owners and never justify app-specific
 intrinsics or compatibility routes.
 
+## Post-Phase-5 Std reconciliation
+
+Before Async Core, the mandatory Phase 5R gate migrates the finished Std/Rift
+surface to [Normal-Source Ergonomics](../language/source-ergonomics.md).
+
+Std-specific acceptance includes:
+
+- every ownership-producing boundary migrates from allocator-specific lexical
+  `using` to the dedicated StorageDestination role;
+- allocator selection is explicit at the first `in:` boundary and owners capture
+  policy exactly as before;
+- auxiliary allocators never become implicit candidates;
+- Clone/ToOwned and owner constructors use the same destination role;
+- one canonical `Create` family exists per owner; aliases do not survive without
+  distinct semantics;
+- Iterator materialization remains `iterator.Collect(...)`; no free Collect
+  alternate is added;
+- simple Std Iterators use sealed protocol inference where their exact Next body
+  proves the contract;
+- generic call arguments are omitted only when the principal local rules prove a
+  unique instantiation;
+- storage-only builders remain ordinary StorageReclaim owners and use `Build`
+  for ownership transfer; they do not gain `use`/`Finish` ceremony merely because
+  they allocate;
+- `AddReserved` remains a power-road noalloc primitive while ordinary `Add` is
+  the paved captured-policy operation;
+- common Span/collection operations revealed by Rift are implemented as named
+  algorithms when that removes hand-written indexing machinery without adding
+  language syntax;
+- domain APIs prefer nominal algebraic results when the domain is actually
+  closed, rather than forcing application code to correlate several Boolean
+  predicates;
+- no old allocator source route, compatibility constructor, or duplicate
+  materializer survives.
+
+Real Rift evidence is classified before changing language syntax: missing
+Span/collection algorithms and domain enums are Std work; repeated From wrappers
+are reserved for the derive stage; allocator forwarding, Iterator protocol
+ceremony, and principal generic arguments are compiler/source work.
+
 Bombaster is later systems stress dogfood after the relevant async, C/FFI,
 concurrency, SIMD/performance, and platform capabilities are implemented; it is
 not a Phase 5 gate.
 
-Initial async core: RuntimeHost, Scope/Child, Operation/ExternalCompleter,
-cancellation/drain, IoBuffer, Deadline, BlockingExecutor, and Select/DrainSet.
-Supervisor/services, channels, runtime mutex, semaphore, signal, native-thread
-integration, lock-order analysis, and parallel iteration remain later breadth.
+Initial async core begins only after validated Phase 5R: RuntimeHost,
+Scope/Child, Operation/ExternalCompleter, cancellation/drain, IoBuffer, Deadline,
+BlockingExecutor, and Select/DrainSet. Its ownership-producing Std APIs use the
+final StorageDestination role. Supervisor/services, channels, runtime mutex,
+semaphore, signal, native-thread integration, lock-order analysis, and parallel
+iteration remain later breadth.
 
 Broader terminal/network/async IO/formats/first-party packages are demand-driven
-vertical additions preserving the DAG and charter.
+vertical additions preserving the DAG, charter, and Normal-Buk source doctrine.
 
 Temporal closure adds exact/civil/offset/period/interval values, explicit clocks
 and monotonic domains, then optional pinned TZDB/zone mapping/replay and explicit
 Globalization presentation. Concurrency closure adds native Thread.Scope/Join,
 blocking Std.Sync locks/Once/atomics, suspending Runtime mutex/channel endpoints/
 semaphore/signal, cancellation ownership, fake time, and explicit
-ParallelExecutor only with solver/compiler evidence.
+ParallelExecutor only with solver/compiler evidence. Future owner construction
+uses StorageDestination; genuine runtime/discharge/capability `using` remains a
+separate lexical-capability mechanism.
