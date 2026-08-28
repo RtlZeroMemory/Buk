@@ -1,0 +1,207 @@
+module Std.Sys;
+
+@move_only export opaque NativeHandle: i64;
+
+export opaque NativeArguments: [usize; 2]
+{
+    export func Count(self): usize
+    {
+        return self.Value[1];
+    }
+}
+
+export opaque NativeTextView: [usize; 2]
+{
+    export func CodeUnitCount(self): usize
+    {
+        return self.Value[1];
+    }
+}
+
+@move_only export struct NativeOpenResult
+{
+    NativeHandle Handle;
+    i32 Error;
+}
+
+export struct NativeReadResult
+{
+    usize Count;
+    i32 Error;
+}
+
+export struct NativeWaitResult
+{
+    i32 ExitCode;
+    i32 Error;
+}
+
+export struct NativeFindData
+{
+    u32 Attributes;
+    u32 CreationLow;
+    u32 CreationHigh;
+    u32 AccessLow;
+    u32 AccessHigh;
+    u32 WriteLow;
+    u32 WriteHigh;
+    u32 SizeHigh;
+    u32 SizeLow;
+    u32 Reserved0;
+    u32 Reserved1;
+    [u16; 260] FileName;
+    [u16; 14] AlternateName;
+}
+
+@move_only export struct NativeFindResult
+{
+    NativeHandle Handle;
+    i32 Error;
+}
+
+export struct NativeNextResult
+{
+    bool HasValue;
+    i32 Error;
+}
+
+export func EmptyFindData(): NativeFindData
+{
+    return NativeFindData {
+        Attributes: 0,
+        CreationLow: 0,
+        CreationHigh: 0,
+        AccessLow: 0,
+        AccessHigh: 0,
+        WriteLow: 0,
+        WriteHigh: 0,
+        SizeHigh: 0,
+        SizeLow: 0,
+        Reserved0: 0,
+        Reserved1: 0,
+        FileName: [0; 260],
+        AlternateName: [0; 14]
+    };
+}
+
+// Policy-free target boundary. The compiler authenticates this package and
+// replaces this declaration body with the admitted host implementation.
+export func WriteStandardError(StringView text): bool
+{
+    return false;
+}
+
+export func WriteStandardOutput(StringView text): bool
+{
+    return false;
+}
+
+export func WriteStandardOutputBytes(Span[u8] bytes): bool
+{
+    return false;
+}
+
+export func CurrentProcessArguments(): NativeArguments
+{
+    return NativeArguments { Value: [0; 2] };
+}
+
+export func ProcessArgument(NativeArguments arguments, usize index): NativeTextView
+{
+    return NativeTextView { Value: [0; 2] };
+}
+
+export func NativeCodeUnit(NativeTextView text, usize index): u16
+{
+    return 0;
+}
+
+export func NativeCodeUnitEqualsByte(NativeTextView text, usize index, u8 byte): bool
+{
+    return false;
+}
+
+export func OpenFileRead(NativeTextView path): NativeOpenResult
+{
+    return NativeOpenResult { Handle: NativeHandle { Value: 0 }, Error: 0 };
+}
+
+export func OpenFileReadUnits(Span[u16] path): NativeOpenResult
+{
+    return NativeOpenResult { Handle: NativeHandle { Value: 0 }, Error: 0 };
+}
+
+export func ReadFileChunk(NativeHandle handle, change MutableSpan[u8] buffer): NativeReadResult
+{
+    return NativeReadResult { Count: 0, Error: 0 };
+}
+
+export func CloseFile(NativeHandle handle): bool
+{
+    return false;
+}
+
+export func FindFirstFile(Span[u16] pattern, change NativeFindData data): NativeFindResult
+{
+    return NativeFindResult { Handle: NativeHandle { Value: 0 }, Error: 0 };
+}
+
+export func FindNextFile(NativeHandle handle, change NativeFindData data): NativeNextResult
+{
+    return NativeNextResult { HasValue: false, Error: 0 };
+}
+
+export func CloseFind(NativeHandle handle): bool
+{
+    return false;
+}
+
+export func FindDataIsDirectory(NativeFindData data): bool
+{
+    return false;
+}
+
+export func FindDataIsReparsePoint(NativeFindData data): bool
+{
+    return false;
+}
+
+export func CurrentProcessId(): u32
+{
+    return 0;
+}
+
+export func SpawnProcess(change MutableSpan[u16] command): NativeOpenResult
+{
+    return NativeOpenResult { Handle: NativeHandle { Value: 0 }, Error: 0 };
+}
+
+export func WaitProcess(NativeHandle handle): NativeWaitResult
+{
+    return NativeWaitResult { ExitCode: 0, Error: 0 };
+}
+
+export func CloseProcess(NativeHandle handle): bool
+{
+    return false;
+}
+
+export func EnvironmentVariableExists(NativeTextView name): bool
+{
+    return false;
+}
+
+export func WallClockTicks(): i64
+{
+    return 0;
+}
+
+export func MonotonicTicks(): i64
+{
+    return 0;
+}
+
+export func MonotonicFrequency(): i64
+{
+    return 0;
+}

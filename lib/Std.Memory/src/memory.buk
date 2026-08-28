@@ -1,5 +1,7 @@
 module Std.Memory;
 
+import Std.Kernel.{Option, Rejected, TextContains, TextEquals, TextStartsWith};
+
 export enum BoundsError { OutOfBounds }
 
 // Allocation-aware duplication is explicit and uses the lexical storage
@@ -20,4 +22,216 @@ export interface ToOwned
 export interface Discharge[T]
 {
     func Discharge(take T value) [noalloc, no_panic, no_trap];
+}
+
+// The backend authenticates this private representation bridge for Std.Memory.
+// Callers only reach it through builders that preserve valid UTF-8.
+func TrustedUtf8View(Span[u8] bytes): StringView
+{
+    return "";
+}
+
+func AppendText(change List[u8] bytes, StringView text) fails AllocError
+{
+    bytes.Reserve(text.ByteLength());
+    for value in text.AsBytes()
+    {
+        bytes.AddReserved(value);
+    }
+    return;
+}
+
+func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
+{
+    destination.Reserve(source.Count());
+    for value in source
+    {
+        destination.AddReserved(value);
+    }
+    return;
+}
+
+@move_only export opaque String: List[u8]
+{
+    export func ToOwned(StringView value, using Allocator storage): String fails AllocError
+    {
+        var bytes = List[u8].Create(value.ByteLength());
+        AppendText(change bytes, value);
+        return String { Value: take bytes };
+    }
+
+    export func ByteLength(self): usize
+    {
+        return self.Value.Count();
+    }
+
+    export func AsView(self): StringView
+    {
+        return TrustedUtf8View(self.Value.AsSpan());
+    }
+
+    export func AsBytes(self): Span[u8]
+    {
+        return self.Value.AsSpan();
+    }
+
+    export func Clone(self, using Allocator storage): String fails AllocError
+    {
+        return String.ToOwned(self.AsView());
+    }
+
+    export func StartsWith(self, StringView prefix): bool
+    {
+        return TextStartsWith(self.AsView(), prefix);
+    }
+
+    export func Contains(self, StringView needle): bool
+    {
+        return TextContains(self.AsView(), needle);
+    }
+}
+
+@move_only export opaque StringBuilder: List[u8]
+{
+    export func Create(usize capacity, using Allocator storage): StringBuilder fails AllocError
+    {
+        return StringBuilder { Value: List[u8].Create(capacity) };
+    }
+
+    export func ByteLength(self): usize
+    {
+        return self.Value.Count();
+    }
+
+    export func AsView(self): StringView
+    {
+        return TrustedUtf8View(self.Value.AsSpan());
+    }
+
+    export func Append(change self, StringView text) fails AllocError
+    {
+        AppendText(change self.Value, text);
+        return;
+    }
+
+    export func Build(take self): String
+    {
+        return String { Value: take self.Value };
+    }
+}
+
+@move_only export opaque OwnedBytes: List[u8]
+{
+    export func Count(self): usize
+    {
+        return self.Value.Count();
+    }
+
+    export func AsSpan(self): Span[u8]
+    {
+        return self.Value.AsSpan();
+    }
+}
+
+@move_only export opaque ByteBuilder: List[u8]
+{
+    export func Create(usize capacity, using Allocator storage): ByteBuilder fails AllocError
+    {
+        return ByteBuilder { Value: List[u8].Create(capacity) };
+    }
+
+    export func AsSpan(self): Span[u8]
+    {
+        return self.Value.AsSpan();
+    }
+
+    export func AppendByte(change self, u8 byte) fails AllocError
+    {
+        self.Value.Reserve(1);
+        self.Value.AddReserved(byte);
+        return;
+    }
+
+    export func AppendText(change self, StringView text) fails AllocError
+    {
+        AppendText(change self.Value, text);
+        return;
+    }
+
+    export func Append(change self, Span[u8] bytes) fails AllocError
+    {
+        AppendBytes(change self.Value, bytes);
+        return;
+    }
+
+    export func Build(take self): OwnedBytes
+    {
+        return OwnedBytes { Value: take self.Value };
+    }
+}
+
+@move_only export struct StringMapEntry[V]
+{
+    String Key;
+    V Value;
+}
+
+export union StringMapAddError
+{
+    DuplicateKey,
+    Allocation(AllocError),
+}
+
+@move_only export opaque StringMap[V]: List[StringMapEntry[V]]
+{
+    export func Create(usize capacity, using Allocator storage): StringMap[V] fails AllocError
+    {
+        return StringMap[V] { Value: List[StringMapEntry[V]].Create(capacity) };
+    }
+
+    export func Count(self): usize
+    {
+        return self.Value.Count();
+    }
+
+    export func Get(self, StringView key): Option[View[V]]
+    {
+        for entry in self.Value
+        {
+            if TextEquals(entry.Key.AsView(), key)
+            {
+                return Option[View[V]].Some(entry.Value);
+            }
+        }
+        return Option[View[V]].None;
+    }
+
+    export func Reserve(change self, usize additional) fails AllocError
+    {
+        self.Value.Reserve(additional);
+        return;
+    }
+
+    export func Add(change self, take String key, take V value)
+        fails Rejected[StringMapEntry[V], StringMapAddError]
+    {
+        if self.Get(key.AsView()) is .Some(_)
+        {
+            fail Rejected[StringMapEntry[V], StringMapAddError]
+            {
+                Value: StringMapEntry[V] { Key: take key, Value: take value },
+                Error: StringMapAddError.DuplicateKey,
+            };
+        }
+        self.Value.Reserve(1) catch
+        {
+            error => fail Rejected[StringMapEntry[V], StringMapAddError]
+            {
+                Value: StringMapEntry[V] { Key: take key, Value: take value },
+                Error: StringMapAddError.Allocation(error),
+            },
+        };
+        self.Value.AddReserved(StringMapEntry[V] { Key: take key, Value: take value });
+        return;
+    }
 }

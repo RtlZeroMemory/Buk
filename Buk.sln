@@ -20,6 +20,12 @@ Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "Buk.Compiler", "src\Buk.Com
 EndProject
 Project("{F2A71F9B-5D33-465A-A702-920D77279786}") = "Buk.Tests", "tests\Buk.Tests\Buk.Tests.fsproj", "{A1000009-0000-4000-8000-000000000009}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Rift", "Rift", "{A1000010-0000-4000-8000-000000000010}"
+	ProjectSection(SolutionItems) = preProject
+		dogfood\Rift\buk.toml = dogfood\Rift\buk.toml
+		dogfood\Rift\src\main.buk = dogfood\Rift\src\main.buk
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU

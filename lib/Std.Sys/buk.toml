@@ -1,0 +1,4 @@
+[package]
+name = "Buk.Std.Sys"
+kind = "library"
+root = "src"

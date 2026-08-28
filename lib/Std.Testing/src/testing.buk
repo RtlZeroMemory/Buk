@@ -1,0 +1,21 @@
+module Std.Testing;
+
+export union TestError { NotEqual }
+
+export func ExpectEqual(i32 actual, i32 expected) fails TestError
+{
+    if actual != expected
+    {
+        fail TestError.NotEqual;
+    }
+    return;
+}
+
+export func Expect(bool condition) fails TestError
+{
+    if !condition
+    {
+        fail TestError.NotEqual;
+    }
+    return;
+}

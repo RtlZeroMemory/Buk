@@ -81,7 +81,7 @@ Platform owns safe socket/address handles and Direct operations. Runtime wraps
 those handles in completion-owned Operation without duplicating socket policy.
 
 CStr is a borrowed NUL-terminated C view; CString is its owned storage. Neither
-is StringView, PathView, or OsString. `CString.Copy(value, in: storage)` rejects
+is StringView, PathView, or OsString. `CString.ToOwned(value, in: storage)` rejects
 embedded NUL and preserves backing; raw extraction stays inside a reasoned
 boundary. `NativePathArg.Copy(path, in: storage)` is the distinct target-native
 foreign-path owner; it preserves POSIX bytes or Windows code units and owns the

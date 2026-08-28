@@ -1,0 +1,224 @@
+module Main;
+
+import Std.Json.{BooleanObject};
+import Std.Platform.{Args, ConsoleError, Directory, DirectoryEntry, ErrorOutput, File, FileError, JoinEntry, OsStringView, Output, Path, PathView};
+
+union RiftError { File(FileError), Console(ConsoleError), Allocation(AllocError) }
+
+conform RiftError to From[FileError]
+{
+    func From(FileError value): RiftError
+    {
+        return RiftError.File(value);
+    }
+}
+
+conform RiftError to From[ConsoleError]
+{
+    func From(ConsoleError value): RiftError
+    {
+        return RiftError.Console(value);
+    }
+}
+
+conform RiftError to From[AllocError]
+{
+    func From(AllocError value): RiftError
+    {
+        return RiftError.Allocation(value);
+    }
+}
+
+func SameBytes(Span[u8] left, Span[u8] right, usize count): bool
+{
+    var index: usize = 0;
+    while index < count
+    {
+        let equal = match left.GetChecked(index)
+        {
+            .None => false,
+            .Some(leftByte) => match right.GetChecked(index)
+            {
+                .None => false,
+                .Some(rightByte) => leftByte == rightByte,
+            },
+        };
+        if !equal
+        {
+            return false;
+        }
+        index = index + 1;
+    }
+    return true;
+}
+
+func CompareFiles(Path left, Path right): bool fails FileError
+{
+    use leftFile = File.OpenOwned(left);
+    use rightFile = File.OpenOwned(right);
+    var leftBytes: [u8; 256] = [0; 256];
+    var rightBytes: [u8; 256] = [0; 256];
+    var leftBuffer = leftBytes.AsMutableSpan();
+    var rightBuffer = rightBytes.AsMutableSpan();
+
+    loop
+    {
+        let leftCount = leftFile.Read(change leftBuffer);
+        let rightCount = rightFile.Read(change rightBuffer);
+        if leftCount != rightCount
+        {
+            return false;
+        }
+        if !SameBytes(leftBuffer.AsSpan(), rightBuffer.AsSpan(), leftCount)
+        {
+            return false;
+        }
+        if leftCount < 256
+        {
+            return true;
+        }
+    }
+}
+
+func EntryCount(Path path, using Allocator storage): usize fails FileError
+{
+    use entries = Directory.Open(path);
+    var count: usize = 0;
+    for entry in entries
+    {
+        if entry.IsReparsePoint()
+        {
+            fail FileError.UnsupportedReparsePoint;
+        }
+        count = count + 1;
+    }
+    return count;
+}
+
+func CompareEntry(Path leftParent, DirectoryEntry leftEntry, Path rightParent, using Allocator storage): bool fails FileError
+{
+    // ponytail: O(n²) directory matching; sort entries when large-tree profiles justify storage and ordering machinery.
+    use rightEntries = Directory.Open(rightParent);
+    for rightEntry in rightEntries
+    {
+        if !leftEntry.SameName(rightEntry)
+        {
+            continue;
+        }
+
+        if leftEntry.IsDirectory() != rightEntry.IsDirectory()
+        {
+            return false;
+        }
+
+        let left = JoinEntry(leftParent, leftEntry);
+        let right = JoinEntry(rightParent, rightEntry);
+        if leftEntry.IsDirectory()
+        {
+            return CompareDirectories(left, right);
+        }
+        return CompareFiles(left, right);
+    }
+    return false;
+}
+
+func CompareDirectories(Path left, Path right, using Allocator storage): bool fails FileError
+{
+    if EntryCount(left) != EntryCount(right)
+    {
+        return false;
+    }
+
+    use leftEntries = Directory.Open(left);
+    for leftEntry in leftEntries
+    {
+        if !CompareEntry(left, leftEntry, right)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+func WriteReport(Output output, Span[u8] bytes) fails RiftError
+{
+    output.WriteBytes(bytes);
+    output.Write("\n");
+    return;
+}
+
+func Ignore()
+{
+    return;
+}
+
+func Report(bool equal, using Allocator storage): i32 fails RiftError
+{
+    let document = BooleanObject("equal", equal);
+    let output = Output.Standard;
+    WriteReport(output, document.AsBytes());
+    if equal
+    {
+        return 0;
+    }
+    return 1;
+}
+
+func Usage(): i32 fails RiftError
+{
+    let output = ErrorOutput.Standard;
+    output.Write("usage: rift <file|dir> <left> <right>\n");
+    return 2;
+}
+
+func RunMode(OsStringView mode, PathView leftView, PathView rightView, using Allocator storage): i32 fails RiftError
+{
+    let left = Path.ToOwned(leftView);
+    let right = Path.ToOwned(rightView);
+    if mode.EqualsAscii("file")
+    {
+        return Report(CompareFiles(left, right));
+    }
+    if mode.EqualsAscii("dir")
+    {
+        return Report(CompareDirectories(left, right));
+    }
+    return Usage();
+}
+
+func Run(using Allocator storage): i32 fails RiftError
+{
+    let arguments = Args.Current();
+    if arguments.Count() != 4
+    {
+        return Usage();
+    }
+    return match arguments.Get(1)
+    {
+        .None => Usage(),
+        .Some(mode) => match arguments.GetPath(2)
+        {
+            .None => Usage(),
+            .Some(left) => match arguments.GetPath(3)
+            {
+                .None => Usage(),
+                .Some(right) => RunMode(mode, left, right),
+            },
+        },
+    };
+}
+
+func OperationalFailure(): i32
+{
+    let output = ErrorOutput.Standard;
+    output.Write("rift: operational failure\n") catch { _ => Ignore(), };
+    return 2;
+}
+
+export func Main(using Allocator storage): i32
+{
+    return Run() catch
+    {
+        _ => OperationalFailure(),
+    };
+}

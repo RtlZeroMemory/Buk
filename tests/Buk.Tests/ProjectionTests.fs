@@ -26,7 +26,7 @@ module private ProjectionFixture =
     let moduleKey = key "model.core"
     let cell = key "model.core/cell"
     let iterator = key "model.core/iterator"
-    let iteratorSelf = key "model.core/iterator/self"
+    let iteratorSelf = key "model.core/iterator/Self"
     let iteratorItem = key "model.core/iterator/associated/Item"
     let next = key "model.core/iterator/member/Next"
     let map = key "model.core/map"
@@ -247,6 +247,151 @@ module private ProjectionFixture =
             Directory.Delete(root, true)
 
 type ProjectionCoreTests() =
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "StdCore")>]
+    member _.``fixed and owned collection operations execute through public source-free projection``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-owned-collections-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "library")
+        let tool = Path.Combine(root, "tool")
+
+        for directory in [ library; tool ] do
+            Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "src", "collections.buk"),
+            """module Collections.Api;
+union Option[T] { None, Some(T) }
+enum BoundsError { OutOfBounds }
+struct Rejected[T,E] { T Value; E Error; }
+struct Cell { i32 Value; }
+
+func Initialize(usize index): i32
+{
+    if index == 0 { return 20; }
+    return 22;
+}
+
+func Recover(take Rejected[i32,BoundsError] failure): i32
+{
+    return failure.Value;
+}
+
+export func Fixed(): i32
+{
+    var values = [Cell { Value: 19 }, Cell { Value: 21 }];
+    for value in values.Mut() { value.Value = value.Value + 1; }
+    var total = 0;
+    for value in take values { total = total + value.Value; }
+    return total;
+}
+
+export func Owned(using Allocator storage): i32 fails AllocError
+{
+    var values = OwnedArray[i32].Create(2, Initialize);
+    let prior = values.Set(0, 20) catch { failure => Recover(take failure), };
+    var total = 0;
+    for value in take values { total = total + value; }
+    return total;
+}
+"""
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"Buk.Collections.Api\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let consumer =
+            """module Main;
+import Collections.Api.{Fixed, Owned};
+
+export func Main(using Allocator storage): i32
+{
+    let owned = Owned() catch { _ => 0, };
+    if Fixed() == 42
+    {
+        if owned == 42 { return 42; }
+    }
+    return 0;
+}
+"""
+
+        File.WriteAllText(Path.Combine(tool, "src", "main.buk"), consumer)
+
+        File.WriteAllText(
+            Path.Combine(tool, "buk.toml"),
+            "[package]\nname = \"collections-tool\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\ncollections = { path = \"../library\" }\n"
+        )
+
+        let output = Path.Combine(root, "out")
+
+        let artifact =
+            Service.build (Path.Combine(tool, "buk.toml")) output |> ProjectionFixture.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        Service.compilePublishedSourceFree
+            (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
+            (SourceFileId.create 905)
+            (Encoding.UTF8.GetBytes consumer)
+            [ ProjectionFixture.key "Buk.Collections.Api",
+              Path.Combine(output, "Buk.Collections.Api.bki"),
+              [ "Fixed"; "Owned" ] ]
+        |> ProjectionFixture.get
+        |> ignore
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "StdCore")>]
+    member _.``SmallList and its scoped consumer survive public source-free projection``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-small-list-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "library")
+        let tool = Path.Combine(root, "tool")
+
+        for directory in [ library; tool ] do
+            Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "src", "small.buk"),
+            "module Small.Api; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Add(change i32 total, take i32 value) [noalloc, no_panic, no_trap] { total = total + value; return; } export func Sum(change SmallList[i32, 2] values): i32 { var total = 0; values.Drain([change total] |take value| Add(change total, take value)); return total; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"Buk.Small.Api\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let consumer =
+            "module Main; import Small.Api.{Sum}; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Ignore() { return; } export func Main(): i32 { var values = SmallList[i32, 2].Create(); values.Add(20) catch { _ => Ignore(), }; values.Add(22) catch { _ => Ignore(), }; return Sum(change values); }"
+
+        File.WriteAllText(Path.Combine(tool, "src", "main.buk"), consumer)
+
+        File.WriteAllText(
+            Path.Combine(tool, "buk.toml"),
+            "[package]\nname = \"small-tool\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nsmall = { path = \"../library\" }\n"
+        )
+
+        let output = Path.Combine(root, "out")
+
+        let artifact =
+            Service.build (Path.Combine(tool, "buk.toml")) output |> ProjectionFixture.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        Service.compilePublishedSourceFree
+            (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
+            (SourceFileId.create 904)
+            (Encoding.UTF8.GetBytes consumer)
+            [ ProjectionFixture.key "Buk.Small.Api", Path.Combine(output, "Buk.Small.Api.bki"), [ "Sum" ] ]
+        |> ProjectionFixture.get
+        |> ignore
+
+        for rejected in
+            [ "module Main; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Ignore() { return; } export func Main(): i32 { var values = SmallList[i32, 1].Create(); values.Add(42) catch { _ => Ignore(), }; let iterator = values.IntoIter(); return values.Count(); }"
+              "module Main; export func Main(): i32 { let values = SmallList[i32, 1].Create(); let wrong: SmallList[i32, 1] = values.IntoIter(); return 0; }" ] do
+            Assert.True(Helpers.bind rejected |> Result.isError)
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``bound generic capsule closes over a private helper``() =
         let context = SemanticContext.create ()
@@ -1563,7 +1708,9 @@ type ProjectionCoreTests() =
             let parameterKey = ProjectionFixture.key "model.core/T"
             let symbolicArrayKey = Projection.fixedArrayKey parameterKey 4UL
             let packetKey = ProjectionFixture.key "model.core/packet"
-            let packetU8Key = ProjectionFixture.key "model.core/packet-u8"
+
+            let packetU8Key =
+                Projection.typeApplicationKey packetKey [ ProjectionFixture.key "buk.builtin/u8" ]
 
             let packet =
                 { DeclarationKey = packetKey
@@ -1796,6 +1943,122 @@ type ProjectionCoreTests() =
             | Error(VerificationFailed message) -> Assert.Contains("BKI201", message)
             | result -> failwithf "expected forged cleanup rejection, got %A" result
 
+            let forgedAssociatedConst =
+                { input with
+                    Declarations =
+                        input.Declarations
+                        |> List.map (fun declaration ->
+                            match declaration.Shape with
+                            | InterfaceDeclaration interface' ->
+                                { declaration with
+                                    Shape =
+                                        InterfaceDeclaration
+                                            { interface' with
+                                                AssociatedConsts =
+                                                    [ "Limit",
+                                                      ProjectionFixture.key "foreign/Absent",
+                                                      Some(UnsignedConstantContract 1UL) ] } }
+                            | _ -> declaration) }
+
+            match
+                Projection.emit
+                    ProjectionFixture.trust
+                    (Path.Combine(root, "associated-const.bki"))
+                    forgedAssociatedConst
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI201", message)
+            | result -> failwithf "expected forged associated const rejection, got %A" result
+
+            let forgedConformanceConst =
+                { input with
+                    Declarations =
+                        input.Declarations
+                        |> List.map (fun declaration ->
+                            match declaration.Shape with
+                            | InterfaceDeclaration interface' ->
+                                { declaration with
+                                    Shape =
+                                        InterfaceDeclaration
+                                            { interface' with
+                                                AssociatedConsts =
+                                                    [ "Flag",
+                                                      ProjectionFixture.key "buk.builtin/bool",
+                                                      Some(BooleanConstantContract false) ] } }
+                            | _ -> declaration)
+                    Conformances =
+                        input.Conformances
+                        |> List.map (fun conformance ->
+                            { conformance with
+                                AssociatedItems =
+                                    ("Flag", AssociatedConstContract(Int32ConstantContract 1))
+                                    :: conformance.AssociatedItems }) }
+
+            match
+                Projection.emit
+                    ProjectionFixture.trust
+                    (Path.Combine(root, "conformance-const.bki"))
+                    forgedConformanceConst
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI201", message)
+            | result -> failwithf "expected forged conformance const rejection, got %A" result
+
+            let aliasedSymbol =
+                { input with
+                    Declarations =
+                        input.Declarations
+                        |> List.map (fun declaration ->
+                            match declaration.Shape with
+                            | InterfaceDeclaration interface' ->
+                                { declaration with
+                                    Shape =
+                                        InterfaceDeclaration
+                                            { interface' with
+                                                SelfTypeKey = ProjectionFixture.key "buk.builtin/i32" } }
+                            | _ -> declaration) }
+
+            match Projection.emit ProjectionFixture.trust (Path.Combine(root, "symbol-alias.bki")) aliasedSymbol with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI201", message)
+            | result -> failwithf "expected interface symbol alias rejection, got %A" result
+
+            let parameter = ProjectionFixture.key "model.core/iterator/parameter/T"
+            let associated = ProjectionFixture.key "model.core/iterator/associated/A"
+
+            let cyclicSubstitution =
+                { input with
+                    Declarations =
+                        input.Declarations
+                        |> List.map (fun declaration ->
+                            match declaration.Shape with
+                            | InterfaceDeclaration interface' ->
+                                { declaration with
+                                    Shape =
+                                        InterfaceDeclaration
+                                            { interface' with
+                                                GenericParameters = [ "T", parameter ]
+                                                AssociatedTypes =
+                                                    interface'.AssociatedTypes @ [ "A", associated, None ] } }
+                            | _ -> declaration)
+                    Conformances =
+                        input.Conformances
+                        |> List.map (fun conformance ->
+                            { conformance with
+                                InterfaceArguments = [ associated ]
+                                AssociatedItems =
+                                    ("A", AssociatedTypeContract parameter) :: conformance.AssociatedItems }) }
+
+            match
+                Projection.verifyConformanceSemantics
+                    (fun hash ->
+                        cyclicSubstitution.Relations
+                        |> List.tryFind (fun relation -> relation.Hash = hash)
+                        |> Option.map _.Descriptor)
+                    cyclicSubstitution.Declarations
+                    cyclicSubstitution.TypeApplications
+                    cyclicSubstitution.Conformances.Head
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI202", message)
+            | result -> failwithf "expected conformance substitution cycle rejection, got %A" result
+
             let left = ProjectionFixture.key "model.core/type-application/left"
             let right = ProjectionFixture.key "model.core/type-application/right"
             let chainTemplate = ProjectionFixture.key "model.core/Chain"
@@ -1833,13 +2096,16 @@ type ProjectionCoreTests() =
             | result -> failwithf "expected cyclic type application rejection, got %A" result
 
             let duplicateShape =
+                let duplicate =
+                    Projection.typeApplicationKey chainTemplate [ ProjectionFixture.key "buk.builtin/i32" ]
+
                 { input with
                     Declarations = chainDeclaration :: input.Declarations
                     TypeApplications =
-                        [ { TypeKey = left
+                        [ { TypeKey = duplicate
                             TemplateKey = chainTemplate
                             ArgumentKeys = [ ProjectionFixture.key "buk.builtin/i32" ] }
-                          { TypeKey = right
+                          { TypeKey = duplicate
                             TemplateKey = chainTemplate
                             ArgumentKeys = [ ProjectionFixture.key "buk.builtin/i32" ] } ] }
 
@@ -1848,16 +2114,19 @@ type ProjectionCoreTests() =
             | result -> failwithf "expected duplicate application shape rejection, got %A" result
 
             let chain =
-                [ 0..11999 ]
-                |> List.map (fun index -> ProjectionFixture.key $"model.core/type-application/n{index:D5}")
-                |> List.mapi (fun index key ->
-                    { TypeKey = key
-                      TemplateKey = chainTemplate
-                      ArgumentKeys =
-                        [ if index = 0 then
-                              ProjectionFixture.key "buk.builtin/i32"
-                          else
-                              ProjectionFixture.key $"model.core/type-application/n{index - 1:D5}" ] })
+                (0, ProjectionFixture.key "buk.builtin/i32")
+                |> List.unfold (fun (index, argument) ->
+                    if index = 12000 then
+                        None
+                    else
+                        let key = Projection.typeApplicationKey chainTemplate [ argument ]
+
+                        Some(
+                            { TypeKey = key
+                              TemplateKey = chainTemplate
+                              ArgumentKeys = [ argument ] },
+                            (index + 1, key)
+                        ))
 
             let acyclic =
                 { input with

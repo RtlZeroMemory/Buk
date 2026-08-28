@@ -4,7 +4,10 @@ open Buk.Base
 
 type BuiltinTypes =
     { I32: TypeId
+      I64: TypeId
       U8: TypeId
+      U16: TypeId
+      U32: TypeId
       USize: TypeId
       Bool: TypeId
       Unit: TypeId
@@ -15,7 +18,11 @@ type BuiltinTypes =
       MutView: TypeId
       Span: TypeId
       MutableSpan: TypeId
-      List: TypeId }
+      List: TypeId
+      SmallList: TypeId
+      SmallListIterator: TypeId
+      OwnedArray: TypeId
+      StringView: TypeId }
 
 type SemanticContext =
     private
@@ -39,7 +46,7 @@ module SemanticContext =
           NextBody = 1
           NextLocal = 1
           NextCleanup = 1
-          NextType = 14
+          NextType = 21
           NextField = 1
           NextCase = 1
           NextInterface = 1
@@ -57,9 +64,33 @@ module SemanticContext =
               MutView = TypeId.create 10
               Span = TypeId.create 11
               MutableSpan = TypeId.create 12
-              List = TypeId.create 13 } }
+              List = TypeId.create 13
+              StringView = TypeId.create 14
+              I64 = TypeId.create 15
+              U16 = TypeId.create 16
+              U32 = TypeId.create 17
+              SmallList = TypeId.create 18
+              OwnedArray = TypeId.create 19
+              SmallListIterator = TypeId.create 20 } }
 
     let builtins context = context.Builtins
+
+    let reserveTypesThrough typeId context =
+        { context with
+            NextType = max context.NextType (TypeId.value typeId + 1) }
+
+    let merge left right =
+        { left with
+            NextModule = max left.NextModule right.NextModule
+            NextFunction = max left.NextFunction right.NextFunction
+            NextBody = max left.NextBody right.NextBody
+            NextLocal = max left.NextLocal right.NextLocal
+            NextCleanup = max left.NextCleanup right.NextCleanup
+            NextType = max left.NextType right.NextType
+            NextField = max left.NextField right.NextField
+            NextCase = max left.NextCase right.NextCase
+            NextInterface = max left.NextInterface right.NextInterface
+            NextConformance = max left.NextConformance right.NextConformance }
 
     let addModule context =
         ModuleId.create context.NextModule,

@@ -1,0 +1,8 @@
+[package]
+name = "Buk.Std.Platform"
+kind = "library"
+root = "src"
+
+[dependencies]
+kernel = { path = "../Std.Kernel" }
+sys = { path = "../Std.Sys" }

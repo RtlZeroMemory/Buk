@@ -4,6 +4,8 @@ open System
 open System.Collections.Generic
 open System.Diagnostics
 open System.IO
+open System.Security.Cryptography
+open System.Text
 open System.Text.RegularExpressions
 open System.Threading
 open Buk.Backend.Llvm
@@ -38,7 +40,10 @@ type SourceFreeConsumerFailure =
     | ConsumerVerification of string
 
 type SourceFreeConsumerCompilation =
-    { Hir: VerifiedHir
+    { Bound: BoundModule
+      ProjectionBound: BoundModule
+      ProjectionDeclarations: DeclarationContract list
+      Hir: VerifiedHir
       Mir: VerifiedCodegenReady
       Artifact: BackendArtifact }
 
@@ -306,6 +311,140 @@ type private CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor
 
 [<RequireQualifiedAccess>]
 module Service =
+    let private projectionCohort = "buk-0.1|projection-2|generic-ir-1|relation-1"
+
+    let private sourceFreeFailure =
+        function
+        | ConsumerDiagnostics diagnostics -> UserDiagnostics diagnostics
+        | problem -> InfrastructureFailure $"{problem}"
+
+    let private trustedStdSourceHashes =
+        Map.ofList
+            [ "Buk.Std.Memory", "0e3fc5dd341ec0d9f91005f5026dc7b7cffb099fabc8baecdcd92c3783258b5d"
+              "Buk.Std.Sys", "595d6f6266a638bb050f55d44a995ceb8266f4a8495e1283d372ef25b34ef765" ]
+
+    let private trustedStdPackage packageName source =
+        Map.tryFind packageName trustedStdSourceHashes
+        |> Option.contains (ContentHash.value (ContentHash.ofBytes source))
+
+    let private isTrustedStdPrimitiveName =
+        function
+        | "WriteStandardError"
+        | "WriteStandardOutput"
+        | "WriteStandardOutputBytes"
+        | "CurrentProcessArguments"
+        | "CurrentProcessId"
+        | "SpawnProcess"
+        | "WaitProcess"
+        | "CloseProcess"
+        | "EnvironmentVariableExists"
+        | "ProcessArgument"
+        | "NativeCodeUnit"
+        | "NativeCodeUnitEqualsByte"
+        | "OpenFileRead"
+        | "OpenFileReadUnits"
+        | "ReadFileChunk"
+        | "CloseFile"
+        | "FindFirstFile"
+        | "FindNextFile"
+        | "CloseFind"
+        | "FindDataIsDirectory"
+        | "FindDataIsReparsePoint"
+        | "WallClockTicks"
+        | "MonotonicTicks"
+        | "MonotonicFrequency" -> true
+        | _ -> false
+
+    let private authenticateStdPrimitives packageName (bound: BoundModule) =
+        if packageName = "Buk.Std.Memory" && bound.Name = "Std.Memory" then
+            let builtins = SemanticContext.builtins bound.Context
+
+            match
+                bound.Functions
+                |> List.tryFind (fun function' -> function'.Name = "TrustedUtf8View")
+            with
+            | Some function' when
+                not function'.Exported
+                && function'.Parameters.Length = 1
+                && function'.ResultType = builtins.StringView
+                ->
+                let parameter = function'.Parameters.Head
+
+                let statements =
+                    function'.Body.Statements
+                    |> List.map (function
+                        | BoundReturn(local, _, origin) ->
+                            BoundReturn(
+                                local,
+                                { Kind =
+                                    BoundUnary(
+                                        BoundSpanUtf8View,
+                                        { Kind = BoundLocal parameter.LocalId
+                                          Type = parameter.Type
+                                          Origin = origin }
+                                    )
+                                  Type = builtins.StringView
+                                  Origin = origin },
+                                origin
+                            )
+                        | statement -> statement)
+
+                Ok
+                    { bound with
+                        Functions =
+                            bound.Functions
+                            |> List.map (fun candidate ->
+                                if candidate.FunctionId = function'.FunctionId then
+                                    { candidate with
+                                        Body =
+                                            { candidate.Body with
+                                                Statements = statements } }
+                                else
+                                    candidate) }
+            | _ -> Error "authenticated Std.Memory UTF-8 bridge has the wrong declaration shape"
+        elif packageName = "Buk.Std.Sys" && bound.Name = "Std.Sys" then
+            Ok
+                { bound with
+                    Functions =
+                        bound.Functions
+                        |> List.map (fun function' ->
+                            if isTrustedStdPrimitiveName function'.Name then
+                                { function' with
+                                    Pure = false
+                                    NoAlloc = function'.Name <> "CurrentProcessArguments" }
+                            else
+                                function') }
+        else
+            Ok bound
+
+    let private trustedStdPrimitives packageName (bound: BoundModule) =
+        if packageName = "Buk.Std.Sys" && bound.Name = "Std.Sys" then
+            bound.Functions
+            |> List.choose (fun function' ->
+                if isTrustedStdPrimitiveName function'.Name then
+                    Some(function'.FunctionId, function'.Name)
+                else
+                    None)
+            |> Map.ofList
+        else
+            Map.empty
+
+    let private usesSystemLibrary body =
+        let mir = Pipeline.value body
+        let builtins = Pipeline.builtins body
+
+        mir.ModuleName = "Std.Sys"
+        || (mir.Functions
+            |> List.exists (fun function' ->
+                (function'.Parameters
+                 |> List.exists (fun parameter -> parameter.Type = builtins.Allocator))
+                || (function'.Blocks
+                    |> List.exists (fun block ->
+                        match block.Terminator with
+                        | Some(MirSystemBoxAllocate _)
+                        | Some(MirSystemListReserve _) -> true
+                        | _ -> false))))
+
     let private projectDiagnostic category (problem: ProjectError) : Diagnostic =
         { Id = problem.Id
           Category = category
@@ -331,6 +470,12 @@ module Service =
         else
             None
 
+    let private toolchainIdentity linker =
+        let linkerHash =
+            File.ReadAllBytes linker |> ContentHash.ofBytes |> ContentHash.value
+
+        $"dotnet-10.0.303|llvm-20.1.2|lld-link:{linkerHash}"
+
     let projectPackageInterface package cohort builtins (boundModule: BoundModule) targets tooling native =
         let projectionEntry =
             boundModule.Functions
@@ -350,51 +495,71 @@ module Service =
         projectPackageInterface package cohort builtins boundModule targets tooling native
         |> Result.bind (fun input -> Projection.emit trustKey path input)
 
-    let loadSourceFreeDependency trustKey package cohort bundlePath =
+    let private rehydrateSourceFreeDependency initialContext cohort bundle =
+        let mutable context = initialContext
+
+        let locals =
+            Projection.declarations bundle
+            |> List.collect (fun declaration ->
+                let local, next =
+                    match declaration.Shape with
+                    | FunctionDeclaration _ ->
+                        let value, next = SemanticContext.addFunction context
+                        let body, next = SemanticContext.addBody next
+                        RehydratedFunction(value, body), next
+                    | InterfaceDeclaration _ ->
+                        let value, next = SemanticContext.addInterface context
+                        RehydratedInterface value, next
+                    | TypeDeclaration _ ->
+                        let value, next = SemanticContext.addType context
+                        RehydratedType value, next
+
+                context <- next
+
+                let nested =
+                    match declaration.Shape with
+                    | InterfaceDeclaration interface' ->
+                        interface'.Methods
+                        |> List.map (fun method' ->
+                            let functionId, next = SemanticContext.addFunction context
+                            let bodyId, next = SemanticContext.addBody next
+                            context <- next
+                            method'.MemberKey, RehydratedFunction(functionId, bodyId))
+                    | _ -> []
+
+                (declaration.DeclarationKey, local) :: nested)
+            |> Map.ofList
+
+        { Bundle = bundle
+          Cohort = cohort
+          Context = context
+          LocalDeclarations = locals }
+
+    let private loadSourceFreeDependencyWithContext trustKey package cohort bundlePath context =
         Projection.openBundle bundlePath
         |> Result.bind (Projection.authenticate trustKey package cohort)
         |> Result.bind Projection.verify
-        |> Result.map (fun bundle ->
-            let mutable context = SemanticContext.create ()
+        |> Result.map (rehydrateSourceFreeDependency context cohort)
 
-            let locals =
-                Projection.declarations bundle
-                |> List.collect (fun declaration ->
-                    let local, next =
-                        match declaration.Shape with
-                        | FunctionDeclaration _ ->
-                            let value, next = SemanticContext.addFunction context
-                            let body, next = SemanticContext.addBody next
-                            RehydratedFunction(value, body), next
-                        | InterfaceDeclaration _ ->
-                            let value, next = SemanticContext.addInterface context
-                            RehydratedInterface value, next
-                        | TypeDeclaration _ ->
-                            let value, next = SemanticContext.addType context
-                            RehydratedType value, next
-
-                    context <- next
-
-                    let nested =
-                        match declaration.Shape with
-                        | InterfaceDeclaration interface' ->
-                            interface'.Methods
-                            |> List.map (fun method' ->
-                                let functionId, next = SemanticContext.addFunction context
-                                let bodyId, next = SemanticContext.addBody next
-                                context <- next
-                                method'.MemberKey, RehydratedFunction(functionId, bodyId))
-                        | _ -> []
-
-                    (declaration.DeclarationKey, local) :: nested)
-                |> Map.ofList
-
-            { Bundle = bundle
-              Cohort = cohort
-              Context = context
-              LocalDeclarations = locals })
+    let loadSourceFreeDependency trustKey package cohort bundlePath =
+        loadSourceFreeDependencyWithContext trustKey package cohort bundlePath (SemanticContext.create ())
 
     let compileSourceFree requiredDeclarations dependency =
+        let declarations = Projection.declarations dependency.Bundle
+
+        let cleanupByOwner =
+            declarations
+            |> List.choose (fun contract ->
+                match contract.Shape with
+                | FunctionDeclaration function' when function'.IsCleanup ->
+                    function'.Parameters
+                    |> List.tryHead
+                    |> Option.map (fun parameter -> parameter.TypeKey, contract.DeclarationKey)
+                | _ -> None)
+            |> List.groupBy fst
+            |> List.map (fun (owner, values) -> owner, values |> List.map snd)
+            |> Map.ofList
+
         let require key =
             match Map.tryFind key dependency.LocalDeclarations, Projection.findDeclaration key dependency.Bundle with
             | Some _, Some declaration -> Ok declaration
@@ -457,8 +622,37 @@ module Service =
                     let prerequisites =
                         match contract.Shape with
                         | TypeDeclaration type' ->
-                            (type'.Fields |> List.map _.TypeKey)
+                            let memberOwners =
+                                contract.DeclarationKey
+                                :: (applicationsByKey
+                                    |> Map.values
+                                    |> Seq.choose (fun application ->
+                                        if application.TemplateKey = contract.DeclarationKey then
+                                            Some application.TypeKey
+                                        else
+                                            None)
+                                    |> Seq.toList)
+
+                            (match type'.Kind with
+                             | OpaqueContract representation -> [ representation ]
+                             | _ -> [])
+                            @ (type'.Fields |> List.map _.TypeKey)
                             @ (type'.Cases |> List.collect _.Fields |> List.map _.TypeKey)
+                            @ (Map.tryFind contract.DeclarationKey cleanupByOwner |> Option.defaultValue [])
+                            @ (declarations
+                               |> List.choose (fun candidate ->
+                                   match candidate.Shape with
+                                   | FunctionDeclaration _ when
+                                       memberOwners
+                                       |> List.exists (fun owner ->
+                                           (StableKey.value candidate.DeclarationKey)
+                                               .StartsWith(
+                                                   StableKey.value owner + "/member/",
+                                                   StringComparison.Ordinal
+                                               ))
+                                       ->
+                                       Some candidate.DeclarationKey
+                                   | _ -> None))
                         | FunctionDeclaration function' ->
                             function'.ResultType :: (function'.FailureType |> Option.toList)
                             @ (function'.Parameters |> List.map _.TypeKey)
@@ -548,6 +742,7 @@ module Service =
                             Projection.verifyConformanceSemantics
                                 (fun hash -> Map.tryFind hash descriptors)
                                 contracts
+                                (Projection.typeApplications dependency.Bundle)
                                 conformance
                             |> function
                                 | Ok() -> None
@@ -616,9 +811,38 @@ module Service =
                                                    | TransferredContract _ -> None)))))
                                 |> Set.ofList
 
+                            let allTypeApplications =
+                                Projection.typeApplications dependency.Bundle
+                                @ (generics |> List.collect _.PrivateTypeApplications)
+
+                            let allFixedArrays =
+                                Projection.fixedArrays dependency.Bundle
+                                @ (generics |> List.collect _.PrivateFixedArrays)
+
+                            let genericPublicTypeKeys = HashSet<StableKey>(genericPublicKeys)
+                            let mutable genericTypesChanged = true
+
+                            while genericTypesChanged do
+                                genericTypesChanged <- false
+
+                                for application in allTypeApplications do
+                                    if genericPublicTypeKeys.Contains application.TypeKey then
+                                        genericTypesChanged <-
+                                            genericPublicTypeKeys.Add application.TemplateKey || genericTypesChanged
+
+                                        for argument in application.ArgumentKeys do
+                                            genericTypesChanged <-
+                                                genericPublicTypeKeys.Add argument || genericTypesChanged
+
+                                for array in allFixedArrays do
+                                    if genericPublicTypeKeys.Contains array.TypeKey then
+                                        genericTypesChanged <-
+                                            genericPublicTypeKeys.Add array.ElementTypeKey || genericTypesChanged
+
                             let genericPublicContracts =
                                 Projection.declarations dependency.Bundle
-                                |> List.filter (fun contract -> genericPublicKeys.Contains contract.DeclarationKey)
+                                |> List.filter (fun contract ->
+                                    genericPublicTypeKeys.Contains contract.DeclarationKey)
 
                             let canonical key values =
                                 values
@@ -651,14 +875,6 @@ module Service =
                                     (fun (value: DeclarationContract) -> value.DeclarationKey)
                                     (contracts @ genericPublicContracts @ privateContracts))
                             |> Result.bind (fun contracts ->
-                                let allTypeApplications =
-                                    Projection.typeApplications dependency.Bundle
-                                    @ (generics |> List.collect _.PrivateTypeApplications)
-
-                                let allFixedArrays =
-                                    Projection.fixedArrays dependency.Bundle
-                                    @ (generics |> List.collect _.PrivateFixedArrays)
-
                                 let typeRoots = Collections.Generic.HashSet<StableKey>()
                                 let addType key = typeRoots.Add key |> ignore
 
@@ -678,7 +894,12 @@ module Service =
                                         | FunctionDeclaration function' ->
                                             function'.GenericParameters |> List.map snd
                                         | InterfaceDeclaration interface' ->
-                                            interface'.GenericParameters |> List.map snd)
+                                            interface'.SelfTypeKey
+                                            :: ((interface'.GenericParameters |> List.map snd)
+                                                @ (interface'.AssociatedTypes |> List.map (fun (_, key, _) -> key))
+                                                @ (interface'.Methods
+                                                   |> List.collect (fun method' ->
+                                                       method'.GenericParameters |> List.map snd))))
                                     |> fun keys ->
                                         keys
                                         @ (generics
@@ -713,6 +934,10 @@ module Service =
 
                                     match contract.Shape with
                                     | TypeDeclaration type' ->
+                                        match type'.Kind with
+                                        | OpaqueContract representation -> addType representation
+                                        | _ -> ()
+
                                         type'.GenericParameters |> List.iter (snd >> addType)
                                         type'.Fields |> List.iter (_.TypeKey >> addType)
                                         type'.Cases |> List.collect _.Fields |> List.iter (_.TypeKey >> addType)
@@ -729,6 +954,13 @@ module Service =
                                         |> List.iter (fun (_, key, value) ->
                                             addType key
                                             value |> Option.iter addType)
+
+                                        interface'.Methods
+                                        |> List.iter (fun method' ->
+                                            method'.GenericParameters |> List.iter (snd >> addType)
+                                            method'.Parameters |> List.iter (_.TypeKey >> addType)
+                                            addType method'.ResultType
+                                            method'.FailureType |> Option.iter addType)
 
                                 let mutable typeClosureChanged = true
 
@@ -843,8 +1075,19 @@ module Service =
     let dependencyLoadedSections dependency =
         Projection.loadedSections dependency.Bundle
 
-    let compileSourceFreeConsumer target fileId source requiredDeclarations dependency =
-        let overlay =
+    let private compileSourceFreeModules borrowDiagnostics requireExecutable package target fileId source dependencies =
+        let packageName = package |> Option.map StableKey.value |> Option.defaultValue ""
+
+        let trustedPackageName =
+            if trustedStdPackage packageName source then
+                packageName
+            else
+                ""
+
+        let mutable librarySymbols = Map.empty
+        let mutable compiledBound = None
+
+        let dependencyOverlay (_, dependency: SourceFreeDependency) =
             if not (Target.isAdmitted target) then
                 Error(WrongTarget $"BKI502 target '{target.Triple}' is not admitted")
             else
@@ -886,15 +1129,70 @@ module Service =
                     else
                         Ok value)
 
+        let overlay =
+            dependencies
+            |> List.map dependencyOverlay
+            |> List.fold
+                (fun state value ->
+                    state
+                    |> Result.bind (fun accumulated -> value |> Result.map (fun overlay -> overlay :: accumulated)))
+                (Ok [])
+            |> Result.bind (fun overlays ->
+                let layouts =
+                    overlays
+                    |> List.collect _.Layouts
+                    |> List.groupBy fst
+                    |> List.map (fun (key, values) -> key, values |> List.map snd |> List.distinct)
+
+                match layouts |> List.tryFind (snd >> List.length >> (<>) 1) with
+                | Some(key, _) ->
+                    Error(VerificationFailed $"BKI503 target layouts disagree for '{StableKey.value key}'")
+                | None ->
+                    Ok(
+                        Projection.targetOverlay
+                            target.Triple
+                            64
+                            (layouts |> List.map (fun (key, values) -> key, values.Head))
+                    ))
+
         overlay
         |> Result.mapError DependencyFailure
         |> Result.bind (fun targetOverlay ->
-            compileSourceFree requiredDeclarations dependency
+            dependencies
+            |> List.map (fun (required, dependency) -> compileSourceFree required dependency)
+            |> List.fold
+                (fun state value ->
+                    state
+                    |> Result.bind (fun accumulated ->
+                        value |> Result.map (fun compilation -> compilation :: accumulated)))
+                (Ok [])
             |> Result.mapError DependencyFailure
-            |> Result.bind (fun compilation ->
-                let mutable context = dependency.Context
+            |> Result.bind (fun compilations ->
+                let compilation =
+                    { Contracts = compilations |> List.collect _.Contracts |> List.distinctBy _.DeclarationKey
+                      TypeApplications = compilations |> List.collect _.TypeApplications |> List.distinctBy _.TypeKey
+                      FixedArrays = compilations |> List.collect _.FixedArrays |> List.distinctBy _.TypeKey
+                      Conformances = compilations |> List.collect _.Conformances |> List.distinctBy _.ConformanceKey
+                      Relations = compilations |> List.collect _.Relations |> List.distinctBy _.Hash
+                      Generics = compilations |> List.collect _.Generics |> List.distinctBy _.Hash
+                      PublicContract =
+                        compilations
+                        |> List.map (_.PublicContract >> ContentHash.value)
+                        |> String.concat "|"
+                        |> ContentHash.ofString }
+
+                let mutable context =
+                    dependencies
+                    |> List.tryLast
+                    |> Option.map (snd >> _.Context)
+                    |> Option.defaultWith SemanticContext.create
+
                 let builtins = SemanticContext.builtins context
-                let mutable localDeclarations = dependency.LocalDeclarations
+
+                let mutable localDeclarations =
+                    dependencies
+                    |> List.collect (snd >> _.LocalDeclarations >> Map.toList)
+                    |> Map.ofList
 
                 for contract in compilation.Contracts do
                     if not (localDeclarations.ContainsKey contract.DeclarationKey) then
@@ -931,10 +1229,14 @@ module Service =
 
                 let builtinTypes =
                     [ "buk.builtin/i32", builtins.I32
+                      "buk.builtin/i64", builtins.I64
                       "buk.builtin/u8", builtins.U8
+                      "buk.builtin/u16", builtins.U16
+                      "buk.builtin/u32", builtins.U32
                       "buk.builtin/usize", builtins.USize
                       "buk.builtin/bool", builtins.Bool
                       "buk.builtin/Unit", builtins.Unit
+                      "buk.builtin/StringView", builtins.StringView
                       "buk.builtin/Allocator", builtins.Allocator
                       "buk.builtin/AllocError", builtins.AllocError
                       "buk.builtin/Box", builtins.Box
@@ -942,7 +1244,10 @@ module Service =
                       "buk.builtin/MutView", builtins.MutView
                       "buk.builtin/Span", builtins.Span
                       "buk.builtin/MutableSpan", builtins.MutableSpan
-                      "buk.builtin/List", builtins.List ]
+                      "buk.builtin/List", builtins.List
+                      "buk.builtin/SmallList", builtins.SmallList
+                      "buk.builtin/SmallListIterator", builtins.SmallListIterator
+                      "buk.builtin/OwnedArray", builtins.OwnedArray ]
                     |> List.choose (fun (key, typeId) ->
                         StableKey.create key |> Result.toOption |> Option.map (fun key -> key, typeId))
                     |> Map.ofList
@@ -962,7 +1267,12 @@ module Service =
                         context <- next
                         types <- Map.add key typeId types
 
-                compilation.TypeApplications
+                let typeApplications =
+                    compilation.TypeApplications
+                    @ (compilation.Generics |> List.collect _.PrivateTypeApplications)
+                    |> List.distinctBy _.TypeKey
+
+                typeApplications
                 |> List.iter (fun application ->
                     ensureType application.TypeKey
                     ensureType application.TemplateKey
@@ -998,9 +1308,7 @@ module Service =
                     StableKey.create $"{StableKey.value prefix}/{category}/{name}"
                     |> Result.defaultWith (fun _ -> invalidOp "verified declaration produced an invalid nested key")
 
-                let typeContracts =
-                    (Projection.declarations dependency.Bundle @ compilation.Contracts)
-                    |> List.distinctBy _.DeclarationKey
+                let typeContracts = compilation.Contracts |> List.distinctBy _.DeclarationKey
 
                 let importedTypeDefinitions =
                     typeContracts
@@ -1019,7 +1327,21 @@ module Service =
                                       Type = fieldType
                                       Origin = TextRange.create 0 0 })
 
-                            let fields = shape.Fields |> List.map (field contract.DeclarationKey)
+                            let fields =
+                                let visible = shape.Fields |> List.map (field contract.DeclarationKey)
+
+                                match shape.Kind, visible with
+                                | OpaqueContract representation, [] ->
+                                    let fieldId, next = SemanticContext.addField context
+                                    context <- next
+                                    fieldsByKey[nestedKey contract.DeclarationKey "field" "Value"] <- fieldId
+
+                                    [ Some
+                                          { FieldId = fieldId
+                                            Name = "Value"
+                                            Type = resolveType representation
+                                            Origin = TextRange.create 0 0 } ]
+                                | _ -> visible
 
                             let cases =
                                 shape.Cases
@@ -1061,16 +1383,19 @@ module Service =
                                       Origin = TextRange.create 0 0 }
                         | _ -> None)
 
-                let applicationsByKey =
-                    compilation.TypeApplications
+                let mutable applicationsByKey =
+                    typeApplications
                     |> List.map (fun application -> application.TypeKey, application)
                     |> Map.ofList
 
-                let applicationsByShape =
-                    compilation.TypeApplications
+                let mutable applicationsByShape =
+                    typeApplications
                     |> List.map (fun application ->
                         (application.TemplateKey, application.ArgumentKeys), application.TypeKey)
                     |> Map.ofList
+
+                let expandedTypeApplications =
+                    ResizeArray<TypeApplicationContract>(typeApplications)
 
                 let mutable fixedArraysByKey =
                     compilation.FixedArrays
@@ -1088,9 +1413,18 @@ module Service =
                     typeContracts
                     |> List.collect (fun contract ->
                         match contract.Shape with
-                        | TypeDeclaration type' -> type'.GenericParameters |> List.map snd
+                        | TypeDeclaration type' ->
+                            if type'.GenericParameters.IsEmpty then
+                                []
+                            else
+                                contract.DeclarationKey :: (type'.GenericParameters |> List.map snd)
                         | FunctionDeclaration function' -> function'.GenericParameters |> List.map snd
-                        | InterfaceDeclaration interface' -> interface'.GenericParameters |> List.map snd)
+                        | InterfaceDeclaration interface' ->
+                            interface'.SelfTypeKey
+                            :: ((interface'.GenericParameters |> List.map snd)
+                                @ (interface'.AssociatedTypes |> List.map (fun (_, key, _) -> key))
+                                @ (interface'.Methods
+                                   |> List.collect (fun method' -> method'.GenericParameters |> List.map snd))))
                     |> Set.ofList
 
                 let symbolicTypes = Collections.Generic.HashSet<StableKey>(genericParameterKeys)
@@ -1099,7 +1433,7 @@ module Service =
                 while symbolicChanged do
                     symbolicChanged <- false
 
-                    for application in compilation.TypeApplications do
+                    for application in typeApplications do
                         if application.ArgumentKeys |> List.exists symbolicTypes.Contains then
                             symbolicChanged <- symbolicTypes.Add application.TypeKey || symbolicChanged
 
@@ -1108,13 +1442,40 @@ module Service =
                             symbolicChanged <- symbolicTypes.Add array.TypeKey || symbolicChanged
 
                 let symbolicApplicationTypes =
-                    compilation.TypeApplications
+                    typeApplications
                     |> List.choose (fun application ->
                         if symbolicTypes.Contains application.TypeKey then
                             Some(resolveType application.TypeKey)
                         else
                             None)
                     |> Set.ofList
+
+                let callableTypeKeys =
+                    typeContracts
+                    |> List.collect (fun contract ->
+                        match contract.Shape with
+                        | FunctionDeclaration function' ->
+                            function'.ResultType :: (function'.FailureType |> Option.toList)
+                            @ (function'.Parameters |> List.map _.TypeKey)
+                        | _ -> [])
+                    |> HashSet<StableKey>
+
+                let mutable callableTypesChanged = true
+
+                while callableTypesChanged do
+                    callableTypesChanged <- false
+
+                    for application in typeApplications do
+                        if callableTypeKeys.Contains application.TypeKey then
+                            callableTypesChanged <-
+                                callableTypeKeys.Add application.TemplateKey || callableTypesChanged
+
+                            for argument in application.ArgumentKeys do
+                                callableTypesChanged <- callableTypeKeys.Add argument || callableTypesChanged
+
+                    for array in compilation.FixedArrays do
+                        if callableTypeKeys.Contains array.TypeKey then
+                            callableTypesChanged <- callableTypeKeys.Add array.ElementTypeKey || callableTypesChanged
 
                 let substituteType _ substitution root =
                     let resolved = Collections.Generic.Dictionary<StableKey, StableKey>()
@@ -1159,13 +1520,37 @@ module Service =
                                         Map.add (element, array.Length) replacement fixedArraysByShape
 
                                     expandedFixedArrays.Add generated
+
+                                    if symbolicTypes.Contains element then
+                                        symbolicTypes.Add replacement |> ignore
+
                                     resolved[key] <- replacement
                             | Some application, _ ->
                                 let arguments = application.ArgumentKeys |> List.map value
 
-                                resolved[key] <-
-                                    Map.tryFind (application.TemplateKey, arguments) applicationsByShape
-                                    |> Option.defaultValue key
+                                match Map.tryFind (application.TemplateKey, arguments) applicationsByShape with
+                                | Some replacement -> resolved[key] <- replacement
+                                | None when arguments = application.ArgumentKeys -> resolved[key] <- key
+                                | None ->
+                                    let replacement = Projection.typeApplicationKey application.TemplateKey arguments
+
+                                    let generated =
+                                        { TypeKey = replacement
+                                          TemplateKey = application.TemplateKey
+                                          ArgumentKeys = arguments }
+
+                                    ensureType replacement
+                                    applicationsByKey <- Map.add replacement generated applicationsByKey
+
+                                    applicationsByShape <-
+                                        Map.add (application.TemplateKey, arguments) replacement applicationsByShape
+
+                                    expandedTypeApplications.Add generated
+
+                                    if arguments |> List.exists symbolicTypes.Contains then
+                                        symbolicTypes.Add replacement |> ignore
+
+                                    resolved[key] <- replacement
                         | None when active.Add key ->
                             pending.Push(key, true)
 
@@ -1181,7 +1566,8 @@ module Service =
                     value root
 
                 let importedApplicationDefinitions =
-                    compilation.TypeApplications
+                    expandedTypeApplications
+                    |> Seq.toList
                     |> List.choose (fun application ->
                         let kind =
                             match application.ArgumentKeys with
@@ -1193,7 +1579,16 @@ module Service =
                                 | "buk.builtin/Span" -> Some(SpanType(resolveType argument))
                                 | "buk.builtin/MutableSpan" -> Some(MutableSpanType(resolveType argument))
                                 | "buk.builtin/List" -> Some(ListType(resolveType argument))
+                                | "buk.builtin/SmallListIterator" -> Some(OpaqueType(resolveType argument))
+                                | "buk.builtin/OwnedArray" -> Some(OwnedArrayType(resolveType argument))
                                 | _ -> None
+                            | [ element; storage ] when
+                                StableKey.value application.TemplateKey = "buk.builtin/SmallList"
+                                ->
+                                fixedArraysByKey
+                                |> Map.tryFind storage
+                                |> Option.map (fun array ->
+                                    SmallListType(resolveType element, resolveType storage, array.Length))
                             | _ -> None
 
                         match kind with
@@ -1245,6 +1640,19 @@ module Service =
                                               Fields = case'.Fields |> List.map (field caseKey)
                                               Origin = TextRange.create 0 0 })
 
+                                    let fields =
+                                        match shape.Kind, shape.Fields with
+                                        | OpaqueContract representation, [] ->
+                                            let fieldId, next = SemanticContext.addField context
+                                            context <- next
+                                            fieldsByKey[nestedKey application.TypeKey "field" "Value"] <- fieldId
+
+                                            [ { FieldId = fieldId
+                                                Name = "Value"
+                                                Type = typeId representation
+                                                Origin = TextRange.create 0 0 } ]
+                                        | _ -> shape.Fields |> List.map (field application.TypeKey)
+
                                     Some
                                         { TypeId = resolveType application.TypeKey
                                           Name = StableKey.value application.TypeKey
@@ -1256,14 +1664,18 @@ module Service =
                                             | EnumContract -> EnumType
                                             | FlagsEnumContract -> FlagsEnumType
                                             | UnionContract -> UnionType
-                                            | OpaqueContract target -> OpaqueType(typeId target)
+                                            | OpaqueContract _ -> OpaqueType fields.Head.Type
                                           MoveOnlyRoot = shape.MoveOnlyRoot
                                           MustDropRoot = shape.MustDropRoot
-                                          Fields = shape.Fields |> List.map (field application.TypeKey)
+                                          Fields = fields
                                           Cases = cases
                                           Origin = TextRange.create 0 0 }
                                 | _ -> None))
-                    |> List.filter (fun definition -> not (symbolicApplicationTypes.Contains definition.TypeId))
+                    |> List.filter (fun definition ->
+                        not (symbolicApplicationTypes.Contains definition.TypeId)
+                        || (types
+                            |> Map.exists (fun key typeId ->
+                                typeId = definition.TypeId && callableTypeKeys.Contains key)))
 
                 let importedTypeDefinitions =
                     importedTypeDefinitions @ importedApplicationDefinitions
@@ -1291,7 +1703,8 @@ module Service =
                         | _ -> None)
 
                 let importedTypeApplications =
-                    compilation.TypeApplications
+                    expandedTypeApplications
+                    |> Seq.toList
                     |> List.map (fun application ->
                         let fieldIds, caseIds =
                             typeContracts
@@ -1304,7 +1717,7 @@ module Service =
                                         |> List.choose (fun field ->
                                             match
                                                 fieldsByKey.TryGetValue(
-                                                    nestedKey application.TemplateKey owner field.Name
+                                                    nestedKey contract.DeclarationKey owner field.Name
                                                 ),
                                                 fieldsByKey.TryGetValue(
                                                     nestedKey application.TypeKey owner field.Name
@@ -1314,7 +1727,21 @@ module Service =
                                                 Some(templateField, applicationField)
                                             | _ -> None)
 
-                                    let directFields = fields "field"
+                                    let directFields =
+                                        match shape.Kind with
+                                        | OpaqueContract _ ->
+                                            match
+                                                fieldsByKey.TryGetValue(
+                                                    nestedKey contract.DeclarationKey "field" "Value"
+                                                ),
+                                                fieldsByKey.TryGetValue(
+                                                    nestedKey application.TypeKey "field" "Value"
+                                                )
+                                            with
+                                            | (true, templateField), (true, applicationField) ->
+                                                [ templateField, applicationField ]
+                                            | _ -> []
+                                        | _ -> fields "field"
 
                                     let caseFields =
                                         shape.Cases
@@ -1322,7 +1749,7 @@ module Service =
                                             case'.Fields
                                             |> List.choose (fun field ->
                                                 let templateCase =
-                                                    nestedKey application.TemplateKey "case" case'.Name
+                                                    nestedKey contract.DeclarationKey "case" case'.Name
 
                                                 let applicationCase =
                                                     nestedKey application.TypeKey "case" case'.Name
@@ -1344,7 +1771,7 @@ module Service =
                                         |> List.choose (fun case' ->
                                             match
                                                 casesByKey.TryGetValue(
-                                                    nestedKey application.TemplateKey "case" case'.Name
+                                                    nestedKey contract.DeclarationKey "case" case'.Name
                                                 ),
                                                 casesByKey.TryGetValue(
                                                     nestedKey application.TypeKey "case" case'.Name
@@ -1364,6 +1791,7 @@ module Service =
                           FieldIds = fieldIds
                           CaseIds = caseIds
                           Concrete = not (symbolicTypes.Contains application.TypeKey) })
+                    |> List.distinctBy _.TypeId
 
                 let importedFixedArrays =
                     expandedFixedArrays
@@ -1498,6 +1926,19 @@ module Service =
                                   Methods = methods }
                         | _ -> None)
 
+                let canonicalDischargeInterfaces =
+                    compilation.Contracts
+                    |> List.choose (fun contract ->
+                        if
+                            StableKey.value contract.DeclarationKey = "Buk.Std.Memory/Std.Memory/interface/Discharge"
+                        then
+                            match Map.tryFind contract.DeclarationKey localDeclarations with
+                            | Some(RehydratedInterface interfaceId) -> Some interfaceId
+                            | _ -> None
+                        else
+                            None)
+                    |> Set.ofList
+
                 let importedConformances =
                     compilation.Conformances
                     |> List.choose (fun conformance ->
@@ -1506,6 +1947,8 @@ module Service =
                             let conformanceId, next = SemanticContext.addConformance context
                             context <- next
 
+                            let interface' = importedInterfaces |> List.find (_.InterfaceId >> (=) interfaceId)
+
                             let associatedTypes, associatedConsts, associatedRelations =
                                 (([], [], []), conformance.AssociatedItems)
                                 ||> List.fold (fun (types', consts, relations') (name, item) ->
@@ -1513,9 +1956,6 @@ module Service =
                                     | AssociatedTypeContract key ->
                                         (name, resolveType key) :: types', consts, relations'
                                     | AssociatedConstContract value ->
-                                        let interface' =
-                                            importedInterfaces |> List.find (_.InterfaceId >> (=) interfaceId)
-
                                         let _, typeId, _ =
                                             interface'.AssociatedConsts
                                             |> List.find (fun (item, _, _) -> item = name)
@@ -1539,9 +1979,15 @@ module Service =
                                   TargetTypeId = resolveType conformance.TargetTypeKey
                                   InterfaceId = interfaceId
                                   InterfaceArguments = conformance.InterfaceArguments |> List.map resolveType
-                                  AssociatedTypes = List.rev associatedTypes
-                                  AssociatedConsts = List.rev associatedConsts
-                                  AssociatedRelations = List.rev associatedRelations
+                                  AssociatedTypes =
+                                    interface'.AssociatedTypes
+                                    |> List.map (fun (name, _, _) -> associatedTypes |> List.find (fst >> (=) name))
+                                  AssociatedConsts =
+                                    interface'.AssociatedConsts
+                                    |> List.map (fun (name, _, _) -> associatedConsts |> List.find (fst >> (=) name))
+                                  AssociatedRelations =
+                                    interface'.AssociatedRelations
+                                    |> List.map (fun (name, _) -> associatedRelations |> List.find (fst >> (=) name))
                                   MethodBindings = bindings }
                         | _ -> None)
 
@@ -1675,8 +2121,22 @@ module Service =
                                         { FunctionId = functionId
                                           BodyId = bodyId
                                           Name = (StableKey.value definition.DefinitionKey).Split('/') |> Array.last
+                                          DeclarationKey = StableKey.value definition.DefinitionKey
                                           LinkName = StableKey.value definition.DefinitionKey
-                                          OwnerTypeId = None
+                                          OwnerTypeId =
+                                            types
+                                            |> Map.toSeq
+                                            |> Seq.tryPick (fun (key, typeId) ->
+                                                if
+                                                    (StableKey.value definition.DefinitionKey)
+                                                        .StartsWith(
+                                                            StableKey.value key + "/member/",
+                                                            StringComparison.Ordinal
+                                                        )
+                                                then
+                                                    Some typeId
+                                                else
+                                                    None)
                                           IsCleanup = definition.IsCleanup
                                           HasReceiver =
                                             definition.Parameters
@@ -1817,7 +2277,7 @@ module Service =
                                         { Body =
                                             { BodyId = bodyId
                                               FunctionId = functionId
-                                              OwnerTypeId = None
+                                              OwnerTypeId = header.Function.OwnerTypeId
                                               IsCleanup = definition.IsCleanup
                                               HasReceiver = header.Function.HasReceiver
                                               Pure = header.Pure
@@ -1915,6 +2375,7 @@ module Service =
                                         { FunctionId = functionId
                                           BodyId = bodyId
                                           Name = contract.Name
+                                          DeclarationKey = StableKey.value contract.DeclarationKey
                                           LinkName = contract.CodeSymbol |> Option.get
                                           IsCleanup = callable.IsCleanup
                                           OwnerTypeId =
@@ -1964,12 +2425,37 @@ module Service =
                             importedTemplates
                             importedInterfaces
                             importedConformances
+                            canonicalDischargeInterfaces
+                            (trustedPackageName = "Buk.Std.Memory")
                             context
                             tree
                         |> Result.mapError ConsumerDiagnostics
+                        |> Result.bind (fun bound ->
+                            authenticateStdPrimitives trustedPackageName bound
+                            |> Result.mapError ConsumerVerification)
                         |> Result.map (fun bound -> bound, importedHirTemplates, importedHirApplications)))
                 |> Result.bind (fun (bound, importedHirTemplates, importedHirApplications) ->
-                    EntryPoint.validateExecutable builtins bound
+                    compiledBound <- Some bound
+
+                    (if requireExecutable then
+                         EntryPoint.validateExecutable builtins bound
+                     else
+                         match package with
+                         | None -> Error []
+                         | Some package ->
+                             Projection.packageFunctionSymbols package bound
+                             |> Result.mapError (fun _ -> [])
+                             |> Result.bind (fun symbols ->
+                                 librarySymbols <- symbols
+
+                                 bound.Functions
+                                 |> List.tryHead
+                                 |> Option.orElseWith (fun () ->
+                                     bound.FunctionTemplates |> List.tryHead |> Option.map _.Function)
+                                 |> Option.map (fun entry -> { Module = bound; Main = entry })
+                                 |> function
+                                     | Some program -> Ok program
+                                     | None -> Error []))
                     |> Result.mapError ConsumerDiagnostics
                     |> Result.map (fun program -> program, importedHirTemplates, importedHirApplications))
                 |> Result.map (fun (program, importedHirTemplates, importedHirApplications) ->
@@ -1982,16 +2468,26 @@ module Service =
 
                     let mutable applicationContext = program.Module.Context
 
-                    let typeApplications =
+                    let mutable typeApplications =
                         hir.TypeApplications
                         |> List.map (fun application -> application.TypeId, application)
                         |> Map.ofList
 
-                    let typeApplicationsByKey =
+                    let mutable typeApplicationsByKey =
                         hir.TypeApplications
                         |> List.map (fun application ->
                             (application.TemplateTypeId, application.Arguments), application)
                         |> Map.ofList
+
+                    let generatedTypeApplications = ResizeArray<HirTypeApplication>()
+
+                    let symbolicTypes =
+                        (hir.TypeTemplates
+                         |> List.collect (fun template ->
+                             template.Definition.TypeId :: (template.Parameters |> List.map _.TypeId)))
+                        @ (hir.FunctionTemplates
+                           |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+                        |> Set.ofList
 
                     let fixedArrays =
                         Collections.Generic.Dictionary<TypeId, HirFixedArray>(
@@ -2007,7 +2503,7 @@ module Service =
 
                     let generatedFixedArrays = ResizeArray<HirFixedArray>()
 
-                    let substituteType _ substitution root =
+                    let substituteType concrete substitution root =
                         let resolved = Collections.Generic.Dictionary<TypeId, TypeId>()
                         let active = Collections.Generic.HashSet<TypeId>()
                         let pending = Collections.Generic.Stack<TypeId * bool>()
@@ -2051,11 +2547,49 @@ module Service =
                                 | Some application, _ ->
                                     let arguments = application.Arguments |> List.map value
 
-                                    resolved[typeId] <-
-                                        typeApplicationsByKey
-                                        |> Map.tryFind (application.TemplateTypeId, arguments)
-                                        |> Option.map _.TypeId
-                                        |> Option.defaultValue typeId
+                                    match
+                                        Map.tryFind (application.TemplateTypeId, arguments) typeApplicationsByKey
+                                    with
+                                    | Some replacement -> resolved[typeId] <- replacement.TypeId
+                                    | None when arguments = application.Arguments -> resolved[typeId] <- typeId
+                                    | None ->
+                                        let replacement, next = SemanticContext.addType applicationContext
+                                        applicationContext <- next
+
+                                        let fields =
+                                            application.FieldIds
+                                            |> List.map (fun (template, _) ->
+                                                let field, next = SemanticContext.addField applicationContext
+                                                applicationContext <- next
+                                                template, field)
+
+                                        let cases =
+                                            application.CaseIds
+                                            |> List.map (fun (template, _) ->
+                                                let case', next = SemanticContext.addCase applicationContext
+                                                applicationContext <- next
+                                                template, case')
+
+                                        let generated: HirTypeApplication =
+                                            { TypeId = replacement
+                                              TemplateTypeId = application.TemplateTypeId
+                                              Arguments = arguments
+                                              FieldIds = fields
+                                              CaseIds = cases
+                                              Concrete =
+                                                concrete
+                                                && (arguments |> List.forall (symbolicTypes.Contains >> not)) }
+
+                                        typeApplications <- Map.add replacement generated typeApplications
+
+                                        typeApplicationsByKey <-
+                                            Map.add
+                                                (application.TemplateTypeId, arguments)
+                                                generated
+                                                typeApplicationsByKey
+
+                                        generatedTypeApplications.Add generated
+                                        resolved[typeId] <- replacement
                             | None when active.Add typeId ->
                                 pending.Push(typeId, true)
 
@@ -2086,8 +2620,7 @@ module Service =
 
                                 (template.Definition.Fields
                                  @ (template.Definition.Cases |> List.collect _.Fields))
-                                |> List.iter (fun field ->
-                                    substituteType Set.empty substitution field.Type |> ignore)
+                                |> List.iter (fun field -> substituteType true substitution field.Type |> ignore)
                             | _ -> ()
 
                     let pending = Collections.Generic.Queue<HirFunctionApplication>()
@@ -2141,13 +2674,13 @@ module Service =
                                 |> Map.ofList
 
                             Hir.bodyTypes template.Body
-                            |> List.iter (substituteType Set.empty substitution >> ignore)
+                            |> List.iter (substituteType outer.Concrete substitution >> ignore)
 
                             for target in Hir.bodyCallTargets template.Body do
                                 match byId.TryGetValue target with
                                 | true, nested ->
                                     let arguments =
-                                        nested.Arguments |> List.map (substituteType Set.empty substitution)
+                                        nested.Arguments |> List.map (substituteType outer.Concrete substitution)
 
                                     let key = nested.TemplateFunctionId, arguments
 
@@ -2184,17 +2717,30 @@ module Service =
                                 { application with LocalIds = localIds })
 
                     { hir with
+                        TypeApplications = hir.TypeApplications @ (generatedTypeApplications |> Seq.toList)
                         FunctionTemplates = importedHirTemplates @ hir.FunctionTemplates
                         FunctionApplications = applications
                         FixedArrays = hir.FixedArrays @ (generatedFixedArrays |> Seq.toList) })
-                |> Result.bind (Hir.verify builtins >> Result.mapError ConsumerVerification)
+                |> Result.bind (
+                    (if requireExecutable then
+                         Hir.verify builtins
+                     else
+                         Hir.verifyLibrary builtins)
+                    >> Result.mapError ConsumerVerification
+                )
                 |> Result.bind (fun hir ->
-                    Pipeline.lower builtins hir
-                    |> Pipeline.instantiate
-                    |> Result.bind Pipeline.specialize
-                    |> Result.bind Pipeline.primitive
-                    |> Result.bind Pipeline.codegenReady
-                    |> Result.mapError ConsumerVerification
+                    let generic = Pipeline.lower builtins hir
+
+                    (match Pipeline.instantiate generic with
+                     | Error problem when problem = "MIR061 conflicting imported boundary relation" ->
+                         match borrowDiagnostics |> Option.map (fun diagnostics -> diagnostics generic) with
+                         | Some(_ :: _ as diagnostics) -> Error(ConsumerDiagnostics diagnostics)
+                         | _ -> Error(ConsumerVerification problem)
+                     | Error problem -> Error(ConsumerVerification problem)
+                     | Ok instantiated -> Ok instantiated)
+                    |> Result.bind (Pipeline.specialize >> Result.mapError ConsumerVerification)
+                    |> Result.bind (Pipeline.primitive >> Result.mapError ConsumerVerification)
+                    |> Result.bind (Pipeline.codegenReady >> Result.mapError ConsumerVerification)
                     |> Result.bind (fun mir ->
                         Abi.plan target mir
                         |> Result.bind (fun unit ->
@@ -2204,25 +2750,98 @@ module Service =
                             let mismatch =
                                 targetOverlay.Layouts
                                 |> List.tryPick (fun (key, contract) ->
-                                    match Map.tryFind key types with
-                                    | None -> None
-                                    | Some typeId ->
-                                        match Map.tryFind typeId planned with
-                                        | Some layout when
-                                            layout.Size = contract.Size && layout.Alignment = contract.Alignment
-                                            ->
-                                            None
-                                        | Some _ -> Some(StableKey.value key)
-                                        | None -> None)
+                                    if contract.Size = 0 && contract.Alignment = 1 then
+                                        None
+                                    else
+                                        match Map.tryFind key types with
+                                        | None -> None
+                                        | Some typeId ->
+                                            match Map.tryFind typeId planned with
+                                            | Some layout when
+                                                layout.Size = contract.Size
+                                                && layout.Alignment = contract.Alignment
+                                                ->
+                                                None
+                                            | Some _ -> Some(StableKey.value key)
+                                            | None -> None)
 
                             match mismatch with
                             | Some key -> Error $"BKI503 target layout mismatch for '{key}'"
-                            | None -> Backend.emitObject unit)
+                            | None when requireExecutable -> Backend.emitObject unit
+                            | None ->
+                                Backend.emitTrustedLibraryObject
+                                    librarySymbols
+                                    (trustedStdPrimitives trustedPackageName compiledBound.Value)
+                                    unit)
                         |> Result.mapError ConsumerVerification
                         |> Result.map (fun artifact ->
-                            { Hir = hir
+                            let localTypeNames =
+                                (compiledBound.Value.Types |> List.map _.Name)
+                                @ (compiledBound.Value.TypeTemplates |> List.map _.Definition.Name)
+                                |> Set.ofList
+
+                            let projectionBound =
+                                { compiledBound.Value with
+                                    TypeTemplates =
+                                        ((importedTypeTemplates
+                                          |> List.filter (fun template ->
+                                              not (localTypeNames.Contains template.Definition.Name))
+                                          |> List.map (fun template ->
+                                              { template with
+                                                  Definition =
+                                                      { template.Definition with
+                                                          Exported = false } }))
+                                         @ compiledBound.Value.TypeTemplates)
+                                        |> List.distinctBy _.Definition.TypeId
+                                    TypeApplications =
+                                        (importedTypeApplications @ compiledBound.Value.TypeApplications)
+                                        |> List.distinctBy _.TypeId
+                                    FixedArrays =
+                                        (importedFixedArrays @ compiledBound.Value.FixedArrays)
+                                        |> List.distinctBy _.TypeId }
+
+                            { Bound = compiledBound.Value
+                              ProjectionBound = projectionBound
+                              ProjectionDeclarations = compilation.Contracts
+                              Hir = hir
                               Mir = mir
                               Artifact = artifact })))))
+
+    let private compileSourceFreeModule requireExecutable package target fileId source requiredDeclarations dependency =
+        compileSourceFreeModules
+            None
+            requireExecutable
+            package
+            target
+            fileId
+            source
+            [ requiredDeclarations, dependency ]
+
+    let compileSourceFreeConsumer target fileId source requiredDeclarations dependency =
+        compileSourceFreeModule true None target fileId source requiredDeclarations dependency
+
+    let compilePublishedSourceFree target fileId source packages =
+        match findLinker () with
+        | None -> Error(ConsumerVerification "TOOL001 lld-link.exe was not found")
+        | Some linker ->
+            let trustKey = SHA256.HashData(Encoding.UTF8.GetBytes(toolchainIdentity linker))
+
+            let rec load context dependencies remaining =
+                match remaining with
+                | [] -> Ok(List.rev dependencies)
+                | (package, path, names) :: rest ->
+                    loadSourceFreeDependencyWithContext trustKey package projectionCohort path context
+                    |> Result.mapError (sprintf "%A" >> ConsumerVerification)
+                    |> Result.bind (fun dependency ->
+                        let required =
+                            Projection.declarations dependency.Bundle
+                            |> List.filter (fun declaration -> names |> List.contains declaration.Name)
+                            |> List.map _.DeclarationKey
+
+                        load dependency.Context ((required, dependency) :: dependencies) rest)
+
+            load (SemanticContext.create ()) [] packages
+            |> Result.bind (compileSourceFreeModules None true None target fileId source)
 
     let dependencyTarget target hash dependency =
         if not (Target.isAdmitted target) then
@@ -2240,10 +2859,7 @@ module Service =
         | Error problem, _ -> Error(UserDiagnostics [ projectDiagnostic Unsupported problem ])
         | _, None -> Error(InfrastructureFailure "TOOL001 lld-link.exe was not found")
         | Ok target, Some linker ->
-            let linkerHash =
-                File.ReadAllBytes linker |> ContentHash.ofBytes |> ContentHash.value
-
-            let toolchain = $"dotnet-10.0.303|llvm-20.1.2|lld-link:{linkerHash}"
+            let toolchain = toolchainIdentity linker
 
             match Loader.load manifestPath target "release" toolchain with
             | Ok snapshot -> Ok(CompilerSession(snapshot, QueryExecutor()), Path.GetFullPath linker)
@@ -2310,31 +2926,522 @@ module Service =
             |> Result.bind (fun _ -> session.CodegenUnit())
             |> Result.map (fun _ -> session.Queries.Records()))
 
+    let private projectionTarget
+        (snapshot: WorkspaceSnapshot)
+        (builtins: BuiltinTypes)
+        (bound: BoundModule)
+        (unit: CodegenUnit)
+        (projection: ProjectionInput)
+        =
+        let keys = Dictionary<TypeId, StableKey>()
+
+        [ builtins.I32, "buk.builtin/i32"
+          builtins.I64, "buk.builtin/i64"
+          builtins.U8, "buk.builtin/u8"
+          builtins.U16, "buk.builtin/u16"
+          builtins.U32, "buk.builtin/u32"
+          builtins.USize, "buk.builtin/usize"
+          builtins.Bool, "buk.builtin/bool"
+          builtins.Unit, "buk.builtin/Unit"
+          builtins.StringView, "buk.builtin/StringView"
+          builtins.Allocator, "buk.builtin/Allocator"
+          builtins.AllocError, "buk.builtin/AllocError"
+          builtins.Box, "buk.builtin/Box"
+          builtins.View, "buk.builtin/View"
+          builtins.MutView, "buk.builtin/MutView"
+          builtins.Span, "buk.builtin/Span"
+          builtins.MutableSpan, "buk.builtin/MutableSpan"
+          builtins.List, "buk.builtin/List"
+          builtins.SmallList, "buk.builtin/SmallList"
+          builtins.SmallListIterator, "buk.builtin/SmallListIterator"
+          builtins.OwnedArray, "buk.builtin/OwnedArray" ]
+        |> List.iter (fun (typeId, value) ->
+            keys[typeId] <-
+                StableKey.create value
+                |> Result.defaultWith (fun _ -> invalidOp "invalid builtin key"))
+
+        let declarationKeys =
+            projection.Declarations
+            |> List.choose (fun declaration ->
+                match declaration.Shape with
+                | TypeDeclaration _ -> Some(declaration.Name, declaration.DeclarationKey)
+                | _ -> None)
+            |> Map.ofList
+
+        for definition in bound.Types do
+            Map.tryFind definition.Name declarationKeys
+            |> Option.iter (fun key -> keys[definition.TypeId] <- key)
+
+        for template in bound.TypeTemplates do
+            Map.tryFind template.Definition.Name declarationKeys
+            |> Option.iter (fun key -> keys[template.Definition.TypeId] <- key)
+
+        let mutable changed = true
+
+        while changed do
+            changed <- false
+
+            for application in bound.TypeApplications do
+                if
+                    not (keys.ContainsKey application.TypeId)
+                    && keys.ContainsKey application.TemplateTypeId
+                then
+                    let arguments = application.Arguments |> List.map keys.TryGetValue
+
+                    if arguments |> List.forall fst then
+                        let argumentKeys = arguments |> List.map snd
+
+                        projection.TypeApplications
+                        |> List.tryFind (fun contract ->
+                            contract.TemplateKey = keys[application.TemplateTypeId]
+                            && contract.ArgumentKeys = argumentKeys)
+                        |> Option.iter (fun contract ->
+                            keys[application.TypeId] <- contract.TypeKey
+                            changed <- true)
+
+            for array in bound.FixedArrays do
+                if not (keys.ContainsKey array.TypeId) && keys.ContainsKey array.ElementTypeId then
+                    projection.FixedArrays
+                    |> List.tryFind (fun contract ->
+                        contract.ElementTypeKey = keys[array.ElementTypeId]
+                        && contract.Length = array.Length)
+                    |> Option.iter (fun contract ->
+                        keys[array.TypeId] <- contract.TypeKey
+                        changed <- true)
+
+        let required =
+            ((projection.Declarations
+              |> List.choose (fun declaration ->
+                  match declaration.Shape with
+                  | TypeDeclaration { Kind = OpaqueContract _ } -> None
+                  | TypeDeclaration _ -> Some declaration.DeclarationKey
+                  | _ -> None))
+             @ (projection.TypeApplications |> List.map _.TypeKey))
+            @ (projection.FixedArrays |> List.map _.TypeKey)
+            |> Set.ofList
+
+        let concreteLayouts =
+            unit.Layout.Types
+            |> List.choose (fun layout ->
+                match keys.TryGetValue layout.TypeId with
+                | true, key when required.Contains key ->
+                    Some(
+                        key,
+                        { Size = layout.Size
+                          Alignment = layout.Alignment }
+                    )
+                | _ -> None)
+            |> List.distinctBy fst
+
+        let concreteKeys = concreteLayouts |> List.map fst |> Set.ofList
+
+        let symbolicLayouts =
+            (projection.Declarations
+             |> List.choose (fun declaration ->
+                 match declaration.Shape with
+                 | TypeDeclaration({ Kind = OpaqueContract _ } as type') -> None
+                 | TypeDeclaration type' when
+                     not type'.GenericParameters.IsEmpty
+                     && not (concreteKeys.Contains declaration.DeclarationKey)
+                     ->
+                     Some declaration.DeclarationKey
+                 | _ -> None))
+            @ (bound.TypeApplications
+               |> List.choose (fun application ->
+                   match keys.TryGetValue application.TypeId with
+                   | true, key when not application.Concrete && not (concreteKeys.Contains key) -> Some key
+                   | _ -> None))
+            @ (projection.TypeApplications
+               |> List.choose (fun application ->
+                   if concreteKeys.Contains application.TypeKey then
+                       None
+                   else
+                       Some application.TypeKey))
+            |> List.distinct
+            |> List.map (fun key -> key, { Size = 0; Alignment = 1 })
+
+        let layouts = concreteLayouts @ symbolicLayouts
+
+        if layouts |> List.map fst |> Set.ofList <> required then
+            let missing =
+                Set.difference required (layouts |> List.map fst |> Set.ofList)
+                |> Set.toList
+                |> List.map StableKey.value
+                |> String.concat ", "
+
+            Error(InfrastructureFailure $"BKI504 target layout coverage is incomplete: {missing}")
+        else
+            Ok(Projection.targetOverlay snapshot.Target.Triple 64 layouts)
+
+    let private compileLeafLibrary trustKey cohort outputRoot (snapshot: WorkspaceSnapshot) =
+        let context = SemanticContext.create ()
+        let builtins = SemanticContext.builtins context
+        let source = Encoding.UTF8.GetBytes(Text.content snapshot.EntrySource)
+
+        let trustedPackageName =
+            if trustedStdPackage snapshot.Manifest.Name source then
+                snapshot.Manifest.Name
+            else
+                ""
+
+        let package =
+            StableKey.create snapshot.Manifest.Name |> Result.mapError InfrastructureFailure
+
+        package
+        |> Result.bind (fun package ->
+            Parser.parse snapshot.EntrySource
+            |> Binding.bindPackageModule (trustedPackageName = "Buk.Std.Memory") context
+            |> Result.mapError (Diagnostics.order >> UserDiagnostics)
+            |> Result.bind (fun bound ->
+                authenticateStdPrimitives trustedPackageName bound
+                |> Result.mapError InfrastructureFailure)
+            |> Result.bind (fun bound ->
+                let entry =
+                    bound.Functions
+                    |> List.tryHead
+                    |> Option.orElseWith (fun () -> bound.FunctionTemplates |> List.tryHead |> Option.map _.Function)
+
+                match entry with
+                | None -> Error(InfrastructureFailure "BKI222 projection requires a verified semantic body")
+                | Some entry ->
+                    let program = { Module = bound; Main = entry }
+
+                    Hir.lower program
+                    |> Hir.verifyLibrary builtins
+                    |> Result.mapError InfrastructureFailure
+                    |> Result.bind (fun hir ->
+                        Pipeline.lower builtins hir
+                        |> Pipeline.instantiate
+                        |> Result.bind Pipeline.specialize
+                        |> Result.bind Pipeline.primitive
+                        |> Result.bind Pipeline.codegenReady
+                        |> Result.mapError InfrastructureFailure
+                        |> Result.bind (fun mir ->
+                            Abi.plan snapshot.Target mir
+                            |> Result.mapError InfrastructureFailure
+                            |> Result.bind (fun unit ->
+                                Projection.packageFunctionSymbols package bound
+                                |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                                |> Result.bind (fun symbols ->
+                                    Backend.emitTrustedLibraryObject
+                                        symbols
+                                        (trustedStdPrimitives trustedPackageName bound)
+                                        unit
+                                    |> Result.mapError InfrastructureFailure
+                                    |> Result.bind (fun artifact ->
+                                        let preliminary =
+                                            projectPackageInterface package cohort builtins bound [] None None
+                                            |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+
+                                        preliminary
+                                        |> Result.bind (fun preliminary ->
+                                            projectionTarget snapshot builtins bound unit preliminary
+                                            |> Result.bind (fun target ->
+                                                let bundlePath =
+                                                    Path.Combine(outputRoot, snapshot.Manifest.Name + ".bki")
+
+                                                let objectPath =
+                                                    Path.Combine(outputRoot, snapshot.Manifest.Name + ".obj")
+
+                                                emitPackageInterface
+                                                    trustKey
+                                                    bundlePath
+                                                    package
+                                                    cohort
+                                                    builtins
+                                                    bound
+                                                    [ target ]
+                                                    None
+                                                    None
+                                                |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                                                |> Result.bind (fun _ ->
+                                                    File.WriteAllBytes(objectPath, artifact.ObjectBytes)
+
+                                                    loadSourceFreeDependency
+                                                        trustKey
+                                                        package
+                                                        cohort
+                                                        bundlePath
+                                                    |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                                                    |> Result.map (fun dependency ->
+                                                        dependency, objectPath, mir)))))))))))
+
+    let private importedDeclarations (snapshot: WorkspaceSnapshot) (dependencySnapshot: WorkspaceSnapshot) dependency =
+        let imports = Parser.parse snapshot.EntrySource |> _.Imports
+        let contracts = Projection.declarations dependency.Bundle
+
+        let expectedPath =
+            Parser.parse dependencySnapshot.EntrySource |> _.ModulePath |> List.map _.Text
+
+        let explicit =
+            imports
+            |> List.filter (fun import' -> import'.Path |> List.map _.Text = expectedPath)
+            |> List.collect (fun import' ->
+                import'.Members
+                |> List.map (fun member' ->
+                    contracts
+                    |> List.tryFind (fun contract -> contract.Name = member'.Text)
+                    |> Option.map (_.DeclarationKey >> Ok)
+                    |> Option.defaultValue (
+                        Error
+                            { Id = "SEM212"
+                              Category = Semantic
+                              Stage = "import"
+                              FileId = Some(Text.fileId snapshot.EntrySource)
+                              Range = Some member'.Range
+                              Message = $"dependency does not export '{member'.Text}'"
+                              Related = []
+                              Notes = [] }
+                    )))
+
+        let compilerOwned =
+            if
+                expectedPath = [ "Std"; "Kernel" ]
+                && dependencySnapshot.Manifest.Name = "Buk.Std.Kernel"
+            then
+                contracts
+                |> List.tryFind (fun contract ->
+                    contract.Name = "Option"
+                    && StableKey.value contract.DeclarationKey = "Buk.Std.Kernel/Std.Kernel/type/Option")
+                |> Option.map (_.DeclarationKey >> Ok >> List.singleton)
+                |> Option.defaultValue []
+            else
+                []
+
+        explicit @ compilerOwned
+        |> List.distinct
+        |> List.fold
+            (fun state item ->
+                state
+                |> Result.bind (fun values ->
+                    item
+                    |> Result.mapError (List.singleton >> UserDiagnostics)
+                    |> Result.map (fun value -> value :: values)))
+            (Ok [])
+        |> Result.map List.rev
+
+    let private sourceFreeImports (snapshot: WorkspaceSnapshot) dependencies =
+        let declaredPaths =
+            dependencies
+            |> List.map (
+                fst
+                >> fun library -> Parser.parse library.EntrySource |> _.ModulePath |> List.map _.Text
+            )
+            |> Set.ofList
+
+        match
+            Parser.parse snapshot.EntrySource
+            |> _.Imports
+            |> List.tryFind (fun import' -> not (declaredPaths.Contains(import'.Path |> List.map _.Text)))
+        with
+        | Some import' ->
+            Error(
+                UserDiagnostics
+                    [ { Id = "SEM211"
+                        Category = Semantic
+                        Stage = "import"
+                        FileId = Some(Text.fileId snapshot.EntrySource)
+                        Range = Some import'.Range
+                        Message = "import path does not name a declared dependency module"
+                        Related = []
+                        Notes = [] } ]
+            )
+        | None ->
+            dependencies
+            |> List.map (fun (library, dependency) ->
+                importedDeclarations snapshot library dependency
+                |> Result.map (fun required -> required, dependency))
+            |> List.fold
+                (fun state value ->
+                    state
+                    |> Result.bind (fun accumulated -> value |> Result.map (fun import' -> import' :: accumulated)))
+                (Ok [])
+            |> Result.map List.rev
+
+    let private compileDependentLibrary trustKey cohort outputRoot (snapshot: WorkspaceSnapshot) dependencies =
+        StableKey.create snapshot.Manifest.Name
+        |> Result.mapError InfrastructureFailure
+        |> Result.bind (fun package ->
+            sourceFreeImports snapshot dependencies
+            |> Result.bind (fun imports ->
+                compileSourceFreeModules
+                    None
+                    false
+                    (Some package)
+                    snapshot.Target
+                    (Text.fileId snapshot.EntrySource)
+                    (Encoding.UTF8.GetBytes(Text.content snapshot.EntrySource))
+                    imports
+                |> Result.mapError sourceFreeFailure
+                |> Result.bind (fun compilation ->
+                    Projection.projectModuleWithClosure
+                        compilation.ProjectionDeclarations
+                        package
+                        cohort
+                        (SemanticContext.builtins compilation.Bound.Context)
+                        compilation.ProjectionBound
+                        compilation.Hir
+                        []
+                        None
+                        None
+                    |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                    |> Result.bind (fun preliminary ->
+                        Abi.plan snapshot.Target compilation.Mir
+                        |> Result.mapError InfrastructureFailure
+                        |> Result.bind (fun unit ->
+                            projectionTarget
+                                snapshot
+                                (SemanticContext.builtins compilation.Bound.Context)
+                                compilation.Bound
+                                unit
+                                preliminary
+                            |> Result.bind (fun target ->
+                                let bundlePath = Path.Combine(outputRoot, snapshot.Manifest.Name + ".bki")
+                                let objectPath = Path.Combine(outputRoot, snapshot.Manifest.Name + ".obj")
+
+                                Projection.projectModuleWithClosure
+                                    compilation.ProjectionDeclarations
+                                    package
+                                    cohort
+                                    (SemanticContext.builtins compilation.Bound.Context)
+                                    compilation.ProjectionBound
+                                    compilation.Hir
+                                    [ target ]
+                                    None
+                                    None
+                                |> Result.bind (Projection.emit trustKey bundlePath)
+                                |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                                |> Result.bind (fun _ ->
+                                    File.WriteAllBytes(objectPath, compilation.Artifact.ObjectBytes)
+
+                                    loadSourceFreeDependency trustKey package cohort bundlePath
+                                    |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                                    |> Result.map (fun projected -> projected, objectPath, compilation.Mir))))))))
+
     let build manifestPath outputDirectory =
         createSession manifestPath
         |> Result.bind (fun (session, linker) ->
-            session.CodegenUnit()
-            |> Result.bind (fun unit ->
-                try
-                    let outputRoot = Path.GetFullPath outputDirectory
-                    Directory.CreateDirectory outputRoot |> ignore
-                    let stem = session.Snapshot.Manifest.Name
-                    let objectPath = Path.Combine(outputRoot, stem + ".obj")
-                    let executablePath = Path.Combine(outputRoot, stem + ".exe")
+            try
+                let outputRoot = Path.GetFullPath outputDirectory
 
-                    session.ObjectFile()
-                    |> Result.bind (fun backendArtifact ->
-                        File.WriteAllBytes(objectPath, backendArtifact.ObjectBytes)
+                let staging =
+                    Path.Combine(Path.GetTempPath(), "buk-build-" + Guid.NewGuid().ToString("N"))
 
-                        let usesSystemAllocator =
-                            (Pipeline.value unit.Mir).Functions
-                            |> List.collect _.Blocks
-                            |> List.exists (fun block ->
-                                match block.Terminator with
-                                | Some(MirSystemBoxAllocate _) -> true
-                                | _ -> false)
+                Directory.CreateDirectory staging |> ignore
 
-                        LinkPlan.create session.Snapshot.Target linker objectPath executablePath usesSystemAllocator
+                use stagingCleanup =
+                    { new IDisposable with
+                        member _.Dispose() =
+                            try
+                                Directory.Delete(staging, true)
+                            with _ ->
+                                () }
+
+                let cohort = projectionCohort
+
+                let trustKey =
+                    SHA256.HashData(Encoding.UTF8.GetBytes session.Snapshot.ToolchainIdentity)
+
+                let compiled =
+                    Collections.Generic.Dictionary<string, string * string * VerifiedCodegenReady>(
+                        StringComparer.OrdinalIgnoreCase
+                    )
+
+                let loadDirectDependencies dependencies =
+                    let rec load context values remaining =
+                        match remaining with
+                        | [] ->
+                            Ok(
+                                values
+                                |> List.rev
+                                |> List.map (fun (snapshot, dependency: SourceFreeDependency) ->
+                                    snapshot, { dependency with Context = context })
+                            )
+                        | (_, snapshot: WorkspaceSnapshot) :: rest ->
+                            let bundlePath, _, _ = compiled[snapshot.ManifestPath]
+
+                            StableKey.create snapshot.Manifest.Name
+                            |> Result.mapError InfrastructureFailure
+                            |> Result.bind (fun package ->
+                                loadSourceFreeDependencyWithContext trustKey package cohort bundlePath context
+                                |> Result.mapError (sprintf "%A" >> InfrastructureFailure))
+                            |> Result.bind (fun dependency ->
+                                load dependency.Context ((snapshot, dependency) :: values) rest)
+
+                    load (SemanticContext.create ()) [] dependencies
+
+                let rec compileDependency (snapshot: WorkspaceSnapshot) =
+                    match compiled.TryGetValue snapshot.ManifestPath with
+                    | true, artifact -> Ok artifact
+                    | false, _ ->
+                        snapshot.Dependencies
+                        |> List.map (snd >> compileDependency)
+                        |> List.fold
+                            (fun state value -> state |> Result.bind (fun () -> value |> Result.map ignore))
+                            (Ok())
+                        |> Result.bind (fun () ->
+                            match snapshot.Dependencies with
+                            | [] -> compileLeafLibrary trustKey cohort staging snapshot
+                            | dependencies ->
+                                loadDirectDependencies dependencies
+                                |> Result.bind (compileDependentLibrary trustKey cohort staging snapshot))
+                        |> Result.map (fun (_, objectPath, mir) ->
+                            let artifact = Path.ChangeExtension(objectPath, ".bki"), objectPath, mir
+                            compiled.Add(snapshot.ManifestPath, artifact)
+                            artifact)
+
+                session.Snapshot.Dependencies
+                |> List.map (snd >> compileDependency)
+                |> List.fold (fun state value -> state |> Result.bind (fun () -> value |> Result.map ignore)) (Ok())
+                |> Result.bind (fun () -> loadDirectDependencies session.Snapshot.Dependencies)
+                |> Result.bind (sourceFreeImports session.Snapshot)
+                |> Result.bind (fun imports ->
+                    compileSourceFreeModules
+                        (Some session.BorrowDiagnostics)
+                        true
+                        None
+                        session.Snapshot.Target
+                        (Text.fileId session.Snapshot.EntrySource)
+                        (Encoding.UTF8.GetBytes(Text.content session.Snapshot.EntrySource))
+                        imports
+                    |> Result.mapError sourceFreeFailure
+                    |> Result.bind (fun compilation ->
+                        let dependencyObjects =
+                            compiled.Values
+                            |> Seq.map (fun (_, objectPath, _) -> objectPath)
+                            |> Seq.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
+                            |> Seq.toList
+
+                        let dependencyBodies =
+                            compiled.Values |> Seq.map (fun (_, _, mir) -> mir) |> Seq.toList
+
+                        Directory.CreateDirectory outputRoot |> ignore
+                        let stem = session.Snapshot.Manifest.Name
+                        let objectPath = Path.Combine(outputRoot, stem + ".obj")
+                        let executablePath = Path.Combine(outputRoot, stem + ".exe")
+                        File.WriteAllBytes(objectPath, compilation.Artifact.ObjectBytes)
+
+                        let publishedObjects =
+                            dependencyObjects
+                            |> List.map (fun source ->
+                                let target = Path.Combine(outputRoot, Path.GetFileName source)
+                                File.Copy(source, target, true)
+
+                                File.Copy(
+                                    Path.ChangeExtension(source, ".bki"),
+                                    Path.ChangeExtension(target, ".bki"),
+                                    true
+                                )
+
+                                target)
+
+                        LinkPlan.createMany
+                            session.Snapshot.Target
+                            linker
+                            (objectPath :: publishedObjects)
+                            executablePath
+                            (usesSystemLibrary compilation.Mir
+                             || (dependencyBodies |> List.exists usesSystemLibrary))
                         |> LinkPlan.verify
                         |> Result.mapError InfrastructureFailure
                         |> Result.bind (fun verifiedPlan ->
@@ -2357,12 +3464,10 @@ module Service =
                                     InfrastructureFailure
                                         $"LNK006 linker failed ({childProcess.ExitCode}): {standardOutput}{standardError}"
                                 )
-                            elif not (File.Exists executablePath) then
-                                Error(InfrastructureFailure "LNK007 linker reported success without an executable")
                             else
                                 Ok
                                     { ExecutablePath = executablePath
                                       ObjectPath = objectPath
-                                      LlvmText = backendArtifact.LlvmText }))
-                with problem ->
-                    Error(InfrastructureFailure $"CMP001 {problem.Message}")))
+                                      LlvmText = compilation.Artifact.LlvmText })))
+            with problem ->
+                Error(InfrastructureFailure $"CMP001 {problem}"))

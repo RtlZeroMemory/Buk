@@ -47,17 +47,21 @@ type CapturedCapabilityLayout =
 
 type StorageOwnerLayout =
     { TypeId: TypeId
+      FieldPath: uint32 list
       BackingPointerIndex: uint32
       CountIndex: uint32 option
       CapacityIndex: uint32 option
       ProviderWordIndex: uint32
-      ContextWordIndex: uint32 }
+      ContextWordIndex: uint32
+      DischargeWordIndex: uint32 option
+      CursorIndex: uint32 option }
 
 type SystemAllocatorPlan =
     { ProviderWord: uint64
       Library: string
       GetProcessHeapSymbol: string
       AllocateSymbol: string
+      ResizeSymbol: string
       FreeSymbol: string }
 
 type LayoutPlan =
@@ -101,8 +105,8 @@ type LinkPlan =
       ObjectPaths: string list
       OutputPath: string
       EntrySymbol: string
-      SystemLibraryPath: string option
-      SystemLibraryHash: ContentHash option
+      SystemLibraryPaths: string list
+      SystemLibraryHashes: ContentHash list
       Arguments: string list }
 
 type VerifiedLinkPlan = private VerifiedLinkPlan of LinkPlan
@@ -150,14 +154,22 @@ module Abi =
         let rec sizeAndAlignment (typeId: TypeId) : Result<int * int, string> =
             if typeId = builtins.I32 then
                 Ok(4, 4)
+            elif typeId = builtins.I64 then
+                Ok(8, 8)
             elif typeId = builtins.U8 then
                 Ok(1, 1)
+            elif typeId = builtins.U16 then
+                Ok(2, 2)
+            elif typeId = builtins.U32 then
+                Ok(4, 4)
             elif typeId = builtins.USize then
                 Ok(8, 8)
             elif typeId = builtins.Bool then
                 Ok(1, 1)
             elif typeId = builtins.Unit then
                 Ok(0, 1)
+            elif typeId = builtins.StringView then
+                Ok(16, 8)
             elif typeId = builtins.Allocator then
                 Ok(16, 8)
             elif typeId = builtins.AllocError then
@@ -216,10 +228,12 @@ module Abi =
                     | MirEnum -> [ builtins.I32 ]
                     | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
                     | MirOpaque representation -> [ representation ]
+                    | MirSmallList(_, storage, _) -> [ storage; builtins.USize; builtins.USize ]
                     | MirErasedInterface _ -> []
                     | MirFlagsEnum -> []
                     | MirBox _
-                    | MirList _ -> []
+                    | MirList _
+                    | MirOwnedArray _ -> []
                     | MirView _
                     | MirMutView _
                     | MirSpan _
@@ -232,6 +246,7 @@ module Abi =
                     match definition.Kind with
                     | MirBox _
                     | MirList _
+                    | MirOwnedArray _
                     | MirErasedInterface _
                     | MirView _
                     | MirMutView _
@@ -242,7 +257,8 @@ module Abi =
                     let representation, size =
                         match definition.Kind with
                         | MirBox _ -> PlannedBoxOwner, 24
-                        | MirList _ -> PlannedListOwner, 40
+                        | MirList _
+                        | MirOwnedArray _ -> PlannedListOwner, 56
                         | MirErasedInterface _ -> PlannedErasedInterface, 16
                         | MirView payload
                         | MirMutView payload -> PlannedAddress payload, 8
@@ -342,9 +358,11 @@ module Abi =
                 | MirEnum -> [ builtins.I32 ]
                 | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
                 | MirOpaque representation -> [ representation ]
+                | MirSmallList(_, storage, _) -> [ storage; builtins.USize; builtins.USize ]
                 | MirFlagsEnum
                 | MirBox _
                 | MirList _
+                | MirOwnedArray _
                 | MirErasedInterface _
                 | MirView _
                 | MirMutView _
@@ -410,7 +428,11 @@ module Abi =
             let mutable panicFunctions =
                 body.Functions
                 |> List.choose (fun function' ->
-                    if function'.Blocks |> List.exists (fun block -> block.Terminator = Some MirPanic) then
+                    if
+                        function'.Blocks
+                        |> List.exists (fun block ->
+                            block.Terminator = Some MirPanic || Pipeline.blockHasCheckedIndex block)
+                    then
                         Some function'.FunctionId
                     else
                         None)
@@ -430,6 +452,12 @@ module Abi =
                                     | Some(MirInvokePanic(target, _, _, _))
                                     | Some(MirInvokeFailurePanic(target, _, _, _, _)) ->
                                         panicFunctions.Contains target
+                                    | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) ->
+                                        arguments
+                                        |> List.exists (fun argument ->
+                                            match argument.Kind with
+                                            | MirCall(target, _) -> panicFunctions.Contains target
+                                            | _ -> false)
                                     | _ -> false)
                             then
                                 Set.add function'.FunctionId state
@@ -442,6 +470,30 @@ module Abi =
 
             layoutTypes builtins body
             |> Result.map (fun layouts ->
+                let definitions =
+                    body.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+                let layoutsByType =
+                    layouts |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+                let rec storageOwner visiting typeId =
+                    if Set.contains typeId visiting then
+                        None
+                    else
+                        match Map.tryFind typeId definitions with
+                        | Some { Kind = MirBox _ } -> Some([], false)
+                        | Some { Kind = MirList _ }
+                        | Some { Kind = MirOwnedArray _ } -> Some([], true)
+                        | Some { Kind = MirStruct; Fields = [ field ] } ->
+                            storageOwner (Set.add typeId visiting) field.Type
+                            |> Option.bind (fun (path, isList) ->
+                                Map.tryFind typeId layoutsByType
+                                |> Option.bind (fun layout ->
+                                    layout.Fields
+                                    |> List.tryFind (fun candidate -> candidate.FieldId = field.FieldId)
+                                    |> Option.map (fun planned -> planned.ElementIndex :: path, isList)))
+                        | _ -> None
+
                 { ModuleName = body.ModuleName
                   Mir = mir
                   Builtins = builtins
@@ -459,33 +511,36 @@ module Abi =
                       StorageOwners =
                         layouts
                         |> List.choose (fun layout ->
-                            match
-                                Map.tryFind
-                                    layout.TypeId
-                                    (body.Types |> List.map (fun t -> t.TypeId, t) |> Map.ofList)
-                            with
-                            | Some { Kind = MirBox _ } ->
+                            match storageOwner Set.empty layout.TypeId with
+                            | Some(path, false) ->
                                 Some
                                     { TypeId = layout.TypeId
+                                      FieldPath = path
                                       BackingPointerIndex = 0u
                                       CountIndex = None
                                       CapacityIndex = None
                                       ProviderWordIndex = 1u
-                                      ContextWordIndex = 2u }
-                            | Some { Kind = MirList _ } ->
+                                      ContextWordIndex = 2u
+                                      DischargeWordIndex = None
+                                      CursorIndex = None }
+                            | Some(path, true) ->
                                 Some
                                     { TypeId = layout.TypeId
+                                      FieldPath = path
                                       BackingPointerIndex = 0u
                                       CountIndex = Some 1u
                                       CapacityIndex = Some 2u
                                       ProviderWordIndex = 3u
-                                      ContextWordIndex = 4u }
+                                      ContextWordIndex = 4u
+                                      DischargeWordIndex = Some 5u
+                                      CursorIndex = Some 6u }
                             | _ -> None)
                       SystemAllocator =
                         { ProviderWord = 1UL
                           Library = "kernel32.lib"
                           GetProcessHeapSymbol = "GetProcessHeap"
                           AllocateSymbol = "HeapAlloc"
+                          ResizeSymbol = "HeapReAlloc"
                           FreeSymbol = "HeapFree" }
                       Types = layouts }
                   Abi =
@@ -525,7 +580,40 @@ module Abi =
 
 [<RequireQualifiedAccess>]
 module LinkPlan =
-    let systemLibraryPath () =
+    let stackProbeLibraryPath =
+        lazy
+            ([ Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
+               Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) ]
+             |> Seq.filter Directory.Exists
+             |> Seq.collect (fun root ->
+                 let visualStudio = Path.Combine(root, "Microsoft Visual Studio")
+
+                 if Directory.Exists visualStudio then
+                     Directory.EnumerateFiles(visualStudio, "libcmt.lib", SearchOption.AllDirectories)
+                 else
+                     Seq.empty)
+             |> Seq.filter (fun path ->
+                 path.EndsWith(Path.Combine("lib", "x64", "libcmt.lib"), StringComparison.OrdinalIgnoreCase))
+             |> Seq.sortDescending
+             |> Seq.tryHead)
+
+    let compilerRuntimePath linkerPath =
+        let root =
+            Directory.GetParent(Path.GetDirectoryName(Path.GetFullPath linkerPath)).FullName
+
+        let clangRoot = Path.Combine(root, "lib", "clang")
+
+        if Directory.Exists clangRoot then
+            Directory.EnumerateDirectories clangRoot
+            |> Seq.sortDescending
+            |> Seq.collect (fun version ->
+                [ Path.Combine(version, "lib", "windows", "clang_rt.builtins-x86_64.lib")
+                  Path.Combine(version, "lib", "windows", "libclang_rt.builtins-x86_64.a") ])
+            |> Seq.tryFind File.Exists
+        else
+            None
+
+    let systemLibraryPaths () =
         let root =
             Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
@@ -534,22 +622,24 @@ module LinkPlan =
                 "Lib"
             )
 
-        if Directory.Exists root then
-            Directory.EnumerateDirectories root
-            |> Seq.sortDescending
-            |> Seq.map (fun version -> Path.Combine(version, "um", "x64", "kernel32.lib"))
-            |> Seq.tryFind File.Exists
-            |> Option.defaultValue (Path.Combine(root, "kernel32.lib"))
-        else
-            Path.Combine(root, "kernel32.lib")
+        let versionRoot =
+            if Directory.Exists root then
+                Directory.EnumerateDirectories root
+                |> Seq.sortDescending
+                |> Seq.tryFind (fun version -> File.Exists(Path.Combine(version, "um", "x64", "kernel32.lib")))
+                |> Option.defaultValue root
+            else
+                root
+
+        [ "kernel32.lib"; "shell32.lib" ]
+        |> List.map (fun library -> Path.Combine(versionRoot, "um", "x64", library))
 
     let createMany target linkerPath objectPaths outputPath usesSystemAllocator =
-        let systemLibrary =
-            if usesSystemAllocator then
-                let path = systemLibraryPath ()
-                Some(path, File.ReadAllBytes path |> ContentHash.ofBytes)
-            else
-                None
+        let systemLibraries =
+            (compilerRuntimePath linkerPath |> Option.toList)
+            @ (stackProbeLibraryPath.Value |> Option.toList)
+            @ (if usesSystemAllocator then systemLibraryPaths () else [])
+            |> List.map (fun path -> path, File.ReadAllBytes path |> ContentHash.ofBytes)
 
         let arguments =
             [ "/nologo"
@@ -559,15 +649,15 @@ module LinkPlan =
               "/entry:mainCRTStartup"
               $"/out:{Path.GetFullPath outputPath}"
               yield! objectPaths |> List.map Path.GetFullPath ]
-            @ (systemLibrary |> Option.map (fst >> List.singleton) |> Option.defaultValue [])
+            @ (systemLibraries |> List.map fst)
 
         { Target = target
           LinkerPath = Path.GetFullPath linkerPath
           ObjectPaths = objectPaths |> List.map Path.GetFullPath
           OutputPath = Path.GetFullPath outputPath
           EntrySymbol = "mainCRTStartup"
-          SystemLibraryPath = systemLibrary |> Option.map fst
-          SystemLibraryHash = systemLibrary |> Option.map snd
+          SystemLibraryPaths = systemLibraries |> List.map fst
+          SystemLibraryHashes = systemLibraries |> List.map snd
           Arguments = arguments }
 
     let create target linkerPath objectPath outputPath usesSystemAllocator =
@@ -575,6 +665,12 @@ module LinkPlan =
 
     let verify plan =
         let linkerName = Path.GetFileName plan.LinkerPath
+
+        let runtimeLibraries =
+            (compilerRuntimePath plan.LinkerPath |> Option.toList)
+            @ (stackProbeLibraryPath.Value |> Option.toList)
+
+        let systemLibraries = runtimeLibraries @ systemLibraryPaths ()
 
         let expectedArguments =
             [ "/nologo"
@@ -584,7 +680,7 @@ module LinkPlan =
               "/entry:mainCRTStartup"
               $"/out:{Path.GetFullPath plan.OutputPath}"
               yield! plan.ObjectPaths |> List.map Path.GetFullPath ]
-            @ (plan.SystemLibraryPath |> Option.map List.singleton |> Option.defaultValue [])
+            @ plan.SystemLibraryPaths
 
         if not (Target.isAdmitted plan.Target) then
             Error "LNK001 unsupported target"
@@ -603,21 +699,20 @@ module LinkPlan =
             Error "LNK005 object file does not exist"
         elif plan.Arguments <> expectedArguments then
             Error "LNK006 link plan differs from the canonical plan"
-        elif plan.SystemLibraryPath.IsSome <> plan.SystemLibraryHash.IsSome then
+        elif plan.SystemLibraryPaths.Length <> plan.SystemLibraryHashes.Length then
             Error "LNK007 incomplete System import plan"
         elif
-            plan.SystemLibraryPath
-            |> Option.exists (fun path -> path <> systemLibraryPath ())
+            plan.SystemLibraryPaths <> runtimeLibraries
+            && plan.SystemLibraryPaths <> systemLibraries
         then
             Error "LNK007 non-canonical System import library"
-        elif plan.SystemLibraryPath |> Option.exists (File.Exists >> not) then
-            Error "LNK007 kernel32 import library does not exist"
+        elif plan.SystemLibraryPaths |> List.exists (File.Exists >> not) then
+            Error "LNK007 System import library does not exist"
         elif
-            match plan.SystemLibraryPath, plan.SystemLibraryHash with
-            | Some path, Some expected -> File.ReadAllBytes path |> ContentHash.ofBytes <> expected
-            | _ -> false
+            List.zip plan.SystemLibraryPaths plan.SystemLibraryHashes
+            |> List.exists (fun (path, expected) -> File.ReadAllBytes path |> ContentHash.ofBytes <> expected)
         then
-            Error "LNK008 kernel32 import library identity changed"
+            Error "LNK008 System import library identity changed"
         else
             Ok(VerifiedLinkPlan plan)
 

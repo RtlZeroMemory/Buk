@@ -129,10 +129,14 @@ filesystem/path/text/collection behavior, typed failure, explicit storage,
 serialization/JSON, deterministic algorithms/output, and black-box executable
 contracts.
 
-Phase 5 finishes against the source surface admitted when its goal began. The
-post-Phase-5 ergonomics amendment is deliberately not partially implemented
-inside this active goal. Rift source is evidence for Phase 5R; it need not be
-pre-migrated while Phase 5 remains in flight.
+The public Std package graph, source-free consumer route, native collection and
+resource behavior, and Rift black-box corpus are complete. The useful-core-alpha
+closure and its nonclaims are recorded in
+[the Phase 5 closure report](useful-core-alpha-report.md). Phase 5 is complete.
+
+Phase 5 closes against the source surface admitted when its goal began. The
+post-Phase-5 ergonomics amendment remains owned by Phase 5R, including migration
+of the completed Std and Rift source.
 
 Bombaster remains later high-pressure systems dogfood after the relevant async,
 C/FFI, concurrency, SIMD/performance, and platform capabilities exist. It is not

@@ -8,6 +8,7 @@ export union Never { }
 export union Option[T] { None, Some(T) }
 export union Result[T,E] { Ok(T), Err(E) }
 export struct Rejected[T,E] { T Value; E Error; }
+export enum CapacityError { Full }
 
 export enum Ordering { Less, Equal, Greater }
 
@@ -58,10 +59,7 @@ export func Min(i32 left, i32 right): i32
     {
         return left;
     }
-    else
-    {
-        return right;
-    }
+    return right;
 }
 
 export func Max(i32 left, i32 right): i32
@@ -70,8 +68,72 @@ export func Max(i32 left, i32 right): i32
     {
         return left;
     }
-    else
+    return right;
+}
+
+func TextMatchesAt(StringView text, StringView value, usize start): bool
+{
+    var index: usize = 0;
+    while index < value.ByteLength()
     {
-        return right;
+        let expected = value.GetByteChecked(index);
+        let actual = text.GetByteChecked(start + index);
+        let equal = match expected
+        {
+            .None => false,
+            .Some(expectedByte) => match actual
+            {
+                .None => false,
+                .Some(actualByte) => expectedByte == actualByte,
+            },
+        };
+        if !equal
+        {
+            return false;
+        }
+        index = index + 1;
     }
+    return true;
+}
+
+export func TextEquals(StringView left, StringView right): bool
+{
+    if left.ByteLength() != right.ByteLength()
+    {
+        return false;
+    }
+    return TextMatchesAt(left, right, 0);
+}
+
+export func TextStartsWith(StringView text, StringView prefix): bool
+{
+    if prefix.ByteLength() > text.ByteLength()
+    {
+        return false;
+    }
+    return TextMatchesAt(text, prefix, 0);
+}
+
+export func TextContains(StringView text, StringView needle): bool
+{
+    if needle.ByteLength() == 0
+    {
+        return true;
+    }
+    if needle.ByteLength() > text.ByteLength()
+    {
+        return false;
+    }
+
+    var start: usize = 0;
+    let limit = text.ByteLength() - needle.ByteLength();
+    while start <= limit
+    {
+        if TextMatchesAt(text, needle, start)
+        {
+            return true;
+        }
+        start = start + 1;
+    }
+    return false;
 }

@@ -10,6 +10,8 @@ type TriviaKind =
 
 type TokenKind =
     | ModuleKeyword
+    | ImportKeyword
+    | AsKeyword
     | ExportKeyword
     | FuncKeyword
     | ReturnKeyword
@@ -25,6 +27,8 @@ type TokenKind =
     | IfKeyword
     | ElseKeyword
     | WhileKeyword
+    | ForKeyword
+    | InKeyword
     | LoopKeyword
     | BreakKeyword
     | ContinueKeyword
@@ -54,6 +58,7 @@ type TokenKind =
     | At
     | Identifier
     | Integer
+    | String
     | Semicolon
     | Colon
     | Comma
@@ -73,12 +78,14 @@ type TokenKind =
     | Percent
     | Equal
     | EqualEqual
+    | Bang
     | BangEqual
     | Less
     | LessEqual
     | Greater
     | GreaterEqual
     | FatArrow
+    | Pipe
     | Invalid
     | EndOfFile
 
@@ -110,6 +117,7 @@ type TypeSyntax =
       Name: Token option
       Arguments: BracketItemSyntax list
       Associated: Token option
+      FixedArray: (TypeSyntax * Token option) option
       Range: TextRange }
 
 and BracketItemSyntax =
@@ -126,7 +134,9 @@ type ParameterSyntax =
       Name: Token option
       Range: TextRange }
 
-type UnaryOperator = Negate
+type UnaryOperator =
+    | Negate
+    | Not
 
 type BinaryOperator =
     | Add
@@ -156,8 +166,19 @@ type MatchArmSyntax =
       Value: ExpressionSyntax
       Range: TextRange }
 
+and ClosureCaptureSyntax =
+    { Mode: PassingMode
+      Name: Token
+      Range: TextRange }
+
+and ClosureParameterSyntax =
+    { Mode: PassingMode
+      Name: Token
+      Range: TextRange }
+
 and ExpressionSyntax =
     | IntegerExpression of Token
+    | StringExpression of Token
     | BooleanExpression of Token * bool
     | NameExpression of Token
     | PassingExpression of PassingMode * ExpressionSyntax * TextRange
@@ -174,8 +195,11 @@ and ExpressionSyntax =
     | MemberExpression of ExpressionSyntax * Token option * TextRange
     | BracketExpression of ExpressionSyntax * BracketItemSyntax list * TextRange
     | ProductExpression of ExpressionSyntax * (Token option * ExpressionSyntax) list * TextRange
+    | FixedArrayExpression of ExpressionSyntax list * TextRange
+    | FixedArrayRepeatExpression of ExpressionSyntax * ExpressionSyntax * TextRange
     | MatchExpression of ExpressionSyntax * MatchArmSyntax list * TextRange
     | IsExpression of ExpressionSyntax * PatternSyntax * TextRange
+    | ClosureExpression of ClosureCaptureSyntax list * ClosureParameterSyntax list * ExpressionSyntax * TextRange
     | InvalidExpression of TextRange
 
 type BindingKind =
@@ -190,6 +214,7 @@ type StatementSyntax =
     | ReturnStatement of ExpressionSyntax option * TextRange
     | IfStatement of ExpressionSyntax * StatementSyntax list * StatementSyntax list * TextRange
     | WhileStatement of ExpressionSyntax * StatementSyntax list * TextRange
+    | ForStatement of PatternSyntax * ExpressionSyntax * StatementSyntax list * TextRange
     | LoopStatement of StatementSyntax list * TextRange
     | BreakStatement of TextRange
     | ContinueStatement of TextRange
@@ -286,9 +311,16 @@ type ConformanceSyntax =
       DeclarationOnly: bool
       Range: TextRange }
 
+type ImportSyntax =
+    { Path: Token list
+      Members: Token list
+      Alias: Token option
+      Range: TextRange }
+
 type SyntaxTree =
     { FileId: SourceFileId
       ModulePath: Token list
+      Imports: ImportSyntax list
       Functions: FunctionSyntax list
       Types: TypeDeclarationSyntax list
       Interfaces: InterfaceSyntax list
@@ -302,6 +334,8 @@ module Lexer =
     let private keyword text =
         match text with
         | "module" -> ModuleKeyword
+        | "import" -> ImportKeyword
+        | "as" -> AsKeyword
         | "export" -> ExportKeyword
         | "func" -> FuncKeyword
         | "return" -> ReturnKeyword
@@ -317,6 +351,8 @@ module Lexer =
         | "if" -> IfKeyword
         | "else" -> ElseKeyword
         | "while" -> WhileKeyword
+        | "for" -> ForKeyword
+        | "in" -> InKeyword
         | "loop" -> LoopKeyword
         | "break" -> BreakKeyword
         | "continue" -> ContinueKeyword
@@ -424,6 +460,28 @@ module Lexer =
                           Range = TextRange.create start (index - start)
                           Message = "malformed integer literal" }
                     )
+            elif current = '"' then
+                index <- index + 1
+                let mutable terminated = false
+
+                while index < text.Length && not terminated do
+                    match text[index] with
+                    | '"' ->
+                        index <- index + 1
+                        terminated <- true
+                    | '\r'
+                    | '\n' -> index <- text.Length
+                    | '\\' when index + 1 < text.Length -> index <- index + 2
+                    | _ -> index <- index + 1
+
+                addToken (if terminated then String else Invalid) start index
+
+                if not terminated then
+                    diagnostics.Add(
+                        { Id = "LEX004"
+                          Range = TextRange.create start (index - start)
+                          Message = "unterminated string literal" }
+                    )
             else
                 index <- index + 1
 
@@ -465,9 +523,8 @@ module Lexer =
                 | '=' -> pair EqualEqual Equal
                 | '<' -> pair LessEqual Less
                 | '>' -> pair GreaterEqual Greater
-                | '!' when index < text.Length && text[index] = '=' ->
-                    index <- index + 1
-                    addToken BangEqual start index
+                | '!' -> pair BangEqual Bang
+                | '|' -> addSingle Pipe start
                 | _ ->
                     addSingle Invalid start
 
@@ -499,6 +556,7 @@ module Parser =
     let private expressionStart expression =
         match expression with
         | IntegerExpression token
+        | StringExpression token
         | BooleanExpression(token, _)
         | NameExpression token -> token.Range.Start
         | PassingExpression(_, _, range)
@@ -515,8 +573,11 @@ module Parser =
         | MemberExpression(_, _, range)
         | BracketExpression(_, _, range)
         | ProductExpression(_, _, range)
+        | FixedArrayExpression(_, range)
+        | FixedArrayRepeatExpression(_, _, range)
         | MatchExpression(_, _, range)
         | IsExpression(_, _, range)
+        | ClosureExpression(_, _, _, range)
         | InvalidExpression range -> range.Start
 
     let parse source =
@@ -613,31 +674,49 @@ module Parser =
         let rec parseType () =
             let start = (current ()).Range.Start
 
-            let boundary =
-                if at OpaqueKeyword then
-                    advance () |> ignore
-                    OpaqueInterfaceSyntax
-                elif at ErasedKeyword then
-                    advance () |> ignore
-                    ErasedInterfaceSyntax
-                else
-                    NamedTypeSyntax
+            if at LeftBracket then
+                advance () |> ignore
+                let element = parseType ()
 
-            let name = expect "SYN009" Identifier "expected type"
-            let arguments = if at LeftBracket then parseBracketItems () else []
+                expect "SYN078" Semicolon "expected ';' between fixed-array element type and length"
+                |> ignore
 
-            let associated =
-                if at Dot then
-                    advance () |> ignore
-                    expect "SYN077" Identifier "expected associated type name"
-                else
-                    None
+                let length = expect "SYN079" Integer "expected fixed-array length"
+                expect "SYN052" RightBracket "expected ']' after fixed-array type" |> ignore
 
-            { Boundary = boundary
-              Name = name
-              Arguments = arguments
-              Associated = associated
-              Range = rangeFrom start }
+                { Boundary = NamedTypeSyntax
+                  Name = None
+                  Arguments = []
+                  Associated = None
+                  FixedArray = Some(element, length)
+                  Range = rangeFrom start }
+            else
+                let boundary =
+                    if at OpaqueKeyword then
+                        advance () |> ignore
+                        OpaqueInterfaceSyntax
+                    elif at ErasedKeyword then
+                        advance () |> ignore
+                        ErasedInterfaceSyntax
+                    else
+                        NamedTypeSyntax
+
+                let name = expect "SYN009" Identifier "expected type"
+                let arguments = if at LeftBracket then parseBracketItems () else []
+
+                let associated =
+                    if at Dot then
+                        advance () |> ignore
+                        expect "SYN077" Identifier "expected associated type name"
+                    else
+                        None
+
+                { Boundary = boundary
+                  Name = name
+                  Arguments = arguments
+                  Associated = associated
+                  FixedArray = None
+                  Range = rangeFrom start }
 
         let parseGenericParameters () =
             let parameters = ResizeArray<GenericParameterSyntax>()
@@ -791,6 +870,8 @@ module Parser =
                 PassingExpression(mode, parseUnary (), rangeFrom token.Range.Start)
             elif at Minus then
                 let start = (advance ()).Range.Start in UnaryExpression(Negate, parseUnary (), rangeFrom start)
+            elif at Bang then
+                let start = (advance ()).Range.Start in UnaryExpression(Not, parseUnary (), rangeFrom start)
             else
                 parsePrimary ()
 
@@ -917,7 +998,7 @@ module Parser =
 
                     let parseArgument () =
                         if
-                            at Identifier
+                            (at Identifier || at InKeyword)
                             && position + 1 < tokens.Length
                             && tokens[position + 1].Kind = Colon
                         then
@@ -982,10 +1063,43 @@ module Parser =
         and parseAtom () =
             let token = current ()
 
+            let parseClosure captures start =
+                expect "SYN174" Pipe "expected '|' before closure parameters" |> ignore
+                let parameters = ResizeArray<ClosureParameterSyntax>()
+
+                while not (at Pipe) && not (at EndOfFile) do
+                    let parameterStart = (current ()).Range.Start
+
+                    let mode =
+                        if at ChangeKeyword then
+                            advance () |> ignore
+                            Change
+                        elif at TakeKeyword then
+                            advance () |> ignore
+                            Take
+                        else
+                            Look
+
+                    expect "SYN175" Identifier "expected closure parameter"
+                    |> Option.iter (fun name ->
+                        parameters.Add
+                            { Mode = mode
+                              Name = name
+                              Range = rangeFrom parameterStart })
+
+                    if at Comma then
+                        advance () |> ignore
+
+                expect "SYN176" Pipe "expected '|' after closure parameters" |> ignore
+                ClosureExpression(captures, parameters |> Seq.toList, parseExpression (), rangeFrom start)
+
             match token.Kind with
             | Integer ->
                 advance () |> ignore
                 IntegerExpression token
+            | String ->
+                advance () |> ignore
+                StringExpression token
             | TrueKeyword
             | FalseKeyword ->
                 advance () |> ignore
@@ -1009,6 +1123,74 @@ module Parser =
                 let value = parseExpression () in
                 expect "SYN018" RightParen "expected ')'" |> ignore
                 value
+            | LeftBracket ->
+                let start = (advance ()).Range.Start
+
+                let isCaptureList =
+                    let mutable probe = position
+
+                    while probe < tokens.Length && tokens[probe].Kind <> RightBracket do
+                        probe <- probe + 1
+
+                    probe + 1 < tokens.Length
+                    && tokens[probe].Kind = RightBracket
+                    && tokens[probe + 1].Kind = Pipe
+
+                if isCaptureList then
+                    let captures = ResizeArray<ClosureCaptureSyntax>()
+
+                    while not (at RightBracket) && not (at EndOfFile) do
+                        let captureStart = (current ()).Range.Start
+
+                        let mode =
+                            if at ChangeKeyword then
+                                advance () |> ignore
+                                Change
+                            elif at TakeKeyword then
+                                advance () |> ignore
+                                Take
+                            else
+                                Look
+
+                        expect "SYN177" Identifier "expected closure capture"
+                        |> Option.iter (fun name ->
+                            captures.Add
+                                { Mode = mode
+                                  Name = name
+                                  Range = rangeFrom captureStart })
+
+                        if at Comma then
+                            advance () |> ignore
+
+                    expect "SYN178" RightBracket "expected ']' after closure captures" |> ignore
+                    parseClosure (captures |> Seq.toList) start
+                elif at RightBracket then
+                    advance () |> ignore
+                    FixedArrayExpression([], rangeFrom start)
+                else
+                    let first = parseExpression ()
+
+                    if at Semicolon then
+                        advance () |> ignore
+                        let length = parseExpression ()
+
+                        expect "SYN080" RightBracket "expected ']' after fixed-array repeat literal"
+                        |> ignore
+
+                        FixedArrayRepeatExpression(first, length, rangeFrom start)
+                    else
+                        let values = ResizeArray<ExpressionSyntax>()
+                        values.Add first
+
+                        while at Comma do
+                            advance () |> ignore
+
+                            if not (at RightBracket) then
+                                values.Add(parseExpression ())
+
+                        expect "SYN081" RightBracket "expected ']' after fixed-array literal" |> ignore
+                        FixedArrayExpression(values |> Seq.toList, rangeFrom start)
+            | Pipe -> parseClosure [] token.Range.Start
             | _ ->
                 diagnostics.Add(
                     { Id = "SYN019"
@@ -1086,6 +1268,12 @@ module Parser =
                 advance () |> ignore
                 let condition = parseExpression ()
                 WhileStatement(condition, parseBlock (), rangeFrom start)
+            | ForKeyword ->
+                advance () |> ignore
+                let pattern = parsePattern ()
+                expect "SYN082" InKeyword "expected 'in' after for pattern" |> ignore
+                let source = parseExpression ()
+                ForStatement(pattern, source, parseBlock (), rangeFrom start)
             | LoopKeyword ->
                 advance () |> ignore
                 LoopStatement(parseBlock (), rangeFrom start)
@@ -1248,8 +1436,8 @@ module Parser =
                 else
                     None
 
-            let returnType, inlineEffects =
-                match parsedReturnType with
+            let splitEffects parsed =
+                match parsed with
                 | Some type' when
                     not type'.Arguments.IsEmpty
                     && (type'.Arguments
@@ -1275,18 +1463,22 @@ module Parser =
                     Some { type' with Arguments = [] }, type'.Arguments
                 | value -> value, []
 
-            let failureType =
+            let returnType, inlineEffects = splitEffects parsedReturnType
+
+            let parsedFailureType =
                 if at FailsKeyword then
                     advance () |> ignore
                     Some(parseType ())
                 else
                     None
 
+            let failureType, trailingEffects = splitEffects parsedFailureType
+
             let effects =
-                if inlineEffects.IsEmpty && at LeftBracket then
-                    parseBracketItems ()
-                else
-                    inlineEffects
+                if not inlineEffects.IsEmpty then inlineEffects
+                elif not trailingEffects.IsEmpty then trailingEffects
+                elif at LeftBracket then parseBracketItems ()
+                else []
 
             let constraints = parseConstraints ()
             let declarationOnly = at Semicolon
@@ -1396,6 +1588,53 @@ module Parser =
                 )
 
                 []
+
+        let imports = ResizeArray<ImportSyntax>()
+
+        while at ImportKeyword do
+            let start = (advance ()).Range.Start
+            let path = ResizeArray<Token>()
+            let members = ResizeArray<Token>()
+
+            expect "SYN089" Identifier "expected import path" |> Option.iter path.Add
+
+            let mutable readingPath = true
+
+            while readingPath && at Dot do
+                advance () |> ignore
+
+                if at LeftBrace then
+                    readingPath <- false
+                    advance () |> ignore
+
+                    if not (at RightBrace) then
+                        expect "SYN090" Identifier "expected imported name" |> Option.iter members.Add
+
+                        while at Comma do
+                            advance () |> ignore
+
+                            if not (at RightBrace) then
+                                expect "SYN090" Identifier "expected imported name" |> Option.iter members.Add
+
+                    expect "SYN091" RightBrace "expected '}' after imported names" |> ignore
+                else
+                    expect "SYN089" Identifier "expected import path segment"
+                    |> Option.iter path.Add
+
+            let alias =
+                if at AsKeyword then
+                    advance () |> ignore
+                    expect "SYN092" Identifier "expected import alias"
+                else
+                    None
+
+            expect "SYN093" Semicolon "expected ';' after import" |> ignore
+
+            imports.Add
+                { Path = path |> Seq.toList
+                  Members = members |> Seq.toList
+                  Alias = alias
+                  Range = rangeFrom start }
 
         while not (at EndOfFile) do
             let start = (current ()).Range.Start
@@ -1686,7 +1925,31 @@ module Parser =
                     else
                         None
 
-                expect "SYN084" Semicolon "expected ';' after opaque declaration" |> ignore
+                let methods = ResizeArray<FunctionSyntax>()
+
+                if at LeftBrace then
+                    advance () |> ignore
+
+                    while not (at RightBrace) && not (at EndOfFile) do
+                        let before = position
+                        let methodStart = (current ()).Range.Start
+                        let methodAttributes = parseAttributes ()
+                        let methodExport = if at ExportKeyword then Some(advance ()) else None
+
+                        if at FuncKeyword then
+                            methods.Add(parseFunction methodAttributes methodExport methodStart)
+                        else
+                            diagnostics.Add
+                                { Id = "SYN084"
+                                  Range = (current ()).Range
+                                  Message = "expected function in opaque type body" }
+
+                        if position = before then
+                            advance () |> ignore
+
+                    expect "SYN084" RightBrace "expected '}' after opaque declaration" |> ignore
+                else
+                    expect "SYN084" Semicolon "expected ';' after opaque declaration" |> ignore
 
                 types.Add(
                     { Attributes = attributes
@@ -1697,7 +1960,7 @@ module Parser =
                       Representation = representation
                       Fields = []
                       Cases = []
-                      Methods = []
+                      Methods = methods |> Seq.toList
                       Range = rangeFrom start }
                 )
             elif view then
@@ -1719,6 +1982,7 @@ module Parser =
 
         { FileId = Text.fileId source
           ModulePath = modulePath
+          Imports = imports |> Seq.toList
           Functions = functions |> Seq.toList
           Types = types |> Seq.toList
           Interfaces = interfaces |> Seq.toList
@@ -1743,4 +2007,9 @@ module Parser =
             |> List.map (fun value -> value.Name |> Option.map _.Text |> Option.defaultValue "<missing>")
             |> String.concat ","
 
-        $"File(Module={moduleName};Types=[{types}];Functions=[{functions}];Diagnostics={tree.Diagnostics.Length})"
+        let imports =
+            tree.Imports
+            |> List.map (fun value -> value.Path |> List.map _.Text |> String.concat ".")
+            |> String.concat ","
+
+        $"File(Module={moduleName};Imports=[{imports}];Types=[{types}];Functions=[{functions}];Diagnostics={tree.Diagnostics.Length})"

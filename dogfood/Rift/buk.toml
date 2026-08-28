@@ -1,0 +1,9 @@
+[package]
+name = "Buk.Rift"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+
+[dependencies]
+json = { path = "../../lib/Std.Json" }
+platform = { path = "../../lib/Std.Platform" }

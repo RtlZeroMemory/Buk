@@ -1,0 +1,81 @@
+module Std.Json;
+
+import Std.Kernel.{TextEquals};
+import Std.Memory.{ByteBuilder, OwnedBytes};
+
+@move_only export opaque Document: OwnedBytes
+{
+    export func AsBytes(self): Span[u8]
+    {
+        return self.Value.AsSpan();
+    }
+}
+
+export func IsBoolean(StringView value): bool
+{
+    if TextEquals(value, "true")
+    {
+        return true;
+    }
+    return TextEquals(value, "false");
+}
+
+export func IsNull(StringView value): bool
+{
+    return TextEquals(value, "null");
+}
+
+export func BooleanText(bool value): StringView
+{
+    if value
+    {
+        return "true";
+    }
+    return "false";
+}
+
+func HexDigit(u8 value): u8
+{
+    if value < 10
+    {
+        return value + 48;
+    }
+    return value + 55;
+}
+
+func AppendName(change ByteBuilder output, StringView name) fails AllocError
+{
+    for byte in name.AsBytes()
+    {
+        if byte == 34
+        {
+            output.AppendText("\\\"");
+        }
+        else if byte == 92
+        {
+            output.AppendText("\\\\");
+        }
+        else if byte < 32
+        {
+            output.AppendText("\\u00");
+            output.AppendByte(HexDigit(byte / 16));
+            output.AppendByte(HexDigit(byte % 16));
+        }
+        else
+        {
+            output.AppendByte(byte);
+        }
+    }
+    return;
+}
+
+export func BooleanObject(StringView name, bool value, using Allocator storage): Document fails AllocError
+{
+    var output = ByteBuilder.Create(name.ByteLength() + 16);
+    output.AppendText("{\"");
+    AppendName(change output, name);
+    output.AppendText("\":");
+    output.AppendText(BooleanText(value));
+    output.AppendText("}");
+    return Document { Value: output.Build() };
+}

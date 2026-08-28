@@ -94,8 +94,8 @@ runtime.
 
 StringView, CStr, CString, PathView, Path, and OsString remain distinct. Normal
 C-string conversion rejects embedded NUL, names storage such as
-`CString.Copy(text, in: scratch)`, and keeps raw extraction inside the boundary.
-A retained C string also retains that storage. CString.Copy is the one text
+`CString.ToOwned(text, in: scratch)`, and keeps raw extraction inside the boundary.
+A retained C string also retains that storage. CString.ToOwned is the one text
 conversion: it rejects embedded NUL and creates exactly one terminator.
 Path/OsString use `NativePathArg.Copy(path, in: storage)`, the separately named
 target-native foreign-path adapter that preserves POSIX bytes or the required

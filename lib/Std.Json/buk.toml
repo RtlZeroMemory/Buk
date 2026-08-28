@@ -1,0 +1,8 @@
+[package]
+name = "Buk.Std.Json"
+kind = "library"
+root = "src"
+
+[dependencies]
+kernel = { path = "../Std.Kernel" }
+memory = { path = "../Std.Memory" }
