@@ -1,7 +1,8 @@
 # Buk Generics and Interfaces
 
 This document owns generic parameters, full type-constructor abstraction,
-interfaces, associated items, coherence, and specialization.
+interfaces, associated items, coherence, specialization, and the final
+post-Phase-5 local generic-application inference law.
 
 Square brackets are the sole parameter and nominal type/constructor application
 syntax. `List[User]`, `Result[_,IoError]`, `F[_]`, and `F[_,_]` use the same
@@ -28,12 +29,12 @@ constructor. Hole count determines arity. Partial constructors such as
 compile-time identities; application fills holes left-to-right. Arity mismatch
 diagnostics state expected/provided hole counts in ordinary language.
 
-At application, positional arguments bind parameters left-to-right and must
-precede labeled arguments. A label names an exact remaining generic parameter;
-labeled arguments may reorder those remaining parameters. Unknown or duplicate
-labels, positional arguments after a label, binding one parameter twice,
-missing required parameters, and argument/parameter kind mismatch diagnose.
-`_` is an argument value and never means omission.
+At explicit application, positional arguments bind parameters left-to-right and
+must precede labeled arguments. A label names an exact remaining generic
+parameter; labeled arguments may reorder those remaining parameters. Unknown or
+duplicate labels, positional arguments after a label, binding one parameter
+twice, missing required parameters, and argument/parameter kind mismatch
+diagnose. `_` is an argument value and never means omission.
 
 A rare `@generative(C)` function parameter is compiler-created rather than
 caller-selected. Its fresh nominal C is scoped to one callback invocation and
@@ -111,7 +112,10 @@ chosen by the body. Callers know its projected associated items/contracts and
 required layout token but neither learn nor reselect its concrete type. A bare
 ordinary interface parameter or return is rejected; the dedicated lexical
 `using Interface name` capability form remains legal because it explicitly
-requests deterministic lexical capability selection.
+requests deterministic lexical capability selection. The post-Phase-5 storage
+migration does not delete generic `using`; it removes Allocator from this
+capability role because caller-selected ownership destination is a distinct
+StorageDestination concept.
 
 `erased Writer` instead requests verified runtime interface dispatch while
 hiding the concrete static identity. Erasure itself allocates no storage;
@@ -140,7 +144,13 @@ Private foreign members remain inaccessible. Missing, inaccessible, or multiple
 matches diagnose the exact mismatch or candidates.
 
 Associated types, constructors, and constants remain explicit unless the
-interface supplies a default; they are never inferred from methods or use.
+interface supplies a default; they are never generally inferred from methods or
+use. The one admitted post-Phase-5 exception is the sealed exact Iterator rule
+owned by [iteration](iteration.md): an explicit body-bearing
+`conform X to Iterator;` may infer the protocol conclusions uniquely determined
+by one exact Next. This does not create a reusable general associated-item
+inference mechanism.
+
 Auto-binding records the existing inherent declaration identity as the conformance
 slot target and creates no source, HIR, MIR, thunk, or runtime wrapper.
 
@@ -166,11 +176,56 @@ An exported nongeneric body need not project an internally selected From edge,
 but a generic capsule closes over every private selected edge needed downstream.
 Changing only a conversion body under the same contract changes implementation
 identity, and `catch` observes the native failure before ambient conversion.
+The design-cemented `@derive(From)` owned by [derivation](derivation.md) merely
+generates ordinary direct nominal conformances for unambiguous unary union
+cases; it does not widen this conversion law.
+
+## Design-cemented principal local application inference
+
+After the mandatory Phase-5R migration, ordinary generic **call sites** may omit
+arguments that have one principal local solution. Declaration parameters,
+constraints, conformance identities, associated abstractions, and explicit
+power-road applications remain unchanged.
+
+For a declaration already selected by ordinary name/receiver resolution, the
+solver may use only:
+
+1. the resolved receiver type;
+2. ordinary value argument types and existing target-typed literal rules;
+3. explicit generic arguments/labels/const arguments already supplied;
+4. the expected result type when one exists;
+5. already-resolved associated projections.
+
+Constraints validate a candidate; they do not create one through global
+conformance search. The solver does not inspect implementation bodies, rank
+overloads, search conversion chains, guess HKT constructor holes through
+open-ended constraints, or invent numeric defaults beyond the existing literal
+rules. A parameter with no unique solution remains explicit.
+
+Examples:
+
+```buk
+let value = Identity(count);          // T from count
+let codec = BuildCodec(schema);       // T from Schema[T]
+let result: Target = Convert(input);  // expected result can solve Target
+```
+
+Explicit square-bracket application remains available whenever the caller wants
+to state or disambiguate type/const/constructor identity. Partially explicit
+application may solve the remaining parameters only through the same local
+rules.
+
+A source-free caller has enough information in `.bki` to solve the identical
+local equations. Binding records the complete selected substitution before HIR;
+HIR/MIR/projection/specialization never depend on the omission spelling.
+Tooling may offer removal of an explicit generic argument only when it proves
+the selected declaration and full instantiation remain identical.
 
 Higher-kinded constructor parameters, partial constructors, associated
 constructor families, type lambdas, and specialization remain designed.
 Implementation follows ordinary/const generics, interfaces, associated
-types/constants, relation polymorphism, and generic capsules. Before
-implementing type lambdas, dogfood must show a constructor reshaping that named
-generic aliases plus partial constructors cannot express equally; this staging
-does not remove any accepted syntax above.
+types/constants, relation polymorphism, generic capsules, and the principal
+first-order application inference above. Before implementing type lambdas,
+dogfood must show a constructor reshaping that named generic aliases plus partial
+constructors cannot express equally; this staging does not remove any accepted
+syntax above.
