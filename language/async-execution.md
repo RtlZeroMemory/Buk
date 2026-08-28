@@ -110,3 +110,39 @@ outcome at Scope, Supervisor, Operation, or another declared containment
 boundary. It never unwinds across C. Trap is an abrupt low-level fatal exit with no frame-cleanup promise;
 an in-process runtime never converts it to a resumable child result and instead
 terminates the declared trap domain, normally the process.
+
+## Phase-6 admission under final Normal Buk
+
+Async Core is dependency-blocked until the mandatory post-Phase-5 ergonomics
+reconciliation is validated. The runtime semantics above are unchanged by that
+source migration; Phase 6 simply starts on the final normal-source boundary.
+
+Final async/runtime source follows these rules:
+
+- an API that creates/returns new owned storage uses the dedicated
+  StorageDestination parameter role from
+  [source-ergonomics](source-ergonomics.md), not allocator-specific lexical
+  `using`;
+- genuine non-storage lexical capabilities such as Runtime/IoAuthority/
+  Discharge may still use `using` where their owning docs require deterministic
+  lexical capability selection;
+- suspending custom Iterators use the same sealed exact Iterator conformance
+  inference as Direct Iterators; execution and ItemRelation are inferred/projected
+  independently when uniquely proven;
+- body-bearing retained-buffer/Operation relations are inferred; bodyless
+  boundaries use the finite normal relation presentation or exact atoms;
+- principal local generic call inference may remove uniquely determined type
+  arguments but cannot infer execution mode, crossing authority, HKT constructor
+  identity, or runtime erasure through global search;
+- normal suspending functions continue returning their semantic result directly;
+  no Future/Task/Promise/Poll wrapper or generator syntax appears;
+- `Operation` remains restricted to real already-started split-phase completion;
+- one Iterator remains the stream surface and `await for` remains the one
+  possibly-suspending loop form;
+- structured Scope/Child ownership, cancellation/drain, Select/DrainSet, and
+  NoSend/ThreadLocal semantics are unchanged.
+
+Future `std/runtime-async.md` examples and Foundation signatures must be migrated
+to these final source rules before the Phase-6 implementation goal is admitted.
+No future runtime documentation may copy pre-migration `using Allocator`
+spelling merely because it existed in early design examples.
