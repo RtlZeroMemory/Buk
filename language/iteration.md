@@ -1,7 +1,8 @@
 # Buk Iteration
 
 This document owns Buk's one colorless Iterator protocol, loop selection,
-ownership modes, adapters, failure composition, and materialization.
+ownership modes, adapters, failure composition, materialization, and the
+post-Phase-5 sealed conformance-inference rule.
 
 ```buk
 export interface Iterator
@@ -138,7 +139,7 @@ requires I: Iterator[Error = Never]
 
 `Collect` is the sole materializer. Its target is a concrete collection type or
 an expected-type-selected constructor application; allocating targets receive
-explicit/lexical storage.
+explicit/forwarded storage under the memory owner.
 
 ```buk
 let ids = users.Iter()
@@ -150,6 +151,10 @@ let inferred: List[UserId] = users.Iter()
     .Map(|user| user.Id)
     .Collect(in: arena);
 ```
+
+`Collect` remains an Iterator terminal/member surface. There is no parallel
+free `Collect(source, ...)` normal form. After principal generic inference lands,
+expected target type removes redundant explicit target arguments where unique.
 
 Failure is the named `CollectError[IteratorError, TargetError]` with Never/E
 reductions. For MustDrop items, Collect requires reviewed Direct, infallible,
@@ -173,3 +178,76 @@ bounded ParallelExecutor, preserves item ownership/backing/residual rules, and
 requires verified crossing, effects, partition/disjointness, allocator, and
 drain facts. SumOrdered preserves deterministic encounter order;
 SumUnordered alone permits scheduler/tree reassociation.
+
+## Design-cemented sealed Iterator conformance inference
+
+The mandatory post-Phase-5 migration makes ordinary custom Iterator authoring
+state + one exact body-bearing `Next` + explicit nominal intent:
+
+```buk
+struct Range
+{
+    i32 Current;
+    i32 End;
+
+    func Next(change self): Option[i32]
+    {
+        if self.Current >= self.End
+        {
+            return .None;
+        }
+
+        let value = self.Current;
+        self.Current = self.Current + 1;
+        return .Some(value);
+    }
+}
+
+conform Range to Iterator;
+```
+
+For **Iterator only**, this empty exact conformance may infer:
+
+```text
+Item         <- T from Option[T]
+Error        <- E from `fails E`, otherwise Never
+ItemRelation <- unique normalized relation of result.Some to iterator/source
+Next target  <- exact inherent body-bearing Next
+Execution    <- exact selected Next execution contract
+```
+
+The rule is admitted only when one exact inherent `Next(change self)` satisfies
+the interface, the signature/body is available at the conformance site, every
+inferred value has one authenticated principal solution, relation truth is
+projectable, and the complete conformance can be serialized source-free. If one
+conclusion is ambiguous, source supplies only the minimum missing associated
+item; unique conclusions remain inferable.
+
+This is not general associated-item inference. Other interfaces continue to
+require non-defaulted associated items explicitly unless a separately designed
+sealed protocol proves one unique equation.
+
+Concrete `.Forwarded` cannot survive as opaque projected safety truth: it must
+normalize to exact finite relation facts. A generic adapter whose relation is
+symbolically dependent on an upstream associated relation projects the real
+associated relation application/dependency through its capsule/contract.
+
+A consumer of `.bki` sees the same fully explicit Item/Error/ItemRelation/Next/
+execution contract regardless of how little source the implementing package
+wrote.
+
+No generator/yield syntax, generator state machine, AsyncIterator,
+LendingIterator, or another protocol is added. Mutable collection traversal
+stays:
+
+```buk
+for item in values.Mut()
+{
+    Normalize(change item);
+}
+```
+
+There is no `for change` syntax in this reconciliation. If post-inference real
+dogfood still shows material custom-Iterator authoring pain, a future change must
+prove a net reduction in source/control semantics before reopening generator or
+loop syntax.
