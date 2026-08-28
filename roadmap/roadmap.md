@@ -14,6 +14,15 @@ execution ceilings, interface boundary forms, scratch spelling, native `[T; N]`
 fixed-array syntax/identity plus the SmallList/OwnedArray/List contiguous-family
 split, and delivery dependencies. This corpus is the Phase 0 artifact.
 
+The post-Phase-5 normal-source amendment is additionally design-cemented in
+[Normal-Source Ergonomics](../language/source-ergonomics.md). It preserves all
+semantic power while replacing allocator-specific lexical `using` with a
+StorageDestination parameter role, adding finite common relation presentations,
+sealed exact Iterator conformance inference, principal local generic application
+inference, and an explicit Normal-Buk/AI canonical source doctrine. The active
+Phase-5 implementation is not interrupted; the amendment is implemented by the
+mandatory Phase 5R gate below.
+
 ## Phase 1 — native spine
 
 Compile a real minimal executable package from `buk.toml` and `src/main.buk`.
@@ -46,6 +55,11 @@ carrier disposition, authenticated fallible-Take failure edges with exact
 Returned, Transferred, Discharged, or Committed outcomes, represented opaque
 types, static opaque interface returns, scoped allocation-free erased dispatch,
 and the dependency-ready public Buk source for Std.Kernel. Phase 2 is complete.
+
+The allocator-specific lexical `using` surface described above remains
+historical validated evidence until Phase 5R atomically migrates it to the final
+dedicated StorageDestination role. This status statement is not permission for
+new future APIs to copy the old spelling.
 
 ## Phase 3 — borrow core
 
@@ -85,6 +99,10 @@ canonical native `[T; N]` structural identity, hostile const/layout rejection,
 target-neutral symbolic projection, source-free rehydration, ABI planning, and
 canonical tooling synthesis. Phase 4 is complete.
 
+Phase 5R extends the validated projection protocol with the StorageDestination
+parameter role and source-shorthand origins while preserving fully explicit
+normalized semantic truth for source-free consumers.
+
 ## Phase 5 — Std core and Rift dogfood
 
 Deliver native `[T; N]` fixed arrays with canonical `[]` type/literal syntax,
@@ -111,20 +129,75 @@ filesystem/path/text/collection behavior, typed failure, explicit storage,
 serialization/JSON, deterministic algorithms/output, and black-box executable
 contracts.
 
+Phase 5 finishes against the source surface admitted when its goal began. The
+post-Phase-5 ergonomics amendment is deliberately not partially implemented
+inside this active goal. Rift source is evidence for Phase 5R; it need not be
+pre-migrated while Phase 5 remains in flight.
+
 Bombaster remains later high-pressure systems dogfood after the relevant async,
 C/FFI, concurrency, SIMD/performance, and platform capabilities exist. It is not
 a Phase 5 or useful-core-alpha blocker.
 
+## Phase 5R — Normal-source ergonomics reconciliation
+
+This is a mandatory dependency gate, not optional polish. Its complete execution
+plan and acceptance are owned by
+[ergonomics-reconciliation.md](ergonomics-reconciliation.md).
+
+After Phase 5 publishes:
+
+1. review the exact finished compiler/Std/Rift implementation;
+2. obtain/merge independent adversarial implementation findings;
+3. implement the design-cemented Normal-Buk amendment vertically;
+4. migrate all existing repository Buk source without compatibility paths;
+5. reconcile every future-phase design owner/example to the final source model;
+6. revalidate source-free `.bki`, native behavior, compiler performance, Std,
+   Rift, and the useful-core alpha baseline.
+
+Phase 5R includes:
+
+- dedicated `StorageDestination`, spelled `in: Allocator storage`, with one
+  authenticated forwarded destination and no allocator-specific lexical using;
+- finite normal relation presentations over the unchanged exact atom algebra;
+- sealed exact Iterator conformance inference from one body-bearing `Next`;
+- principal local generic call inference with ambiguity falling back to explicit
+  arguments;
+- objective canonical source diagnostics/structured explain/fix schemas;
+- Normal Buk and AI escalation doctrine;
+- one collection construction road and the existing Iterator `.Collect(...)`
+  materializer;
+- migration/cleanup of Std and Rift based on real dogfood findings;
+- future Phase-6+ doc/source-example reconciliation.
+
+There is no `for change` syntax, no free Collect alternate, no generator/yield,
+no general associated-item inference, no hidden allocator, and no loss of
+advanced language power.
+
+**Phase 6 is blocked until Phase 5R is validated and its receipt is published.**
+
 ## Phase 6 — async core
 
-Deliver RuntimeHost, Scope/Child, Operation/ExternalCompleter,
-cancellation/drain, IoBuffer, Deadline, BlockingExecutor, and Select/DrainSet
-without colored function or wrapper families.
+Only after validated Phase 5R, deliver RuntimeHost, Scope/Child,
+Operation/ExternalCompleter, cancellation/drain, IoBuffer, Deadline,
+BlockingExecutor, and Select/DrainSet without colored function or wrapper
+families.
+
+All Phase-6 APIs/examples use the final Normal-Buk source model. Ownership
+materialization uses StorageDestination; genuine non-storage lexical
+capabilities may still use `using`; suspending Iterator implementations receive
+the same sealed Iterator inference; retained buffers/Operations use inferred or
+finite-presented relation contracts. Phase 6 must not reintroduce allocator
+candidate search, Future/Task coloring, generators, or alternate Iterator
+families.
 
 ## Phase 7 — C/FFI core
 
 Deliver C ABI, native linking, C export/header generation, Clang Raw bindgen,
 and the treaty schema/verifier. Smart wrapper automation waits for treaty proof.
+Safe ownership-producing wrappers use the final StorageDestination role;
+retained foreign borrowing uses the same normalized relation truth/presentation
+rules. Source simplification never weakens exact C scalar identity, ABI layout,
+unsafe authority, callback retention, or treaty verification.
 
 ## Phase 8+ — advanced power
 
@@ -137,6 +210,14 @@ ProgramView/artifacts/cross-package meta; open sums;
 generative domains; Smart FFI wrappers and retained complex callbacks; TZDB and
 globalization; portable/ISA SIMD and semantic vector planning; parallel
 iteration; and LTO/PGO. These remain accepted architecture, not Phase 1 scope.
+
+The post-Phase-5 source doctrine applies throughout: first-order generic calls
+use principal local inference where unique; HKT/type-lambda ambiguity remains
+explicit; generated Buk follows Normal Buk; compiler/user derives produce
+ordinary nominal conformances; future compiler-known derive breadth includes the
+design-cemented unambiguous unary-case `@derive(From)` target from real Rift
+evidence. No advanced phase may resurrect old allocator `using` teaching or add
+parallel failure/relation/Iterator syntax.
 
 Native Spine begins on one host target. Other Tier targets then land as full
 vertical lanes; portability and release gates retain the final target matrix.
