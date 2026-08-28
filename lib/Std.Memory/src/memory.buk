@@ -38,7 +38,6 @@ func AppendText(change List[u8] bytes, StringView text) fails AllocError
     {
         bytes.AddReserved(value);
     }
-    return;
 }
 
 func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
@@ -48,7 +47,6 @@ func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
     {
         destination.AddReserved(value);
     }
-    return;
 }
 
 @move_only export opaque String: List[u8]
@@ -111,7 +109,6 @@ func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
     export func Append(change self, StringView text) fails AllocError
     {
         AppendText(change self.Value, text);
-        return;
     }
 
     export func Build(take self): String
@@ -149,19 +146,16 @@ func AppendBytes(change List[u8] destination, Span[u8] source) fails AllocError
     {
         self.Value.Reserve(1);
         self.Value.AddReserved(byte);
-        return;
     }
 
     export func AppendText(change self, StringView text) fails AllocError
     {
         AppendText(change self.Value, text);
-        return;
     }
 
     export func Append(change self, Span[u8] bytes) fails AllocError
     {
         AppendBytes(change self.Value, bytes);
-        return;
     }
 
     export func Build(take self): OwnedBytes
@@ -209,7 +203,6 @@ export union StringMapAddError
     export func Reserve(change self, usize additional) fails AllocError
     {
         self.Value.Reserve(additional);
-        return;
     }
 
     export func Add(change self, take String key, take V value)
@@ -232,6 +225,5 @@ export union StringMapAddError
             },
         };
         self.Value.AddReserved(StringMapEntry[V] { Key: take key, Value: take value });
-        return;
     }
 }

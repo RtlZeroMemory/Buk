@@ -1002,6 +1002,7 @@ module Binding =
         (resolveTypeExpression: ExpressionSyntax -> Result<TypeId, Diagnostic>)
         (resolveFunctionExpression: ExpressionSyntax -> Result<FunctionHeader, Diagnostic>)
         (resolvePartialFunctionExpression: ExpressionSyntax -> Result<FunctionHeader * TypeId option list, Diagnostic>)
+        (specializeFunction: FunctionHeader -> TypeId list -> Result<FunctionHeader, Diagnostic>)
         (isDischargeConformance: ConformanceId -> TypeId -> bool)
         (resolveInferredFunction:
             FunctionHeader -> TypeId option list -> TypeId list -> TypeId option -> Result<FunctionHeader, Diagnostic>)
@@ -2805,14 +2806,28 @@ module Binding =
                 let previous = inferenceTypes
                 inferenceTypes <- target.GenericParameters |> List.map _.TypeId |> Set.ofList
 
+                let bindingTarget =
+                    let omittedGenericCapability =
+                        List.length arguments < target.ParameterTypes.Length
+                        && List.zip target.ParameterRoles target.ParameterTypes
+                           |> List.exists (fun (role, typeId) ->
+                               role <> Ordinary && containsInferenceType inferenceTypes typeId)
+
+                    if omittedGenericCapability && explicitArguments |> List.forall Option.isSome then
+                        specializeFunction target (explicitArguments |> List.choose id)
+                    else
+                        Ok target
+
                 let values =
-                    bindArguments
-                        name
-                        target.ParameterNames
-                        target.ParameterRoles
-                        target.ParameterModes
-                        target.ParameterTypes
-                        arguments
+                    bindingTarget
+                    |> Result.bind (fun target ->
+                        bindArguments
+                            name
+                            target.ParameterNames
+                            target.ParameterRoles
+                            target.ParameterModes
+                            target.ParameterTypes
+                            arguments)
 
                 inferenceTypes <- previous
 
@@ -10008,6 +10023,7 @@ module Binding =
                                 (resolveTypeExpression substitution)
                                 (resolveFunctionExpression substitution)
                                 (resolvePartialFunctionExpression substitution)
+                                requestFunctionApplication
                                 (fun conformanceId payloadType ->
                                     let safeInterface interfaceId =
                                         Seq.append semanticInterfaces importedInterfaces

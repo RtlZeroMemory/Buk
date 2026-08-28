@@ -2454,16 +2454,18 @@ module Hir =
                     match value with
                     | ExactRelation _ -> name, value
                     | ForwardedRelation ->
-                        [ RelationDescriptor.independent
-                          RelationDescriptor.stableShared
-                          RelationDescriptor.sharedLend
-                          RelationDescriptor.exclusiveLend ]
-                        |> List.filter (fun descriptor ->
-                            selected |> Map.add name (ExactRelation descriptor) |> Map.toList |> matches)
-                        |> List.distinct
-                        |> function
-                            | [ descriptor ] -> Some descriptor
-                            | _ -> derive name |> Option.filter RelationDescriptor.isAssociatedPreset
+                        derive name
+                        |> Option.orElseWith (fun () ->
+                            [ RelationDescriptor.independent
+                              RelationDescriptor.stableShared
+                              RelationDescriptor.sharedLend
+                              RelationDescriptor.exclusiveLend ]
+                            |> List.filter (fun descriptor ->
+                                selected |> Map.add name (ExactRelation descriptor) |> Map.toList |> matches)
+                            |> List.distinct
+                            |> function
+                                | [ descriptor ] -> Some descriptor
+                                | _ -> None)
                         |> Option.map (fun descriptor -> name, ExactRelation descriptor)
                         |> Option.defaultValue (name, value))
 

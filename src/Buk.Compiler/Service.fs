@@ -360,7 +360,7 @@ module Service =
 
     let private trustedStdSourceHashes =
         Map.ofList
-            [ "Buk.Std.Memory", "891d7af536531ba1c5dfa79ae702628c90cf4e16c35e5afe6a2dcfee47139ba9"
+            [ "Buk.Std.Memory", "568cd0d3164814b0bd1eddd327f04498cf3613d495728d11bb4cd5d99ac88f21"
               "Buk.Std.Sys", "595d6f6266a638bb050f55d44a995ceb8266f4a8495e1283d372ef25b34ef765" ]
 
     let private trustedStdPackage packageName source =
