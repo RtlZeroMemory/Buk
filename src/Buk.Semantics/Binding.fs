@@ -3360,6 +3360,34 @@ module Binding =
                                 let resultLocal, next = SemanticContext.addLocal context
                                 context <- next
 
+                                match handler.Kind with
+                                | BoundMatch({ Kind = BoundLocal subject }, _, [ arm ], _) ->
+                                    match arm.Pattern, arm.Condition, arm.Value.Kind with
+                                    | BoundBinding binding,
+                                      None,
+                                      BoundFail(_,
+                                                { Kind = BoundLocal forwarded },
+                                                ambient,
+                                                BoundPropagate BoundFailureIdentity) when
+                                        subject = errorLocal
+                                        && binding = forwarded
+                                        && ambient = failureType
+                                        && header.FailureType = Some failureType
+                                        ->
+                                        let operandEnd = TextRange.finish (expressionRange operandSyntax)
+
+                                        recordCanonicalFix
+                                            { Id = "CAN001"
+                                              Range =
+                                                TextRange.create operandEnd (TextRange.finish range - operandEnd)
+                                              Replacement = ""
+                                              Message =
+                                                "same-domain forwarding catch is identical to direct propagation"
+                                              Facts =
+                                                [ "proof", "identity-failure-propagation"; "function", header.Name ] }
+                                    | _ -> ()
+                                | _ -> ()
+
                                 Ok
                                     { Kind = BoundCatch(operand, errorLocal, handler, resultLocal)
                                       Type = operand.Type
@@ -6656,6 +6684,16 @@ module Binding =
             | BlockStatement(body, range) -> Some(BoundBlock(bindScopedStatements loopDepth body, range))
 
         let statements = bindStatements 0 header.Syntax.Body
+
+        match header.ResultType, header.Syntax.Body |> List.tryLast with
+        | resultType, Some(ReturnStatement(None, range)) when resultType = builtins.Unit && errors.Count = 0 ->
+            recordCanonicalFix
+                { Id = "CAN002"
+                  Range = range
+                  Replacement = ""
+                  Message = "terminal Unit return is identical to lexical fallthrough"
+                  Facts = [ "proof", "unit-fallthrough"; "function", header.Name ] }
+        | _ -> ()
 
         let statements =
             if header.ResultType = builtins.Unit && not (sequenceDiverges statements) then
@@ -10656,7 +10694,17 @@ module Binding =
                             match suppliedRelations |> List.tryFind (fst >> (=) name) with
                             | Some(_, item) ->
                                 match bindRelationDescriptor item.Descriptor with
-                                | Ok descriptor -> associatedRelations.Add(name, descriptor)
+                                | Ok descriptor ->
+                                    associatedRelations.Add(name, descriptor)
+
+                                    if name = "ItemRelation" && inferredIteratorRelation = Some descriptor then
+                                        canonicalFixCandidates.Add(
+                                            { Id = "CAN008"
+                                              Range = item.Range
+                                              Replacement = ""
+                                              Message = "Iterator ItemRelation is uniquely inferred from Next"
+                                              Facts = [ "proof", "sealed-iterator-inference"; "associated-item", name ] }
+                                        )
                                 | Error message -> errors.Add(diagnostic "SEM198" tree item.Range message)
                             | None when name = "ItemRelation" ->
                                 match inferredIteratorRelation with
@@ -10669,7 +10717,23 @@ module Binding =
                                 match suppliedTypes |> List.tryFind (fst >> (=) name) with
                                 | Some(_, item) ->
                                     match resolveType nameSubstitution item.Value with
-                                    | Ok typeId -> Some typeId
+                                    | Ok typeId ->
+                                        let inferred =
+                                            if name = "Item" then inferredIteratorItem
+                                            elif name = "Error" then inferredIteratorError
+                                            else None
+
+                                        if inferred = Some typeId then
+                                            canonicalFixCandidates.Add(
+                                                { Id = "CAN008"
+                                                  Range = item.Range
+                                                  Replacement = ""
+                                                  Message = $"Iterator {name} is uniquely inferred from Next"
+                                                  Facts =
+                                                    [ "proof", "sealed-iterator-inference"; "associated-item", name ] }
+                                            )
+
+                                        Some typeId
                                     | Error problem ->
                                         errors.Add problem
                                         None

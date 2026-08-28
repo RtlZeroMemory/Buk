@@ -35,9 +35,13 @@ module Program =
         | [| "emit"; "mir"; manifest |] -> Service.emitMir manifest |> printResult
         | [| "emit"; "llvm"; manifest |] -> Service.emitLlvm manifest |> printResult
         | [| "explain"; "borrow"; manifest |] -> Service.explainBorrow manifest |> printResult
+        | [| "facts"; operation; manifest |] ->
+            Service.semanticReport operation manifest
+            |> Result.map Service.renderSemanticReport
+            |> printResult
         | _ ->
             Console.Error.WriteLine(
-                "usage: bukc build <buk.toml> --out <directory> | bukc emit <hir|mir|llvm> <buk.toml> | bukc explain borrow <buk.toml>"
+                "usage: bukc build <buk.toml> --out <directory> | bukc emit <hir|mir|llvm> <buk.toml> | bukc explain borrow <buk.toml> | bukc facts <check|allocation|borrow|iterator|ownership|failure|test> <buk.toml>"
             )
 
             2

@@ -5883,6 +5883,80 @@ type BorrowRelationTests() =
         Assert.Contains("source requirement:", explanation)
         Assert.Contains("none # body-bearing", explanation)
 
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``versioned semantic reports share facts tests and fingerprinted fixes``() =
+        let source =
+            "module Main; union E { Bad } union Never {} union Option[T] { None, Some(T) } enum Choice { A, B, C } struct Cell { i32 Value; } interface LegacyLens { func Shared(self): Self [borrows(result, self), backed_by(result, self)]; } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Cursor { i32 Value; func Next(change self): Option[i32] { return Option[i32].None; } } conform Cursor to Iterator { type Item = i32; type Error = Never; relation ItemRelation = .Independent; } func Lend(Span[Cell] values): Option[View[Cell]] [borrows(result.Some, values), backed_by(result.Some, values)] { return values.GetChecked(0); } func Identity[T](T value): T { return value; } func Fallible(take i32 value): i32 fails E { fail E.Bad; } func Forward(): i32 fails E { return Fallible(1) catch { error => fail error, }; } func UnitHelper() { return; } func Boolean(bool flag) { match flag { true => UnitHelper(), false => UnitHelper(), }; } func Merge(bool flag): i32 { var value = 0; if flag { value = 20; } else { value = 22; } return value; } func Ladder(Choice choice): i32 { if choice is .A { return 20; } else { if choice is .B { return 22; } else { return 0; } } } func Allocate(in: Allocator storage): i32 { return 0; } export func Main(): i32 { return Identity[i32](42); }"
+
+        let root = Helpers.tempSourcePackage source
+        let manifest = Path.Combine(root, "buk.toml")
+
+        for operation in [ "check"; "allocation"; "borrow"; "iterator"; "ownership"; "failure" ] do
+            let report = Service.semanticReport operation manifest |> Helpers.get
+            Assert.Equal(1, report.SchemaVersion)
+            Assert.Equal(operation, report.Operation)
+            Assert.NotEmpty(report.SourceFingerprint)
+            Assert.Empty(report.Diagnostics)
+            Assert.NotEmpty(report.Facts)
+
+        let check = Service.semanticReport "check" manifest |> Helpers.get
+        let fix = check.Fixes |> List.find (_.Id >> (=) "CAN004")
+        Assert.Contains(check.Fixes, fun (fix: SemanticFixV1) -> fix.Id = "CAN001")
+        Assert.Contains(check.Fixes, fun (fix: SemanticFixV1) -> fix.Id = "CAN002")
+        Assert.Contains(check.Fixes, fun (fix: SemanticFixV1) -> fix.Id = "CAN003")
+        Assert.Contains(check.Fixes, fun (fix: SemanticFixV1) -> fix.Id = "CAN005")
+        Assert.Contains(check.Fixes, fun (fix: SemanticFixV1) -> fix.Id = "CAN006")
+        Assert.Contains(check.Fixes, fun (fix: SemanticFixV1) -> fix.Id = "CAN007")
+        Assert.Equal(3, check.Fixes |> List.filter (fun fix -> fix.Id = "CAN008") |> List.length)
+        Assert.Contains(check.Fixes, fun (fix: SemanticFixV1) -> fix.Id = "CAN009")
+
+        let fixedSource =
+            Service.applySemanticFix (Encoding.UTF8.GetBytes source) fix |> Helpers.get
+
+        Assert.DoesNotContain("Identity[i32](42)", Encoding.UTF8.GetString fixedSource)
+        Assert.Contains("\"schemaVersion\": 1", Service.renderSemanticReport check)
+
+        let canonicalSource =
+            Service.applySemanticFixes (Encoding.UTF8.GetBytes source) check.Fixes
+            |> Helpers.get
+
+        let canonicalRoot =
+            Helpers.tempSourcePackage (Encoding.UTF8.GetString canonicalSource)
+
+        Service.build (Path.Combine(canonicalRoot, "buk.toml")) (Path.Combine(canonicalRoot, "out"))
+        |> Helpers.get
+        |> ignore
+
+        match Service.applySemanticFix (Encoding.UTF8.GetBytes(source + " ")) fix with
+        | Error problem -> Assert.StartsWith("SVC003", problem)
+        | Ok _ -> failwith "stale semantic fix was applied"
+
+        let oldAllocator =
+            "module Main; func Legacy(using Allocator storage): i32 { return 42; } export func Main(in: Allocator storage): i32 { return Legacy(); }"
+
+        let oldRoot = Helpers.tempSourcePackage oldAllocator
+
+        let migration =
+            Service.semanticReport "check" (Path.Combine(oldRoot, "buk.toml"))
+            |> Helpers.get
+
+        Assert.Contains(migration.Diagnostics, fun diagnostic -> diagnostic.Id = "SEM148")
+        let migrationFix = migration.Fixes |> List.exactlyOne
+        Assert.Equal("CAN010", migrationFix.Id)
+
+        let migrated =
+            Service.applySemanticFix (Encoding.UTF8.GetBytes oldAllocator) migrationFix
+            |> Helpers.get
+
+        let migratedRoot = Helpers.tempSourcePackage (Encoding.UTF8.GetString migrated)
+
+        Service.build (Path.Combine(migratedRoot, "buk.toml")) (Path.Combine(migratedRoot, "out"))
+        |> Helpers.get
+        |> ignore
+
+        let tests = Service.semanticReport "test" manifest |> Helpers.get
+        Assert.Equal("passed", tests.Tests |> List.exactlyOne |> _.Outcome)
+
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``associated ItemRelation survives syntax binding HIR and MIR``() =
         let context = Helpers.semanticContext ()

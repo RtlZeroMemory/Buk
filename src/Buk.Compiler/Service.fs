@@ -25,6 +25,46 @@ type BuildArtifact =
       ObjectPath: string
       LlvmText: string }
 
+type SemanticRangeV1 = { Start: int; Length: int }
+
+type SemanticDiagnosticV1 =
+    { Id: string
+      Severity: string
+      Category: string
+      Stage: string
+      Range: SemanticRangeV1 option
+      Message: string
+      Related: SemanticRangeV1 list
+      Notes: string list }
+
+type SemanticFactV1 =
+    { Kind: string
+      Subject: string
+      Properties: (string * string) list }
+
+type SemanticFixV1 =
+    { Id: string
+      Applicability: string
+      SourceFingerprint: string
+      Range: SemanticRangeV1
+      Replacement: string
+      Message: string
+      Facts: (string * string) list }
+
+type SemanticTestResultV1 =
+    { Name: string
+      Outcome: string
+      Details: string list }
+
+type SemanticReportV1 =
+    { SchemaVersion: int
+      Operation: string
+      SourceFingerprint: string
+      Diagnostics: SemanticDiagnosticV1 list
+      Facts: SemanticFactV1 list
+      Fixes: SemanticFixV1 list
+      Tests: SemanticTestResultV1 list }
+
 type SourceFreeCompilation =
     { Contracts: DeclarationContract list
       TypeApplications: TypeApplicationContract list
@@ -68,7 +108,7 @@ type private CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor
         let source = Text.content snapshot.EntrySource
         let keywords = Set.ofList [ "change"; "let"; "take"; "using"; "var" ]
 
-        let names range =
+        let names (range: TextRange) =
             if range.Start < 0 || range.Start + range.Length > source.Length then
                 []
             else
@@ -78,7 +118,7 @@ type private CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor
                 |> Seq.filter (keywords.Contains >> not)
                 |> Seq.toList
 
-        let placeName fallback takeLast origin =
+        let placeName fallback takeLast (origin: TextRange option) =
             origin
             |> Option.bind (fun range ->
                 match names range with
@@ -2889,6 +2929,864 @@ module Service =
                             projectDiagnostic category problem)
 
                     Error(UserDiagnostics diagnostics)
+
+    let private semanticRange (range: TextRange) : SemanticRangeV1 =
+        { Start = range.Start
+          Length = range.Length }
+
+    let private semanticDiagnostic (diagnostic: Diagnostic) : SemanticDiagnosticV1 =
+        { Id = diagnostic.Id
+          Severity = "error"
+          Category = $"{diagnostic.Category}"
+          Stage = diagnostic.Stage
+          Range = diagnostic.Range |> Option.map semanticRange
+          Message = diagnostic.Message
+          Related = diagnostic.Related |> List.map semanticRange
+          Notes = diagnostic.Notes }
+
+    let private semanticFix fingerprint (candidate: CanonicalFixCandidate) : SemanticFixV1 =
+        { Id = candidate.Id
+          Applicability = "machine-applicable"
+          SourceFingerprint = fingerprint
+          Range = semanticRange candidate.Range
+          Replacement = candidate.Replacement
+          Message = candidate.Message
+          Facts = candidate.Facts }
+
+    let private semanticFacts operation (bound: BoundModule) borrowFacts =
+        let builtins = SemanticContext.builtins bound.Context
+
+        let builtinNames =
+            Map.ofList
+                [ builtins.I32, "i32"
+                  builtins.I64, "i64"
+                  builtins.U8, "u8"
+                  builtins.U16, "u16"
+                  builtins.U32, "u32"
+                  builtins.USize, "usize"
+                  builtins.Bool, "bool"
+                  builtins.Unit, "Unit"
+                  builtins.StringView, "StringView"
+                  builtins.Allocator, "Allocator"
+                  builtins.AllocError, "AllocError" ]
+
+        let typeNames =
+            bound.Types
+            |> List.map (fun definition -> definition.TypeId, definition.Name)
+            |> Map.ofList
+
+        let typeName typeId =
+            Map.tryFind typeId typeNames
+            |> Option.orElseWith (fun () -> Map.tryFind typeId builtinNames)
+            |> Option.defaultValue "application"
+
+        let modeName =
+            function
+            | Look -> "Look"
+            | Change -> "Change"
+            | Take -> "Take"
+
+        let roleName =
+            function
+            | Ordinary -> "Ordinary"
+            | UsingCapability -> "UsingCapability"
+            | StorageDestination -> "StorageDestination"
+
+        let checkFacts () =
+            [ { Kind = "check"
+                Subject = bound.Name
+                Properties =
+                  [ "functions", string bound.Functions.Length
+                    "types", string bound.Types.Length
+                    "interfaces", string bound.Interfaces.Length
+                    "conformances", string bound.Conformances.Length ] } ]
+
+        let allocationFacts () =
+            bound.Functions
+            |> List.map (fun function' ->
+                let destinations =
+                    function'.Parameters
+                    |> List.filter (_.Role >> (=) StorageDestination)
+                    |> List.map _.Name
+
+                { Kind = "allocation"
+                  Subject = function'.Name
+                  Properties =
+                    [ "ceiling", if function'.NoAlloc then "noalloc" else "may-allocate"
+                      "storage-destination",
+                      if destinations.IsEmpty then
+                          "none"
+                      else
+                          String.concat "," destinations ] })
+
+        let iteratorFacts () =
+            let iteratorIds =
+                bound.Interfaces
+                |> List.filter (_.Name >> (=) "Iterator")
+                |> List.map _.InterfaceId
+                |> Set.ofList
+
+            bound.Conformances
+            |> List.filter (_.InterfaceId >> iteratorIds.Contains)
+            |> List.map (fun conformance ->
+                { Kind = "iterator"
+                  Subject = typeName conformance.TargetTypeId
+                  Properties =
+                    (conformance.AssociatedTypes
+                     |> List.map (fun (name, value) -> name, typeName value))
+                    @ (conformance.AssociatedRelations
+                       |> List.map (fun (name, value) -> name, $"{value}"))
+                    @ [ "selected-members", string conformance.MethodBindings.Length ] })
+
+        let ownershipFacts () =
+            let functions =
+                bound.Functions
+                |> List.map (fun function' ->
+                    { Kind = "ownership"
+                      Subject = function'.Name
+                      Properties =
+                        function'.Parameters
+                        |> List.map (fun parameter ->
+                            parameter.Name,
+                            $"{modeName parameter.Mode};{roleName parameter.Role};{typeName parameter.Type}") })
+
+            let owners =
+                bound.Types
+                |> List.choose (fun type' ->
+                    let storageReclaim =
+                        match type'.Kind with
+                        | BoxType _
+                        | ListType _
+                        | SmallListType _
+                        | OwnedArrayType _ -> true
+                        | _ -> false
+
+                    if type'.MoveOnlyRoot || type'.MustDropRoot || storageReclaim then
+                        Some
+                            { Kind = "ownership-type"
+                              Subject = type'.Name
+                              Properties =
+                                [ "move-only", string type'.MoveOnlyRoot
+                                  "must-drop", string type'.MustDropRoot
+                                  "storage-reclaim", string storageReclaim ] }
+                    else
+                        None)
+
+            functions @ owners
+
+        let failureFacts () =
+            let functionNames =
+                bound.Functions
+                |> List.map (fun value -> value.FunctionId, value.Name)
+                |> Map.ofList
+
+            let disposition =
+                function
+                | Returned -> "Returned"
+                | Transferred typeId -> $"Transferred({typeName typeId})"
+                | Discharged functionId ->
+                    "Discharged("
+                    + (Map.tryFind functionId functionNames |> Option.defaultValue "cleanup")
+                    + ")"
+                | Committed functionId ->
+                    "Committed("
+                    + (Map.tryFind functionId functionNames |> Option.defaultValue "commit")
+                    + ")"
+
+            bound.Functions
+            |> List.filter (fun function' ->
+                function'.FailureType.IsSome || not function'.TakeFailureDispositions.IsEmpty)
+            |> List.map (fun function' ->
+                { Kind = "failure"
+                  Subject = function'.Name
+                  Properties =
+                    [ "failure", function'.FailureType |> Option.map typeName |> Option.defaultValue "none"
+                      "fallible-take-dispositions",
+                      function'.TakeFailureDispositions
+                      |> List.map (fun (index, values) ->
+                          $"parameter[{index}]=" + (values |> List.map disposition |> String.concat "|"))
+                      |> String.concat ";" ] })
+
+        match operation with
+        | "check" -> checkFacts ()
+        | "allocation" -> allocationFacts ()
+        | "borrow" ->
+            let names =
+                bound.Functions
+                |> List.map (fun function' ->
+                    $"function {FunctionId.value function'.FunctionId}", $"function {function'.Name}")
+                |> fun functions ->
+                    functions
+                    @ (bound.Interfaces
+                       |> List.collect _.Methods
+                       |> List.map (fun method' ->
+                           $"interface method {FunctionId.value method'.FunctionId}",
+                           $"interface method {method'.Name}"))
+
+            borrowFacts
+            |> List.map (fun fact ->
+                { Kind = "borrow"
+                  Subject = bound.Name
+                  Properties =
+                    [ "normalized-relation",
+                      names |> List.fold (fun value (dense, name) -> value.Replace(dense, name)) fact ] })
+        | "iterator" -> iteratorFacts ()
+        | "ownership" -> ownershipFacts ()
+        | "failure" -> failureFacts ()
+        | "test" -> checkFacts ()
+        | _ -> []
+
+    let private sourceCanonicalFixes fingerprint (source: string) (tree: SyntaxTree) (program: ExecutableProgram) =
+        let expressionRange =
+            function
+            | IntegerExpression token
+            | StringExpression token
+            | BooleanExpression(token, _)
+            | NameExpression token -> token.Range
+            | PassingExpression(_, _, range)
+            | FailExpression(_, range)
+            | CatchExpression(_, _, range)
+            | AttemptExpression(_, range)
+            | TryExpression(_, range)
+            | PanicExpression range
+            | TrapExpression range
+            | LabeledExpression(_, _, range)
+            | UnaryExpression(_, _, range)
+            | BinaryExpression(_, _, _, range)
+            | BracketExpression(_, _, range)
+            | CallExpression(_, _, range)
+            | MemberExpression(_, _, range)
+            | ProductExpression(_, _, range)
+            | FixedArrayExpression(_, range)
+            | FixedArrayRepeatExpression(_, _, range)
+            | MatchExpression(_, _, range)
+            | IsExpression(_, _, range)
+            | ClosureExpression(_, _, _, range)
+            | InvalidExpression range -> range
+
+        let patternRange =
+            function
+            | WildcardPattern range
+            | CasePattern(_, _, _, range)
+            | ProductPattern(_, _, _, range)
+            | IntegerRangePattern(_, _, _, range) -> range
+            | BindingPattern token
+            | IntegerPattern token
+            | BooleanPattern(token, _) -> token.Range
+
+        let mutable booleanMatches = Set.empty<TextRange>
+
+        let rec collectBound statement =
+            match statement with
+            | BoundExpressionStatement({ Kind = BoundMatch(_, _, arms, _)
+                                         Type = typeId },
+                                       range) when
+                typeId = (SemanticContext.builtins program.Module.Context).Unit
+                && arms.Length = 2
+                && arms |> List.forall (fun arm -> arm.Condition.IsNone && arm.Value.Type = typeId)
+                && (arms |> List.map _.Pattern |> Set.ofList) = set
+                    [ BoundBooleanPattern true; BoundBooleanPattern false ]
+                ->
+                booleanMatches <- Set.add range booleanMatches
+            | BoundIf(_, yes, no, _) ->
+                List.iter collectBound yes
+                List.iter collectBound no
+            | BoundWhile(_, body, _)
+            | BoundLoop(body, _)
+            | BoundBlock(body, _) -> List.iter collectBound body
+            | _ -> ()
+
+        program.Module.Functions
+        |> List.collect (_.Body.Statements)
+        |> List.iter collectBound
+
+        let slice (range: TextRange) =
+            source.Substring(range.Start, range.Length)
+
+        let fixes = ResizeArray<SemanticFixV1>()
+
+        let relationNames =
+            set
+                [ "borrows"
+                  "backed_by"
+                  "invalidated_by"
+                  "retained_until"
+                  "generation_bound"
+                  "no_suspend_while_live"
+                  "crossing_requirement" ]
+
+        let relationsByOrigin =
+            let functions =
+                program.Module.Functions
+                |> List.map (fun value -> value.Origin, value.Relations)
+
+            let interfaces =
+                tree.Interfaces
+                |> List.collect (fun syntax ->
+                    match
+                        syntax.Name
+                        |> Option.bind (fun name ->
+                            program.Module.Interfaces |> List.tryFind (_.Name >> (=) name.Text))
+                    with
+                    | Some interface' ->
+                        syntax.Methods
+                        |> List.choose (fun methodSyntax ->
+                            methodSyntax.Name
+                            |> Option.bind (fun name ->
+                                interface'.Methods
+                                |> List.tryFind (_.Name >> (=) name.Text)
+                                |> Option.map (fun method' -> methodSyntax.Range, method'.Relations)))
+                    | None -> [])
+
+            functions @ interfaces |> Map.ofList
+
+        let presentation (syntax: FunctionSyntax) descriptor =
+            let place (value: BoundaryPlace) =
+                let root =
+                    match value.Root with
+                    | ReceiverRoot -> "self"
+                    | ResultRoot -> "result"
+                    | ParameterRoot index ->
+                        syntax.Parameters
+                        |> List.tryItem index
+                        |> Option.bind _.Name
+                        |> Option.map _.Text
+                        |> Option.defaultValue $"parameter{index}"
+
+                root + (value.Path |> List.map (fun name -> "." + name) |> String.concat "")
+
+            let exact expected =
+                RelationDescriptor.create expected |> Result.contains descriptor
+
+            let relations = RelationDescriptor.relations descriptor
+
+            relations
+            |> List.tryPick (function
+                | SharedBorrow(target, [ source ]) -> Some(target, source, false)
+                | ExclusiveBorrow(target, source) -> Some(target, source, true)
+                | _ -> None)
+            |> function
+                | Some(target, source, exclusive) ->
+                    let facts =
+                        [ if exclusive then
+                              ExclusiveBorrow(target, source)
+                          else
+                              SharedBorrow(target, [ source ])
+                          BackedBy(target, [ source ]) ]
+
+                    let untilChange = facts @ [ InvalidatedBy(target, NextChange source) ]
+                    let authority = if exclusive then "Exclusive" else "Shared"
+
+                    if exact untilChange then
+                        Some $"relation {place target} = .{authority}UntilChange({place source})"
+                    elif exact facts then
+                        Some $"relation {place target} = .{authority}From({place source})"
+                    else
+                        None
+                | None ->
+                    match relations with
+                    | [ RetainedUntil(target, Release owner) ] ->
+                        Some $"relation {place target} = .RetainedBy({place owner})"
+                    | _ -> None
+
+        let collectBoundaryPresentation (syntax: FunctionSyntax) =
+            if syntax.DeclarationOnly && not syntax.Effects.IsEmpty then
+                let exactItems =
+                    syntax.Effects
+                    |> List.filter (fun item ->
+                        item.Tokens
+                        |> List.tryHead
+                        |> Option.exists (fun token -> relationNames.Contains token.Text))
+
+                match exactItems, Map.tryFind syntax.Range relationsByOrigin with
+                | _ :: _, Some relations ->
+                    presentation syntax relations
+                    |> Option.iter (fun normal ->
+                        let retained =
+                            syntax.Effects
+                            |> List.except exactItems
+                            |> List.map (fun item -> slice item.Range)
+
+                        let replacement = String.concat ", " (retained @ [ normal ])
+                        let first, last = syntax.Effects.Head, syntax.Effects |> List.last
+
+                        fixes.Add(
+                            { Id = "CAN007"
+                              Applicability = "machine-applicable"
+                              SourceFingerprint = fingerprint
+                              Range =
+                                semanticRange (
+                                    TextRange.create
+                                        first.Range.Start
+                                        (TextRange.finish last.Range - first.Range.Start)
+                                )
+                              Replacement = replacement
+                              Message = "exact boundary atoms have one canonical finite presentation"
+                              Facts = [ "proof", "normalized-relation-equality" ] }
+                        ))
+                | _ -> ()
+
+        let rec collectSyntax statement =
+            match statement with
+            | IfStatement(IsExpression(NameExpression subject, _, _), _, _, range) as ladder ->
+                let rec flatten expected cases statement =
+                    match statement with
+                    | IfStatement(IsExpression(NameExpression current, (CasePattern _ as pattern), _),
+                                  [ ReturnStatement(Some value, _) ],
+                                  [ nested ],
+                                  _) when current.Text = expected -> flatten expected ((pattern, value) :: cases) nested
+                    | ReturnStatement(Some fallback, _) -> Some(List.rev cases, fallback)
+                    | _ -> None
+
+                match flatten subject.Text [] ladder with
+                | Some(cases, fallback) when cases.Length >= 2 ->
+                    let arms =
+                        cases
+                        |> List.map (fun (pattern, value) ->
+                            $"{slice (patternRange pattern)} => {slice (expressionRange value)}")
+                        |> fun values -> values @ [ $"_ => {slice (expressionRange fallback)}" ]
+                        |> String.concat ", "
+
+                    fixes.Add(
+                        { Id = "CAN009"
+                          Applicability = "machine-applicable"
+                          SourceFingerprint = fingerprint
+                          Range = semanticRange range
+                          Replacement = $"return match {subject.Text} {{ {arms}, }};"
+                          Message = "repeated closed-subject is ladder is one exhaustive match"
+                          Facts = [ "proof", "same-local-case-return-ladder" ] }
+                    )
+                | _ -> ()
+
+                match ladder with
+                | IfStatement(_, yes, no, _) ->
+                    List.iter collectSyntax yes
+                    List.iter collectSyntax no
+                | _ -> ()
+            | ExpressionStatement(MatchExpression(subject, arms, _), range) when booleanMatches.Contains range ->
+                let trueArm =
+                    arms
+                    |> List.find (fun arm ->
+                        match arm.Pattern with
+                        | BooleanPattern(_, true) -> true
+                        | _ -> false)
+
+                let falseArm =
+                    arms
+                    |> List.find (fun arm ->
+                        match arm.Pattern with
+                        | BooleanPattern(_, false) -> true
+                        | _ -> false)
+
+                fixes.Add(
+                    { Id = "CAN003"
+                      Applicability = "machine-applicable"
+                      SourceFingerprint = fingerprint
+                      Range = semanticRange range
+                      Replacement =
+                        $"if {slice (expressionRange subject)} {{ {slice (expressionRange trueArm.Value)}; }} else {{ {slice (expressionRange falseArm.Value)}; }}"
+                      Message = "Boolean-complete Unit match is identical to if/else control"
+                      Facts = [ "proof", "closed-bool-unit-match" ] }
+                )
+            | IfStatement(_, yes, no, _) ->
+                List.iter collectSyntax yes
+                List.iter collectSyntax no
+            | WhileStatement(_, body, _)
+            | ForStatement(_, _, body, _)
+            | LoopStatement(body, _)
+            | DeferStatement(body, _)
+            | BlockStatement(body, _) -> List.iter collectSyntax body
+            | _ -> ()
+
+        let rec containsLocal local (expression: BoundExpression) =
+            let any values =
+                values |> List.exists (containsLocal local)
+
+            match expression.Kind with
+            | BoundLocal value -> value = local
+            | BoundTransfer(_, _, value)
+            | BoundOpaquePack(_, value)
+            | BoundErasedPack(_, _, value)
+            | BoundPass(_, _, _, _, value)
+            | BoundUnary(_, value)
+            | BoundField(value, _)
+            | BoundIs(value, _, _, _)
+            | BoundFail(_, value, _, _)
+            | BoundAttempt(value, _, _, _, _)
+            | BoundTryResult(value, _, _, _, _, _, _, _) -> containsLocal local value
+            | BoundCall(_, _, _, values)
+            | BoundBoxCreate(_, _, values)
+            | BoundInterfaceCall(_, _, _, _, _, values)
+            | BoundSumCase(_, _, values)
+            | BoundFixedArray values -> any values
+            | BoundListReserve(owner, capacity, _)
+            | BoundBinary(owner, _, capacity) -> any [ owner; capacity ]
+            | BoundListAdd(_, owner, value, _, _, _, _)
+            | BoundSmallListSet(owner, _, value, _, _, _, _) -> any [ owner; value ]
+            | BoundProduct(_, fields) -> fields |> List.exists (snd >> containsLocal local)
+            | BoundFixedArrayRepeat(value, _) -> containsLocal local value
+            | BoundMatch(subject, _, arms, _) ->
+                containsLocal local subject
+                || (arms
+                    |> List.exists (fun arm ->
+                        arm.Condition |> Option.exists (containsLocal local)
+                        || containsLocal local arm.Value))
+            | BoundCatch(value, _, handler, _) -> containsLocal local value || containsLocal local handler
+            | _ -> false
+
+        let rec assigns local statement =
+            match statement with
+            | BoundAssignment(target, _, _) -> target = local
+            | BoundIf(_, yes, no, _) -> List.exists (assigns local) yes || List.exists (assigns local) no
+            | BoundWhile(_, body, _)
+            | BoundLoop(body, _)
+            | BoundBlock(body, _) -> List.exists (assigns local) body
+            | _ -> false
+
+        let collectMutableMerge (syntax: FunctionSyntax) (bound: BoundFunction) =
+            let rec scan syntaxStatements boundStatements =
+                match syntaxStatements, boundStatements with
+                | BindingStatement(Mutable, Some name, _, initial, bindingRange) :: IfStatement(condition,
+                                                                                                [ AssignmentStatement(trueName,
+                                                                                                                      trueValue,
+                                                                                                                      _) ],
+                                                                                                [ AssignmentStatement(falseName,
+                                                                                                                      falseValue,
+                                                                                                                      _) ],
+                                                                                                ifRange) :: syntaxRest,
+                  BoundLocalDeclaration(local, true, boundInitial, _) :: BoundIf(boundCondition,
+                                                                                 [ BoundAssignment(trueLocal,
+                                                                                                   boundTrue,
+                                                                                                   _) ],
+                                                                                 [ BoundAssignment(falseLocal,
+                                                                                                   boundFalse,
+                                                                                                   _) ],
+                                                                                 _) :: boundRest when
+                    name.Text = trueName.Text
+                    && name.Text = falseName.Text
+                    && local = trueLocal
+                    && local = falseLocal
+                    && (match boundInitial.Kind with
+                        | BoundInt32Constant _
+                        | BoundInt64Constant _
+                        | BoundUnsignedConstant _
+                        | BoundStringConstant _
+                        | BoundBooleanConstant _
+                        | BoundUnitConstant -> true
+                        | _ -> false)
+                    && not (containsLocal local boundCondition)
+                    && not (containsLocal local boundTrue)
+                    && not (containsLocal local boundFalse)
+                    && not (boundRest |> List.exists (assigns local))
+                    ->
+                    fixes.Add(
+                        { Id = "CAN005"
+                          Applicability = "machine-applicable"
+                          SourceFingerprint = fingerprint
+                          Range =
+                            semanticRange (
+                                TextRange.create bindingRange.Start (TextRange.finish ifRange - bindingRange.Start)
+                            )
+                          Replacement =
+                            $"let {name.Text} = match {slice (expressionRange condition)} {{ true => {slice (expressionRange trueValue)}, false => {slice (expressionRange falseValue)}, }};"
+                          Message = "single-merge mutable local is an immutable match result"
+                          Facts = [ "proof", "single-assignment-closed-bool-merge" ] }
+                    )
+
+                    scan syntaxRest boundRest
+                | _ :: syntaxRest, _ :: boundRest -> scan syntaxRest boundRest
+                | _ -> ()
+
+            scan syntax.Body bound.Body.Statements
+
+        let functions =
+            tree.Functions
+            @ (tree.Types |> List.collect _.Methods)
+            @ (tree.Interfaces |> List.collect _.Methods)
+            @ (tree.Conformances |> List.collect _.Methods)
+
+        functions |> List.iter collectBoundaryPresentation
+
+        functions
+        |> List.iter (fun syntax ->
+            program.Module.Functions
+            |> List.tryFind (_.Origin >> (=) syntax.Range)
+            |> Option.iter (collectMutableMerge syntax))
+
+        functions |> List.collect _.Body |> List.iter collectSyntax
+        fixes |> Seq.toList
+
+    let private authenticatedIteratorRelationFixes (session: CompilerSession) fingerprint (tree: SyntaxTree) =
+        session.Hir()
+        |> Result.map (fun original ->
+            let source = Text.content session.Snapshot.EntrySource
+
+            tree.Conformances
+            |> List.filter (fun conformance -> conformance.Interface.Name |> Option.exists (_.Text >> (=) "Iterator"))
+            |> List.collect _.AssociatedRelations
+            |> List.filter (fun relation -> relation.Name |> Option.exists (_.Text >> (=) "ItemRelation"))
+            |> List.choose (fun relation ->
+                let padded =
+                    source
+                        .Remove(relation.Range.Start, relation.Range.Length)
+                        .Insert(relation.Range.Start, System.String(' ', relation.Range.Length))
+
+                match Text.admit tree.FileId (Encoding.UTF8.GetBytes padded) with
+                | Error _ -> None
+                | Ok candidateSource ->
+                    let candidateSnapshot =
+                        { session.Snapshot with
+                            EntrySource = candidateSource
+                            Identity = Text.hash candidateSource }
+
+                    let candidate = CompilerSession(candidateSnapshot, QueryExecutor())
+
+                    match candidate.Hir() with
+                    | Ok value when Hir.dump value = Hir.dump original ->
+                        Some
+                            { Id = "CAN008"
+                              Applicability = "machine-applicable"
+                              SourceFingerprint = fingerprint
+                              Range = semanticRange relation.Range
+                              Replacement = ""
+                              Message = "Iterator ItemRelation is uniquely inferred from authenticated Next truth"
+                              Facts = [ "proof", "source-equivalent-verified-hir"; "associated-item", "ItemRelation" ] }
+                    | _ -> None))
+
+    let private authenticatedBodyRelationFixes (session: CompilerSession) fingerprint (tree: SyntaxTree) =
+        session.Hir()
+        |> Result.map (fun original ->
+            let source = Text.content session.Snapshot.EntrySource
+
+            let relationNames =
+                set
+                    [ "borrows"
+                      "backed_by"
+                      "invalidated_by"
+                      "retained_until"
+                      "generation_bound"
+                      "no_suspend_while_live"
+                      "crossing_requirement" ]
+
+            let functions =
+                tree.Functions
+                @ (tree.Types |> List.collect _.Methods)
+                @ (tree.Conformances |> List.collect _.Methods)
+
+            functions
+            |> List.choose (fun function' ->
+                let exactItems =
+                    function'.Effects
+                    |> List.filter (fun item ->
+                        item.Tokens
+                        |> List.tryHead
+                        |> Option.exists (fun token -> relationNames.Contains token.Text))
+
+                if function'.DeclarationOnly || exactItems.IsEmpty then
+                    None
+                else
+                    let retained = function'.Effects |> List.except exactItems
+                    let first, last = function'.Effects.Head, function'.Effects |> List.last
+
+                    let range =
+                        TextRange.create first.Range.Start (TextRange.finish last.Range - first.Range.Start)
+
+                    let replacement =
+                        retained
+                        |> List.map (fun item -> source.Substring(item.Range.Start, item.Range.Length))
+                        |> String.concat ", "
+
+                    let padded = replacement.PadRight(range.Length)
+
+                    let candidateText =
+                        source.Remove(range.Start, range.Length).Insert(range.Start, padded)
+
+                    match Text.admit tree.FileId (Encoding.UTF8.GetBytes candidateText) with
+                    | Error _ -> None
+                    | Ok candidateSource ->
+                        let candidateSnapshot =
+                            { session.Snapshot with
+                                EntrySource = candidateSource
+                                Identity = Text.hash candidateSource }
+
+                        match CompilerSession(candidateSnapshot, QueryExecutor()).Hir() with
+                        | Ok value when Hir.dump value = Hir.dump original ->
+                            Some
+                                { Id = "CAN006"
+                                  Applicability = "machine-applicable"
+                                  SourceFingerprint = fingerprint
+                                  Range = semanticRange range
+                                  Replacement = replacement
+                                  Message = "body relation source is identical to authenticated inferred truth"
+                                  Facts = [ "proof", "source-equivalent-verified-hir" ] }
+                        | _ -> None))
+
+    let private allocatorMigrationFixes fingerprint (tree: SyntaxTree) =
+        let functions =
+            tree.Functions
+            @ (tree.Types |> List.collect _.Methods)
+            @ (tree.Interfaces |> List.collect _.Methods)
+            @ (tree.Conformances |> List.collect _.Methods)
+
+        functions
+        |> List.collect _.Parameters
+        |> List.choose (fun parameter ->
+            if
+                parameter.Role = UsingCapability
+                && parameter.Type.Name |> Option.exists (_.Text >> (=) "Allocator")
+            then
+                Some
+                    { Id = "CAN010"
+                      Applicability = "machine-applicable"
+                      SourceFingerprint = fingerprint
+                      Range =
+                        { Start = parameter.Range.Start
+                          Length = parameter.Type.Range.Start - parameter.Range.Start }
+                      Replacement = "in: "
+                      Message = "allocator storage uses the dedicated StorageDestination role"
+                      Facts = [ "proof", "allocator-role-migration" ] }
+            else
+                None)
+
+    let semanticReport operation manifestPath =
+        let admitted =
+            set [ "check"; "allocation"; "borrow"; "iterator"; "ownership"; "failure"; "test" ]
+
+        if not (admitted.Contains operation) then
+            Error(InfrastructureFailure $"SVC001 unknown semantic report operation '{operation}'")
+        else
+            createSession manifestPath
+            |> Result.bind (fun (session, _) ->
+                let fingerprint = Text.hash session.Snapshot.EntrySource |> ContentHash.value
+
+                session.Diagnostics()
+                |> Result.bind (fun diagnostics ->
+                    if not diagnostics.IsEmpty then
+                        session.Parse()
+                        |> Result.map (fun tree ->
+                            { SchemaVersion = 1
+                              Operation = operation
+                              SourceFingerprint = fingerprint
+                              Diagnostics = diagnostics |> List.map semanticDiagnostic
+                              Facts = []
+                              Fixes = allocatorMigrationFixes fingerprint tree
+                              Tests =
+                                if operation = "test" then
+                                    [ { Name = "compile"
+                                        Outcome = "failed"
+                                        Details = diagnostics |> List.map _.Id } ]
+                                else
+                                    [] })
+                    else
+                        session.Bind()
+                        |> Result.bind (fun program ->
+                            session.Parse()
+                            |> Result.bind (fun tree ->
+                                let borrowFacts =
+                                    if operation = "borrow" then
+                                        session.MirGeneric() |> Result.map Pipeline.borrowRelationExplanations
+                                    else
+                                        Ok []
+
+                                let iteratorFixes = authenticatedIteratorRelationFixes session fingerprint tree
+                                let bodyRelationFixes = authenticatedBodyRelationFixes session fingerprint tree
+
+                                match borrowFacts, iteratorFixes, bodyRelationFixes with
+                                | Error problem, _, _
+                                | _, Error problem, _
+                                | _, _, Error problem -> Error problem
+                                | Ok borrowFacts, Ok iteratorFixes, Ok bodyRelationFixes ->
+                                    Ok(
+                                        let sourceFixes =
+                                            sourceCanonicalFixes
+                                                fingerprint
+                                                (Text.content session.Snapshot.EntrySource)
+                                                tree
+                                                program
+
+                                        { SchemaVersion = 1
+                                          Operation = operation
+                                          SourceFingerprint = fingerprint
+                                          Diagnostics = []
+                                          Facts = semanticFacts operation program.Module borrowFacts
+                                          Fixes =
+                                            program.Module.CanonicalFixCandidates
+                                            |> List.distinct
+                                            |> List.map (semanticFix fingerprint)
+                                            |> List.append sourceFixes
+                                            |> List.append iteratorFixes
+                                            |> List.append bodyRelationFixes
+                                          Tests =
+                                            if operation = "test" then
+                                                [ { Name = "compile"
+                                                    Outcome = "passed"
+                                                    Details = [ "semantic and entry validation passed" ] } ]
+                                            else
+                                                [] }
+                                    )))))
+
+    let renderSemanticReport (report: SemanticReportV1) =
+        System.Text.Json.JsonSerializer.Serialize(
+            report,
+            System.Text.Json.JsonSerializerOptions(
+                WriteIndented = true,
+                PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase
+            )
+        )
+
+    let applySemanticFix (source: byte array) (fix: SemanticFixV1) =
+        match Text.admit (SourceFileId.create 1) source with
+        | Error problem -> Error $"SVC002 source is not valid UTF-8: {problem}"
+        | Ok admitted when ContentHash.value (Text.hash admitted) <> fix.SourceFingerprint ->
+            Error "SVC003 source fingerprint does not match the fix snapshot"
+        | Ok admitted ->
+            let text = Text.content admitted
+            let range = fix.Range
+
+            if range.Start < 0 || range.Length < 0 || range.Start + range.Length > text.Length then
+                Error "SVC004 fix range is outside the authenticated source"
+            else
+                Ok(Encoding.UTF8.GetBytes(text.Remove(range.Start, range.Length).Insert(range.Start, fix.Replacement)))
+
+    let applySemanticFixes (source: byte array) (fixes: SemanticFixV1 list) =
+        match Text.admit (SourceFileId.create 1) source with
+        | Error problem -> Error $"SVC002 source is not valid UTF-8: {problem}"
+        | Ok admitted ->
+            let fingerprint = ContentHash.value (Text.hash admitted)
+
+            if fixes |> List.exists (fun fix -> fix.SourceFingerprint <> fingerprint) then
+                Error "SVC003 source fingerprint does not match the fix snapshot"
+            else
+                let ordered = fixes |> List.sortByDescending _.Range.Start
+
+                let invalid =
+                    ordered
+                    |> List.pairwise
+                    |> List.exists (fun (right, left) -> left.Range.Start + left.Range.Length > right.Range.Start)
+
+                if invalid then
+                    Error "SVC005 semantic fixes overlap"
+                else
+                    let text = Text.content admitted
+
+                    if
+                        ordered
+                        |> List.exists (fun fix ->
+                            fix.Range.Start < 0
+                            || fix.Range.Length < 0
+                            || fix.Range.Start + fix.Range.Length > text.Length)
+                    then
+                        Error "SVC004 fix range is outside the authenticated source"
+                    else
+                        ordered
+                        |> List.fold
+                            (fun (value: string) (fix: SemanticFixV1) ->
+                                value
+                                    .Remove(fix.Range.Start, fix.Range.Length)
+                                    .Insert(fix.Range.Start, fix.Replacement))
+                            text
+                        |> Encoding.UTF8.GetBytes
+                        |> Ok
 
     let emitHir manifestPath =
         createSession manifestPath
