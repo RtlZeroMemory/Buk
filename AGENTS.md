@@ -13,6 +13,17 @@ first-party Buk uses them. Native fixed-array or bounded contiguous-storage work
 must also read [arrays](language/arrays.md); do not reconstruct old Ktulu
 `Array[T,N]` semantics or invent a compatibility type.
 
+The final post-Phase-5 normal-source target is cemented in
+[Normal-Source Ergonomics](language/source-ergonomics.md), with execution order
+in [the ergonomics reconciliation gate](roadmap/ergonomics-reconciliation.md)
+and coding-agent guidance in [AI.md](AI.md).
+
+**Active Phase-5 rule:** while STD-001 remains open, do not partially implement
+or start emitting the post-reconciliation syntax. Finish Phase 5 against its
+admitted compiler surface and use Rift as evidence. After Phase 5 closes, the
+next mandatory implementation goal is Phase 5R; Phase 6 may not start until its
+receipt exists.
+
 - Treat `/goal` as bounded scope and preserve the frozen design.
 - Follow one-owner greenfield law. Delete replacements; never retain
   Legacy/Old/New/V2/Compat paths or alternate parser, binder, HIR, MIR,
@@ -32,6 +43,22 @@ must also read [arrays](language/arrays.md); do not reconstruct old Ktulu
   OwnedArray is fixed runtime length, and List is the growable owner. Prefer
   Span/MutableSpan when exact N is not semantic. Never hide recursive resource
   destruction or allocator fallback inside a fixed/bounded collection.
+- After Phase 5R, allocator propagation uses the dedicated StorageDestination
+  role (`in: Allocator storage`), not allocator-specific lexical `using`.
+  Generic `using` remains for genuine non-storage capabilities. Auxiliary
+  allocators are ordinary explicit values and never implicit candidates.
+- After Phase 5R, ordinary body-bearing code omits solver-proven relation facts;
+  rare bodyless boundaries use the finite source presentation or exact atoms.
+  Simple body-bearing custom Iterators normally use state + exact `Next` +
+  `conform X to Iterator;`; do not add yield/generator or a second Iterator
+  family.
+- After Phase 5R, omit generic call arguments only when the principal local
+  inference rules prove a unique instantiation. Constraints validate rather than
+  perform open-ended candidate search.
+- Mutable collection iteration remains `for item in values.Mut()`; do not invent
+  `for change` syntax. Iterator materialization remains `.Collect(...)`; do not
+  add a free Collect alternate. Storage-only builders remain ordinary owners and
+  use `Build` for ownership transfer rather than `use`/`Finish` ceremony.
 - Every settled change containing production Buk/Std/Runtime/dogfood source or
   public Buk API work gets a read-only **Buk-source ergonomics** adversarial
   review using the checklist in the code standard. Avoidable ceremony is a
