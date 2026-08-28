@@ -792,7 +792,9 @@ type BindingHirTests() =
                 { inspectBody with
                     Parameters =
                         inspectBody.Parameters
-                        |> List.map (fun parameter -> { parameter with Role = UsingCapability }) }
+                        |> List.map (fun parameter ->
+                            { parameter with
+                                Role = UsingCapability }) }
 
         Assert.True(
             Hir.verify (Helpers.builtins context) invalidAllocatorParameter
@@ -5809,7 +5811,8 @@ type BorrowRelationTests() =
             Helpers.tempSourcePackage
                 "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func Lend(Span[Cell] values): Option[View[Cell]] { return values.GetChecked(0); } export func Main(): i32 { return 42; }"
 
-        let explanation = Service.explainBorrow (Path.Combine(root, "buk.toml")) |> Helpers.get
+        let explanation =
+            Service.explainBorrow (Path.Combine(root, "buk.toml")) |> Helpers.get
 
         Assert.Contains("inferred presentation:", explanation)
         Assert.Contains("result.Some = .SharedFrom(parameter[0])", explanation)
@@ -6055,7 +6058,7 @@ type BorrowRelationTests() =
         )
 
         let forwardingSource =
-            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } interface Iterator { type Item; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)]; } func Lend(Span[Cell] values): Option[View[Cell]] { return values.GetChecked(0); } struct Cursor { Span[Cell] Values; func Next(change Cursor self): Option[View[Cell]] { return Lend(self.Values); } } conform Cursor to Iterator { type Item = View[Cell]; relation ItemRelation = .Forwarded; } export func Main(): i32 { return 42; }"
+            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } interface Iterator { type Item; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)]; } func Lend(Span[Cell] values): Option[View[Cell]] { return values.GetChecked(0); } struct Cursor { Span[Cell] Values; func Next(change self): Option[View[Cell]] { return Lend(self.Values); } } conform Cursor to Iterator { type Item = View[Cell]; relation ItemRelation = .Forwarded; } export func Main(): i32 { return 42; }"
 
         let forwarded =
             forwardingSource
@@ -6082,6 +6085,25 @@ type BorrowRelationTests() =
             forwarded.Conformances.Head.AssociatedRelations = [ "ItemRelation", ExactRelation forwardedDescriptor ]
         )
 
+        let inferredForwarded =
+            forwardingSource.Replace(
+                "conform Cursor to Iterator { type Item = View[Cell]; relation ItemRelation = .Forwarded; }",
+                "conform Cursor to Iterator;"
+            )
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Hir.value
+
+        Assert.Equal<(string * AssociatedRelationValue) list>(
+            [ "ItemRelation", ExactRelation forwardedDescriptor ],
+            inferredForwarded.Conformances.Head.AssociatedRelations
+        )
+
         let aliasedForwarded =
             forwardingSource.Replace("return Lend(self.Values);", "let yielded = Lend(self.Values); return yielded;")
             |> Helpers.parse
@@ -6100,8 +6122,8 @@ type BorrowRelationTests() =
 
         Assert.True(
             forwardingSource.Replace(
-                "func Next(change Cursor self): Option[View[Cell]]",
-                "func Next(change Cursor self): Option[View[Cell]] [borrows(result.Some, self.Values), backed_by(result.Some, self.Values), invalidated_by(result.Some, next_change(self.Values))]"
+                "func Next(change self): Option[View[Cell]]",
+                "func Next(change self): Option[View[Cell]] [borrows(result.Some, self.Values), backed_by(result.Some, self.Values), invalidated_by(result.Some, next_change(self.Values))]"
             )
             |> Helpers.parse
             |> Binding.bindModule context
@@ -6321,6 +6343,70 @@ type BorrowRelationTests() =
                 validMir
             |> Result.isError
         )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``Iterator conformance infers exact protocol facts from Next``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let infer relation next =
+            $"module Main; union Never {{}} union Option[T] {{ None, Some(T) }} struct Item {{ i32 Value; }} interface Iterator {{ type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; }} struct Cursor {{ Item Current; {next} }} conform Cursor to Iterator; export func Main(): i32 {{ return 42; }}"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Hir.value
+            |> _.Conformances.Head.AssociatedRelations.Head
+            |> snd
+            |> fun actual -> Assert.Equal<AssociatedRelationValue>(ExactRelation relation, actual)
+
+        infer
+            RelationDescriptor.independent
+            "func Next(change self): Option[Item] { return Option[Item].Some(Item { Value: 42 }); }"
+
+        infer
+            RelationDescriptor.stableShared
+            "func Next(change self): Option[Item] [relation result.Some = .SharedFrom(self)] { return Option[Item].Some(self.Current); }"
+
+        infer
+            RelationDescriptor.sharedLend
+            "func Next(change self): Option[Item] [relation result.Some = .SharedUntilChange(self)] { return Option[Item].Some(self.Current); }"
+
+        infer
+            RelationDescriptor.exclusiveLend
+            "func Next(change self): Option[Item] [relation result.Some = .ExclusiveUntilChange(self)] { return Option[Item].Some(self.Current); }"
+
+        let fallible =
+            "module Main; union Never {} union Option[T] { None, Some(T) } union StepError { Failed } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Cursor { i32 Value; func Next(change self): Option[i32] fails StepError { return Option[i32].Some(self.Value); } } conform Cursor to Iterator; export func Main(): i32 { return 42; }"
+            |> Helpers.bind
+            |> Helpers.get
+
+        Assert.Equal(
+            fallible.Module.Types |> List.find (_.Name >> (=) "StepError") |> _.TypeId,
+            fallible.Module.Conformances.Head.AssociatedTypes |> List.item 1 |> snd
+        )
+
+        let ambiguous =
+            "module Main; union Never {} union Option[T] { None, Some(T) } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Cursor { func Next(change self): Option[i32] { return Option[i32].None; } func Next(change self): Option[bool] { return Option[bool].None; } } conform Cursor to Iterator; export func Main(): i32 { return 42; }"
+
+        match Helpers.bind ambiguous with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM003")
+        | Ok _ -> failwith "ambiguous Iterator Item was inferred"
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``inferred infallible Iterator survives the native pipeline``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; union Never {} union Option[T] { None, Some(T) } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Counter { i32 Value; func Next(change self): Option[i32] { self.Value = self.Value + 1; return Option[i32].Some(self.Value); } } conform Counter to Iterator; export func Main(): i32 { var counter = Counter { Value: 41 }; let next = counter.Next(); return match next { .None => 0, .Some(value) => value, }; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``generic interface specialization applies exclusive ItemRelation``() =

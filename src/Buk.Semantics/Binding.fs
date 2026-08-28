@@ -516,7 +516,12 @@ module Binding =
               "crossing_requirement" ]
 
     let private relationPresentationNames =
-        set [ "SharedFrom"; "ExclusiveFrom"; "SharedUntilChange"; "ExclusiveUntilChange"; "RetainedBy" ]
+        set
+            [ "SharedFrom"
+              "ExclusiveFrom"
+              "SharedUntilChange"
+              "ExclusiveUntilChange"
+              "RetainedBy" ]
 
     let private effectNames = set [ "pure"; "noalloc"; "no_panic"; "no_trap" ]
 
@@ -722,10 +727,12 @@ module Binding =
                             | "ExclusiveFrom" -> exclusive ()
                             | "SharedUntilChange" ->
                                 shared ()
-                                |> Result.map (fun relations -> relations @ [ InvalidatedBy(target, NextChange source) ])
+                                |> Result.map (fun relations ->
+                                    relations @ [ InvalidatedBy(target, NextChange source) ])
                             | "ExclusiveUntilChange" ->
                                 exclusive ()
-                                |> Result.map (fun relations -> relations @ [ InvalidatedBy(target, NextChange source) ])
+                                |> Result.map (fun relations ->
+                                    relations @ [ InvalidatedBy(target, NextChange source) ])
                             | "RetainedBy" -> Ok [ RetainedUntil(target, Release source) ]
                             | _ -> Error "unknown relation presentation")
                     | { Kind = Dot } :: { Kind = Identifier; Text = name } :: _ when
@@ -781,8 +788,7 @@ module Binding =
             | [ { Kind = Identifier; Text = name } ] when effectNames.Contains name -> Ok([], [])
             | { Kind = Identifier; Text = name } :: _ when relationNames.Contains name ->
                 bindRelation item |> Result.map (fun relation -> [ relation ], [])
-            | { Text = "relation" } :: _ ->
-                bindPresentation item |> Result.map (fun relations -> relations, [])
+            | { Text = "relation" } :: _ -> bindPresentation item |> Result.map (fun relations -> relations, [])
             | { Kind = Identifier; Text = "applies" } :: _ ->
                 bindApplied item |> Result.map (fun application -> [], [ application ])
             | { Text = name } :: _ -> Error $"unsupported function contract '{name}'"
@@ -898,10 +904,16 @@ module Binding =
                      | Ok _ -> None))
                 @ (syntax.Parameters
                    |> List.choose (fun parameter ->
-                        if parameter.Role <> Ordinary && parameter.Mode <> Look then
-                            Some(diagnostic "SEM146" tree parameter.Range "using and storage-destination parameters must use Look authority")
-                        else
-                            None))
+                       if parameter.Role <> Ordinary && parameter.Mode <> Look then
+                           Some(
+                               diagnostic
+                                   "SEM146"
+                                   tree
+                                   parameter.Range
+                                   "using and storage-destination parameters must use Look authority"
+                           )
+                       else
+                           None))
 
             match errors, receiverType, resultType, failureType with
             | problem :: _, _, _, _ -> Error problem
@@ -2633,7 +2645,8 @@ module Binding =
 
                             let typed =
                                 parameters
-                                |> List.filter (fun parameter -> parameter.Role = role && parameter.Type = parameterTypes[index])
+                                |> List.filter (fun parameter ->
+                                    parameter.Role = role && parameter.Type = parameterTypes[index])
 
                             let candidates =
                                 typed
@@ -2663,22 +2676,8 @@ module Binding =
                                     $"ambiguous lexical using argument '{parameterNames[index]}'"
 
                             match typed, candidates with
-                            | [], _ ->
-                                Error(
-                                    diagnostic
-                                        "SEM144"
-                                        tree
-                                        range
-                                        missingMessage
-                                )
-                            | _, [] ->
-                                Error(
-                                    diagnostic
-                                        "SEM147"
-                                        tree
-                                        range
-                                        unavailableMessage
-                                )
+                            | [], _ -> Error(diagnostic "SEM144" tree range missingMessage)
+                            | _, [] -> Error(diagnostic "SEM147" tree range unavailableMessage)
                             | _, [ candidate ] ->
                                 let token =
                                     { Kind = Identifier
@@ -2689,14 +2688,7 @@ module Binding =
                                 |> Result.bind (fun bound ->
                                     boundValues.Add bound
                                     bindImplicit (index + 1))
-                            | _ ->
-                                Error(
-                                    diagnostic
-                                        "SEM145"
-                                        tree
-                                        range
-                                        ambiguousMessage
-                                )
+                            | _ -> Error(diagnostic "SEM145" tree range ambiguousMessage)
 
                     let rec bindAll values =
                         match values with
@@ -10445,12 +10437,76 @@ module Binding =
                         let associatedConsts = ResizeArray<string * BoundExpression>()
                         let associatedRelations = ResizeArray<string * AssociatedRelationValue>()
 
+                        let iteratorCandidates =
+                            if
+                                interface'.Name = "Iterator"
+                                && interface'.AssociatedTypes |> List.exists (fun (name, _, _) -> name = "Item")
+                                && interface'.AssociatedRelations |> List.exists (fst >> (=) "ItemRelation")
+                                && interface'.Methods |> List.exists (fun method' -> method'.Name = "Next")
+                            then
+                                headers
+                                |> Seq.filter (fun header ->
+                                    header.ConformanceId.IsNone
+                                    && header.OwnerTypeId = Some conformance.TargetTypeId
+                                    && header.Name = "Next"
+                                    && header.HasReceiver
+                                    && header.GenericParameters.IsEmpty
+                                    && header.Constraints.IsEmpty
+                                    && header.ParameterRoles = [ Ordinary ]
+                                    && header.ParameterModes = [ Change ])
+                                |> Seq.toList
+                            else
+                                []
+
+                        let unique values =
+                            match List.distinct values with
+                            | [ value ] -> Some value
+                            | _ -> None
+
+                        let inferredIteratorItems =
+                            iteratorCandidates
+                            |> List.choose (fun candidate ->
+                                match applicationsById.TryGetValue candidate.ResultType with
+                                | true,
+                                  { Template = DeclaredTemplate option
+                                    Arguments = [ itemType ] } when option.Name = "Option" -> Some(candidate, itemType)
+                                | _ -> None)
+
+                        let inferredIteratorItem = inferredIteratorItems |> List.map snd |> unique
+
+                        let inferredIteratorError =
+                            iteratorCandidates
+                            |> List.choose (fun candidate ->
+                                candidate.FailureType
+                                |> Option.orElseWith (fun () -> Map.tryFind "Never" knownTypes))
+                            |> unique
+
+                        let inferredIteratorRelation =
+                            let target = { Root = ResultRoot; Path = [ "Some" ] }
+
+                            let source = { Root = ReceiverRoot; Path = [] }
+
+                            inferredIteratorItems
+                            |> List.map (fun (candidate, _) ->
+                                if RelationDescriptor.relations candidate.Relations |> List.isEmpty then
+                                    ForwardedRelation
+                                else
+                                    match RelationDescriptor.unapply target source candidate.Relations with
+                                    | Ok descriptor when RelationDescriptor.isAssociatedPreset descriptor ->
+                                        ExactRelation descriptor
+                                    | _ -> ForwardedRelation)
+                            |> unique
+
                         for name, defaultDescriptor in interface'.AssociatedRelations do
                             match suppliedRelations |> List.tryFind (fst >> (=) name) with
                             | Some(_, item) ->
                                 match bindRelationDescriptor item.Descriptor with
                                 | Ok descriptor -> associatedRelations.Add(name, descriptor)
                                 | Error message -> errors.Add(diagnostic "SEM198" tree item.Range message)
+                            | None when name = "ItemRelation" ->
+                                match inferredIteratorRelation with
+                                | Some relation -> associatedRelations.Add(name, relation)
+                                | None -> associatedRelations.Add(name, defaultDescriptor)
                             | None -> associatedRelations.Add(name, defaultDescriptor)
 
                         for name, associatedTypeId, defaultType in interface'.AssociatedTypes do
@@ -10462,6 +10518,29 @@ module Binding =
                                     | Error problem ->
                                         errors.Add problem
                                         None
+                                | None when name = "Item" ->
+                                    match inferredIteratorItem with
+                                    | Some itemType -> Some itemType
+                                    | None ->
+                                        match defaultType with
+                                        | Some typeId -> Some(substituteType substitution Set.empty typeId)
+                                        | None ->
+                                            errors.Add(
+                                                diagnostic
+                                                    "SEM096"
+                                                    tree
+                                                    conformance.Syntax.Range
+                                                    $"conformance must define associated type '{name}'"
+                                            )
+
+                                            None
+                                | None when name = "Error" ->
+                                    match inferredIteratorError with
+                                    | Some failureType -> Some failureType
+                                    | None ->
+                                        match defaultType with
+                                        | Some typeId -> Some(substituteType substitution Set.empty typeId)
+                                        | None -> Map.tryFind "Never" knownTypes
                                 | None ->
                                     match defaultType with
                                     | Some typeId -> Some(substituteType substitution Set.empty typeId)
@@ -10572,6 +10651,17 @@ module Binding =
                                                 (fun state (source, target) -> Map.add source target state)
                                                 substitution
 
+                                        let expectedFailure =
+                                            method.FailureType
+                                            |> Option.map (substituteType methodSubstitution Set.empty)
+
+                                        let infallibleIterator =
+                                            candidate.FailureType.IsNone
+                                            && expectedFailure = Map.tryFind "Never" knownTypes
+                                            && iteratorCandidates
+                                               |> List.exists (fun inferred ->
+                                                   inferred.FunctionId = candidate.FunctionId)
+
                                         candidate.ParameterRoles = method.ParameterRoles
                                         && candidate.ParameterModes = method.ParameterModes
                                         && candidate.ParameterTypes = (method.ParameterTypes
@@ -10582,10 +10672,7 @@ module Binding =
                                             methodSubstitution
                                             Set.empty
                                             method.ResultType
-                                        && candidate.FailureType = (method.FailureType
-                                                                    |> Option.map (
-                                                                        substituteType methodSubstitution Set.empty
-                                                                    )))
+                                        && (candidate.FailureType = expectedFailure || infallibleIterator))
 
                             match exact with
                             | [ candidate ] -> bindings.Add(method.FunctionId, candidate.FunctionId)

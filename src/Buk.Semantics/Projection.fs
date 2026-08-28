@@ -2840,6 +2840,20 @@ module Projection =
                                 { value with
                                     TypeKey = substitute value.TypeKey })
 
+                        let expectedFailure = method'.FailureType |> Option.map substitute
+
+                        let failureMatches =
+                            bound.FailureType = expectedFailure
+                            || (bound.FailureType.IsNone
+                                && expectedFailure
+                                   |> Option.exists (fun key ->
+                                       Map.tryFind key byKey
+                                       |> Option.exists (fun declaration ->
+                                           declaration.Name = "Never"
+                                           && match declaration.Shape with
+                                              | TypeDeclaration { Kind = UnionContract; Cases = [] } -> true
+                                              | _ -> false)))
+
                         let signatureMatches =
                             let expectedDispositions =
                                 method'.TakeFailureDispositions
@@ -2853,7 +2867,7 @@ module Projection =
                             bound.HasReceiver = method'.HasReceiver
                             && bound.Parameters = expectedParameters
                             && bound.ResultType = substitute method'.ResultType
-                            && bound.FailureType = (method'.FailureType |> Option.map substitute)
+                            && failureMatches
                             && bound.TakeFailureDispositions = expectedDispositions
                             && (not method'.Pure || bound.Pure)
                             && (not method'.NoAlloc || bound.NoAlloc)
@@ -2890,7 +2904,7 @@ module Projection =
                                     else
                                         Error(
                                             VerificationFailed
-                                                $"BKI202 conformance member contract mismatch for '{method'.Name}': receiver={bound.HasReceiver = method'.HasReceiver}, parameters={bound.Parameters = expectedParameters}, result={bound.ResultType = substitute method'.ResultType}, failure={bound.FailureType = (method'.FailureType |> Option.map substitute)}, execution={bound.Execution = method'.Execution}, relations={actual = expected}, effects={signatureMatches}"
+                                                $"BKI202 conformance member contract mismatch for '{method'.Name}': receiver={bound.HasReceiver = method'.HasReceiver}, parameters={bound.Parameters = expectedParameters}, result={bound.ResultType = substitute method'.ResultType}, failure={failureMatches}, execution={bound.Execution = method'.Execution}, relations={actual = expected}, effects={signatureMatches}"
                                         ))))
                     | _ -> Error(VerificationFailed "BKI202 conformance member target is unavailable"))
                 |> collect

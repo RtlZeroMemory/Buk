@@ -2406,7 +2406,10 @@ module Hir =
                 conformance.MethodBindings
                 |> List.choose (fun (slot, target) ->
                     match Map.tryFind conformance.InterfaceId interfacesById, Map.tryFind target functionsById with
-                    | Some interface', Some targetBody when authenticallyForwards targetBody ->
+                    | Some interface', Some targetBody when
+                        targetBody.Relations = RelationDescriptor.independent
+                        || authenticallyForwards targetBody
+                        ->
                         interface'.Methods
                         |> List.tryFind (fun method' -> method'.FunctionId = slot)
                         |> Option.bind (fun method' ->
@@ -2708,6 +2711,14 @@ module Hir =
             || type' = builtins.Allocator
             || type' = builtins.AllocError
             || userTypes.Contains type'
+
+        let isNever typeId =
+            programTypes
+            |> List.exists (fun definition ->
+                definition.TypeId = typeId
+                && definition.Name = "Never"
+                && definition.Kind = HirUnion
+                && definition.Cases.IsEmpty)
 
         let invalidFixedArrays =
             fixedArrays.Count <> program.FixedArrays.Length
@@ -3940,13 +3951,18 @@ module Hir =
                                             |> not))
                                     || ((method'.Pure || method'.NoAlloc) && not (effectBodySafe Set.empty target))
                                     || ((method'.NoPanic || method'.NoTrap) && not (cleanupBodySafe Set.empty target))
-                                    || Map.tryFind target bodySignatures
-                                       <> Some(
-                                           method'.ParameterModes,
-                                           method'.ParameterTypes |> List.map (substitute substitution),
-                                           substitute substitution method'.ResultType,
-                                           method'.FailureType |> Option.map (substitute substitution)
-                                       )
+                                    || (match Map.tryFind target bodySignatures with
+                                        | Some(modes, parameters, result, failure) ->
+                                            let expectedFailure =
+                                                method'.FailureType |> Option.map (substitute substitution)
+
+                                            modes <> method'.ParameterModes
+                                            || parameters
+                                               <> (method'.ParameterTypes |> List.map (substitute substitution))
+                                            || result <> substitute substitution method'.ResultType
+                                            || (failure <> expectedFailure
+                                                && not (failure.IsNone && expectedFailure |> Option.exists isNever))
+                                        | None -> true)
                                 | _ -> true))))
 
         let validOrigin range = range.Start >= 0 && range.Length >= 0
@@ -6943,7 +6959,7 @@ module Hir =
                            | [] -> false
                            | [ parameter ] ->
                                not (
-                                    parameter.Role = StorageDestination
+                                   parameter.Role = StorageDestination
                                    && parameter.Mode = Look
                                    && parameter.Type = builtins.Allocator
                                )

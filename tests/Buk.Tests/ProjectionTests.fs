@@ -451,7 +451,7 @@ export func Main(in: Allocator storage): i32
             Text.admit
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes
-                    "module Model.Iteration; export interface Iterator { relation ItemRelation = .Independent; func Next(change self): i32 [applies(Self.ItemRelation, result, self)]; } export struct Cursor { i32 Value; func Next(change Cursor self): i32 [borrows(result, self), backed_by(result, self), invalidated_by(result, next_change(self))] { self.Value = self.Value + 1; return self.Value; } } conform Cursor to Iterator { relation ItemRelation = .ExclusiveLend; }")
+                    "module Model.Iteration; export union Never {} export union Option[T] { None, Some(T) } export struct Item { i32 Value; } export interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } export struct Cursor { Item Current; func Next(change self): Option[Item] [relation result.Some = .ExclusiveUntilChange(self)] { return Option[Item].Some(self.Current); } } conform Cursor to Iterator;")
             |> ProjectionFixture.get
             |> Parser.parse
             |> Binding.bindModule context
@@ -481,6 +481,11 @@ export func Main(in: Allocator storage): i32
 
         Assert.Equal(RelationDescriptor.exclusiveLend, descriptor)
 
+        Assert.Equal<string list>(
+            [ "Item"; "Error"; "ItemRelation" ],
+            projected.Conformances.Head.AssociatedItems |> List.map fst
+        )
+
         let interfaceContract =
             projected.Declarations
             |> List.find (fun declaration -> declaration.Name = "Iterator")
@@ -492,6 +497,108 @@ export func Main(in: Allocator storage): i32
         | _ -> failwith "expected interface contract"
 
         Assert.Single(interfaceContract.Relations) |> ignore
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-iterator-inference-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        try
+            let bundlePath = Path.Combine(root, "iteration.bki")
+
+            Projection.emit ProjectionFixture.trust bundlePath projected
+            |> ProjectionFixture.get
+            |> ignore
+
+            let dependency =
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.trust
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    bundlePath
+                |> ProjectionFixture.get
+
+            let selected =
+                projected.Declarations
+                |> List.filter (fun declaration ->
+                    [ "Never"; "Option"; "Item"; "Iterator"; "Cursor" ]
+                    |> List.contains declaration.Name)
+                |> List.map _.DeclarationKey
+
+            let sourceFree =
+                Service.compileSourceFree selected dependency |> ProjectionFixture.get
+
+            let conformance = Assert.Single(sourceFree.Conformances)
+
+            Assert.Equal<string list>([ "Error"; "Item"; "ItemRelation" ], conformance.AssociatedItems |> List.map fst)
+
+            Assert.Single(conformance.MemberBindings) |> ignore
+        finally
+            Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``generic Iterator forwarding projects its symbolic interface dependency``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            Text.admit
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes
+                    "module Model.Iteration; export view struct Item { i32 Value; } export interface Iterator { relation ItemRelation = .Independent; func Next(change self): Item [applies(Self.ItemRelation, result, self)]; } export struct Cursor { Item Current; func Next(change self): Item [relation result = .ExclusiveUntilChange(self)] { return self.Current; } } conform Cursor to Iterator { relation ItemRelation = .ExclusiveLend; } export func Forward[T](change T value): Item requires T: Iterator { return T.Next(change value); }")
+            |> ProjectionFixture.get
+            |> Parser.parse
+            |> Binding.bindModule context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let forward = projected.Declarations |> List.find (_.Name >> (=) "Forward")
+
+        let capsule =
+            projected.Generics
+            |> List.find (_.Hash >> (=) (forward.GenericCapsule |> Option.get))
+
+        let definition =
+            capsule.Definitions |> List.find (_.DefinitionKey >> (=) forward.DeclarationKey)
+
+        let rec flatten node =
+            node :: (node.Children |> List.collect flatten)
+
+        let call =
+            definition.Body
+            |> List.collect flatten
+            |> List.find (_.Kind >> (=) "interface-call")
+
+        let iterator = projected.Declarations |> List.find (_.Name >> (=) "Iterator")
+
+        match iterator.Shape with
+        | InterfaceDeclaration contract ->
+            let next = Assert.Single(contract.Methods)
+            Assert.Single(next.RelationApplications) |> ignore
+            Assert.Contains(iterator.DeclarationKey, call.Keys)
+            Assert.Contains(next.MemberKey, call.Keys)
+        | _ -> failwith "expected Iterator interface"
+
+        Assert.DoesNotContain(
+            projected.Conformances.Head.AssociatedItems,
+            fun (_, item) ->
+                match item with
+                | AssociatedRelationContract hash ->
+                    projected.Relations
+                    |> List.find (_.Hash >> (=) hash)
+                    |> _.Descriptor
+                    |> (=) RelationDescriptor.independent
+                | _ -> false
+        )
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``real bound package projects and compiles source-free through stable contracts``() =
@@ -1938,7 +2045,8 @@ export func Main(in: Allocator storage): i32
                                                         callable.Parameters
                                                         |> List.mapi (fun index parameter ->
                                                             if index = 0 then
-                                                                { parameter with Role = UsingCapability }
+                                                                { parameter with
+                                                                    Role = UsingCapability }
                                                             else
                                                                 parameter) } }
                                 | _ -> declaration

@@ -7288,13 +7288,28 @@ module Pipeline =
                                             && not (effectFunctionSafe Set.empty target))
                                         || ((method'.NoPanic || method'.NoTrap)
                                             && not (cleanupFunctionSafe Set.empty target))
-                                        || Map.tryFind target signatures
-                                           <> Some(
-                                               method'.ParameterModes,
-                                               method'.ParameterTypes |> List.map (substituteType substitution),
-                                               substituteType substitution method'.ResultType,
-                                               method'.FailureType |> Option.map (substituteType substitution)
-                                           )
+                                        || (match Map.tryFind target signatures with
+                                            | Some(modes, parameters, result, failure) ->
+                                                let expectedFailure =
+                                                    method'.FailureType |> Option.map (substituteType substitution)
+
+                                                modes <> method'.ParameterModes
+                                                || parameters
+                                                   <> (method'.ParameterTypes
+                                                       |> List.map (substituteType substitution))
+                                                || result <> substituteType substitution method'.ResultType
+                                                || (failure <> expectedFailure
+                                                    && not (
+                                                        failure.IsNone
+                                                        && expectedFailure
+                                                           |> Option.exists (fun typeId ->
+                                                               Map.tryFind typeId typeDefinitions
+                                                               |> Option.exists (fun definition ->
+                                                                   definition.Name = "Never"
+                                                                   && definition.Kind = MirUnion
+                                                                   && definition.Cases.IsEmpty))
+                                                    ))
+                                            | None -> true)
                                     | _ -> true))))
 
             let rec hasValueCycle visiting typeId =
@@ -12774,8 +12789,7 @@ module Pipeline =
             let relations = RelationDescriptor.relations descriptor
 
             let exact expected =
-                RelationDescriptor.create expected
-                |> Result.exists ((=) descriptor)
+                RelationDescriptor.create expected |> Result.exists ((=) descriptor)
 
             let borrowed =
                 relations
@@ -12787,7 +12801,10 @@ module Pipeline =
             match borrowed with
             | Some(target, source, exclusive) ->
                 let facts =
-                    [ if exclusive then ExclusiveBorrow(target, source) else SharedBorrow(target, [ source ])
+                    [ if exclusive then
+                          ExclusiveBorrow(target, source)
+                      else
+                          SharedBorrow(target, [ source ])
                       BackedBy(target, [ source ]) ]
 
                 let untilChange = facts @ [ InvalidatedBy(target, NextChange source) ]
@@ -12821,10 +12838,12 @@ module Pipeline =
             @ (body.Interfaces
                |> List.collect _.Methods
                |> List.choose (fun method' ->
-                   explain "finite presentation or exact atoms # bodyless" $"interface method {method'.FunctionId}" method'.Relations))
+                   explain
+                       "finite presentation or exact atoms # bodyless"
+                       $"interface method {method'.FunctionId}"
+                       method'.Relations))
 
-        (associated @ boundaries)
-        |> List.distinct
+        (associated @ boundaries) |> List.distinct
 
     let borrowConflictOrigins (MirBody(_, _, body): MirBody<SemanticGenericState>) conflict =
         let sourceFunction, localMap =
