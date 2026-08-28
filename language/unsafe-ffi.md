@@ -170,3 +170,38 @@ shape. Foreign atomic interoperability requires an exact treaty covering
 representation, alignment, target order model, lifetime, provenance, and
 reclamation; otherwise it remains trusted/unsafe. Volatile preserves an
 observable access but provides neither atomicity nor happens-before.
+
+## Phase-7 admission under final Normal Buk
+
+C/FFI implementation begins only after the post-Phase-5 Normal-Buk migration.
+The source simplifications change no unsafe or foreign authority.
+
+Final FFI source follows these rules:
+
+- safe wrappers that create Buk-owned data use the dedicated StorageDestination
+  role from [source-ergonomics](source-ergonomics.md); they do not use
+  allocator-specific lexical `using`;
+- foreign allocator/free pairs remain treaty semantics and never become a Buk
+  StorageDestination merely because they allocate memory;
+- retained foreign input/output views use body-inferred relation truth or the
+  finite normal relation presentation at bodyless boundaries; exact treaty atoms
+  remain the semantic source of authority;
+- `.RetainedBy(owner)` is only a presentation of an already-authenticated
+  RetainedUntil fact; it cannot invent backing, ownership, callback lifetime, or
+  foreign evidence;
+- principal local generic inference may remove redundant Buk generic arguments,
+  but exact C scalar/pointer/calling-convention/repr identity is never inferred
+  through lossy conversion or open-ended conformance search;
+- safe-wrapper generation produces Normal Buk and projects the same complete
+  ownership/retention/ABI truth even when source spelling is shorter;
+- `unsafe`, RawFfi authority, reason strings, CAbiSafe, callback containment,
+  no-unwind, ownership adoption/detach, and raw pointer construction remain
+  explicit and unchanged;
+- no FFI convenience may reintroduce hidden System allocation, implicit Clone/
+  Shared, source lifetime glyphs, or an unsafe escape that bypasses the relation
+  verifier.
+
+Before Phase 7 is admitted, future C/FFI examples and Foundation/Std signatures
+must be reconciled to these source rules. Pre-migration allocator spelling in an
+old design example is historical text, not permission to implement a second
+path.
