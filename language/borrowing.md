@@ -130,3 +130,57 @@ child; parent invalidation/transfer/conflicting access remains blocked. Immutabl
 arena views may cross by Share plus scoped proof, and split mutable views may
 cross only with authenticated disjointness. Guard-derived views are backed by
 their guard and all end at consuming Release.
+
+## Design-cemented normal relation presentations
+
+The exact atom algebra above remains the only semantic truth. The post-Phase-5
+source migration adds a small presentation layer for common rare bodyless/public
+boundaries; local and body-bearing borrowing remains inferred.
+
+Final normal source may state:
+
+```buk
+func View(self): StringView
+    [relation result = .SharedFrom(self)];
+```
+
+The initial presentations are:
+
+```text
+.SharedFrom(source)
+.ExclusiveFrom(source)
+.SharedUntilChange(source)
+.ExclusiveUntilChange(source)
+.RetainedBy(owner)
+```
+
+They normalize to shared/exclusive borrow + backing, optional next-conflicting-
+Change invalidation, or RetainedUntil respectively. They are compiler-known,
+not user-extensible, and do not form a source algebra with `+`, `-`, quantifiers,
+or composition operators.
+
+A boundary may use one presentation plus exact additional atoms when the common
+loan shape needs another independent fact:
+
+```buk
+func GenerationView(self): Span[u8]
+    [
+        relation result = .SharedFrom(self),
+        generation_bound(result, self),
+    ];
+```
+
+This avoids a combinatorial preset family such as SharedGenerationUntilChange.
+When no presentation fits, the existing exact finite atom list remains the power
+road. Associated `relation Name = ...;` continues to own generic lending and may
+be applied symbolically; concrete presentation presets do not replace it.
+
+Body-bearing source normally writes no relation clause. `buk explain borrow`
+should render both a canonical source-ready presentation when one exists and the
+normalized exact atoms/witness. `.bki` equality, hashing, trust, and API diff are
+based on normalized facts; changing only equivalent presentation spelling is
+not a semantic API change.
+
+These presentations are implemented by the mandatory Phase-5R gate. Until that
+migration lands, the current compiler's exact fact spelling remains executable
+evidence; Phase 6+ must use the final presentation model after the gate.
