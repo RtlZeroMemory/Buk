@@ -107,3 +107,46 @@ and StorageReclaim plan into the result without copy/allocation. String.Format,
 Unicode materialization, semantic text keys, Collator creation, and localized
 owned output name `in:` storage. Existing sinks use direct methods or `into:`;
 direct interpolation owns no temporary String allocation.
+
+## Design-cemented post-Phase-5 source migration
+
+The semantic model above remains unchanged, but its allocator-forwarding source
+surface is replaced by the mandatory Phase-5R migration in
+[source-ergonomics.md](source-ergonomics.md).
+
+Final source declares the one caller-selected forwarding destination as:
+
+```buk
+func Build(
+    Source source,
+    in: Allocator storage,
+): Artifact fails BuildError;
+```
+
+After migration:
+
+- `StorageDestination` is a distinct parameter role from ordinary parameters and
+  `UsingCapability`;
+- Allocator is no longer eligible for generic lexical `using`;
+- a callee destination may be omitted only by forwarding the caller's one
+  StorageDestination;
+- ordinary allocator locals/parameters/imports/globals are never implicit
+  candidates;
+- explicit `in: allocatorValue` may select any compatible allocator value and
+  suppresses forwarding;
+- auxiliary allocator domains remain ordinary explicit parameters;
+- at most one default forwarded destination exists per function;
+- binding inserts the ordinary allocator argument before verified HIR/MIR;
+- `.bki` projects the destination parameter role and source-free callers apply
+  the same rule;
+- owner capture, allocator specialization, runtime allocator instances,
+  backing/invalidation, allocation failure, and StorageReclaim are unchanged;
+- no System/default allocator is synthesized;
+- the old `using Allocator storage` source path is deleted with no compatibility
+  alias after Phase 5R.
+
+The current `using Allocator storage` paragraphs above remain an explicit record
+of the Phase-2/Phase-5 executable surface until the in-flight Phase-5 goal closes;
+they are not the source contract for Phase 6 or later. Phase 5R must rewrite
+this owner to contain only the final StorageDestination path once implementation
+migration is complete.
