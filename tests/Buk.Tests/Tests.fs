@@ -5756,6 +5756,68 @@ type BorrowRelationTests() =
         Assert.Empty(RelationDescriptor.validateSignature false [ Look ] resetDependency)
 
     [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``finite relation presentations normalize to exact atoms``() =
+        let context = Helpers.semanticContext ()
+        Helpers.builtins context |> ignore
+
+        let interface' =
+            Helpers.parse
+                "module Main; interface Lens { func Shared(self): Self [relation result = .SharedFrom(self)]; func Exclusive(change self): Self [relation result = .ExclusiveFrom(self)]; func SharedChange(change self): Self [relation result = .SharedUntilChange(self)]; func ExclusiveChange(change self): Self [relation result = .ExclusiveUntilChange(self)]; func Retained(take self): Self [relation result = .RetainedBy(self)]; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Helpers.get
+            |> _.Interfaces
+            |> List.exactlyOne
+
+        let result = { Root = ResultRoot; Path = [] }
+        let receiver = { Root = ReceiverRoot; Path = [] }
+
+        let expected =
+            Map.ofList
+                [ "Shared", [ SharedBorrow(result, [ receiver ]); BackedBy(result, [ receiver ]) ]
+                  "Exclusive", [ ExclusiveBorrow(result, receiver); BackedBy(result, [ receiver ]) ]
+                  "SharedChange",
+                  [ SharedBorrow(result, [ receiver ])
+                    BackedBy(result, [ receiver ])
+                    InvalidatedBy(result, NextChange receiver) ]
+                  "ExclusiveChange",
+                  [ ExclusiveBorrow(result, receiver)
+                    BackedBy(result, [ receiver ])
+                    InvalidatedBy(result, NextChange receiver) ]
+                  "Retained", [ RetainedUntil(result, Release receiver) ] ]
+            |> Map.map (fun _ relations -> RelationDescriptor.create relations |> Helpers.get)
+
+        for method' in interface'.Methods do
+            Assert.True(RelationDescriptor.refines expected[method'.Name] method'.Relations)
+
+    [<Theory; Trait("Category", "BorrowCore")>]
+    [<InlineData("module Main; interface Bad { func Read(self): i32 [relation result = .ExclusiveFrom(self)]; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Bad { func Read(self): i32 [relation result = .Unknown(self)]; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("module Main; interface Bad { func Read(self): i32 [relation result = .SharedFrom(self) + .RetainedBy(self)]; } export func Main(): i32 { return 42; }")>]
+    member _.``relation presentations reject invalid authority unknown names and composition``(source: string) =
+        let context = Helpers.semanticContext ()
+        Helpers.builtins context |> ignore
+
+        source
+        |> Helpers.parse
+        |> Binding.bindModule context
+        |> Result.isError
+        |> Assert.True
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``borrow explanation reports inferred presentation and normalized truth``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func Lend(Span[Cell] values): Option[View[Cell]] { return values.GetChecked(0); } export func Main(): i32 { return 42; }"
+
+        let explanation = Service.explainBorrow (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        Assert.Contains("inferred presentation:", explanation)
+        Assert.Contains("result.Some = .SharedFrom(parameter[0])", explanation)
+        Assert.Contains("normalized truth:", explanation)
+        Assert.Contains("source requirement:", explanation)
+        Assert.Contains("none # body-bearing", explanation)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
     member _.``associated ItemRelation survives syntax binding HIR and MIR``() =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context

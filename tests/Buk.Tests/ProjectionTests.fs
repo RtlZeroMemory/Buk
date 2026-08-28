@@ -265,6 +265,7 @@ union Option[T] { None, Some(T) }
 enum BoundsError { OutOfBounds }
 struct Rejected[T,E] { T Value; E Error; }
 struct Cell { i32 Value; }
+export interface Lens { func View(self): Self [relation result = .SharedFrom(self)]; }
 
 func Initialize(usize index): i32
 {
@@ -304,7 +305,7 @@ export func Owned(in: Allocator storage): i32 fails AllocError
 
         let consumer =
             """module Main;
-import Collections.Api.{Fixed, Owned};
+import Collections.Api.{Fixed, Lens, Owned};
 
 export func Main(in: Allocator storage): i32
 {
@@ -337,7 +338,7 @@ export func Main(in: Allocator storage): i32
             (Encoding.UTF8.GetBytes consumer)
             [ ProjectionFixture.key "Buk.Collections.Api",
               Path.Combine(output, "Buk.Collections.Api.bki"),
-              [ "Fixed"; "Owned" ] ]
+              [ "Fixed"; "Lens"; "Owned" ] ]
         |> ProjectionFixture.get
         |> ignore
 

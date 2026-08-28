@@ -515,6 +515,9 @@ module Binding =
               "no_suspend_while_live"
               "crossing_requirement" ]
 
+    let private relationPresentationNames =
+        set [ "SharedFrom"; "ExclusiveFrom"; "SharedUntilChange"; "ExclusiveUntilChange"; "RetainedBy" ]
+
     let private effectNames = set [ "pure"; "noalloc"; "no_panic"; "no_trap" ]
 
     let private bindEffectNames (items: BracketItemSyntax list) =
@@ -685,6 +688,54 @@ module Binding =
                 | _ -> Error $"'{name}' relation is missing ')'"
             | _ -> Error "malformed boundary relation"
 
+        let bindPresentation (item: BracketItemSyntax) =
+            match item.Tokens with
+            | { Text = "relation" } :: rest ->
+                match rest |> List.tryFindIndex (fun token -> token.Kind = Equal) with
+                | Some equals when equals > 0 ->
+                    let targetTokens = rest |> List.take equals
+                    let presentation = rest |> List.skip (equals + 1)
+
+                    match presentation with
+                    | { Kind = Dot } :: { Kind = Identifier; Text = name } :: { Kind = LeftParen } :: sourceTokens when
+                        relationPresentationNames.Contains name
+                        && sourceTokens.Length >= 2
+                        && (List.last sourceTokens).Kind = RightParen
+                        ->
+                        let sourceTokens = sourceTokens |> List.take (sourceTokens.Length - 1)
+
+                        map2 (fun target source -> target, source) (bindPlace targetTokens) (bindPlace sourceTokens)
+                        |> Result.bind (fun (target, source) ->
+                            let shared () =
+                                match sourceMode source with
+                                | Some Look
+                                | Some Change -> Ok [ SharedBorrow(target, [ source ]); BackedBy(target, [ source ]) ]
+                                | _ -> Error "shared relation presentation source must use Look or Change authority"
+
+                            let exclusive () =
+                                match sourceMode source with
+                                | Some Change -> Ok [ ExclusiveBorrow(target, source); BackedBy(target, [ source ]) ]
+                                | _ -> Error "exclusive relation presentation source must use Change authority"
+
+                            match name with
+                            | "SharedFrom" -> shared ()
+                            | "ExclusiveFrom" -> exclusive ()
+                            | "SharedUntilChange" ->
+                                shared ()
+                                |> Result.map (fun relations -> relations @ [ InvalidatedBy(target, NextChange source) ])
+                            | "ExclusiveUntilChange" ->
+                                exclusive ()
+                                |> Result.map (fun relations -> relations @ [ InvalidatedBy(target, NextChange source) ])
+                            | "RetainedBy" -> Ok [ RetainedUntil(target, Release source) ]
+                            | _ -> Error "unknown relation presentation")
+                    | { Kind = Dot } :: { Kind = Identifier; Text = name } :: _ when
+                        relationPresentationNames.Contains name
+                        ->
+                        Error $"malformed '.{name}' relation presentation"
+                    | _ -> Error "unknown relation presentation"
+                | _ -> Error "relation presentation requires 'relation target = .Presentation(source)'"
+            | _ -> Error "malformed relation presentation"
+
         let bindApplied (item: BracketItemSyntax) =
             match item.Tokens with
             | { Kind = Identifier; Text = "applies" } :: { Kind = LeftParen } :: rest when rest.Length >= 1 ->
@@ -730,6 +781,8 @@ module Binding =
             | [ { Kind = Identifier; Text = name } ] when effectNames.Contains name -> Ok([], [])
             | { Kind = Identifier; Text = name } :: _ when relationNames.Contains name ->
                 bindRelation item |> Result.map (fun relation -> [ relation ], [])
+            | { Text = "relation" } :: _ ->
+                bindPresentation item |> Result.map (fun relations -> relations, [])
             | { Kind = Identifier; Text = "applies" } :: _ ->
                 bindApplied item |> Result.map (fun application -> [], [ application ])
             | { Text = name } :: _ -> Error $"unsupported function contract '{name}'"
