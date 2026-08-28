@@ -23,6 +23,7 @@
     "borrow-core": "validated",
     "projection-core": "validated",
     "stdlib-core": "validated",
+    "ergonomics-reconciliation": "implementation-active",
     "async-core": "designed-implement-later",
     "c-ffi-core": "designed-implement-later",
     "hkt": "designed-implement-later",
