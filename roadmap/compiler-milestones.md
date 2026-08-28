@@ -48,13 +48,97 @@ coherent nominal conformance with exact inherent-member binding, source-free
 compilation, API diff, and hostile-import rejection. Source-free array identity
 carries canonical T and normalized N rather than source alias spelling.
 
+## Post-Phase-5 Normal-Source Reconciliation
+
+Before Runtime lowering begins, the compiler must execute the mandatory Phase 5R
+vertical migration described by
+[ergonomics-reconciliation.md](ergonomics-reconciliation.md). This is compiler
+work, not a parser-only syntax patch.
+
+### StorageDestination
+
+Deliver one final parameter-role model:
+
+```text
+Ordinary
+UsingCapability
+StorageDestination
+```
+
+The final source spelling is `in: Allocator storage`. Binding resolves an
+explicit destination or forwards the caller's one StorageDestination. Ordinary
+allocator parameters/locals/imports/globals never become omission candidates.
+Allocator-specific `using` is deleted atomically after migration; generic using
+survives for non-storage capabilities.
+
+Semantic/HIR/projection evidence covers:
+
+- exact source/parameter role identity;
+- inserted ordinary allocator argument;
+- forwarding witness and capture boundary;
+- source-free `.bki` role import;
+- auxiliary allocator non-selection;
+- custom generic allocator specialization;
+- no System/default synthesis;
+- API diff and hostile projection validation;
+- no MIR/backend semantic delta beyond already-existing explicit arguments and
+  storage facts.
+
+### Relation presentation
+
+Add the finite normal source presentations owned by
+`language/source-ergonomics.md`, normalize them to the existing exact relation
+algebra, and keep normalized atoms as projection/trust identity. Body-bearing
+functions omit inferred relations; bodyless boundaries receive source-ready
+presentation or exact atoms. No second solver/theorem language is introduced.
+
+### Sealed Iterator inference
+
+An exact body-bearing `conform X to Iterator;` may derive Item, Error,
+ItemRelation, and selected Next execution only when the existing semantic facts
+produce a unique authenticated principal solution. General associated-item
+inference remains absent. Source-free `.bki` emits the same full explicit
+conformance as handwritten source. Concrete forwarding must normalize; generic
+symbolic forwarding projects the actual associated relation dependency.
+
+### Principal local generic application inference
+
+The selected declaration may infer generic arguments from receiver, arguments,
+explicit partial arguments, expected result, and already-resolved projections.
+Constraints validate but do not discover candidates through global search.
+Ambiguity stays explicit. The selected full instantiation is recorded before HIR
+and is identical for source and source-free dependencies.
+
+### Canonical diagnostic/service layer
+
+The compiler service gains objective canonical-source facts and structured
+check/explain/fix/test schemas. Required explain families include allocation,
+borrow, Iterator, and ownership. Machine fixes are source-fingerprint-bound and
+prove semantic equivalence; subjective style advice does not become a compiler
+error.
+
+Representative canonical fixes include redundant forwarding catch/final Unit
+return, Boolean Unit match -> if, fake mutable merge -> immutable match result,
+repeated is ladder -> match, redundant inferred relation/Iterator item/generic
+argument, and allocator-specific using migration.
+
+### Revalidation
+
+Phase 5R recompiles/migrates Std and Rift, proves source-free packages under the
+new shorthand, runs native/negative/hostile evidence, compares equivalent
+pre/post programs for the same semantic HIR/MIR truth, and records compiler
+performance regression. Runtime lowering is blocked until this receipt exists.
+
 Typed Metaprogramming is staged over one evaluator: const evaluation, then
 compiler-known derives, typed metadata, restricted user derive over TypeView,
 typed quote/expand and general meta, and finally ProgramView, artifacts, and
 cross-package meta executables. Each admitted stage uses typed generated-input
 admission at the common semantic boundary without reparsing, with the matching
 authority, budgets, diagnostics, provenance, HIR erasure, and deterministic
-invalidation. Later stages are not prerequisites for earlier ones.
+invalidation. Later stages are not prerequisites for earlier ones. Compiler-
+known derive breadth includes the design-cemented unambiguous unary-case
+`@derive(From)` target from Rift evidence; it generates ordinary nominal direct
+From conformances and never conversion chains.
 
 Unsafe/C Interop delivers reasoned unsafe and trusted authority, C declarations
 and call conventions, Clang-based import/oracle evidence, bindgen normalization,
@@ -63,16 +147,25 @@ through the ordinary syntax frontend,
 HIR/MIR/projection, ABI/layout/header emission, LLVM lowering, diagnostics, and
 native cross-language validation. It adds no second backend. Native `[T; N]`
 participates in C layout only through explicit CAbiSafe/classifier evidence and
-does not inherit C array-to-pointer decay.
+does not inherit C array-to-pointer decay. FFI work consumes the final
+StorageDestination/relation-presentation source model; no foreign shortcut can
+restore the old allocator path or bypass normalized relations.
 
 Callables/iteration delivers function pointers, nonescaping/escaping/scoped
 closures, kinds, provenance, iterators/adapters, and fusion-ready facts. Native
 arrays, SmallList, OwnedArray, and List use the same Iterator relation doctrine;
-no collection-specific iterator protocol is added.
+no collection-specific iterator protocol is added. Sealed Iterator conformance
+inference is only source compression: all downstream HIR/MIR/projection facts
+remain explicit.
 
-Runtime lowering delivers execution inference, await, frames, scopes/children,
-Operation, cancellation/drain/select, services, crossing, IO, and Direct
-erasure with zero-link Direct evidence.
+Runtime lowering begins only after validated Phase 5R and delivers execution
+inference, await, frames, scopes/children, Operation, cancellation/drain/select,
+services, crossing, IO, and Direct erasure with zero-link Direct evidence. New
+runtime APIs use the final StorageDestination role for ownership creation and
+retain generic `using` only for genuine non-storage capabilities such as
+runtime/discharge/authority selection.
 
 Service maturity completes snapshot-isolated formatter, LSP, docs, explain,
-debug maps, and persistent query reuse without alternate semantics.
+debug maps, and persistent query reuse without alternate semantics. Normal-Buk
+canonicality is served by these same compiler facts rather than a second style
+analyzer.
