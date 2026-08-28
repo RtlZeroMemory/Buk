@@ -7,10 +7,18 @@ projection-first contracts, and LLVM code generation.
 This directory is the normative design-frozen, pre-implementation corpus for
 the language, F# compiler, Std/runtime, optimizer, tests, tooling, engineering
 workflow, and delivery order. Design completeness does not claim implementation
-or validation. There are no intentionally unresolved language questions;
+or validation. There are no intentionally unresolved admitted-language questions;
 bounded lexical scratch is frozen as `scratch CAP { ... }` and native fixed
 arrays are frozen as `[T; N]`. Deferred advanced capabilities remain accepted
 and architecture-reserved.
+
+A post-Phase-5 normal-source amendment is design-cemented in
+[Normal-Source Ergonomics](language/source-ergonomics.md). It preserves Buk's
+semantic power while reducing ordinary source ceremony. The active Phase-5 goal
+continues on its admitted implementation surface; the amendment is implemented
+only by the mandatory
+[Phase 5R ergonomics reconciliation gate](roadmap/ergonomics-reconciliation.md)
+before Async Core may begin. Coding-agent target doctrine is in [AI.md](AI.md).
 
 ## Core promises
 
@@ -20,12 +28,14 @@ and architecture-reserved.
 - explicit ownership, storage, capability, and unsafe boundaries;
 - query-driven F# compiler with autonomous HIR and phase-typed MIR;
 - relation-based borrow solving and proof-driven LLVM promises;
+- maximal semantic power with deliberately low normal-source entropy;
 - one production owner per subsystem and immediate deletion on replacement.
 
 ## Language
 
 [Constitution](language/constitution.md) · [Syntax](language/syntax.md) ·
 [Grammar](language/grammar.md) ·
+[Normal-source ergonomics](language/source-ergonomics.md) ·
 [Modules](language/modules-packages.md) · [Types](language/types.md) ·
 [Arrays](language/arrays.md) ·
 [Control](language/control-patterns.md) ·
@@ -84,6 +94,7 @@ and architecture-reserved.
 
 [Greenfield rules](development/greenfield-rules.md) ·
 [Buk source standards](development/buk-code-standards.md) ·
+[AI/Normal Buk guide](AI.md) ·
 [F# standards](development/fsharp-code-standards.md) ·
 [Testing strategy](development/testing-strategy.md) ·
 [Validation](development/validation-policy.md) ·
@@ -92,6 +103,7 @@ and architecture-reserved.
 [Dogfood](development/dogfood.md)
 
 [Roadmap](roadmap/roadmap.md) ·
+[Ergonomics reconciliation](roadmap/ergonomics-reconciliation.md) ·
 [Project state](status/project-state.json) ·
 [Design freeze](roadmap/design-freeze.md) ·
 [Compiler milestones](roadmap/compiler-milestones.md) ·
@@ -99,6 +111,7 @@ and architecture-reserved.
 [Tooling/optimization](roadmap/tooling-optimization-milestones.md) ·
 [Alpha closure](roadmap/alpha-closure.md)
 
-Start with the constitution, syntax/types/arrays, failure/ownership/borrowing/
-memory/async, then compiler architecture/query/HIR/MIR, Std charter,
-development law, and the roadmap. Normative detail belongs to its linked owner.
+Start with the constitution, syntax/types/arrays, Normal-Source Ergonomics,
+failure/ownership/borrowing/memory/async, then compiler architecture/query/HIR/
+MIR, Std charter, development law, and the roadmap. Normative detail belongs to
+its linked owner.
