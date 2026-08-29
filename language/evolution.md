@@ -9,11 +9,20 @@ effects, allocation, StorageReclaim, boundary relations, execution ceilings,
 crossing, fallible Take dispositions, ownership, representation,
 safety, and sum openness. .bki is the materialized comparison authority.
 
-Exported meta signatures, authority ceilings, required view/evaluator schemas,
-derive attachments, and generated public facts are API surface. Generator-body
-changes invalidate executions, but equal generated public semantics cut off
-dependent API change. Target-dependent generated public output is compared per
-modeled target.
+Exported meta signatures, authority profiles/ceilings, required view/evaluator
+schemas, derive attachments, provider-domain public contracts, package-query
+requirements, logical artifact contracts, and generated public facts are API
+surface. Generator-body changes invalidate executions, but equal generated
+public semantics cut off dependent API change. Target-dependent generated public
+output is compared per modeled target.
+
+Ordinary exported function bodies are not public API merely because a lazy
+`CompileTimeExecutable` companion exists for source-free const evaluation. A
+body/executable change invalidates downstream const/meta executions that actually
+consume that companion, but does not become a semantic API break when the
+function's published contract and any generated public semantics remain equal.
+Executable content identity, public semantic contract identity, runtime body
+implementation identity, and codegen identity remain distinct.
 
 Enums and unions are closed by default. External matches may be exhaustive;
 adding, removing, or changing a case is breaking.
@@ -66,6 +75,13 @@ coexist indefinitely as an alias, and syntax is never retained or renamed for
 cosmetic differentiation. Language breadth reuses the one parser, semantic
 context, typed evaluator, relation solver, HIR, MIR, query engine, projection
 model, and LLVM backend.
+
+Metaprogramming follows the same law: public reflection exposes stable language
+semantics, not compiler AST/HIR/MIR/solver/backend structure. `const`, `@derive`,
+`meta func`, `quote`, provider `expr`, and explicit `expand` are the frozen
+syntax-level roads; supporting semantic views/queries are library-shaped values.
+There is no broad whole-world `ProgramView`, public `MetaValue[T]`, or user
+rewrite-pass phase whose ordering becomes language semantics.
 
 Bounded scratch spelling is frozen as `scratch CAP { ... }`, with CAP a
 compile-time expression and semantics fixed by
