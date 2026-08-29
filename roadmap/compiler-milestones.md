@@ -140,16 +140,70 @@ The later Phase-6 receipt validates execution inference, await/await-for,
 source-free execution contracts, async MIR/frame verification, native lowering,
 and Direct erasure.
 
-Typed Metaprogramming is staged over one evaluator: const evaluation, then
-compiler-known derives, typed metadata, restricted user derive over TypeView,
-typed quote/expand and general meta, and finally ProgramView, artifacts, and
-cross-package meta executables. Each admitted stage uses typed generated-input
-admission at the common semantic boundary without reparsing, with the matching
-authority, budgets, diagnostics, provenance, HIR erasure, and deterministic
-invalidation. Later stages are not prerequisites for earlier ones. Compiler-
-known derive breadth includes the design-cemented unambiguous unary-case
-`@derive(From)` target from Rift evidence; it generates ordinary nominal direct
-From conformances and never conversion chains.
+## Typed Semantic Metaprogramming
+
+The final architecture is frozen in
+[Semantic Metaprogramming Architecture Freeze](meta-architecture-freeze.md) and
+implemented through the one evaluator owned by
+[`compiler/meta-evaluation.md`](../compiler/meta-evaluation.md).
+
+Delivery is vertical:
+
+```text
+ordinary dual-use const evaluation
+  -> lazy source-free CompileTimeExecutable companions
+  -> request/receipt/origin/budget + immutable declaration-elaboration rounds
+  -> typed metadata + compiler-known derives
+  -> restricted DeriveInput/TypeView user derive + typed quote + Declarations
+  -> generated admission/projection/structured diagnostics
+  -> BinaryCodec/@derive(From) dogfood
+  -> provider expression V1
+  -> explicit expand + PackageSet + indexed semantic queries
+  -> logical Artifacts + MetaInput/build mapping
+  -> Smart FFI generation
+  -> exported/cross-package meta closure
+```
+
+The compiler must preserve one semantic evaluator and one generated-input
+admission boundary. Ordinary deterministic functions execute at compile time
+without a `const func` marker when the actual invocation fits const authority;
+there is no `__ctfe`-style stage branch. `meta func` is reserved for semantic or
+generation authority.
+
+Public reflection exposes stable language facts—nominal identity, generic/HKT
+shape, declared fields/variants/metadata, ownership/resource category, failure,
+execution, public relations/crossing, selected semantic conformance identity and
+authenticated FFI treaty facts—but never syntax AST, arbitrary normal bodies,
+HIR/MIR/CFG, solver IDs or backend plans.
+
+There is no public `MetaValue[T]`, root `DeriveView`, broad `ProgramView`,
+`DeclSet`, mirrored builder-AST surface, arbitrary rewrite pass, or ambient build
+script. Typed quotation is the primary generated-code construction road; small
+semantic fragments are allowed where they are not AST duplication. Provider
+`expr` is the deliberate bounded code-reification road.
+
+Whole-package generation uses explicit `PackageSet` values and indexed lazy
+semantic queries whose result lists and subsequent exact property reads become
+separate query dependencies. Expansion emits only into the invoking package and
+runs in immutable dependency-driven declaration-elaboration rounds; sibling
+outputs are same-round invisible, generated names may satisfy later source
+signatures after admission, and generation cycles diagnose ancestry.
+
+Source-present and source-free CTFE/meta have identical semantics. Exported
+body-bearing functions and exported meta functions use lazy authenticated
+`CompileTimeExecutable` companions closed over required private execution
+bodies. Ordinary binding/LSP never loads them.
+
+Every meta request is hard-budgeted/cancellation-safe, records exact reads,
+output/public/artifact fingerprints and an origin DAG, and supports layered
+same-result cutoff. No-meta packages execute no evaluator/generator work beyond
+negligible request discovery. These performance/invalidation laws are part of
+the first implementation slice, not postponed until persistent/parallel caches.
+
+Compiler-known derive breadth includes the design-cemented unambiguous
+unary-case `@derive(From)` target from Rift evidence; it generates ordinary
+nominal direct From conformances and never conversion chains. Compiler-known and
+user derives have the same observable semantic view/output/admission contract.
 
 Unsafe/C Interop delivers reasoned unsafe and trusted authority, C declarations
 and call conventions, Clang-based import/oracle evidence, bindgen normalization,
