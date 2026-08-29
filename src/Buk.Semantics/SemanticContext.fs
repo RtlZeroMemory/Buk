@@ -22,7 +22,32 @@ type BuiltinTypes =
       SmallList: TypeId
       SmallListIterator: TypeId
       OwnedArray: TypeId
-      StringView: TypeId }
+      StringView: TypeId
+      CVoid: TypeId
+      CChar: TypeId
+      CSChar: TypeId
+      CUChar: TypeId
+      CShort: TypeId
+      CUShort: TypeId
+      CInt: TypeId
+      CUInt: TypeId
+      CLong: TypeId
+      CULong: TypeId
+      CLongLong: TypeId
+      CULongLong: TypeId
+      CSize: TypeId
+      CSSize: TypeId
+      CFloat: TypeId
+      CDouble: TypeId
+      CWChar: TypeId
+      CBool: TypeId
+      Ptr: TypeId
+      MutPtr: TypeId
+      NullablePtr: TypeId
+      NullableMutPtr: TypeId
+      Out: TypeId
+      OutPtr: TypeId
+      Uninit: TypeId }
 
 [<RequireQualifiedAccess>]
 module BuiltinTypes =
@@ -48,6 +73,31 @@ module BuiltinTypes =
         | BuiltinTypeIdentity.SmallList -> builtins.SmallList
         | BuiltinTypeIdentity.SmallListIterator -> builtins.SmallListIterator
         | BuiltinTypeIdentity.OwnedArray -> builtins.OwnedArray
+        | BuiltinTypeIdentity.CVoid -> builtins.CVoid
+        | BuiltinTypeIdentity.CChar -> builtins.CChar
+        | BuiltinTypeIdentity.CSChar -> builtins.CSChar
+        | BuiltinTypeIdentity.CUChar -> builtins.CUChar
+        | BuiltinTypeIdentity.CShort -> builtins.CShort
+        | BuiltinTypeIdentity.CUShort -> builtins.CUShort
+        | BuiltinTypeIdentity.CInt -> builtins.CInt
+        | BuiltinTypeIdentity.CUInt -> builtins.CUInt
+        | BuiltinTypeIdentity.CLong -> builtins.CLong
+        | BuiltinTypeIdentity.CULong -> builtins.CULong
+        | BuiltinTypeIdentity.CLongLong -> builtins.CLongLong
+        | BuiltinTypeIdentity.CULongLong -> builtins.CULongLong
+        | BuiltinTypeIdentity.CSize -> builtins.CSize
+        | BuiltinTypeIdentity.CSSize -> builtins.CSSize
+        | BuiltinTypeIdentity.CFloat -> builtins.CFloat
+        | BuiltinTypeIdentity.CDouble -> builtins.CDouble
+        | BuiltinTypeIdentity.CWChar -> builtins.CWChar
+        | BuiltinTypeIdentity.CBool -> builtins.CBool
+        | BuiltinTypeIdentity.Ptr -> builtins.Ptr
+        | BuiltinTypeIdentity.MutPtr -> builtins.MutPtr
+        | BuiltinTypeIdentity.NullablePtr -> builtins.NullablePtr
+        | BuiltinTypeIdentity.NullableMutPtr -> builtins.NullableMutPtr
+        | BuiltinTypeIdentity.Out -> builtins.Out
+        | BuiltinTypeIdentity.OutPtr -> builtins.OutPtr
+        | BuiltinTypeIdentity.Uninit -> builtins.Uninit
 
     let tryIdentity builtins typeId =
         BuiltinTypeIdentity.all
@@ -79,7 +129,7 @@ module SemanticContext =
           NextBody = 1
           NextLocal = 1
           NextCleanup = 1
-          NextType = 21
+          NextType = 46
           NextField = 1
           NextCase = 1
           NextInterface = 1
@@ -104,7 +154,32 @@ module SemanticContext =
               U32 = TypeId.create 17
               SmallList = TypeId.create 18
               OwnedArray = TypeId.create 19
-              SmallListIterator = TypeId.create 20 } }
+              SmallListIterator = TypeId.create 20
+              CVoid = TypeId.create 21
+              CChar = TypeId.create 22
+              CSChar = TypeId.create 23
+              CUChar = TypeId.create 24
+              CShort = TypeId.create 25
+              CUShort = TypeId.create 26
+              CInt = TypeId.create 27
+              CUInt = TypeId.create 28
+              CLong = TypeId.create 29
+              CULong = TypeId.create 30
+              CLongLong = TypeId.create 31
+              CULongLong = TypeId.create 32
+              CSize = TypeId.create 33
+              CSSize = TypeId.create 34
+              CFloat = TypeId.create 35
+              CDouble = TypeId.create 36
+              CWChar = TypeId.create 37
+              CBool = TypeId.create 38
+              Ptr = TypeId.create 39
+              MutPtr = TypeId.create 40
+              NullablePtr = TypeId.create 41
+              NullableMutPtr = TypeId.create 42
+              Out = TypeId.create 43
+              OutPtr = TypeId.create 44
+              Uninit = TypeId.create 45 } }
 
     let builtins context = context.Builtins
 

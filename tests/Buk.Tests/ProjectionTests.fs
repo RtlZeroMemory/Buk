@@ -171,6 +171,7 @@ module private ProjectionFixture =
               TypeDeclaration
                   { Kind = StructContract
                     GenericParameters = []
+                    Representation = None
                     MoveOnlyRoot = false
                     MustDropRoot = false
                     NoSuspendRoot = false
@@ -237,6 +238,8 @@ module private ProjectionFixture =
                     MayTrap = false
                     ActualExecution = DirectContract
                     Execution = DirectContract
+                    Ffi = None
+                    UnsafeCallerObligation = false
                     TakeFailureDispositions = [] }
             Relations = [ relationHash ]
             GenericCapsule = None
@@ -259,6 +262,8 @@ module private ProjectionFixture =
                     MayTrap = false
                     ActualExecution = DirectContract
                     Execution = DirectContract
+                    Ffi = None
+                    UnsafeCallerObligation = false
                     TakeFailureDispositions = [] }
             Relations = []
             GenericCapsule = Some capsuleHash
@@ -1326,6 +1331,7 @@ export func Main(in: Allocator storage): i32
                   "declarations"
                   "fixed-arrays"
                   "manifest"
+                  $"native/{ContentHash.value ProjectionFixture.native.Hash}"
                   "type-applications" ],
                 Service.dependencyLoadedSections dependency
             )
@@ -1345,6 +1351,7 @@ export func Main(in: Allocator storage): i32
                   "declarations"
                   "fixed-arrays"
                   "manifest"
+                  $"native/{ContentHash.value ProjectionFixture.native.Hash}"
                   $"relations/{ContentHash.value ProjectionFixture.relation.Hash}"
                   "type-applications" ],
                 Service.dependencyLoadedSections dependency
@@ -1422,6 +1429,7 @@ export func Main(in: Allocator storage): i32
                     TypeDeclaration
                         { Kind = StructContract
                           GenericParameters = []
+                          Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false
                           NoSuspendRoot = false
@@ -1936,6 +1944,7 @@ export func Main(in: Allocator storage): i32
                             TypeDeclaration
                                 { Kind = OpaqueContract(ProjectionFixture.key "model.core/missing")
                                   GenericParameters = []
+                                  Representation = None
                                   MoveOnlyRoot = false
                                   MustDropRoot = false
                                   NoSuspendRoot = false
@@ -2065,6 +2074,7 @@ export func Main(in: Allocator storage): i32
                         TypeDeclaration
                             { Kind = StructContract
                               GenericParameters = []
+                              Representation = None
                               MoveOnlyRoot = false
                               MustDropRoot = false
                               NoSuspendRoot = false
@@ -2229,6 +2239,7 @@ export func Main(in: Allocator storage): i32
                     TypeDeclaration
                         { Kind = StructContract
                           GenericParameters = [ "T", parameterKey ]
+                          Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false
                           NoSuspendRoot = false
@@ -2298,6 +2309,7 @@ export func Main(in: Allocator storage): i32
                     TypeDeclaration
                         { Kind = StructContract
                           GenericParameters = []
+                          Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false
                           NoSuspendRoot = false
@@ -2360,6 +2372,7 @@ export func Main(in: Allocator storage): i32
                     TypeDeclaration
                         { Kind = StructContract
                           GenericParameters = []
+                          Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false
                           NoSuspendRoot = false
@@ -2585,6 +2598,7 @@ export func Main(in: Allocator storage): i32
                     TypeDeclaration
                         { Kind = StructContract
                           GenericParameters = [ "T", chainParameter ]
+                          Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false
                           NoSuspendRoot = false

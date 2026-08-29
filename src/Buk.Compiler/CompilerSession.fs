@@ -153,14 +153,28 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
     member this.ModuleHeader() =
         query "ModuleHeader:entry" (fun () -> this.Parse()) (Parser.dump >> ContentHash.ofString)
 
+    member this.TypecheckModule() =
+        query
+            "BindModule:entry"
+            (fun () ->
+                this.ModuleHeader()
+                |> Result.map (fun tree ->
+                    Binding.bindPackageModule false false (FfiBindgen.authenticate snapshot) semantics tree))
+            (function
+             | Ok program -> ContentHash.ofString (sprintf "ok|%A" program)
+             | Error diagnostics ->
+                 diagnostics
+                 |> Diagnostics.order
+                 |> List.map Diagnostics.render
+                 |> String.concat "\n"
+                 |> fun text -> ContentHash.ofString $"error|{text}")
+
     member this.Typecheck() =
         query
             "TypecheckBody:Main"
             (fun () ->
-                this.ModuleHeader()
-                |> Result.map (fun tree ->
-                    Binding.bindModule semantics tree
-                    |> Result.bind (EntryPoint.validateExecutable builtins)))
+                this.TypecheckModule()
+                |> Result.map (Result.bind (EntryPoint.validateExecutable builtins)))
             (function
              | Ok program -> ContentHash.ofString (sprintf "ok|%A" program)
              | Error diagnostics ->
@@ -190,6 +204,12 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             | Error diagnostics ->
                 this.Diagnostics()
                 |> Result.bind (fun _ -> Error(UserDiagnostics(Diagnostics.order diagnostics))))
+
+    member this.BindModule() =
+        this.TypecheckModule()
+        |> Result.bind (function
+            | Ok module' -> Ok module'
+            | Error diagnostics -> Error(UserDiagnostics(Diagnostics.order diagnostics)))
 
     member this.HirBody() =
         query "HirBody:Main" (fun () -> this.Bind() |> Result.map Hir.lower) Hir.fingerprint

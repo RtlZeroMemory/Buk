@@ -5,6 +5,7 @@ open System.Collections.Generic
 open System.Diagnostics
 open System.IO
 open System.Text
+open System.Text.Json
 open Buk.Backend.Llvm
 open Buk.Base
 open Buk.Codegen
@@ -76,6 +77,21 @@ module Service =
 
         $"dotnet-10.0.303|llvm-20.1.2|lld-link:{linkerHash}"
 
+    let authorizeRawFfi manifestPath =
+        Target.admittedHost ()
+        |> Result.mapError (fun problem -> InfrastructureFailure problem.Message)
+        |> Result.bind (fun target ->
+            match findLinker () with
+            | None -> Error(InfrastructureFailure "TOOL001 lld-link.exe was not found")
+            | Some linker ->
+                Loader.load manifestPath target "authority" (toolchainIdentity linker)
+                |> Result.mapError (fun problems ->
+                    problems
+                    |> List.map _.Message
+                    |> String.concat Environment.NewLine
+                    |> InfrastructureFailure)
+                |> Result.bind (FfiBindgen.grant >> Result.mapError InfrastructureFailure))
+
     let projectPackageInterface package cohort builtins (boundModule: BoundModule) targets tooling native =
         let projectionEntry =
             boundModule.Functions
@@ -94,6 +110,32 @@ module Service =
     let emitPackageInterface trustKey path package cohort builtins boundModule targets tooling native =
         projectPackageInterface package cohort builtins boundModule targets tooling native
         |> Result.bind (fun input -> Projection.emit trustKey path input)
+
+    let private ffiNativeCompanionWithContracts package (boundModule: BoundModule) contracts =
+        let localRequirements =
+            boundModule.NativeDependencies
+            |> List.choose (fun dependency ->
+                StableKey.create $"{StableKey.value package}/native/{dependency}"
+                |> Result.toOption)
+
+        let importedRequirements =
+            contracts
+            |> List.choose (fun contract ->
+                match contract.Shape with
+                | FunctionDeclaration { Ffi = Some ffi } ->
+                    let owner = StableKey.value contract.ModuleKey |> fun value -> value.Split('/')[0]
+                    StableKey.create $"{owner}/native/{ffi.NativeDependency}" |> Result.toOption
+                | _ -> None)
+
+        let requirements = (localRequirements @ importedRequirements) |> List.distinct
+
+        if List.isEmpty requirements then
+            None
+        else
+            Some(Projection.nativeCompanion requirements)
+
+    let private ffiNativeCompanion package boundModule =
+        ffiNativeCompanionWithContracts package boundModule []
 
     let private rehydrateSourceFreeDependency initialContext cohort bundle =
         let mutable context = initialContext
@@ -675,7 +717,16 @@ module Service =
     let dependencyLoadedSections dependency =
         Projection.loadedSections dependency.Bundle
 
-    let private compileSourceFreeModules borrowDiagnostics requireExecutable package target fileId source dependencies =
+    let private compileSourceFreeModules
+        borrowDiagnostics
+        rawFfiAuthorized
+        requireExecutable
+        package
+        target
+        fileId
+        source
+        dependencies
+        =
         let packageName = package |> Option.map StableKey.value |> Option.defaultValue ""
 
         let trustedPackageName =
@@ -951,6 +1002,7 @@ module Service =
                                     { TypeId = typeId
                                       Name = contract.Name
                                       Exported = true
+                                      Representation = shape.Representation
                                       Kind =
                                         match shape.Kind with
                                         | StructContract -> StructType
@@ -959,6 +1011,12 @@ module Service =
                                         | FlagsEnumContract -> FlagsEnumType
                                         | UnionContract -> UnionType
                                         | OpaqueContract target -> OpaqueType(resolveType target)
+                                        | CFunctionPointerContract(convention, parameters, result) ->
+                                            CFunctionPointerType(
+                                                convention,
+                                                parameters |> List.map resolveType,
+                                                resolveType result
+                                            )
                                       MoveOnlyRoot = shape.MoveOnlyRoot
                                       MustDropRoot = shape.MustDropRoot
                                       NoSuspendRoot = shape.NoSuspendRoot
@@ -1182,6 +1240,7 @@ module Service =
                                   Name = StableKey.value application.TypeKey
                                   Exported = true
                                   Kind = kind
+                                  Representation = None
                                   MoveOnlyRoot = false
                                   MustDropRoot = false
                                   NoSuspendRoot = false
@@ -1242,6 +1301,7 @@ module Service =
                                         { TypeId = resolveType application.TypeKey
                                           Name = StableKey.value application.TypeKey
                                           Exported = true
+                                          Representation = shape.Representation
                                           Kind =
                                             match shape.Kind with
                                             | StructContract -> StructType
@@ -1250,6 +1310,12 @@ module Service =
                                             | FlagsEnumContract -> FlagsEnumType
                                             | UnionContract -> UnionType
                                             | OpaqueContract _ -> OpaqueType fields.Head.Type
+                                            | CFunctionPointerContract(convention, parameters, result) ->
+                                                CFunctionPointerType(
+                                                    convention,
+                                                    parameters |> List.map typeId,
+                                                    typeId result
+                                                )
                                           MoveOnlyRoot = shape.MoveOnlyRoot
                                           MustDropRoot = shape.MustDropRoot
                                           NoSuspendRoot = shape.NoSuspendRoot
@@ -1754,6 +1820,8 @@ module Service =
                                           Name = (StableKey.value definition.DefinitionKey).Split('/') |> Array.last
                                           DeclarationKey = StableKey.value definition.DefinitionKey
                                           LinkName = StableKey.value definition.DefinitionKey
+                                          Ffi = None
+                                          UnsafeCallerObligation = false
                                           OwnerTypeId =
                                             types
                                             |> Map.toSeq
@@ -2028,6 +2096,8 @@ module Service =
                                           Name = contract.Name
                                           DeclarationKey = StableKey.value contract.DeclarationKey
                                           LinkName = contract.CodeSymbol |> Option.get
+                                          Ffi = callable.Ffi
+                                          UnsafeCallerObligation = callable.UnsafeCallerObligation
                                           IsCleanup = callable.IsCleanup
                                           OwnerTypeId =
                                             types
@@ -2093,6 +2163,7 @@ module Service =
                             canonicalDischargeInterfaces
                             (trustedPackageName = "Buk.Std.Memory")
                             (trustedPackageName = "Buk.Std.Runtime")
+                            rawFfiAuthorized
                             context
                             tree
                         |> Result.mapError ConsumerDiagnostics
@@ -2541,6 +2612,7 @@ module Service =
     let private compileSourceFreeModule requireExecutable package target fileId source requiredDeclarations dependency =
         compileSourceFreeModules
             None
+            false
             requireExecutable
             package
             target
@@ -2570,7 +2642,7 @@ module Service =
                         load dependency.Context ((required, dependency) :: dependencies) rest)
 
             load (SemanticContext.create ()) [] packages
-            |> Result.bind (compileSourceFreeModules None true None target fileId source)
+            |> Result.bind (compileSourceFreeModules None false true None target fileId source)
 
     let dependencyTarget target hash dependency =
         if not (Target.isAdmitted target) then
@@ -2942,6 +3014,206 @@ module Service =
         |> Result.bind (fun (session, _) -> session.Hir())
         |> Result.map Hir.dump
 
+    let unsafeMap manifestPath asJson =
+        createSession manifestPath
+        |> Result.bind (fun (session, _) -> session.Bind())
+        |> Result.map (fun program ->
+            let operations = program.Module.UnsafeOperations |> List.sortBy _.Origin.Start
+
+            if asJson then
+                operations
+                |> List.map (fun operation ->
+                    {| category = Ffi.unsafeCategoryName operation.Category
+                       reason = operation.Reason
+                       enclosingDeclaration = operation.EnclosingDeclaration
+                       authority = operation.Authority
+                       start = operation.Origin.Start
+                       length = operation.Origin.Length |})
+                |> fun value -> JsonSerializer.Serialize(value, JsonSerializerOptions(WriteIndented = true))
+            else
+                operations
+                |> List.map (fun operation ->
+                    let authority = operation.Authority |> Option.defaultValue "none"
+                    $"{Ffi.unsafeCategoryName operation.Category}\t{operation.EnclosingDeclaration}\t{operation.Origin.Start}:{operation.Origin.Length}\t{operation.Reason}\t{authority}")
+                |> String.concat Environment.NewLine
+                |> fun value -> if value = "" then value else value + Environment.NewLine)
+
+    let generateFfiBindings (manifestPath: string) (dependencyName: string) (moduleName: string) (outputPath: string) =
+        createSession manifestPath
+        |> Result.bind (fun (session, _) ->
+            let snapshot = session.Snapshot
+
+            match
+                snapshot.Manifest.NativeDependencies
+                |> List.filter (fun (item: ManifestNativeDependency) -> item.Name = dependencyName)
+            with
+            | [ (dependency: ManifestNativeDependency) ] when
+                dependency.Language = "c" && dependency.Headers.Length = 1
+                ->
+                let root = Path.GetDirectoryName snapshot.ManifestPath
+
+                let configuration: BindgenConfiguration =
+                    { Target = snapshot.Target.Triple
+                      ClangPath =
+                        if dependency.Clang = "sdk-default" then
+                            "clang"
+                        else
+                            dependency.Clang
+                      IncludeRoots =
+                        dependency.IncludeRoots
+                        |> List.map (fun path -> Path.GetFullPath(Path.Combine(root, path)))
+                      Defines = dependency.Defines
+                      ClangOptions = dependency.ClangOptions }
+
+                FfiBindgen.generateConfigured
+                    configuration
+                    (Path.GetFullPath(Path.Combine(root, dependency.Headers.Head)))
+                    moduleName
+                    dependencyName
+                    outputPath
+                |> Result.mapError InfrastructureFailure
+            | [ dependency ] when dependency.Language <> "c" ->
+                Error(InfrastructureFailure $"native dependency '{dependencyName}' is not C")
+            | [ _ ] ->
+                Error(InfrastructureFailure $"native dependency '{dependencyName}' must name exactly one header")
+            | [] -> Error(InfrastructureFailure $"unknown native dependency '{dependencyName}'")
+            | _ -> Error(InfrastructureFailure $"duplicate native dependency '{dependencyName}'"))
+
+    let verifyFfiTreaties manifestPath =
+        let inside root path =
+            let relative = Path.GetRelativePath(root, path)
+
+            relative <> ".."
+            && not (relative.StartsWith(".." + string Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            && not (Path.IsPathRooted relative)
+
+        createSession manifestPath
+        |> Result.bind (fun (session, _) ->
+            session.BindModule()
+            |> Result.bind (fun boundModule ->
+                let snapshot = session.Snapshot
+                let root = Path.GetDirectoryName snapshot.ManifestPath |> Path.GetFullPath
+
+                let definitions =
+                    boundModule.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+                let applications =
+                    boundModule.TypeApplications
+                    |> List.map (fun value -> value.TypeId, value)
+                    |> Map.ofList
+
+                let builtins = SemanticContext.builtins boundModule.Context
+
+                let pointerKind typeId =
+                    Map.tryFind typeId definitions
+                    |> Option.bind (fun definition ->
+                        match definition.Kind with
+                        | RawPointerType(kind, _) -> Some kind
+                        | _ -> None)
+                    |> Option.orElseWith (fun () ->
+                        Map.tryFind typeId applications
+                        |> Option.bind (fun application ->
+                            if application.TemplateTypeId = builtins.Ptr then
+                                Some ReadPointer
+                            elif application.TemplateTypeId = builtins.MutPtr then
+                                Some MutablePointer
+                            elif application.TemplateTypeId = builtins.NullablePtr then
+                                Some NullableReadPointer
+                            elif application.TemplateTypeId = builtins.NullableMutPtr then
+                                Some NullableMutablePointer
+                            elif application.TemplateTypeId = builtins.Out then
+                                Some OutValue
+                            elif application.TemplateTypeId = builtins.OutPtr then
+                                Some OutPointer
+                            elif application.TemplateTypeId = builtins.Uninit then
+                                Some Uninitialized
+                            else
+                                None))
+
+                snapshot.Manifest.NativeDependencies
+                |> List.collect (fun dependency -> dependency.Treaties |> List.map (fun treaty -> dependency, treaty))
+                |> List.map (fun (dependency, treaty) ->
+                    let treatyPath = Path.Combine(root, treaty) |> Path.GetFullPath
+
+                    if not (inside root treatyPath) then
+                        Error [ $"treaty path '{treaty}' escapes the package root" ]
+                    elif not (File.Exists treatyPath) then
+                        Error [ $"treaty file '{treaty}' does not exist" ]
+                    else
+                        TreatyVerifier.parse (File.ReadAllText treatyPath)
+                        |> Result.mapError List.singleton
+                        |> Result.bind (fun parsed ->
+                            match
+                                boundModule.ImportedFunctions
+                                |> List.filter (fun function' ->
+                                    function'.LinkName = parsed.Symbol
+                                    && (function'.Ffi
+                                        |> Option.exists (fun ffi ->
+                                            ffi.NativeDependency = dependency.Name && ffi.RawFfiAuthenticated)))
+                            with
+                            | [ function' ] ->
+                                let headerIdentities =
+                                    dependency.Headers
+                                    |> List.choose (fun header ->
+                                        let path = Path.Combine(root, header) |> Path.GetFullPath
+
+                                        if inside root path && File.Exists path then
+                                            File.ReadAllBytes path
+                                            |> ContentHash.ofBytes
+                                            |> ContentHash.value
+                                            |> fun hash -> Some $"sha256:{hash}"
+                                        else
+                                            None)
+                                    |> Set.ofList
+
+                                let pointerParameters =
+                                    function'.ParameterTypes
+                                    |> List.mapi (fun index typeId -> index, pointerKind typeId)
+                                    |> List.choose (fun (index, kind) -> kind |> Option.map (fun _ -> index))
+                                    |> Set.ofList
+
+                                let outParameters =
+                                    function'.ParameterTypes
+                                    |> List.mapi (fun index typeId -> index, pointerKind typeId)
+                                    |> List.choose (fun (index, kind) ->
+                                        match kind with
+                                        | Some OutValue
+                                        | Some OutPointer -> Some index
+                                        | _ -> None)
+                                    |> Set.ofList
+
+                                TreatyVerifier.planSafeAdapter
+                                    { Symbol = parsed.Symbol
+                                      Target = snapshot.Target.Triple
+                                      NativeDependency = dependency.Name
+                                      ParameterCount = function'.ParameterTypes.Length
+                                      PointerParameters = pointerParameters
+                                      OutParameters = outParameters
+                                      CallbackParameters = Set.empty
+                                      ReturnsPointer = pointerKind function'.ResultType |> Option.isSome
+                                      RawFfiAuthenticated = true
+                                      EvidenceIdentities = headerIdentities }
+                                    parsed
+                                |> Result.map (fun plan ->
+                                    $"{plan.Symbol}\t{plan.NativeDependency}\t{plan.Blocking}\t{Path.GetFileName treatyPath}")
+                            | [] ->
+                                Error
+                                    [ $"treaty symbol '{parsed.Symbol}' has no authenticated RawFfi declaration in '{dependency.Name}'" ]
+                            | _ -> Error [ $"treaty symbol '{parsed.Symbol}' is ambiguous in '{dependency.Name}'" ]))
+                |> List.fold
+                    (fun state value ->
+                        state
+                        |> Result.bind (fun accumulated ->
+                            value |> Result.map (fun verified -> verified :: accumulated)))
+                    (Ok [])
+                |> Result.mapError (fun messages ->
+                    InfrastructureFailure("FFI treaty verification failed: " + String.concat "; " messages))
+                |> Result.map (
+                    List.rev
+                    >> String.concat Environment.NewLine
+                    >> fun value -> if value = "" then value else value + Environment.NewLine
+                )))
+
     let emitMir manifestPath =
         createSession manifestPath
         |> Result.bind (fun (session, _) -> session.Mir())
@@ -2951,6 +3223,35 @@ module Service =
         createSession manifestPath
         |> Result.bind (fun (session, _) -> session.CodegenUnit())
         |> Result.bind (Backend.render >> Result.mapError InfrastructureFailure)
+
+    let emitCHeader manifestPath =
+        createSession manifestPath
+        |> Result.bind (fun (session, _) -> session.BindModule())
+        |> Result.bind (fun boundModule -> FfiHeader.generate boundModule |> Result.mapError InfrastructureFailure)
+
+    let explainFfi manifestPath =
+        let passing =
+            function
+            | CAbiIgnore -> "ignore"
+            | CAbiDirect registers -> "direct(" + String.concat "," registers + ")"
+            | CAbiIndirect alignment -> $"indirect(align={alignment})"
+
+        createSession manifestPath
+        |> Result.bind (fun (session, _) -> session.CodegenUnit())
+        |> Result.map (fun unit ->
+            unit.Abi.ForeignFunctions
+            |> List.map (fun function' ->
+                let parameters =
+                    function'.Parameters
+                    |> List.mapi (fun index parameter ->
+                        $"p{index}:{parameter.Layout.CSize}/{parameter.Layout.CAlignment}:{passing parameter.Passing}")
+                    |> String.concat " "
+
+                let dependency = function'.NativeDependency |> Option.defaultValue "export"
+
+                $"{function'.Symbol}\t{function'.Convention}\t{dependency}\t{parameters}\treturn:{function'.Return.Layout.CSize}/{function'.Return.Layout.CAlignment}:{passing function'.Return.Passing}")
+            |> String.concat Environment.NewLine
+            |> fun value -> if value = "" then value else value + Environment.NewLine)
 
     let explainBorrow manifestPath =
         createSession manifestPath
@@ -3140,6 +3441,7 @@ module Service =
             |> Binding.bindPackageModule
                 (trustedPackageName = "Buk.Std.Memory")
                 (trustedPackageName = "Buk.Std.Runtime")
+                (FfiBindgen.authenticate snapshot)
                 context
             |> Result.mapError (Diagnostics.order >> UserDiagnostics)
             |> Result.bind (fun bound ->
@@ -3179,8 +3481,10 @@ module Service =
                                         unit
                                     |> Result.mapError InfrastructureFailure
                                     |> Result.bind (fun artifact ->
+                                        let native = ffiNativeCompanion package bound
+
                                         let preliminary =
-                                            projectPackageInterface package cohort builtins bound [] None None
+                                            projectPackageInterface package cohort builtins bound [] None native
                                             |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
 
                                         preliminary
@@ -3202,7 +3506,7 @@ module Service =
                                                     bound
                                                     [ target ]
                                                     None
-                                                    None
+                                                    native
                                                 |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
                                                 |> Result.bind (fun _ ->
                                                     File.WriteAllBytes(objectPath, artifact.ObjectBytes)
@@ -3304,6 +3608,139 @@ module Service =
                 (Ok [])
             |> Result.map List.rev
 
+    let private resolveNativePlan (snapshot: WorkspaceSnapshot) =
+        let snapshots =
+            let rec flatten (value: WorkspaceSnapshot) =
+                value :: (value.Dependencies |> List.collect (fun (_, child) -> flatten child))
+
+            flatten snapshot
+            |> List.distinctBy _.ManifestPath
+            |> List.sortBy _.Manifest.Name
+
+        snapshots
+        |> List.fold
+            (fun state (package: WorkspaceSnapshot) ->
+                state
+                |> Result.bind (fun (allInputs, allOrder, allRuntime) ->
+                    let packageRoot = Path.GetDirectoryName package.ManifestPath
+
+                    package.Manifest.NativeDependencies
+                    |> List.sortBy _.Name
+                    |> List.fold
+                        (fun dependencyState (dependency: ManifestNativeDependency) ->
+                            dependencyState
+                            |> Result.bind (fun (inputs, order, runtime) ->
+                                match
+                                    dependency.Targets
+                                    |> List.tryFind (fun target -> target.Triple = snapshot.Target.Triple)
+                                with
+                                | None ->
+                                    Error $"LNK013 native dependency '{dependency.Name}' has no selected target"
+                                | Some(target: ManifestNativeTarget) ->
+                                    let dependencyId = package.Manifest.Name + "/" + dependency.Name
+                                    let qualify id = dependencyId + "/" + id
+
+                                    let resolveInput (input: ManifestNativeInput) =
+                                        let kind =
+                                            match input.Kind with
+                                            | ManifestSystemLibrary -> SystemLibrary
+                                            | ManifestStaticArchive -> StaticArchive
+                                            | ManifestImportLibrary -> ImportLibrary
+                                            | ManifestDynamicLibrary -> DynamicLibrary
+                                            | ManifestObjectFile -> ObjectFile
+                                            | ManifestAppleFramework -> AppleFramework
+
+                                        match input.Path, input.Name with
+                                        | Some relative, None ->
+                                            let path = Path.GetFullPath(relative, packageRoot)
+
+                                            let prefix =
+                                                packageRoot.TrimEnd(Path.DirectorySeparatorChar)
+                                                + string Path.DirectorySeparatorChar
+
+                                            if
+                                                Path.IsPathRooted relative
+                                                || not (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                                            then
+                                                Error $"LNK014 native input '{input.Id}' escapes its package root"
+                                            elif not (File.Exists path) then
+                                                Error $"LNK015 native input does not exist: {path}"
+                                            else
+                                                Ok
+                                                    { Dependency = dependencyId
+                                                      Id = qualify input.Id
+                                                      Kind = kind
+                                                      Path = Some path
+                                                      SdkName = None
+                                                      Identity = File.ReadAllBytes path |> ContentHash.ofBytes }
+                                        | None, Some name when kind = SystemLibrary || kind = AppleFramework ->
+                                            Ok
+                                                { Dependency = dependencyId
+                                                  Id = qualify input.Id
+                                                  Kind = kind
+                                                  Path = None
+                                                  SdkName = Some name
+                                                  Identity =
+                                                    ContentHash.ofString
+                                                        $"{snapshot.ToolchainIdentity}|{snapshot.Target.Triple}|{name}" }
+                                        | _ ->
+                                            Error
+                                                $"LNK016 native input '{input.Id}' has an invalid kind/source pairing"
+
+                                    let resolveRuntime (payload: ManifestRuntimePayload) =
+                                        let path = Path.GetFullPath(payload.Path, packageRoot)
+
+                                        let prefix =
+                                            packageRoot.TrimEnd(Path.DirectorySeparatorChar)
+                                            + string Path.DirectorySeparatorChar
+
+                                        if
+                                            Path.IsPathRooted payload.Path
+                                            || not (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                                        then
+                                            Error $"LNK017 runtime payload '{payload.Id}' escapes its package root"
+                                        elif not (File.Exists path) then
+                                            Error $"LNK018 runtime payload does not exist: {path}"
+                                        else
+                                            Ok
+                                                { Id = qualify payload.Id
+                                                  SourcePath = path
+                                                  Destination = payload.Destination
+                                                  Loader = payload.Loader
+                                                  Identity = File.ReadAllBytes path |> ContentHash.ofBytes }
+
+                                    target.Inputs
+                                    |> List.map resolveInput
+                                    |> List.fold
+                                        (fun inputState input ->
+                                            inputState
+                                            |> Result.bind (fun values ->
+                                                input |> Result.map (fun value -> value :: values)))
+                                        (Ok [])
+                                    |> Result.bind (fun resolved ->
+                                        target.Runtime
+                                        |> List.map resolveRuntime
+                                        |> List.fold
+                                            (fun runtimeState payload ->
+                                                runtimeState
+                                                |> Result.bind (fun values ->
+                                                    payload |> Result.map (fun value -> value :: values)))
+                                            (Ok [])
+                                        |> Result.map (fun resolvedRuntime ->
+                                            let resolvedOrder =
+                                                target.Order
+                                                |> List.map (function
+                                                    | ManifestInput id -> NativeInput(qualify id)
+                                                    | ManifestGroup ids -> NativeGroup(List.map qualify ids)
+                                                    | ManifestWholeArchive id -> NativeWholeArchive(qualify id))
+
+                                            List.rev resolved @ inputs,
+                                            order @ resolvedOrder,
+                                            List.rev resolvedRuntime @ runtime))))
+                        (Ok(allInputs, allOrder, allRuntime))))
+            (Ok([], [], []))
+        |> Result.map (fun (inputs, order, runtime) -> inputs, order, { Payloads = runtime })
+
     let private compileDependentLibrary signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) dependencies =
         StableKey.create snapshot.Manifest.Name
         |> Result.mapError InfrastructureFailure
@@ -3312,6 +3749,7 @@ module Service =
             |> Result.bind (fun imports ->
                 compileSourceFreeModules
                     None
+                    (FfiBindgen.authenticate snapshot)
                     false
                     (Some package)
                     snapshot.Target
@@ -3320,6 +3758,12 @@ module Service =
                     imports
                 |> Result.mapError sourceFreeFailure
                 |> Result.bind (fun compilation ->
+                    let native =
+                        ffiNativeCompanionWithContracts
+                            package
+                            compilation.ProjectionBound
+                            compilation.ProjectionDeclarations
+
                     Projection.projectModuleWithClosure
                         compilation.ProjectionDeclarations
                         compilation.ProjectionGenerics
@@ -3332,7 +3776,7 @@ module Service =
                         compilation.Hir
                         []
                         None
-                        None
+                        native
                     |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
                     |> Result.bind (fun preliminary ->
                         Abi.plan snapshot.Target compilation.Mir
@@ -3360,7 +3804,7 @@ module Service =
                                     compilation.Hir
                                     [ target ]
                                     None
-                                    None
+                                    native
                                 |> Result.bind (Projection.emit signer bundlePath)
                                 |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
                                 |> Result.bind (fun _ ->
@@ -3449,6 +3893,7 @@ module Service =
                 |> Result.bind (fun imports ->
                     compileSourceFreeModules
                         (Some session.BorrowDiagnostics)
+                        (FfiBindgen.authenticate session.Snapshot)
                         true
                         None
                         session.Snapshot.Target
@@ -3486,15 +3931,21 @@ module Service =
 
                                 target)
 
-                        LinkPlan.createMany
-                            session.Snapshot.Target
-                            linker
-                            (objectPath :: publishedObjects)
-                            executablePath
-                            (usesSystemLibrary compilation.Mir
-                             || (dependencyBodies |> List.exists usesSystemLibrary))
-                        |> LinkPlan.verify
+                        resolveNativePlan session.Snapshot
                         |> Result.mapError InfrastructureFailure
+                        |> Result.bind (fun (nativeInputs, nativeOrder, runtime) ->
+                            LinkPlan.createManyWithNative
+                                session.Snapshot.Target
+                                linker
+                                (objectPath :: publishedObjects)
+                                executablePath
+                                (usesSystemLibrary compilation.Mir
+                                 || (dependencyBodies |> List.exists usesSystemLibrary))
+                                nativeInputs
+                                nativeOrder
+                                runtime
+                            |> Result.mapError InfrastructureFailure)
+                        |> Result.bind (LinkPlan.verify >> Result.mapError InfrastructureFailure)
                         |> Result.bind (fun verifiedPlan ->
                             let plan = LinkPlan.value verifiedPlan
                             let start = ProcessStartInfo(plan.LinkerPath)
@@ -3516,6 +3967,15 @@ module Service =
                                         $"LNK006 linker failed ({childProcess.ExitCode}): {standardOutput}{standardError}"
                                 )
                             else
+                                for payload in plan.Runtime.Payloads do
+                                    let destination = Path.GetFullPath(payload.Destination, outputRoot)
+                                    let directory = Path.GetDirectoryName destination
+
+                                    if not (String.IsNullOrEmpty directory) then
+                                        Directory.CreateDirectory directory |> ignore
+
+                                    File.Copy(payload.SourcePath, destination, true)
+
                                 Ok
                                     { ExecutablePath = executablePath
                                       ObjectPath = objectPath

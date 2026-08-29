@@ -44,7 +44,7 @@
     { "id": "stdlib-testing", "state": "actual", "productionOwner": "Std.Testing", "location": "lib/Std.Testing" },
     { "id": "stdlib-foundation", "state": "actual", "productionOwner": "Std package graph", "location": "lib" },
     { "id": "meta-semantic-owner", "state": "planned", "plannedOwner": "Buk.Semantics.Meta", "plannedAssembly": "Buk.Semantics" },
-    { "id": "ffi-semantic-owner", "state": "planned", "plannedOwner": "Buk.Semantics.Ffi", "plannedAssembly": "Buk.Semantics" },
+    { "id": "ffi-semantic-owner", "state": "actual", "productionOwner": "Buk.Semantics.Ffi", "assembly": "Buk.Semantics" },
     { "id": "stdlib-runtime", "state": "actual", "productionOwner": "Std.Runtime", "location": "lib/Std.Runtime" },
     { "id": "stdlib-globalization", "state": "planned", "plannedOwner": "Std.Globalization", "plannedLocation": "lib/Std.Globalization" },
     { "id": "stdlib-simd", "state": "planned", "plannedOwner": "Std.Simd", "plannedLocation": "lib/Std.Simd" },

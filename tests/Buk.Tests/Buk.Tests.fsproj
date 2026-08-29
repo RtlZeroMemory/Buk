@@ -21,6 +21,7 @@
     <Compile Include="TestHelpers.fs" />
     <Compile Include="SyntaxBindingTests.fs" />
     <Compile Include="AsyncExecutionTests.fs" />
+    <Compile Include="FfiTests.fs" />
     <Compile Include="RuntimeScopeTests.fs" />
     <Compile Include="RuntimeOperationTests.fs" />
     <Compile Include="SemanticTests.fs" />

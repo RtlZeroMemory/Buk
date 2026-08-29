@@ -23,6 +23,31 @@ type BuiltinTypeIdentity =
     | SmallList
     | SmallListIterator
     | OwnedArray
+    | CVoid
+    | CChar
+    | CSChar
+    | CUChar
+    | CShort
+    | CUShort
+    | CInt
+    | CUInt
+    | CLong
+    | CULong
+    | CLongLong
+    | CULongLong
+    | CSize
+    | CSSize
+    | CFloat
+    | CDouble
+    | CWChar
+    | CBool
+    | Ptr
+    | MutPtr
+    | NullablePtr
+    | NullableMutPtr
+    | Out
+    | OutPtr
+    | Uninit
 
 [<RequireQualifiedAccess>]
 module BuiltinTypeIdentity =
@@ -46,7 +71,32 @@ module BuiltinTypeIdentity =
           List, "List"
           SmallList, "SmallList"
           SmallListIterator, "SmallListIterator"
-          OwnedArray, "OwnedArray" ]
+          OwnedArray, "OwnedArray"
+          CVoid, "C.Void"
+          CChar, "C.Char"
+          CSChar, "C.SChar"
+          CUChar, "C.UChar"
+          CShort, "C.Short"
+          CUShort, "C.UShort"
+          CInt, "C.Int"
+          CUInt, "C.UInt"
+          CLong, "C.Long"
+          CULong, "C.ULong"
+          CLongLong, "C.LongLong"
+          CULongLong, "C.ULongLong"
+          CSize, "C.Size"
+          CSSize, "C.SSize"
+          CFloat, "C.Float"
+          CDouble, "C.Double"
+          CWChar, "C.WChar"
+          CBool, "C.Bool"
+          Ptr, "Ptr"
+          MutPtr, "MutPtr"
+          NullablePtr, "NullablePtr"
+          NullableMutPtr, "NullableMutPtr"
+          Out, "Out"
+          OutPtr, "OutPtr"
+          Uninit, "Uninit" ]
 
     let tryParse name =
         all

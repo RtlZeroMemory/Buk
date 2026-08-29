@@ -30,6 +30,11 @@ module internal LlvmLowering =
                     llvmModule.DataLayout <- unit.Abi.Target.DataLayout
                     let mir = Pipeline.value unit.Mir
 
+                    let foreignAbi =
+                        unit.Abi.ForeignFunctions
+                        |> List.map (fun function' -> function'.FunctionId, function')
+                        |> Map.ofList
+
                     let usesSystemAllocator =
                         mir.Functions
                         |> List.exists (fun function' ->
@@ -120,6 +125,39 @@ module internal LlvmLowering =
                             allocatorType
                         elif type' = unit.Builtins.AllocError then
                             context.Int32Type
+                        elif type' = unit.Builtins.CVoid then
+                            context.VoidType
+                        elif
+                            type' = unit.Builtins.CChar
+                            || type' = unit.Builtins.CSChar
+                            || type' = unit.Builtins.CUChar
+                            || type' = unit.Builtins.CBool
+                        then
+                            context.Int8Type
+                        elif
+                            type' = unit.Builtins.CShort
+                            || type' = unit.Builtins.CUShort
+                            || type' = unit.Builtins.CWChar
+                        then
+                            context.Int16Type
+                        elif
+                            type' = unit.Builtins.CInt
+                            || type' = unit.Builtins.CUInt
+                            || type' = unit.Builtins.CLong
+                            || type' = unit.Builtins.CULong
+                        then
+                            context.Int32Type
+                        elif
+                            type' = unit.Builtins.CLongLong
+                            || type' = unit.Builtins.CULongLong
+                            || type' = unit.Builtins.CSize
+                            || type' = unit.Builtins.CSSize
+                        then
+                            context.Int64Type
+                        elif type' = unit.Builtins.CFloat then
+                            context.FloatType
+                        elif type' = unit.Builtins.CDouble then
+                            context.DoubleType
                         elif
                             Map.tryFind type' layoutsByType
                             |> Option.exists (fun layout ->
@@ -193,6 +231,18 @@ module internal LlvmLowering =
                         | PlannedFixedArray(payload, length) ->
                             userTypes[definition.TypeId]
                                 .StructSetBody([| LLVMTypeRef.CreateArray2(llvmType payload, length) |], false)
+                        | PlannedPackedAggregate ->
+                            userTypes[definition.TypeId]
+                                .StructSetBody(definition.Elements |> List.map llvmType |> List.toArray, true)
+                        | PlannedCUnion(carrier, trailingBytes) ->
+                            let fields =
+                                if trailingBytes = 0UL then
+                                    [| llvmType carrier |]
+                                else
+                                    [| llvmType carrier
+                                       LLVMTypeRef.CreateArray2(context.Int8Type, trailingBytes) |]
+
+                            userTypes[definition.TypeId].StructSetBody(fields, false)
                         | PlannedAggregate ->
                             userTypes[definition.TypeId]
                                 .StructSetBody(definition.Elements |> List.map llvmType |> List.toArray, false)
@@ -891,6 +941,37 @@ module internal LlvmLowering =
                             0UL
                         elif typeId = unit.Builtins.Allocator then
                             16UL
+                        elif typeId = unit.Builtins.CVoid then
+                            0UL
+                        elif
+                            typeId = unit.Builtins.CChar
+                            || typeId = unit.Builtins.CSChar
+                            || typeId = unit.Builtins.CUChar
+                            || typeId = unit.Builtins.CBool
+                        then
+                            1UL
+                        elif
+                            typeId = unit.Builtins.CShort
+                            || typeId = unit.Builtins.CUShort
+                            || typeId = unit.Builtins.CWChar
+                        then
+                            2UL
+                        elif
+                            typeId = unit.Builtins.CInt
+                            || typeId = unit.Builtins.CUInt
+                            || typeId = unit.Builtins.CLong
+                            || typeId = unit.Builtins.CULong
+                            || typeId = unit.Builtins.CFloat
+                        then
+                            4UL
+                        elif
+                            typeId = unit.Builtins.CLongLong
+                            || typeId = unit.Builtins.CULongLong
+                            || typeId = unit.Builtins.CSize
+                            || typeId = unit.Builtins.CSSize
+                            || typeId = unit.Builtins.CDouble
+                        then
+                            8UL
                         else
                             unit.Layout.Types
                             |> List.find (fun layout -> layout.TypeId = typeId)
@@ -915,21 +996,82 @@ module internal LlvmLowering =
 
                             exitTypes.Add(exit.FunctionId, exitType)
 
+                    let nativeSymbols =
+                        Dictionary<string, LLVMValueRef * LLVMTypeRef>(StringComparer.Ordinal)
+
+                    let importedByFunction =
+                        mir.ImportedFunctions
+                        |> List.map (fun value -> value.FunctionId, value)
+                        |> Map.ofList
+
+                    let foreignType typeId (classification: Buk.Semantics.CAbiClassification) =
+                        let aggregate =
+                            match Map.tryFind typeId layoutsByType with
+                            | Some layout ->
+                                match layout.Representation with
+                                | PlannedAggregate
+                                | PlannedPackedAggregate
+                                | PlannedCUnion _
+                                | PlannedFixedArray _ -> true
+                                | _ -> false
+                            | None -> false
+
+                        match classification.Passing with
+                        | Buk.Semantics.CAbiIgnore -> context.VoidType
+                        | Buk.Semantics.CAbiIndirect _ -> pointerType
+                        | Buk.Semantics.CAbiDirect [ "integer" ] when aggregate ->
+                            match classification.Layout.CSize with
+                            | 1 -> context.Int8Type
+                            | 2 -> context.Int16Type
+                            | 4 -> context.Int32Type
+                            | 8 -> context.Int64Type
+                            | size -> invalidOp $"ABI013 unsupported direct aggregate width {size}"
+                        | Buk.Semantics.CAbiDirect _ -> llvmType typeId
+
                     for function' in mir.Functions do
+                        let exportedPlan =
+                            Map.tryFind function'.FunctionId foreignAbi
+                            |> Option.filter (fun value -> value.NativeDependency.IsNone)
+
                         let functionType =
                             LLVMTypeRef.CreateFunction(
-                                (if exitTypes.ContainsKey function'.FunctionId then
+                                (if
+                                     exportedPlan
+                                     |> Option.exists (fun value ->
+                                         match value.Return.Passing with
+                                         | Buk.Semantics.CAbiIndirect _
+                                         | Buk.Semantics.CAbiIgnore -> true
+                                         | _ -> false)
+                                 then
+                                     context.VoidType
+                                 elif exitTypes.ContainsKey function'.FunctionId then
                                      exitTypes[function'.FunctionId]
                                  else
-                                     llvmType function'.ResultType),
-                                function'.Parameters
-                                |> List.map (fun parameter ->
-                                    let type' = llvmType parameter.Type
-
-                                    if parameter.Mode = Change then
-                                        LLVMTypeRef.CreatePointer(type', 0u)
-                                    else
-                                        type')
+                                     exportedPlan
+                                     |> Option.map (fun value -> foreignType function'.ResultType value.Return)
+                                     |> Option.defaultWith (fun () -> llvmType function'.ResultType)),
+                                [ if
+                                      exportedPlan
+                                      |> Option.exists (fun value ->
+                                          match value.Return.Passing with
+                                          | Buk.Semantics.CAbiIndirect _ -> true
+                                          | _ -> false)
+                                  then
+                                      pointerType
+                                  yield!
+                                      match exportedPlan with
+                                      | Some plan ->
+                                          List.zip function'.Parameters plan.Parameters
+                                          |> List.map (fun (parameter, classification) ->
+                                              if parameter.Mode = Change then
+                                                  pointerType
+                                              else
+                                                  foreignType parameter.Type classification)
+                                      | None ->
+                                          function'.Parameters
+                                          |> List.map (fun parameter ->
+                                              let type' = llvmType parameter.Type
+                                              if parameter.Mode = Change then pointerType else type') ]
                                 |> List.toArray,
                                 false
                             )
@@ -938,34 +1080,85 @@ module internal LlvmLowering =
                             Map.tryFind function'.FunctionId functionSymbols
                             |> Option.defaultValue $"buk_fn_{FunctionId.value function'.FunctionId}"
 
-                        functions.Add(
-                            function'.FunctionId,
-                            (llvmModule.AddFunction(symbol, functionType), functionType)
-                        )
+                        let functionValue = llvmModule.AddFunction(symbol, functionType)
+                        nativeSymbols.Add(symbol, (functionValue, functionType))
+                        functions.Add(function'.FunctionId, (functionValue, functionType))
 
                     for imported in mir.ImportedFunctions do
+                        match imported.Ffi, Map.tryFind imported.FunctionId foreignAbi with
+                        | Some ffi, Some planned when
+                            ffi.Convention = planned.Convention
+                            && Some ffi.NativeDependency = planned.NativeDependency
+                            && imported.LinkName = planned.Symbol
+                            && imported.ParameterTypes.Length = planned.Parameters.Length
+                            ->
+                            ()
+                        | None, None -> ()
+                        | _ -> invalidOp $"ABI012 foreign ABI plan mismatch for '{imported.LinkName}'"
+
+                        let planned = Map.tryFind imported.FunctionId foreignAbi
+
                         let functionType =
                             LLVMTypeRef.CreateFunction(
-                                (if exitTypes.ContainsKey imported.FunctionId then
+                                (if
+                                     planned
+                                     |> Option.exists (fun value ->
+                                         value.Return.Passing
+                                         |> function
+                                             | Buk.Semantics.CAbiIndirect _ -> true
+                                             | _ -> false)
+                                 then
+                                     context.VoidType
+                                 elif exitTypes.ContainsKey imported.FunctionId then
                                      exitTypes[imported.FunctionId]
                                  else
-                                     llvmType imported.ResultType),
-                                List.zip imported.ParameterModes imported.ParameterTypes
-                                |> List.map (fun (mode, typeId) ->
-                                    let type' = llvmType typeId
-
-                                    if mode = Change then
-                                        LLVMTypeRef.CreatePointer(type', 0u)
-                                    else
-                                        type')
+                                     planned
+                                     |> Option.map (fun value -> foreignType imported.ResultType value.Return)
+                                     |> Option.defaultWith (fun () -> llvmType imported.ResultType)),
+                                [ if
+                                      planned
+                                      |> Option.exists (fun value ->
+                                          value.Return.Passing
+                                          |> function
+                                              | Buk.Semantics.CAbiIndirect _ -> true
+                                              | _ -> false)
+                                  then
+                                      pointerType
+                                  yield!
+                                      match planned with
+                                      | Some plan ->
+                                          List.zip3 imported.ParameterModes imported.ParameterTypes plan.Parameters
+                                          |> List.map (fun (mode, typeId, classification) ->
+                                              if mode = Change then
+                                                  pointerType
+                                              else
+                                                  foreignType typeId classification)
+                                      | None ->
+                                          List.zip imported.ParameterModes imported.ParameterTypes
+                                          |> List.map (fun (mode, typeId) ->
+                                              let type' = llvmType typeId
+                                              if mode = Change then pointerType else type') ]
                                 |> List.toArray,
                                 false
                             )
 
-                        functions.Add(
-                            imported.FunctionId,
-                            (llvmModule.AddFunction(imported.LinkName, functionType), functionType)
-                        )
+                        match nativeSymbols.TryGetValue imported.LinkName with
+                        | true, (functionValue, existingType) ->
+                            if existingType <> functionType then
+                                invalidOp $"ABI011 conflicting declarations for foreign symbol '{imported.LinkName}'"
+
+                            functions.Add(imported.FunctionId, (functionValue, existingType))
+                        | _ ->
+                            let existing = llvmModule.GetNamedFunction imported.LinkName
+
+                            let functionValue =
+                                if existing.Handle = IntPtr.Zero then
+                                    llvmModule.AddFunction(imported.LinkName, functionType)
+                                else
+                                    existing
+
+                            nativeSymbols.Add(imported.LinkName, (functionValue, functionType))
+                            functions.Add(imported.FunctionId, (functionValue, functionType))
 
                     let interfaces =
                         mir.Interfaces
@@ -1111,6 +1304,31 @@ module internal LlvmLowering =
                         | _ -> invalidOp "verified Change argument is not an addressable place"
 
                     and emitValue (locals: Dictionary<LocalId, LLVMValueRef>) (value: MirValue) =
+                        let toForeign typeId (classification: Buk.Semantics.CAbiClassification) logical =
+                            let physicalType = foreignType typeId classification
+
+                            match classification.Passing with
+                            | Buk.Semantics.CAbiIndirect _ ->
+                                let storage = builder.BuildAlloca(llvmType typeId, "ffi_indirect_argument")
+                                builder.BuildStore(logical, storage) |> ignore
+                                storage
+                            | Buk.Semantics.CAbiDirect _ when physicalType <> llvmType typeId ->
+                                let storage = builder.BuildAlloca(llvmType typeId, "ffi_direct_argument")
+                                builder.BuildStore(logical, storage) |> ignore
+                                builder.BuildLoad2(physicalType, storage, "ffi_direct_bits")
+                            | Buk.Semantics.CAbiDirect _ -> logical
+                            | Buk.Semantics.CAbiIgnore -> invalidOp "ABI014 void parameter reached foreign lowering"
+
+                        let fromForeign typeId (classification: Buk.Semantics.CAbiClassification) physical =
+                            let physicalType = foreignType typeId classification
+
+                            if physicalType = llvmType typeId then
+                                physical
+                            else
+                                let storage = builder.BuildAlloca(llvmType typeId, "ffi_direct_result")
+                                builder.BuildStore(physical, storage) |> ignore
+                                builder.BuildLoad2(llvmType typeId, storage, "ffi_result_bits")
+
                         let dischargeSmallList prefix (operand: MirValue) =
                             let representation, payload, storageType, capacity =
                                 match mirTypes[operand.Type].Kind with
@@ -1305,7 +1523,10 @@ module internal LlvmLowering =
                         | MirLoadLocal local ->
                             builder.BuildLoad2(llvmType value.Type, locals[local], $"load_{LocalId.value local}")
                         | MirFunctionAddress target ->
-                            builder.BuildPtrToInt(fst functions[target], context.Int64Type, "function_address")
+                            if value.Type = unit.Builtins.USize then
+                                builder.BuildPtrToInt(fst functions[target], context.Int64Type, "function_address")
+                            else
+                                fst functions[target]
                         | MirTransfer(_, None, transferred) -> emitValue locals transferred
                         | MirTransfer _ -> invalidOp "unresolved transfer cleanup reached LLVM backend"
                         | MirPass(_, _, _, _, passed) -> emitValue locals passed
@@ -1351,16 +1572,51 @@ module internal LlvmLowering =
                                 | MirPass(index, _, _, _, passed) -> index, emitValue locals passed
                                 | _ -> invalidOp "verified call argument has no passing mode"
 
-                            builder.BuildCall2(
-                                functionType,
-                                functionValue,
-                                arguments
-                                |> List.map argument
-                                |> List.sortBy fst
-                                |> List.map snd
-                                |> List.toArray,
-                                "call"
-                            )
+                            let ordered = arguments |> List.map argument |> List.sortBy fst |> List.map snd
+
+                            match Map.tryFind target foreignAbi, Map.tryFind target importedByFunction with
+                            | Some plan, Some imported ->
+                                let returnStorage =
+                                    match plan.Return.Passing with
+                                    | Buk.Semantics.CAbiIndirect _ ->
+                                        Some(builder.BuildAlloca(llvmType imported.ResultType, "ffi_result"))
+                                    | _ -> None
+
+                                let physicalArguments =
+                                    List.zip3 imported.ParameterModes imported.ParameterTypes plan.Parameters
+                                    |> List.zip ordered
+                                    |> List.map (fun (logical, (mode, typeId, classification)) ->
+                                        if mode = Change then
+                                            logical
+                                        else
+                                            toForeign typeId classification logical)
+
+                                let physicalArguments =
+                                    match returnStorage with
+                                    | Some storage -> storage :: physicalArguments
+                                    | None -> physicalArguments
+
+                                let called =
+                                    let callName =
+                                        match plan.Return.Passing with
+                                        | Buk.Semantics.CAbiIndirect _
+                                        | Buk.Semantics.CAbiIgnore -> ""
+                                        | _ -> "call"
+
+                                    builder.BuildCall2(
+                                        functionType,
+                                        functionValue,
+                                        physicalArguments |> List.toArray,
+                                        callName
+                                    )
+
+                                match returnStorage, plan.Return.Passing with
+                                | Some storage, Buk.Semantics.CAbiIndirect _ ->
+                                    builder.BuildLoad2(llvmType imported.ResultType, storage, "ffi_indirect_result")
+                                | None, Buk.Semantics.CAbiIgnore -> (llvmType value.Type).Undef
+                                | None, Buk.Semantics.CAbiDirect _ -> fromForeign imported.ResultType plan.Return called
+                                | _ -> invalidOp "ABI014 invalid foreign return plan"
+                            | _ -> builder.BuildCall2(functionType, functionValue, ordered |> List.toArray, "call")
                         | MirInterfaceCall(subject, interfaceId, target, arguments) when
                             erasedInterfaces.ContainsKey subject
                             ->
@@ -1439,6 +1695,19 @@ module internal LlvmLowering =
                             builder.BuildZExt(emitValue locals operand, context.Int64Type, "usize_from_u8")
                         | MirUnary(MirViewRead, operand) ->
                             builder.BuildLoad2(llvmType value.Type, emitValue locals operand, "view_read")
+                        | MirUnary((MirPointerRead | MirOutTake | MirAssumeInit), operand) ->
+                            builder.BuildLoad2(llvmType value.Type, emitValue locals operand, "raw_pointer_read")
+                        | MirUnary(MirPointerReinterpret, operand) -> emitValue locals operand
+                        | MirUnary(MirAssumeNonNull, operand) -> emitValue locals operand
+                        | MirUnary(MirUninitCreate, operand) ->
+                            emitValue locals operand |> ignore
+
+                            let payload =
+                                match layoutsByType[value.Type].Representation with
+                                | PlannedAddress payload -> payload
+                                | _ -> invalidOp "verified uninitialized value lacks address layout"
+
+                            builder.BuildAlloca(llvmType payload, "uninitialized_storage")
                         | MirUnary((MirBoxGet | MirBoxGetMut), operand) ->
                             let owner =
                                 unit.Layout.StorageOwners
@@ -1447,6 +1716,8 @@ module internal LlvmLowering =
                             builder.BuildExtractValue(emitValue locals operand, owner.BackingPointerIndex, "box_view")
                         | MirUnary((MirStringByteCount | MirSpanCount | MirMutableSpanCount), operand) ->
                             builder.BuildExtractValue(emitValue locals operand, 1u, "span_count")
+                        | MirUnary((MirSpanAsPointer | MirMutableSpanAsPointer), operand) ->
+                            builder.BuildExtractValue(emitValue locals operand, 0u, "span_address")
                         | MirUnary(MirStringAsBytes, operand) ->
                             let text = emitValue locals operand
 
@@ -2671,6 +2942,8 @@ module internal LlvmLowering =
                             builder.PositionAtEnd continuation
                             LLVMValueRef.CreateConstNamedStruct(unitType, [||])
                         | MirBinary(left, operation, right) ->
+                            let leftType = left.Type
+
                             let unsigned =
                                 left.Type = unit.Builtins.U8
                                 || left.Type = unit.Builtins.U16
@@ -2728,6 +3001,16 @@ module internal LlvmLowering =
                                     "ge"
                                 )
                             | MirAnd -> builder.BuildAnd(left, right, "and")
+                            | MirPointerWrite ->
+                                builder.BuildStore(right, left) |> ignore
+                                LLVMValueRef.CreateConstNamedStruct(unitType, [||])
+                            | MirPointerOffset ->
+                                let payload =
+                                    match layoutsByType[leftType].Representation with
+                                    | PlannedAddress payload -> payload
+                                    | _ -> invalidOp "verified pointer offset lacks address layout"
+
+                                builder.BuildGEP2(llvmType payload, left, [| right |], "raw_pointer_offset")
                             | MirStringGetByteChecked ->
                                 invalidOp "verified StringView checked byte access missed intrinsic lowering"
                             | MirSpanGetChecked
@@ -2860,10 +3143,28 @@ module internal LlvmLowering =
                         let locals = Dictionary<LocalId, LLVMValueRef>()
                         builder.PositionAtEnd blocks[function'.Blocks.Head.Id]
 
+                        let exportedPlan =
+                            Map.tryFind function'.FunctionId foreignAbi
+                            |> Option.filter (fun value -> value.NativeDependency.IsNone)
+
+                        let parameterOffset =
+                            if
+                                exportedPlan
+                                |> Option.exists (fun value ->
+                                    match value.Return.Passing with
+                                    | Buk.Semantics.CAbiIndirect _ -> true
+                                    | _ -> false)
+                            then
+                                1
+                            else
+                                0
+
                         function'.Parameters
                         |> List.iteri (fun index parameter ->
+                            let physical = functionValue.GetParam(uint32 (index + parameterOffset))
+
                             if parameter.Mode = Change then
-                                locals.Add(parameter.LocalId, functionValue.GetParam(uint32 index))
+                                locals.Add(parameter.LocalId, physical)
                             else
                                 locals.Add(
                                     parameter.LocalId,
@@ -2873,8 +3174,33 @@ module internal LlvmLowering =
                                     )
                                 )
 
-                                builder.BuildStore(functionValue.GetParam(uint32 index), locals[parameter.LocalId])
-                                |> ignore)
+                                let logical =
+                                    match exportedPlan with
+                                    | Some plan ->
+                                        let classification = plan.Parameters[index]
+
+                                        match classification.Passing with
+                                        | Buk.Semantics.CAbiIndirect _ ->
+                                            builder.BuildLoad2(
+                                                llvmType parameter.Type,
+                                                physical,
+                                                "ffi_export_argument"
+                                            )
+                                        | Buk.Semantics.CAbiDirect _ when
+                                            foreignType parameter.Type classification <> llvmType parameter.Type
+                                            ->
+                                            let storage =
+                                                builder.BuildAlloca(
+                                                    llvmType parameter.Type,
+                                                    "ffi_export_argument_bits"
+                                                )
+
+                                            builder.BuildStore(physical, storage) |> ignore
+                                            builder.BuildLoad2(llvmType parameter.Type, storage, "ffi_export_argument")
+                                        | _ -> physical
+                                    | None -> physical
+
+                                builder.BuildStore(logical, locals[parameter.LocalId]) |> ignore)
 
                         for block in function'.Blocks do
                             for instruction in block.Instructions do
@@ -4292,9 +4618,32 @@ module internal LlvmLowering =
                                         functionValue.GetParam(0u)
                                     | None -> emitValue locals value
 
-                                match function'.FailureType, exits[function'.FunctionId].MayPanic with
-                                | None, false -> builder.BuildRet returned |> ignore
-                                | _, _ ->
+                                match exportedPlan, function'.FailureType, exits[function'.FunctionId].MayPanic with
+                                | Some plan, None, false ->
+                                    match plan.Return.Passing with
+                                    | Buk.Semantics.CAbiIndirect _ ->
+                                        builder.BuildStore(returned, functionValue.GetParam(0u)) |> ignore
+                                        builder.BuildRetVoid() |> ignore
+                                    | Buk.Semantics.CAbiIgnore -> builder.BuildRetVoid() |> ignore
+                                    | Buk.Semantics.CAbiDirect _ when
+                                        foreignType function'.ResultType plan.Return <> llvmType function'.ResultType
+                                        ->
+                                        let storage =
+                                            builder.BuildAlloca(llvmType function'.ResultType, "ffi_export_result")
+
+                                        builder.BuildStore(returned, storage) |> ignore
+
+                                        builder.BuildRet(
+                                            builder.BuildLoad2(
+                                                foreignType function'.ResultType plan.Return,
+                                                storage,
+                                                "ffi_export_result_bits"
+                                            )
+                                        )
+                                        |> ignore
+                                    | Buk.Semantics.CAbiDirect _ -> builder.BuildRet returned |> ignore
+                                | None, None, false -> builder.BuildRet returned |> ignore
+                                | _, _, _ ->
                                     let exit = exits[function'.FunctionId]
                                     let exitType = exitTypes[function'.FunctionId]
 

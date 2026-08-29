@@ -44,6 +44,7 @@ type TypeKindContract =
     | FlagsEnumContract
     | UnionContract
     | OpaqueContract of StableKey
+    | CFunctionPointerContract of CCallingConvention * StableKey list * StableKey
 
 type FieldContract = { Name: string; TypeKey: StableKey }
 
@@ -54,6 +55,7 @@ type CaseContract =
 type TypeDeclarationContract =
     { Kind: TypeKindContract
       GenericParameters: (string * StableKey) list
+      Representation: CRepresentation option
       MoveOnlyRoot: bool
       MustDropRoot: bool
       NoSuspendRoot: bool
@@ -121,6 +123,8 @@ type FunctionContract =
       MayTrap: bool
       ActualExecution: ExecutionContract
       Execution: ExecutionContract
+      Ffi: ImportedFfiBoundary option
+      UnsafeCallerObligation: bool
       TakeFailureDispositions: (int * TakeFailureDispositionContract list) list }
 
 type DeclarationShape =

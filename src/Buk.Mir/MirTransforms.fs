@@ -885,6 +885,8 @@ module internal MirTransforms =
                                     failurePayloadLocal = Some local
                                     || match value.Kind with
                                        | MirTransfer(true, None, { Kind = MirCasePayload _ }) -> true
+                                       | MirTransfer(true, _, { Kind = MirField({ Kind = MirLoadLocal _ }, _) }) ->
+                                           true
                                        | _ -> false
 
                                 let next, value = rewriteValue preserveTransfer stack value

@@ -230,6 +230,10 @@ retained foreign borrowing uses the same normalized relation truth/presentation
 rules. Source simplification never weakens exact C scalar identity, ABI layout,
 unsafe authority, callback retention, or treaty verification.
 
+This phase is validated by the Phase-7 C/FFI Core receipt. The admitted Windows
+x64 core, source-free boundary, and native corpus are recorded in
+`phase-7-c-ffi-core-report.md`; Phase 8 remains unstarted.
+
 ## Phase 8+ — advanced power
 
 Implement, in dependency order: HKT and constructor interfaces; type lambdas

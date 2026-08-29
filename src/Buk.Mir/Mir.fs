@@ -229,6 +229,7 @@ module internal MirCore =
                 || typeId = builtins.Unit
                 || typeId = builtins.Allocator
                 || typeId = builtins.AllocError
+                || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
             then
                 false
             elif Set.contains typeId visiting then
@@ -271,7 +272,7 @@ module internal MirCore =
             | MirTransfer(_, _, nested)
             | MirOpaquePack(_, nested)
             | MirErasedPack(_, _, nested)
-            | MirUnary((MirStringAsBytes | MirMutableSpanAsSpan | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
+            | MirUnary((MirPointerReinterpret | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
                        nested) -> place projections nested
             | _ -> None
 
@@ -331,7 +332,7 @@ module internal MirCore =
                     |> Option.map (fun path ->
                         let mode =
                             match value.Kind, Map.tryFind value.Type typeDefinitions with
-                            | MirUnary((MirStringAsBytes | MirMutableSpanAsSpan | MirSpanUtf8View | MirFixedArrayAsSpan | MirListAsSpan | MirSmallListAsSpan),
+                            | MirUnary((MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirSpanUtf8View | MirFixedArrayAsSpan | MirListAsSpan | MirSmallListAsSpan),
                                        _),
                               _
                             | _, Some { Kind = MirView _ }
@@ -415,7 +416,7 @@ module internal MirCore =
 
         let stableCompilerBorrow (value: MirValue) =
             match value.Kind with
-            | MirUnary((MirStringAsBytes | MirMutableSpanAsSpan | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
+            | MirUnary((MirPointerReinterpret | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
                        _) -> true
             | _ -> false
 
@@ -1219,7 +1220,7 @@ module internal MirCore =
             | MirTransfer(_, _, nested)
             | MirOpaquePack(_, nested)
             | MirErasedPack(_, _, nested)
-            | MirUnary((MirStringAsBytes | MirMutableSpanAsSpan | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
+            | MirUnary((MirPointerReinterpret | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
                        nested) -> place projections nested
             | _ -> None
 
@@ -1514,7 +1515,7 @@ module internal MirCore =
 
         let isCompilerKnownBorrow (value: MirValue) =
             match value.Kind with
-            | MirUnary((MirBoxGet | MirBoxGetMut | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanUtf8View | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirSpanNext | MirMutableSpanNext),
+            | MirUnary((MirPointerReinterpret | MirBoxGet | MirBoxGetMut | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirSpanUtf8View | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirSpanNext | MirMutableSpanNext),
                        _) -> true
             | MirBinary(_, operation, _) ->
                 operation = MirSpanPrefix
@@ -1596,6 +1597,8 @@ module internal MirCore =
                             []
                         )
                     | MirUnary(MirMutableSpanAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+                    | MirUnary(MirSpanAsPointer, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+                    | MirUnary(MirMutableSpanAsPointer, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
                     | MirUnary(MirStringAsBytes, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
                     | MirUnary(MirSpanUtf8View, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
                     | MirUnary(MirFixedArrayAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
@@ -2856,6 +2859,7 @@ module internal MirCore =
                 || typeId = builtins.Bool
                 || typeId = builtins.Unit
                 || typeId = builtins.AllocError
+                || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
             then
                 true
             elif Set.contains typeId visiting then
@@ -2940,8 +2944,18 @@ module internal MirCore =
                 | MirBooleanConstant _ when value.Type = builtins.Bool -> Ok()
                 | MirUnitConstant when value.Type = builtins.Unit -> Ok()
                 | MirLoadLocal local when Map.tryFind local locals = Some value.Type && assigned.Contains local -> Ok()
-                | MirFunctionAddress target when value.Type = builtins.USize && Map.containsKey target signatures ->
-                    Ok()
+                | MirFunctionAddress target ->
+                    let signature =
+                        Map.tryFind target signatures
+                        |> Option.orElseWith (fun () -> Map.tryFind target callableSignatures)
+
+                    match Map.tryFind value.Type typeDefinitions, signature with
+                    | Some { Kind = MirCFunctionPointer(_, parameters, result) }, Some targetSignature when
+                        targetSignature = (List.replicate parameters.Length Look, parameters, result, None)
+                        ->
+                        Ok()
+                    | _, Some _ when value.Type = builtins.USize -> Ok()
+                    | _ -> Error "MIR078 invalid function-pointer address"
                 | MirTransfer(retires, cleanup, transferred) when transferred.Type = value.Type ->
                     match retires, cleanup, transferred.Kind with
                     | true, _, MirLoadLocal _ -> verify transferred
@@ -3057,6 +3071,47 @@ module internal MirCore =
                     match Map.tryFind operand.Type typeDefinitions with
                     | Some { Kind = MirView payload } when value.Type = payload -> verify operand
                     | _ -> Error "MIR070 invalid Copy read through View"
+                | MirUnary(MirPointerRead, operand) ->
+                    match Map.tryFind operand.Type typeDefinitions with
+                    | Some { Kind = MirRawPointer((ReadPointer | MutablePointer), payload) } when
+                        value.Type = payload && isCopy Set.empty payload
+                        ->
+                        verify operand
+                    | _ -> Error "MIR079 invalid raw pointer read"
+                | MirUnary(MirPointerReinterpret, operand) ->
+                    match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
+                    | Some { Kind = MirRawPointer(sourceKind, _) }, Some { Kind = MirRawPointer(resultKind, _) } when
+                        sourceKind = resultKind
+                        && (sourceKind = ReadPointer
+                            || sourceKind = MutablePointer
+                            || sourceKind = NullableReadPointer
+                            || sourceKind = NullableMutablePointer)
+                        ->
+                        verify operand
+                    | _ -> Error "MIR079 invalid raw pointer reinterpretation"
+                | MirUnary(MirAssumeNonNull, operand) ->
+                    match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
+                    | Some { Kind = MirRawPointer(NullableReadPointer, payload) },
+                      Some { Kind = MirRawPointer(ReadPointer, result) }
+                    | Some { Kind = MirRawPointer(NullableMutablePointer, payload) },
+                      Some { Kind = MirRawPointer(MutablePointer, result) } when payload = result -> verify operand
+                    | _ -> Error "MIR079 invalid nullable pointer assumption"
+                | MirUnary((MirOutTake | MirAssumeInit as operation), operand) ->
+                    match Map.tryFind operand.Type typeDefinitions with
+                    | Some { Kind = MirRawPointer((OutValue | OutPointer), payload) } when
+                        operation = MirOutTake && value.Type = payload
+                        ->
+                        verify operand
+                    | Some { Kind = MirRawPointer(Uninitialized, payload) } when
+                        operation = MirAssumeInit && value.Type = payload
+                        ->
+                        verify operand
+                    | _ -> Error "MIR079 invalid output initialization transition"
+                | MirUnary(MirUninitCreate, operand) ->
+                    match Map.tryFind value.Type typeDefinitions with
+                    | Some { Kind = MirRawPointer((OutValue | Uninitialized), _) } when operand.Type = builtins.Unit ->
+                        verify operand
+                    | _ -> Error "MIR079 invalid uninitialized storage creation"
                 | MirUnary(MirStringByteCount, operand) when
                     value.Type = builtins.USize && operand.Type = builtins.StringView
                     ->
@@ -3092,6 +3147,17 @@ module internal MirCore =
                     | Some { Kind = MirMutableSpan payload }, Some { Kind = MirSpan viewed } when payload = viewed ->
                         verify operand
                     | _ -> Error "MIR071 invalid MutableSpan.AsSpan"
+                | MirUnary((MirSpanAsPointer | MirMutableSpanAsPointer as operation), operand) ->
+                    match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
+                    | Some source, Some result when
+                        (match operation, source.Kind, result.Kind with
+                         | MirSpanAsPointer, MirSpan payload, MirRawPointer(ReadPointer, pointed)
+                         | MirMutableSpanAsPointer, MirMutableSpan payload, MirRawPointer(MutablePointer, pointed) ->
+                             payload = pointed
+                         | _ -> false)
+                        ->
+                        verify operand
+                    | _ -> Error "MIR080 invalid Span.AsPointer"
                 | MirUnary(MirSpanUtf8View, operand) ->
                     match Map.tryFind operand.Type typeDefinitions with
                     | Some { Kind = MirSpan payload } when payload = builtins.U8 && value.Type = builtins.StringView ->
@@ -3564,6 +3630,20 @@ module internal MirCore =
                             |> List.tryFind Result.isError
                             |> Option.defaultValue (Ok()))
                     | _ -> Error "MIR078 invalid Scope.Spawn"
+                | MirBinary(left, MirPointerWrite, right) ->
+                    match Map.tryFind left.Type typeDefinitions with
+                    | Some { Kind = MirRawPointer(MutablePointer, payload) } when
+                        right.Type = payload && value.Type = builtins.Unit
+                        ->
+                        verify left |> Result.bind (fun () -> verify right)
+                    | _ -> Error "MIR079 invalid raw pointer write"
+                | MirBinary(left, MirPointerOffset, right) ->
+                    match Map.tryFind left.Type typeDefinitions with
+                    | Some { Kind = MirRawPointer((ReadPointer | MutablePointer), _) } when
+                        right.Type = builtins.USize && value.Type = left.Type
+                        ->
+                        verify left |> Result.bind (fun () -> verify right)
+                    | _ -> Error "MIR079 invalid raw pointer offset"
                 | MirBinary(left, operation, right) when left.Type = right.Type ->
                     let arithmetic =
                         match operation with
@@ -3721,7 +3801,7 @@ module internal MirCore =
                         ->
                         Ok()
                     | _ -> Error "MIR035 invalid invoke failure edge value"
-                | _ -> Error "MIR006 malformed value"
+                | _ -> Error $"MIR006 malformed value %A{value.Kind}"
 
         verify value
 
@@ -3845,6 +3925,26 @@ module internal MirCore =
                     && application.Arguments.Length = 1
                 then
                     Some("OwnedArray", MirOwnedArray application.Arguments.Head, true)
+                elif application.TemplateTypeId = builtins.Ptr && application.Arguments.Length = 1 then
+                    Some("Ptr", MirRawPointer(ReadPointer, application.Arguments.Head), false)
+                elif application.TemplateTypeId = builtins.MutPtr && application.Arguments.Length = 1 then
+                    Some("MutPtr", MirRawPointer(MutablePointer, application.Arguments.Head), false)
+                elif
+                    application.TemplateTypeId = builtins.NullablePtr
+                    && application.Arguments.Length = 1
+                then
+                    Some("NullablePtr", MirRawPointer(NullableReadPointer, application.Arguments.Head), false)
+                elif
+                    application.TemplateTypeId = builtins.NullableMutPtr
+                    && application.Arguments.Length = 1
+                then
+                    Some("NullableMutPtr", MirRawPointer(NullableMutablePointer, application.Arguments.Head), false)
+                elif application.TemplateTypeId = builtins.Out && application.Arguments.Length = 1 then
+                    Some("Out", MirRawPointer(OutValue, application.Arguments.Head), true)
+                elif application.TemplateTypeId = builtins.OutPtr && application.Arguments.Length = 1 then
+                    Some("OutPtr", MirRawPointer(OutPointer, application.Arguments.Head), true)
+                elif application.TemplateTypeId = builtins.Uninit && application.Arguments.Length = 1 then
+                    Some("Uninit", MirRawPointer(Uninitialized, application.Arguments.Head), true)
                 elif
                     application.TemplateTypeId = builtins.SmallList
                     && application.Arguments.Length = 2
@@ -3863,6 +3963,7 @@ module internal MirCore =
                     { TypeId = application.TypeId
                       Name = name
                       Kind = kind
+                      Representation = None
                       MoveOnlyRoot = moveOnly
                       MustDropRoot = false
                       NoSuspendRoot = false
@@ -3970,6 +4071,7 @@ module internal MirCore =
                 || typeId = builtins.Unit
                 || typeId = builtins.StringView
                 || typeId = builtins.AllocError
+                || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
             then
                 true
             elif Set.contains typeId visiting then
@@ -5286,6 +5388,7 @@ module internal MirCore =
                             || typeId = builtins.Allocator
                             || typeId = builtins.Box
                             || typeId = builtins.AllocError
+                            || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
                             || typeId = builtins.View
                             || typeId = builtins.MutView
                             || typeId = builtins.Span
@@ -5349,6 +5452,13 @@ module internal MirCore =
                             || application.TemplateTypeId = builtins.List
                             || application.TemplateTypeId = builtins.SmallListIterator
                             || application.TemplateTypeId = builtins.OwnedArray
+                            || application.TemplateTypeId = builtins.Ptr
+                            || application.TemplateTypeId = builtins.MutPtr
+                            || application.TemplateTypeId = builtins.NullablePtr
+                            || application.TemplateTypeId = builtins.NullableMutPtr
+                            || application.TemplateTypeId = builtins.Out
+                            || application.TemplateTypeId = builtins.OutPtr
+                            || application.TemplateTypeId = builtins.Uninit
                             ->
                             application.Arguments.Length <> 1
                             || not application.FieldIds.IsEmpty
@@ -5450,6 +5560,26 @@ module internal MirCore =
                 |> Set.add builtins.StringView
                 |> Set.add builtins.Allocator
                 |> Set.add builtins.AllocError
+                |> fun types ->
+                    [ builtins.CVoid
+                      builtins.CChar
+                      builtins.CSChar
+                      builtins.CUChar
+                      builtins.CShort
+                      builtins.CUShort
+                      builtins.CInt
+                      builtins.CUInt
+                      builtins.CLong
+                      builtins.CULong
+                      builtins.CLongLong
+                      builtins.CULongLong
+                      builtins.CSize
+                      builtins.CSSize
+                      builtins.CFloat
+                      builtins.CDouble
+                      builtins.CWChar
+                      builtins.CBool ]
+                    |> List.fold (fun state typeId -> Set.add typeId state) types
 
             let validTypes =
                 body.Interfaces
@@ -5609,6 +5739,7 @@ module internal MirCore =
                     || typeId = builtins.Unit
                     || typeId = builtins.StringView
                     || typeId = builtins.AllocError
+                    || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
                 then
                     true
                 elif Set.contains typeId visiting then
@@ -7366,6 +7497,15 @@ module internal MirCore =
                                 || definition.Fields.Head.Type <> representation
                                 || not definition.Cases.IsEmpty
                         | MirErasedInterface _ -> not definition.Fields.IsEmpty || not definition.Cases.IsEmpty
+                        | MirRawPointer(_, payload) ->
+                            not definition.Fields.IsEmpty
+                            || not definition.Cases.IsEmpty
+                            || not (validTypes.Contains payload)
+                        | MirCFunctionPointer(_, parameters, result) ->
+                            not definition.Fields.IsEmpty
+                            || not definition.Cases.IsEmpty
+                            || (parameters |> List.exists (validTypes.Contains >> not))
+                            || not (validTypes.Contains result)
                         | MirBox payload ->
                             not definition.Fields.IsEmpty
                             || not definition.Cases.IsEmpty
@@ -8189,6 +8329,7 @@ module internal MirCore =
                                     || typeId = builtins.Bool
                                     || typeId = builtins.Unit
                                     || typeId = builtins.AllocError
+                                    || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
                                 then
                                     true
                                 elif Set.contains typeId visiting then
@@ -9425,6 +9566,7 @@ module internal MirCore =
                 || typeId = builtins.Unit
                 || typeId = builtins.StringView
                 || typeId = builtins.AllocError
+                || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
             then
                 true
             elif Set.contains typeId visiting then
@@ -10335,6 +10477,23 @@ module internal MirCore =
                 block,
                 { Kind = MirUnary(MirViewRead, operand)
                   Type = expression.Type }
+            | HirUnary((HirPointerRead | HirPointerReinterpret | HirAssumeNonNull | HirOutTake | HirAssumeInit | HirUninitCreate as operation),
+                       operand) ->
+                let block, operand = lowerExpression block operand
+
+                let operation =
+                    match operation with
+                    | HirPointerRead -> MirPointerRead
+                    | HirPointerReinterpret -> MirPointerReinterpret
+                    | HirAssumeNonNull -> MirAssumeNonNull
+                    | HirOutTake -> MirOutTake
+                    | HirAssumeInit -> MirAssumeInit
+                    | HirUninitCreate -> MirUninitCreate
+                    | _ -> invalidOp "unreachable raw pointer intrinsic"
+
+                block,
+                { Kind = MirUnary(operation, operand)
+                  Type = expression.Type }
             | HirUnary(HirStringByteCount, operand) ->
                 let block, operand = lowerExpression block operand
 
@@ -10370,6 +10529,18 @@ module internal MirCore =
 
                 block,
                 { Kind = MirUnary(MirMutableSpanAsSpan, operand)
+                  Type = expression.Type }
+            | HirUnary(HirSpanAsPointer, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirSpanAsPointer, operand)
+                  Type = expression.Type }
+            | HirUnary(HirMutableSpanAsPointer, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirMutableSpanAsPointer, operand)
                   Type = expression.Type }
             | HirUnary(HirSpanUtf8View, operand) ->
                 let block, operand = lowerExpression block operand
@@ -10462,6 +10633,8 @@ module internal MirCore =
                     | HirLessEqual -> MirLessEqual
                     | HirGreater -> MirGreater
                     | HirGreaterEqual -> MirGreaterEqual
+                    | HirPointerWrite -> MirPointerWrite
+                    | HirPointerOffset -> MirPointerOffset
                     | HirStringGetByteChecked -> MirStringGetByteChecked
                     | HirSpanPrefix -> MirSpanPrefix
                     | HirSpanGetChecked -> MirSpanGetChecked
@@ -11277,6 +11450,7 @@ module internal MirCore =
                 || typeId = builtins.Unit
                 || typeId = builtins.Allocator
                 || typeId = builtins.AllocError
+                || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
             then
                 false
             elif Set.contains typeId visiting then
@@ -11408,12 +11582,14 @@ module internal MirCore =
             { Phase = SemanticGeneric
               ModuleName = hir.ModuleName
               MainFunctionId = hir.MainFunctionId
+              CExports = hir.CExports
               RequireExecutableEntry = Hir.requiresExecutableEntry verifiedHir
               Types =
                 hir.Types
                 |> List.map (fun definition ->
                     { TypeId = definition.TypeId
                       Name = definition.Name
+                      Representation = definition.Representation
                       MoveOnlyRoot = definition.MoveOnlyRoot
                       MustDropRoot = definition.MustDropRoot
                       NoSuspendRoot = definition.NoSuspendRoot
@@ -11434,6 +11610,9 @@ module internal MirCore =
                         | HirList payload -> MirList payload
                         | HirSmallList(payload, storage, capacity) -> MirSmallList(payload, storage, capacity)
                         | HirOwnedArray payload -> MirOwnedArray payload
+                        | HirRawPointer(kind, payload) -> MirRawPointer(kind, payload)
+                        | HirCFunctionPointer(convention, parameters, result) ->
+                            MirCFunctionPointer(convention, parameters, result)
                       Fields = definition.Fields |> List.map lowerField
                       Cases =
                         definition.Cases
@@ -11447,6 +11626,7 @@ module internal MirCore =
                     { Definition =
                         { TypeId = template.Definition.TypeId
                           Name = template.Definition.Name
+                          Representation = template.Definition.Representation
                           MoveOnlyRoot = template.Definition.MoveOnlyRoot
                           MustDropRoot = template.Definition.MustDropRoot
                           NoSuspendRoot = template.Definition.NoSuspendRoot
@@ -11467,6 +11647,9 @@ module internal MirCore =
                             | HirList payload -> MirList payload
                             | HirSmallList(payload, storage, capacity) -> MirSmallList(payload, storage, capacity)
                             | HirOwnedArray payload -> MirOwnedArray payload
+                            | HirRawPointer(kind, payload) -> MirRawPointer(kind, payload)
+                            | HirCFunctionPointer(convention, parameters, result) ->
+                                MirCFunctionPointer(convention, parameters, result)
                           Fields = template.Definition.Fields |> List.map lowerField
                           Cases =
                             template.Definition.Cases
@@ -11511,6 +11694,8 @@ module internal MirCore =
                     { FunctionId = imported.FunctionId
                       Name = imported.Name
                       LinkName = imported.LinkName
+                      Ffi = imported.Ffi
+                      UnsafeCallerObligation = imported.UnsafeCallerObligation
                       OwnerTypeId = imported.OwnerTypeId
                       IsCleanup = imported.IsCleanup
                       HasReceiver = imported.HasReceiver

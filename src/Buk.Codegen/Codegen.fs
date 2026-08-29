@@ -20,6 +20,8 @@ type PlannedCase =
 
 type PlannedTypeRepresentation =
     | PlannedAggregate
+    | PlannedPackedAggregate
+    | PlannedCUnion of alignmentCarrier: TypeId * trailingBytes: uint64
     | PlannedFixedArray of TypeId * uint64
     | PlannedAddress of TypeId
     | PlannedAddressCount of TypeId
@@ -80,6 +82,7 @@ type AbiPlan =
       CallingConvention: string
       PanicExitCode: int32
       FunctionExits: PlannedFunctionExit list
+      ForeignFunctions: PlannedForeignFunction list
       Target: TargetIdentity }
 
 and PlannedFunctionExit =
@@ -92,12 +95,51 @@ and PlannedFunctionExit =
       FailureTag: byte option
       PanicTag: byte option }
 
+and PlannedForeignFunction =
+    { FunctionId: FunctionId
+      Symbol: string
+      Convention: CCallingConvention
+      NativeDependency: string option
+      Parameters: CAbiClassification list
+      Return: CAbiClassification }
+
 type CodegenUnit =
     { ModuleName: string
       Mir: VerifiedCodegenReady
       Builtins: BuiltinTypes
+      CExports: Map<FunctionId, string>
       Layout: LayoutPlan
       Abi: AbiPlan }
+
+type NativeInputKind =
+    | SystemLibrary
+    | StaticArchive
+    | ImportLibrary
+    | DynamicLibrary
+    | ObjectFile
+    | AppleFramework
+
+type NativeLinkInput =
+    { Dependency: string
+      Id: string
+      Kind: NativeInputKind
+      Path: string option
+      SdkName: string option
+      Identity: ContentHash }
+
+type NativeLinkItem =
+    | NativeInput of string
+    | NativeGroup of string list
+    | NativeWholeArchive of string
+
+type RuntimePayload =
+    { Id: string
+      SourcePath: string
+      Destination: string
+      Loader: string
+      Identity: ContentHash }
+
+type RuntimePackagePlan = { Payloads: RuntimePayload list }
 
 type LinkPlan =
     { Target: TargetIdentity
@@ -105,6 +147,9 @@ type LinkPlan =
       ObjectPaths: string list
       OutputPath: string
       EntrySymbol: string
+      NativeInputs: NativeLinkInput list
+      NativeOrder: NativeLinkItem list
+      Runtime: RuntimePackagePlan
       SystemLibraryPaths: string list
       SystemLibraryHashes: ContentHash list
       Arguments: string list }
@@ -174,6 +219,37 @@ module Abi =
                 Ok(16, 8)
             elif typeId = builtins.AllocError then
                 Ok(4, 4)
+            elif
+                typeId = builtins.CChar
+                || typeId = builtins.CSChar
+                || typeId = builtins.CUChar
+                || typeId = builtins.CBool
+            then
+                Ok(1, 1)
+            elif
+                typeId = builtins.CShort
+                || typeId = builtins.CUShort
+                || typeId = builtins.CWChar
+            then
+                Ok(2, 2)
+            elif
+                typeId = builtins.CInt
+                || typeId = builtins.CUInt
+                || typeId = builtins.CLong
+                || typeId = builtins.CULong
+                || typeId = builtins.CFloat
+            then
+                Ok(4, 4)
+            elif
+                typeId = builtins.CLongLong
+                || typeId = builtins.CULongLong
+                || typeId = builtins.CSize
+                || typeId = builtins.CSSize
+                || typeId = builtins.CDouble
+            then
+                Ok(8, 8)
+            elif typeId = builtins.CVoid then
+                Ok(0, 1)
             elif layouts.ContainsKey typeId then
                 let value = layouts[typeId]
                 Ok(value.Size, value.Alignment)
@@ -238,6 +314,8 @@ module Abi =
                     | MirMutView _
                     | MirSpan _
                     | MirMutableSpan _ -> []
+                    | MirRawPointer _
+                    | MirCFunctionPointer _ -> []
 
                 if definition.Kind = MirFlagsEnum then
                     visiting.Remove definition.TypeId |> ignore
@@ -252,6 +330,8 @@ module Abi =
                     | MirMutView _
                     | MirSpan _
                     | MirMutableSpan _ -> true
+                    | MirRawPointer _
+                    | MirCFunctionPointer _ -> true
                     | _ -> false
                 then
                     let representation, size =
@@ -264,6 +344,8 @@ module Abi =
                         | MirMutView payload -> PlannedAddress payload, 8
                         | MirSpan payload
                         | MirMutableSpan payload -> PlannedAddressCount payload, 16
+                        | MirRawPointer(_, payload) -> PlannedAddress payload, 8
+                        | MirCFunctionPointer _ -> PlannedAddress builtins.CVoid, 8
                         | _ -> PlannedAggregate, 0
 
                     let layout =
@@ -280,6 +362,83 @@ module Abi =
                     layouts.Add(definition.TypeId, layout)
                     visiting.Remove definition.TypeId |> ignore
                     Ok layout
+                elif definition.Kind = MirUnion && definition.Representation.IsSome then
+                    let members = definition.Cases |> List.collect _.Fields
+
+                    let memberLayouts =
+                        members
+                        |> List.fold
+                            (fun state field ->
+                                state
+                                |> Result.bind (fun values ->
+                                    sizeAndAlignment field.Type
+                                    |> Result.map (fun (size, alignment) -> (field, size, alignment) :: values)))
+                            (Ok [])
+
+                    match memberLayouts with
+                    | Error value ->
+                        visiting.Remove definition.TypeId |> ignore
+                        Error value
+                    | Ok [] ->
+                        visiting.Remove definition.TypeId |> ignore
+                        Error "ABI009 empty C unions are unsupported"
+                    | Ok values ->
+                        let packing =
+                            match definition.Representation with
+                            | Some(PackedCRepresentation value) -> Some value
+                            | _ -> None
+
+                        let effectiveAlignment (_, _, alignment) =
+                            packing |> Option.map (min alignment) |> Option.defaultValue alignment
+
+                        let carrier, carrierSize, _ = values |> List.maxBy effectiveAlignment
+                        let alignment = values |> List.map effectiveAlignment |> List.max
+
+                        let size =
+                            values
+                            |> List.map (fun (_, size, _) -> size)
+                            |> List.max
+                            |> fun value -> alignUp value alignment
+
+                        if
+                            packing.IsSome
+                            && packing.Value <> 1
+                            && values |> List.exists (fun (_, _, a) -> a > packing.Value)
+                        then
+                            visiting.Remove definition.TypeId |> ignore
+                            Error "ABI010 selected C packing is not implemented by the LLVM target owner"
+                        else
+                            let fields =
+                                members
+                                |> List.map (fun field ->
+                                    { FieldId = field.FieldId
+                                      ElementIndex = 0u
+                                      Offset = 0 })
+
+                            let cases =
+                                definition.Cases
+                                |> List.mapi (fun tag case' ->
+                                    { CaseId = case'.CaseId
+                                      Tag = int32 tag
+                                      Fields =
+                                        case'.Fields
+                                        |> List.map (fun field ->
+                                            fields |> List.find (fun value -> value.FieldId = field.FieldId)) })
+
+                            let layout =
+                                { TypeId = definition.TypeId
+                                  Representation = PlannedCUnion(carrier.Type, uint64 (size - carrierSize))
+                                  Size = size
+                                  Alignment = alignment
+                                  Elements = [ carrier.Type ]
+                                  TagElementIndex = None
+                                  TagOffset = None
+                                  Fields = []
+                                  Cases = cases }
+
+                            layouts.Add(definition.TypeId, layout)
+                            visiting.Remove definition.TypeId |> ignore
+                            Ok layout
                 else
                     let offsets = ResizeArray<int>()
                     let mutable offset = 0
@@ -290,7 +449,12 @@ module Abi =
                         if problem.IsNone then
                             match sizeAndAlignment element with
                             | Error value -> problem <- Some value
-                            | Ok(size, elementAlignment) ->
+                            | Ok(size, naturalAlignment) ->
+                                let elementAlignment =
+                                    match definition.Representation with
+                                    | Some(PackedCRepresentation packing) -> min packing naturalAlignment
+                                    | _ -> naturalAlignment
+
                                 offset <- alignUp offset elementAlignment
                                 offsets.Add offset
                                 offset <- offset + size
@@ -327,20 +491,41 @@ module Abi =
                                   Tag = int32 tag
                                   Fields = caseFields })
 
-                        let value: PlannedTypeLayout =
-                            { TypeId = definition.TypeId
-                              Representation = PlannedAggregate
-                              Size = alignUp offset alignment
-                              Alignment = alignment
-                              Elements = elements
-                              TagElementIndex = if definition.Cases.IsEmpty then None else Some 0u
-                              TagOffset = if definition.Cases.IsEmpty then None else Some offsets[0]
-                              Fields = fields
-                              Cases = cases }
+                        let packed =
+                            match definition.Representation with
+                            | Some(PackedCRepresentation packing) ->
+                                packing = 1
+                                && elements
+                                   |> List.exists (fun element ->
+                                       sizeAndAlignment element |> Result.exists (fun (_, a) -> a > 1))
+                            | _ -> false
 
-                        visiting.Remove definition.TypeId |> ignore
-                        layouts.Add(definition.TypeId, value)
-                        Ok value
+                        let unsupportedPacking =
+                            match definition.Representation with
+                            | Some(PackedCRepresentation packing) when packing <> 1 ->
+                                elements
+                                |> List.exists (fun element ->
+                                    sizeAndAlignment element |> Result.exists (fun (_, a) -> a > packing))
+                            | _ -> false
+
+                        if unsupportedPacking then
+                            visiting.Remove definition.TypeId |> ignore
+                            Error "ABI010 selected C packing is not implemented by the LLVM target owner"
+                        else
+                            let value: PlannedTypeLayout =
+                                { TypeId = definition.TypeId
+                                  Representation = if packed then PlannedPackedAggregate else PlannedAggregate
+                                  Size = alignUp offset alignment
+                                  Alignment = alignment
+                                  Elements = elements
+                                  TagElementIndex = if definition.Cases.IsEmpty then None else Some 0u
+                                  TagOffset = if definition.Cases.IsEmpty then None else Some offsets[0]
+                                  Fields = fields
+                                  Cases = cases }
+
+                            visiting.Remove definition.TypeId |> ignore
+                            layouts.Add(definition.TypeId, value)
+                            Ok value
 
         let items =
             (mir.Types
@@ -368,6 +553,8 @@ module Abi =
                 | MirMutView _
                 | MirSpan _
                 | MirMutableSpan _ -> []
+                | MirRawPointer _
+                | MirCFunctionPointer _ -> []
 
         let pending = Dictionary<TypeId, int>()
         let dependents = Dictionary<TypeId, ResizeArray<TypeId>>()
@@ -472,9 +659,139 @@ module Abi =
                 panicFunctions <- next
 
             layoutTypes builtins body
-            |> Result.map (fun layouts ->
+            |> Result.bind (fun layouts ->
                 let definitions =
                     body.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+                let fixedArrays =
+                    body.FixedArrays |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+                let rec ffiValue visiting typeId =
+                    match FfiBinding.tryScalar builtins typeId with
+                    | Some scalar -> Ok(CScalarValue scalar)
+                    | None when Set.contains typeId visiting -> Error "ABI012 recursive C ABI value"
+                    | None ->
+                        match Map.tryFind typeId fixedArrays, Map.tryFind typeId definitions with
+                        | Some array, _ ->
+                            ffiValue (Set.add typeId visiting) array.ElementTypeId
+                            |> Result.map (fun element -> CFixedArrayValue(element, array.Length))
+                        | None, Some definition ->
+                            match definition.Kind with
+                            | MirRawPointer(kind, payload) -> Ok(CPointerValue(kind, CUnsafeValue("pointee", [])))
+                            | MirCFunctionPointer(convention, parameters, result) ->
+                                parameters
+                                |> List.fold
+                                    (fun state parameter ->
+                                        state
+                                        |> Result.bind (fun values ->
+                                            ffiValue (Set.add typeId visiting) parameter
+                                            |> Result.map (fun value -> value :: values)))
+                                    (Ok [])
+                                |> Result.map List.rev
+                                |> Result.bind (fun parameterValues ->
+                                    ffiValue (Set.add typeId visiting) result
+                                    |> Result.map (fun resultValue ->
+                                        CFunctionPointerValue(convention, parameterValues, resultValue)))
+                            | MirStruct
+                            | MirUnion when definition.Representation.IsSome ->
+                                let members =
+                                    if definition.Kind = MirUnion then
+                                        definition.Cases
+                                        |> List.collect (fun case' ->
+                                            case'.Fields
+                                            |> List.map (fun field -> case'.Name + "." + field.Name, field.Type))
+                                    else
+                                        definition.Fields |> List.map (fun field -> field.Name, field.Type)
+
+                                members
+                                |> List.fold
+                                    (fun state (name, memberType) ->
+                                        state
+                                        |> Result.bind (fun values ->
+                                            ffiValue (Set.add typeId visiting) memberType
+                                            |> Result.map (fun value -> (name, value) :: values)))
+                                    (Ok [])
+                                |> Result.map (fun values ->
+                                    if definition.Kind = MirUnion then
+                                        CUnionValue(definition.Name, definition.Representation.Value, List.rev values)
+                                    else
+                                        CStructValue(
+                                            definition.Name,
+                                            definition.Representation.Value,
+                                            List.rev values
+                                        ))
+                            | MirOpaque payload when definition.Representation = Some TransparentRepresentation ->
+                                ffiValue (Set.add typeId visiting) payload
+                                |> Result.map (fun value ->
+                                    CStructValue(definition.Name, TransparentRepresentation, [ "Value", value ]))
+                            | _ -> Error $"ABI012 '{definition.Name}' is not C ABI compatible"
+                        | _ -> Error "ABI012 C ABI references an unknown type"
+
+                let classify typeId convention =
+                    ffiValue Set.empty typeId |> Result.bind (Ffi.classify target convention)
+
+                let foreignFunctionsResult =
+                    body.ImportedFunctions
+                    |> List.choose (fun imported -> imported.Ffi |> Option.map (fun ffi -> imported, ffi))
+                    |> List.fold
+                        (fun state (imported, ffi) ->
+                            state
+                            |> Result.bind (fun values ->
+                                imported.ParameterTypes
+                                |> List.map (fun typeId -> classify typeId ffi.Convention)
+                                |> List.fold
+                                    (fun parameters item ->
+                                        parameters
+                                        |> Result.bind (fun values ->
+                                            item |> Result.map (fun value -> value :: values)))
+                                    (Ok [])
+                                |> Result.bind (fun parameters ->
+                                    classify imported.ResultType ffi.Convention
+                                    |> Result.map (fun result ->
+                                        { FunctionId = imported.FunctionId
+                                          Symbol = imported.LinkName
+                                          Convention = ffi.Convention
+                                          NativeDependency = Some ffi.NativeDependency
+                                          Parameters = List.rev parameters
+                                          Return = result }
+                                        :: values))))
+                        (Ok [])
+                    |> Result.map List.rev
+                    |> Result.bind (fun imports ->
+                        body.CExports
+                        |> List.fold
+                            (fun state (functionId, symbol) ->
+                                state
+                                |> Result.bind (fun values ->
+                                    match
+                                        body.Functions |> List.tryFind (fun item -> item.FunctionId = functionId)
+                                    with
+                                    | None -> Error "ABI012 C export has no function body"
+                                    | Some function' when
+                                        function'.FailureType.IsSome || panicFunctions.Contains function'.FunctionId
+                                        ->
+                                        Error $"ABI015 C export '{symbol}' must not expose failure or Panic"
+                                    | Some function' ->
+                                        function'.Parameters
+                                        |> List.map (fun parameter -> classify parameter.Type C)
+                                        |> List.fold
+                                            (fun parameters item ->
+                                                parameters
+                                                |> Result.bind (fun values ->
+                                                    item |> Result.map (fun value -> value :: values)))
+                                            (Ok [])
+                                        |> Result.bind (fun parameters ->
+                                            classify function'.ResultType C
+                                            |> Result.map (fun result ->
+                                                { FunctionId = functionId
+                                                  Symbol = symbol
+                                                  Convention = C
+                                                  NativeDependency = None
+                                                  Parameters = List.rev parameters
+                                                  Return = result }
+                                                :: values))))
+                            (Ok [])
+                        |> Result.map (fun exports -> imports @ List.rev exports))
 
                 let layoutsByType =
                     layouts |> List.map (fun value -> value.TypeId, value) |> Map.ofList
@@ -497,87 +814,91 @@ module Abi =
                                     |> Option.map (fun planned -> planned.ElementIndex :: path, isList)))
                         | _ -> None
 
-                { ModuleName = body.ModuleName
-                  Mir = mir
-                  Builtins = builtins
-                  Layout =
-                    { TypeName = "i32"
-                      Size = 4
-                      Alignment = 4
-                      Target = target
-                      CapturedCapabilities =
-                        [ { TypeId = builtins.Allocator
-                            Size = 16
-                            Alignment = 8
-                            ProviderWordIndex = 0u
-                            ContextWordIndex = 1u } ]
-                      StorageOwners =
-                        layouts
-                        |> List.choose (fun layout ->
-                            match storageOwner Set.empty layout.TypeId with
-                            | Some(path, false) ->
-                                Some
-                                    { TypeId = layout.TypeId
-                                      FieldPath = path
-                                      BackingPointerIndex = 0u
-                                      CountIndex = None
-                                      CapacityIndex = None
-                                      ProviderWordIndex = 1u
-                                      ContextWordIndex = 2u
-                                      DischargeWordIndex = None
-                                      CursorIndex = None }
-                            | Some(path, true) ->
-                                Some
-                                    { TypeId = layout.TypeId
-                                      FieldPath = path
-                                      BackingPointerIndex = 0u
-                                      CountIndex = Some 1u
-                                      CapacityIndex = Some 2u
-                                      ProviderWordIndex = 3u
-                                      ContextWordIndex = 4u
-                                      DischargeWordIndex = Some 5u
-                                      CursorIndex = Some 6u }
-                            | _ -> None)
-                      SystemAllocator =
-                        { ProviderWord = 1UL
-                          Library = "kernel32.lib"
-                          GetProcessHeapSymbol = "GetProcessHeap"
-                          AllocateSymbol = "HeapAlloc"
-                          ResizeSymbol = "HeapReAlloc"
-                          FreeSymbol = "HeapFree" }
-                      Types = layouts }
-                  Abi =
-                    { Symbol = "mainCRTStartup"
-                      ReturnType = "i32"
-                      CallingConvention = "win64"
-                      PanicExitCode = 101
-                      FunctionExits =
-                        (body.Functions
-                         |> List.map (fun function' ->
-                             let mayPanic = panicFunctions.Contains function'.FunctionId
+                foreignFunctionsResult
+                |> Result.map (fun foreignFunctions ->
+                    { ModuleName = body.ModuleName
+                      Mir = mir
+                      Builtins = builtins
+                      Layout =
+                        { TypeName = "i32"
+                          Size = 4
+                          Alignment = 4
+                          Target = target
+                          CapturedCapabilities =
+                            [ { TypeId = builtins.Allocator
+                                Size = 16
+                                Alignment = 8
+                                ProviderWordIndex = 0u
+                                ContextWordIndex = 1u } ]
+                          StorageOwners =
+                            layouts
+                            |> List.choose (fun layout ->
+                                match storageOwner Set.empty layout.TypeId with
+                                | Some(path, false) ->
+                                    Some
+                                        { TypeId = layout.TypeId
+                                          FieldPath = path
+                                          BackingPointerIndex = 0u
+                                          CountIndex = None
+                                          CapacityIndex = None
+                                          ProviderWordIndex = 1u
+                                          ContextWordIndex = 2u
+                                          DischargeWordIndex = None
+                                          CursorIndex = None }
+                                | Some(path, true) ->
+                                    Some
+                                        { TypeId = layout.TypeId
+                                          FieldPath = path
+                                          BackingPointerIndex = 0u
+                                          CountIndex = Some 1u
+                                          CapacityIndex = Some 2u
+                                          ProviderWordIndex = 3u
+                                          ContextWordIndex = 4u
+                                          DischargeWordIndex = Some 5u
+                                          CursorIndex = Some 6u }
+                                | _ -> None)
+                          SystemAllocator =
+                            { ProviderWord = 1UL
+                              Library = "kernel32.lib"
+                              GetProcessHeapSymbol = "GetProcessHeap"
+                              AllocateSymbol = "HeapAlloc"
+                              ResizeSymbol = "HeapReAlloc"
+                              FreeSymbol = "HeapFree" }
+                          Types = layouts }
+                      Abi =
+                        { Symbol = "mainCRTStartup"
+                          ReturnType = "i32"
+                          CallingConvention = "win64"
+                          PanicExitCode = 101
+                          ForeignFunctions = foreignFunctions
+                          FunctionExits =
+                            (body.Functions
+                             |> List.map (fun function' ->
+                                 let mayPanic = panicFunctions.Contains function'.FunctionId
 
-                             { FunctionId = function'.FunctionId
-                               SuccessType = function'.ResultType
-                               FailureType = function'.FailureType
-                               MayPanic = mayPanic
-                               TagBits = if mayPanic then 8 else 1
-                               SuccessTag = if mayPanic then 0uy else 1uy
-                               FailureTag =
-                                 function'.FailureType |> Option.map (fun _ -> if mayPanic then 1uy else 0uy)
-                               PanicTag = if mayPanic then Some 2uy else None }))
-                        @ (body.ImportedFunctions
-                           |> List.map (fun function' ->
-                               { FunctionId = function'.FunctionId
-                                 SuccessType = function'.ResultType
-                                 FailureType = function'.FailureType
-                                 MayPanic = function'.MayPanic
-                                 TagBits = if function'.MayPanic then 8 else 1
-                                 SuccessTag = if function'.MayPanic then 0uy else 1uy
-                                 FailureTag =
-                                   function'.FailureType
-                                   |> Option.map (fun _ -> if function'.MayPanic then 1uy else 0uy)
-                                 PanicTag = if function'.MayPanic then Some 2uy else None }))
-                      Target = target } })
+                                 { FunctionId = function'.FunctionId
+                                   SuccessType = function'.ResultType
+                                   FailureType = function'.FailureType
+                                   MayPanic = mayPanic
+                                   TagBits = if mayPanic then 8 else 1
+                                   SuccessTag = if mayPanic then 0uy else 1uy
+                                   FailureTag =
+                                     function'.FailureType |> Option.map (fun _ -> if mayPanic then 1uy else 0uy)
+                                   PanicTag = if mayPanic then Some 2uy else None }))
+                            @ (body.ImportedFunctions
+                               |> List.map (fun function' ->
+                                   { FunctionId = function'.FunctionId
+                                     SuccessType = function'.ResultType
+                                     FailureType = function'.FailureType
+                                     MayPanic = function'.MayPanic
+                                     TagBits = if function'.MayPanic then 8 else 1
+                                     SuccessTag = if function'.MayPanic then 0uy else 1uy
+                                     FailureTag =
+                                       function'.FailureType
+                                       |> Option.map (fun _ -> if function'.MayPanic then 1uy else 0uy)
+                                     PanicTag = if function'.MayPanic then Some 2uy else None }))
+                          Target = target }
+                      CExports = body.CExports |> Map.ofList }))
 
     let verify unit = plan unit.Abi.Target unit.Mir = Ok unit
 
@@ -637,31 +958,93 @@ module LinkPlan =
         [ "kernel32.lib"; "shell32.lib" ]
         |> List.map (fun library -> Path.Combine(versionRoot, "um", "x64", library))
 
-    let createMany target linkerPath objectPaths outputPath usesSystemAllocator =
+    let private nativeArguments (inputs: NativeLinkInput list) order =
+        let byId = inputs |> List.map (fun input -> input.Id, input) |> Map.ofList
+
+        let sdkLibrary name =
+            systemLibraryPaths ()
+            |> List.tryHead
+            |> Option.map (Path.GetDirectoryName >> fun directory -> Path.Combine(directory, name))
+            |> Option.filter File.Exists
+
+        let inputArgument input =
+            match input.Kind, input.Path, input.SdkName with
+            | (StaticArchive | ImportLibrary | ObjectFile), Some path, None -> Ok(Path.GetFullPath path)
+            | SystemLibrary, None, Some name ->
+                sdkLibrary name
+                |> Option.map Ok
+                |> Option.defaultValue (Error $"LNK009 SDK library does not exist: '{name}'")
+            | kind, _, _ -> Error $"LNK009 unsupported or incomplete native input '{input.Id}' ({kind})"
+
+        let resolve id =
+            Map.tryFind id byId
+            |> Option.map inputArgument
+            |> Option.defaultValue (Error $"LNK010 native order references unknown input '{id}'")
+
+        order
+        |> List.fold
+            (fun state item ->
+                state
+                |> Result.bind (fun arguments ->
+                    match item with
+                    | NativeInput id -> resolve id |> Result.map (fun value -> arguments @ [ value ])
+                    | NativeGroup ids ->
+                        ids
+                        |> List.fold
+                            (fun groupState id ->
+                                groupState
+                                |> Result.bind (fun values ->
+                                    resolve id |> Result.map (fun value -> values @ [ value ])))
+                            (Ok [])
+                        |> Result.map (fun values -> arguments @ values)
+                    | NativeWholeArchive id ->
+                        resolve id |> Result.map (fun value -> arguments @ [ $"/wholearchive:{value}" ])))
+            (Ok [])
+
+    let createManyWithNative
+        target
+        linkerPath
+        objectPaths
+        outputPath
+        usesSystemAllocator
+        nativeInputs
+        nativeOrder
+        runtime
+        =
         let systemLibraries =
             (compilerRuntimePath linkerPath |> Option.toList)
             @ (stackProbeLibraryPath.Value |> Option.toList)
             @ (if usesSystemAllocator then systemLibraryPaths () else [])
             |> List.map (fun path -> path, File.ReadAllBytes path |> ContentHash.ofBytes)
 
-        let arguments =
-            [ "/nologo"
-              "/nodefaultlib"
-              "/machine:x64"
-              "/subsystem:console"
-              "/entry:mainCRTStartup"
-              $"/out:{Path.GetFullPath outputPath}"
-              yield! objectPaths |> List.map Path.GetFullPath ]
-            @ (systemLibraries |> List.map fst)
+        nativeArguments nativeInputs nativeOrder
+        |> Result.map (fun nativeArguments ->
+            let arguments =
+                [ "/nologo"
+                  "/nodefaultlib"
+                  "/machine:x64"
+                  "/subsystem:console"
+                  "/entry:mainCRTStartup"
+                  $"/out:{Path.GetFullPath outputPath}"
+                  yield! objectPaths |> List.map Path.GetFullPath ]
+                @ nativeArguments
+                @ (systemLibraries |> List.map fst)
 
-        { Target = target
-          LinkerPath = Path.GetFullPath linkerPath
-          ObjectPaths = objectPaths |> List.map Path.GetFullPath
-          OutputPath = Path.GetFullPath outputPath
-          EntrySymbol = "mainCRTStartup"
-          SystemLibraryPaths = systemLibraries |> List.map fst
-          SystemLibraryHashes = systemLibraries |> List.map snd
-          Arguments = arguments }
+            { Target = target
+              LinkerPath = Path.GetFullPath linkerPath
+              ObjectPaths = objectPaths |> List.map Path.GetFullPath
+              OutputPath = Path.GetFullPath outputPath
+              EntrySymbol = "mainCRTStartup"
+              NativeInputs = nativeInputs
+              NativeOrder = nativeOrder
+              Runtime = runtime
+              SystemLibraryPaths = systemLibraries |> List.map fst
+              SystemLibraryHashes = systemLibraries |> List.map snd
+              Arguments = arguments })
+
+    let createMany target linkerPath objectPaths outputPath usesSystemAllocator =
+        createManyWithNative target linkerPath objectPaths outputPath usesSystemAllocator [] [] { Payloads = [] }
+        |> Result.defaultWith invalidOp
 
     let create target linkerPath objectPath outputPath usesSystemAllocator =
         createMany target linkerPath [ objectPath ] outputPath usesSystemAllocator
@@ -676,14 +1059,17 @@ module LinkPlan =
         let systemLibraries = runtimeLibraries @ systemLibraryPaths ()
 
         let expectedArguments =
-            [ "/nologo"
-              "/nodefaultlib"
-              "/machine:x64"
-              "/subsystem:console"
-              "/entry:mainCRTStartup"
-              $"/out:{Path.GetFullPath plan.OutputPath}"
-              yield! plan.ObjectPaths |> List.map Path.GetFullPath ]
-            @ plan.SystemLibraryPaths
+            nativeArguments plan.NativeInputs plan.NativeOrder
+            |> Result.map (fun nativeArguments ->
+                [ "/nologo"
+                  "/nodefaultlib"
+                  "/machine:x64"
+                  "/subsystem:console"
+                  "/entry:mainCRTStartup"
+                  $"/out:{Path.GetFullPath plan.OutputPath}"
+                  yield! plan.ObjectPaths |> List.map Path.GetFullPath ]
+                @ nativeArguments
+                @ plan.SystemLibraryPaths)
 
         if not (Target.isAdmitted plan.Target) then
             Error "LNK001 unsupported target"
@@ -700,8 +1086,29 @@ module LinkPlan =
             Error "LNK004 linker does not exist"
         elif plan.ObjectPaths.IsEmpty || plan.ObjectPaths |> List.exists (File.Exists >> not) then
             Error "LNK005 object file does not exist"
-        elif plan.Arguments <> expectedArguments then
+        elif expectedArguments <> Ok plan.Arguments then
             Error "LNK006 link plan differs from the canonical plan"
+        elif
+            plan.NativeInputs
+            |> List.exists (fun input ->
+                match input.Path with
+                | Some path ->
+                    not (File.Exists path)
+                    || (File.ReadAllBytes path |> ContentHash.ofBytes) <> input.Identity
+                | None -> input.Kind <> SystemLibrary || input.SdkName.IsNone)
+        then
+            Error "LNK011 native input identity changed"
+        elif
+            plan.Runtime.Payloads
+            |> List.exists (fun payload ->
+                Path.IsPathRooted payload.Destination
+                || payload.Destination.Split([| '/'; '\\' |], StringSplitOptions.RemoveEmptyEntries)
+                   |> Array.contains ".."
+                || not (File.Exists payload.SourcePath)
+                || (File.ReadAllBytes payload.SourcePath |> ContentHash.ofBytes)
+                   <> payload.Identity)
+        then
+            Error "LNK012 invalid runtime package plan"
         elif plan.SystemLibraryPaths.Length <> plan.SystemLibraryHashes.Length then
             Error "LNK007 incomplete System import plan"
         elif

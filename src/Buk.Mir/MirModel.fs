@@ -27,6 +27,12 @@ type MirUnaryOperator =
     | MirNot
     | MirUSizeFromU8
     | MirViewRead
+    | MirPointerRead
+    | MirPointerReinterpret
+    | MirAssumeNonNull
+    | MirOutTake
+    | MirAssumeInit
+    | MirUninitCreate
     | MirStringByteCount
     | MirStringAsBytes
     | MirBoxGet
@@ -34,6 +40,8 @@ type MirUnaryOperator =
     | MirSpanCount
     | MirMutableSpanCount
     | MirMutableSpanAsSpan
+    | MirSpanAsPointer
+    | MirMutableSpanAsPointer
     | MirSpanUtf8View
     | MirSpanIter
     | MirMutableSpanIter
@@ -74,6 +82,8 @@ type MirBinaryOperator =
     | MirGreater
     | MirGreaterEqual
     | MirAnd
+    | MirPointerWrite
+    | MirPointerOffset
     | MirStringGetByteChecked
     | MirSpanPrefix
     | MirSpanGetChecked
@@ -217,6 +227,8 @@ type MirTypeKind =
     | MirList of TypeId
     | MirSmallList of TypeId * TypeId * uint64
     | MirOwnedArray of TypeId
+    | MirRawPointer of CPointerKind * TypeId
+    | MirCFunctionPointer of CCallingConvention * TypeId list * TypeId
 
 type MirCaseDefinition =
     { CaseId: CaseId
@@ -227,6 +239,7 @@ type MirTypeDefinition =
     { TypeId: TypeId
       Name: string
       Kind: MirTypeKind
+      Representation: CRepresentation option
       MoveOnlyRoot: bool
       MustDropRoot: bool
       NoSuspendRoot: bool
@@ -327,6 +340,8 @@ type MirImportedFunction =
     { FunctionId: FunctionId
       Name: string
       LinkName: string
+      Ffi: ImportedFfiBoundary option
+      UnsafeCallerObligation: bool
       OwnerTypeId: TypeId option
       IsCleanup: bool
       HasReceiver: bool
@@ -393,6 +408,7 @@ type UncheckedMir =
     { Phase: MirPhase
       ModuleName: string
       MainFunctionId: FunctionId
+      CExports: (FunctionId * string) list
       RequireExecutableEntry: bool
       Types: MirTypeDefinition list
       TypeTemplates: MirTypeTemplate list

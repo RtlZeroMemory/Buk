@@ -11,6 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="ServiceModel.fs" />
+    <Compile Include="FfiBindgen.fs" />
     <Compile Include="CompilerSession.fs" />
     <Compile Include="TrustedStd.fs" />
     <Compile Include="SemanticServices.fs" />

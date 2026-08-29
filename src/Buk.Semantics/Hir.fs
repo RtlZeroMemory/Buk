@@ -7,6 +7,12 @@ type HirUnaryOperator =
     | HirNot
     | HirUSizeFromU8
     | HirViewRead
+    | HirPointerRead
+    | HirPointerReinterpret
+    | HirAssumeNonNull
+    | HirOutTake
+    | HirAssumeInit
+    | HirUninitCreate
     | HirStringByteCount
     | HirStringAsBytes
     | HirBoxGet
@@ -14,6 +20,8 @@ type HirUnaryOperator =
     | HirSpanCount
     | HirMutableSpanCount
     | HirMutableSpanAsSpan
+    | HirSpanAsPointer
+    | HirMutableSpanAsPointer
     | HirSpanUtf8View
     | HirSpanIter
     | HirMutableSpanIter
@@ -61,6 +69,8 @@ type HirBinaryOperator =
     | HirLessEqual
     | HirGreater
     | HirGreaterEqual
+    | HirPointerWrite
+    | HirPointerOffset
     | HirStringGetByteChecked
     | HirSpanPrefix
     | HirSpanGetChecked
@@ -197,6 +207,8 @@ type HirTypeKind =
     | HirList of TypeId
     | HirSmallList of TypeId * TypeId * uint64
     | HirOwnedArray of TypeId
+    | HirRawPointer of CPointerKind * TypeId
+    | HirCFunctionPointer of CCallingConvention * TypeId list * TypeId
 
 type HirCaseDefinition =
     { CaseId: CaseId
@@ -207,6 +219,7 @@ type HirTypeDefinition =
     { TypeId: TypeId
       Name: string
       Kind: HirTypeKind
+      Representation: CRepresentation option
       MoveOnlyRoot: bool
       MustDropRoot: bool
       NoSuspendRoot: bool
@@ -307,6 +320,8 @@ type HirImportedFunction =
     { FunctionId: FunctionId
       Name: string
       LinkName: string
+      Ffi: ImportedFfiBoundary option
+      UnsafeCallerObligation: bool
       OwnerTypeId: TypeId option
       IsCleanup: bool
       HasReceiver: bool
@@ -325,6 +340,7 @@ type HirImportedFunction =
 type HirProgram =
     { ModuleName: string
       MainFunctionId: FunctionId
+      CExports: (FunctionId * string) list
       Types: HirTypeDefinition list
       TypeTemplates: HirTypeTemplate list
       TypeApplications: HirTypeApplication list
@@ -431,6 +447,12 @@ module Hir =
             | BoundUnary(BoundNot, operand) -> HirUnary(HirNot, lowerExpression operand)
             | BoundUnary(BoundUSizeFromU8, operand) -> HirUnary(HirUSizeFromU8, lowerExpression operand)
             | BoundUnary(BoundViewRead, operand) -> HirUnary(HirViewRead, lowerExpression operand)
+            | BoundUnary(BoundPointerRead, operand) -> HirUnary(HirPointerRead, lowerExpression operand)
+            | BoundUnary(BoundPointerReinterpret, operand) -> HirUnary(HirPointerReinterpret, lowerExpression operand)
+            | BoundUnary(BoundAssumeNonNull, operand) -> HirUnary(HirAssumeNonNull, lowerExpression operand)
+            | BoundUnary(BoundOutTake, operand) -> HirUnary(HirOutTake, lowerExpression operand)
+            | BoundUnary(BoundAssumeInit, operand) -> HirUnary(HirAssumeInit, lowerExpression operand)
+            | BoundUnary(BoundUninitCreate, operand) -> HirUnary(HirUninitCreate, lowerExpression operand)
             | BoundUnary(BoundStringByteCount, operand) -> HirUnary(HirStringByteCount, lowerExpression operand)
             | BoundUnary(BoundStringAsBytes, operand) -> HirUnary(HirStringAsBytes, lowerExpression operand)
             | BoundUnary(BoundBoxGet, operand) -> HirUnary(HirBoxGet, lowerExpression operand)
@@ -438,6 +460,9 @@ module Hir =
             | BoundUnary(BoundSpanCount, operand) -> HirUnary(HirSpanCount, lowerExpression operand)
             | BoundUnary(BoundMutableSpanCount, operand) -> HirUnary(HirMutableSpanCount, lowerExpression operand)
             | BoundUnary(BoundMutableSpanAsSpan, operand) -> HirUnary(HirMutableSpanAsSpan, lowerExpression operand)
+            | BoundUnary(BoundSpanAsPointer, operand) -> HirUnary(HirSpanAsPointer, lowerExpression operand)
+            | BoundUnary(BoundMutableSpanAsPointer, operand) ->
+                HirUnary(HirMutableSpanAsPointer, lowerExpression operand)
             | BoundUnary(BoundSpanUtf8View, operand) -> HirUnary(HirSpanUtf8View, lowerExpression operand)
             | BoundUnary(BoundSpanIter, operand) -> HirUnary(HirSpanIter, lowerExpression operand)
             | BoundUnary(BoundMutableSpanIter, operand) -> HirUnary(HirMutableSpanIter, lowerExpression operand)
@@ -482,6 +507,8 @@ module Hir =
                     | BoundLessEqual -> HirLessEqual
                     | BoundGreater -> HirGreater
                     | BoundGreaterEqual -> HirGreaterEqual
+                    | BoundPointerWrite -> HirPointerWrite
+                    | BoundPointerOffset -> HirPointerOffset
                     | BoundStringGetByteChecked -> HirStringGetByteChecked
                     | BoundSpanPrefix -> HirSpanPrefix
                     | BoundSpanGetChecked -> HirSpanGetChecked
@@ -574,6 +601,7 @@ module Hir =
     let private lowerTypeDefinition (definition: SemanticTypeDefinition) =
         { TypeId = definition.TypeId
           Name = definition.Name
+          Representation = definition.Representation
           MoveOnlyRoot = definition.MoveOnlyRoot
           MustDropRoot = definition.MustDropRoot
           NoSuspendRoot = definition.NoSuspendRoot
@@ -594,6 +622,9 @@ module Hir =
             | ListType payload -> HirList payload
             | SmallListType(payload, storage, capacity) -> HirSmallList(payload, storage, capacity)
             | OwnedArrayType payload -> HirOwnedArray payload
+            | RawPointerType(kind, payload) -> HirRawPointer(kind, payload)
+            | CFunctionPointerType(convention, parameters, result) ->
+                HirCFunctionPointer(convention, parameters, result)
           Fields =
             definition.Fields
             |> List.map (fun field ->
@@ -641,6 +672,7 @@ module Hir =
 
         { ModuleName = program.Module.Name
           MainFunctionId = program.Main.FunctionId
+          CExports = program.Module.CExports
           Types = program.Module.Types |> List.map lowerTypeDefinition
           TypeTemplates =
             program.Module.TypeTemplates
@@ -683,6 +715,8 @@ module Hir =
                 { FunctionId = import.FunctionId
                   Name = import.Name
                   LinkName = import.LinkName
+                  Ffi = import.Ffi
+                  UnsafeCallerObligation = import.UnsafeCallerObligation
                   OwnerTypeId = import.OwnerTypeId
                   IsCleanup = import.IsCleanup
                   HasReceiver = import.HasReceiver
@@ -772,6 +806,7 @@ module Hir =
     let createUnchecked moduleName main types bodies =
         { ModuleName = moduleName
           MainFunctionId = main
+          CExports = []
           Types = types
           TypeTemplates = []
           TypeApplications = []
@@ -847,6 +882,13 @@ module Hir =
                         || application.TemplateTypeId = builtins.List
                         || application.TemplateTypeId = builtins.SmallListIterator
                         || application.TemplateTypeId = builtins.OwnedArray
+                        || application.TemplateTypeId = builtins.Ptr
+                        || application.TemplateTypeId = builtins.MutPtr
+                        || application.TemplateTypeId = builtins.NullablePtr
+                        || application.TemplateTypeId = builtins.NullableMutPtr
+                        || application.TemplateTypeId = builtins.Out
+                        || application.TemplateTypeId = builtins.OutPtr
+                        || application.TemplateTypeId = builtins.Uninit
                         ->
                         application.Arguments.Length = 1
                         && application.FieldIds.IsEmpty
@@ -959,6 +1001,30 @@ module Hir =
                         && application.Arguments.Length = 1
                     then
                         Some("OwnedArray", HirOwnedArray application.Arguments.Head, true)
+                    elif application.TemplateTypeId = builtins.Ptr && application.Arguments.Length = 1 then
+                        Some("Ptr", HirRawPointer(ReadPointer, application.Arguments.Head), false)
+                    elif application.TemplateTypeId = builtins.MutPtr && application.Arguments.Length = 1 then
+                        Some("MutPtr", HirRawPointer(MutablePointer, application.Arguments.Head), false)
+                    elif
+                        application.TemplateTypeId = builtins.NullablePtr
+                        && application.Arguments.Length = 1
+                    then
+                        Some("NullablePtr", HirRawPointer(NullableReadPointer, application.Arguments.Head), false)
+                    elif
+                        application.TemplateTypeId = builtins.NullableMutPtr
+                        && application.Arguments.Length = 1
+                    then
+                        Some(
+                            "NullableMutPtr",
+                            HirRawPointer(NullableMutablePointer, application.Arguments.Head),
+                            false
+                        )
+                    elif application.TemplateTypeId = builtins.Out && application.Arguments.Length = 1 then
+                        Some("Out", HirRawPointer(OutValue, application.Arguments.Head), true)
+                    elif application.TemplateTypeId = builtins.OutPtr && application.Arguments.Length = 1 then
+                        Some("OutPtr", HirRawPointer(OutPointer, application.Arguments.Head), true)
+                    elif application.TemplateTypeId = builtins.Uninit && application.Arguments.Length = 1 then
+                        Some("Uninit", HirRawPointer(Uninitialized, application.Arguments.Head), true)
                     elif
                         application.TemplateTypeId = builtins.SmallList
                         && application.Arguments.Length = 2
@@ -977,6 +1043,7 @@ module Hir =
                         { TypeId = application.TypeId
                           Name = name
                           Kind = kind
+                          Representation = None
                           MoveOnlyRoot = moveOnly
                           MustDropRoot = false
                           NoSuspendRoot = false
@@ -1082,6 +1149,7 @@ module Hir =
                 || typeId = builtins.Unit
                 || typeId = builtins.Allocator
                 || typeId = builtins.AllocError
+                || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
             then
                 false
             elif Set.contains typeId visiting then
@@ -1240,10 +1308,11 @@ module Hir =
                     | HirPass(_, _, _, _, value)
                     | HirTransfer(_, _, value)
                     | HirOpaquePack(_, value)
-                    | HirErasedPack(_, _, value) -> origin value
-                    | HirUnary((HirStringAsBytes | HirMutableSpanAsSpan | HirSpanUtf8View | HirListAsSpan | HirFixedArrayAsSpan | HirSmallListAsSpan),
+                    | HirErasedPack(_, _, value)
+                    | HirUnary(HirPointerReinterpret, value) -> origin value
+                    | HirUnary((HirStringAsBytes | HirMutableSpanAsSpan | HirSpanAsPointer | HirSpanUtf8View | HirListAsSpan | HirFixedArrayAsSpan | HirSmallListAsSpan),
                                value) -> origin value |> Option.map (fun (place, _) -> place, Look)
-                    | HirUnary((HirListAsMutableSpan | HirListIntoIter | HirSmallListIntoIter | HirFixedArrayAsMutableSpan | HirSmallListAsMutableSpan),
+                    | HirUnary((HirMutableSpanAsPointer | HirListAsMutableSpan | HirListIntoIter | HirSmallListIntoIter | HirFixedArrayAsMutableSpan | HirSmallListAsMutableSpan),
                                value) -> origin value
                     | HirBinary(value, (HirSpanPrefix | HirFixedArrayIndex), _) -> origin value
                     | HirField(value, field) ->
@@ -2829,6 +2898,7 @@ module Hir =
             || type' = builtins.StringView
             || type' = builtins.Allocator
             || type' = builtins.AllocError
+            || (FfiBinding.tryScalar builtins type' |> Option.isSome)
             || userTypes.Contains type'
 
         let isNever typeId =
@@ -3207,6 +3277,7 @@ module Hir =
                 || typeId = builtins.Unit
                 || typeId = builtins.StringView
                 || typeId = builtins.AllocError
+                || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
             then
                 true
             elif Set.contains typeId visiting then
@@ -4388,10 +4459,9 @@ module Hir =
                     | _ -> false
 
                 allowTransfer
-                && not (dispositionCopy Set.empty expression.Type)
                 && value.Type = expression.Type
                 && (match retires, cleanup, value.Kind with
-                    | true, _, HirLocal _ -> true
+                    | true, _, HirLocal _ when not (dispositionCopy Set.empty expression.Type) -> true
                     | true, _, _ when consumesSingleFieldOwner -> true
                     | false, None, _ -> true
                     | _ -> false)
@@ -4606,16 +4676,24 @@ module Hir =
                 | HirPanic
                 | HirTrap -> Ok()
                 | HirLocal local when Map.tryFind local locals |> Option.exists (fst >> (=) expression.Type) -> Ok()
-                | HirFunctionAddress target when
-                    expression.Type = builtins.USize && Map.containsKey target callSignatures
-                    ->
-                    Ok()
+                | HirFunctionAddress target when Map.containsKey target callSignatures ->
+                    match Map.tryFind expression.Type typeDefinitions with
+                    | Some { Kind = HirCFunctionPointer(_, parameters, result) } when
+                        Map.tryFind target callSignatures = Some(
+                            List.replicate parameters.Length Look,
+                            parameters,
+                            result,
+                            None
+                        )
+                        ->
+                        Ok()
+                    | _ when expression.Type = builtins.USize -> Ok()
+                    | _ -> Error "HIR060 invalid function-pointer address"
                 | HirTransfer(retires, cleanup, operand) when operand.Type = expression.Type ->
                     match retires, cleanup, operand.Kind with
                     | true, _, HirLocal _ when not (dispositionCopy Set.empty expression.Type) ->
                         verifyExpression locals operand
-                    | true, _, _ when singleFieldOwner operand && not (dispositionCopy Set.empty expression.Type) ->
-                        verifyExpression locals operand
+                    | true, _, _ when singleFieldOwner operand -> verifyExpression locals operand
                     | false, None, _ -> verifyExpression locals operand
                     | _ -> Error "HIR048 invalid storage transfer"
                 | HirCall(target, failureType, failure, arguments) ->
@@ -4958,6 +5036,48 @@ module Hir =
                         ->
                         verifyExpression locals operand
                     | _ -> Error "HIR054 invalid Copy read through View"
+                | HirUnary(HirPointerRead, operand) ->
+                    match Map.tryFind operand.Type typeDefinitions with
+                    | Some { Kind = HirRawPointer((ReadPointer | MutablePointer), payload) } when
+                        expression.Type = payload && dispositionCopy Set.empty payload
+                        ->
+                        verifyExpression locals operand
+                    | _ -> Error "HIR060 invalid raw pointer read"
+                | HirUnary(HirPointerReinterpret, operand) ->
+                    match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
+                    | Some { Kind = HirRawPointer(sourceKind, _) }, Some { Kind = HirRawPointer(resultKind, _) } when
+                        sourceKind = resultKind
+                        && (sourceKind = ReadPointer
+                            || sourceKind = MutablePointer
+                            || sourceKind = NullableReadPointer
+                            || sourceKind = NullableMutablePointer)
+                        ->
+                        verifyExpression locals operand
+                    | _ -> Error "HIR060 invalid raw pointer reinterpretation"
+                | HirUnary(HirAssumeNonNull, operand) ->
+                    match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
+                    | Some { Kind = HirRawPointer(NullableReadPointer, payload) },
+                      Some { Kind = HirRawPointer(ReadPointer, result) }
+                    | Some { Kind = HirRawPointer(NullableMutablePointer, payload) },
+                      Some { Kind = HirRawPointer(MutablePointer, result) } when payload = result ->
+                        verifyExpression locals operand
+                    | _ -> Error "HIR060 invalid nullable pointer assumption"
+                | HirUnary((HirOutTake | HirAssumeInit as operation), operand) ->
+                    match Map.tryFind operand.Type typeDefinitions with
+                    | Some { Kind = HirRawPointer((OutValue | OutPointer), payload) } when
+                        operation = HirOutTake && expression.Type = payload
+                        ->
+                        verifyExpression locals operand
+                    | Some { Kind = HirRawPointer(Uninitialized, payload) } when
+                        operation = HirAssumeInit && expression.Type = payload
+                        ->
+                        verifyExpression locals operand
+                    | _ -> Error "HIR060 invalid output initialization transition"
+                | HirUnary(HirUninitCreate, operand) ->
+                    match Map.tryFind expression.Type typeDefinitions with
+                    | Some { Kind = HirRawPointer((OutValue | Uninitialized), _) } when operand.Type = builtins.Unit ->
+                        verifyExpression locals operand
+                    | _ -> Error "HIR060 invalid uninitialized storage creation"
                 | HirUnary(HirStringByteCount, operand) when
                     expression.Type = builtins.USize && operand.Type = builtins.StringView
                     ->
@@ -5006,6 +5126,17 @@ module Hir =
                     | Some { Kind = HirMutableSpan payload }, Some { Kind = HirSpan viewed } when payload = viewed ->
                         verifyExpression locals operand
                     | _ -> Error "HIR055 invalid MutableSpan.AsSpan"
+                | HirUnary((HirSpanAsPointer | HirMutableSpanAsPointer as operation), operand) ->
+                    match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
+                    | Some source, Some result when
+                        (match operation, source.Kind, result.Kind with
+                         | HirSpanAsPointer, HirSpan payload, HirRawPointer(ReadPointer, pointed)
+                         | HirMutableSpanAsPointer, HirMutableSpan payload, HirRawPointer(MutablePointer, pointed) ->
+                             payload = pointed
+                         | _ -> false)
+                        ->
+                        verifyExpression locals operand
+                    | _ -> Error "HIR060 invalid Span.AsPointer"
                 | HirUnary(HirSpanUtf8View, operand) ->
                     match Map.tryFind operand.Type typeDefinitions with
                     | Some { Kind = HirSpan payload } when
@@ -5458,6 +5589,22 @@ module Hir =
                         verifyExpression locals left
                         |> Result.bind (fun () -> verifyExpression locals passed)
                     | _ -> Error "HIR056 invalid List.AddReserved"
+                | HirBinary(left, HirPointerWrite, right) ->
+                    match Map.tryFind left.Type typeDefinitions with
+                    | Some { Kind = HirRawPointer(MutablePointer, payload) } when
+                        right.Type = payload && expression.Type = builtins.Unit
+                        ->
+                        verifyExpression locals left
+                        |> Result.bind (fun () -> verifyExpression locals right)
+                    | _ -> Error "HIR060 invalid raw pointer write"
+                | HirBinary(left, HirPointerOffset, right) ->
+                    match Map.tryFind left.Type typeDefinitions with
+                    | Some { Kind = HirRawPointer((ReadPointer | MutablePointer), _) } when
+                        right.Type = builtins.USize && expression.Type = left.Type
+                        ->
+                        verifyExpression locals left
+                        |> Result.bind (fun () -> verifyExpression locals right)
+                    | _ -> Error "HIR060 invalid raw pointer offset"
                 | HirBinary(left, operation, right) ->
                     let integer typeId =
                         typeId = builtins.I32
@@ -6108,6 +6255,7 @@ module Hir =
                 || typeId = builtins.Unit
                 || typeId = builtins.StringView
                 || typeId = builtins.AllocError
+                || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
             then
                 true
             elif Set.contains typeId visiting then
@@ -6289,13 +6437,12 @@ module Hir =
                 |> Result.bind (fun available ->
                     match retires, operand.Kind with
                     | true, HirLocal local when not (isCopy Set.empty operand.Type) -> Ok(Set.remove local available)
-                    | true, _ when not (isCopy Set.empty operand.Type) ->
+                    | true, _ ->
                         singleFieldRoot operand
                         |> Option.map (fun owner -> Set.remove owner available)
                         |> Option.map Ok
                         |> Option.defaultValue (Error "HIR027 invalid storage transfer")
-                    | false, _ -> Ok available
-                    | _ -> Error "HIR027 invalid storage transfer")
+                    | false, _ -> Ok available)
             | HirOpaquePack(_, operand)
             | HirErasedPack(_, _, operand) -> ownershipExpression required locals available operand
             | HirCall(_, _, failure, values) ->
@@ -6472,10 +6619,9 @@ module Hir =
                     definition.Fields
                     |> List.tryFind (fun owned -> owned.FieldId = field)
                     |> Option.filter (fun owned ->
-                        not (isCopy Set.empty owned.Type)
-                        && (definition.Fields
-                            |> List.filter (fun candidate -> candidate.FieldId <> field)
-                            |> List.forall (fun candidate -> isCopy Set.empty candidate.Type)))
+                        definition.Fields
+                        |> List.filter (fun candidate -> candidate.FieldId <> field)
+                        |> List.forall (fun candidate -> isCopy Set.empty candidate.Type))
                     |> Option.map (fun _ -> owner))
             | _ -> None
 
@@ -7024,6 +7170,15 @@ module Hir =
                         || definition.Fields.Head.Type <> representation
                         || not definition.Cases.IsEmpty
                 | HirErasedInterface _ -> not definition.Fields.IsEmpty || not definition.Cases.IsEmpty
+                | HirRawPointer(_, payload) ->
+                    not definition.Fields.IsEmpty
+                    || not definition.Cases.IsEmpty
+                    || not (validType payload)
+                | HirCFunctionPointer(_, parameters, result) ->
+                    not definition.Fields.IsEmpty
+                    || not definition.Cases.IsEmpty
+                    || (parameters |> List.exists (validType >> not))
+                    || not (validType result)
                 | HirBox payload
                 | HirList payload
                 | HirOwnedArray payload

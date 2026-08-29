@@ -21,6 +21,7 @@ module internal CanonicalFixes =
             | AttemptExpression(_, range)
             | TryExpression(_, range)
             | AwaitExpression(_, range)
+            | UnsafeExpression(_, _, range)
             | PanicExpression range
             | TrapExpression range
             | LabeledExpression(_, _, range)

@@ -7,8 +7,12 @@
     <Compile Include="Query.fs" />
     <Compile Include="Builtins.fs" />
     <Compile Include="SemanticContext.fs" />
+    <Compile Include="Ffi.fs" />
+    <Compile Include="FfiTreaty.fs" />
     <Compile Include="Execution.fs" />
     <Compile Include="SemanticModel.fs" />
+    <Compile Include="FfiBinding.fs" />
+    <Compile Include="FfiHeader.fs" />
     <Compile Include="SignatureBinding.fs" />
     <Compile Include="Binding.fs" />
     <Compile Include="EntryPoint.fs" />

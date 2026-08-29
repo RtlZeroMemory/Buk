@@ -7,6 +7,12 @@ type BoundUnaryOperator =
     | BoundNot
     | BoundUSizeFromU8
     | BoundViewRead
+    | BoundPointerRead
+    | BoundPointerReinterpret
+    | BoundAssumeNonNull
+    | BoundOutTake
+    | BoundAssumeInit
+    | BoundUninitCreate
     | BoundStringByteCount
     | BoundStringAsBytes
     | BoundBoxGet
@@ -14,6 +20,8 @@ type BoundUnaryOperator =
     | BoundSpanCount
     | BoundMutableSpanCount
     | BoundMutableSpanAsSpan
+    | BoundSpanAsPointer
+    | BoundMutableSpanAsPointer
     | BoundSpanUtf8View
     | BoundSpanIter
     | BoundMutableSpanIter
@@ -67,6 +75,8 @@ type BoundBinaryOperator =
     | BoundLessEqual
     | BoundGreater
     | BoundGreaterEqual
+    | BoundPointerWrite
+    | BoundPointerOffset
     | BoundStringGetByteChecked
     | BoundSpanPrefix
     | BoundSpanGetChecked
@@ -188,6 +198,8 @@ type BoundFunction =
       BodyId: BodyId
       Name: string
       Exported: bool
+      CExported: bool
+      UnsafeCallerObligation: bool
       OwnerTypeId: TypeId option
       ConformanceId: ConformanceId option
       IsCleanup: bool
@@ -205,12 +217,28 @@ type BoundFunction =
       Body: BoundBody
       Origin: TextRange }
 
+type ImportedFfiBoundary =
+    { Convention: CCallingConvention
+      NativeDependency: string
+      RawFfiAuthenticated: bool
+      Blocking: BlockingPolicy
+      TreatyIdentity: string option }
+
+type UnsafeOperation =
+    { Category: UnsafeCategory
+      Reason: string
+      EnclosingDeclaration: string
+      Authority: string option
+      Origin: TextRange }
+
 type ImportedFunction =
     { FunctionId: FunctionId
       BodyId: BodyId
       Name: string
       DeclarationKey: string
       LinkName: string
+      Ffi: ImportedFfiBoundary option
+      UnsafeCallerObligation: bool
       OwnerTypeId: TypeId option
       IsCleanup: bool
       HasReceiver: bool
@@ -244,6 +272,8 @@ type SemanticTypeKind =
     | ListType of TypeId
     | SmallListType of TypeId * TypeId * uint64
     | OwnedArrayType of TypeId
+    | RawPointerType of CPointerKind * TypeId
+    | CFunctionPointerType of CCallingConvention * TypeId list * TypeId
 
 type SemanticField =
     { FieldId: FieldId
@@ -256,6 +286,7 @@ type SemanticTypeDefinition =
       Name: string
       Exported: bool
       Kind: SemanticTypeKind
+      Representation: CRepresentation option
       MoveOnlyRoot: bool
       MustDropRoot: bool
       NoSuspendRoot: bool
@@ -373,6 +404,9 @@ type BoundModule =
       Context: SemanticContext
       Name: string
       FileId: SourceFileId
+      CExports: (FunctionId * string) list
+      NativeDependencies: string list
+      UnsafeOperations: UnsafeOperation list
       Types: SemanticTypeDefinition list
       TypeTemplates: SemanticTypeTemplate list
       TypeApplications: SemanticTypeApplication list

@@ -310,6 +310,26 @@
         "diff-check"
       ],
       "conditionalLanes": ["native-host"]
+    },
+    "c-ffi-core": {
+      "implemented": true,
+      "rootSteps": [
+        "doctor",
+        "design-reference-integrity",
+        "stale-contracts",
+        "format-check",
+        "locked-restore",
+        "release-build",
+        "tests",
+        "architecture",
+        "hir-verifier",
+        "mir-verifier",
+        "llvm-verifier",
+        "native-run",
+        "truth",
+        "diff-check"
+      ],
+      "conditionalLanes": ["native-host"]
     }
   }
 }

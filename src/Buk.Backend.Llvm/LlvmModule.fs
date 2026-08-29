@@ -3,11 +3,12 @@ namespace Buk.Backend.Llvm
 open System
 open System.IO
 open LLVMSharp.Interop
+open Buk.Codegen
 open LlvmLowering
 
 module internal LlvmModule =
-    let render unit =
-        withModule Map.empty Map.empty true unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
+    let render (unit: CodegenUnit) =
+        withModule unit.CExports Map.empty true unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
 
     let renderLibrary functionSymbols unit =
         withModule functionSymbols Map.empty false unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
@@ -52,8 +53,8 @@ module internal LlvmModule =
                 then
                     Directory.Delete(resolved, true))
 
-    let emitObject unit =
-        emitObjectWith Map.empty Map.empty true unit
+    let emitObject (unit: CodegenUnit) =
+        emitObjectWith unit.CExports Map.empty true unit
 
     let emitLibraryObject functionSymbols unit =
         emitObjectWith functionSymbols Map.empty false unit

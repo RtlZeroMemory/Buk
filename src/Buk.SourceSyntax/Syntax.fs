@@ -58,6 +58,8 @@ type TokenKind =
     | ChangeKeyword
     | TakeKeyword
     | UsingKeyword
+    | UnsafeKeyword
+    | ExternKeyword
     | At
     | Identifier
     | Integer
@@ -114,8 +116,9 @@ type InterfaceBoundarySyntax =
     | NamedTypeSyntax
     | OpaqueInterfaceSyntax
     | ErasedInterfaceSyntax
+    | ForeignFunctionSyntax of Token option * TypeSyntax list * TypeSyntax option
 
-type TypeSyntax =
+and TypeSyntax =
     { Boundary: InterfaceBoundarySyntax
       Name: Token option
       Arguments: BracketItemSyntax list
@@ -194,6 +197,7 @@ and ExpressionSyntax =
     | AttemptExpression of ExpressionSyntax * TextRange
     | TryExpression of ExpressionSyntax * TextRange
     | AwaitExpression of ExpressionSyntax * TextRange
+    | UnsafeExpression of Token option * ExpressionSyntax * TextRange
     | PanicExpression of TextRange
     | TrapExpression of TextRange
     | LabeledExpression of Token * ExpressionSyntax * TextRange
@@ -229,6 +233,7 @@ type StatementSyntax =
     | ContinueStatement of TextRange
     | DeferStatement of StatementSyntax list * TextRange
     | UseStatement of Token option * ExpressionSyntax * TextRange
+    | UnsafeStatement of Token option * StatementSyntax list * TextRange
     | BlockStatement of StatementSyntax list * TextRange
 
 type FunctionSyntax =
@@ -329,6 +334,7 @@ type ImportSyntax =
 
 type SyntaxTree =
     { FileId: SourceFileId
+      ModuleAttributes: Token list
       ModulePath: Token list
       Imports: ImportSyntax list
       Functions: FunctionSyntax list
@@ -392,6 +398,8 @@ module Lexer =
         | "change" -> ChangeKeyword
         | "take" -> TakeKeyword
         | "using" -> UsingKeyword
+        | "unsafe" -> UnsafeKeyword
+        | "extern" -> ExternKeyword
         | _ -> Identifier
 
     let lex source =
@@ -578,6 +586,7 @@ module Parser =
         | AttemptExpression(_, range)
         | TryExpression(_, range)
         | AwaitExpression(_, range)
+        | UnsafeExpression(_, _, range)
         | PanicExpression range
         | TrapExpression range
         | LabeledExpression(_, _, range)
@@ -703,6 +712,49 @@ module Parser =
                   Arguments = []
                   Associated = None
                   FixedArray = Some(element, length)
+                  Range = rangeFrom start }
+            elif at ExternKeyword then
+                advance () |> ignore
+
+                expect "SYN102" LeftParen "expected '(' after 'extern' in function-pointer type"
+                |> ignore
+
+                let convention = expect "SYN103" String "expected calling convention string"
+                expect "SYN104" RightParen "expected ')' after calling convention" |> ignore
+
+                expect "SYN105" UnsafeKeyword "foreign function-pointer type must be unsafe"
+                |> ignore
+
+                expect "SYN106" FuncKeyword "expected 'func' in foreign function-pointer type"
+                |> ignore
+
+                expect "SYN107" LeftParen "expected '(' before foreign function-pointer parameters"
+                |> ignore
+
+                let parameters = ResizeArray<TypeSyntax>()
+                let mutable more = not (at RightParen)
+
+                while more && not (at EndOfFile) do
+                    parameters.Add(parseType ())
+
+                    if at Identifier then
+                        advance () |> ignore
+
+                    if at Comma then advance () |> ignore else more <- false
+
+                expect "SYN108" RightParen "expected ')' after foreign function-pointer parameters"
+                |> ignore
+
+                expect "SYN109" Colon "expected ':' before foreign function-pointer result"
+                |> ignore
+
+                let result = parseType ()
+
+                { Boundary = ForeignFunctionSyntax(convention, parameters |> Seq.toList, Some result)
+                  Name = None
+                  Arguments = []
+                  Associated = None
+                  FixedArray = None
                   Range = rangeFrom start }
             else
                 let boundary =
@@ -1128,6 +1180,13 @@ module Parser =
             | TrapKeyword ->
                 advance () |> ignore
                 TrapExpression token.Range
+            | UnsafeKeyword ->
+                let start = (advance ()).Range.Start
+                let reason = expect "SYN094" String "expected unsafe reason string"
+                expect "SYN095" LeftBrace "expected '{' after unsafe reason" |> ignore
+                let value = parseExpression ()
+                expect "SYN096" RightBrace "expected '}' after unsafe expression" |> ignore
+                UnsafeExpression(reason, value, rangeFrom start)
             | MatchKeyword ->
                 let start = (advance ()).Range.Start
                 let subject = parseExpression ()
@@ -1317,6 +1376,10 @@ module Parser =
                 let value = parseExpression ()
                 expect "SYN079" Semicolon "expected ';' after resource binding" |> ignore
                 UseStatement(name, value, rangeFrom start)
+            | UnsafeKeyword ->
+                advance () |> ignore
+                let reason = expect "SYN094" String "expected unsafe reason string"
+                UnsafeStatement(reason, parseBlock (), rangeFrom start)
             | LeftBrace -> BlockStatement(parseBlock (), rangeFrom start)
             | Identifier when position + 1 < tokens.Length && tokens[position + 1].Kind = Equal ->
                 let name = advance ()
@@ -1369,7 +1432,42 @@ module Parser =
             while at At do
                 advance () |> ignore
 
-                match expect "SYN080" Identifier "expected attribute name after '@'" with
+                let attributeName =
+                    if at Identifier || at ExportKeyword || at UnsafeKeyword then
+                        Some(advance ())
+                    else
+                        diagnostics.Add(
+                            { Id = "SYN080"
+                              Range = (current ()).Range
+                              Message = "expected attribute name after '@'" }
+                        )
+
+                        None
+
+                match attributeName with
+                | Some name when at LeftParen ->
+                    let parts = ResizeArray<Token>()
+                    let mutable depth = 0
+
+                    while not (at EndOfFile) && (depth > 0 || at LeftParen) do
+                        let token = advance ()
+                        parts.Add token
+
+                        match token.Kind with
+                        | LeftParen -> depth <- depth + 1
+                        | RightParen -> depth <- depth - 1
+                        | _ -> ()
+
+                    let finish =
+                        parts
+                        |> Seq.tryLast
+                        |> Option.map (fun token -> TextRange.finish token.Range)
+                        |> Option.defaultValue (TextRange.finish name.Range)
+
+                    attributes.Add
+                        { name with
+                            Text = name.Text + (parts |> Seq.map _.Text |> String.concat "")
+                            Range = TextRange.create name.Range.Start (finish - name.Range.Start) }
                 | Some name -> attributes.Add name
                 | None -> ()
 
@@ -1544,6 +1642,14 @@ module Parser =
               Body = body
               Range = rangeFrom start }
 
+        let parseFunctionModifiers attributes =
+            let modifiers = ResizeArray<Token>()
+
+            while at ExternKeyword || at UnsafeKeyword do
+                modifiers.Add(advance ())
+
+            attributes @ (modifiers |> Seq.toList)
+
         let parseAssociatedType () =
             let start = (current ()).Range.Start
             advance () |> ignore
@@ -1601,6 +1707,8 @@ module Parser =
             { Name = name
               Descriptor = descriptor |> Seq.toList
               Range = rangeFrom start }
+
+        let moduleAttributes = parseAttributes ()
 
         let modulePath =
             if at ModuleKeyword then
@@ -1678,8 +1786,14 @@ module Parser =
 
         while not (at EndOfFile) do
             let start = (current ()).Range.Start
-            let attributes = parseAttributes ()
+            let parsedAttributes = parseAttributes ()
             let exportKeyword = if at ExportKeyword then Some(advance ()) else None
+            let modifiers = ResizeArray<Token>()
+
+            while at ExternKeyword || at UnsafeKeyword do
+                modifiers.Add(advance ())
+
+            let attributes = parsedAttributes @ (modifiers |> Seq.toList)
 
             let view =
                 if at ViewKeyword then
@@ -1709,6 +1823,7 @@ module Parser =
                     let memberStart = (current ()).Range.Start
                     let memberAttributes = parseAttributes ()
                     let memberExport = if at ExportKeyword then Some(advance ()) else None
+                    let memberAttributes = parseFunctionModifiers memberAttributes
 
                     if at FuncKeyword then
                         methods.Add(parseFunction memberAttributes memberExport memberStart)
@@ -1776,6 +1891,7 @@ module Parser =
                     while not (at RightBrace) && not (at EndOfFile) do
                         let memberStart = (current ()).Range.Start
                         let memberAttributes = parseAttributes ()
+                        let memberAttributes = parseFunctionModifiers memberAttributes
 
                         if at FuncKeyword then
                             methods.Add(parseFunction memberAttributes None memberStart)
@@ -1824,6 +1940,7 @@ module Parser =
                     let fieldStart = (current ()).Range.Start
                     let memberAttributes = parseAttributes ()
                     let memberExport = if at ExportKeyword then Some(advance ()) else None
+                    let memberAttributes = parseFunctionModifiers memberAttributes
 
                     if at FuncKeyword then
                         methods.Add(parseFunction memberAttributes memberExport fieldStart)
@@ -1890,6 +2007,7 @@ module Parser =
                     let caseStart = (current ()).Range.Start
                     let memberAttributes = parseAttributes ()
                     let memberExport = if at ExportKeyword then Some(advance ()) else None
+                    let memberAttributes = parseFunctionModifiers memberAttributes
 
                     if at FuncKeyword then
                         methods.Add(parseFunction memberAttributes memberExport caseStart)
@@ -1975,6 +2093,7 @@ module Parser =
                         let methodStart = (current ()).Range.Start
                         let methodAttributes = parseAttributes ()
                         let methodExport = if at ExportKeyword then Some(advance ()) else None
+                        let methodAttributes = parseFunctionModifiers methodAttributes
 
                         if at FuncKeyword then
                             methods.Add(parseFunction methodAttributes methodExport methodStart)
@@ -2021,6 +2140,7 @@ module Parser =
                 functions.Add(parseFunction attributes exportKeyword start)
 
         { FileId = Text.fileId source
+          ModuleAttributes = moduleAttributes
           ModulePath = modulePath
           Imports = imports |> Seq.toList
           Functions = functions |> Seq.toList

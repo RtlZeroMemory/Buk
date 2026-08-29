@@ -376,8 +376,41 @@ module internal ProjectionCodec =
             | FlagsEnumContract -> "f"
             | UnionContract -> "u"
             | OpaqueContract payload -> "o:" + StableKey.value payload
+            | CFunctionPointerContract(convention, parameters, result) ->
+                let convention = if convention = C then "c" else "w"
+
+                "x:"
+                + convention
+                + ":"
+                + StableKey.value result
+                + ":"
+                + items StableKey.value parameters
+
+        let representation =
+            function
+            | None -> "-"
+            | Some CRepresentation -> "c"
+            | Some TransparentRepresentation -> "t"
+            | Some(PackedCRepresentation packing) -> $"p:{packing}"
 
         let optionKey = Option.map StableKey.value >> Option.defaultValue "-"
+
+        let ffi =
+            function
+            | None -> "-"
+            | Some value ->
+                String.concat
+                    ":"
+                    [ match value.Convention with
+                      | C -> "c"
+                      | WinApi -> "w"
+                      encodeText value.NativeDependency
+                      boolean value.RawFfiAuthenticated
+                      match value.Blocking with
+                      | BlockingPolicy.NonBlocking -> "n"
+                      | BlockingPolicy.Blocking -> "b"
+                      | BlockingPolicy.BlockingUnknown -> "u"
+                      value.TreatyIdentity |> Option.map encodeText |> Option.defaultValue "-" ]
 
         let constraint' (value: ConstraintContract) =
             String.concat
@@ -447,6 +480,7 @@ module internal ProjectionCodec =
                     [ "t"
                       kind value.Kind
                       items generic value.GenericParameters
+                      representation value.Representation
                       boolean value.MoveOnlyRoot
                       boolean value.MustDropRoot
                       boolean value.NoSuspendRoot
@@ -469,6 +503,8 @@ module internal ProjectionCodec =
                       boolean value.MayTrap
                       execution value.ActualExecution
                       execution value.Execution
+                      ffi value.Ffi
+                      boolean value.UnsafeCallerObligation
                       takeFailures value.TakeFailureDispositions ]
             | InterfaceDeclaration value ->
                 String.concat
@@ -514,7 +550,7 @@ module internal ProjectionCodec =
             | _ -> invalid ()
 
         let parseConstant (value: string) =
-            match value.Split(':', 2) with
+            match value.Split(':', 4) with
             | [| "i"; value |] ->
                 match Int32.TryParse value with
                 | true, value -> Ok(Int32ConstantContract value)
@@ -584,13 +620,68 @@ module internal ProjectionCodec =
                 key value |> Result.map Some
 
         let parseKind (value: string) =
-            match value.Split(':', 2) with
+            match value.Split(':', 4) with
             | [| "s" |] -> Ok StructContract
             | [| "v" |] -> Ok ViewStructContract
             | [| "e" |] -> Ok EnumContract
             | [| "f" |] -> Ok FlagsEnumContract
             | [| "u" |] -> Ok UnionContract
             | [| "o"; payload |] -> key payload |> Result.map OpaqueContract
+            | [| "x"; convention; result; parameters |] ->
+                (match convention with
+                 | "c" -> Ok C
+                 | "w" -> Ok WinApi
+                 | _ -> invalid ())
+                |> Result.bind (fun convention ->
+                    key result
+                    |> Result.bind (fun result ->
+                        parseItems key parameters
+                        |> Result.map (fun parameters -> CFunctionPointerContract(convention, parameters, result))))
+            | _ -> invalid ()
+
+        let parseFfi value =
+            if value = "-" then
+                Ok None
+            else
+                match value.Split(':') with
+                | [| convention; dependency; authenticated; blocking; treaty |] ->
+                    (match convention with
+                     | "c" -> Ok C
+                     | "w" -> Ok WinApi
+                     | _ -> invalid ())
+                    |> Result.bind (fun convention ->
+                        decodeText dependency
+                        |> Result.bind (fun dependency ->
+                            parseBool authenticated
+                            |> Result.bind (fun authenticated ->
+                                (match blocking with
+                                 | "n" -> Ok BlockingPolicy.NonBlocking
+                                 | "b" -> Ok BlockingPolicy.Blocking
+                                 | "u" -> Ok BlockingPolicy.BlockingUnknown
+                                 | _ -> invalid ())
+                                |> Result.bind (fun blocking ->
+                                    (if treaty = "-" then
+                                         Ok None
+                                     else
+                                         decodeText treaty |> Result.map Some)
+                                    |> Result.map (fun treaty ->
+                                        Some
+                                            { Convention = convention
+                                              NativeDependency = dependency
+                                              RawFfiAuthenticated = authenticated
+                                              Blocking = blocking
+                                              TreatyIdentity = treaty })))))
+                | _ -> invalid ()
+
+        let parseRepresentation (value: string) =
+            match value.Split(':', 2) with
+            | [| "-" |] -> Ok None
+            | [| "c" |] -> Ok(Some CRepresentation)
+            | [| "t" |] -> Ok(Some TransparentRepresentation)
+            | [| "p"; packing |] ->
+                match Int32.TryParse packing with
+                | true, value when value > 0 && (value &&& (value - 1)) = 0 -> Ok(Some(PackedCRepresentation value))
+                | _ -> invalid ()
             | _ -> invalid ()
 
         let parseConstraint (value: string) =
@@ -750,31 +841,34 @@ module internal ProjectionCodec =
             | _ -> invalid ()
 
         let parseShape value =
-            splitDelimited '|' 15 "BKI143 declaration shape field count exceeds limit" value
+            splitDelimited '|' 17 "BKI143 declaration shape field count exceeds limit" value
             |> Result.bind (function
-                | [| "t"; kind; genericParameters; moveOnly; mustDrop; noSuspend; fields; cases |] ->
+                | [| "t"; kind; genericParameters; representation; moveOnly; mustDrop; noSuspend; fields; cases |] ->
                     parseKind kind
                     |> Result.bind (fun kind ->
                         parseItems parseGeneric genericParameters
                         |> Result.bind (fun genericParameters ->
-                            parseBool moveOnly
-                            |> Result.bind (fun moveOnly ->
-                                parseBool mustDrop
-                                |> Result.bind (fun mustDrop ->
-                                    parseBool noSuspend
-                                    |> Result.bind (fun noSuspend ->
-                                        parseItems parseField fields
-                                        |> Result.bind (fun fields ->
-                                            parseItems parseCase cases
-                                            |> Result.map (fun cases ->
-                                                TypeDeclaration
-                                                    { Kind = kind
-                                                      GenericParameters = genericParameters
-                                                      MoveOnlyRoot = moveOnly
-                                                      MustDropRoot = mustDrop
-                                                      NoSuspendRoot = noSuspend
-                                                      Fields = fields
-                                                      Cases = cases })))))))
+                            parseRepresentation representation
+                            |> Result.bind (fun representation ->
+                                parseBool moveOnly
+                                |> Result.bind (fun moveOnly ->
+                                    parseBool mustDrop
+                                    |> Result.bind (fun mustDrop ->
+                                        parseBool noSuspend
+                                        |> Result.bind (fun noSuspend ->
+                                            parseItems parseField fields
+                                            |> Result.bind (fun fields ->
+                                                parseItems parseCase cases
+                                                |> Result.map (fun cases ->
+                                                    TypeDeclaration
+                                                        { Kind = kind
+                                                          GenericParameters = genericParameters
+                                                          Representation = representation
+                                                          MoveOnlyRoot = moveOnly
+                                                          MustDropRoot = mustDrop
+                                                          NoSuspendRoot = noSuspend
+                                                          Fields = fields
+                                                          Cases = cases }))))))))
                 | [| "f"
                      genericParameters
                      constraints
@@ -789,6 +883,8 @@ module internal ProjectionCodec =
                      mayTrap
                      actualExecution
                      execution
+                     ffi
+                     unsafeCaller
                      takeFailures |] ->
                     parseItems parseGeneric genericParameters
                     |> Result.bind (fun genericParameters ->
@@ -814,26 +910,36 @@ module internal ProjectionCodec =
                                                     |> Result.bind (fun actualExecution ->
                                                         parseExecution execution
                                                         |> Result.bind (fun execution ->
-                                                            splitComma takeFailures
-                                                            |> Result.bind (
-                                                                List.map parseTakeFailure >> collect
-                                                            )
-                                                            |> Result.map (fun takeFailures ->
-                                                                FunctionDeclaration
-                                                                    { GenericParameters = genericParameters
-                                                                      Constraints = constraints
-                                                                      IsCleanup = cleanup
-                                                                      HasReceiver = receiver
-                                                                      Parameters = parameters
-                                                                      ResultType = resultType
-                                                                      FailureType = failureType
-                                                                      Pure = effects[0]
-                                                                      NoAlloc = effects[1]
-                                                                      MayPanic = effects[2]
-                                                                      MayTrap = effects[3]
-                                                                      ActualExecution = actualExecution
-                                                                      Execution = execution
-                                                                      TakeFailureDispositions = takeFailures })))))))))))
+                                                            parseFfi ffi
+                                                            |> Result.bind (fun ffi ->
+                                                                parseBool unsafeCaller
+                                                                |> Result.bind (fun unsafeCaller ->
+                                                                    splitComma takeFailures
+                                                                    |> Result.bind (
+                                                                        List.map parseTakeFailure >> collect
+                                                                    )
+                                                                    |> Result.map (fun takeFailures ->
+                                                                        FunctionDeclaration
+                                                                            { GenericParameters =
+                                                                                genericParameters
+                                                                              Constraints = constraints
+                                                                              IsCleanup = cleanup
+                                                                              HasReceiver = receiver
+                                                                              Parameters = parameters
+                                                                              ResultType = resultType
+                                                                              FailureType = failureType
+                                                                              Pure = effects[0]
+                                                                              NoAlloc = effects[1]
+                                                                              MayPanic = effects[2]
+                                                                              MayTrap = effects[3]
+                                                                              ActualExecution =
+                                                                                actualExecution
+                                                                              Execution = execution
+                                                                              Ffi = ffi
+                                                                              UnsafeCallerObligation =
+                                                                                unsafeCaller
+                                                                              TakeFailureDispositions =
+                                                                                takeFailures })))))))))))))
                 | [| "i"
                      selfType
                      genericParameters
@@ -1166,7 +1272,7 @@ module internal ProjectionCodec =
                         || depth > 128
                         || count > maxRows
                         || String.IsNullOrWhiteSpace value.EncodedKind
-                        || value.EncodedKind.Length > 80
+                        || value.EncodedKind.Length > maxStringBytes
                         || isNull value.EncodedTypeKey
                         || isNull value.EncodedKeys
                         || isNull value.EncodedNumbers
@@ -1628,6 +1734,7 @@ module internal ProjectionCodec =
             | TypeDeclaration shape when shape.GenericParameters.IsEmpty ->
                 match shape.Kind with
                 | OpaqueContract _ -> ()
+                | CFunctionPointerContract _ -> ()
                 | _ -> realized.Add declaration.DeclarationKey |> ignore
             | _ -> ())
 

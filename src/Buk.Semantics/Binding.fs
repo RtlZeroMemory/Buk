@@ -13,6 +13,7 @@ type private FunctionHeader =
       BodyId: BodyId
       Name: string
       Exported: bool
+      CExported: bool
       OwnerTypeId: TypeId option
       ConformanceId: ConformanceId option
       IsCleanup: bool
@@ -100,6 +101,13 @@ and private BuiltinTypeTemplate =
     | BuiltinSmallList
     | BuiltinSmallListIterator
     | BuiltinOwnedArray
+    | BuiltinPtr
+    | BuiltinMutPtr
+    | BuiltinNullablePtr
+    | BuiltinNullableMutPtr
+    | BuiltinOut
+    | BuiltinOutPtr
+    | BuiltinUninit
 
 type private LocalBinding =
     { Id: LocalId
@@ -152,6 +160,7 @@ module Binding =
         | AttemptExpression(_, range)
         | TryExpression(_, range)
         | AwaitExpression(_, range)
+        | UnsafeExpression(_, _, range)
         | PanicExpression range
         | TrapExpression range
         | LabeledExpression(_, _, range)
@@ -255,6 +264,10 @@ module Binding =
                           BodyId = bodyId
                           Name = name.Text
                           Exported = syntax.ExportKeyword.IsSome
+                          CExported =
+                            syntax.Attributes
+                            |> List.exists (fun attribute ->
+                                attribute.Text = "export(.C)" || attribute.Text = "export(C)")
                           OwnerTypeId = ownerTypeId
                           ConformanceId = conformanceId
                           HasReceiver = syntax.Receiver.IsSome
@@ -292,6 +305,8 @@ module Binding =
     let private bindBody
         (tree: SyntaxTree)
         (recordCanonicalFix: CanonicalFixCandidate -> unit)
+        (recordUnsafeOperation: UnsafeOperation -> unit)
+        (unsafeCategory: FunctionId -> UnsafeCategory option)
         (knownTypes: Map<string, TypeId>)
         (typeDefinitions: Map<TypeId, SemanticTypeDefinition>)
         (isLocalType: TypeId -> bool)
@@ -358,6 +373,27 @@ module Binding =
         let mutable deferredLocals = Set.empty<LocalId>
         let mutable armedUses = Map.empty<LocalId, CleanupId>
         let mutable ownerScopeDepth = 0
+        let mutable activeUnsafeReason: string option = None
+
+        let bindUnsafeOperation range category create =
+            match activeUnsafeReason with
+            | None ->
+                Error(
+                    diagnostic
+                        "SEM257"
+                        tree
+                        range
+                        $"unsafe operation '{Ffi.unsafeCategoryName category}' requires a reasoned unsafe block"
+                )
+            | Some reason ->
+                recordUnsafeOperation
+                    { Category = category
+                      Reason = reason
+                      EnclosingDeclaration = header.Name
+                      Authority = None
+                      Origin = range }
+
+                Ok(create ())
 
         let resolveOwned (table: Map<TypeId * string, FunctionHeader>) hasReceiver owner (name: Token) =
             match Map.tryFind (owner, name.Text) table with
@@ -377,6 +413,7 @@ module Binding =
                       Name = ""
                       Exported = true
                       Kind = kind
+                      Representation = None
                       MoveOnlyRoot = moveOnly
                       MustDropRoot = false
                       NoSuspendRoot = false
@@ -416,6 +453,7 @@ module Binding =
                 || typeId = builtins.Bool
                 || typeId = builtins.Unit
                 || typeId = builtins.AllocError
+                || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
             then
                 true
             elif Set.contains typeId visiting then
@@ -636,6 +674,13 @@ module Binding =
                 && not (isCopy Set.empty parameter.Type))
             |> List.map _.LocalId
             |> Set.ofList
+
+        let isDetachTransfer =
+            header.Name = "Detach"
+            && header.Syntax.Receiver = Some Take
+            && header.FailureType.IsNone
+            && (header.Syntax.Attributes
+                |> List.exists (fun attribute -> attribute.Text = "unsafe"))
 
         let validateMustDropExit failureEdge range =
             if not header.IsCleanup then
@@ -1429,6 +1474,8 @@ module Binding =
                                   BodyId = bodyId
                                   Name = $"closure_at_{closureRange.Start}"
                                   Exported = false
+                                  CExported = false
+                                  UnsafeCallerObligation = false
                                   OwnerTypeId = None
                                   ConformanceId = None
                                   HasReceiver = false
@@ -2239,14 +2286,37 @@ module Binding =
                               Origin = range })
 
             let bindCall (name: Token) (target: FunctionHeader) arguments =
-                bindArguments
-                    name
-                    target.ParameterNames
-                    target.ParameterRoles
-                    target.ParameterModes
-                    target.ParameterTypes
-                    arguments
-                |> Result.bind (bindCallValues name target)
+                let unsafeCallable =
+                    target.Syntax.Attributes
+                    |> List.exists (fun attribute -> attribute.Text = "unsafe")
+
+                if unsafeCallable && activeUnsafeReason.IsNone then
+                    Error(
+                        diagnostic
+                            "SEM240"
+                            tree
+                            range
+                            $"call to unsafe function '{name.Text}' requires a reasoned unsafe block"
+                    )
+                else
+                    match activeUnsafeReason, unsafeCategory target.FunctionId with
+                    | Some reason, Some category ->
+                        recordUnsafeOperation
+                            { Category = category
+                              Reason = reason
+                              EnclosingDeclaration = header.Name
+                              Authority = Some "RawFfi"
+                              Origin = range }
+                    | _ -> ()
+
+                    bindArguments
+                        name
+                        target.ParameterNames
+                        target.ParameterRoles
+                        target.ParameterModes
+                        target.ParameterTypes
+                        arguments
+                    |> Result.bind (bindCallValues name target)
 
             let bindInferredCall (name: Token) (target: FunctionHeader) explicitArguments explicitRange arguments =
                 let expectedResult = expectedType
@@ -2687,7 +2757,56 @@ module Binding =
                           Type = local.Type
                           Origin = token.Range }
                 | true, _ -> Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
-                | _ -> Error(diagnostic "SEM015" tree token.Range $"unknown value '{token.Text}'")
+                | _ ->
+                    match expectedType |> Option.bind tryDefinition, Map.tryFind token.Text headers with
+                    | Some { Kind = CFunctionPointerType(convention, parameterTypes, resultType) }, Some target when
+                        convention = C
+                        && target.CExported
+                        && target.GenericParameters.IsEmpty
+                        && target.ParameterRoles |> List.forall ((=) Ordinary)
+                        && target.ParameterModes |> List.forall ((=) Look)
+                        && target.ParameterTypes = parameterTypes
+                        && target.ResultType = resultType
+                        && target.FailureType.IsNone
+                        && target.ExecutionCeiling <> RequiresSuspending
+                        ->
+                        bindUnsafeOperation token.Range ExternCallback (fun () ->
+                            { Kind = BoundFunctionAddress target.FunctionId
+                              Type = expectedType.Value
+                              Origin = token.Range })
+                    | Some { Kind = CFunctionPointerType _ }, Some _ ->
+                        Error(
+                            diagnostic
+                                "SEM261"
+                                tree
+                                token.Range
+                                $"function '{token.Text}' does not match the capture-free C callback type"
+                        )
+                    | Some { Kind = CFunctionPointerType _ }, None ->
+                        Error(
+                            diagnostic
+                                "SEM261"
+                                tree
+                                token.Range
+                                $"no visible capture-free C export '{token.Text}' matches the callback type"
+                        )
+                    | _ -> Error(diagnostic "SEM015" tree token.Range $"unknown value '{token.Text}'")
+            | UnsafeExpression(reason, value, _) ->
+                match reason with
+                | None -> Error(diagnostic "SEM241" tree range "unsafe requires a reason")
+                | Some reason ->
+                    let text = reason.Text.Trim('"')
+
+                    match Ffi.unsafeReason true text with
+                    | Error message -> Error(diagnostic "SEM241" tree reason.Range message)
+                    | Ok _ ->
+                        let previous = activeUnsafeReason
+                        activeUnsafeReason <- Some text
+
+                        try
+                            bindExpression value
+                        finally
+                            activeUnsafeReason <- previous
             | PassingExpression(Take,
                                 (CallExpression(MemberExpression(NameExpression receiver, Some methodName, _), [], _) as call),
                                 _) when
@@ -2702,6 +2821,15 @@ module Binding =
                     | _ -> false)
                 ->
                 bindExpression call
+            | PassingExpression(Take, (CallExpression(MemberExpression(_, Some methodName, _), [], _) as call), _) when
+                methodName.Text = "Detach"
+                ->
+                bindExpression call
+                |> Result.bind (fun value ->
+                    match value.Kind with
+                    | BoundCall(target, _, _, _) when unsafeCategory target = Some DetachHandle -> Ok value
+                    | _ ->
+                        Error(diagnostic "SEM118" tree range "take Detach requires an unsafe consuming detach method"))
             | PassingExpression _ ->
                 Error(diagnostic "SEM118" tree range "change/take is only valid on a call argument")
             | LabeledExpression _ -> Error(diagnostic "SEM141" tree range "argument label is only valid in a call")
@@ -2992,6 +3120,63 @@ module Binding =
                 | Ok _ -> Error(diagnostic "SEM016" tree range "logical negation requires bool")
                 | Error problem -> Error problem
             | BinaryExpression(left, operator, right, _) -> binary left operator right
+            | CallExpression(BracketExpression(MemberExpression(receiverSyntax, Some methodName, _), [ targetType ], _),
+                             [],
+                             _) when methodName.Text = "Reinterpret" ->
+                bindExpression receiverSyntax
+                |> Result.bind (fun receiver ->
+                    match tryDefinition receiver.Type with
+                    | Some { Kind = RawPointerType((OutValue | OutPointer | Uninitialized), _) } ->
+                        Error(diagnostic "SEM258" tree range "initialization-state pointers cannot be reinterpreted")
+                    | Some { Kind = RawPointerType(kind, _) } ->
+                        (match targetType.Tokens with
+                         | [ name ] when name.Kind = Identifier -> resolveTypeExpression (NameExpression name)
+                         | [ name; dot; associated ] when
+                             name.Kind = Identifier && dot.Kind = Dot && associated.Kind = Identifier
+                             ->
+                             resolveType (
+                                 Some
+                                     { Boundary = NamedTypeSyntax
+                                       Name = Some name
+                                       Arguments = []
+                                       Associated = Some associated
+                                       FixedArray = None
+                                       Range = targetType.Range }
+                             )
+                         | _ ->
+                             Error(
+                                 diagnostic
+                                     "SEM259"
+                                     tree
+                                     targetType.Range
+                                     "Reinterpret target must be a named pointee type"
+                             ))
+                        |> Result.bind (fun payload ->
+                            let template =
+                                match kind with
+                                | ReadPointer -> Some BuiltinPtr
+                                | MutablePointer -> Some BuiltinMutPtr
+                                | NullableReadPointer -> Some BuiltinNullablePtr
+                                | NullableMutablePointer -> Some BuiltinNullableMutPtr
+                                | OutValue
+                                | OutPointer
+                                | Uninitialized -> None
+
+                            match template with
+                            | Some template ->
+                                bindUnsafeOperation range PointerReinterpret (fun () ->
+                                    { Kind = BoundUnary(BoundPointerReinterpret, receiver)
+                                      Type = requestBuiltinApplication template payload
+                                      Origin = range })
+                            | None ->
+                                Error(
+                                    diagnostic
+                                        "SEM258"
+                                        tree
+                                        range
+                                        "initialization-state pointers cannot be reinterpreted"
+                                ))
+                    | _ -> Error(diagnostic "SEM258" tree range "Reinterpret requires a raw pointer"))
             | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
                 typeName.Text = BuiltinTypeIdentity.name BuiltinTypeIdentity.USize
                 && methodName.Text = BuiltinProtocolIdentity.name BuiltinProtocolIdentity.From
@@ -3011,6 +3196,47 @@ module Binding =
                 let local = locals[receiverName.Text]
 
                 match tryDefinition local.Type, methodName.Text with
+                | Some { Kind = RawPointerType((ReadPointer | MutablePointer), payload) }, "Read" ->
+                    bindExpression receiverSyntax
+                    |> Result.bind (fun receiver ->
+                        bindUnsafeOperation range RawPointerDeref (fun () ->
+                            { Kind = BoundUnary(BoundPointerRead, receiver)
+                              Type = payload
+                              Origin = range }))
+                | Some { Kind = RawPointerType(NullableReadPointer, payload) }, "AssumeNonNull" ->
+                    bindExpression receiverSyntax
+                    |> Result.bind (fun receiver ->
+                        bindUnsafeOperation range AssumeNonNull (fun () ->
+                            { Kind = BoundUnary(BoundAssumeNonNull, receiver)
+                              Type = requestBuiltinApplication BuiltinPtr payload
+                              Origin = range }))
+                | Some { Kind = RawPointerType(NullableMutablePointer, payload) }, "AssumeNonNull" ->
+                    bindExpression receiverSyntax
+                    |> Result.bind (fun receiver ->
+                        bindUnsafeOperation range AssumeNonNull (fun () ->
+                            { Kind = BoundUnary(BoundAssumeNonNull, receiver)
+                              Type = requestBuiltinApplication BuiltinMutPtr payload
+                              Origin = range }))
+                | Some { Kind = RawPointerType((OutValue | OutPointer), payload) }, "Take" ->
+                    bindExpression receiverSyntax
+                    |> Result.bind (fun receiver ->
+                        bindUnsafeOperation range OutPointerTake (fun () ->
+                            local.Available <- false
+                            local.Retirements <- local.Retirements + 1
+
+                            { Kind = BoundUnary(BoundOutTake, receiver)
+                              Type = payload
+                              Origin = range }))
+                | Some { Kind = RawPointerType(Uninitialized, payload) }, "AssumeInit" ->
+                    bindExpression receiverSyntax
+                    |> Result.bind (fun receiver ->
+                        bindUnsafeOperation range UninitAssume (fun () ->
+                            local.Available <- false
+                            local.Retirements <- local.Retirements + 1
+
+                            { Kind = BoundUnary(BoundAssumeInit, receiver)
+                              Type = payload
+                              Origin = range }))
                 | None, "Count" when tryFixedArray local.Type |> Option.isSome ->
                     bindExpression receiverSyntax
                     |> Result.map (fun receiver ->
@@ -3116,6 +3342,20 @@ module Binding =
                         { Kind = BoundUnary(BoundMutableSpanAsSpan, receiver)
                           Type = requestBuiltinApplication BuiltinSpan payloadType
                           Origin = range })
+                | Some { Kind = SpanType payloadType }, "AsPointer" ->
+                    bindExpression receiverSyntax
+                    |> Result.bind (fun receiver ->
+                        bindUnsafeOperation range PointerReinterpret (fun () ->
+                            { Kind = BoundUnary(BoundSpanAsPointer, receiver)
+                              Type = requestBuiltinApplication BuiltinPtr payloadType
+                              Origin = range }))
+                | Some { Kind = MutableSpanType payloadType }, "AsPointer" ->
+                    bindExpression receiverSyntax
+                    |> Result.bind (fun receiver ->
+                        bindUnsafeOperation range PointerReinterpret (fun () ->
+                            { Kind = BoundUnary(BoundMutableSpanAsPointer, receiver)
+                              Type = requestBuiltinApplication BuiltinMutPtr payloadType
+                              Origin = range }))
                 | Some { Kind = SpanType _ }, "Iter" ->
                     bindExpression receiverSyntax
                     |> Result.map (fun receiver ->
@@ -3433,6 +3673,24 @@ module Binding =
                               Origin = range }))
 
                 match tryDefinition receiverType, methodName.Text, arguments with
+                | Some { Kind = RawPointerType((ReadPointer | MutablePointer), _) }, "Offset", [ index ] ->
+                    bindExpected builtins.USize bindExpression index
+                    |> Result.bind (fun index ->
+                        bindExpression receiverSyntax
+                        |> Result.bind (fun receiver ->
+                            bindUnsafeOperation range RawPointerArithmetic (fun () ->
+                                { Kind = BoundBinary(receiver, BoundPointerOffset, index)
+                                  Type = receiverType
+                                  Origin = range })))
+                | Some { Kind = RawPointerType(MutablePointer, payload) }, "Write", [ value ] ->
+                    bindExpected payload bindExpression value
+                    |> Result.bind (fun value ->
+                        bindExpression receiverSyntax
+                        |> Result.bind (fun receiver ->
+                            bindUnsafeOperation range RawPointerDeref (fun () ->
+                                { Kind = BoundBinary(receiver, BoundPointerWrite, value)
+                                  Type = builtins.Unit
+                                  Origin = range })))
                 | None, "GetChecked", [ index ] when tryFixedArray receiverType |> Option.isSome ->
                     let array = tryFixedArray receiverType |> Option.get
                     let viewType = requestBuiltinApplication BuiltinView array.ElementTypeId
@@ -3971,6 +4229,21 @@ module Binding =
                                   Origin = range })
                         | SmallListType _ ->
                             Error(diagnostic "SEM039" tree caseName.Range "SmallList has no such static function")
+                        | RawPointerType((OutValue | Uninitialized), _) when
+                            caseName.Text = "Create" && arguments.IsEmpty
+                            ->
+                            Ok
+                                { Kind =
+                                    BoundUnary(
+                                        BoundUninitCreate,
+                                        { Kind = BoundUnitConstant
+                                          Type = builtins.Unit
+                                          Origin = range }
+                                    )
+                                  Type = definition.TypeId
+                                  Origin = range }
+                        | RawPointerType((OutValue | Uninitialized), _) when caseName.Text = "Create" ->
+                            Error(diagnostic "SEM018" tree range "function 'Create' expects no arguments")
                         | _ -> bindSumCase definition caseName arguments
                     | Error problem -> Error problem
             | CallExpression(MemberExpression((NameExpression _ as subjectSyntax), Some methodName, _), arguments, _) ->
@@ -4045,6 +4318,40 @@ module Binding =
                             Error(diagnostic "SEM018" tree range $"function '{methodName.Text}' expects one argument")
 
                     match tryDefinition receiver.Type, methodName.Text with
+                    | Some { Kind = RawPointerType((ReadPointer | MutablePointer), payload) }, "Read" ->
+                        unary BoundPointerRead payload
+                        |> Result.bind (fun expression ->
+                            bindUnsafeOperation range RawPointerDeref (fun () -> expression))
+                    | Some { Kind = RawPointerType((ReadPointer | MutablePointer), _) }, "Offset" ->
+                        indexed BoundPointerOffset receiver.Type
+                        |> Result.bind (fun expression ->
+                            bindUnsafeOperation range RawPointerArithmetic (fun () -> expression))
+                    | Some { Kind = RawPointerType(MutablePointer, payload) }, "Write" ->
+                        match arguments with
+                        | [ value ] ->
+                            bindExpected payload bindExpression value
+                            |> Result.bind (fun value ->
+                                bindUnsafeOperation range RawPointerDeref (fun () ->
+                                    { Kind = BoundBinary(receiver, BoundPointerWrite, value)
+                                      Type = builtins.Unit
+                                      Origin = range }))
+                        | _ -> Error(diagnostic "SEM018" tree range "function 'Write' expects one argument")
+                    | Some { Kind = RawPointerType(NullableReadPointer, payload) }, "AssumeNonNull" ->
+                        unary BoundAssumeNonNull (requestBuiltinApplication BuiltinPtr payload)
+                        |> Result.bind (fun expression ->
+                            bindUnsafeOperation range AssumeNonNull (fun () -> expression))
+                    | Some { Kind = RawPointerType(NullableMutablePointer, payload) }, "AssumeNonNull" ->
+                        unary BoundAssumeNonNull (requestBuiltinApplication BuiltinMutPtr payload)
+                        |> Result.bind (fun expression ->
+                            bindUnsafeOperation range AssumeNonNull (fun () -> expression))
+                    | Some { Kind = RawPointerType((OutValue | OutPointer), payload) }, "Take" ->
+                        unary BoundOutTake payload
+                        |> Result.bind (fun expression ->
+                            bindUnsafeOperation range OutPointerTake (fun () -> expression))
+                    | Some { Kind = RawPointerType(Uninitialized, payload) }, "AssumeInit" ->
+                        unary BoundAssumeInit payload
+                        |> Result.bind (fun expression ->
+                            bindUnsafeOperation range UninitAssume (fun () -> expression))
                     | None, "AsSpan" when tryFixedArray receiver.Type |> Option.isSome ->
                         let array = tryFixedArray receiver.Type |> Option.get
                         unary BoundFixedArrayAsSpan (requestBuiltinApplication BuiltinSpan array.ElementTypeId)
@@ -4102,6 +4409,14 @@ module Binding =
                         | None -> Error(diagnostic "SEM206" tree range "fixed-array GetMutChecked requires Option[T]")
                     | Some { Kind = SpanType _ }, "Count" -> unary BoundSpanCount builtins.USize
                     | Some { Kind = MutableSpanType _ }, "Count" -> unary BoundMutableSpanCount builtins.USize
+                    | Some { Kind = SpanType payloadType }, "AsPointer" ->
+                        unary BoundSpanAsPointer (requestBuiltinApplication BuiltinPtr payloadType)
+                        |> Result.bind (fun expression ->
+                            bindUnsafeOperation range PointerReinterpret (fun () -> expression))
+                    | Some { Kind = MutableSpanType payloadType }, "AsPointer" ->
+                        unary BoundMutableSpanAsPointer (requestBuiltinApplication BuiltinMutPtr payloadType)
+                        |> Result.bind (fun expression ->
+                            bindUnsafeOperation range PointerReinterpret (fun () -> expression))
                     | Some { Kind = ListType _ }, "Count"
                     | Some { Kind = OwnedArrayType _ }, "Count" -> unary BoundListCount builtins.USize
                     | Some { Kind = ListType _ }, "Capacity" -> unary BoundListCapacity builtins.USize
@@ -5211,6 +5526,32 @@ module Binding =
                         )
                     elif value.Type <> expectedType then
                         Error(diagnostic "SEM019" tree (expressionRange syntax) "stored value has the wrong type")
+                    elif isDetachTransfer then
+                        match operand with
+                        | MemberExpression(NameExpression receiver, Some field, _) when
+                            receiver.Text = "self" && field.Text = "Value"
+                            ->
+                            match locals.TryGetValue receiver.Text with
+                            | true, local when local.Available ->
+                                let disarm = Map.tryFind local.Id armedUses
+                                local.Available <- false
+                                local.Retirements <- local.Retirements + 1
+                                armedUses <- Map.remove local.Id armedUses
+
+                                Ok
+                                    { Kind = BoundTransfer(true, disarm, value)
+                                      Type = value.Type
+                                      Origin = expressionRange syntax }
+                            | true, _ -> Error(diagnostic "SEM117" tree receiver.Range "binding 'self' was retired")
+                            | _ -> Error(diagnostic "SEM015" tree receiver.Range "unknown value 'self'")
+                        | _ ->
+                            Error(
+                                diagnostic
+                                    "SEM262"
+                                    tree
+                                    (expressionRange syntax)
+                                    "Detach must return the owner's raw Value"
+                            )
                     elif not (isCopy Set.empty expectedType) && lookParameterRoot operand then
                         Error(
                             diagnostic
@@ -5429,6 +5770,24 @@ module Binding =
                 | _ -> bindExpected builtins.Bool bindExpression syntax
 
             match statement with
+            | UnsafeStatement(reason, body, range) ->
+                match reason with
+                | None -> None
+                | Some reason ->
+                    let text = reason.Text.Trim('"')
+
+                    match Ffi.unsafeReason true text with
+                    | Error message ->
+                        errors.Add(diagnostic "SEM241" tree reason.Range message)
+                        None
+                    | Ok _ ->
+                        let previous = activeUnsafeReason
+                        activeUnsafeReason <- Some text
+
+                        try
+                            Some(BoundBlock(bindScopedStatements loopDepth body, range))
+                        finally
+                            activeUnsafeReason <- previous
             | UseStatement(name, initializer, range) ->
                 match name, bindExpression initializer with
                 | None, _ ->
@@ -6339,6 +6698,8 @@ module Binding =
                           BodyId = bodyId
                           Name = "$defer"
                           Exported = false
+                          CExported = false
+                          UnsafeCallerObligation = false
                           OwnerTypeId = None
                           ConformanceId = None
                           HasReceiver = false
@@ -6442,6 +6803,10 @@ module Binding =
                   BodyId = header.BodyId
                   Name = header.Name
                   Exported = header.Exported
+                  CExported = header.CExported
+                  UnsafeCallerObligation =
+                    header.Syntax.Attributes
+                    |> List.exists (fun attribute -> attribute.Text = "unsafe")
                   OwnerTypeId = header.OwnerTypeId
                   ConformanceId = header.ConformanceId
                   HasReceiver = header.HasReceiver
@@ -6478,6 +6843,7 @@ module Binding =
         (canonicalDischargeInterfaces: Set<InterfaceId>)
         (canonicalLocalDischarge: bool)
         (trustedRuntime: bool)
+        (rawFfiAuthorized: bool)
         (context: SemanticContext)
         (tree: SyntaxTree)
         =
@@ -6517,6 +6883,7 @@ module Binding =
                 let headers = ResizeArray<FunctionHeader>()
                 let errors = ResizeArray<Diagnostic>()
                 let canonicalFixCandidates = ResizeArray<CanonicalFixCandidate>()
+                let unsafeOperations = ResizeArray<UnsafeOperation>()
 
                 for syntax in tree.Types do
                     match syntax.Name with
@@ -6736,6 +7103,41 @@ module Binding =
                 let applicationsByKey = Dictionary<TypeId * TypeId list, TypeApplicationDraft>()
                 let applicationsById = Dictionary<TypeId, TypeApplicationDraft>()
                 let fixedArrays = ResizeArray<SemanticFixedArray>(importedFixedArrays)
+                let foreignFunctionTypes = ResizeArray<SemanticTypeDefinition>()
+
+                let foreignFunctionTypesByShape =
+                    Dictionary<CCallingConvention * TypeId list * TypeId, SemanticTypeDefinition>(
+                        importedTypes
+                        |> Seq.choose (fun definition ->
+                            match definition.Kind with
+                            | CFunctionPointerType(convention, parameters, result) ->
+                                Some(KeyValuePair((convention, parameters, result), definition))
+                            | _ -> None)
+                    )
+
+                let requestForeignFunctionType convention parameters result =
+                    match foreignFunctionTypesByShape.TryGetValue((convention, parameters, result)) with
+                    | true, definition -> definition.TypeId
+                    | _ ->
+                        let typeId, next = SemanticContext.addType currentContext
+                        currentContext <- next
+
+                        let definition =
+                            { TypeId = typeId
+                              Name = "<extern-function>"
+                              Exported = true
+                              Kind = CFunctionPointerType(convention, parameters, result)
+                              Representation = None
+                              MoveOnlyRoot = false
+                              MustDropRoot = false
+                              NoSuspendRoot = false
+                              Fields = []
+                              Cases = []
+                              Origin = TextRange.create 0 0 }
+
+                        foreignFunctionTypes.Add definition
+                        foreignFunctionTypesByShape.Add((convention, parameters, result), definition)
+                        typeId
 
                 let fixedArraysByShape =
                     Dictionary<TypeId * uint64, SemanticFixedArray>(
@@ -6771,6 +7173,13 @@ module Binding =
                     | BuiltinTemplate BuiltinSmallList -> builtins.SmallList
                     | BuiltinTemplate BuiltinSmallListIterator -> builtins.SmallListIterator
                     | BuiltinTemplate BuiltinOwnedArray -> builtins.OwnedArray
+                    | BuiltinTemplate BuiltinPtr -> builtins.Ptr
+                    | BuiltinTemplate BuiltinMutPtr -> builtins.MutPtr
+                    | BuiltinTemplate BuiltinNullablePtr -> builtins.NullablePtr
+                    | BuiltinTemplate BuiltinNullableMutPtr -> builtins.NullableMutPtr
+                    | BuiltinTemplate BuiltinOut -> builtins.Out
+                    | BuiltinTemplate BuiltinOutPtr -> builtins.OutPtr
+                    | BuiltinTemplate BuiltinUninit -> builtins.Uninit
 
                 for definition in importedTypes do
                     let template, arguments =
@@ -6786,6 +7195,15 @@ module Binding =
                         | OpaqueType representation when definition.Name = "<SmallList.IntoIter>" ->
                             Some(BuiltinTemplate BuiltinSmallListIterator), [ representation ]
                         | OwnedArrayType argument -> Some(BuiltinTemplate BuiltinOwnedArray), [ argument ]
+                        | RawPointerType(ReadPointer, argument) -> Some(BuiltinTemplate BuiltinPtr), [ argument ]
+                        | RawPointerType(MutablePointer, argument) -> Some(BuiltinTemplate BuiltinMutPtr), [ argument ]
+                        | RawPointerType(NullableReadPointer, argument) ->
+                            Some(BuiltinTemplate BuiltinNullablePtr), [ argument ]
+                        | RawPointerType(NullableMutablePointer, argument) ->
+                            Some(BuiltinTemplate BuiltinNullableMutPtr), [ argument ]
+                        | RawPointerType(OutValue, argument) -> Some(BuiltinTemplate BuiltinOut), [ argument ]
+                        | RawPointerType(OutPointer, argument) -> Some(BuiltinTemplate BuiltinOutPtr), [ argument ]
+                        | RawPointerType(Uninitialized, argument) -> Some(BuiltinTemplate BuiltinUninit), [ argument ]
                         | _ -> None, []
 
                     match template with
@@ -6834,6 +7252,20 @@ module Binding =
                         Some(BuiltinTemplate BuiltinSmallListIterator)
                     elif typeId = builtins.OwnedArray then
                         Some(BuiltinTemplate BuiltinOwnedArray)
+                    elif typeId = builtins.Ptr then
+                        Some(BuiltinTemplate BuiltinPtr)
+                    elif typeId = builtins.MutPtr then
+                        Some(BuiltinTemplate BuiltinMutPtr)
+                    elif typeId = builtins.NullablePtr then
+                        Some(BuiltinTemplate BuiltinNullablePtr)
+                    elif typeId = builtins.NullableMutPtr then
+                        Some(BuiltinTemplate BuiltinNullableMutPtr)
+                    elif typeId = builtins.Out then
+                        Some(BuiltinTemplate BuiltinOut)
+                    elif typeId = builtins.OutPtr then
+                        Some(BuiltinTemplate BuiltinOutPtr)
+                    elif typeId = builtins.Uninit then
+                        Some(BuiltinTemplate BuiltinUninit)
                     else
                         None
 
@@ -6952,7 +7384,25 @@ module Binding =
                            | BuiltinTypeIdentity.Unit
                            | BuiltinTypeIdentity.StringView
                            | BuiltinTypeIdentity.Allocator
-                           | BuiltinTypeIdentity.AllocError -> true
+                           | BuiltinTypeIdentity.AllocError
+                           | BuiltinTypeIdentity.CVoid
+                           | BuiltinTypeIdentity.CChar
+                           | BuiltinTypeIdentity.CSChar
+                           | BuiltinTypeIdentity.CUChar
+                           | BuiltinTypeIdentity.CShort
+                           | BuiltinTypeIdentity.CUShort
+                           | BuiltinTypeIdentity.CInt
+                           | BuiltinTypeIdentity.CUInt
+                           | BuiltinTypeIdentity.CLong
+                           | BuiltinTypeIdentity.CULong
+                           | BuiltinTypeIdentity.CLongLong
+                           | BuiltinTypeIdentity.CULongLong
+                           | BuiltinTypeIdentity.CSize
+                           | BuiltinTypeIdentity.CSSize
+                           | BuiltinTypeIdentity.CFloat
+                           | BuiltinTypeIdentity.CDouble
+                           | BuiltinTypeIdentity.CWChar
+                           | BuiltinTypeIdentity.CBool -> true
                            | _ -> false
                         ->
                         Ok(BuiltinTypes.id builtins identity)
@@ -6973,7 +7423,14 @@ module Binding =
                            | BuiltinTypeIdentity.Span
                            | BuiltinTypeIdentity.MutableSpan
                            | BuiltinTypeIdentity.List
-                           | BuiltinTypeIdentity.OwnedArray -> true
+                           | BuiltinTypeIdentity.OwnedArray
+                           | BuiltinTypeIdentity.Ptr
+                           | BuiltinTypeIdentity.MutPtr
+                           | BuiltinTypeIdentity.NullablePtr
+                           | BuiltinTypeIdentity.NullableMutPtr
+                           | BuiltinTypeIdentity.Out
+                           | BuiltinTypeIdentity.OutPtr
+                           | BuiltinTypeIdentity.Uninit -> true
                            | _ -> false
                         ->
                         let template =
@@ -6984,6 +7441,13 @@ module Binding =
                             | BuiltinTypeIdentity.MutableSpan -> BuiltinMutableSpan
                             | BuiltinTypeIdentity.List -> BuiltinList
                             | BuiltinTypeIdentity.OwnedArray -> BuiltinOwnedArray
+                            | BuiltinTypeIdentity.Ptr -> BuiltinPtr
+                            | BuiltinTypeIdentity.MutPtr -> BuiltinMutPtr
+                            | BuiltinTypeIdentity.NullablePtr -> BuiltinNullablePtr
+                            | BuiltinTypeIdentity.NullableMutPtr -> BuiltinNullableMutPtr
+                            | BuiltinTypeIdentity.Out -> BuiltinOut
+                            | BuiltinTypeIdentity.OutPtr -> BuiltinOutPtr
+                            | BuiltinTypeIdentity.Uninit -> BuiltinUninit
                             | _ -> invalidOp "matched non-application builtin"
 
                         arguments
@@ -6997,7 +7461,14 @@ module Binding =
                         | BuiltinTypeIdentity.Span
                         | BuiltinTypeIdentity.MutableSpan
                         | BuiltinTypeIdentity.List
-                        | BuiltinTypeIdentity.OwnedArray -> true
+                        | BuiltinTypeIdentity.OwnedArray
+                        | BuiltinTypeIdentity.Ptr
+                        | BuiltinTypeIdentity.MutPtr
+                        | BuiltinTypeIdentity.NullablePtr
+                        | BuiltinTypeIdentity.NullableMutPtr
+                        | BuiltinTypeIdentity.Out
+                        | BuiltinTypeIdentity.OutPtr
+                        | BuiltinTypeIdentity.Uninit -> true
                         | _ -> false
                         ->
                         Error(diagnostic "SEM076" tree name.Range $"type '{name.Text}' expects one argument")
@@ -7136,6 +7607,37 @@ module Binding =
                         | Some(_, None) -> Error(diagnostic "SEM207" tree syntax.Range "fixed-array length is missing")
                         | None ->
                             match syntax.Boundary, syntax.Name, syntax.Associated with
+                            | ForeignFunctionSyntax(convention, parameters, result), _, _ ->
+                                let convention =
+                                    match convention |> Option.map (fun token -> token.Text.Trim('"')) with
+                                    | Some "c" -> Ok C
+                                    | Some "winapi" -> Ok WinApi
+                                    | Some value ->
+                                        Error(
+                                            diagnostic
+                                                "SEM260"
+                                                tree
+                                                syntax.Range
+                                                $"unsupported foreign function-pointer convention '{value}'"
+                                        )
+                                    | None ->
+                                        Error(
+                                            diagnostic
+                                                "SEM260"
+                                                tree
+                                                syntax.Range
+                                                "foreign function-pointer convention is missing"
+                                        )
+
+                                let parameterTypes = parameters |> List.map (Some >> resolveType substitution)
+                                let resultType = resolveType substitution result
+
+                                match convention, collectResults parameterTypes, resultType with
+                                | Ok convention, Ok parameterTypes, Ok resultType ->
+                                    Ok(requestForeignFunctionType convention parameterTypes resultType)
+                                | Error problem, _, _
+                                | _, Error problem, _
+                                | _, _, Error problem -> Error problem
                             | OpaqueInterfaceSyntax, _, _ ->
                                 Error(
                                     diagnostic
@@ -7154,15 +7656,18 @@ module Binding =
                                 )
                             | NamedTypeSyntax, None, _ -> Error(diagnostic "SEM009" tree syntax.Range "type is missing")
                             | NamedTypeSyntax, Some name, Some associated when syntax.Arguments.IsEmpty ->
-                                match Map.tryFind $"{name.Text}.{associated.Text}" substitution with
-                                | Some typeId -> Ok typeId
-                                | None ->
+                                let qualified = $"{name.Text}.{associated.Text}"
+
+                                match Map.tryFind qualified substitution, BuiltinTypeIdentity.tryParse qualified with
+                                | Some typeId, _ -> Ok typeId
+                                | None, Some identity -> Ok(BuiltinTypes.id builtins identity)
+                                | None, None ->
                                     Error(
                                         diagnostic
                                             "SEM103"
                                             tree
                                             syntax.Range
-                                            $"associated type '{name.Text}.{associated.Text}' cannot be normalized"
+                                            $"associated type '{qualified}' cannot be normalized"
                                     )
                             | NamedTypeSyntax, Some _, Some _ ->
                                 Error(
@@ -7184,6 +7689,61 @@ module Binding =
                     let fields = ResizeArray<SemanticField>()
                     let cases = ResizeArray<SemanticCase>()
                     let seen = HashSet<string>(StringComparer.Ordinal)
+
+                    let representation =
+                        header.Syntax.Attributes
+                        |> List.tryPick (fun attribute ->
+                            match attribute.Text with
+                            | "repr(C)" -> Some CRepresentation
+                            | "repr(transparent)" -> Some TransparentRepresentation
+                            | text when
+                                text.StartsWith("repr(C,packed:", StringComparison.Ordinal)
+                                && text.EndsWith(')')
+                                ->
+                                match Int32.TryParse(text.Substring(14, text.Length - 15)) with
+                                | true, packing when packing > 0 && (packing &&& (packing - 1)) = 0 ->
+                                    Some(PackedCRepresentation packing)
+                                | _ ->
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM242"
+                                            tree
+                                            attribute.Range
+                                            "C packing must be a positive power of two"
+                                    )
+
+                                    None
+                            | text when text.StartsWith("repr(", StringComparison.Ordinal) ->
+                                errors.Add(
+                                    diagnostic "SEM243" tree attribute.Range $"unsupported representation '{text}'"
+                                )
+
+                                None
+                            | _ -> None)
+
+                    match representation, header.Syntax.Kind with
+                    | Some CRepresentation, (StructDeclaration | UnionDeclaration) -> ()
+                    | Some(PackedCRepresentation _), (StructDeclaration | UnionDeclaration) -> ()
+                    | Some TransparentRepresentation, (StructDeclaration | OpaqueDeclaration) -> ()
+                    | Some _, _ ->
+                        errors.Add(
+                            diagnostic
+                                "SEM244"
+                                tree
+                                header.Syntax.Range
+                                "C representation is not valid for this declaration kind"
+                        )
+                    | None, _ -> ()
+
+                    if
+                        header.Syntax.Kind = UnionDeclaration
+                        && representation.IsSome
+                        && not (
+                            header.Syntax.Attributes
+                            |> List.exists (fun attribute -> attribute.Text = "unsafe")
+                        )
+                    then
+                        errors.Add(diagnostic "SEM245" tree header.Syntax.Range "a raw C union must be declared unsafe")
 
                     if header.Syntax.Kind = FlagsEnumDeclaration then
                         errors.Add(
@@ -7283,6 +7843,7 @@ module Binding =
                     { TypeId = header.TypeId
                       Name = header.Name
                       Exported = header.Syntax.ExportKeyword.IsSome
+                      Representation = representation
                       MoveOnlyRoot =
                         header.Syntax.Attributes
                         |> List.exists (fun attribute -> attribute.Text = "move_only")
@@ -7311,7 +7872,9 @@ module Binding =
                     uniqueHeaders |> List.map (fun header -> header, definitionFor header)
 
                 let definitionsById =
-                    (importedTypes @ (allDefinitions |> List.map snd))
+                    (importedTypes
+                     @ (allDefinitions |> List.map snd)
+                     @ (foreignFunctionTypes |> Seq.toList))
                     |> List.map (fun definition -> definition.TypeId, definition)
                     |> Map.ofList
 
@@ -7397,6 +7960,8 @@ module Binding =
                                 syntax.Range
                                 "interface constraints use a named interface without an opaque or erased boundary"
                         )
+                    | ForeignFunctionSyntax _, _ ->
+                        Error(diagnostic "SEM181" tree syntax.Range "a foreign function pointer is not an interface")
                     | NamedTypeSyntax, None -> Error(diagnostic "SEM086" tree syntax.Range "interface name is missing")
                     | NamedTypeSyntax, Some name when
                         BuiltinProtocolIdentity.is BuiltinProtocolIdentity.Allocator name.Text
@@ -7987,8 +8552,29 @@ module Binding =
                         currentContext <- next
                         functionId, bodyId
 
-                    if syntax.DeclarationOnly then
+                    let isExtern =
+                        syntax.Attributes |> List.exists (fun attribute -> attribute.Text = "extern")
+
+                    if syntax.DeclarationOnly && not isExtern then
                         errors.Add(diagnostic "SEM093" tree syntax.Range "only interface functions may omit a body")
+
+                    if isExtern && not syntax.DeclarationOnly then
+                        errors.Add(diagnostic "SEM234" tree syntax.Range "extern function must omit its body")
+
+                    if
+                        isExtern
+                        && not (syntax.Attributes |> List.exists (fun attribute -> attribute.Text = "unsafe"))
+                    then
+                        errors.Add(diagnostic "SEM235" tree syntax.Range "extern function must be unsafe")
+
+                    if isExtern && not rawFfiAuthorized then
+                        errors.Add(
+                            diagnostic
+                                "SEM236"
+                                tree
+                                syntax.Range
+                                "RawFfi authority is required for the exact extern module"
+                        )
 
                     syntax.FailureType
                     |> Option.filter (fun type' -> type'.Boundary = ErasedInterfaceSyntax)
@@ -8286,6 +8872,13 @@ module Binding =
                     |> List.map (fun (imported: ImportedFunction) ->
                         ({ Syntax =
                             { emptySyntax imported.Name with
+                                Attributes =
+                                    if imported.UnsafeCallerObligation then
+                                        [ { Kind = UnsafeKeyword
+                                            Text = "unsafe"
+                                            Range = TextRange.create 0 0 } ]
+                                    else
+                                        []
                                 Receiver =
                                     if imported.HasReceiver then
                                         imported.ParameterModes |> List.tryHead
@@ -8295,6 +8888,7 @@ module Binding =
                            BodyId = imported.BodyId
                            Name = imported.Name
                            Exported = true
+                           CExported = false
                            OwnerTypeId = imported.OwnerTypeId
                            ConformanceId = None
                            IsCleanup = imported.IsCleanup
@@ -8317,6 +8911,18 @@ module Binding =
                            Relations = imported.Relations }
                         : FunctionHeader))
 
+                if not rawFfiAuthorized then
+                    importedFunctions
+                    |> List.filter _.Ffi.IsSome
+                    |> List.iter (fun imported ->
+                        errors.Add(
+                            diagnostic
+                                "SEM236"
+                                tree
+                                (TextRange.create 0 0)
+                                $"import of raw FFI function '{imported.Name}' requires authenticated RawFfi authority"
+                        ))
+
                 let importedTemplateHeaders =
                     importedTemplates
                     |> List.map (fun template ->
@@ -8333,6 +8939,7 @@ module Binding =
                            BodyId = function'.BodyId
                            Name = function'.Name
                            Exported = true
+                           CExported = false
                            OwnerTypeId = function'.OwnerTypeId
                            ConformanceId = None
                            IsCleanup = false
@@ -8836,6 +9443,22 @@ module Binding =
                                 | BuiltinMutableSpan -> "MutableSpan", MutableSpanType application.Arguments.Head, true
                                 | BuiltinList -> "List", ListType application.Arguments.Head, true
                                 | BuiltinOwnedArray -> "OwnedArray", OwnedArrayType application.Arguments.Head, true
+                                | BuiltinPtr -> "Ptr", RawPointerType(ReadPointer, application.Arguments.Head), false
+                                | BuiltinMutPtr ->
+                                    "MutPtr", RawPointerType(MutablePointer, application.Arguments.Head), false
+                                | BuiltinNullablePtr ->
+                                    "NullablePtr",
+                                    RawPointerType(NullableReadPointer, application.Arguments.Head),
+                                    false
+                                | BuiltinNullableMutPtr ->
+                                    "NullableMutPtr",
+                                    RawPointerType(NullableMutablePointer, application.Arguments.Head),
+                                    false
+                                | BuiltinOut -> "Out", RawPointerType(OutValue, application.Arguments.Head), true
+                                | BuiltinOutPtr ->
+                                    "OutPtr", RawPointerType(OutPointer, application.Arguments.Head), true
+                                | BuiltinUninit ->
+                                    "Uninit", RawPointerType(Uninitialized, application.Arguments.Head), true
                                 | BuiltinSmallListIterator ->
                                     "<SmallList.IntoIter>", OpaqueType application.Arguments.Head, true
                                 | BuiltinSmallList ->
@@ -8852,6 +9475,7 @@ module Binding =
                                   Name = name
                                   Exported = true
                                   Kind = kind
+                                  Representation = None
                                   MoveOnlyRoot = moveOnly
                                   MustDropRoot = false
                                   NoSuspendRoot = false
@@ -9019,6 +9643,7 @@ module Binding =
                         { TypeId = draft.TypeId
                           Name = $"<erased:{draft.Interface.Name}>"
                           Exported = false
+                          Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false
                           NoSuspendRoot = false
@@ -9068,6 +9693,7 @@ module Binding =
                         || typeId = builtins.Bool
                         || typeId = builtins.Unit
                         || typeId = builtins.AllocError
+                        || (FfiBinding.tryScalar builtins typeId |> Option.isSome)
                     then
                         true
                     elif Set.contains typeId visiting then
@@ -9140,6 +9766,7 @@ module Binding =
                               BodyId = bodyId
                               Name = "DischargeRemaining"
                               Exported = true
+                              CExported = false
                               OwnerTypeId = Some definition.TypeId
                               ConformanceId = None
                               IsCleanup = true
@@ -9182,6 +9809,8 @@ module Binding =
                               BodyId = bodyId
                               Name = "DischargeRemaining"
                               Exported = true
+                              CExported = false
+                              UnsafeCallerObligation = false
                               OwnerTypeId = Some definition.TypeId
                               ConformanceId = None
                               IsCleanup = true
@@ -9214,7 +9843,13 @@ module Binding =
 
                 let validateAttributes (allowed: Set<string>) (_range: TextRange) (attributes: Token list) =
                     attributes
-                    |> List.groupBy _.Text
+                    |> List.groupBy (fun attribute ->
+                        let opening = attribute.Text.IndexOf('(')
+
+                        if opening < 0 then
+                            attribute.Text
+                        else
+                            attribute.Text.Substring(0, opening))
                     |> List.iter (fun (name, values) ->
                         if not (Set.contains name allowed) then
                             errors.Add(diagnostic "SEM156" tree values.Head.Range $"unsupported attribute '@{name}'")
@@ -9223,7 +9858,7 @@ module Binding =
 
                 for header in typeHeaders do
                     validateAttributes
-                        (Set.ofList [ "must_drop"; "move_only"; "no_suspend" ])
+                        (Set.ofList [ "must_drop"; "move_only"; "no_suspend"; "repr"; "unsafe" ])
                         header.Syntax.Range
                         header.Syntax.Attributes
 
@@ -9233,7 +9868,10 @@ module Binding =
                         )
 
                 for header in headers do
-                    validateAttributes (Set.singleton "cleanup") header.Syntax.Range header.Syntax.Attributes
+                    validateAttributes
+                        (Set.ofList [ "cleanup"; "extern"; "unsafe"; "callconv"; "extern_name"; "export" ])
+                        header.Syntax.Range
+                        header.Syntax.Attributes
 
                 let cleanupGroups =
                     headers |> Seq.filter _.IsCleanup |> Seq.groupBy _.OwnerTypeId |> Seq.toList
@@ -9511,6 +10149,205 @@ module Binding =
                         | true, application ->
                             application.Arguments |> List.forall (isConcrete (Set.add typeId visiting))
 
+                let attributeArgument prefix (attributes: Token list) =
+                    attributes
+                    |> List.tryPick (fun attribute ->
+                        let opening = prefix + "("
+
+                        if
+                            attribute.Text.StartsWith(opening, StringComparison.Ordinal)
+                            && attribute.Text.EndsWith(')')
+                        then
+                            Some(attribute.Text.Substring(opening.Length, attribute.Text.Length - opening.Length - 1))
+                        else
+                            None)
+
+                let moduleLink = attributeArgument "link" tree.ModuleAttributes
+
+                let ffiFixedArrays =
+                    fixedArrays |> Seq.map (fun array -> array.TypeId, array) |> Map.ofSeq
+
+                let definitionsById =
+                    (definitionsById |> Map.toList)
+                    @ (foreignFunctionTypes
+                       |> Seq.map (fun definition -> definition.TypeId, definition)
+                       |> Seq.toList)
+                    |> Map.ofList
+
+                for header in headers |> Seq.filter _.CExported do
+                    let effects = bindEffectNames header.Syntax.Effects
+
+                    if
+                        not header.Exported
+                        || header.OwnerTypeId.IsSome
+                        || header.Syntax.DeclarationOnly
+                    then
+                        errors.Add(
+                            diagnostic
+                                "SEM250"
+                                tree
+                                header.Syntax.Range
+                                "@export(.C) requires a public body-bearing free function"
+                        )
+
+                    if header.GenericParameters.IsEmpty |> not || header.FailureType.IsSome then
+                        errors.Add(
+                            diagnostic
+                                "SEM251"
+                                tree
+                                header.Syntax.Range
+                                "@export(.C) cannot expose generics or typed failure"
+                        )
+
+                    if not (effects.Contains "no_panic" && effects.Contains "no_trap") then
+                        errors.Add(
+                            diagnostic
+                                "SEM252"
+                                tree
+                                header.Syntax.Range
+                                "@export(.C) requires explicit no_panic and no_trap containment"
+                        )
+
+                    for index, parameterType in header.ParameterTypes |> List.indexed do
+                        match FfiBinding.requireValue builtins definitionsById ffiFixedArrays parameterType with
+                        | Ok(CScalarValue CVoid) ->
+                            errors.Add(
+                                diagnostic
+                                    "SEM253"
+                                    tree
+                                    header.Syntax.Range
+                                    $"C export parameter {index + 1} cannot be void"
+                            )
+                        | Ok _ -> ()
+                        | Error path ->
+                            errors.Add(
+                                diagnostic
+                                    "SEM254"
+                                    tree
+                                    header.Syntax.Range
+                                    $"C export parameter {index + 1} is not CAbiSafe: {path}"
+                            )
+
+                    match FfiBinding.requireValue builtins definitionsById ffiFixedArrays header.ResultType with
+                    | Ok _ -> ()
+                    | Error path ->
+                        errors.Add(
+                            diagnostic "SEM255" tree header.Syntax.Range $"C export result is not CAbiSafe: {path}"
+                        )
+
+                let localExternFunctions =
+                    headers
+                    |> Seq.filter (fun header ->
+                        header.Syntax.Attributes
+                        |> List.exists (fun attribute -> attribute.Text = "extern"))
+                    |> Seq.map (fun header ->
+                        if header.GenericParameters.IsEmpty |> not then
+                            errors.Add(
+                                diagnostic "SEM237" tree header.Syntax.Range "extern function cannot be generic"
+                            )
+
+                        if not header.Exported then
+                            errors.Add(diagnostic "SEM256" tree header.Syntax.Range "extern function must be exported")
+
+                        if header.FailureType.IsSome || header.ExecutionCeiling <> Inferred then
+                            errors.Add(
+                                diagnostic
+                                    "SEM238"
+                                    tree
+                                    header.Syntax.Range
+                                    "extern function cannot fail or suspend across C"
+                            )
+
+                        if moduleLink.IsNone then
+                            errors.Add(
+                                diagnostic
+                                    "SEM239"
+                                    tree
+                                    header.Syntax.Range
+                                    "extern module requires one @link(logical_dependency)"
+                            )
+
+                        for index, parameterType in header.ParameterTypes |> List.indexed do
+                            match FfiBinding.requireValue builtins definitionsById ffiFixedArrays parameterType with
+                            | Ok(CScalarValue CVoid) ->
+                                errors.Add(
+                                    diagnostic
+                                        "SEM246"
+                                        tree
+                                        header.Syntax.Range
+                                        $"extern parameter {index + 1} cannot have type C.Void"
+                                )
+                            | Ok _ -> ()
+                            | Error path ->
+                                errors.Add(
+                                    diagnostic
+                                        "SEM247"
+                                        tree
+                                        header.Syntax.Range
+                                        $"extern parameter {index + 1} is not CAbiSafe: {path}"
+                                )
+
+                        match FfiBinding.requireValue builtins definitionsById ffiFixedArrays header.ResultType with
+                        | Ok _ -> ()
+                        | Error path ->
+                            errors.Add(
+                                diagnostic "SEM248" tree header.Syntax.Range $"extern result is not CAbiSafe: {path}"
+                            )
+
+                        match attributeArgument "callconv" header.Syntax.Attributes with
+                        | None
+                        | Some "C"
+                        | Some ".C"
+                        | Some "WinApi"
+                        | Some ".WinApi" -> ()
+                        | Some convention ->
+                            errors.Add(
+                                diagnostic
+                                    "SEM249"
+                                    tree
+                                    header.Syntax.Range
+                                    $"unsupported C calling convention '{convention}'"
+                            )
+
+                        { FunctionId = header.FunctionId
+                          BodyId = header.BodyId
+                          Name = header.Name
+                          DeclarationKey = $"ffi/{moduleName}/{header.Name}"
+                          LinkName =
+                            attributeArgument "extern_name" header.Syntax.Attributes
+                            |> Option.defaultValue header.Name
+                          Ffi =
+                            Some
+                                { Convention =
+                                    match attributeArgument "callconv" header.Syntax.Attributes with
+                                    | Some "WinApi"
+                                    | Some ".WinApi" -> WinApi
+                                    | _ -> C
+                                  NativeDependency = moduleLink |> Option.defaultValue ""
+                                  RawFfiAuthenticated = rawFfiAuthorized
+                                  Blocking = BlockingUnknown
+                                  TreatyIdentity = None }
+                          UnsafeCallerObligation = true
+                          OwnerTypeId = None
+                          IsCleanup = false
+                          HasReceiver = false
+                          ParameterNames = header.ParameterNames
+                          ParameterRoles = header.ParameterRoles
+                          ParameterModes = header.ParameterModes
+                          ParameterTypes = header.ParameterTypes
+                          TakeFailureDispositions = []
+                          ResultType = header.ResultType
+                          FailureType = None
+                          NoAlloc = header.NoAlloc
+                          MayPanic = false
+                          MayTrap = false
+                          ActualExecution = Direct
+                          Execution = Direct
+                          Relations = header.Relations })
+                    |> Seq.toList
+
+                let importedFunctions = importedFunctions @ localExternFunctions
+
                 if errors.Count > 0 then
                     Error(errors |> Seq.toList)
                 else
@@ -9524,7 +10361,12 @@ module Binding =
                     syntheticHeaders.AddRange importedTemplateHeaders
                     functions.AddRange collectionCleanupFunctions
 
-                    for header in headers do
+                    for header in
+                        headers
+                        |> Seq.filter (fun header ->
+                            header.Syntax.Attributes
+                            |> List.exists (fun attribute -> attribute.Text = "extern")
+                            |> not) do
                         let substitution =
                             header.GenericParameters
                             |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
@@ -9716,6 +10558,33 @@ module Binding =
                             bindBody
                                 tree
                                 canonicalFixCandidates.Add
+                                unsafeOperations.Add
+                                (fun functionId ->
+                                    match
+                                        importedFunctions
+                                        |> List.tryFind (fun function' -> function'.FunctionId = functionId)
+                                        |> Option.bind (fun function' ->
+                                            function'.Ffi |> Option.map (fun _ -> FfiCall))
+                                    with
+                                    | Some category -> Some category
+                                    | None ->
+                                        headers
+                                        |> Seq.tryFind (fun candidate -> candidate.FunctionId = functionId)
+                                        |> Option.bind (fun candidate ->
+                                            if
+                                                candidate.Name = "Detach"
+                                                && candidate.HasReceiver
+                                                && candidate.ParameterModes |> List.tryHead = Some Take
+                                                && candidate.FailureType.IsNone
+                                                && (candidate.Syntax.Attributes
+                                                    |> List.exists (fun attribute -> attribute.Text = "unsafe"))
+                                                && (candidate.OwnerTypeId
+                                                    |> Option.bind (fun owner -> Map.tryFind owner definitionsById)
+                                                    |> Option.exists _.MustDropRoot)
+                                            then
+                                                Some DetachHandle
+                                            else
+                                                None))
                                 knownTypes
                                 definitionsById
                                 (let localTypes =
@@ -10198,6 +11067,26 @@ module Binding =
                                             Some(OpaqueType application.Arguments.Head, true)
                                         | BuiltinTemplate BuiltinOwnedArray ->
                                             Some(OwnedArrayType application.Arguments.Head, true)
+                                        | BuiltinTemplate BuiltinPtr ->
+                                            Some(RawPointerType(ReadPointer, application.Arguments.Head), false)
+                                        | BuiltinTemplate BuiltinMutPtr ->
+                                            Some(RawPointerType(MutablePointer, application.Arguments.Head), false)
+                                        | BuiltinTemplate BuiltinNullablePtr ->
+                                            Some(
+                                                RawPointerType(NullableReadPointer, application.Arguments.Head),
+                                                false
+                                            )
+                                        | BuiltinTemplate BuiltinNullableMutPtr ->
+                                            Some(
+                                                RawPointerType(NullableMutablePointer, application.Arguments.Head),
+                                                false
+                                            )
+                                        | BuiltinTemplate BuiltinOut ->
+                                            Some(RawPointerType(OutValue, application.Arguments.Head), true)
+                                        | BuiltinTemplate BuiltinOutPtr ->
+                                            Some(RawPointerType(OutPointer, application.Arguments.Head), true)
+                                        | BuiltinTemplate BuiltinUninit ->
+                                            Some(RawPointerType(Uninitialized, application.Arguments.Head), true)
                                         | BuiltinTemplate BuiltinSmallList ->
                                             fixedArrays
                                             |> Seq.tryFind (fun array -> array.TypeId = application.Arguments[1])
@@ -10265,6 +11154,7 @@ module Binding =
                                           Name = $"Closure{TypeId.value typeId}"
                                           Exported = false
                                           Kind = StructType
+                                          Representation = None
                                           MoveOnlyRoot = true
                                           MustDropRoot = false
                                           NoSuspendRoot = false
@@ -12018,11 +12908,21 @@ module Binding =
                               Context = currentContext
                               Name = moduleName
                               FileId = tree.FileId
+                              CExports =
+                                finalizedFunctions
+                                |> List.choose (fun function' ->
+                                    if function'.CExported then
+                                        Some(function'.FunctionId, function'.Name)
+                                    else
+                                        None)
+                              NativeDependencies = moduleLink |> Option.toList
+                              UnsafeOperations = unsafeOperations |> Seq.toList
                               Types =
                                 (ordinaryTypes
                                  |> List.filter (fun definition -> not (applicationsById.ContainsKey definition.TypeId)))
                                 @ erasedDefinitions
                                 @ (syntheticTypes |> Seq.toList)
+                                @ (foreignFunctionTypes |> Seq.toList)
                               TypeTemplates = templates @ (syntheticTypeTemplates |> Seq.toList)
                               TypeApplications =
                                 applications
@@ -12075,10 +12975,27 @@ module Binding =
                               CanonicalFixCandidates = canonicalFixCandidates |> Seq.toList }
 
     let bindModule context tree =
-        bindModuleCore [] [] [] [] [] [] [] [] Set.empty false false context tree
+        bindModuleCore [] [] [] [] [] [] [] [] Set.empty false false false context tree
 
-    let bindPackageModule canonicalLocalDischarge trustedRuntime context tree =
-        bindModuleCore [] [] [] [] [] [] [] [] Set.empty canonicalLocalDischarge trustedRuntime context tree
+    let bindFfiModule context tree =
+        bindModuleCore [] [] [] [] [] [] [] [] Set.empty false false true context tree
+
+    let bindPackageModule canonicalLocalDischarge trustedRuntime rawFfiAuthorized context tree =
+        bindModuleCore
+            []
+            []
+            []
+            []
+            []
+            []
+            []
+            []
+            Set.empty
+            canonicalLocalDischarge
+            trustedRuntime
+            rawFfiAuthorized
+            context
+            tree
 
     let bindModuleWithImports
         importedTypes
@@ -12092,6 +13009,7 @@ module Binding =
         canonicalDischargeInterfaces
         canonicalLocalDischarge
         trustedRuntime
+        rawFfiAuthorized
         context
         tree
         =
@@ -12107,5 +13025,6 @@ module Binding =
             canonicalDischargeInterfaces
             canonicalLocalDischarge
             trustedRuntime
+            rawFfiAuthorized
             context
             tree

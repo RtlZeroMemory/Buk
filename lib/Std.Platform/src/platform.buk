@@ -249,6 +249,19 @@ func AppendQuoted(change List[u16] units, NativeTextView text)
 
 export union CStringError { EmbeddedNul, Allocation(AllocError) }
 
+export view struct CStr
+{
+    Span[u8] Bytes;
+
+    export unsafe func AsPointer(self): Ptr[C.Char] [noalloc, no_panic, no_trap]
+    {
+        unsafe "CString storage remains live and the terminator is included"
+        {
+            return self.Bytes.AsPointer().Reinterpret[C.Char]();
+        }
+    }
+}
+
 conform CStringError to From[AllocError]
 {
     func From(AllocError value): CStringError
@@ -272,6 +285,30 @@ conform CStringError to From[AllocError]
         }
         bytes.AddReserved(0);
         return CString { Value: take bytes };
+    }
+
+    export func AsCStr(self): CStr
+    {
+        return CStr { Bytes: self.Value.AsSpan() };
+    }
+}
+
+@move_only export opaque NativePathArg: List[u16]
+{
+    export func Copy(PathView value, in: Allocator storage): NativePathArg fails AllocError
+    {
+        var units = List[u16].Create(value.Value.CodeUnitCount() + 1);
+        AppendNativeText(change units, value.Value.Value);
+        units.AddReserved(0);
+        return NativePathArg { Value: take units };
+    }
+
+    export unsafe func AsPointer(self): Ptr[C.Void] [noalloc, no_panic, no_trap]
+    {
+        unsafe "NativePathArg owns terminated target-native storage for this call"
+        {
+            return self.Value.AsSpan().AsPointer().Reinterpret[C.Void]();
+        }
     }
 }
 

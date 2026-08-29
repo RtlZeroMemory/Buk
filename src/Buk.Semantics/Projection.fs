@@ -205,6 +205,9 @@ module Projection =
                        |> List.exists (fun (name, key) -> not (validName name) || not (genericType declaration key))
                     || (match type'.Kind with
                         | OpaqueContract payload -> not (validType declaration payload)
+                        | CFunctionPointerContract(_, parameters, result) ->
+                            not (validType declaration result)
+                            || (parameters |> List.exists (validType declaration >> not))
                         | _ -> false)
                 then
                     Some "invalid typed declaration shape"
@@ -281,7 +284,10 @@ module Projection =
                     Some "generic callable has a native symbol"
                 elif
                     declaration.GenericCapsule.IsNone
-                    && declaration.CodeSymbol <> Some(codeSymbol declaration.DeclarationKey)
+                    && (match function'.Ffi, declaration.CodeSymbol with
+                        | Some _, Some symbol -> String.IsNullOrWhiteSpace symbol || symbol |> Seq.exists Char.IsControl
+                        | Some _, None -> true
+                        | None, symbol -> symbol <> Some(codeSymbol declaration.DeclarationKey))
                 then
                     Some "invalid package-stable native symbol"
                 else
@@ -460,7 +466,14 @@ module Projection =
                     | "buk.builtin/MutableSpan"
                     | "buk.builtin/List"
                     | "buk.builtin/SmallListIterator"
-                    | "buk.builtin/OwnedArray" -> Some 1
+                    | "buk.builtin/OwnedArray"
+                    | "buk.builtin/Ptr"
+                    | "buk.builtin/MutPtr"
+                    | "buk.builtin/NullablePtr"
+                    | "buk.builtin/NullableMutPtr"
+                    | "buk.builtin/Out"
+                    | "buk.builtin/OutPtr"
+                    | "buk.builtin/Uninit" -> Some 1
                     | "buk.builtin/SmallList" -> Some 2
                     | _ ->
                         Map.tryFind application.TemplateKey byKey
@@ -870,6 +883,15 @@ module Projection =
             |> List.map (fun function' -> function'.FunctionId, function'.DeclarationKey)
             |> Map.ofList
 
+        let foreignFunctionTypes =
+            boundModule.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | CFunctionPointerType(convention, parameters, result) ->
+                    Some(definition.TypeId, (convention, parameters, result))
+                | _ -> None)
+            |> Map.ofList
+
         let builtinTypes =
             BuiltinTypeIdentity.all
             |> List.map (fun (identity, _) -> BuiltinTypes.id builtins identity, BuiltinTypeIdentity.stableKey identity)
@@ -879,7 +901,8 @@ module Projection =
                   yield addType typeId name
 
               for definition in boundModule.Types do
-                  yield addType definition.TypeId $"{prefix}/type/{definition.Name}"
+                  if not (foreignFunctionTypes.ContainsKey definition.TypeId) then
+                      yield addType definition.TypeId $"{prefix}/type/{definition.Name}"
 
               for template in boundModule.TypeTemplates do
                   match Map.tryFind template.Definition.Name externalTypes with
@@ -960,7 +983,31 @@ module Projection =
                 | false, _ ->
                     let resolved =
                         match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
-                        | None, None -> Error(VerificationFailed "BKI211 semantic type has no stable owner")
+                        | None, None ->
+                            match Map.tryFind typeId foreignFunctionTypes with
+                            | Some(convention, parameters, result) ->
+                                parameters
+                                |> List.map resolveType
+                                |> collect
+                                |> Result.bind (fun parameters ->
+                                    resolveType result
+                                    |> Result.bind (fun result ->
+                                        let convention = if convention = C then "c" else "winapi"
+
+                                        let identity =
+                                            convention
+                                            + "|"
+                                            + String.concat "," (parameters |> List.map StableKey.value)
+                                            + "|"
+                                            + StableKey.value result
+                                            |> ContentHash.ofString
+                                            |> ContentHash.value
+
+                                        stable $"{prefix}/type/c-function/{identity}"
+                                        |> Result.map (fun value ->
+                                            typeKeys[typeId] <- value
+                                            value)))
+                            | None -> Error(VerificationFailed "BKI211 semantic type has no stable owner")
                         | None, Some array ->
                             resolveType array.ElementTypeId
                             |> Result.map (fun element ->
@@ -1035,7 +1082,15 @@ module Projection =
                     boundModule.ImportedFunctions
                     |> List.distinctBy _.FunctionId
                     |> List.map (fun function' ->
-                        stable function'.DeclarationKey
+                        let localFfiPrefix = $"ffi/{boundModule.Name}/"
+
+                        (if
+                             function'.Ffi.IsSome
+                             && function'.DeclarationKey.StartsWith(localFfiPrefix, StringComparison.Ordinal)
+                         then
+                             stable $"{prefix}/ffi/{function'.Name}"
+                         else
+                             stable function'.DeclarationKey)
                         |> Result.map (fun key -> functionKeyValues.Add(function'.FunctionId, key)))
                     |> collect)
                 |> Result.bind (fun _ ->
@@ -1251,6 +1306,14 @@ module Projection =
                                          | EnumType -> Ok EnumContract
                                          | FlagsEnumType -> Ok FlagsEnumContract
                                          | UnionType -> Ok UnionContract
+                                         | CFunctionPointerType(convention, parameters, result) ->
+                                             parameters
+                                             |> List.map resolveType
+                                             |> collect
+                                             |> Result.bind (fun parameters ->
+                                                 resolveType result
+                                                 |> Result.map (fun result ->
+                                                     CFunctionPointerContract(convention, parameters, result)))
                                          | _ ->
                                              Error(VerificationFailed "BKI211 unsupported projected type kind"))
                                         |> Result.map (fun kind ->
@@ -1268,11 +1331,17 @@ module Projection =
                                               ModuleKey =
                                                 stable prefix
                                                 |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
-                                              Name = definition.Name
+                                              Name =
+                                                match definition.Kind with
+                                                | CFunctionPointerType _ ->
+                                                    "CFunctionPointer_"
+                                                    + ((StableKey.value declarationKey).Split('/') |> Array.last)
+                                                | _ -> definition.Name
                                               Shape =
                                                 TypeDeclaration
                                                     { Kind = kind
                                                       GenericParameters = genericParameters
+                                                      Representation = definition.Representation
                                                       MoveOnlyRoot = definition.MoveOnlyRoot
                                                       MustDropRoot = definition.MustDropRoot
                                                       NoSuspendRoot = definition.NoSuspendRoot
@@ -1439,27 +1508,29 @@ module Projection =
                             | name -> name
 
                         for definition in hirProgram.Types @ (hirProgram.TypeTemplates |> List.map _.Definition) do
-                            let owner = typeKeys[definition.TypeId]
+                            if not (foreignFunctionTypes.ContainsKey definition.TypeId) then
+                                let owner = typeKeys[definition.TypeId]
 
-                            match definition.Kind with
-                            | HirOpaque _ -> ()
-                            | _ ->
-                                for index, field in definition.Fields |> List.indexed do
-                                    fieldKeys[field.FieldId] <-
-                                        stable $"{StableKey.value owner}/field/{fieldSegment index field.Name}"
-                                        |> Result.defaultWith (fun _ -> invalidOp "invalid projected field key")
+                                match definition.Kind with
+                                | HirOpaque _ -> ()
+                                | _ ->
+                                    for index, field in definition.Fields |> List.indexed do
+                                        fieldKeys[field.FieldId] <-
+                                            stable $"{StableKey.value owner}/field/{fieldSegment index field.Name}"
+                                            |> Result.defaultWith (fun _ -> invalidOp "invalid projected field key")
 
-                            for case in definition.Cases do
-                                let caseKey =
-                                    stable $"{StableKey.value owner}/case/{case.Name}"
-                                    |> Result.defaultWith (fun _ -> invalidOp "invalid projected case key")
+                                for case in definition.Cases do
+                                    let caseKey =
+                                        stable $"{StableKey.value owner}/case/{case.Name}"
+                                        |> Result.defaultWith (fun _ -> invalidOp "invalid projected case key")
 
-                                caseKeys[case.CaseId] <- caseKey
+                                    caseKeys[case.CaseId] <- caseKey
 
-                                for index, field in case.Fields |> List.indexed do
-                                    fieldKeys[field.FieldId] <-
-                                        stable $"{StableKey.value caseKey}/field/{fieldSegment index field.Name}"
-                                        |> Result.defaultWith (fun _ -> invalidOp "invalid projected field key")
+                                    for index, field in case.Fields |> List.indexed do
+                                        fieldKeys[field.FieldId] <-
+                                            stable
+                                                $"{StableKey.value caseKey}/field/{fieldSegment index field.Name}"
+                                            |> Result.defaultWith (fun _ -> invalidOp "invalid projected field key")
 
                         let typeTemplates =
                             boundModule.TypeTemplates
@@ -1574,12 +1645,20 @@ module Projection =
                                 | HirNot -> "not"
                                 | HirUSizeFromU8 -> "usize-from-u8"
                                 | HirViewRead -> "view-read"
+                                | HirPointerRead -> "pointer-read"
+                                | HirPointerReinterpret -> "pointer-reinterpret"
+                                | HirAssumeNonNull -> "assume-non-null"
+                                | HirOutTake -> "out-take"
+                                | HirAssumeInit -> "assume-init"
+                                | HirUninitCreate -> "uninit-create"
                                 | HirStringByteCount -> "string-byte-count"
                                 | HirBoxGet -> "box-get"
                                 | HirBoxGetMut -> "box-get-mut"
                                 | HirSpanCount -> "span-count"
                                 | HirMutableSpanCount -> "mutable-span-count"
                                 | HirMutableSpanAsSpan -> "mutable-span-as-span"
+                                | HirSpanAsPointer -> "span-as-pointer"
+                                | HirMutableSpanAsPointer -> "mutable-span-as-pointer"
                                 | HirStringAsBytes -> "string-as-bytes"
                                 | HirSpanUtf8View -> "span-utf8-view"
                                 | HirSpanIter -> "span-iter"
@@ -1621,6 +1700,8 @@ module Projection =
                                 | HirLessEqual -> "less-equal"
                                 | HirGreater -> "greater"
                                 | HirGreaterEqual -> "greater-equal"
+                                | HirPointerWrite -> "pointer-write"
+                                | HirPointerOffset -> "pointer-offset"
                                 | HirStringGetByteChecked -> "string-get-byte-checked"
                                 | HirSpanPrefix -> "span-prefix"
                                 | HirSpanGetChecked -> "span-get-checked"
@@ -2393,6 +2474,9 @@ module Projection =
                                                                       Execution =
                                                                         executionContract
                                                                             function'.PublishedExecution
+                                                                      Ffi = None
+                                                                      UnsafeCallerObligation =
+                                                                        function'.UnsafeCallerObligation
                                                                       TakeFailureDispositions =
                                                                         takeFailureDispositions }
                                                               Relations =
@@ -2962,6 +3046,65 @@ module Projection =
                                                     |> Seq.distinctBy _.TypeKey
                                                     |> Seq.toList
 
+                                                let ffiDeclarations =
+                                                    boundModule.ImportedFunctions
+                                                    |> List.filter (fun function' ->
+                                                        function'.Ffi.IsSome
+                                                        && function'.DeclarationKey.StartsWith(
+                                                            $"ffi/{boundModule.Name}/",
+                                                            StringComparison.Ordinal
+                                                        ))
+                                                    |> List.map (fun function' ->
+                                                        List.zip
+                                                            function'.ParameterNames
+                                                            (List.zip3
+                                                                function'.ParameterRoles
+                                                                function'.ParameterModes
+                                                                function'.ParameterTypes)
+                                                        |> List.map (fun (name, (role, mode, typeId)) ->
+                                                            resolveType typeId
+                                                            |> Result.map (fun typeKey ->
+                                                                { Name = name
+                                                                  Role = role
+                                                                  Mode = mode
+                                                                  TypeKey = typeKey }))
+                                                        |> collect
+                                                        |> Result.bind (fun parameters ->
+                                                            resolveType function'.ResultType
+                                                            |> Result.map (fun resultType ->
+                                                                { DeclarationKey =
+                                                                    functionKeys[function'.FunctionId]
+                                                                  ModuleKey =
+                                                                    stable prefix
+                                                                    |> Result.defaultWith (fun _ ->
+                                                                        invalidOp "invalid module key")
+                                                                  Name = function'.Name
+                                                                  Shape =
+                                                                    FunctionDeclaration
+                                                                        { GenericParameters = []
+                                                                          Constraints = []
+                                                                          IsCleanup = false
+                                                                          HasReceiver = false
+                                                                          Parameters = parameters
+                                                                          ResultType = resultType
+                                                                          FailureType = None
+                                                                          Pure = false
+                                                                          NoAlloc = function'.NoAlloc
+                                                                          MayPanic = false
+                                                                          MayTrap = false
+                                                                          ActualExecution = DirectContract
+                                                                          Execution = DirectContract
+                                                                          Ffi = function'.Ffi
+                                                                          UnsafeCallerObligation =
+                                                                            function'.UnsafeCallerObligation
+                                                                          TakeFailureDispositions = [] }
+                                                                  Relations = []
+                                                                  GenericCapsule = None
+                                                                  CodeSymbol = Some function'.LinkName })))
+                                                    |> collect
+                                                    |> Result.defaultWith (fun problem ->
+                                                        raise (InvalidOperationException $"{problem}"))
+
                                                 let exportedKeys =
                                                     [ yield!
                                                           typeDefinitions
@@ -2973,6 +3116,7 @@ module Projection =
                                                           |> List.filter _.Exported
                                                           |> List.map (fun function' ->
                                                               functionKeys[function'.FunctionId])
+                                                      yield! ffiDeclarations |> List.map _.DeclarationKey
                                                       yield!
                                                           boundModule.Interfaces
                                                           |> List.filter _.Exported
@@ -2986,6 +3130,7 @@ module Projection =
                                                     @ (externalGenerics |> List.collect _.PrivateDeclarations)
                                                     @ typeDeclarations
                                                     @ functionDeclarations
+                                                    @ ffiDeclarations
                                                     @ interfaceDeclarations
                                                     |> List.distinctBy _.DeclarationKey
 
@@ -3014,6 +3159,8 @@ module Projection =
                                                     | TypeDeclaration shape ->
                                                         (match shape.Kind with
                                                          | OpaqueContract key -> [ key ]
+                                                         | CFunctionPointerContract(_, parameters, result) ->
+                                                             result :: parameters
                                                          | _ -> [])
                                                         @ (shape.GenericParameters |> List.map snd)
                                                         @ (shape.Fields |> List.map _.TypeKey)
@@ -3955,17 +4102,78 @@ module Projection =
                         let declarationKeys = declarations |> List.map _.DeclarationKey
                         let conformanceKeys = conformances |> List.map _.ConformanceKey
 
+                        let nativeRequirements =
+                            parsed.Manifest.Sections
+                            |> List.choose (fun (name, _) ->
+                                if name.StartsWith("native/", StringComparison.Ordinal) then
+                                    name.Substring("native/".Length) |> ContentHash.tryParse
+                                else
+                                    None)
+                            |> List.map (fun hash ->
+                                loadSection parsed $"native/{ContentHash.value hash}"
+                                |> Result.bind (decodeNative hash))
+                            |> List.fold
+                                (fun state value ->
+                                    state
+                                    |> Result.bind (fun accumulated ->
+                                        value
+                                        |> Result.map (fun companion -> companion.Requirements @ accumulated)))
+                                (Ok [])
+
+                        let ffiRequirement (contract: DeclarationContract) =
+                            match contract.Shape with
+                            | FunctionDeclaration { Ffi = Some ffi } ->
+                                if
+                                    not ffi.RawFfiAuthenticated || String.IsNullOrWhiteSpace ffi.NativeDependency
+                                then
+                                    Error(VerificationFailed "BKI239 projected FFI authority is invalid")
+                                else
+                                    let owner =
+                                        StableKey.value contract.ModuleKey |> fun value -> value.Split('/')[0]
+
+                                    StableKey.create $"{owner}/native/{ffi.NativeDependency}"
+                                    |> Result.mapError (fun _ ->
+                                        VerificationFailed "BKI239 projected FFI native identity is invalid")
+                                    |> Result.map Some
+                            | _ -> Ok None
+
+                        let ffiRequirements =
+                            declarations
+                            |> List.map ffiRequirement
+                            |> List.fold
+                                (fun state value ->
+                                    state
+                                    |> Result.bind (fun accumulated ->
+                                        value
+                                        |> Result.map (Option.fold (fun values key -> key :: values) accumulated)))
+                                (Ok [])
+
                         if duplicateKeys declarationKeys || duplicateKeys conformanceKeys then
                             Error(VerificationFailed "BKI203 duplicate semantic identity")
                         else
-                            verifySemanticIndex
-                                (fun hash -> parsed.Entries.ContainsKey $"relations/{ContentHash.value hash}")
-                                (fun hash -> parsed.Entries.ContainsKey $"generics/{ContentHash.value hash}")
-                                Set.empty
-                                declarations
-                                typeApplications
-                                fixedArrays
-                                conformances
+                            nativeRequirements
+                            |> Result.bind (fun nativeRequirements ->
+                                ffiRequirements
+                                |> Result.bind (fun ffiRequirements ->
+                                    let available = Set.ofList nativeRequirements
+
+                                    match ffiRequirements |> List.tryFind (available.Contains >> not) with
+                                    | Some missing ->
+                                        Error(
+                                            VerificationFailed
+                                                $"BKI240 projected FFI native requirement is missing: '{StableKey.value missing}'"
+                                        )
+                                    | None ->
+                                        verifySemanticIndex
+                                            (fun hash ->
+                                                parsed.Entries.ContainsKey $"relations/{ContentHash.value hash}")
+                                            (fun hash ->
+                                                parsed.Entries.ContainsKey $"generics/{ContentHash.value hash}")
+                                            Set.empty
+                                            declarations
+                                            typeApplications
+                                            fixedArrays
+                                            conformances))
                             |> Result.bind (fun () ->
                                 let relationReferences =
                                     (declarations |> List.collect _.Relations)
@@ -4092,6 +4300,7 @@ module Projection =
                 | TypeDeclaration shape ->
                     (match shape.Kind with
                      | OpaqueContract key -> [ key ]
+                     | CFunctionPointerContract(_, parameters, result) -> result :: parameters
                      | _ -> [])
                     @ (shape.Fields |> List.map _.TypeKey)
                     @ (shape.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey))
@@ -4485,12 +4694,20 @@ module Projection =
             | "not" -> Some HirNot
             | "usize-from-u8" -> Some HirUSizeFromU8
             | "view-read" -> Some HirViewRead
+            | "pointer-read" -> Some HirPointerRead
+            | "pointer-reinterpret" -> Some HirPointerReinterpret
+            | "assume-non-null" -> Some HirAssumeNonNull
+            | "out-take" -> Some HirOutTake
+            | "assume-init" -> Some HirAssumeInit
+            | "uninit-create" -> Some HirUninitCreate
             | "string-byte-count" -> Some HirStringByteCount
             | "box-get" -> Some HirBoxGet
             | "box-get-mut" -> Some HirBoxGetMut
             | "span-count" -> Some HirSpanCount
             | "mutable-span-count" -> Some HirMutableSpanCount
             | "mutable-span-as-span" -> Some HirMutableSpanAsSpan
+            | "span-as-pointer" -> Some HirSpanAsPointer
+            | "mutable-span-as-pointer" -> Some HirMutableSpanAsPointer
             | "string-as-bytes" -> Some HirStringAsBytes
             | "span-utf8-view" -> Some HirSpanUtf8View
             | "span-iter" -> Some HirSpanIter
@@ -4533,6 +4750,8 @@ module Projection =
             | "less-equal" -> Some HirLessEqual
             | "greater" -> Some HirGreater
             | "greater-equal" -> Some HirGreaterEqual
+            | "pointer-write" -> Some HirPointerWrite
+            | "pointer-offset" -> Some HirPointerOffset
             | "string-get-byte-checked" -> Some HirStringGetByteChecked
             | "span-prefix" -> Some HirSpanPrefix
             | "span-get-checked" -> Some HirSpanGetChecked
@@ -5318,6 +5537,7 @@ module Projection =
                 | FlagsEnumContract -> "flags enum"
                 | UnionContract -> "union"
                 | OpaqueContract _ -> "opaque"
+                | CFunctionPointerContract _ -> "extern function pointer"
 
             let members =
                 value.Fields
