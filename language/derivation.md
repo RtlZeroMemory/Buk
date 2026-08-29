@@ -1,18 +1,31 @@
 # Buk Derivation
 
-This document owns `@derive`, derive resolution, user-defined generators,
-add-only generation, generic constraints, and derive diagnostics.
+This document owns `@derive`, derive resolution, `DeriveInput`, add-only output,
+generic requirement synthesis, compiler/user derive equivalence, and derive
+diagnostics. General compile-time semantics are owned by
+[metaprogramming](metaprogramming.md).
+
+## Final derive shape
+
+A user derive is:
+
+```text
+(DeriveInput, typed options) -> Declarations
+```
+
+Example:
 
 ```buk
 export meta func Json(
-    TypeView target,
-    JsonOptions options = JsonOptions {},
-): DeclSet
+    DeriveInput input,
+    JsonOptions options = .Default,
+): Declarations
 {
+    let target = input.Target();
     ...
 }
 
-@derive(Eq, Hash, Json(options: JsonOptions { Rename: .SnakeCase }))
+@derive(Eq, Hash, Json(options: .Default))
 export struct User
 {
     UserId Id;
@@ -21,80 +34,201 @@ export struct User
 ```
 
 A derive entry resolves through ordinary paths and visibility to either a
-compiler-provided derive or a visible `meta func`. A compatible function accepts
-one `TypeView`, then typed stage-stable options with ordinary defaults, and
-returns `DeclSet`. Signature resolution is the registration mechanism.
+compiler-provided derive or a visible compatible `meta func`. Signature
+resolution is the registration mechanism. There is no separate macro registry,
+string name lookup, or plugin registration order.
 
-A compiler-provided derive may not inspect a fact or generate a declaration
-shape unavailable through the public typed meta APIs. Built-ins may execute
-faster, but Eq, Hash, Ord, Clone, Debug, From, and serializer derives are
-structurally imitable by user code.
-
-Derivation is add-only. It may add conformances, helpers, permitted companion
-types, or metadata on declarations it generates. It cannot attach metadata to
-the input declaration/fields/variants or inject inherent functions, mutate fields, layout, visibility,
-ownership, or hidden runtime state. Generated output is ordinary Buk: it obeys
-visibility, orphan/coherence, semantic checking, HIR/MIR, projection, API diff,
-formatting, diagnostics, testing, and the final Normal-Buk source doctrine. A
-derive cannot reopen its target; callable behavior belongs in a generated
-conformance or companion helper.
-
-All derives on a target observe one immutable pre-output view. Their results
-merge and check together; source order affects display only. Conflicts diagnose
-both producers. A generic derive emits ordinary conditional conformances:
-
-The mandated `TypeView` parameter exposes a `DeriveView` facet during derive
-invocation. That facet is identity, ordered generics, fields/variants, visibility,
-resolved typed metadata, and resolved field types before derive output enters conformance
-collection. It exposes normalized constraint builders, interface satisfaction,
-structural Copy, selected Clone/storage/failure contracts, and typed conformance
-quotation. Broader conformance inspection belongs to a later general expansion pass.
+`DeriveInput` is the invocation capability, not another reflection universe. It
+provides conceptually:
 
 ```buk
-@derive(Eq)
-export struct Pair[T] { T Left; T Right; }
-```
-
-```buk
-@derive(Eq, Hash, Ord)
-export struct Version
+interface DeriveInput
 {
-    u32 Major;
-    u32 Minor;
-    u32 Patch;
+    func Target(self): TypeView;
+    func Application(self): SourceAnchor;
+    func OptionOrigin(self, Name option): SourceAnchor;
+    func FreshName(self, StringView hint): Name;
+    func Error(self, SourceAnchor source, MetaIssue issue);
+    func Warning(self, SourceAnchor source, MetaIssue issue);
 }
 ```
 
-This generates `conform[T] Pair[T] to Eq requires T: Eq`. A user generator can
-construct the same result:
+Exact library signatures may refine, but the semantic split is frozen:
+`TypeView` describes what the type means; `DeriveInput` describes what this
+invocation is allowed to observe/do. A derive has no package-enumeration,
+artifact, arbitrary target-layout, foreign-package-output, or sibling-round
+observation authority unless a different explicit meta profile owns that
+capability.
+
+There is no root public `DeriveView`.
+
+## Immutable target view
+
+Every derive in one declaration-elaboration round observes the same immutable
+pre-round target semantics. It may see:
+
+- target stable identity and visibility;
+- ordered generic parameters and normalized declared constraints;
+- product fields or sum variants and resolved semantic types;
+- typed metadata;
+- visible nominal interface/conformance facts;
+- stable ownership/resource summaries such as Copy/MoveOnly/MustDrop;
+- public failure, execution, storage, crossing and boundary-relation contracts.
+
+It does not see sibling derive outputs from the same round. Source order affects
+display only. Outputs conflict-check and admit atomically; generated derive
+requests become candidates in a later round.
+
+A derive target must already be semantically bindable before the derive runs. A
+derive cannot generate a declaration required to bind its own target.
+
+## Add-only role law
+
+Derivation is additive and role-bounded.
+
+Allowed output includes:
+
+- conformances for the target;
+- helper functions;
+- companion types/constants;
+- private hygienic implementation declarations;
+- metadata attached to declarations emitted by the same invocation.
+
+Forbidden output includes:
+
+- new stored fields on an existing target;
+- target representation/layout changes;
+- target visibility changes;
+- changing ownership/resource category;
+- replacing an existing method/body;
+- injecting hidden runtime state;
+- reopening a type to add arbitrary inherent functions;
+- mutating another type;
+- emitting into another package.
+
+Callable behavior belongs in a generated conformance or explicit generated
+companion/helper. A generator may create a complete new nominal type as its own
+output, but cannot secretly mutate an existing type.
+
+Generated output is ordinary Buk. It passes visibility, coherence, ownership,
+relations, typed failure, effects/execution, HIR/MIR verification, projection,
+API diff, testing, and the Normal-Buk doctrine with no exception.
+
+## Quotation is the construction road
+
+Derives use typed `quote` plus ordinary collections and small semantic fragments;
+there is no complete `ConformanceBuilder`/declaration-builder AST competing with
+quotation.
+
+Example:
 
 ```buk
-export meta func EqLike(TypeView target): DeclSet
+export meta func EqLike(
+    DeriveInput input,
+): Declarations
 {
-    var output = DeclSet.Create();
-    var conformance = target.Derive().Conformance(Type[Eq]());
-    for field in target.Fields()
-    {
-        conformance.Constraints().Require(field.Type(), Type[Eq]());
-    }
-    conformance.Add(quote { func Equals(self, Self other): bool { ... } });
-    output.Add(conformance.Build());
-    return output;
+    let target = input.Target();
+
+    let requirements =
+        target.Fields()
+            .Map(|field|
+                requirement field.Type(): Eq
+                    because field
+            )
+            .Minimal();
+
+    let comparisons =
+        target.Fields()
+            .Map(|field|
+                quote
+                {
+                    if self.$(field.Name()) != other.$(field.Name())
+                    {
+                        return false;
+                    }
+                }
+            );
+
+    return Declarations.Of(
+        quote
+        {
+            conform $(target.Type()) to Eq
+                requires $(requirements...)
+            {
+                func Equals(self, Self other): bool
+                {
+                    $(comparisons...)
+                    return true;
+                }
+            }
+        },
+    );
 }
 ```
 
-Derived Eq compares every
-semantic field. Hash uses the same sequence; Ord compares it lexicographically.
-Unions compare tag then active payload in declaration order. Fields cannot be
-excluded from Eq/Hash/Ord derives; domain-specific identity uses explicit conformances.
-Derived Clone copies Copy fields and clones owned fields through one
-destination, generating exact constraints and allocation failure. An explicit
-opaque-type derive may emit an ordinary conformance or companion declaration;
-it never injects an inherent forwarding function.
+`Requirement`, `Name`, `TypeRef`, source anchors and similar small fragments are
+valid semantic values because they represent concepts rather than mirroring the
+compiler AST.
 
-## Direct From derive
+## Generic requirement synthesis
 
-Real Rift dogfood demonstrated repeated boilerplate of the exact form:
+A generic derive emits ordinary conditional conformances. It should express the
+semantic uses introduced by generated code and let the ordinary normalized
+constraint model produce the stable visible requirement set.
+
+```buk
+let requirements =
+    target.Fields()
+        .Where(|field| !field.HasMetadata[Wire.Skip]())
+        .Map(|field|
+            requirement field.Type(): BinaryCodec
+                because field
+        )
+        .Minimal();
+```
+
+`Minimal()` (or the final equivalent API) may:
+
+- normalize equivalent requirement expressions;
+- remove exact duplicates;
+- remove requirements subsumed by stable **declared** interface/constraint
+  relationships.
+
+It may **not** search currently visible global conformances/conversions and make
+public requirements weaker merely because today's environment happens to
+satisfy them. Requirement minimality is principal and declaration-stable, not
+environment-minimized.
+
+A derive never performs open-ended solver search to invent generic abstractions.
+Ordinary coherence and conformance checking validates the generated result.
+
+## Compiler-provided derives
+
+Compiler-known derives and user derives share the same observable contract:
+
+- same semantic target facts;
+- same allowed output roles;
+- same ordinary generated admission;
+- same projection/API-diff behavior;
+- same origin/diagnostic shape.
+
+A compiler-provided implementation may run through a faster compiler-internal
+path, but it may not inspect a fact or create a public declaration shape that a
+user derive could not express through the stable meta API. Canonical generated
+Buk rendered by `buk expand` must be semantically equivalent.
+
+Initial/frozen derive breadth includes Eq, Hash, Ord, Clone, Debug, From and
+serializer/domain derives admitted by their owning libraries. Domain-specific
+identity uses explicit conformances; Eq/Hash/Ord do not grow field-exclusion
+magic simply to imitate another ecosystem.
+
+Derived Clone copies Copy fields and clones owned fields through the one normal
+StorageDestination, with exact constraints and allocation failure. It does not
+invent hidden storage or implicit Shared.
+
+## Direct `From` derive
+
+Real Rift dogfood established this boilerplate:
 
 ```buk
 conform RiftError to From[FileError]
@@ -106,7 +240,7 @@ conform RiftError to From[FileError]
 }
 ```
 
-The derive-stage canonical form is:
+The canonical derive form is:
 
 ```buk
 @derive(From)
@@ -118,62 +252,140 @@ union RiftError
 }
 ```
 
-`@derive(From)` generates an ordinary nominal `From[S]` conformance for each
-eligible union case with exactly one semantic payload whose source type S is
-unique among the eligible cases. The generated function is exactly the direct
-case construction and therefore pure, noalloc, infallible, Direct, no_panic,
-and no_trap when ordinary case construction has those structural facts.
+`@derive(From)` generates one ordinary nominal `From[S]` conformance for every
+eligible case with exactly one semantic payload whose source type `S` is unique
+among eligible cases. The generated function is direct case construction and is
+pure/noalloc/infallible/Direct/no_panic/no_trap when ordinary case construction
+proves those facts.
 
 If two eligible cases would generate the same `From[S]`, derivation rejects and
-names both cases; it never guesses a preferred wrapper. Tag-only or multi-payload
-cases do not invent a conversion. Generic cases generate only when the ordinary
-normalized constraints make the direct conformance coherent and projectable.
+names both cases. It never ranks or guesses a preferred case. Tag-only and
+multi-payload cases do not invent conversions. Generic cases generate only when
+ordinary normalized constraints make the direct conformance coherent and
+projectable.
 
-This derive does not alter the failure-conversion law: only one visible direct
-`From[Source]` edge may participate in implicit typed-failure propagation, no
-conversion chaining is added, and iterator/argument/assignment conversion rules
-remain unchanged. Generated conformances enter ordinary coherence, `.bki`, API
-diff, HIR/MIR, and source-free compilation exactly like handwritten ones.
+The derive does not alter Buk's failure-conversion law: only one visible direct
+`From[Source]` edge may participate in implicit typed-failure propagation. No
+conversion chaining, argument/assignment conversion, or Iterator error magic is
+added.
 
-The From derive is design-cemented for the existing compiler-known-derive stage.
-It is not a bespoke parser shorthand and is not a mandatory blocker for the
-post-Phase-5 ergonomics migration before Async Core unless the general
-compiler-known derive substrate is independently admitted there. A later user
-meta implementation must be able to produce the same conformance set through the
-public DeriveView/DeclSet facilities.
+## Typed metadata consumption
 
-Options are typed named arguments, not token bags. Unknown, duplicate,
-wrong-typed, or unstable options diagnose at the attribute. Layout access is
-explicit, target-bound, dependency-tracked, and never permits changing layout.
-Tooling exposes expanded code, generated provenance, dependencies, and exact
-field/variant blockers.
-
-Compiler derives are prelude-visible typed identities. Import ambiguity requires
-qualification; compiler candidates receive no priority.
-
-Compiler and user derives read the same `HasAttribute[A]()` /
-`Attribute[A]()` semantic-view API. A JSON derive may read `Json.Field` while an
-unrelated schema derive independently reads `Db.Column`; neither sees tokens or
-a compiler-private metadata channel. An emitted conformance may use declaration-only
-nominal conformance when exact inherent functions already fulfill the interface.
+Derives consume typed metadata through exact semantic identity, never token
+text. A JSON derive may read `Json.Field`; a DB derive may independently read
+`Db.Column`; neither sees a universal string attribute channel.
 
 ```buk
-export meta func DbSchema(TypeView target): DeclSet
+export meta func DbSchema(
+    DeriveInput input,
+): Declarations
 {
-    for field in target.Fields()
+    for field in input.Target().Fields()
     {
-        let column = field.Attribute[Db.Column]();
-        // Build typed declarations from the independent Db metadata when present.
+        let column = field.Metadata[Db.Column]();
+        ...
     }
+
     ...
 }
 ```
 
+Unknown/duplicate/wrong-typed/wrong-target/unstable metadata options diagnose at
+the metadata/derive application. A derive may read target layout only through a
+separate explicit target-bound authority profile; ordinary derivation does not
+silently become target-dependent.
+
+## Ownership/resource reflection boundary
+
+Derivation may inspect stable facts needed to select an API/code shape:
+
+```buk
+let contract = field.Type().Contract();
+
+contract.IsCopy();
+contract.IsMoveOnly();
+contract.MustDrop();
+contract.SupportsDischarge();
+contract.Storage();
+contract.Crossing();
+contract.PublicRelations();
+```
+
+It does not receive local loan graphs, cleanup edges or solver IDs. The generated
+ordinary Buk expresses `take`, `use`, failure handling, storage and relation
+contracts; normal semantic admission proves exact local movement, cleanup,
+fallible-Take disposition and borrow validity.
+
+A derive cannot mint Copy, Send/Share/Sync, safe retained backing, cleanup,
+no_panic/no_trap, execution or ownership-disposition facts. It can reference an
+authenticated existing fact or emit code from which the compiler derives one.
+
+## HKT-aware derivation
+
+When HKT is implemented, stable constructor identities remain first-class meta
+values rather than text:
+
+```text
+constructor.Arity()
+constructor.Apply(...)
+constructor.Satisfies(Functor)
+type.OuterConstructor()
+associated constructor identity
+```
+
+A derive can therefore generate one generic conformance over `F[_]` and minimal
+constructor requirements. It may not enumerate all concrete HKT applications or
+force eager monomorphization. Specialization stays the normal semantic/compiler
+selection mechanism.
+
+## Diagnostics and provenance
+
+Derives emit structured issues, not only strings. A good failure connects:
+
+```text
+@derive application
+  -> exact reflected field/type
+  -> generator rule/requirement
+  -> generated quote/fragment if admission reached it
+  -> ordinary semantic blocker
+```
+
+For example, a codec derive should identify the exact field whose type lacks the
+required conformance and present that fact as the derive's domain requirement,
+not expose an opaque page of generated source.
+
+Every generated node preserves the derive invocation, generator executable,
+quote/splice/fragment and semantic input origins. This enables future
+`buk expand`, `buk explain derive`, generated declaration navigation and
+machine-readable fixes without making those product tools an implementation
+prerequisite.
+
+## Source-free law
+
+An exported user derive projects its signature, typed option types, required
+semantic-view schema, authority profile and content-addressed compile-time
+executable companion. A source-free consumer receives equivalent public
+`TypeView` facts from authenticated `.bki`, loads the generator executable only
+when invoking it, and admits generated declarations identically to a source-
+present build.
+
+Generated public conformance identity, generic requirements, metadata and
+producer identity project exactly like handwritten declarations. Hostile
+projection/executable bytes cannot create derive authority or safety facts.
+
+## Built-in capability mapping
+
 | Built-in need | Public user-derive facility |
 | --- | --- |
-| fields, variants, order, typed metadata | TypeView derive-facet lists |
-| Copy/Eq/Hash/Ord/Clone/From satisfaction | TypeView semantic facts |
-| conditional generic bounds | normalized constraint builders |
-| conformances, helpers, companions | typed quotation plus DeclSet |
-| storage, failure, effects | ContractView |
-| names and diagnostics | FreshName and SourceAnchor |
+| invocation/diagnostic/fresh-name authority | `DeriveInput` |
+| fields, variants, order, typed metadata | `TypeView` and nested views |
+| Copy/resource/failure/execution/crossing/relation summaries | nested stable contracts |
+| Eq/Hash/Ord/Clone/From/interface satisfaction | nominal semantic queries |
+| generic/constructor requirements | `Requirement` + stable normalization |
+| conformances/helpers/companions | typed `quote` + `Declarations` |
+| HKT constructor identity | stable constructor views |
+| local ownership/borrow proof | ordinary generated-code admission, not derive API |
+
+The final derive surface deliberately does not contain public `DeriveView`,
+`DeclSet`, a full conformance builder graph, `MetaValue[T]`, package-wide
+`ProgramView`, or arbitrary body reflection.
