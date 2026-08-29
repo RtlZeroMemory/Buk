@@ -131,6 +131,51 @@ simplifying the public surface and strengthening incrementality:
 This refinement is a design freeze, not implementation evidence. Capability
 state remains truthful until Phase-8 executable receipts land.
 
+## Borrow-checker precision finish
+
+The validated Phase-3 Borrow Core is retained as the production foundation. Its
+Phase-8 finish is cemented in
+[Borrow Checker Finishing Story](borrow-checker-finishing.md), with normative
+language/compiler owners in [`language/borrowing.md`](../language/borrowing.md)
+and [`compiler/borrow-solver.md`](../compiler/borrow-solver.md).
+
+The finish does **not** replace the existing Polonius-family fixed-point solver
+or add another checker. It completes the same engine along the remaining
+high-value precision axes:
+
+- full edge/path-sensitive conditional reborrowing rather than coarse branch
+  joins;
+- inferred/projected finite callable AccessSummary so field/place precision
+  survives function boundaries;
+- bounded compiler-owned disjointness/partition proofs for fields, constant
+  indices, checked ranges, split APIs, chunks, iterator partitions and later
+  parallel partitions;
+- discriminant-sensitive sum payload places and strong updates that preserve
+  loans/resource obligations;
+- safe internal backing/self-reference only when existing backing/address
+  stability and construction/cleanup rules prove it, with no `Pin` or lifetime
+  glyphs;
+- static provenance continuity through supported raw operations, while lost or
+  foreign provenance still requires explicit unsafe/authenticated evidence;
+- demand-driven precision, exact source-free summaries, hostile proof-fact
+  validation, and shortest missing-proof diagnostics.
+
+The public boundary relation algebra gains exactly one new stable atom,
+`Disjoint(place, place)`. AccessSummary is a separate callable-contract class.
+Edge predicates, partition identities, arithmetic proof state, provenance IDs,
+loan/point IDs and proof graphs remain compiler-internal. There is no general
+SMT solver, separation-logic syntax, fractional-permission language, place
+lifetime syntax, `Pin`, or theorem/proof scripting.
+
+Strategically this is `BORROW-FINISH-001`, implemented after HKT/specialization
+and before Shared/Weak, broader concurrency, semantic meta, retained callbacks,
+SIMD/parallel iteration. Later features reuse the one finished alias/ownership
+analysis rather than growing feature-specific borrow/race checkers.
+
+Runtime alias/provenance sanitizing, dynamic UAF instrumentation, or a paranoid
+memory-safety mode are intentionally **not** part of this static gate and remain
+a separate design discussion.
+
 ## Rejected ergonomics alternatives
 
 The reconciliation specifically rejects:
@@ -163,14 +208,15 @@ Future dogfood must show a net reduction in normal-source entropy that cannot be
 served cleanly by `match` before such a form can reopen design.
 
 Preserved for later dependency milestones are HKT, constructor interfaces and
-possible type lambdas; the frozen semantic meta system (`const`, `@derive`,
-`meta func`, typed `quote`, provider `expr`, explicit `expand`, `PackageSet`
-indexed queries, logical artifacts and source-free executable companions);
-Shared/Weak; Smart FFI wrapper automation and complex retained callbacks; open
-sums; generative domains; broader channels, synchronization, native threading
-and lock-order analysis; SIMD, semantic vector planning and parallel iteration;
-TZDB and globalization; specialization; and LTO/PGO. Deferral removes none of
-their reserved architecture.
+possible type lambdas; specialization; the frozen `BORROW-FINISH-001` precision
+gate; the frozen semantic meta system (`const`, `@derive`, `meta func`, typed
+`quote`, provider `expr`, explicit `expand`, `PackageSet` indexed queries,
+logical artifacts and source-free executable companions); Shared/Weak; Smart FFI
+wrapper automation and complex retained callbacks; open sums; generative
+domains; broader channels, synchronization, native threading and lock-order
+analysis; SIMD, semantic vector planning and parallel iteration; TZDB and
+globalization; and LTO/PGO. Deferral removes none of their reserved
+architecture.
 
 Future design changes require an implementation-discovered correctness defect,
 dogfood evidence, measurable usability/performance evidence, or a capability
