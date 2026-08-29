@@ -89,6 +89,48 @@ is explicit machine truth, not permission for future Phase-6+ APIs to copy the
 old allocator spelling. Phase 6 is dependency-blocked until the reconciliation
 receipt exists.
 
+## Semantic metaprogramming refinement
+
+The later Phase-8 meta architecture has now completed its own focused design
+review and is cemented in
+[Semantic Metaprogramming Architecture Freeze](meta-architecture-freeze.md),
+with normative user/compiler owners in
+[`language/metaprogramming.md`](../language/metaprogramming.md) and
+[`compiler/meta-evaluation.md`](../compiler/meta-evaluation.md).
+
+That refinement preserves the original one-evaluator/no-backdoor doctrine while
+simplifying the public surface and strengthening incrementality:
+
+- ordinary deterministic Buk functions are dual-use compile-time functions in
+  const-required contexts; there is no `const func` or `__ctfe`-like phase
+  introspection;
+- `meta func` is reserved for semantic/generation authority rather than ordinary
+  table/value computation;
+- the one evaluator exposes four authority profiles: ordinary const,
+  derivation, provider expression, and explicit expansion;
+- derives use `DeriveInput -> TypeView -> quote -> Declarations`; public
+  `MetaValue[T]`, root `DeriveView`, `DeclSet`, and the mirrored builder-AST
+  direction are rejected;
+- provider `expr` is the deliberate bounded code-reification road for SQL,
+  shaders, validation, compute and similar DSLs; ordinary body/HIR/MIR rewrite
+  hooks remain forbidden;
+- broad `ProgramView` is replaced by explicit `PackageSet` plus indexed lazy
+  semantic queries and exact property-read dependencies;
+- expansion uses immutable dependency-driven declaration-elaboration rounds so
+  generated declarations can serve later source signatures without exposing
+  same-round partial state;
+- declarations and logical `Artifacts` are separate outputs; `MetaInput` and
+  hermetic external tool actions replace ambient build-script authority;
+- exported ordinary/meta functions use lazy authenticated
+  `CompileTimeExecutable` companions so source-free CTFE/meta matches
+  source-present semantics;
+- stable semantic reflection may expose ownership/resource, failure, execution,
+  public relations/crossing, HKT/conformance identity and authenticated FFI
+  treaty facts, but never compiler AST/HIR/MIR/solver/backend identities.
+
+This refinement is a design freeze, not implementation evidence. Capability
+state remains truthful until Phase-8 executable receipts land.
+
 ## Rejected ergonomics alternatives
 
 The reconciliation specifically rejects:
@@ -121,12 +163,14 @@ Future dogfood must show a net reduction in normal-source entropy that cannot be
 served cleanly by `match` before such a form can reopen design.
 
 Preserved for later dependency milestones are HKT, constructor interfaces and
-possible type lambdas; general meta, quotes, expand, ProgramView, cross-package
-meta and expr providers; Shared/Weak; Smart FFI wrapper automation and complex
-retained callbacks; open sums; generative domains; broader channels,
-synchronization, native threading and lock-order analysis; SIMD, semantic
-vector planning and parallel iteration; TZDB and globalization; specialization;
-and LTO/PGO. Deferral removes none of their reserved architecture.
+possible type lambdas; the frozen semantic meta system (`const`, `@derive`,
+`meta func`, typed `quote`, provider `expr`, explicit `expand`, `PackageSet`
+indexed queries, logical artifacts and source-free executable companions);
+Shared/Weak; Smart FFI wrapper automation and complex retained callbacks; open
+sums; generative domains; broader channels, synchronization, native threading
+and lock-order analysis; SIMD, semantic vector planning and parallel iteration;
+TZDB and globalization; specialization; and LTO/PGO. Deferral removes none of
+their reserved architecture.
 
 Future design changes require an implementation-discovered correctness defect,
 dogfood evidence, measurable usability/performance evidence, or a capability
