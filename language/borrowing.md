@@ -1,7 +1,8 @@
 # Buk Borrowing and Provenance
 
 This document owns loans, exclusive views, non-lexical liveness, two-phase
-Change, place sensitivity, backing/provenance, invalidation, and suspension.
+Change, place sensitivity, backing/provenance, invalidation, disjointness,
+access summaries, internal backing, and suspension.
 
 Buk has no reference-type constructor or public lifetime glyphs. Loans arise from
 Look, Change, views, captures, iterators, returned backing, and pending
@@ -14,7 +15,7 @@ retains, allocates, or stores a runtime lifetime, generation, borrow flag, or
 owner. Safe views are non-null semantic values and safe source cannot fabricate
 their hidden address from integers, bytes, raw addresses, or struct literals.
 Only compiler/trusted-Std place operations may construct them from authenticated
-place, authority, backing, and invalidator facts.
+place, authority, backing, invalidator, provenance, and extent facts.
 
 `View[T]` is trivially duplicable and grants Look, not Take. Duplication copies
 the capability and its semantic relation, not the owner. Reading Copy `T` may
@@ -24,17 +25,23 @@ produce an ordinary copy; non-Copy observation remains a loan/place operation.
 the corresponding shared or exclusive place authority.
 
 Compatible shared loans may coexist; one exclusive loan conflicts with
-overlapping reads, writes, moves, and invalidations. Places are field-sensitive
-and projection-aware.
+overlapping reads, writes, moves, and invalidations. Places are field-sensitive,
+projection-aware, and may carry compiler-proven finite disjointness facts.
 
 Loans end at their last reachable use rather than block end:
 
-    let view = values.AsSpan();
-    Use(view);
-    values.Add(item);
+```buk
+let view = values.AsSpan();
+Use(view);
+values.Add(item);
+```
 
 Branch and loop liveness follows the CFG. Backedges preserve loans needed by a
-later iteration.
+later iteration. The finished solver is edge/path-sensitive for conditional
+reborrowing: a loan that exists only on one control-flow edge does not poison a
+mutually exclusive edge where it is absent. This precision includes conditional
+mutable reborrows, get-or-insert patterns, lending filters, and loop-carried
+reborrows without introducing source lifetime predicates.
 
 Change arguments reserve before later argument evaluation and activate at
 successful call entry. Compatible shared reads are allowed during reservation;
@@ -48,13 +55,16 @@ kills the active reborrow unless projected return backing carries it onward.
 MutableSpan[T] and similar values are MoveOnly write tokens. Passing them
 creates an exclusive reborrow; assignment moves them. Look access to a stored
 exclusive view yields at most a shared downgrade. APIs may return multiple
-exclusive views only with authenticated disjointness facts.
+exclusive views only with authenticated `Disjoint` facts.
+
+## Boundary relation algebra
 
 Backing asks which storage must remain valid. It is distinct from ownership,
-allocation, and effects. The local solver may use detailed origins, loans, and
-CFG points, but exported/bodyless/interface/foreign boundaries normalize into
-one small closed algebra over receiver, parameters, result, fields, sum payloads,
-and associated paths:
+allocation, effects, and access summary. The local solver may use detailed
+origins, loans, CFG points, path predicates, partitions, and provenance, but
+exported/bodyless/interface/foreign boundaries normalize into one small closed
+algebra over receiver, parameters, result, fields, sum payloads, and associated
+paths:
 
 - `Owned(place)`;
 - `SharedBorrow(place, finite sources)`;
@@ -64,18 +74,95 @@ and associated paths:
 - `RetainedUntil(place, owner or operation)`;
 - `GenerationBound(place, binder or owner)`;
 - `NoSuspendWhileLive(place)`;
-- `CrossingRequirement(place, fact)`.
+- `CrossingRequirement(place, fact)`;
+- `Disjoint(place, place)`.
+
+`Disjoint` means the two named public places cannot overlap under the published
+contract. It exists so independently returned exclusive views remain usable
+through interfaces and source-free `.bki`. It is not a general proposition or
+user theorem language.
 
 Finite source sets are canonical and stable-sorted; there is no arbitrary user
-theorem language or public outlives syntax. Body-bearing declarations infer a
-reducible public summary unless source pins it. Bodyless/interface/foreign
-declarations must provide sufficient facts. An exported relationship that
-cannot reduce must return ownership, redesign the API, or use an authenticated
-unsafe/trusted boundary; private arbitrary provenance never enters `.bki`.
+outlives syntax, proof term, quantifier, or relation theorem language.
+Body-bearing declarations infer a reducible public summary unless source pins
+it. Bodyless/interface/foreign declarations must provide sufficient facts. An
+exported relationship that cannot reduce must return ownership, redesign the
+API, or use an authenticated unsafe/trusted boundary; private arbitrary
+provenance never enters `.bki`.
 
 Associated `relation Name = ...;` descriptors are compile-time-only normalized
 values over this algebra. They project through `.bki` and let interfaces such as
 Iterator express lending generically without runtime data or lifetime variables.
+
+## Access summaries and view-like callable contracts
+
+Place sensitivity survives calls through a separate finite `AccessSummary`.
+This is not another relation algebra. It records which public places a callable
+may Look, Change, Take, invalidate, or retain.
+
+Body-bearing functions normally infer the narrowest stable summary needed by
+callers. A bodyless/interface/foreign boundary states a summary only when the
+coarse parameter disposition would reject useful composition. The power-road
+source form uses the existing fact-clause family, for example:
+
+```buk
+func Bump(change self)
+    [access change self.Counter];
+```
+
+The exact normalized summary, not spelling, is projected and API-diff relevant.
+An implementation/specialization may use fewer places than its published
+ceiling, never more.
+
+This permits a live loan of `self.Config` while calling a method whose contract
+changes only `self.Counter`, without introducing Rust-style view-type syntax or
+place lifetime names in ordinary source.
+
+## Disjointness and partitions
+
+Buk proves useful separation with a bounded compiler-owned domain rather than a
+general SMT solver. Proof sources include:
+
+- distinct non-overlapping fields;
+- constant distinct fixed-array indices;
+- checked non-overlapping half-open ranges;
+- branch inequalities already established by normal control flow;
+- authenticated split-view APIs;
+- chunk/partition APIs with exact extent/stride contracts;
+- iterator or structured-parallel partition owners that prove unique
+  non-overlap;
+- authenticated trusted/FFI facts where necessary.
+
+The arithmetic domain is intentionally finite: constants, checked `usize`
+affine bounds/intervals, and canonical range relationships. When separation
+cannot be proven, the user restructures through a split/partition API or uses an
+explicit unsafe/trusted boundary. There is no source proof script.
+
+```buk
+let (left, right) = values.SplitAtMut(mid);
+Use(change left);
+Use(change right); // accepted through authenticated Disjoint(left, right)
+```
+
+Partition IDs, range-analysis state, and proof traces are local compiler facts;
+only stable `Disjoint` conclusions cross package boundaries.
+
+## Discriminant-sensitive places and strong updates
+
+Sum payload places are conditioned on the proven active case. Pattern/match/`is`
+refinement may therefore borrow the active payload without conservatively
+aliasing inactive payloads. A case transition is a strong update and
+invalidates every dependent old-payload place.
+
+A strong update requires exclusive authority and every old-state loan/resource
+obligation to be dead, transferred, or discharged. Partial move followed by
+reinitialization and fallible construction use the same rule; no update silently
+forgets MustDrop state.
+
+This precision is compiler-internal. Source does not spell discriminant
+predicates or typestate proofs.
+
+## Backing, generations, and internal backing
 
 Containers of borrowed values carry both their storage and element/key/value
 backing. Growth, reset, rewind, release, owner movement, pool generation reuse,
@@ -89,29 +176,53 @@ view blocks owner relocation when relocation would change the addressed place.
 Stability is derived from layout/backing/invalidators; Buk adds no public
 StableAddress annotation and no Pin.
 
-`Iter` produces shared loans, `Mut` one exclusive loan advanced by each
-`Next`, and `IntoIter` ownership. Adapters preserve source provenance;
-`Collect` creates backing only through explicit target storage.
+Buk may safely store a view backed by another place of the same logical owner
+when construction proves all of the following:
+
+1. backing is initialized before the internal view is created;
+2. `BackedBy`/generation/invalidator truth is authenticated;
+3. moving the public owner does not move the addressed backing, or relocation of
+   that owner is blocked while the internal view is live;
+4. cleanup destroys dependents before backing;
+5. partial construction/failure cannot publish an incompletely bound owner;
+6. Take/field replacement/strong update cannot invalidate backing while the
+   stored view remains live.
+
+The paved case is a movable handle over separately allocated stable backing.
+Inline self-reference in a freely movable aggregate remains rejected when
+relocation can change the addressed place. This provides useful internal
+references through Buk's existing backing model rather than a universal `Pin`
+wrapper or self-lifetime syntax.
+
+## Iteration and forwarding
+
+`Iter` produces shared loans, `Mut` one exclusive loan advanced by each `Next`,
+and `IntoIter` ownership. Adapters preserve source provenance; `Collect` creates
+backing only through explicit target storage.
+
+Iterator protocols may additionally carry an authenticated unique-partition
+fact when a later parallel consumer truly needs independent mutable items. This
+is not a second ParallelIterator protocol and does not imply parallel execution
+by itself.
 
 When an escaping view has a canonical `ToOwned` relation, diagnostics may
-suggest `view.ToOwned(in: ...)` and name the new owning type. They do not
-blindly suggest Clone or Shared. A `Shared.Get()` view crosses await only while
-a strong claim remains live and backing/Share requirements hold. Send is
-required only for an actual relocation or cross-context edge.
+suggest `view.ToOwned(in: ...)` and name the new owning type. They do not blindly
+suggest Clone or Shared. A `Shared.Get()` view crosses await only while a strong
+claim remains live and backing/Share requirements hold. Send is required only
+for an actual relocation or cross-context edge.
 
 Clone and ToOwned remove source backing but introduce destination backing. If
 that destination is too short for an escape, diagnostics name it and require a
 longer-lived explicit destination.
 
-A pending operation retains loans until terminal completion or cancellation
-drain. It blocks conflicting access, movement, cleanup, reset, and rewind.
-A value crosses await only if frame backing, exclusive-loan, operation,
-resource, crossing, ThreadLocal, and NoSuspend facts prove validity. Scratch
-never crosses await. NoSuspend is checked by CFG last-use: a guard released
-before await is accepted even if declared earlier.
+## Suspension, operations, FFI, and concurrency
 
-The compiler's [relation solver](../compiler/borrow-solver.md) produces these
-decisions and source-linked witnesses.
+A pending operation retains loans until terminal completion or cancellation
+drain. It blocks conflicting access, movement, cleanup, reset, and rewind. A
+value crosses await only if frame backing, exclusive-loan, operation, resource,
+crossing, ThreadLocal, and NoSuspend facts prove validity. Scratch never crosses
+await. NoSuspend is checked by CFG last-use: a guard released before await is
+accepted even if declared earlier.
 
 Foreign retention creates the same typed loan/backing relations. A registration
 or operation owner bounds the loan and blocks invalidating transfer, mutation,
@@ -120,8 +231,8 @@ typed next-call/mutation/generation/release invalidators. Callback contexts and
 pending foreign buffers remain live until honest unregister or terminal drain.
 
 StringView, Grapheme, text iterator items, and builder AsView carry source
-backing. Builder mutation/growth/Build/cleanup and reset/rewind invalidate.
-A live builder view prevents Build. Formatting expressions carry capture loans
+backing. Builder mutation/growth/Build/cleanup and reset/rewind invalidate. A
+live builder view prevents Build. Formatting expressions carry capture loans
 and cannot escape or cross await without independently owned captures.
 
 Scoped native children use the same relations. A child capture remains live
@@ -131,20 +242,44 @@ arena views may cross by Share plus scoped proof, and split mutable views may
 cross only with authenticated disjointness. Guard-derived views are backed by
 their guard and all end at consuming Release.
 
+## Static provenance continuity
+
+Safe/raw transitions retain a compiler-internal provenance lineage when the
+operation preserves one. A safe view reconstructed from a raw value requires all
+ordinary proof classes:
+
+```text
+provenance
++ live backing
++ extent
++ initialization
++ alignment
++ access authority
+```
+
+Supported raw projection/arithmetic/reinterpretation preserves lineage only
+when its defined semantics justify it. Integer/opaque-foreign round trips and
+unsupported transformations lose static provenance; numerical address equality
+alone cannot re-create a safe view. Re-establishing a claim requires the
+existing explicit unsafe operation or authenticated foreign/trusted evidence.
+
+Provenance IDs and lineage never enter public `.bki`; only stable backing/
+relation/ABI facts do. This is a compile-time proof story, not a claim that
+arbitrary unsafe code is safe. Optional dynamic alias/provenance checking is a
+separate paranoid/debug-runtime design question.
+
 ## Design-cemented normal relation presentations
 
-The exact atom algebra above remains the only semantic truth. The post-Phase-5
-source migration adds a small presentation layer for common rare bodyless/public
-boundaries; local and body-bearing borrowing remains inferred.
-
-Final normal source may state:
+The exact atom algebra above remains semantic truth. Normal source uses a small
+presentation layer for common rare bodyless/public boundaries; local and
+body-bearing borrowing remains inferred.
 
 ```buk
 func View(self): StringView
     [relation result = .SharedFrom(self)];
 ```
 
-The initial presentations are:
+The normal presentations are:
 
 ```text
 .SharedFrom(source)
@@ -156,11 +291,11 @@ The initial presentations are:
 
 They normalize to shared/exclusive borrow + backing, optional next-conflicting-
 Change invalidation, or RetainedUntil respectively. They are compiler-known,
-not user-extensible, and do not form a source algebra with `+`, `-`, quantifiers,
-or composition operators.
+not user-extensible, and do not form a source algebra with operators,
+quantifiers, or composition.
 
-A boundary may use one presentation plus exact additional atoms when the common
-loan shape needs another independent fact:
+A boundary may use one presentation plus exact additional atoms when another
+independent fact is required:
 
 ```buk
 func GenerationView(self): Span[u8]
@@ -170,17 +305,17 @@ func GenerationView(self): Span[u8]
     ];
 ```
 
-This avoids a combinatorial preset family such as SharedGenerationUntilChange.
-When no presentation fits, the existing exact finite atom list remains the power
-road. Associated `relation Name = ...;` continues to own generic lending and may
-be applied symbolically; concrete presentation presets do not replace it.
+Likewise, split-view boundaries may project exact `Disjoint` atoms when caller
+correctness requires them. No combinatorial presentation family is added.
+Associated `relation Name = ...;` continues to own generic lending and may be
+applied symbolically; concrete presentation presets do not replace it.
 
-Body-bearing source normally writes no relation clause. `buk explain borrow`
-should render both a canonical source-ready presentation when one exists and the
-normalized exact atoms/witness. `.bki` equality, hashing, trust, and API diff are
-based on normalized facts; changing only equivalent presentation spelling is
-not a semantic API change.
+Body-bearing source normally writes no relation or access clause. `buk explain
+borrow` renders a canonical source-ready presentation when one exists, the
+normalized exact atoms/access summary, and the shortest missing-proof witness.
+`.bki` equality, hashing, trust, and API diff are based on normalized facts;
+changing only equivalent presentation spelling is not a semantic API change.
 
-These presentations are implemented by the mandatory Phase-5R gate. Until that
-migration lands, the current compiler's exact fact spelling remains executable
-evidence; Phase 6+ must use the final presentation model after the gate.
+The compiler's [relation solver](../compiler/borrow-solver.md) produces these
+decisions. The Phase-8 precision finish and acceptance are owned by
+[Borrow Checker Finishing Story](../roadmap/borrow-checker-finishing.md).
