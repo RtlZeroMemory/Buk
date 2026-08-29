@@ -1,15 +1,14 @@
 # Canonical Buk for Coding Agents
 
-**Status:** target doctrine for the mandatory post-Phase-5 ergonomics
-reconciliation. While Phase 5 STD/Rift is active, follow `AGENTS.md` and the
-currently implemented source surface; do not introduce post-reconciliation
-syntax into the active goal. After the reconciliation gate lands, this becomes
-the default source doctrine for repository-authored Buk and AI agents.
+**Status:** canonical repository source doctrine after the validated Phase-5R
+Normal-Buk reconciliation. Follow the currently implemented capability surface;
+future-phase syntax/design examples in docs are not implementation claims.
 
 Normative semantics remain in the language/compiler/Std owners. The cross-cutting
-final source target is [Normal-Source Ergonomics](language/source-ergonomics.md),
-and repository style remains owned by
-[development/buk-code-standards.md](development/buk-code-standards.md).
+source target is [Normal-Source Ergonomics](language/source-ergonomics.md),
+metaprogramming is owned by
+[Metaprogramming](language/metaprogramming.md), and repository style remains
+owned by [development/buk-code-standards.md](development/buk-code-standards.md).
 
 The governing rule is:
 
@@ -60,8 +59,6 @@ The governing rule is:
 
 ## Storage
 
-After the post-Phase-5 migration:
-
 - write `in:` at the first ownership/materialization boundary;
 - declare `in: Allocator storage` only when the function forwards one
   caller-selected ownership destination;
@@ -98,7 +95,7 @@ choose with in: -> forward -> owner remembers
 - Consuming traversal: `for item in take values`.
 - Possible-suspension traversal: `await for`.
 - For a body-bearing custom iterator, normally write state + exact `Next` +
-  `conform X to Iterator;` after the reconciliation lands.
+  `conform X to Iterator;`.
 - Add explicit Item/Error/ItemRelation only when `buk explain iterator` proves
   one conclusion cannot be inferred.
 - Do not introduce generator/yield or a second async/lending iterator protocol.
@@ -130,15 +127,74 @@ Finish/Commit/Stop semantics.
 ## Generics and interfaces
 
 - Omit generic call arguments when principal local inference uniquely determines
-  them after the reconciliation lands.
+  them.
 - Keep public `requires` constraints explicit.
 - Keep explicit nominal `conform`.
 - Keep static generic, `opaque`, and `erased` boundaries distinct.
 - Use erased dispatch only for real runtime heterogeneity.
 - Do not infer general associated items; Iterator is the narrowly sealed
   protocol-specific exception.
-- Do not reach for HKT/type lambdas until a first-order abstraction genuinely
-  cannot express the API.
+- For HKT, preserve exact constructor identity/arity; do not fake higher kinds
+  with wrappers or erased dictionaries.
+- Type lambdas remain evidence-gated; use partial constructors/named aliases when
+  they express the abstraction cleanly.
+
+## Metaprogramming
+
+The final design principle is:
+
+> **Metaprogram against meaning, not syntax.**
+
+Keep the public escalation small:
+
+```text
+ordinary value computation -> normal function in const-required context
+common generated behavior  -> @derive(...)
+custom target-local derive  -> meta func(DeriveInput, ...) -> Declarations
+staged domain expression    -> expr |...| ...
+package generation          -> expand + explicit PackageSet indexed queries
+```
+
+Rules for agents:
+
+- Do not mark ordinary table/hash/parser/static-value functions `meta`; ordinary
+  deterministic functions are dual-use compile-time functions when the current
+  implemented evaluator admits them.
+- Do not invent `const func`, `IsCompileTime()`, public `MetaValue[T]`, root
+  `DeriveView`, `ProgramView`, `DeclSet`, `ArtifactSet`, or a mirrored builder
+  AST. These are explicitly rejected by the frozen design.
+- User derives receive `DeriveInput`; semantic type information lives in
+  `TypeView`/nested stable views; output is `Declarations` built primarily by
+  typed `quote` and small semantic fragments.
+- Derives are add-only. Never generate hidden fields/layout/state, replace an
+  existing body, reopen another type, or emit into another package.
+- Use stable semantic facts (ownership/resource, failure, execution, public
+  relations/crossing, HKT/conformance identity, authenticated FFI treaty facts)
+  to choose generated source shape; do not attempt to reproduce local borrow/
+  cleanup analysis in the generator.
+- Generated Buk must pass the ordinary compiler. Never add a generator-only API
+  that asserts Copy, Send/Share/Sync, backing, cleanup, execution, no_panic, or
+  FFI safety.
+- `quote` is the primary code-construction road. Small `Requirement`, `Name`,
+  `TypeRef`, metadata/source-anchor fragments are fine; a complete parallel AST
+  builder hierarchy is not.
+- `expr |...| ...` is the explicit code-reification road for providers such as
+  SQL/shaders/validation/compute. Never expose arbitrary normal bodies/HIR/MIR
+  to make a DSL easier.
+- Package-level generation uses an explicit `PackageSet` and indexed queries
+  such as `Types().WithMetadata[T]().PublicOnly()`. Never scan an implicit whole
+  workspace.
+- Meta artifacts are logical name/content outputs and inputs are declared
+  `MetaInput` values. Never grant ambient filesystem/environment/network/process
+  authority to ordinary meta.
+- Respect immutable generation rounds: same-round sibling output is invisible;
+  outputs admit atomically; generation cycles are errors.
+- Preserve exact query-read granularity and source-free semantics. Do not make a
+  broad package/type read merely because implementation is easier.
+
+The source grammar may reserve a future meta form before it is implemented. Do
+not use a designed-only form in production Buk until the capability ledger and
+compiler actually validate it.
 
 ## Execution and resources
 
@@ -157,6 +213,9 @@ Finish/Commit/Stop semantics.
 - Unsafe does not mean "make the compiler accept this".
 - Retained foreign borrowing uses the same ordinary relation/backing truth.
 - Do not replace safe ownership with raw pointers to bypass diagnostics.
+- Smart FFI meta, when implemented, consumes authenticated Phase-7 Raw/treaty
+  facts; never infer safe ownership/nullability/cleanup from symbol names or
+  pointer shape.
 
 ## Escalation levels
 
@@ -164,23 +223,25 @@ Finish/Commit/Stop semantics.
 
 Ordinary data, functions, let/limited var, if/match/is, loops, ordinary generics,
 views, change/take, typed failure, use, one storage destination, one Iterator,
-and direct/await calls.
+direct/await calls, and ordinary functions used in const contexts.
 
 ### Level 1 — Boundary Buk
 
 One explicit relation presentation, explicit generic argument, explicit
-Iterator associated value, opaque static return, or multiple storage domains.
+Iterator associated value, opaque static return, multiple storage domains, or a
+common `@derive`.
 
 ### Level 2 — Power-road Buk
 
 Exact relation atoms, associated relation application, erased dispatch,
-selectable operations, retained buffers, specialized execution contracts, and
-advanced structured concurrency.
+selectable operations, retained buffers, specialized execution contracts,
+advanced structured concurrency, custom `DeriveInput` meta and provider `expr`.
 
-### Level 3 — Treaty/generative Buk
+### Level 3 — Treaty/generative/package-meta Buk
 
-Unsafe, C/FFI treaties, ABI/layout authority, HKT/type lambdas, typed meta, and
-generative domains.
+Unsafe, C/FFI treaties, ABI/layout authority, HKT/type lambdas, explicit
+`PackageSet`/`expand`, logical meta artifacts, target-bound meta, and generative
+domains.
 
 Do not escalate because a lower level feels verbose. Escalate only when the API,
 compiler, public/bodyless boundary, or domain genuinely requires the capability.
@@ -199,5 +260,5 @@ write Normal Buk
 
 When available, use the structured check/explain/fix/test forms specified by
 `language/source-ergonomics.md`. Do not guess relation atoms, allocator
-forwarding, Iterator associated values, or ownership repairs when the compiler
-can explain them.
+forwarding, Iterator associated values, ownership repairs, meta authority, or
+FFI treaty facts when the compiler can explain them.
