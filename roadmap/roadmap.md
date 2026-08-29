@@ -77,6 +77,11 @@ dependency-ready Std.Memory contracts. Safe source cannot fabricate views or
 move through them, and raw HIR/MIR relation and source-map forgeries fail
 closed. Phase 3 is complete.
 
+Phase 3 deliberately shipped the correct one-solver foundation rather than
+waiting for every precision feature. Its later precision closure is the
+Phase-8 `BORROW-FINISH-001` gate described below; that gate extends the same
+solver and does not invalidate Phase-3 evidence.
+
 ## Phase 4 — projection core
 
 Deliver stable cache-boundary keys, declaration index, relation chunks,
@@ -100,7 +105,9 @@ canonical tooling synthesis. Phase 4 is complete.
 
 Phase 5R extends the validated projection protocol with the StorageDestination
 parameter role and source-shorthand origins while preserving fully explicit
-normalized semantic truth for source-free consumers.
+normalized semantic truth for source-free consumers. `BORROW-FINISH-001` later
+adds normalized `Disjoint(place,place)` relation truth and public callable
+AccessSummary without exposing local path/partition/provenance proof state.
 
 ## Phase 5 — Std core and Rift dogfood
 
@@ -236,16 +243,47 @@ x64 core, source-free boundary, and native corpus are recorded in
 
 ## Phase 8+ — advanced power
 
-Implement, in dependency order: HKT and constructor interfaces; type lambdas if
-dogfood still justifies them; specialization; Shared/Weak; broader channels,
-synchronization, native threads, and lock-order analysis; then the frozen
-semantic-meta vertical from ordinary dual-use const evaluation through
-compiler-known derives/typed metadata, restricted `DeriveInput`/`TypeView`,
-typed quotation and `Declarations`, provider expressions, explicit `expand`
-with `PackageSet` indexed semantic queries, logical artifacts, exported/source-
-free compile-time executables, and Smart FFI generation; then open sums,
-generative domains, TZDB/globalization, portable/ISA SIMD and semantic vector
-planning, parallel iteration, and measured LTO/PGO.
+Implement in dependency order:
+
+1. HKT and constructor interfaces;
+2. type lambdas only if dogfood still justifies them;
+3. sealed specialization;
+4. **`BORROW-FINISH-001` — advanced borrow precision gate**;
+5. Shared/Weak;
+6. broader channels, synchronization, native threads, atomics and lock-order
+   analysis;
+7. the frozen semantic-meta vertical from ordinary dual-use const evaluation
+   through compiler-known derives/typed metadata, restricted
+   `DeriveInput`/`TypeView`, typed quotation and `Declarations`, provider
+   expressions, explicit `expand` with `PackageSet` indexed semantic queries,
+   logical artifacts, exported/source-free compile-time executables, and Smart
+   FFI generation;
+8. open sums and generative domains;
+9. TZDB/globalization;
+10. portable/ISA SIMD and semantic vector planning;
+11. parallel iteration;
+12. measured LTO/PGO.
+
+### BORROW-FINISH-001
+
+This mandatory Phase-8 gate is frozen in
+[Borrow Checker Finishing Story](borrow-checker-finishing.md). It keeps the
+validated Phase-3 Polonius-family fixed-point solver and completes it with full
+edge/path-sensitive conditional reborrowing; inferred/projected public
+AccessSummary; bounded compiler-owned disjointness/partition proofs;
+discriminant-sensitive payload places and strong updates; stable internal
+backing without `Pin`; and static raw-pointer provenance continuity.
+
+The public relation algebra gains only `Disjoint(place, place)`. AccessSummary
+is a separate finite callable contract. No path predicate, partition ID,
+provenance ID, solver graph, SMT theorem language, fractional permission syntax,
+place-lifetime syntax, or runtime borrow state becomes normal source.
+
+The gate occurs before Shared/Weak/concurrency so later ownership, retained
+callbacks, partitioned parallelism, and semantic meta all reuse the one finished
+borrow model rather than accumulating feature-specific alias checkers. Runtime
+paranoid/sanitizer instrumentation is a separate later design question and is
+not part of this zero-runtime-cost static gate.
 
 The meta architecture is frozen in
 [Semantic Metaprogramming Architecture Freeze](meta-architecture-freeze.md).
@@ -254,7 +292,7 @@ There is no public `MetaValue[T]`, root `DeriveView`, broad `ProgramView`,
 build-script authority. Ordinary const computation remains ordinary Buk;
 provider `expr` is the bounded code-reification road; package expansion is
 explicit/indexed/exact-read tracked; all generated declarations re-enter normal
-semantic admission. These are accepted architecture, not implementation claims.
+semantic admission.
 
 The post-Phase-5 source doctrine applies throughout: first-order generic calls
 use principal local inference where unique; HKT/type-lambda ambiguity remains
