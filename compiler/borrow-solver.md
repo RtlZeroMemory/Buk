@@ -1,51 +1,85 @@
 # Borrow Solver
 
 This document owns the typed least-fixed-point solver for borrowing,
-invalidation, resource obligations, and suspension crossing. Language rules
-are in [borrowing](../language/borrowing.md) and
-[ownership](../language/ownership.md).
+invalidation, disjointness, access summaries, provenance, resource obligations,
+and suspension/concurrency crossing. Language rules are in
+[borrowing](../language/borrowing.md) and [ownership](../language/ownership.md).
+The Phase-8 precision closure is scheduled by
+[Borrow Checker Finishing Story](../roadmap/borrow-checker-finishing.md).
 
-The solver is a typed stratified least-fixed-point relation engine. It is
-neither lexical approximation nor chronological event/name scanning.
+The solver is one typed stratified least-fixed-point relation engine. It is
+neither lexical approximation nor chronological event/name scanning, and the
+Phase-8 finish does not introduce a second checker.
+
+## Typed identities
 
 Revision-owned typed IDs include Body, Block, Point, Edge, Place, Projection,
 Origin, Loan, Resource, Obligation, Backing, Region, Generation, Mark,
-SharedClaim, Cell, and PendingOperation.
-Text ownership adds a typed Builder identity.
-FFI adds typed Retention, Invalidator, OwnershipToken, and EndCause identities;
-they participate in this same solver and cannot be mixed across snapshots.
+SharedClaim, Cell, PendingOperation, Builder, Retention, Invalidator,
+OwnershipToken, EndCause, ExecutionContext, Scope, Child, Lock, Guard,
+LockPartition, SynchronizationCapability, ChannelTransfer, Permit,
+PendingSynchronization, GenerativeDomain, Provenance, Partition, and
+AccessSummary.
+
+These are local implementation truth. Snapshot-local IDs never enter source or
+`.bki`.
+
+## Public boundary truth
+
+Export, bodyless/interface/foreign declarations, generic capsules, projection,
+API diff, stable meta views, and ordinary tooling consume one finite boundary
+relation algebra over public places:
+
+```text
+Owned(place)
+SharedBorrow(place, finite sources)
+ExclusiveBorrow(place, source)
+BackedBy(place, finite sources)
+InvalidatedBy(place, boundary event)
+RetainedUntil(place, owner or operation)
+GenerationBound(place, binder or owner)
+NoSuspendWhileLive(place)
+CrossingRequirement(place, fact)
+Disjoint(place, place)
+```
+
+`Disjoint` is the sole Phase-8 relation-algebra extension. It lets separately
+returned exclusive views preserve non-overlap across source-free boundaries.
+Internal path predicates, partition IDs, provenance IDs, loan ancestry, range
+state, and proof traces never project.
+
+Associated `relation` descriptors remain compile-time values closed over this
+algebra. Import expands verified descriptors into local facts; export normalizes
+inferred/asserted facts back to it and rejects, owns, redesigns, or requires an
+authenticated unsafe/trusted treatment for irreducible provenance.
+
+Callable access is deliberately separate from relation truth. `AccessSummary`
+contains finite normalized public place sets for:
+
+```text
+Look
+Change
+Take
+Invalidate
+Retain
+```
+
+Body-bearing declarations infer summaries; bodyless/interface/foreign
+boundaries state a sufficient ceiling only where coarse whole-parameter access
+would be unnecessarily restrictive. Public summaries project and participate in
+API diff. Implementations/specializations may be narrower, never broader.
+
+## Canonical baseline inputs
 
 Verified inputs include CFG edges; place prefix/overlap; origin liveness and
-internal subset flow; loan issue/kill; Change reservation/activation; reads,
-writes and moves; backing membership and invalidation; resource
-required/transferred state; StorageReclaim ownership/transfer; cleanup
-arm/disarm; fallible-Take failure-edge disposition; exit kind; pending operation
-issue/drain; await; and crossing requirements.
+subset flow; loan issue/kill; Change reservation/activation; reads, writes and
+moves; backing membership and invalidation; resources and obligations;
+StorageReclaim ownership/transfer; cleanup arm/disarm; fallible-Take failure-edge
+disposition; exit kind; pending operation issue/drain; await; crossing; FFI
+retention; Shared/Weak claims; builder views; concurrency; and generative-domain
+facts.
 
-The detailed graph is local implementation truth, not public API. Export,
-bodyless/interface/foreign declarations, generic capsules, projection, API diff,
-and ordinary LSP consume only one closed finite boundary algebra over receiver,
-parameters, result, fields/case payloads, and associated paths: Owned,
-SharedBorrow from a canonical stable-sorted finite source set, ExclusiveBorrow,
-BackedBy, InvalidatedBy, RetainedUntil, GenerationBound, NoSuspendWhileLive,
-and CrossingRequirement. Associated `relation` descriptors are compile-time
-values closed over this algebra. Import expands verified descriptors into local
-facts; export normalizes inferred/asserted facts back to it and rejects, owns,
-or requires unsafe/trusted treatment for irreducible provenance. LoanId,
-OriginId, RegionId, and PointId never cross that boundary.
-
-Iterator descriptors have exactly five source presets. `.Independent` expands
-to no item borrow/backing atoms. `.StableShared` expands to SharedBorrow and
-BackedBy from the authenticated iterator source and backing closures,
-respectively, without a next-Change invalidator. `.SharedLend` adds invalidation
-by the next successfully activated conflicting Change. `.ExclusiveLend` expands
-to ExclusiveBorrow from the source closure, BackedBy from the backing closure,
-and the next conflicting Change invalidator, so NLL must kill the item before
-later activation. `.Forwarded` must authenticate and normalize to the exact
-existing finite descriptor before specialization/export. `.Borrowed`, opaque
-forwarded tags, forged closures, and unnormalized descriptors reject.
-
-Canonical inputs include:
+Representative canonical relations include:
 
 ```text
 cfg_edge(Point, Point)
@@ -109,128 +143,241 @@ take_failure_disposition(Call, Resource, FailureEdge, Disposition)
 iterator_item_relation(Iterator, RelationDescriptor)
 ```
 
+## Iterator relation presets
+
+Iterator descriptors retain the existing five presets.
+
+- `.Independent` adds no item borrow/backing atoms.
+- `.StableShared` adds SharedBorrow/BackedBy from authenticated source/backing
+  closures without a next-Change invalidator.
+- `.SharedLend` adds invalidation by the next successfully activated conflicting
+  Change.
+- `.ExclusiveLend` adds ExclusiveBorrow/BackedBy plus the next conflicting
+  Change invalidator.
+- `.Forwarded` must authenticate and normalize to the exact existing finite
+  descriptor before specialization/export.
+
+`.Borrowed`, opaque forwarded tags, forged closures, and unnormalized
+descriptors reject.
+
+The Phase-8 finish may attach an authenticated unique-partition conclusion to an
+Iterator/partition owner where later parallel consumers require independent
+mutable items. It does not introduce another iterator protocol.
+
+## Baseline fixed-point semantics
+
 Reachability propagates liveness over CFG edges until a kill; subset propagates
 loan containment; overlap plus live active/reserved loans derives conflicts;
 region-child/backing close transitively; ancestor/generation invalidation
 conflicts with live dependents. Obligation transfer removes the source carrier
 and adds the target at that point. Invocation completion kills a reborrow unless
-returned backing carries it. Weak upgrade creates a strong claim only while the
-object is live. Await validity checks every live backing/loan/resource/pending
-operation, NoSuspend liveness, and the selected executor's relocation,
-ThreadLocal, and Send requirements. Share/Sync are required only by an actual
-concurrent observation/mutation relation; a nonmigrating local await does not
-require Send.
+returned backing carries it.
 
-Rewind invalidates exactly `backing_after_mark` and descendant backing; reset
-advances generation and invalidates all prior marks, children, and descendants.
+Change reservation conflicts with transfer, write, invalidation, active
+exclusive, and overlapping reservation; compatible shared reads may occur until
+activation. Successful call entry activates. Failed argument evaluation does
+not.
+
+Rewind invalidates exactly backing after the mark and descendant backing; reset
+advances generation and invalidates prior marks, children, and descendants.
+
 An operation's loans/backing remain live through cancel request and terminal
-completion until `operation_drained_at`. Every strong/weak MustDrop claim reaches
-exactly one transfer or discharge, and Shared-backed views require a live strong
-claim. Runtime atomics decide Upgrade; the solver consumes only its success fact.
+completion until `operation_drained_at`. Cancellation request never proves
+ownership/loan release. Every ExternalCompleter reaches exactly one completion or
+abandonment, and abandonment requires matching operation terminal/drained truth.
+
+Every fallible Take resource has exactly one failure-edge disposition: Returned,
+Transferred, Discharged, or Committed. Missing, conflicting, or assumed
+disposition rejects. StorageReclaim follows the final storage owner
+independently of MustDrop/use/graceful-finalization obligations.
+
+## Phase-8 layer A: edge/path-sensitive conditional loans
+
+The finishing solver preserves conditional origin/loan state on CFG edges rather
+than always joining it at the nearest point. Logical relations may include:
+
+```text
+edge_reachable(Edge)
+origin_live_on_edge(Origin, Edge)
+subset_on_edge(Origin, Origin, Edge)
+origin_contains_on_edge(Origin, Loan, Edge)
+loan_live_on_edge(Loan, Edge)
+loan_killed_on_edge(Loan, Edge)
+```
+
+The exact storage algorithm is implementation policy; these names describe
+semantic obligations, not a required Datalog encoding.
+
+A loan returned or propagated on branch A therefore does not become live on
+mutually exclusive branch B. Loop backedges retain only loans actually needed by
+the successor iteration. This layer must accept conditional get-or-insert,
+branch-local mutable reborrows, linked traversal, lending filters, and equivalent
+failure/Panic CFGs without weakening safety.
+
+Cheap point-level analysis remains a valid fast path. Edge-sensitive solving is
+demand-driven for bodies where coarse joining creates a potential conflict.
+
+## Phase-8 layer B: access summaries
+
+HIR produces public-place access facts from actual resolved places. Summary
+inference closes nested calls only through their published summaries and
+produces the narrowest stable callable ceiling.
+
+Representative local inputs:
+
+```text
+access_look(Body, Place)
+access_change(Body, Place)
+access_take(Body, Place)
+access_invalidate(Body, Place)
+access_retain(Body, Place)
+call_access_summary(Call, AccessSummary)
+```
+
+A call conflicts with a live loan only when the summary's relevant place set
+overlaps it. Unknown/bodyless access without an explicit summary remains
+conservative.
+
+Summary minimization is structural and stable; it must not depend on accidental
+private call topology or optimizer decisions. Public equal-summary cutoff avoids
+dependent invalidation when an implementation changes without widening access.
+
+## Phase-8 layer C: finite disjointness/partition solving
+
+Disjointness is proved from a bounded fact domain. Internal relations may
+include:
+
+```text
+places_disjoint(Place, Place, Witness)
+partition_of(Partition, Place)
+partition_member(Partition, Place)
+range_of_place(Place, Start, End)
+value_interval(Value, Min, Max)
+value_not_equal(Value, Value, PointOrEdge)
+```
+
+Accepted witnesses are compiler-owned finite cases: distinct fields, constant
+distinct indices, proven non-overlapping checked ranges, split APIs,
+chunk/stride contracts, iterator unique partitions, structured parallel
+partitions, or authenticated boundary facts.
+
+The range engine handles only checked `usize` constants/affine bounds/intervals
+and control-flow inequalities needed for overlap decisions. No general SMT,
+nonlinear theorem prover, user proof terms, or arbitrary proposition engine is
+admitted.
+
+Disjointness is queried only after ordinary place overlap reports a conflict that
+a partition proof may discharge.
+
+A source-free `Disjoint` atom is treated as hostile safety-critical input and
+must pass structural consistency/authentication before local admission.
+
+## Phase-8 layer D: discriminant-sensitive places and strong updates
+
+The solver tracks active-case refinement and initialization state:
+
+```text
+variant_active_at(Place, Case, Point)
+variant_refined_on_edge(Place, Case, Edge)
+strong_update_at(Place, OldCase, NewCase, Point)
+place_initialized_at(Place, Point)
+place_uninitialized_at(Place, Point)
+```
+
+Payload places from mutually exclusive cases do not coexist unless the control
+flow actually merges values that preserve both dependencies. Case transition is
+a strong update and kills old-payload place facts only after proving every
+associated loan/resource obligation is dead, transferred, or discharged.
+
+Partial move/reinitialization, fallible construction, cleanup, and generated
+protocol/state-owner code use the same state facts. Strong update never erases a
+MustDrop obligation.
+
+## Phase-8 layer E: stable internal backing
+
+No new public reference type is introduced. Existing BackedBy,
+GenerationBound, invalidator, place-relocation, and cleanup facts are extended to
+validate owners containing views into their own logical payload.
+
+Construction admits internal backing only when:
+
+```text
+backing initialized before dependent view
++ authenticated BackedBy/generation/invalidator
++ addressed backing remains stable under allowed owner movement
++ dependent cleanup precedes backing cleanup
++ partial construction cannot publish an invalid owner
++ Take/update cannot invalidate backing while dependent remains live
+```
+
+A movable handle to separately allocated stable payload is the intended paved
+case. Inline self-reference remains rejected when moving the aggregate would
+change the addressed place. The solver does not create `Pin`, a pinned bit, or a
+self-lifetime.
+
+## Phase-8 layer F: static provenance continuity
+
+Add internal provenance lineage for addresses/views derived from authenticated
+places:
+
+```text
+place_provenance(Place, Provenance)
+raw_pointer_provenance(RawValue, Provenance)
+provenance_derived(Provenance, Provenance)
+provenance_exposed(Provenance, Point)
+provenance_lost(RawValue, Point)
+```
+
+Supported projection/arithmetic/reinterpretation preserves lineage only when its
+specified semantics permit it. Integer/opaque-foreign/unsupported transforms lose
+static provenance.
+
+Safe `View`/`MutView` reconstruction from raw state requires an authenticated
+combination of provenance, live backing, extent, initialization, alignment, and
+access authority. Numeric-address equality is insufficient. Unsafe/trusted/FFI
+boundaries may assert facts only under their existing explicit obligations and
+remain outside the safe guarantee if the assertion is false.
+
+Provenance IDs never project. Dynamic provenance/alias checking belongs to a
+separate optional paranoid/debug-runtime design and is not part of this static
+solver gate.
+
+## FFI, async, Shared, and concurrency
 
 Foreign retention uses ordinary loans/backings/invalidation closure. A
-retention deterministically issues its named Loan/Origin at its start. Its kill
-is derived only from the matching registration release or operation drain;
-there is no unauthenticated end input. Wrong-owner, early, cancel-request-only,
-and still-registered ends are rejected by input verification. A registration
-or operation bounds the loan; honest consumption/release ends it.
-Borrowed returns project their source and typed next-call/mutation/generation/
-release invalidators. Cancellation request does not end pending foreign loans;
-terminal drain does. Reset, rewind, transfer, cleanup, and mutation conflict through
-normal relations. Detach consumes the owner and disarms cleanup exactly once.
-Every ExternalCompleter reaches exactly one completion or abandonment, and
-abandonment requires the associated operation's terminal/drained facts.
-Treaty-proved adoption creates exactly one Resource for an OwnershipToken.
-Detach consumes that resource, disarms its cleanup, and discharges its one
-obligation at the same point. Duplicate adoption/detach, later source use or
-cleanup, and detach without retirement are malformed.
+retention issues its canonical Loan/Origin at start and ends only through
+matching registration release or operation drain. Wrong-owner, early,
+cancel-request-only, and still-registered ends reject. Treaty-proved adoption
+creates exactly one Resource for an OwnershipToken; detach consumes it, disarms
+cleanup, and discharges its obligation exactly once.
 
-Stratified least-fixed-point relations derive origin/loan containment, loan
-liveness, reserved/active Change, access conflicts, transfer/use state,
-backing-generation closure, invalidated-live dependencies, obligations,
-pending-operation liveness, await validity, and typed error relations.
+Weak upgrade creates a strong claim only while the object is live. Every
+strong/weak MustDrop claim reaches exactly one transfer or discharge, and
+Shared-backed views require a live strong claim.
 
-Reservation conflicts with transfer, write, invalidation, active exclusive, and
-overlapping reservation; compatible shared reads may occur until activation.
-Successful call entry activates. Failed argument evaluation does not.
+Await validity checks every live backing/loan/resource/pending operation,
+NoSuspend liveness, and selected executor relocation/ThreadLocal/Send facts.
+Share/Sync are required only by actual concurrent observation/mutation; a
+nonmigrating local await does not require Send.
 
-For lending Iterator invalidators, a reservation alone is not `next_change`.
-Only successful activation after the yield supplies that event. Direct,
-interface-constrained, specialized, imported, success, failure, and Panic CFG
-forms apply the same normalized descriptor and preserve every backing,
-generation, NoSuspend, crossing, and invalidator atom.
+Concurrency extends the same solver with scoped child capture/join, synchronized
+shared/exclusive access, guard backing/release, pending acquisition, channels,
+permits, happens-before, and abstract lock-order edges. Spawn return never kills
+a child loan; authenticated join/scope drain does. Guard release kills every
+guard-backed projection. Cancellation resolves no ownership until terminal
+commit/return/release/drain truth exists.
 
-At a loop header the fixed point joins live origins, retains an item loan
-through its last reachable use, kills it before an unused backedge, and rejects
-overlapping structural mutation. Relation tests assert this CFG shape directly.
-
-Input verification rejects malformed CFG/points, activation without
-reservation, invalid projections, and generation mismatch before solving.
-It also rejects retention without its canonical Loan/Origin, forged/end-owner
-mismatch, duplicate ownership-token adoption, malformed detach/disarm, and
-operation containment transfer that does not preserve every pending loan.
-Builder mutation/Build conflicts with every live builder-view loan. Build is
-valid only after those loans die and transfers the exact Backing to one result
-Resource while consuming/disarming the builder once.
-Every fallible Take resource has exactly one disposition on each failure edge:
-Returned in failure data, Transferred into a surviving projected owner,
-Discharged by an explicit verified `Discharge[T]`, or Committed before a proven
-subsequent failure point. Missing, conflicting, or merely assumed disposition
-rejects. StorageReclaim follows the final storage owner automatically and is
-separate from MustDrop/use obligations and graceful finalization.
-Relations are deterministic and sorted by typed identity. Local mutable tables
-and worklists implement the algorithm without exposing mutation.
-
-Diagnostics derive from typed error relations and shortest source-linked
-witnesses. Output contains compact facts, diagnostics, explanations, and
-bounded telemetry. Backend/optimizer consume verified results and cannot
-reinterpret borrowing.
-
-Tests cover loops, last use, fields, disjoint views, two-phase Change,
-reset/rewind, resources, pending operations, cancellation drain, await, and
-malformed/contradictory relation adversaries. Boundary tests cover one/either
-source, per-field borrowing, next-change/generation invalidation, bodyless
-relation requirements, relation import, and irreducible export rejection.
-Iterator tests cover independent/shared/exclusive lending, per-iteration NLL,
-ItemRelation forwarding, invalid movable-self-reference FlatMap rejection, and
-stable-backing FlatMap acceptance.
-
-Concurrency extends this same solver with typed ExecutionContext, Scope, Child,
-Lock, Guard, LockPartition, SynchronizationCapability, ChannelTransfer, Permit,
-and PendingSynchronization identities. Canonical relations cover child capture/
-join, scoped backing/disjointness, synchronized shared/exclusive access,
-acquire/release, guard-backed places, NoSuspend liveness, pending acquisition,
-channel commit/return, permit release, arena invalidation while children run,
-happens-before, and lock-order edges. Spawn return never kills a child loan;
-authenticated join/scope drain does. Release kills every guard-backed projection.
-Cancellation request resolves no ownership; terminal/drained state proves one
-commit, return, release, or containment transfer followed by the authenticated
-`Discharge[T]` policy. Per-body abstract lock
-summaries distinguish self/proven/potential/unknown cycles and compose through
-verified imports rather than whole-program text scanning. GenerativeDomain
-identities are introduced at their call boundary; every domain-bearing value
-is constrained within the callback scope, including result, failure, capture,
-storage, and concurrent escape paths.
+Representative concurrency inputs include:
 
 ```text
 child_in_scope(Child, Scope)
 child_capture(Child, Loan, Place, Backing, AccessMode)
 child_joined_at(Child, Point)
-scope_spawn_accepted_at(Child, Scope, Point)
-scope_spawn_rejected_at(Work, Scope, Point)
-child_deferred_at(Child, Scope, Point)
-scope_slot_type(Scope, Child, ResultType, FailureType)
-scope_slot_success_discharge(Child, DischargePlan)
-scope_outcome_owns(ScopeOutcome, ScopeEvent)
-scope_outcome_observed_at(ScopeEvent, Point)
-scope_outcome_discharged_at(ScopeEvent, DischargePlan, Point)
 scope_drained_at(Scope, Point)
-inferred_shared_capture_bounded_by(CallableOrAdapter, Value, Scope)
 crossing_requirement(Resource, ExecutionContext, CrossingFact)
 lock_acquired_at(Lock, Guard, AccessMode, Point)
 guard_backs(Guard, Place, Backing)
 guard_released_at(Guard, Point)
-no_suspend_value(Resource)
 pending_sync(PendingSynchronization, Resource, Point)
 channel_transfer(ChannelTransfer, Resource, FromOwner, ToOwner, Point)
 channel_discharged_at(ChannelTransfer, Resource, Point)
@@ -241,13 +388,84 @@ generative_domain_in_scope(GenerativeDomain, Scope)
 value_carries_domain(Resource, GenerativeDomain)
 ```
 
-Input verification rejects join without the matching scope/child, forged guard
-release, transfer with zero or duplicate owners, cancellation-as-drain,
-NoSuspend live at Await, incompatible scoped access, and stale lock/partition
-generations before fixed-point derivation. It also rejects a generative domain
-carried beyond its introducing scope, a spawn accepted and rejected together,
-missing returned work on rejection, a child with neither/excess Join or Defer,
-and an unobserved outcome without its authenticated per-slot `Discharge[T]` or
-`Discharge[ScopeEvent[E]]`. Inferred shared capture is accepted through lazy adapter storage
-only when the entire carrier chain is proven nonescaping from the backing scope;
-the first return/durable-store/spawn/erase/FFI-retention edge rejects it.
+The disjointness/partition layer is intentionally implemented before advanced
+concurrency/parallelism so scoped children and later ParallelExecutor can reuse
+one proof model instead of inventing a race-specific alias analysis.
+
+## Verification firewall
+
+Input verification rejects malformed CFG/points, activation without reservation,
+invalid projections, generation mismatch, forged retention/end owner, duplicate
+adoption/detach, malformed cleanup/disarm, operation containment that loses a
+loan, forged guard release, cancellation-as-drain, NoSuspend live at Await,
+generative-domain escape, contradictory variant state, impossible strong
+updates, unauthenticated Disjoint, malformed partitions, invalid access
+summaries, and safe-view reconstruction without complete provenance/backing
+facts **before** fixed-point derivation.
+
+Backend/optimizer consume verified conclusions and cannot reinterpret borrowing,
+disjointness, provenance, or crossing. LLVM alias/noalias/alignment facts may be
+emitted only from verified semantics whose validity spans the exact required
+scope.
+
+## Meta boundary
+
+Semantic meta sees stable public summaries only: ownership category,
+MustDrop/Discharge support, finite public relations including Disjoint, public
+AccessSummary, stable backing/address category, and crossing/NoSuspend contract.
+
+Meta cannot inspect LoanId/OriginId/PointId, edge predicates, partition worklists,
+internal Provenance IDs, arithmetic proof state, or fixed-point traces.
+Generated code re-enters normal admission and this solver proves its local
+borrowing.
+
+## Diagnostics
+
+Diagnostics derive from typed error relations and shortest source-linked
+witnesses. The finish classifies the first missing proof:
+
+```text
+conditional loan remained live on this edge
+access summary overlaps live place self.Config
+cannot prove ranges/indices disjoint
+case transition invalidates live payload loan
+internal backing would move with owner
+raw address has lost static provenance
+```
+
+Explanations may render public relation/access summaries and the bounded
+human-readable witness. They never expose solver IDs as normal language
+concepts.
+
+## Performance discipline
+
+Precision is demand-driven:
+
+1. ordinary place/liveness/access checks first;
+2. edge-sensitive fallback only for unresolved conditional conflicts;
+3. range/partition proof only for an overlap that may be discharged;
+4. summary inference cached by body/public-contract identity;
+5. source-free imports reuse verified summaries;
+6. equal public relation/access summaries cut off dependents.
+
+Telemetry records relation count, fallback count, partition queries/proof depth,
+worklist iterations, and time. Adversarial CFG/range inputs must demonstrate
+bounded behavior. There is no default whole-body theorem prover.
+
+## Test closure
+
+Tests retain all existing coverage: loops/last use, fields, two-phase Change,
+reset/rewind, resources, fallible Take, pending operations, cancellation drain,
+await, lending Iterator, FFI retention/detach, builders, Shared/Weak, scoped
+children, guards, channels, and malformed relation inputs.
+
+The Phase-8 finish additionally covers conditional branch reborrowing,
+linked/loop traversal, source-free AccessSummary, disjoint fields/ranges/splits,
+forged Disjoint, discriminant-sensitive payloads, strong update and partial
+reinitialization, stable internal backing, rejected movable inline
+self-reference, provenance-preserving raw transforms, provenance loss, and
+complete safe-view reconstruction requirements.
+
+Relations and diagnostics remain deterministic and stable-sorted by typed
+identity. Local mutable tables/worklists implement the algorithm without
+exposing mutation or compiler-internal proof state.
