@@ -45,6 +45,7 @@ type PlaceProjection =
     | FieldProjection of FieldId
     | CaseFieldProjection of CaseId * FieldId
     | IndexProjection of int
+    | RangeProjection of uint64 * uint64
 
 type Place =
     { Root: LocalId
@@ -117,6 +118,7 @@ type RelationInput =
       LoanKills: (LoanId * PointId) list
       ChangeReservations: ChangeReservation list
       Accesses: Access list
+      DisjointPlaces: (Place * Place) list
       Backings: Backing list
       PlaceBackings: (Place * BackingId) list
       Invalidations: BackingInvalidation list
@@ -141,6 +143,7 @@ type RelationError =
     | InvalidGeneration of RegionId * GenerationId
     | ConflictingLoans of PointId * LoanId * LoanId
     | ConflictingAccess of PointId * LoanId * AccessKind
+    | ContradictoryDisjoint of Place * Place
     | InvalidatedLiveBacking of PointId * LoanId * BackingId
 
 type RelationSolution =
@@ -166,6 +169,17 @@ module Relations =
                     ->
                     false
                 | IndexProjection leftIndex :: _, IndexProjection rightIndex :: _ when leftIndex <> rightIndex -> false
+                | RangeProjection(leftStart, leftEnd) :: _, RangeProjection(rightStart, rightEnd) :: _ when
+                    leftStart < leftEnd
+                    && rightStart < rightEnd
+                    && (leftEnd <= rightStart || rightEnd <= leftStart)
+                    ->
+                    false
+                | IndexProjection index :: _, RangeProjection(start, finish) :: _
+                | RangeProjection(start, finish) :: _, IndexProjection index :: _ when
+                    start < finish && (uint64 index < start || uint64 index >= finish)
+                    ->
+                    false
                 | leftHead :: leftTail, rightHead :: rightTail when leftHead = rightHead -> overlaps leftTail rightTail
                 | _ -> true
 
@@ -205,6 +219,26 @@ module Relations =
         let reservationIds = input.ChangeReservations |> List.map _.Loan
         let allLoanIds = Set.ofList (loanIds @ reservationIds)
         let errors = ResizeArray<RelationError>()
+
+        let contains broader narrower =
+            broader.Root = narrower.Root
+            && broader.Projections.Length <= narrower.Projections.Length
+            && List.take broader.Projections.Length narrower.Projections = broader.Projections
+
+        let disjoint =
+            input.DisjointPlaces
+            |> List.choose (fun (left, right) ->
+                if placeOverlaps left right then
+                    errors.Add(ContradictoryDisjoint(left, right))
+                    None
+                else
+                    Some(left, right))
+
+        let provenDisjoint left right =
+            disjoint
+            |> List.exists (fun (first, second) ->
+                (contains first left && contains second right)
+                || (contains first right && contains second left))
 
         input.Edges
         |> List.collect (fun (source, target) -> [ source; target ])
@@ -327,6 +361,29 @@ module Relations =
 
         let orderedLoans = allLoanIds |> Set.toList |> List.sortBy LoanId.value
 
+        let issuePoints =
+            (validLoans |> List.map (fun loan -> loan.Loan, loan.Point))
+            @ (validReservations |> List.map (fun loan -> loan.Loan, loan.ReservedAt))
+            |> Map.ofList
+
+        let reachableFrom = Dictionary<PointId, Set<PointId>>()
+
+        let reaches source target =
+            let reached =
+                match reachableFrom.TryGetValue source with
+                | true, reached -> reached
+                | _ ->
+                    let reached = reachable successors [ source ] (fun _ -> false)
+                    reachableFrom[source] <- reached
+                    reached
+
+            reached.Contains target
+
+        let canCoexist left right =
+            match Map.tryFind left issuePoints, Map.tryFind right issuePoints with
+            | Some leftPoint, Some rightPoint -> reaches leftPoint rightPoint || reaches rightPoint leftPoint
+            | _ -> true
+
         for index = 0 to orderedLoans.Length - 1 do
             let left = orderedLoans[index]
 
@@ -337,7 +394,11 @@ module Relations =
                     let leftKind, leftPlace = kinds[left]
                     let rightKind, rightPlace = kinds[right]
 
-                    if placeOverlaps leftPlace rightPlace then
+                    if
+                        placeOverlaps leftPlace rightPlace
+                        && not (provenDisjoint leftPlace rightPlace)
+                        && canCoexist left right
+                    then
                         Set.intersect live[left] live[right]
                         |> Set.iter (fun point ->
                             let leftReserved, leftActive = state left point
@@ -384,6 +445,7 @@ module Relations =
 
                     let conflict =
                         placeOverlaps place access.Place
+                        && not (provenDisjoint place access.Place)
                         && (match access.Kind with
                             | ReadAccess -> active' || (kind = ExclusiveLoan && not reserved')
                             | WriteAccess ->

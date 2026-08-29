@@ -46,6 +46,20 @@ module internal ProjectionCodec =
         StableKey.create $"buk.structural/type-application/{identity}"
         |> Result.defaultWith invalidOp
 
+    let typeConstructorKey (templateKey: StableKey) (argumentKeys: StableKey option list) =
+        let identity =
+            StableKey.value templateKey
+            + "["
+            + (argumentKeys
+               |> List.map (Option.map StableKey.value >> Option.defaultValue "_")
+               |> String.concat ",")
+            + "]"
+            |> ContentHash.ofString
+            |> ContentHash.value
+
+        StableKey.create $"buk.structural/type-constructor/{identity}"
+        |> Result.defaultWith invalidOp
+
     let tryParseFixedArrayLength (value: string) =
         let mutable parsed = 0UL
 
@@ -231,6 +245,7 @@ module internal ProjectionCodec =
         | InvalidatedBy(place, event) -> "invalidated|" + relationPlace place + "|" + relationEvent event
         | RetainedUntil(place, event) -> "retained|" + relationPlace place + "|" + relationEvent event
         | GenerationBound(place, source) -> "generation|" + relationPlace place + "|" + relationPlace source
+        | Disjoint(left, right) -> "disjoint|" + relationPlace left + "|" + relationPlace right
         | NoSuspendWhileLive place -> "nosuspend|" + relationPlace place
         | CrossingRequirement(place, fact) ->
             let value =
@@ -312,6 +327,9 @@ module internal ProjectionCodec =
                 parsePlace place
                 |> Result.bind (fun place ->
                     parsePlace source |> Result.map (fun source -> GenerationBound(place, source)))
+            | [| "disjoint"; left; right |] ->
+                parsePlace left
+                |> Result.bind (fun left -> parsePlace right |> Result.map (fun right -> Disjoint(left, right)))
             | [| "nosuspend"; place |] -> parsePlace place |> Result.map NoSuspendWhileLive
             | [| "crossing"; place; fact |] ->
                 parsePlace place
@@ -361,6 +379,9 @@ module internal ProjectionCodec =
 
         let generic (name, typeKey) =
             encodeText name + ":" + StableKey.value typeKey
+
+        let constructorParameter (typeKey, arity) =
+            StableKey.value typeKey + ":" + string arity
 
         let field (value: FieldContract) =
             encodeText value.Name + ":" + StableKey.value value.TypeKey
@@ -426,6 +447,17 @@ module internal ProjectionCodec =
                   relationPlace value.Target
                   relationPlace value.Source ]
 
+        let access (value: BoundaryAccess) =
+            let kind =
+                match value.AccessKind with
+                | AccessLook -> "l"
+                | AccessChange -> "c"
+                | AccessTake -> "t"
+                | AccessInvalidate -> "i"
+                | AccessRetain -> "r"
+
+            kind + ":" + relationPlace value.Target
+
         let takeFailures values =
             values
             |> List.map (fun (index, dispositions) ->
@@ -456,11 +488,20 @@ module internal ProjectionCodec =
                   boolean value.NoTrap
                   execution value.Execution
                   value.Relations |> List.sort |> List.map ContentHash.value |> String.concat ","
+                  items access value.Accesses
                   items relationApplication value.RelationApplications
                   takeFailures value.TakeFailureDispositions ]
 
         let associatedType (name, typeKey, defaultType) =
             String.concat ":" [ encodeText name; StableKey.value typeKey; optionKey defaultType ]
+
+        let associatedConstructor (name, typeKey, arity, defaultType) =
+            String.concat
+                ":"
+                [ encodeText name
+                  StableKey.value typeKey
+                  string arity
+                  optionKey defaultType ]
 
         let associatedConst (name, typeKey, defaultValue) =
             String.concat
@@ -486,6 +527,12 @@ module internal ProjectionCodec =
                       boolean value.NoSuspendRoot
                       items field value.Fields
                       items case value.Cases ]
+            | TypeAliasDeclaration value ->
+                String.concat
+                    "|"
+                    [ "a"
+                      items generic value.GenericParameters
+                      StableKey.value value.TargetTypeKey ]
             | FunctionDeclaration value ->
                 String.concat
                     "|"
@@ -505,6 +552,7 @@ module internal ProjectionCodec =
                       execution value.Execution
                       ffi value.Ffi
                       boolean value.UnsafeCallerObligation
+                      items access value.Accesses
                       takeFailures value.TakeFailureDispositions ]
             | InterfaceDeclaration value ->
                 String.concat
@@ -514,6 +562,7 @@ module internal ProjectionCodec =
                       items generic value.GenericParameters
                       items constraint' value.Constraints
                       items associatedType value.AssociatedTypes
+                      items associatedConstructor value.AssociatedConstructors
                       items associatedConst value.AssociatedConsts
                       items associatedRelation value.AssociatedRelations
                       items method' value.Methods ]
@@ -525,6 +574,7 @@ module internal ProjectionCodec =
                 [ StableKey.value value.DeclarationKey
                   StableKey.value value.ModuleKey
                   encodeText value.Name
+                  items constructorParameter value.ConstructorParameters
                   value.Shape |> shape |> encodeText
                   value.Relations |> List.sort |> List.map ContentHash.value |> String.concat ","
                   optionHash value.GenericCapsule
@@ -598,6 +648,16 @@ module internal ProjectionCodec =
             | [| name; typeKey |] ->
                 decodeText name
                 |> Result.bind (fun name -> key typeKey |> Result.map (fun key -> name, key))
+            | _ -> invalid ()
+
+        let parseConstructorParameter (value: string) =
+            match value.Split(':', 2) with
+            | [| typeKey; arity |] ->
+                key typeKey
+                |> Result.bind (fun typeKey ->
+                    match Int32.TryParse arity with
+                    | true, arity when arity > 0 -> Ok(typeKey, arity)
+                    | _ -> invalid ())
             | _ -> invalid ()
 
         let parseField value =
@@ -742,8 +802,26 @@ module internal ProjectionCodec =
                         |> Result.map (fun dispositions -> index, dispositions)
                 | _ -> invalid ())
 
+        let parseAccess (value: string) =
+            if value.Length < 3 || value[1] <> ':' then
+                invalid ()
+            else
+                let kind =
+                    match value[0] with
+                    | 'l' -> Ok AccessLook
+                    | 'c' -> Ok AccessChange
+                    | 't' -> Ok AccessTake
+                    | 'i' -> Ok AccessInvalidate
+                    | 'r' -> Ok AccessRetain
+                    | _ -> invalid ()
+
+                kind
+                |> Result.bind (fun kind ->
+                    parsePlace (value.Substring 2)
+                    |> Result.map (fun target -> { AccessKind = kind; Target = target }))
+
         let parseMethod value =
-            splitDelimited '|' 15 "BKI143 interface method field count exceeds limit" value
+            splitDelimited '|' 16 "BKI143 interface method field count exceeds limit" value
             |> Result.bind (function
                 | [| memberKey
                      name
@@ -758,6 +836,7 @@ module internal ProjectionCodec =
                      mayTrap
                      execution
                      relations
+                     accesses
                      applications
                      takeFailures |] ->
                     key memberKey
@@ -784,28 +863,34 @@ module internal ProjectionCodec =
                                                     |> Result.bind (fun execution ->
                                                         parseHashes relations
                                                         |> Result.bind (fun relations ->
-                                                            parseItems parseApplication applications
-                                                            |> Result.bind (fun applications ->
-                                                                splitComma takeFailures
-                                                                |> Result.bind (
-                                                                    List.map parseTakeFailure >> collect
-                                                                )
-                                                                |> Result.map (fun takeFailures ->
-                                                                    { MemberKey = memberKey
-                                                                      Name = name
-                                                                      GenericParameters = genericParameters
-                                                                      HasReceiver = hasReceiver
-                                                                      Parameters = parameters
-                                                                      ResultType = resultType
-                                                                      FailureType = failureType
-                                                                      TakeFailureDispositions = takeFailures
-                                                                      Pure = effects[0]
-                                                                      NoAlloc = effects[1]
-                                                                      NoPanic = effects[2]
-                                                                      NoTrap = effects[3]
-                                                                      Execution = execution
-                                                                      Relations = relations
-                                                                      RelationApplications = applications }))))))))))))
+                                                            parseItems parseAccess accesses
+                                                            |> Result.bind (fun accesses ->
+                                                                parseItems parseApplication applications
+                                                                |> Result.bind (fun applications ->
+                                                                    splitComma takeFailures
+                                                                    |> Result.bind (
+                                                                        List.map parseTakeFailure >> collect
+                                                                    )
+                                                                    |> Result.map (fun takeFailures ->
+                                                                        { MemberKey = memberKey
+                                                                          Name = name
+                                                                          GenericParameters =
+                                                                            genericParameters
+                                                                          HasReceiver = hasReceiver
+                                                                          Parameters = parameters
+                                                                          ResultType = resultType
+                                                                          FailureType = failureType
+                                                                          TakeFailureDispositions =
+                                                                            takeFailures
+                                                                          Pure = effects[0]
+                                                                          NoAlloc = effects[1]
+                                                                          NoPanic = effects[2]
+                                                                          NoTrap = effects[3]
+                                                                          Execution = execution
+                                                                          Relations = relations
+                                                                          Accesses = accesses
+                                                                          RelationApplications =
+                                                                            applications })))))))))))))
                 | _ -> invalid ())
 
         let parseAssociatedType (value: string) =
@@ -817,6 +902,20 @@ module internal ProjectionCodec =
                     |> Result.bind (fun typeKey ->
                         parseOptionKey defaultType
                         |> Result.map (fun defaultType -> name, typeKey, defaultType)))
+            | _ -> invalid ()
+
+        let parseAssociatedConstructor (value: string) =
+            match value.Split(':') with
+            | [| name; typeKey; arity; defaultType |] ->
+                decodeText name
+                |> Result.bind (fun name ->
+                    key typeKey
+                    |> Result.bind (fun typeKey ->
+                        match Int32.TryParse arity with
+                        | true, arity when arity > 0 ->
+                            parseOptionKey defaultType
+                            |> Result.map (fun defaultType -> name, typeKey, arity, defaultType)
+                        | _ -> invalid ()))
             | _ -> invalid ()
 
         let parseAssociatedConst (value: string) =
@@ -841,7 +940,7 @@ module internal ProjectionCodec =
             | _ -> invalid ()
 
         let parseShape value =
-            splitDelimited '|' 17 "BKI143 declaration shape field count exceeds limit" value
+            splitDelimited '|' 18 "BKI143 declaration shape field count exceeds limit" value
             |> Result.bind (function
                 | [| "t"; kind; genericParameters; representation; moveOnly; mustDrop; noSuspend; fields; cases |] ->
                     parseKind kind
@@ -869,6 +968,14 @@ module internal ProjectionCodec =
                                                           NoSuspendRoot = noSuspend
                                                           Fields = fields
                                                           Cases = cases }))))))))
+                | [| "a"; genericParameters; targetType |] ->
+                    parseItems parseGeneric genericParameters
+                    |> Result.bind (fun genericParameters ->
+                        key targetType
+                        |> Result.map (fun targetType ->
+                            TypeAliasDeclaration
+                                { GenericParameters = genericParameters
+                                  TargetTypeKey = targetType }))
                 | [| "f"
                      genericParameters
                      constraints
@@ -885,6 +992,7 @@ module internal ProjectionCodec =
                      execution
                      ffi
                      unsafeCaller
+                     accesses
                      takeFailures |] ->
                     parseItems parseGeneric genericParameters
                     |> Result.bind (fun genericParameters ->
@@ -914,37 +1022,45 @@ module internal ProjectionCodec =
                                                             |> Result.bind (fun ffi ->
                                                                 parseBool unsafeCaller
                                                                 |> Result.bind (fun unsafeCaller ->
-                                                                    splitComma takeFailures
-                                                                    |> Result.bind (
-                                                                        List.map parseTakeFailure >> collect
-                                                                    )
-                                                                    |> Result.map (fun takeFailures ->
-                                                                        FunctionDeclaration
-                                                                            { GenericParameters =
-                                                                                genericParameters
-                                                                              Constraints = constraints
-                                                                              IsCleanup = cleanup
-                                                                              HasReceiver = receiver
-                                                                              Parameters = parameters
-                                                                              ResultType = resultType
-                                                                              FailureType = failureType
-                                                                              Pure = effects[0]
-                                                                              NoAlloc = effects[1]
-                                                                              MayPanic = effects[2]
-                                                                              MayTrap = effects[3]
-                                                                              ActualExecution =
-                                                                                actualExecution
-                                                                              Execution = execution
-                                                                              Ffi = ffi
-                                                                              UnsafeCallerObligation =
-                                                                                unsafeCaller
-                                                                              TakeFailureDispositions =
-                                                                                takeFailures })))))))))))))
+                                                                    parseItems parseAccess accesses
+                                                                    |> Result.bind (fun accesses ->
+                                                                        splitComma takeFailures
+                                                                        |> Result.bind (
+                                                                            List.map parseTakeFailure
+                                                                            >> collect
+                                                                        )
+                                                                        |> Result.map (fun takeFailures ->
+                                                                            accesses, takeFailures))
+                                                                    |> Result.map
+                                                                        (fun (accesses, takeFailures) ->
+                                                                            FunctionDeclaration
+                                                                                { GenericParameters =
+                                                                                    genericParameters
+                                                                                  Constraints = constraints
+                                                                                  IsCleanup = cleanup
+                                                                                  HasReceiver = receiver
+                                                                                  Parameters = parameters
+                                                                                  ResultType = resultType
+                                                                                  FailureType = failureType
+                                                                                  Pure = effects[0]
+                                                                                  NoAlloc = effects[1]
+                                                                                  MayPanic = effects[2]
+                                                                                  MayTrap = effects[3]
+                                                                                  ActualExecution =
+                                                                                    actualExecution
+                                                                                  Execution = execution
+                                                                                  Ffi = ffi
+                                                                                  UnsafeCallerObligation =
+                                                                                    unsafeCaller
+                                                                                  Accesses = accesses
+                                                                                  TakeFailureDispositions =
+                                                                                    takeFailures })))))))))))))
                 | [| "i"
                      selfType
                      genericParameters
                      constraints
                      associatedTypes
+                     associatedConstructors
                      associatedConsts
                      associatedRelations
                      methods |] ->
@@ -956,50 +1072,56 @@ module internal ProjectionCodec =
                             |> Result.bind (fun constraints ->
                                 parseItems parseAssociatedType associatedTypes
                                 |> Result.bind (fun associatedTypes ->
-                                    parseItems parseAssociatedConst associatedConsts
-                                    |> Result.bind (fun associatedConsts ->
-                                        parseItems parseAssociatedRelation associatedRelations
-                                        |> Result.bind (fun associatedRelations ->
-                                            parseItems parseMethod methods
-                                            |> Result.map (fun methods ->
-                                                InterfaceDeclaration
-                                                    { SelfTypeKey = selfType
-                                                      GenericParameters = genericParameters
-                                                      Constraints = constraints
-                                                      AssociatedTypes = associatedTypes
-                                                      AssociatedConsts = associatedConsts
-                                                      AssociatedRelations = associatedRelations
-                                                      Methods = methods })))))))
+                                    parseItems parseAssociatedConstructor associatedConstructors
+                                    |> Result.bind (fun associatedConstructors ->
+                                        parseItems parseAssociatedConst associatedConsts
+                                        |> Result.bind (fun associatedConsts ->
+                                            parseItems parseAssociatedRelation associatedRelations
+                                            |> Result.bind (fun associatedRelations ->
+                                                parseItems parseMethod methods
+                                                |> Result.map (fun methods ->
+                                                    InterfaceDeclaration
+                                                        { SelfTypeKey = selfType
+                                                          GenericParameters = genericParameters
+                                                          Constraints = constraints
+                                                          AssociatedTypes = associatedTypes
+                                                          AssociatedConstructors = associatedConstructors
+                                                          AssociatedConsts = associatedConsts
+                                                          AssociatedRelations = associatedRelations
+                                                          Methods = methods }))))))))
                 | _ -> invalid ())
 
         let parseRow (row: string) =
-            match splitTabs 7 row with
-            | Ok [| declaration; module'; name; shape; relation; capsule; codeSymbol |] ->
+            match splitTabs 8 row with
+            | Ok [| declaration; module'; name; constructorParameters; shape; relation; capsule; codeSymbol |] ->
                 key declaration
                 |> Result.bind (fun declaration ->
                     key module'
                     |> Result.bind (fun module' ->
                         decodeText name
                         |> Result.bind (fun name ->
-                            decodeText shape
-                            |> Result.bind parseShape
-                            |> Result.bind (fun shape ->
-                                parseHashes relation
-                                |> Result.bind (fun relations ->
-                                    parseOptionHash capsule
-                                    |> Result.bind (fun capsule ->
-                                        (if codeSymbol = "-" then
-                                             Ok None
-                                         else
-                                             decodeText codeSymbol |> Result.map Some)
-                                        |> Result.map (fun codeSymbol ->
-                                            { DeclarationKey = declaration
-                                              ModuleKey = module'
-                                              Name = name
-                                              Shape = shape
-                                              Relations = relations
-                                              GenericCapsule = capsule
-                                              CodeSymbol = codeSymbol })))))))
+                            parseItems parseConstructorParameter constructorParameters
+                            |> Result.bind (fun constructorParameters ->
+                                decodeText shape
+                                |> Result.bind parseShape
+                                |> Result.bind (fun shape ->
+                                    parseHashes relation
+                                    |> Result.bind (fun relations ->
+                                        parseOptionHash capsule
+                                        |> Result.bind (fun capsule ->
+                                            (if codeSymbol = "-" then
+                                                 Ok None
+                                             else
+                                                 decodeText codeSymbol |> Result.map Some)
+                                            |> Result.map (fun codeSymbol ->
+                                                { DeclarationKey = declaration
+                                                  ModuleKey = module'
+                                                  Name = name
+                                                  ConstructorParameters = constructorParameters
+                                                  Shape = shape
+                                                  Relations = relations
+                                                  GenericCapsule = capsule
+                                                  CodeSymbol = codeSymbol }))))))))
             | _ -> invalid ()
 
         decodeRows bytes
@@ -1023,6 +1145,7 @@ module internal ProjectionCodec =
         let associatedValue =
             function
             | AssociatedTypeContract key -> "type:" + StableKey.value key
+            | AssociatedConstructorContract(arity, key) -> $"constructor:{arity}:{StableKey.value key}"
             | AssociatedRelationContract hash -> "relation:" + ContentHash.value hash
             | AssociatedConstContract value -> "const:" + encodeText (constant value)
 
@@ -1043,6 +1166,14 @@ module internal ProjectionCodec =
             String.concat
                 "\t"
                 [ StableKey.value value.ConformanceKey
+                  value.ParentConformanceKey
+                  |> Option.map StableKey.value
+                  |> Option.defaultValue ""
+                  value.GenericParameters |> List.map StableKey.value |> String.concat ","
+                  value.ConstructorParameters
+                  |> List.sort
+                  |> List.map (fun (key, arity) -> $"{StableKey.value key}:{arity}")
+                  |> String.concat ","
                   StableKey.value value.TargetTypeKey
                   StableKey.value value.InterfaceKey
                   value.InterfaceArguments |> List.map StableKey.value |> String.concat ","
@@ -1092,14 +1223,25 @@ module internal ProjectionCodec =
         let associatedValue value =
             decodeText value
             |> Result.bind (fun value ->
-                match value.Split(':', 2) with
+                match value.Split(':', 3) with
                 | [| "type"; keyValue |] -> key keyValue |> Result.map AssociatedTypeContract
+                | [| "constructor"; arity; keyValue |] ->
+                    match Int32.TryParse arity with
+                    | true, arity when arity > 0 ->
+                        key keyValue
+                        |> Result.map (fun key -> AssociatedConstructorContract(arity, key))
+                    | _ -> Error(Malformed "BKI137 invalid associated constructor")
                 | [| "relation"; hashValue |] -> contentHash hashValue |> Result.map AssociatedRelationContract
                 | [| "const"; constValue |] ->
                     decodeText constValue
                     |> Result.bind constant
                     |> Result.map AssociatedConstContract
                 | _ -> Error(Malformed "BKI137 invalid associated item"))
+
+        let positiveInt (value: string) =
+            match Int32.TryParse value with
+            | true, parsed when parsed > 0 -> Ok parsed
+            | _ -> Error(Malformed "BKI137 invalid constructor parameter")
 
         decodeRows bytes
         |> Result.bind (fun rows ->
@@ -1111,29 +1253,53 @@ module internal ProjectionCodec =
             else
                 rows
                 |> List.map (fun row ->
-                    match splitTabs 6 row with
-                    | Ok [| conformance; target; interface'; arguments; associated; members |] ->
+                    match splitTabs 9 row with
+                    | Ok [| conformance
+                            parent
+                            genericParameters
+                            constructorParameters
+                            target
+                            interface'
+                            arguments
+                            associated
+                            members |] ->
                         key conformance
                         |> Result.bind (fun conformance ->
-                            key target
-                            |> Result.bind (fun target ->
-                                key interface'
-                                |> Result.bind (fun interface' ->
-                                    (if String.IsNullOrEmpty arguments then
-                                         Ok []
-                                     else
-                                         splitComma arguments |> Result.bind (List.map key >> collect))
-                                    |> Result.bind (fun arguments ->
-                                        parsePairs decodeText associatedValue associated
-                                        |> Result.bind (fun associated ->
-                                            parsePairs key key members
-                                            |> Result.map (fun members ->
-                                                { ConformanceKey = conformance
-                                                  TargetTypeKey = target
-                                                  InterfaceKey = interface'
-                                                  InterfaceArguments = arguments
-                                                  AssociatedItems = associated
-                                                  MemberBindings = members }))))))
+                            (if String.IsNullOrEmpty parent then
+                                 Ok None
+                             else
+                                 key parent |> Result.map Some)
+                            |> Result.bind (fun parent ->
+                                (if String.IsNullOrEmpty genericParameters then
+                                     Ok []
+                                 else
+                                     splitComma genericParameters |> Result.bind (List.map key >> collect))
+                                |> Result.bind (fun genericParameters ->
+                                    parsePairs key positiveInt constructorParameters
+                                    |> Result.bind (fun constructorParameters ->
+                                        key target
+                                        |> Result.bind (fun target ->
+                                            key interface'
+                                            |> Result.bind (fun interface' ->
+                                                (if String.IsNullOrEmpty arguments then
+                                                     Ok []
+                                                 else
+                                                     splitComma arguments
+                                                     |> Result.bind (List.map key >> collect))
+                                                |> Result.bind (fun arguments ->
+                                                    parsePairs decodeText associatedValue associated
+                                                    |> Result.bind (fun associated ->
+                                                        parsePairs key key members
+                                                        |> Result.map (fun members ->
+                                                            { ConformanceKey = conformance
+                                                              ParentConformanceKey = parent
+                                                              GenericParameters = genericParameters
+                                                              ConstructorParameters = constructorParameters
+                                                              TargetTypeKey = target
+                                                              InterfaceKey = interface'
+                                                              InterfaceArguments = arguments
+                                                              AssociatedItems = associated
+                                                              MemberBindings = members })))))))))
                     | _ -> Error(Malformed "BKI116 invalid conformance"))
                 |> collect)
 
@@ -1144,7 +1310,8 @@ module internal ProjectionCodec =
                 "\t"
                 [ StableKey.value value.TypeKey
                   StableKey.value value.TemplateKey
-                  value.ArgumentKeys |> List.map StableKey.value |> String.concat "," ])
+                  value.ArgumentKeys |> List.map StableKey.value |> String.concat ","
+                  value.HoleIndexes |> List.map string |> String.concat "," ])
         |> canonicalRows
         |> utf8.GetBytes
 
@@ -1159,8 +1326,8 @@ module internal ProjectionCodec =
             else
                 rows
                 |> List.map (fun row ->
-                    match splitTabs 3 row with
-                    | Ok [| typeKey; templateKey; arguments |] ->
+                    match splitTabs 4 row with
+                    | Ok [| typeKey; templateKey; arguments; holes |] ->
                         key typeKey
                         |> Result.bind (fun typeKey ->
                             key templateKey
@@ -1169,10 +1336,23 @@ module internal ProjectionCodec =
                                      Ok []
                                  else
                                      splitComma arguments |> Result.bind (List.map key >> collect))
-                                |> Result.map (fun arguments ->
-                                    { TypeKey = typeKey
-                                      TemplateKey = templateKey
-                                      ArgumentKeys = arguments })))
+                                |> Result.bind (fun arguments ->
+                                    (if String.IsNullOrEmpty holes then
+                                         Ok []
+                                     else
+                                         splitComma holes
+                                         |> Result.bind (fun values ->
+                                             values
+                                             |> List.map (fun value ->
+                                                 match Int32.TryParse value with
+                                                 | true, index when index >= 0 -> Ok index
+                                                 | _ -> Error(Malformed "BKI146 invalid constructor hole"))
+                                             |> collect))
+                                    |> Result.map (fun holes ->
+                                        { TypeKey = typeKey
+                                          TemplateKey = templateKey
+                                          ArgumentKeys = arguments
+                                          HoleIndexes = holes }))))
                     | _ -> Error(Malformed "BKI146 invalid type application"))
                 |> collect)
 

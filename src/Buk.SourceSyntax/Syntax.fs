@@ -132,6 +132,7 @@ and BracketItemSyntax =
 type GenericParameterSyntax =
     | TypeParameterSyntax of Token
     | ConstParameterSyntax of Token * TypeSyntax
+    | ConstructorParameterSyntax of Token * int
 
 type ExecutionSyntax =
     | SelectableExecutionSyntax
@@ -289,7 +290,16 @@ and CaseSyntax =
 
 type AssociatedTypeSyntax =
     { Name: Token option
+      ConstructorArity: int
       Value: TypeSyntax option
+      Range: TextRange }
+
+type TypeAliasSyntax =
+    { Attributes: Token list
+      ExportKeyword: Token option
+      Name: Token option
+      GenericParameters: GenericParameterSyntax list
+      Value: TypeSyntax
       Range: TextRange }
 
 type AssociatedConstSyntax =
@@ -339,6 +349,7 @@ type SyntaxTree =
       Imports: ImportSyntax list
       Functions: FunctionSyntax list
       Types: TypeDeclarationSyntax list
+      TypeAliases: TypeAliasSyntax list
       Interfaces: InterfaceSyntax list
       Conformances: ConformanceSyntax list
       Lexemes: Lexeme array
@@ -616,6 +627,7 @@ module Parser =
         let missing = ResizeArray<MissingToken>()
         let functions = ResizeArray<FunctionSyntax>()
         let types = ResizeArray<TypeDeclarationSyntax>()
+        let typeAliases = ResizeArray<TypeAliasSyntax>()
         let interfaces = ResizeArray<InterfaceSyntax>()
         let conformances = ResizeArray<ConformanceSyntax>()
         let mutable position = 0
@@ -768,7 +780,7 @@ module Parser =
                         NamedTypeSyntax
 
                 let name = expect "SYN009" Identifier "expected type"
-                let arguments = if at LeftBracket then parseBracketItems () else []
+                let ownerArguments = if at LeftBracket then parseBracketItems () else []
 
                 let associated =
                     if at Dot then
@@ -776,6 +788,12 @@ module Parser =
                         expect "SYN077" Identifier "expected associated type name"
                     else
                         None
+
+                let arguments =
+                    if associated.IsSome && at LeftBracket then
+                        parseBracketItems ()
+                    else
+                        ownerArguments
 
                 { Boundary = boundary
                   Name = name
@@ -786,6 +804,29 @@ module Parser =
 
         let parseGenericParameters () =
             let parameters = ResizeArray<GenericParameterSyntax>()
+
+            let parseConstructorArity () =
+                if not (at LeftBracket) then
+                    0
+                else
+                    advance () |> ignore
+                    let mutable arity = 0
+                    let mutable more = not (at RightBracket)
+
+                    while more && not (at EndOfFile) do
+                        match expect "SYN088" Identifier "expected '_' constructor hole" with
+                        | Some hole when hole.Text = "_" -> arity <- arity + 1
+                        | Some hole ->
+                            diagnostics.Add
+                                { Id = "SYN088"
+                                  Range = hole.Range
+                                  Message = "constructor parameters contain only '_' holes" }
+                        | None -> ()
+
+                        if at Comma then advance () |> ignore else more <- false
+
+                    expect "SYN089" RightBracket "expected ']' after constructor holes" |> ignore
+                    arity
 
             if at LeftBracket then
                 advance () |> ignore
@@ -802,7 +843,13 @@ module Parser =
                         |> Option.iter (fun name -> parameters.Add(ConstParameterSyntax(name, type')))
                     else
                         expect "SYN053" Identifier "expected type parameter"
-                        |> Option.iter (TypeParameterSyntax >> parameters.Add)
+                        |> Option.iter (fun name ->
+                            let arity = parseConstructorArity ()
+
+                            if arity = 0 then
+                                parameters.Add(TypeParameterSyntax name)
+                            else
+                                parameters.Add(ConstructorParameterSyntax(name, arity)))
 
                     if at Comma then advance () |> ignore else more <- false
 
@@ -1655,6 +1702,29 @@ module Parser =
             advance () |> ignore
             let name = expect "SYN060" Identifier "expected associated type name"
 
+            let constructorArity =
+                if not (at LeftBracket) then
+                    0
+                else
+                    advance () |> ignore
+                    let mutable arity = 0
+                    let mutable more = not (at RightBracket)
+
+                    while more && not (at EndOfFile) do
+                        match expect "SYN088" Identifier "expected '_' constructor hole" with
+                        | Some hole when hole.Text = "_" -> arity <- arity + 1
+                        | Some hole ->
+                            diagnostics.Add
+                                { Id = "SYN088"
+                                  Range = hole.Range
+                                  Message = "associated constructor items contain only '_' holes" }
+                        | None -> ()
+
+                        if at Comma then advance () |> ignore else more <- false
+
+                    expect "SYN089" RightBracket "expected ']' after constructor holes" |> ignore
+                    arity
+
             let value =
                 if at Equal then
                     advance () |> ignore
@@ -1665,6 +1735,7 @@ module Parser =
             expect "SYN061" Semicolon "expected ';' after associated type" |> ignore
 
             { Name = name
+              ConstructorArity = constructorArity
               Value = value
               Range = rangeFrom start }
 
@@ -1927,6 +1998,21 @@ module Parser =
                       Methods = methods |> Seq.toList
                       DeclarationOnly = declarationOnly
                       Range = rangeFrom start }
+            elif not view && at TypeKeyword then
+                advance () |> ignore
+                let name = expect "SYN095" Identifier "expected type alias name"
+                let genericParameters = parseGenericParameters ()
+                expect "SYN096" Equal "expected '=' after type alias name" |> ignore
+                let value = parseType ()
+                expect "SYN097" Semicolon "expected ';' after type alias" |> ignore
+
+                typeAliases.Add
+                    { Attributes = attributes
+                      ExportKeyword = exportKeyword
+                      Name = name
+                      GenericParameters = genericParameters
+                      Value = value
+                      Range = rangeFrom start }
             elif at StructKeyword then
                 advance () |> ignore
                 let name = expect "SYN027" Identifier "expected struct name"
@@ -2145,6 +2231,7 @@ module Parser =
           Imports = imports |> Seq.toList
           Functions = functions |> Seq.toList
           Types = types |> Seq.toList
+          TypeAliases = typeAliases |> Seq.toList
           Interfaces = interfaces |> Seq.toList
           Conformances = conformances |> Seq.toList
           Lexemes = lexemes

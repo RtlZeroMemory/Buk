@@ -21,12 +21,14 @@ module ProjectionApiDiff =
                 let kind =
                     function
                     | TypeDeclaration value -> box value.Kind
+                    | TypeAliasDeclaration _ -> box "type-alias"
                     | FunctionDeclaration _ -> box "function"
                     | InterfaceDeclaration _ -> box "interface"
 
                 let ownership =
                     function
                     | TypeDeclaration value -> box (value.MoveOnlyRoot, value.MustDropRoot, value.NoSuspendRoot)
+                    | TypeAliasDeclaration _ -> box "transparent"
                     | FunctionDeclaration value -> box (value.Parameters |> List.map (fun parameter -> parameter.Mode))
                     | InterfaceDeclaration _ -> box "nominal-static"
 
@@ -51,6 +53,7 @@ module ProjectionApiDiff =
                             | OpaqueContract key -> Some key
                             | _ -> None
                         )
+                    | TypeAliasDeclaration value -> box (value.GenericParameters, value.TargetTypeKey)
                     | FunctionDeclaration value ->
                         box (
                             value.GenericParameters,

@@ -282,6 +282,7 @@ type BorrowRelationTests() =
           LoanKills = kills
           ChangeReservations = reservations
           Accesses = accesses
+          DisjointPlaces = []
           Backings = backings
           PlaceBackings = placeBackings
           Invalidations = invalidations
@@ -318,6 +319,42 @@ type BorrowRelationTests() =
         Assert.Empty solved.Errors
         Assert.Contains((borrowed, point 1), solved.LiveLoans)
         Assert.DoesNotContain((borrowed, point 3), solved.LiveLoans)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``mutually exclusive branch loans remain exclusive at their join``() =
+        let root = place 1 []
+
+        let solve edges =
+            input
+                [ 0; 1; 2; 3; 4 ]
+                edges
+                [ { Loan = loan 1
+                    Origin = origin 1
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point 1 }
+                  { Loan = loan 2
+                    Origin = origin 2
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point 2 } ]
+                [ loan 1, point 3; loan 2, point 3 ]
+                []
+                []
+                []
+                []
+                []
+                []
+            |> Relations.solve
+
+        Assert.Empty((solve [ 0, 1; 0, 2; 1, 3; 2, 3; 3, 4 ]).Errors)
+
+        Assert.Contains(
+            solve [ 0, 1; 1, 2; 2, 3; 3, 4 ] |> _.Errors,
+            function
+            | ConflictingLoans _ -> true
+            | _ -> false
+        )
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``backing and invalidation loans preserve distinct access laws``() =
@@ -383,6 +420,15 @@ type BorrowRelationTests() =
 
         Assert.False(Relations.placeOverlaps left right)
         Assert.True(Relations.placeOverlaps root left)
+        Assert.False(Relations.placeOverlaps (place 1 [ IndexProjection 0 ]) (place 1 [ IndexProjection 1 ]))
+
+        Assert.False(
+            Relations.placeOverlaps (place 1 [ RangeProjection(0UL, 4UL) ]) (place 1 [ RangeProjection(4UL, 8UL) ])
+        )
+
+        Assert.True(
+            Relations.placeOverlaps (place 1 [ RangeProjection(0UL, 5UL) ]) (place 1 [ RangeProjection(4UL, 8UL) ])
+        )
 
         let solved =
             input
@@ -405,6 +451,72 @@ type BorrowRelationTests() =
             |> Relations.solve
 
         Assert.Empty solved.Errors
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        Helpers.parse
+            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; let left = holder.Values.GetMutChecked(0); let right = holder.Values.GetMutChecked(1); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; }"
+        |> Binding.bindModule context
+        |> Result.bind (EntryPoint.validateExecutable builtins)
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        let dynamicIndices =
+            Helpers.parse
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadBoth(change Holder holder, usize leftIndex, usize rightIndex): i32 { let left = holder.Values.GetMutChecked(leftIndex); let right = holder.Values.GetMutChecked(rightIndex); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadBoth(change holder, 0, 1); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        match dynamicIndices with
+        | Error problem when problem.Contains("missing: distinct bounded indices") -> ()
+        | Error problem -> failwith $"wrong dynamic-index proof failure: {problem}"
+        | Ok _ -> failwith "dynamic indices minted an unproven disjointness fact"
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``sum payload loans permit dead strong updates and reject live transitions``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let lower source =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        let source =
+            "module Main; view struct TestView { i32 Value; } union Choice { Empty, Item(TestView) } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; var choice = Choice.Item(Borrow(cell)); let snapshot = match choice { .Empty => 0, .Item(item) => item.Value, }; choice = Choice.Empty; Edit(change cell); return snapshot + cell.Value; }"
+
+        source |> lower |> Helpers.get |> ignore
+
+        let live =
+            source.Replace(
+                "let snapshot = match choice { .Empty => 0, .Item(item) => item.Value, }; choice = Choice.Empty; Edit(change cell); return snapshot + cell.Value;",
+                "let alias = match choice { .Empty => TestView { Value: 0 }, .Item(item) => item, }; choice = Choice.Empty; Edit(change cell); return alias.Value;"
+            )
+
+        match lower live with
+        | Error problem when problem.StartsWith("MIR061") -> ()
+        | Error problem -> failwith $"wrong strong-update proof failure: {problem}"
+        | Ok _ -> failwith "live sum payload survived a discriminant transition"
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``two-phase Change permits reads before activation and rejects them after``() =
@@ -508,6 +620,17 @@ type BorrowRelationTests() =
         Assert.False(RelationDescriptor.flatMapCanStoreInner false generationOnly)
 
         let field = { result with Path = [ "Value" ] }
+        let otherField = { result with Path = [ "Other" ] }
+
+        let disjoint =
+            RelationDescriptor.create [ Disjoint(otherField, field) ] |> Helpers.get
+
+        Assert.Equal<BoundaryRelation list>([ Disjoint(otherField, field) ], RelationDescriptor.relations disjoint)
+
+        Assert.Equal(
+            Error [ ContradictoryBoundaryDisjoint(result, field) ],
+            RelationDescriptor.create [ Disjoint(result, field) ]
+        )
 
         Assert.Equal(
             Error [ ConflictingBoundaryBorrow result ],
@@ -863,6 +986,36 @@ type BorrowRelationTests() =
         |> Helpers.get
         |> ignore
 
+        let inferredAccess =
+            Helpers.parse
+                "module Main; view struct TestView { i32 Value; } struct Config { i32 Value; } struct State { Config Config; i32 Counter; } func Bump(change State state) { state.Counter = state.Counter + 1; } func Borrow(State state): TestView [borrows(result, state.Config)] { return TestView { Value: state.Config.Value }; } export func Main(): i32 { var state = State { Config: Config { Value: 41 }, Counter: 0 }; let borrowed = Borrow(state); Bump(change state); return borrowed.Value + state.Counter; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        let bump =
+            inferredAccess
+            |> Hir.value
+            |> _.Bodies
+            |> List.find (fun body -> body.AccessSummary |> AccessSummary.accesses |> List.isEmpty |> not)
+
+        Assert.Equal<BoundaryAccess list>(
+            [ { AccessKind = AccessChange
+                Target =
+                  { Root = ParameterRoot 0
+                    Path = [ "Counter" ] } } ],
+            bump.AccessSummary |> AccessSummary.accesses
+        )
+
+        inferredAccess
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
         Assert.True(
             lending
             |> Pipeline.lower builtins
@@ -1075,7 +1228,7 @@ type BorrowRelationTests() =
 
         let bound =
             Helpers.parse
-                "module Main; interface Lending { func View(self): i32 [borrows(result, self), backed_by(result, self), invalidated_by(result, next_change(self))]; func Mut(change self): i32 [borrows(result, self)]; } export func Main(): i32 { return 42; }"
+                "module Main; struct Cell { i32 Left; i32 Right; } interface Lending { func View(self): i32 [borrows(result, self), backed_by(result, self), invalidated_by(result, next_change(self))]; func Mut(change self): i32 [borrows(result, self)]; func Separate(change Cell value) [disjoint(value.Left, value.Right)]; func Bump(change Cell value) [access change value.Left]; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1103,6 +1256,24 @@ type BorrowRelationTests() =
         )
 
         Assert.True(RelationDescriptor.relations methods[1].Relations = [ ExclusiveBorrow(result, receiver) ])
+
+        Assert.Equal<BoundaryRelation list>(
+            [ Disjoint(
+                  { Root = ParameterRoot 0
+                    Path = [ "Left" ] },
+                  { Root = ParameterRoot 0
+                    Path = [ "Right" ] }
+              ) ],
+            RelationDescriptor.relations methods[2].Relations
+        )
+
+        Assert.Equal<BoundaryAccess list>(
+            [ { AccessKind = AccessChange
+                Target =
+                  { Root = ParameterRoot 0
+                    Path = [ "Left" ] } } ],
+            methods[3].AccessSummary |> AccessSummary.accesses
+        )
 
         match
             Helpers.bind
@@ -1139,6 +1310,36 @@ type BorrowRelationTests() =
             match Helpers.bind source with
             | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM201")
             | Ok _ -> failwith "invalid boundary contract reached semantics"
+
+        match
+            Helpers.bind
+                "module Main; struct Cell { i32 Value; } interface Bad { func Forge(change Cell value) [disjoint(value, value.Value)]; } export func Main(): i32 { return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM201")
+        | Ok _ -> failwith "contradictory disjoint relation reached semantics"
+
+        Helpers.parse
+            "module Main; view struct TestView { i32 Value; } struct Config { i32 Value; } struct State { Config Config; i32 Counter; } interface StateOps { func Bump(change State state) [access change state.Counter]; } conform State to StateOps { func Bump(change State state) { state.Counter = state.Counter + 1; } } func Borrow(State state): TestView [borrows(result, state.Config)] { return TestView { Value: state.Config.Value }; } func Use[T](change State state): i32 requires T: StateOps { let borrowed = Borrow(state); T.Bump(change state); return borrowed.Value + state.Counter; } export func Main(): i32 { var state = State { Config: Config { Value: 41 }, Counter: 0 }; return Use[State](change state); }"
+        |> Binding.bindModule context
+        |> Result.bind (EntryPoint.validateExecutable builtins)
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        let invalidAccessHir =
+            Helpers.parse
+                "module Main; struct Config { i32 Value; } struct State { Config Config; i32 Counter; } interface StateOps { func Bump(change State state) [access change state.Counter]; } conform State to StateOps { func Bump(change State state) { state.Config.Value = 42; } } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Assert.True(Hir.verify builtins invalidAccessHir |> Result.isError)
 
         let invalidRelations =
             RelationDescriptor.create
@@ -2409,7 +2610,7 @@ type BorrowRelationTests() =
         "module Main; view struct TestView { i32 Value; } union Holder { Empty, Item(TestView) } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Wrap(TestView value): Holder [pure, noalloc, no_panic, no_trap] { return Holder.Item(value); } func Edit(change Cell source) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let holder = Wrap(borrowed); Edit(change cell); return match holder { .Empty => cell.Value, .Item(item) => item.Value + cell.Value, }; }"
         |> assertConflict
 
-        "module Main; view struct TestView { i32 Value; } view struct Holder { TestView Item; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Observe(Holder holder, change Cell source): i32 [pure, noalloc, no_panic, no_trap] { return holder.Item.Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); return Observe(Holder { Item: borrowed }, change cell); }"
+        "module Main; view struct TestView { i32 Value; } view struct Holder { TestView Item; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Observe(Holder holder, change Cell source): i32 [pure, noalloc, no_panic, no_trap] { source.Value = 1; return holder.Item.Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); return Observe(Holder { Item: borrowed }, change cell); }"
         |> assertConflict
 
         "module Main; view struct TestView { i32 Value; } view struct Holder { TestView Item; } struct Store { Holder Saved; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Save(Holder holder, change Store store): i32 [pure, noalloc, no_panic, no_trap] { store.Saved = holder; return 0; } export func Main(): i32 { let cell = Cell { Value: 0 }; var store = Store { Saved: Holder { Item: TestView { Value: 0 } } }; let borrowed = Borrow(cell); return Save(Holder { Item: borrowed }, change store); }"

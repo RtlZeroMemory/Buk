@@ -1,0 +1,303 @@
+namespace Buk.Tests
+
+open System
+open System.IO
+open System.Text
+open Buk.Base
+open Buk.Backend.Llvm
+open Buk.Codegen
+open Buk.Compiler
+open Buk.Mir
+open Buk.Semantics
+open Buk.SourceSyntax
+open Xunit
+
+type SharedWeakTests() =
+    let source =
+        "module Main; struct Cell { i32 Value; } func Run(in: Allocator storage): i32 fails AllocError { use owner = Shared[Cell].Create(Cell { Value: 42 }); use retained = owner.Retain(); use weak = owner.Downgrade(); let result = retained.Get().Value; return result; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+
+    let upgradeSource =
+        "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func Consume(take Shared[Cell] owner): i32 { let result = owner.Get().Value; owner.Release(); return result; } func Run(in: Allocator storage): i32 fails AllocError { use owner = Shared[Cell].Create(Cell { Value: 42 }); use weak = owner.Downgrade(); let live = match weak.Upgrade() { .None => 0, .Some(upgraded) => Consume(take upgraded), }; owner.Release(); let expired = match weak.Upgrade() { .None => 0, .Some(upgraded) => Consume(take upgraded), }; return live + expired; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+
+    [<Fact; Trait("Category", "SharedWeak")>]
+    member _.``shared and weak are compiler-known MustDrop owners``() =
+        let context = Helpers.semanticContext ()
+
+        let bound = source |> Helpers.parse |> Binding.bindModule context |> Helpers.get
+
+        let owners =
+            bound.TypeApplications
+            |> List.filter (fun application ->
+                application.TemplateTypeId = (Helpers.builtins context).Shared
+                || application.TemplateTypeId = (Helpers.builtins context).Weak)
+
+        Assert.Equal(2, owners.Length)
+        Assert.Equal(2, bound.Functions |> List.filter _.IsCleanup |> List.length)
+
+    [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "Native")>]
+    member _.``shared create retain downgrade and get run natively``() =
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (System.IO.Path.Combine(root, "buk.toml")) (System.IO.Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "Native")>]
+    member _.``weak upgrade is atomic and expires after final strong release``() =
+        let root = Helpers.tempSourcePackage upgradeSource
+
+        let artifact =
+            Service.build (System.IO.Path.Combine(root, "buk.toml")) (System.IO.Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "Native")>]
+    member _.``a retained claim keeps Shared backing live after its sibling releases``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; struct Cell { i32 Value; } func Run(in: Allocator storage): i32 fails AllocError { use owner = Shared[Cell].Create(Cell { Value: 42 }); use retained = owner.Retain(); let value = retained.Get(); owner.Release(); return value.Value; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "Native")>]
+    member _.``final strong release cleans a MustDrop payload before the final weak frees storage``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Run(in: Allocator storage): i32 fails AllocError { use resource = Resource { Value: 42 }; use owner = Shared[Resource].Create(take resource); let result = owner.Get().Value; owner.Release(); return result; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("shared_release_payload", artifact.LlvmText)
+        Assert.Contains("shared_release_implicit_weak", artifact.LlvmText)
+        Assert.Contains("shared_provider_address", artifact.LlvmText)
+        Assert.Contains("shared_context_address", artifact.LlvmText)
+
+    [<Fact; Trait("Category", "SharedWeak")>]
+    member _.``Shared exposes immutable View only``() =
+        for rejected in
+            [ "use owner = Shared[Cell].Create(Cell { Value: 42 }); let mutable = owner.GetMut(); return mutable.Value;"
+              "use owner = Shared[Cell].Create(Cell { Value: 42 }); use weak = owner.Downgrade(); let value = weak.Get(); return value.Value;"
+              "use owner = Shared[Cell].Create(Cell { Value: 42 }); owner.Release(); owner.Release(); return 42;" ] do
+            match
+                Helpers.bind
+                    $"module Main; struct Cell {{ i32 Value; }} func Run(in: Allocator storage): i32 fails AllocError {{ {rejected} }} export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}; }}"
+            with
+            | Error diagnostics -> Assert.NotEmpty diagnostics
+            | Ok _ -> failwith "Shared/Weak ownership authority widened"
+
+    [<Fact; Trait("Category", "SharedWeak")>]
+    member _.``the final strong claim cannot release under its live View``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let program =
+            "module Main; struct Cell { i32 Value; } func Run(in: Allocator storage): i32 fails AllocError { use owner = Shared[Cell].Create(Cell { Value: 42 }); let value = owner.Get(); owner.Release(); return value.Value; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        match program |> Pipeline.tryAdmitSemanticGenericUnchecked id with
+        | Error problem when problem.StartsWith("MIR061") -> ()
+        | Error problem -> failwith $"wrong Shared release conflict: {problem}"
+        | Ok _ -> failwith "final Shared release overlapped a live View"
+
+    [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "MIR")>]
+    member _.``refcount acquisition uses a checked Panic edge with armed cleanup``() =
+        let checkedOperations ready =
+            let body = Pipeline.value ready
+
+            let cleanups =
+                body.Functions |> List.filter _.IsCleanup |> List.map _.FunctionId |> Set.ofList
+
+            body.Functions
+            |> List.collect (fun function' ->
+                let blocks =
+                    function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+                let rec callsCleanup visiting blockId =
+                    if Set.contains blockId visiting then
+                        false
+                    else
+                        let block = blocks[blockId]
+
+                        (block.Instructions
+                         |> List.exists (function
+                             | MirEvaluate { Kind = MirCall(target, _) } -> Set.contains target cleanups
+                             | _ -> false))
+                        || (match block.Terminator with
+                            | Some(MirGoto next) -> callsCleanup (Set.add blockId visiting) next
+                            | _ -> false)
+
+                function'.Blocks
+                |> List.choose (fun block ->
+                    match block.Terminator with
+                    | Some(MirCheckedRefCount(operation, _, _, _, panic)) ->
+                        Assert.True(callsCleanup Set.empty panic)
+                        Some operation
+                    | _ -> None))
+
+        let operations =
+            checkedOperations (Helpers.codegenReadySource source)
+            @ checkedOperations (Helpers.codegenReadySource upgradeSource)
+
+        Assert.Contains(MirSharedRetain, operations)
+        Assert.Contains(MirSharedDowngrade, operations)
+        Assert.Contains(MirWeakUpgrade, operations)
+
+    [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "LLVM")>]
+    member _.``the ABI plan owns the atomic control-block layout``() =
+        let unit =
+            Helpers.codegenReadySource source |> Abi.plan Helpers.target |> Helpers.get
+
+        let control = unit.Layout.SharedControlBlocks |> List.exactlyOne
+        Assert.Equal(40, control.Size)
+        Assert.Equal(8, control.Alignment)
+
+        Assert.Equal<uint32 list>(
+            [ 0u; 1u; 2u; 3u; 4u ],
+            [ control.StrongCountIndex
+              control.WeakCountIndex
+              control.ProviderWordIndex
+              control.ContextWordIndex
+              control.PayloadIndex ]
+        )
+
+        let llvm = Backend.render unit |> Helpers.get
+        Assert.Contains("atomicrmw", llvm)
+
+        Assert.Contains(
+            "cmpxchg",
+            Backend.render (
+                Helpers.codegenReadySource upgradeSource
+                |> Abi.plan Helpers.target
+                |> Helpers.get
+            )
+            |> Helpers.get
+        )
+
+        Assert.Contains("seq_cst", llvm)
+
+        let forged =
+            { unit with
+                Layout =
+                    { unit.Layout with
+                        SharedControlBlocks = [ { control with PayloadIndex = 3u } ] } }
+
+        Assert.True(Backend.render forged |> Result.isError)
+
+        let duplicated =
+            { unit with
+                Layout =
+                    { unit.Layout with
+                        SharedControlBlocks = [ control; control ] } }
+
+        Assert.True(Backend.render duplicated |> Result.isError)
+
+    [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "LLVM")>]
+    member _.``the Linux control block uses the libc allocation ABI``() =
+        let target: Buk.Project.TargetIdentity =
+            { Triple = "x86_64-unknown-linux-gnu"
+              DataLayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+              LinkerKind = "clang" }
+
+        let unit = Helpers.codegenReadySource source |> Abi.plan target |> Helpers.get
+        let llvm = Backend.render unit |> Helpers.get
+
+        Assert.Equal("malloc", unit.Layout.SystemAllocator.AllocateSymbol)
+        Assert.Equal("free", unit.Layout.SystemAllocator.FreeSymbol)
+        Assert.Contains("@malloc", llvm)
+        Assert.Contains("@free", llvm)
+        Assert.DoesNotContain("@HeapAlloc", llvm)
+
+    [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "Projection")>]
+    member _.``source-free caller preserves Shared ownership contracts``() =
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+        let package = StableKey.create "shared_source_free" |> Helpers.get
+        let signer, verifier = ProjectionAuthority.createEphemeral ()
+        let target = Buk.Project.Target.admittedHost () |> Helpers.get
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-shared-source-free-" + Guid.NewGuid().ToString("N"))
+
+        let path = Path.Combine(root, "shared.bki")
+        Directory.CreateDirectory root |> ignore
+
+        try
+            let bound =
+                "module SharedApi; export struct Cell { i32 Value; } export func Read(Shared[Cell] value): i32 { return value.Get().Value; } export func Downgrade(Shared[Cell] value): Weak[Cell] { return value.Downgrade(); }"
+                |> Helpers.parse
+                |> Binding.bindModule context
+                |> Helpers.get
+
+            let preliminary =
+                Service.projectPackageInterface package "test" builtins bound [] None None
+                |> Helpers.get
+
+            let cellKey =
+                preliminary.Declarations |> List.find (_.Name >> (=) "Cell") |> _.DeclarationKey
+
+            let overlay =
+                Projection.publicAbiTypeKeys
+                    preliminary.Declarations
+                    preliminary.TypeApplications
+                    preliminary.FixedArrays
+                |> Set.toList
+                |> List.map (fun key ->
+                    key,
+                    if key = cellKey then
+                        { Size = 4; Alignment = 4 }
+                    else
+                        { Size = 8; Alignment = 8 })
+                |> Projection.targetOverlay target.Triple 64
+
+            let projection =
+                Service.projectPackageInterface package "test" builtins bound [ overlay ] None None
+                |> Helpers.get
+
+            Projection.emit signer path projection |> Helpers.get |> ignore
+
+            let dependency =
+                Service.loadSourceFreeDependency verifier package "test" path |> Helpers.get
+
+            let cell = projection.Declarations |> List.find (_.Name >> (=) "Cell")
+            let read = projection.Declarations |> List.find (_.Name >> (=) "Read")
+
+            let downgrade = projection.Declarations |> List.find (_.Name >> (=) "Downgrade")
+
+            let compiled =
+                Service.compileSourceFreeConsumer
+                    target
+                    (SourceFileId.create 92)
+                    (Encoding.UTF8.GetBytes
+                        "module Main; func ConsumeWeak(take Weak[Cell] weak): i32 { weak.Release(); return 42; } func Run(in: Allocator storage): i32 fails AllocError { use value = Shared[Cell].Create(Cell { Value: 42 }); return ConsumeWeak(take Downgrade(value)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }")
+                    [ cell.DeclarationKey; read.DeclarationKey; downgrade.DeclarationKey ]
+                    dependency
+                |> Helpers.get
+
+            Assert.NotEmpty compiled.Artifact.ObjectBytes
+
+            Assert.Contains(
+                Pipeline.value compiled.Mir |> _.Types,
+                fun type' ->
+                    match type'.Kind with
+                    | MirShared _ -> true
+                    | _ -> false
+            )
+        finally
+            Directory.Delete(root, true)

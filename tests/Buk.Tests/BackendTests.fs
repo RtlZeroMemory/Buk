@@ -454,7 +454,9 @@ type SemanticClosureTests() =
                     |> List.mapi (fun index template ->
                         if index = 1 then
                             { template with
-                                Parameters = [ { TypeId = firstTypeGeneric } ] }
+                                Parameters =
+                                    [ { TypeId = firstTypeGeneric
+                                        Kind = ConcreteTypeKind } ] }
                         else
                             template) }
 
@@ -467,7 +469,9 @@ type SemanticClosureTests() =
                     |> List.mapi (fun index template ->
                         if index = 0 then
                             { template with
-                                Parameters = [ { TypeId = firstTypeGeneric } ] }
+                                Parameters =
+                                    [ { TypeId = firstTypeGeneric
+                                        Kind = ConcreteTypeKind } ] }
                         else
                             template) }
 
@@ -487,7 +491,9 @@ type SemanticClosureTests() =
                                 Body =
                                     { template.Body with
                                         OwnerTypeId = Some firstTypeApplication.TypeId }
-                                Parameters = [ { TypeId = firstTypeGeneric } ] }
+                                Parameters =
+                                    [ { TypeId = firstTypeGeneric
+                                        Kind = ConcreteTypeKind } ] }
                         else
                             template) }
 

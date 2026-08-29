@@ -22,6 +22,8 @@ type BuiltinTypes =
       SmallList: TypeId
       SmallListIterator: TypeId
       OwnedArray: TypeId
+      Shared: TypeId
+      Weak: TypeId
       StringView: TypeId
       CVoid: TypeId
       CChar: TypeId
@@ -73,6 +75,8 @@ module BuiltinTypes =
         | BuiltinTypeIdentity.SmallList -> builtins.SmallList
         | BuiltinTypeIdentity.SmallListIterator -> builtins.SmallListIterator
         | BuiltinTypeIdentity.OwnedArray -> builtins.OwnedArray
+        | BuiltinTypeIdentity.Shared -> builtins.Shared
+        | BuiltinTypeIdentity.Weak -> builtins.Weak
         | BuiltinTypeIdentity.CVoid -> builtins.CVoid
         | BuiltinTypeIdentity.CChar -> builtins.CChar
         | BuiltinTypeIdentity.CSChar -> builtins.CSChar
@@ -129,7 +133,7 @@ module SemanticContext =
           NextBody = 1
           NextLocal = 1
           NextCleanup = 1
-          NextType = 46
+          NextType = 48
           NextField = 1
           NextCase = 1
           NextInterface = 1
@@ -179,7 +183,9 @@ module SemanticContext =
               NullableMutPtr = TypeId.create 42
               Out = TypeId.create 43
               OutPtr = TypeId.create 44
-              Uninit = TypeId.create 45 } }
+              Uninit = TypeId.create 45
+              Shared = TypeId.create 46
+              Weak = TypeId.create 47 } }
 
     let builtins context = context.Builtins
 

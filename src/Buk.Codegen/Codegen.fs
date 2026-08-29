@@ -66,6 +66,16 @@ type SystemAllocatorPlan =
       ResizeSymbol: string
       FreeSymbol: string }
 
+type SharedControlBlockPlan =
+    { PayloadType: TypeId
+      Size: int
+      Alignment: int
+      StrongCountIndex: uint32
+      WeakCountIndex: uint32
+      ProviderWordIndex: uint32
+      ContextWordIndex: uint32
+      PayloadIndex: uint32 }
+
 type LayoutPlan =
     { TypeName: string
       Size: int
@@ -73,6 +83,7 @@ type LayoutPlan =
       Target: TargetIdentity
       CapturedCapabilities: CapturedCapabilityLayout list
       StorageOwners: StorageOwnerLayout list
+      SharedControlBlocks: SharedControlBlockPlan list
       SystemAllocator: SystemAllocatorPlan
       Types: PlannedTypeLayout list }
 
@@ -309,7 +320,9 @@ module Abi =
                     | MirFlagsEnum -> []
                     | MirBox _
                     | MirList _
-                    | MirOwnedArray _ -> []
+                    | MirOwnedArray _
+                    | MirShared _
+                    | MirWeak _ -> []
                     | MirView _
                     | MirMutView _
                     | MirSpan _
@@ -325,6 +338,8 @@ module Abi =
                     | MirBox _
                     | MirList _
                     | MirOwnedArray _
+                    | MirShared _
+                    | MirWeak _
                     | MirErasedInterface _
                     | MirView _
                     | MirMutView _
@@ -339,6 +354,8 @@ module Abi =
                         | MirBox _ -> PlannedBoxOwner, 24
                         | MirList _
                         | MirOwnedArray _ -> PlannedListOwner, 56
+                        | MirShared payload
+                        | MirWeak payload -> PlannedAddress payload, 8
                         | MirErasedInterface _ -> PlannedErasedInterface, 16
                         | MirView payload
                         | MirMutView payload -> PlannedAddress payload, 8
@@ -548,6 +565,8 @@ module Abi =
                 | MirBox _
                 | MirList _
                 | MirOwnedArray _
+                | MirShared _
+                | MirWeak _
                 | MirErasedInterface _
                 | MirView _
                 | MirMutView _
@@ -606,7 +625,7 @@ module Abi =
             |> Result.map List.rev
 
     let plan target mir =
-        if not (Target.isAdmitted target) then
+        if not (Target.isCodegenSupported target) then
             Error $"ABI001 unsupported target '{target.Triple}'"
         else
             let body = Pipeline.value mir
@@ -621,6 +640,7 @@ module Abi =
                             match block.Terminator with
                             | Some MirPanic
                             | Some(MirCheckedBinary _) -> true
+                            | Some(MirCheckedRefCount _) -> true
                             | _ -> Pipeline.blockHasCheckedIndex block)
                     then
                         Some function'.FunctionId
@@ -796,6 +816,52 @@ module Abi =
                 let layoutsByType =
                     layouts |> List.map (fun value -> value.TypeId, value) |> Map.ofList
 
+                let builtinSizeAndAlignment typeId =
+                    if
+                        typeId = builtins.I32
+                        || typeId = builtins.U32
+                        || typeId = builtins.AllocError
+                        || typeId = builtins.CInt
+                        || typeId = builtins.CUInt
+                        || typeId = builtins.CLong
+                        || typeId = builtins.CULong
+                        || typeId = builtins.CFloat
+                    then
+                        4, 4
+                    elif
+                        typeId = builtins.I64
+                        || typeId = builtins.USize
+                        || typeId = builtins.CLongLong
+                        || typeId = builtins.CULongLong
+                        || typeId = builtins.CSize
+                        || typeId = builtins.CSSize
+                        || typeId = builtins.CDouble
+                    then
+                        8, 8
+                    elif
+                        typeId = builtins.U16
+                        || typeId = builtins.CShort
+                        || typeId = builtins.CUShort
+                        || typeId = builtins.CWChar
+                    then
+                        2, 2
+                    elif
+                        typeId = builtins.U8
+                        || typeId = builtins.Bool
+                        || typeId = builtins.CChar
+                        || typeId = builtins.CSChar
+                        || typeId = builtins.CUChar
+                        || typeId = builtins.CBool
+                    then
+                        1, 1
+                    elif typeId = builtins.Unit || typeId = builtins.CVoid then
+                        0, 1
+                    elif typeId = builtins.StringView || typeId = builtins.Allocator then
+                        16, 8
+                    else
+                        let layout = Map.find typeId layoutsByType
+                        layout.Size, layout.Alignment
+
                 let rec storageOwner visiting typeId =
                     if Set.contains typeId visiting then
                         None
@@ -857,18 +923,55 @@ module Abi =
                                           DischargeWordIndex = Some 5u
                                           CursorIndex = Some 6u }
                                 | _ -> None)
+                          SharedControlBlocks =
+                            body.Types
+                            |> List.choose (fun definition ->
+                                match definition.Kind with
+                                | MirShared payload
+                                | MirWeak payload -> Some payload
+                                | _ -> None)
+                            |> List.distinct
+                            |> List.map (fun payload ->
+                                let payloadSize, payloadAlignment = builtinSizeAndAlignment payload
+
+                                let alignment = max 8 payloadAlignment
+
+                                { PayloadType = payload
+                                  Size = alignUp (alignUp 32 alignment + payloadSize) alignment
+                                  Alignment = alignment
+                                  StrongCountIndex = 0u
+                                  WeakCountIndex = 1u
+                                  ProviderWordIndex = 2u
+                                  ContextWordIndex = 3u
+                                  PayloadIndex = 4u })
                           SystemAllocator =
-                            { ProviderWord = 1UL
-                              Library = "kernel32.lib"
-                              GetProcessHeapSymbol = "GetProcessHeap"
-                              AllocateSymbol = "HeapAlloc"
-                              ResizeSymbol = "HeapReAlloc"
-                              FreeSymbol = "HeapFree" }
+                            if target.Triple = "x86_64-pc-windows-msvc" then
+                                { ProviderWord = 1UL
+                                  Library = "kernel32.lib"
+                                  GetProcessHeapSymbol = "GetProcessHeap"
+                                  AllocateSymbol = "HeapAlloc"
+                                  ResizeSymbol = "HeapReAlloc"
+                                  FreeSymbol = "HeapFree" }
+                            else
+                                { ProviderWord = 1UL
+                                  Library = "libc"
+                                  GetProcessHeapSymbol = ""
+                                  AllocateSymbol = "malloc"
+                                  ResizeSymbol = "realloc"
+                                  FreeSymbol = "free" }
                           Types = layouts }
                       Abi =
-                        { Symbol = "mainCRTStartup"
+                        { Symbol =
+                            if target.Triple = "x86_64-pc-windows-msvc" then
+                                "mainCRTStartup"
+                            else
+                                "main"
                           ReturnType = "i32"
-                          CallingConvention = "win64"
+                          CallingConvention =
+                            if target.Triple = "x86_64-pc-windows-msvc" then
+                                "win64"
+                            else
+                                "sysv64"
                           PanicExitCode = 101
                           ForeignFunctions = foreignFunctions
                           FunctionExits =
@@ -958,7 +1061,7 @@ module LinkPlan =
         [ "kernel32.lib"; "shell32.lib" ]
         |> List.map (fun library -> Path.Combine(versionRoot, "um", "x64", library))
 
-    let private nativeArguments (inputs: NativeLinkInput list) order =
+    let private nativeArguments (target: TargetIdentity) (inputs: NativeLinkInput list) order =
         let byId = inputs |> List.map (fun input -> input.Id, input) |> Map.ofList
 
         let sdkLibrary name =
@@ -996,13 +1099,23 @@ module LinkPlan =
                                 |> Result.bind (fun values ->
                                     resolve id |> Result.map (fun value -> values @ [ value ])))
                             (Ok [])
-                        |> Result.map (fun values -> arguments @ values)
+                        |> Result.map (fun values ->
+                            if target.Triple = "x86_64-pc-windows-msvc" then
+                                arguments @ values
+                            else
+                                arguments @ [ "-Wl,--start-group" ] @ values @ [ "-Wl,--end-group" ])
                     | NativeWholeArchive id ->
-                        resolve id |> Result.map (fun value -> arguments @ [ $"/wholearchive:{value}" ])))
+                        resolve id
+                        |> Result.map (fun value ->
+                            arguments
+                            @ if target.Triple = "x86_64-pc-windows-msvc" then
+                                  [ $"/wholearchive:{value}" ]
+                              else
+                                  [ "-Wl,--whole-archive"; value; "-Wl,--no-whole-archive" ])))
             (Ok [])
 
     let createManyWithNative
-        target
+        (target: TargetIdentity)
         linkerPath
         objectPaths
         outputPath
@@ -1012,21 +1125,30 @@ module LinkPlan =
         runtime
         =
         let systemLibraries =
-            (compilerRuntimePath linkerPath |> Option.toList)
-            @ (stackProbeLibraryPath.Value |> Option.toList)
-            @ (if usesSystemAllocator then systemLibraryPaths () else [])
+            (if target.Triple = "x86_64-pc-windows-msvc" then
+                 (compilerRuntimePath linkerPath |> Option.toList)
+                 @ (stackProbeLibraryPath.Value |> Option.toList)
+                 @ (if usesSystemAllocator then systemLibraryPaths () else [])
+             else
+                 [])
             |> List.map (fun path -> path, File.ReadAllBytes path |> ContentHash.ofBytes)
 
-        nativeArguments nativeInputs nativeOrder
+        nativeArguments target nativeInputs nativeOrder
         |> Result.map (fun nativeArguments ->
             let arguments =
-                [ "/nologo"
-                  "/nodefaultlib"
-                  "/machine:x64"
-                  "/subsystem:console"
-                  "/entry:mainCRTStartup"
-                  $"/out:{Path.GetFullPath outputPath}"
-                  yield! objectPaths |> List.map Path.GetFullPath ]
+                (if target.Triple = "x86_64-pc-windows-msvc" then
+                     [ "/nologo"
+                       "/nodefaultlib"
+                       "/machine:x64"
+                       "/subsystem:console"
+                       "/entry:mainCRTStartup"
+                       $"/out:{Path.GetFullPath outputPath}"
+                       yield! objectPaths |> List.map Path.GetFullPath ]
+                 else
+                     [ "-no-pie"
+                       "-o"
+                       Path.GetFullPath outputPath
+                       yield! objectPaths |> List.map Path.GetFullPath ])
                 @ nativeArguments
                 @ (systemLibraries |> List.map fst)
 
@@ -1034,7 +1156,11 @@ module LinkPlan =
               LinkerPath = Path.GetFullPath linkerPath
               ObjectPaths = objectPaths |> List.map Path.GetFullPath
               OutputPath = Path.GetFullPath outputPath
-              EntrySymbol = "mainCRTStartup"
+              EntrySymbol =
+                if target.Triple = "x86_64-pc-windows-msvc" then
+                    "mainCRTStartup"
+                else
+                    "main"
               NativeInputs = nativeInputs
               NativeOrder = nativeOrder
               Runtime = runtime
@@ -1053,33 +1179,51 @@ module LinkPlan =
         let linkerName = Path.GetFileName plan.LinkerPath
 
         let runtimeLibraries =
-            (compilerRuntimePath plan.LinkerPath |> Option.toList)
-            @ (stackProbeLibraryPath.Value |> Option.toList)
+            if plan.Target.Triple = "x86_64-pc-windows-msvc" then
+                (compilerRuntimePath plan.LinkerPath |> Option.toList)
+                @ (stackProbeLibraryPath.Value |> Option.toList)
+            else
+                []
 
         let systemLibraries = runtimeLibraries @ systemLibraryPaths ()
 
         let expectedArguments =
-            nativeArguments plan.NativeInputs plan.NativeOrder
+            nativeArguments plan.Target plan.NativeInputs plan.NativeOrder
             |> Result.map (fun nativeArguments ->
-                [ "/nologo"
-                  "/nodefaultlib"
-                  "/machine:x64"
-                  "/subsystem:console"
-                  "/entry:mainCRTStartup"
-                  $"/out:{Path.GetFullPath plan.OutputPath}"
-                  yield! plan.ObjectPaths |> List.map Path.GetFullPath ]
+                (if plan.Target.Triple = "x86_64-pc-windows-msvc" then
+                     [ "/nologo"
+                       "/nodefaultlib"
+                       "/machine:x64"
+                       "/subsystem:console"
+                       "/entry:mainCRTStartup"
+                       $"/out:{Path.GetFullPath plan.OutputPath}"
+                       yield! plan.ObjectPaths |> List.map Path.GetFullPath ]
+                 else
+                     [ "-no-pie"
+                       "-o"
+                       Path.GetFullPath plan.OutputPath
+                       yield! plan.ObjectPaths |> List.map Path.GetFullPath ])
                 @ nativeArguments
                 @ plan.SystemLibraryPaths)
 
         if not (Target.isAdmitted plan.Target) then
             Error "LNK001 unsupported target"
-        elif plan.EntrySymbol <> "mainCRTStartup" then
+        elif
+            plan.EntrySymbol
+            <> (if plan.Target.Triple = "x86_64-pc-windows-msvc" then
+                    "mainCRTStartup"
+                else
+                    "main")
+        then
             Error "LNK002 invalid entry symbol"
         elif
-            not (
-                linkerName.Equals("lld-link", StringComparison.OrdinalIgnoreCase)
-                || linkerName.Equals("lld-link.exe", StringComparison.OrdinalIgnoreCase)
-            )
+            (if plan.Target.Triple = "x86_64-pc-windows-msvc" then
+                 not (
+                     linkerName.Equals("lld-link", StringComparison.OrdinalIgnoreCase)
+                     || linkerName.Equals("lld-link.exe", StringComparison.OrdinalIgnoreCase)
+                 )
+             else
+                 not (linkerName.Equals("clang", StringComparison.OrdinalIgnoreCase)))
         then
             Error "LNK003 target requires lld-link"
         elif not (File.Exists plan.LinkerPath) then

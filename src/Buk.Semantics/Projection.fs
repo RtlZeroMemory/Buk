@@ -15,6 +15,7 @@ module Projection =
 
     let fixedArrayKey = ProjectionCodec.fixedArrayKey
     let typeApplicationKey = ProjectionCodec.typeApplicationKey
+    let typeConstructorKey = ProjectionCodec.typeConstructorKey
     let tryParseFixedArrayLength = ProjectionCodec.tryParseFixedArrayLength
     let codeSymbol = ProjectionCodec.codeSymbol
     let packageFunctionSymbols = ProjectionCodec.packageFunctionSymbols
@@ -25,6 +26,65 @@ module Projection =
         | Direct -> DirectContract
         | Selectable -> SelectableContract
         | Suspending -> SuspendingContract
+
+    let publicAbiTypeKeys declarations typeApplications fixedArrays =
+        let symbolicTypes =
+            declarations
+            |> List.collect (fun declaration ->
+                match declaration.Shape with
+                | TypeDeclaration shape -> shape.GenericParameters |> List.map snd
+                | TypeAliasDeclaration shape -> shape.GenericParameters |> List.map snd
+                | FunctionDeclaration shape -> shape.GenericParameters |> List.map snd
+                | InterfaceDeclaration shape ->
+                    shape.SelfTypeKey
+                    :: ((shape.GenericParameters |> List.map snd)
+                        @ (shape.AssociatedTypes |> List.map (fun (_, key, _) -> key))
+                        @ (shape.AssociatedConstructors |> List.map (fun (_, key, _, _) -> key))
+                        @ (shape.Methods
+                           |> List.collect (fun method' -> method'.GenericParameters |> List.map snd))))
+            |> HashSet<StableKey>
+
+        let mutable changed = true
+
+        while changed do
+            changed <- false
+
+            for application in typeApplications do
+                if
+                    not application.HoleIndexes.IsEmpty
+                    || application.ArgumentKeys |> List.exists symbolicTypes.Contains
+                then
+                    changed <- symbolicTypes.Add application.TypeKey || changed
+
+            for array in fixedArrays do
+                if symbolicTypes.Contains array.ElementTypeKey then
+                    changed <- symbolicTypes.Add array.TypeKey || changed
+
+        let realizedArrays =
+            realizedFixedArrayKeys declarations typeApplications fixedArrays
+
+        [ yield!
+              declarations
+              |> List.choose (fun declaration ->
+                  match declaration.Shape with
+                  | TypeDeclaration { Kind = OpaqueContract _ } -> None
+                  | TypeDeclaration _ -> Some declaration.DeclarationKey
+                  | _ -> None)
+          yield!
+              typeApplications
+              |> List.choose (fun application ->
+                  if symbolicTypes.Contains application.TypeKey then
+                      None
+                  else
+                      Some application.TypeKey)
+          yield!
+              fixedArrays
+              |> List.choose (fun array ->
+                  if realizedArrays.Contains array.TypeKey then
+                      Some array.TypeKey
+                  else
+                      None) ]
+        |> Set.ofList
 
 
 
@@ -45,12 +105,39 @@ module Projection =
         let fixedArrayKeys = fixedArrays |> List.map _.TypeKey |> Set.ofList
         let conformanceKeys = conformances |> List.map _.ConformanceKey |> Set.ofList
 
+        let conformancesByKey =
+            conformances
+            |> List.map (fun value -> value.ConformanceKey, value)
+            |> Map.ofList
+
+        let rec cyclicParent visiting key =
+            if Set.contains key visiting then
+                true
+            else
+                Map.tryFind key conformancesByKey
+                |> Option.bind _.ParentConformanceKey
+                |> Option.exists (cyclicParent (Set.add key visiting))
+
+        let invalidParent conformance =
+            conformance.ParentConformanceKey
+            |> Option.exists (fun parentKey ->
+                parentKey = conformance.ConformanceKey
+                || not (conformanceKeys.Contains parentKey)
+                || (Map.tryFind parentKey conformancesByKey
+                    |> Option.exists (fun parent ->
+                        parent.InterfaceKey <> conformance.InterfaceKey
+                        || (parent.MemberBindings |> List.map fst |> Set.ofList)
+                           <> (conformance.MemberBindings |> List.map fst |> Set.ofList)
+                        || (parent.AssociatedItems |> List.map fst |> Set.ofList)
+                           <> (conformance.AssociatedItems |> List.map fst |> Set.ofList))))
+
         let identityProblem =
             hasDuplicate _.DeclarationKey declarations
             || hasDuplicate (fun (value: TypeApplicationContract) -> value.TypeKey) typeApplications
             || hasDuplicate (fun (value: FixedArrayContract) -> value.TypeKey) fixedArrays
             || hasDuplicate
-                (fun (application: TypeApplicationContract) -> application.TemplateKey, application.ArgumentKeys)
+                (fun (application: TypeApplicationContract) ->
+                    application.TemplateKey, application.ArgumentKeys, application.HoleIndexes)
                 typeApplications
             || hasDuplicate (fun (array: FixedArrayContract) -> array.ElementTypeKey, array.Length) fixedArrays
             || hasDuplicate _.ConformanceKey conformances
@@ -63,7 +150,9 @@ module Projection =
             || conformances
                |> List.exists (fun conformance ->
                    hasDuplicate fst conformance.AssociatedItems
-                   || hasDuplicate fst conformance.MemberBindings)
+                   || hasDuplicate fst conformance.MemberBindings
+                   || invalidParent conformance
+                   || cyclicParent Set.empty conformance.ConformanceKey)
 
         let byKey =
             declarations
@@ -78,13 +167,26 @@ module Projection =
             |> List.map (fun (value: FixedArrayContract) -> value.TypeKey, value)
             |> Map.ofList
 
+        let constructorParameterArities =
+            declarations |> List.collect _.ConstructorParameters |> Map.ofList
+
+        let constructorArity key =
+            Map.tryFind key constructorParameterArities
+            |> Option.orElseWith (fun () ->
+                Map.tryFind key applicationsByKey
+                |> Option.bind (fun application ->
+                    if application.HoleIndexes.IsEmpty then
+                        None
+                    else
+                        Some application.HoleIndexes.Length))
+
         let validName (value: string) =
             Regex.IsMatch(value, "^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.CultureInvariant)
 
         let concreteType key =
             (StableKey.value key).StartsWith("buk.builtin/", StringComparison.Ordinal)
             || additionalTypes.Contains key
-            || applicationsByKey.ContainsKey key
+            || (applicationsByKey |> Map.tryFind key |> Option.exists _.HoleIndexes.IsEmpty)
             || fixedArraysByKey.ContainsKey key
             || match Map.tryFind key byKey with
                | Some { Shape = TypeDeclaration _ } -> true
@@ -92,27 +194,61 @@ module Projection =
 
         let declaredType key =
             concreteType key
-            || (declarations
-                |> List.exists (fun declaration ->
-                    match declaration.Shape with
-                    | TypeDeclaration type' -> type'.GenericParameters |> List.exists (snd >> (=) key)
-                    | FunctionDeclaration function' -> function'.GenericParameters |> List.exists (snd >> (=) key)
-                    | InterfaceDeclaration interface' ->
-                        interface'.SelfTypeKey = key
-                        || (interface'.GenericParameters |> List.exists (snd >> (=) key))
-                        || (interface'.AssociatedTypes |> List.exists (fun (_, item, _) -> item = key))))
+            || (not (Map.containsKey key constructorParameterArities)
+                && (declarations
+                    |> List.exists (fun declaration ->
+                        match declaration.Shape with
+                        | TypeDeclaration type' -> type'.GenericParameters |> List.exists (snd >> (=) key)
+                        | TypeAliasDeclaration alias -> alias.GenericParameters |> List.exists (snd >> (=) key)
+                        | FunctionDeclaration function' -> function'.GenericParameters |> List.exists (snd >> (=) key)
+                        | InterfaceDeclaration interface' ->
+                            interface'.SelfTypeKey = key
+                            || (interface'.GenericParameters |> List.exists (snd >> (=) key))
+                            || (interface'.AssociatedTypes |> List.exists (fun (_, item, _) -> item = key))
+                            || (interface'.Methods
+                                |> List.exists (fun method' ->
+                                    method'.GenericParameters |> List.exists (snd >> (=) key))))))
 
-        let genericType (declaration: DeclarationContract) key =
+        let genericParameter (declaration: DeclarationContract) key =
             match declaration.Shape with
             | TypeDeclaration value -> value.GenericParameters |> List.exists (snd >> (=) key)
+            | TypeAliasDeclaration value -> value.GenericParameters |> List.exists (snd >> (=) key)
             | FunctionDeclaration value -> value.GenericParameters |> List.exists (snd >> (=) key)
             | InterfaceDeclaration value ->
                 value.SelfTypeKey = key
                 || (value.GenericParameters |> List.exists (snd >> (=) key))
                 || (value.AssociatedTypes |> List.exists (fun (_, item, _) -> item = key))
+                || (value.AssociatedConstructors |> List.exists (fun (_, item, _, _) -> item = key))
+                || (value.Methods
+                    |> List.exists (fun method' -> method'.GenericParameters |> List.exists (snd >> (=) key)))
+
+        let genericType declaration key =
+            not (Map.containsKey key constructorParameterArities)
+            && genericParameter declaration key
 
         let validType declaration key =
             concreteType key || genericType declaration key
+
+        let validConstraint declaration (constraint': ConstraintContract) =
+            match Map.tryFind constraint'.InterfaceKey byKey with
+            | Some { Shape = InterfaceDeclaration interface' } ->
+                let kindMatches parameter argument =
+                    match Map.tryFind parameter constructorParameterArities with
+                    | Some arity -> constructorArity argument = Some arity
+                    | None -> validType declaration argument
+
+                kindMatches interface'.SelfTypeKey constraint'.SubjectTypeKey
+                && interface'.GenericParameters.Length = constraint'.ArgumentTypeKeys.Length
+                && (List.zip (interface'.GenericParameters |> List.map snd) constraint'.ArgumentTypeKeys
+                    |> List.forall (fun (parameter, argument) -> kindMatches parameter argument))
+            | Some _ -> false
+            | None ->
+                declaration.GenericCapsule.IsSome
+                && (validType declaration constraint'.SubjectTypeKey
+                    || genericParameter declaration constraint'.SubjectTypeKey)
+                && (constraint'.ArgumentTypeKeys
+                    |> List.forall (fun argument ->
+                        validType declaration argument || genericParameter declaration argument))
 
         let validParameter declaration (parameter: ParameterContract) =
             let allocatorKey = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Allocator
@@ -140,6 +276,27 @@ module Projection =
             |> List.filter (fun parameter -> parameter.Role = StorageDestination)
             |> List.length
             |> fun count -> count <= 1
+
+        let validAccessSummary hasReceiver (parameters: ParameterContract list) accesses =
+            let mode place =
+                match place.Root with
+                | ReceiverRoot when hasReceiver -> parameters |> List.tryHead |> Option.map _.Mode
+                | ParameterRoot index ->
+                    parameters
+                    |> List.tryItem (index + if hasReceiver then 1 else 0)
+                    |> Option.map _.Mode
+                | _ -> None
+
+            accesses = (accesses |> AccessSummary.create |> AccessSummary.accesses)
+            && (accesses
+                |> List.forall (fun access ->
+                    match access.AccessKind, mode access.Target with
+                    | AccessLook, Some _
+                    | AccessRetain, Some _
+                    | AccessChange, Some Change
+                    | AccessInvalidate, Some Change
+                    | AccessTake, Some Take -> true
+                    | _ -> false))
 
         let validConstant typeKey value =
             match StableKey.value typeKey, value with
@@ -202,7 +359,8 @@ module Projection =
                               |> List.exists (fun field ->
                                   not (validName field.Name) || not (validType declaration field.TypeKey)))
                     || type'.GenericParameters
-                       |> List.exists (fun (name, key) -> not (validName name) || not (genericType declaration key))
+                       |> List.exists (fun (name, key) ->
+                           not (validName name) || not (genericParameter declaration key))
                     || (match type'.Kind with
                         | OpaqueContract payload -> not (validType declaration payload)
                         | CFunctionPointerContract(_, parameters, result) ->
@@ -211,6 +369,16 @@ module Projection =
                         | _ -> false)
                 then
                     Some "invalid typed declaration shape"
+                else
+                    None
+            | TypeAliasDeclaration alias ->
+                if
+                    alias.GenericParameters
+                    |> List.exists (fun (name, key) -> not (validName name) || not (genericParameter declaration key))
+                    || (not (validType declaration alias.TargetTypeKey)
+                        && constructorArity alias.TargetTypeKey |> Option.isNone)
+                then
+                    Some "invalid type alias contract"
                 else
                     None
             | FunctionDeclaration function' ->
@@ -231,11 +399,19 @@ module Projection =
                     |> Option.orElseWith (fun () ->
                         function'.Parameters
                         |> List.tryHead
-                        |> Option.bind (fun parameter -> Map.tryFind parameter.TypeKey applicationsByKey)
-                        |> Option.bind (fun application ->
-                            match Map.tryFind application.TemplateKey byKey with
-                            | Some { Shape = TypeDeclaration { MustDropRoot = true } } -> Some application.TemplateKey
-                            | _ -> None))
+                        |> Option.bind (fun parameter ->
+                            Map.tryFind parameter.TypeKey applicationsByKey
+                            |> Option.bind (fun application ->
+                                match Map.tryFind application.TemplateKey byKey with
+                                | Some { Shape = TypeDeclaration { MustDropRoot = true } } -> Some parameter.TypeKey
+                                | _ when
+                                    StableKey.value application.TemplateKey = BuiltinTypeIdentity.stableKey
+                                        BuiltinTypeIdentity.Shared
+                                    || StableKey.value application.TemplateKey = BuiltinTypeIdentity.stableKey
+                                        BuiltinTypeIdentity.Weak
+                                    ->
+                                    Some parameter.TypeKey
+                                | _ -> None)))
 
                 let dispositionsValid =
                     validDispositions
@@ -267,15 +443,12 @@ module Projection =
                     || not (validParameterRoles function'.Parameters)
                     || (function'.Parameters |> List.exists (validParameter declaration >> not))
                     || (function'.GenericParameters
-                        |> List.exists (fun (name, key) -> not (validName name) || not (genericType declaration key)))
-                    || (function'.Constraints
-                        |> List.exists (fun constraint' ->
-                            not (validType declaration constraint'.SubjectTypeKey)
-                            || (not (byKey.ContainsKey constraint'.InterfaceKey)
-                                && declaration.GenericCapsule.IsNone)
-                            || (constraint'.ArgumentTypeKeys |> List.exists (validType declaration >> not))))
+                        |> List.exists (fun (name, key) ->
+                            not (validName name) || not (genericParameter declaration key)))
+                    || (function'.Constraints |> List.exists (validConstraint declaration >> not))
                     || (function'.HasReceiver
                         && (function'.Parameters.IsEmpty || function'.Parameters.Head.Name <> "self"))
+                    || not (validAccessSummary function'.HasReceiver function'.Parameters function'.Accesses)
                     || not dispositionsValid
                     || not cleanupValid
                 then
@@ -295,6 +468,7 @@ module Projection =
             | InterfaceDeclaration interface' ->
                 let associatedNames =
                     (interface'.AssociatedTypes |> List.map (fun (name, _, _) -> name))
+                    @ (interface'.AssociatedConstructors |> List.map (fun (name, _, _, _) -> name))
                     @ (interface'.AssociatedConsts |> List.map (fun (name, _, _) -> name))
                     @ (interface'.AssociatedRelations |> List.map fst)
 
@@ -305,6 +479,7 @@ module Projection =
                 let symbolicKeys =
                     interface'.SelfTypeKey :: (interface'.GenericParameters |> List.map snd)
                     @ (interface'.AssociatedTypes |> List.map (fun (_, key, _) -> key))
+                    @ (interface'.AssociatedConstructors |> List.map (fun (_, key, _, _) -> key))
 
                 let canonicalSymbols =
                     StableKey.value interface'.SelfTypeKey = interfacePrefix + "/Self"
@@ -313,13 +488,16 @@ module Projection =
                     && (interface'.AssociatedTypes
                         |> List.forall (fun (name, key, _) ->
                             StableKey.value key = interfacePrefix + "/associated/" + name))
+                    && (interface'.AssociatedConstructors
+                        |> List.forall (fun (name, key, _, _) ->
+                            StableKey.value key = interfacePrefix + "/associated/" + name))
 
                 if not canonicalSymbols then
                     Some $"noncanonical interface symbolic identity: {declaration.Name}"
                 elif symbolicKeys.Length <> (symbolicKeys |> Set.ofList |> Set.count) then
                     Some $"duplicate interface symbolic identity: {declaration.Name}"
                 elif
-                    not (validType declaration interface'.SelfTypeKey)
+                    not (genericParameter declaration interface'.SelfTypeKey)
                     || associatedNames.Length <> (associatedNames |> Set.ofList |> Set.count)
                     || methodNames.Length <> (methodNames |> Set.ofList |> Set.count)
                     || associatedNames |> List.exists (validName >> not)
@@ -327,6 +505,11 @@ module Projection =
                     || interface'.AssociatedTypes
                        |> List.exists (fun (_, _, defaultType) ->
                            defaultType |> Option.exists (validType declaration >> not))
+                    || interface'.AssociatedConstructors
+                       |> List.exists (fun (_, key, arity, defaultType) ->
+                           arity <= 0
+                           || Map.tryFind key constructorParameterArities <> Some arity
+                           || defaultType |> Option.exists (fun value -> constructorArity value <> Some arity))
                     || interface'.AssociatedConsts
                        |> List.exists (fun (_, typeKey, defaultValue) ->
                            not (validType declaration typeKey)
@@ -339,6 +522,9 @@ module Projection =
                               |> List.exists (fun parameter -> not (validParameter declaration parameter))
                            || not (validType declaration method'.ResultType)
                            || method'.FailureType |> Option.exists (validType declaration >> not)
+                           || method'.GenericParameters
+                              |> List.exists (fun (name, key) ->
+                                  not (validName name) || not (genericParameter declaration key))
                            || not (
                                validDispositions
                                    declaration
@@ -346,7 +532,8 @@ module Projection =
                                    method'.Parameters
                                    method'.TakeFailureDispositions
                            )
-                           || method'.Relations |> List.exists (hasRelation >> not))
+                           || method'.Relations |> List.exists (hasRelation >> not)
+                           || not (validAccessSummary method'.HasReceiver method'.Parameters method'.Accesses))
                 then
                     Some "invalid typed interface contract"
                 else
@@ -355,7 +542,25 @@ module Projection =
         let declarationProblem =
             declarations
             |> List.tryPick (fun declaration ->
-                if not (validName declaration.Name) then
+                let genericKeys =
+                    match declaration.Shape with
+                    | TypeDeclaration shape -> shape.GenericParameters |> List.map snd
+                    | TypeAliasDeclaration shape -> shape.GenericParameters |> List.map snd
+                    | FunctionDeclaration shape -> shape.GenericParameters |> List.map snd
+                    | InterfaceDeclaration shape ->
+                        shape.SelfTypeKey
+                        :: ((shape.GenericParameters |> List.map snd)
+                            @ (shape.AssociatedConstructors |> List.map (fun (_, key, _, _) -> key))
+                            @ (shape.Methods
+                               |> List.collect (fun method' -> method'.GenericParameters |> List.map snd)))
+
+                if
+                    hasDuplicate fst declaration.ConstructorParameters
+                    || declaration.ConstructorParameters
+                       |> List.exists (fun (key, arity) -> arity <= 0 || not (List.contains key genericKeys))
+                then
+                    Some "invalid constructor parameter contract"
+                elif not (validName declaration.Name) then
                     Some "invalid declaration name"
                 elif
                     not (
@@ -403,6 +608,12 @@ module Projection =
                               |> List.choose (fun (name, key, _) ->
                                   match Map.tryFind name associated with
                                   | Some(AssociatedTypeContract value) -> Some(key, value)
+                                  | _ -> None)
+                          yield!
+                              interface'.AssociatedConstructors
+                              |> List.choose (fun (name, key, _, _) ->
+                                  match Map.tryFind name associated with
+                                  | Some(AssociatedConstructorContract(_, value)) -> Some(key, value)
                                   | _ -> None) ]
                         |> Map.ofList
 
@@ -410,23 +621,28 @@ module Projection =
                         Map.tryFind key substitution |> Option.defaultValue key
 
                     let requiredAssociated =
-                        (interface'.AssociatedTypes |> List.map (fun (name, _, _) -> name, "type", None))
+                        (interface'.AssociatedTypes
+                         |> List.map (fun (name, _, _) -> name, "type", None, None))
+                        @ (interface'.AssociatedConstructors
+                           |> List.map (fun (name, _, arity, _) -> name, "constructor", None, Some arity))
                         @ (interface'.AssociatedConsts
-                           |> List.map (fun (name, typeKey, _) -> name, "const", Some typeKey))
+                           |> List.map (fun (name, typeKey, _) -> name, "const", Some typeKey, None))
                         @ (interface'.AssociatedRelations
-                           |> List.map (fun (name, _) -> name, "relation", None))
-                        |> List.map (fun (name, kind, typeKey) -> name, (kind, typeKey))
+                           |> List.map (fun (name, _) -> name, "relation", None, None))
+                        |> List.map (fun (name, kind, typeKey, arity) -> name, (kind, typeKey, arity))
                         |> Map.ofList
 
                     let associatedValid =
                         associated.Count = requiredAssociated.Count
                         && requiredAssociated
-                           |> Map.forall (fun name (kind, typeKey) ->
-                               match kind, typeKey, Map.tryFind name associated with
-                               | "type", _, Some(AssociatedTypeContract key) -> concreteType key
-                               | "const", Some expected, Some(AssociatedConstContract value) ->
+                           |> Map.forall (fun name (kind, typeKey, arity) ->
+                               match kind, typeKey, arity, Map.tryFind name associated with
+                               | "type", _, _, Some(AssociatedTypeContract key) -> concreteType key
+                               | "constructor", _, Some expected, Some(AssociatedConstructorContract(actual, key)) ->
+                                   actual = expected && constructorArity key = Some expected
+                               | "const", Some expected, _, Some(AssociatedConstContract value) ->
                                    validConstant (substitute expected) value
-                               | "relation", _, Some(AssociatedRelationContract hash) -> hasRelation hash
+                               | "relation", _, _, Some(AssociatedRelationContract hash) -> hasRelation hash
                                | _ -> false)
 
                     let membersValid =
@@ -440,11 +656,24 @@ module Projection =
                                    | _ -> false
                                | None -> false)
 
-                    if not (concreteType conformance.TargetTypeKey) then
+                    let selfKindValid =
+                        match Map.tryFind interface'.SelfTypeKey constructorParameterArities with
+                        | Some arity -> constructorArity conformance.TargetTypeKey = Some arity
+                        | None -> concreteType conformance.TargetTypeKey
+
+                    let interfaceArgumentsValid =
+                        interface'.GenericParameters.Length = conformance.InterfaceArguments.Length
+                        && (List.zip interface'.GenericParameters conformance.InterfaceArguments
+                            |> List.forall (fun ((_, parameter), argument) ->
+                                match Map.tryFind parameter constructorParameterArities with
+                                | Some arity -> constructorArity argument = Some arity
+                                | None -> concreteType argument))
+
+                    if not selfKindValid then
                         Some "conformance target type is not declared"
                     elif conformance.InterfaceArguments.Length <> interface'.GenericParameters.Length then
                         Some "conformance interface arity mismatch"
-                    elif conformance.InterfaceArguments |> List.exists (concreteType >> not) then
+                    elif not interfaceArgumentsValid then
                         Some "conformance interface argument type is not declared"
                     elif not associatedValid then
                         Some "invalid conformance associated items"
@@ -457,7 +686,7 @@ module Projection =
         let applicationProblem =
             typeApplications
             |> List.tryPick (fun (application: TypeApplicationContract) ->
-                let arity =
+                let parameterKinds =
                     match StableKey.value application.TemplateKey with
                     | "buk.builtin/Box"
                     | "buk.builtin/View"
@@ -473,21 +702,68 @@ module Projection =
                     | "buk.builtin/NullableMutPtr"
                     | "buk.builtin/Out"
                     | "buk.builtin/OutPtr"
-                    | "buk.builtin/Uninit" -> Some 1
-                    | "buk.builtin/SmallList" -> Some 2
+                    | "buk.builtin/Uninit"
+                    | "buk.builtin/Shared"
+                    | "buk.builtin/Weak" -> Some [ None ]
+                    | "buk.builtin/SmallList" -> Some [ None; None ]
                     | _ ->
-                        Map.tryFind application.TemplateKey byKey
-                        |> Option.bind (fun declaration ->
-                            match declaration.Shape with
-                            | TypeDeclaration type' when not type'.GenericParameters.IsEmpty ->
-                                Some type'.GenericParameters.Length
-                            | _ -> None)
+                        match Map.tryFind application.TemplateKey constructorParameterArities with
+                        | Some arity -> Some(List.replicate arity None)
+                        | None ->
+                            Map.tryFind application.TemplateKey byKey
+                            |> Option.bind (fun declaration ->
+                                match declaration.Shape with
+                                | TypeDeclaration type' when not type'.GenericParameters.IsEmpty ->
+                                    type'.GenericParameters
+                                    |> List.map (fun (_, key) -> Map.tryFind key constructorParameterArities)
+                                    |> Some
+                                | _ -> None)
+
+                let length = application.ArgumentKeys.Length + application.HoleIndexes.Length
+
+                let canonicalHoles =
+                    application.HoleIndexes = (application.HoleIndexes |> List.distinct |> List.sort)
+                    && application.HoleIndexes
+                       |> List.forall (fun index -> index >= 0 && index < length)
+
+                let arguments = Queue<StableKey>(application.ArgumentKeys)
+                let holes = application.HoleIndexes |> Set.ofList
+
+                let slots =
+                    if canonicalHoles then
+                        [ 0 .. length - 1 ]
+                        |> List.map (fun index ->
+                            if holes.Contains index then
+                                None
+                            else
+                                Some(arguments.Dequeue()))
+                        |> Some
+                    else
+                        None
+
+                let kindValid =
+                    match parameterKinds, slots with
+                    | Some kinds, Some slots when kinds.Length = slots.Length ->
+                        List.zip kinds slots
+                        |> List.forall (function
+                            | _, None -> true
+                            | Some expectedArity, Some argument -> constructorArity argument = Some expectedArity
+                            | None, Some argument ->
+                                constructorArity argument |> Option.isNone && declaredType argument)
+                    | _ -> false
+
+                let expectedIdentity =
+                    slots
+                    |> Option.map (fun slots ->
+                        if application.HoleIndexes.IsEmpty then
+                            typeApplicationKey application.TemplateKey application.ArgumentKeys
+                        else
+                            typeConstructorKey application.TemplateKey slots)
 
                 if
-                    application.TypeKey
-                    <> typeApplicationKey application.TemplateKey application.ArgumentKeys
-                    || arity <> Some application.ArgumentKeys.Length
-                    || application.ArgumentKeys |> List.exists (declaredType >> not)
+                    not canonicalHoles
+                    || Some application.TypeKey <> expectedIdentity
+                    || not kindValid
                 then
                     Some
                         $"invalid type application '{StableKey.value application.TypeKey}' from '{StableKey.value application.TemplateKey}'"
@@ -502,6 +778,197 @@ module Projection =
                     || not (declaredType array.ElementTypeKey)
                 then
                     Some "invalid fixed-array type"
+                else
+                    None)
+
+        let conformanceBindings (general: ConformanceContract) (specific: ConformanceContract) =
+            if
+                general.InterfaceKey <> specific.InterfaceKey
+                || general.InterfaceArguments.Length <> specific.InterfaceArguments.Length
+            then
+                None
+            else
+                let parameters = general.GenericParameters |> Set.ofList
+
+                let rec matchType visiting bindings expected found =
+                    if parameters.Contains expected then
+                        match Map.tryFind expected bindings with
+                        | Some bound when bound = found -> Some bindings
+                        | Some _ -> None
+                        | None -> Some(Map.add expected found bindings)
+                    elif expected = found || Set.contains (expected, found) visiting then
+                        Some bindings
+                    else
+                        match Map.tryFind expected applicationsByKey, Map.tryFind found applicationsByKey with
+                        | Some left, Some right when
+                            left.TemplateKey = right.TemplateKey
+                            && left.HoleIndexes = right.HoleIndexes
+                            && left.ArgumentKeys.Length = right.ArgumentKeys.Length
+                            ->
+                            List.zip left.ArgumentKeys right.ArgumentKeys
+                            |> List.fold
+                                (fun state (left, right) ->
+                                    state
+                                    |> Option.bind (fun current ->
+                                        matchType (Set.add (expected, found) visiting) current left right))
+                                (Some bindings)
+                        | _ -> None
+
+                matchType Set.empty Map.empty general.TargetTypeKey specific.TargetTypeKey
+                |> Option.bind (fun bindings ->
+                    List.zip general.InterfaceArguments specific.InterfaceArguments
+                    |> List.fold
+                        (fun state (left, right) ->
+                            state |> Option.bind (fun current -> matchType Set.empty current left right))
+                        (Some bindings))
+
+        let conformanceSubsumes general specific =
+            conformanceBindings general specific |> Option.isSome
+
+        let specializationContractMatches (parent: ConformanceContract) (child: ConformanceContract) =
+            match conformanceBindings parent child with
+            | None -> false
+            | Some bindings ->
+                let rec substitute visiting key =
+                    match Map.tryFind key bindings with
+                    | Some value when not (Set.contains key visiting) -> substitute (Set.add key visiting) value
+                    | _ ->
+                        match Map.tryFind key applicationsByKey with
+                        | Some application ->
+                            if application.HoleIndexes.IsEmpty then
+                                typeApplicationKey
+                                    (substitute (Set.add key visiting) application.TemplateKey)
+                                    (application.ArgumentKeys |> List.map (substitute (Set.add key visiting)))
+                            else
+                                let holes = application.HoleIndexes |> Set.ofList
+                                let supplied = Queue<StableKey>(application.ArgumentKeys)
+                                let length = application.ArgumentKeys.Length + application.HoleIndexes.Length
+
+                                typeConstructorKey
+                                    (substitute (Set.add key visiting) application.TemplateKey)
+                                    [ for index in 0 .. length - 1 do
+                                          if holes.Contains index then
+                                              yield None
+                                          else
+                                              yield Some(substitute (Set.add key visiting) (supplied.Dequeue())) ]
+                        | None -> key
+
+                let normalize =
+                    function
+                    | AssociatedTypeContract key -> AssociatedTypeContract(substitute Set.empty key)
+                    | AssociatedConstructorContract(arity, key) ->
+                        AssociatedConstructorContract(arity, substitute Set.empty key)
+                    | value -> value
+
+                (parent.AssociatedItems
+                 |> List.map (fun (name, value) -> name, normalize value)
+                 |> Map.ofList) = (child.AssociatedItems |> Map.ofList)
+                && (parent.MemberBindings |> List.map fst |> Set.ofList) = (child.MemberBindings
+                                                                            |> List.map fst
+                                                                            |> Set.ofList)
+
+        let conformancesOverlap (left: ConformanceContract) (right: ConformanceContract) =
+            if
+                left.InterfaceKey <> right.InterfaceKey
+                || left.InterfaceArguments.Length <> right.InterfaceArguments.Length
+            then
+                false
+            else
+                let variables =
+                    Set.union (left.GenericParameters |> Set.ofList) (right.GenericParameters |> Set.ofList)
+
+                let rec unify visiting bindings left right =
+                    let rec resolve seen key =
+                        match Map.tryFind key bindings with
+                        | Some next when not (Set.contains key seen) -> resolve (Set.add key seen) next
+                        | _ -> key
+
+                    let left = resolve Set.empty left
+                    let right = resolve Set.empty right
+
+                    if left = right || Set.contains (left, right) visiting then
+                        Some bindings
+                    elif variables.Contains left then
+                        Some(Map.add left right bindings)
+                    elif variables.Contains right then
+                        Some(Map.add right left bindings)
+                    else
+                        match Map.tryFind left applicationsByKey, Map.tryFind right applicationsByKey with
+                        | Some leftApplication, Some rightApplication when
+                            leftApplication.TemplateKey = rightApplication.TemplateKey
+                            && leftApplication.HoleIndexes = rightApplication.HoleIndexes
+                            && leftApplication.ArgumentKeys.Length = rightApplication.ArgumentKeys.Length
+                            ->
+                            List.zip leftApplication.ArgumentKeys rightApplication.ArgumentKeys
+                            |> List.fold
+                                (fun state (left, right) ->
+                                    state
+                                    |> Option.bind (fun current ->
+                                        unify (Set.add (left, right) visiting) current left right))
+                                (Some bindings)
+                        | _ -> None
+
+                unify Set.empty Map.empty left.TargetTypeKey right.TargetTypeKey
+                |> Option.bind (fun bindings ->
+                    List.zip left.InterfaceArguments right.InterfaceArguments
+                    |> List.fold
+                        (fun state (left, right) ->
+                            state |> Option.bind (fun current -> unify Set.empty current left right))
+                        (Some bindings))
+                |> Option.isSome
+
+        let conformanceModule (key: StableKey) =
+            let value = StableKey.value key
+            let marker = "/conformance/"
+            let index = value.IndexOf(marker, StringComparison.Ordinal)
+            if index < 0 then value else value.Substring(0, index)
+
+        let specializationProblem =
+            conformances
+            |> List.tryPick (fun child ->
+                let overlapping =
+                    conformances
+                    |> List.filter (fun candidate ->
+                        candidate.ConformanceKey <> child.ConformanceKey
+                        && conformancesOverlap candidate child)
+
+                let identical =
+                    overlapping
+                    |> List.exists (fun candidate ->
+                        conformanceSubsumes candidate child && conformanceSubsumes child candidate)
+
+                let ambiguous =
+                    overlapping
+                    |> List.exists (fun candidate ->
+                        not (conformanceSubsumes candidate child || conformanceSubsumes child candidate))
+
+                let parents =
+                    overlapping
+                    |> List.filter (fun parent ->
+                        conformanceSubsumes parent child && not (conformanceSubsumes child parent))
+                    |> Specialization.immediateParents conformanceSubsumes child
+
+                let expectedParent =
+                    match parents with
+                    | [ parent ] -> Some parent
+                    | _ -> None
+
+                if identical || ambiguous || parents.Length > 1 then
+                    Some "invalid or ambiguous specialization overlap"
+                elif expectedParent |> Option.map _.ConformanceKey <> child.ParentConformanceKey then
+                    Some "invalid specialization parent"
+                elif
+                    expectedParent
+                    |> Option.exists (fun parent -> not (specializationContractMatches parent child))
+                then
+                    Some "specialization contract mismatch"
+                elif
+                    expectedParent
+                    |> Option.exists (fun parent ->
+                        conformanceModule parent.ConformanceKey
+                        <> conformanceModule child.ConformanceKey)
+                then
+                    Some "foreign specialization parent"
                 else
                     None)
 
@@ -558,6 +1025,7 @@ module Projection =
             |> Option.orElse declarationProblem
             |> Option.orElse applicationProblem
             |> Option.orElse fixedArrayProblem
+            |> Option.orElse specializationProblem
             |> Option.orElse (
                 if cyclicStructuralType then
                     Some "cyclic structural type"
@@ -599,6 +1067,10 @@ module Projection =
                   for name, typeKey, _ in interface'.AssociatedTypes do
                       match Map.tryFind name associated with
                       | Some(AssociatedTypeContract value) -> yield typeKey, value
+                      | _ -> ()
+                  for name, typeKey, _, _ in interface'.AssociatedConstructors do
+                      match Map.tryFind name associated with
+                      | Some(AssociatedConstructorContract(_, value)) -> yield typeKey, value
                       | _ -> () ]
                 |> Map.ofList
 
@@ -617,20 +1089,53 @@ module Projection =
                 |> List.map (fun (value: TypeApplicationContract) -> value.TypeKey, value)
                 |> Map.ofList
 
-            let rec substitute visiting key =
-                match Map.tryFind key substitution with
+            let rec substituteWith substitutions visiting key =
+                match Map.tryFind key substitutions with
                 | Some value when Set.contains key visiting -> key
-                | Some value -> substitute (Set.add key visiting) value
+                | Some value -> substituteWith substitutions (Set.add key visiting) value
                 | None when Set.contains key visiting -> key
                 | None ->
                     match Map.tryFind key applications with
                     | Some application ->
-                        typeApplicationKey
-                            (substitute (Set.add key visiting) application.TemplateKey)
-                            (application.ArgumentKeys |> List.map (substitute (Set.add key visiting)))
-                    | None -> key
+                        let template =
+                            substituteWith substitutions (Set.add key visiting) application.TemplateKey
 
-            let substitute = substitute Set.empty
+                        let arguments =
+                            application.ArgumentKeys
+                            |> List.map (substituteWith substitutions (Set.add key visiting))
+
+                        if not application.HoleIndexes.IsEmpty then
+                            let supplied = Queue<StableKey>(arguments)
+                            let holes = application.HoleIndexes |> Set.ofList
+                            let length = application.ArgumentKeys.Length + application.HoleIndexes.Length
+
+                            typeConstructorKey
+                                template
+                                [ for index in 0 .. length - 1 do
+                                      if holes.Contains index then
+                                          yield None
+                                      else
+                                          yield Some(supplied.Dequeue()) ]
+                        else
+                            match Map.tryFind template applications with
+                            | Some constructor when not constructor.HoleIndexes.IsEmpty ->
+                                let supplied = Queue<StableKey>(arguments)
+                                let fixedArguments = Queue<StableKey>(constructor.ArgumentKeys)
+                                let holes = constructor.HoleIndexes |> Set.ofList
+                                let length = constructor.ArgumentKeys.Length + constructor.HoleIndexes.Length
+
+                                if supplied.Count = constructor.HoleIndexes.Length then
+                                    typeApplicationKey
+                                        constructor.TemplateKey
+                                        [ for index in 0 .. length - 1 do
+                                              if holes.Contains index then
+                                                  yield supplied.Dequeue()
+                                              else
+                                                  yield fixedArguments.Dequeue() ]
+                                else
+                                    key
+                            | _ -> typeApplicationKey template arguments
+                    | None -> key
 
             if cyclicSubstitution then
                 Error(VerificationFailed "BKI202 cyclic conformance substitution")
@@ -643,6 +1148,25 @@ module Projection =
                     with
                     | Some { Shape = FunctionDeclaration bound
                              Relations = boundRelations } ->
+                        let boundMethodParameters =
+                            bound.GenericParameters |> List.skip conformance.GenericParameters.Length
+
+                        let matchingGenericParameters =
+                            method'.GenericParameters.Length = boundMethodParameters.Length
+
+                        let methodSubstitution =
+                            if matchingGenericParameters then
+                                List.zip
+                                    (method'.GenericParameters |> List.map snd)
+                                    (boundMethodParameters |> List.map snd)
+                                |> List.fold
+                                    (fun current (source, target) -> Map.add source target current)
+                                    substitution
+                            else
+                                substitution
+
+                        let substitute = substituteWith methodSubstitution Set.empty
+
                         let expectedParameters =
                             method'.Parameters
                             |> List.map (fun value ->
@@ -673,7 +1197,8 @@ module Projection =
                                         | TransferredContract key -> TransferredContract(substitute key)
                                         | value -> value))
 
-                            bound.HasReceiver = method'.HasReceiver
+                            matchingGenericParameters
+                            && bound.HasReceiver = method'.HasReceiver
                             && bound.Parameters = expectedParameters
                             && bound.ResultType = substitute method'.ResultType
                             && failureMatches
@@ -920,6 +1445,10 @@ module Projection =
                                   parameter.TypeId
                                   $"{prefix}/type/{template.Definition.Name}/parameter/{parameter.Name}"
 
+              for alias in boundModule.TypeAliases |> List.filter (not << _.Imported) do
+                  for parameter in alias.Parameters do
+                      yield addType parameter.TypeId $"{prefix}/alias/{alias.Name}/parameter/{parameter.Name}"
+
               for interface' in boundModule.Interfaces do
                   yield addType interface'.SelfTypeId $"{prefix}/interface/{interface'.Name}/Self"
 
@@ -928,6 +1457,16 @@ module Projection =
 
                   for name, associatedType, _ in interface'.AssociatedTypes do
                       yield addType associatedType $"{prefix}/interface/{interface'.Name}/associated/{name}"
+
+                  for name, parameter, _ in interface'.AssociatedConstructors do
+                      yield addType parameter.TypeId $"{prefix}/interface/{interface'.Name}/associated/{name}"
+
+                  for method' in interface'.Methods do
+                      for parameter in method'.GenericParameters do
+                          yield
+                              addType
+                                  parameter.TypeId
+                                  $"{prefix}/interface/{interface'.Name}/member/{method'.Name}/parameter/{parameter.Name}"
 
               for template in boundModule.FunctionTemplates do
                   for parameter in template.Parameters do
@@ -968,6 +1507,11 @@ module Projection =
                 |> List.map (fun value -> value.TypeId, value)
                 |> Map.ofList
 
+            let constructors =
+                boundModule.TypeConstructors
+                |> List.map (fun value -> value.TypeId, value)
+                |> Map.ofList
+
             let fixedArrays =
                 boundModule.FixedArrays
                 |> List.map (fun value -> value.TypeId, value)
@@ -982,8 +1526,12 @@ module Projection =
                     Error(VerificationFailed "BKI210 cyclic stable type shape")
                 | false, _ ->
                     let resolved =
-                        match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
-                        | None, None ->
+                        match
+                            Map.tryFind typeId applications,
+                            Map.tryFind typeId fixedArrays,
+                            Map.tryFind typeId constructors
+                        with
+                        | None, None, None ->
                             match Map.tryFind typeId foreignFunctionTypes with
                             | Some(convention, parameters, result) ->
                                 parameters
@@ -1008,13 +1556,13 @@ module Projection =
                                             typeKeys[typeId] <- value
                                             value)))
                             | None -> Error(VerificationFailed "BKI211 semantic type has no stable owner")
-                        | None, Some array ->
+                        | None, Some array, _ ->
                             resolveType array.ElementTypeId
                             |> Result.map (fun element ->
                                 let value = fixedArrayKey element array.Length
                                 typeKeys[typeId] <- value
                                 value)
-                        | Some application, _ ->
+                        | Some application, _, _ ->
                             resolveType application.TemplateTypeId
                             |> Result.bind (fun template ->
                                 application.Arguments
@@ -1025,6 +1573,18 @@ module Projection =
                                     |> Result.map (fun value ->
                                         typeKeys[typeId] <- value
                                         value)))
+                        | None, None, Some constructor ->
+                            resolveType constructor.TemplateTypeId
+                            |> Result.bind (fun template ->
+                                constructor.Arguments
+                                |> List.map (function
+                                    | None -> Ok None
+                                    | Some argument -> resolveType argument |> Result.map Some)
+                                |> collect
+                                |> Result.map (fun arguments ->
+                                    let value = typeConstructorKey template arguments
+                                    typeKeys[typeId] <- value
+                                    value))
 
                     resolving.Remove typeId |> ignore
                     resolved
@@ -1100,6 +1660,12 @@ module Projection =
                         |> List.map (fun method' ->
                             stable $"{StableKey.value interfaceKeys[interface'.InterfaceId]}/member/{method'.Name}"
                             |> Result.map (fun key -> functionKeyValues.Add(method'.FunctionId, key))))
+                    |> collect)
+                |> Result.bind (fun _ ->
+                    boundModule.FunctionApplications
+                    |> List.collect _.Arguments
+                    |> List.distinct
+                    |> List.map resolveType
                     |> collect)
                 |> Result.bind (fun _ ->
                     let baseFunctionKeys = functionKeyValues |> Seq.toList |> Map.ofList
@@ -1337,6 +1903,18 @@ module Projection =
                                                     "CFunctionPointer_"
                                                     + ((StableKey.value declarationKey).Split('/') |> Array.last)
                                                 | _ -> definition.Name
+                                              ConstructorParameters =
+                                                boundModule.TypeTemplates
+                                                |> List.tryFind (fun template ->
+                                                    template.Definition.TypeId = definition.TypeId)
+                                                |> Option.map (fun template ->
+                                                    template.Parameters
+                                                    |> List.choose (fun parameter ->
+                                                        match parameter.Kind with
+                                                        | ConstructorKind arity ->
+                                                            Some(typeKeys[parameter.TypeId], arity)
+                                                        | _ -> None))
+                                                |> Option.defaultValue []
                                               Shape =
                                                 TypeDeclaration
                                                     { Kind = kind
@@ -1654,6 +2232,12 @@ module Projection =
                                 | HirStringByteCount -> "string-byte-count"
                                 | HirBoxGet -> "box-get"
                                 | HirBoxGetMut -> "box-get-mut"
+                                | HirSharedGet -> "shared-get"
+                                | HirSharedRetain -> "shared-retain"
+                                | HirSharedDowngrade -> "shared-downgrade"
+                                | HirSharedRelease -> "shared-release"
+                                | HirWeakUpgrade -> "weak-upgrade"
+                                | HirWeakRelease -> "weak-release"
                                 | HirSpanCount -> "span-count"
                                 | HirMutableSpanCount -> "mutable-span-count"
                                 | HirMutableSpanAsSpan -> "mutable-span-as-span"
@@ -2298,8 +2882,39 @@ module Projection =
                                                           TakeFailureDispositions = takeFailureDispositions
                                                           Body = projectedBody })))))))
 
+                        let exportedTypeIds =
+                            [ yield! boundModule.Types |> List.filter _.Exported |> List.map _.TypeId
+                              yield!
+                                  boundModule.TypeTemplates
+                                  |> List.filter _.Definition.Exported
+                                  |> List.map _.Definition.TypeId ]
+                            |> Set.ofList
+
+                        let rec nominalTypeId typeId =
+                            match Map.tryFind typeId constructors, Map.tryFind typeId applications with
+                            | Some constructor, _ -> nominalTypeId constructor.TemplateTypeId
+                            | None, Some application -> nominalTypeId application.TemplateTypeId
+                            | None, None -> typeId
+
+                        let exportedInterfaceIds =
+                            boundModule.Interfaces
+                            |> List.filter _.Exported
+                            |> List.map _.InterfaceId
+                            |> Set.ofList
+
+                        let publicConformanceMethods =
+                            boundModule.Conformances
+                            |> List.filter (fun conformance ->
+                                exportedInterfaceIds.Contains conformance.InterfaceId
+                                && exportedTypeIds.Contains(nominalTypeId conformance.TargetTypeId))
+                            |> List.collect _.MethodBindings
+                            |> List.map snd
+                            |> Set.ofList
+
                         boundModule.FunctionTemplates
-                        |> List.filter (fun template -> template.Function.Exported)
+                        |> List.filter (fun template ->
+                            template.Function.Exported
+                            || publicConformanceMethods.Contains template.Function.FunctionId)
                         |> List.map (fun template ->
                             let referencedFunctions = HashSet<FunctionId>()
                             let referencedTypes = HashSet<TypeId>()
@@ -2383,6 +2998,40 @@ module Projection =
                             |> List.map typeDeclaration
                             |> collect
                             |> Result.bind (fun typeDeclarations ->
+                                let aliasDeclarations =
+                                    boundModule.TypeAliases
+                                    |> List.filter (not << _.Imported)
+                                    |> List.map (fun alias ->
+                                        let declarationKey =
+                                            stable $"{prefix}/alias/{alias.Name}"
+                                            |> Result.defaultWith (fun _ -> invalidOp "invalid alias key")
+
+                                        { DeclarationKey = declarationKey
+                                          ModuleKey =
+                                            stable prefix
+                                            |> Result.defaultWith (fun _ -> invalidOp "invalid module key")
+                                          Name = alias.Name
+                                          ConstructorParameters =
+                                            alias.Parameters
+                                            |> List.choose (fun parameter ->
+                                                match parameter.Kind with
+                                                | ConstructorKind arity ->
+                                                    Some(typeKeys[parameter.TypeId], arity)
+                                                | _ -> None)
+                                          Shape =
+                                            TypeAliasDeclaration
+                                                { GenericParameters =
+                                                    alias.Parameters
+                                                    |> List.map (fun parameter ->
+                                                        parameter.Name, typeKeys[parameter.TypeId])
+                                                  TargetTypeKey =
+                                                    resolveType alias.TargetTypeId
+                                                    |> Result.defaultWith (fun problem ->
+                                                        raise (InvalidOperationException $"{problem}")) }
+                                          Relations = []
+                                          GenericCapsule = None
+                                          CodeSymbol = None })
+
                                 let takeFailureDispositions values =
                                     values
                                     |> List.map (fun (index, dispositions) ->
@@ -2451,6 +3100,19 @@ module Projection =
                                                                 |> Result.defaultWith (fun _ ->
                                                                     invalidOp "invalid module key")
                                                               Name = function'.Name
+                                                              ConstructorParameters =
+                                                                genericTemplate
+                                                                |> Option.map (fun template ->
+                                                                    template.Parameters
+                                                                    |> List.choose (fun parameter ->
+                                                                        match parameter.Kind with
+                                                                        | ConstructorKind arity ->
+                                                                            Some(
+                                                                                typeKeys[parameter.TypeId],
+                                                                                arity
+                                                                            )
+                                                                        | _ -> None))
+                                                                |> Option.defaultValue []
                                                               Shape =
                                                                 FunctionDeclaration
                                                                     { GenericParameters = genericParameters
@@ -2477,6 +3139,9 @@ module Projection =
                                                                       Ffi = None
                                                                       UnsafeCallerObligation =
                                                                         function'.UnsafeCallerObligation
+                                                                      Accesses =
+                                                                        function'.AccessSummary
+                                                                        |> AccessSummary.accesses
                                                                       TakeFailureDispositions =
                                                                         takeFailureDispositions }
                                                               Relations =
@@ -2527,6 +3192,26 @@ module Projection =
                                                          | Some value -> resolveType value |> Result.map Some)
                                                         |> Result.map (fun defaultType ->
                                                             name, typeKey, defaultType)))
+
+                                            let associatedConstructors =
+                                                interface'.AssociatedConstructors
+                                                |> List.map (fun (name, parameter, defaultType) ->
+                                                    (match parameter.Kind with
+                                                     | ConstructorKind arity -> Ok arity
+                                                     | _ ->
+                                                         Error(
+                                                             VerificationFailed
+                                                                 "BKI214 associated constructor has a concrete kind"
+                                                         ))
+                                                    |> Result.bind (fun arity ->
+                                                        (match defaultType with
+                                                         | None -> Ok None
+                                                         | Some value -> resolveType value |> Result.map Some)
+                                                        |> Result.map (fun defaultType ->
+                                                            name,
+                                                            typeKeys[parameter.TypeId],
+                                                            arity,
+                                                            defaultType)))
 
                                             let associatedConsts =
                                                 interface'.AssociatedConsts
@@ -2611,6 +3296,9 @@ module Projection =
                                                                             executionContract
                                                                                 method'.Execution
                                                                           Relations = relations
+                                                                          Accesses =
+                                                                            AccessSummary.accesses
+                                                                                method'.AccessSummary
                                                                           RelationApplications =
                                                                             method'.RelationApplications
                                                                             |> List.map
@@ -2625,70 +3313,106 @@ module Projection =
                                             associatedTypes
                                             |> collect
                                             |> Result.bind (fun associatedTypes ->
-                                                associatedConsts
+                                                associatedConstructors
                                                 |> collect
-                                                |> Result.bind (fun associatedConsts ->
-                                                    associatedRelations
+                                                |> Result.bind (fun associatedConstructors ->
+                                                    associatedConsts
                                                     |> collect
-                                                    |> Result.bind (fun associatedRelations ->
-                                                        methods
+                                                    |> Result.bind (fun associatedConsts ->
+                                                        associatedRelations
                                                         |> collect
-                                                        |> Result.bind (fun methods ->
-                                                            interface'.Constraints
-                                                            |> List.map (fun constraint' ->
-                                                                resolveType constraint'.Subject
-                                                                |> Result.bind (fun subject ->
-                                                                    match
-                                                                        Map.tryFind
-                                                                            constraint'.InterfaceId
-                                                                            interfaceKeys
-                                                                    with
-                                                                    | None ->
-                                                                        Error(
-                                                                            VerificationFailed
-                                                                                "BKI212 interface constraint has no stable owner"
-                                                                        )
-                                                                    | Some interfaceKey ->
-                                                                        constraint'.Arguments
-                                                                        |> List.map resolveType
-                                                                        |> collect
-                                                                        |> Result.map (fun arguments ->
-                                                                            { SubjectTypeKey = subject
-                                                                              InterfaceKey = interfaceKey
-                                                                              ArgumentTypeKeys =
-                                                                                arguments })))
+                                                        |> Result.bind (fun associatedRelations ->
+                                                            methods
                                                             |> collect
-                                                            |> Result.map (fun constraints ->
-                                                                { DeclarationKey =
-                                                                    interfaceKeys[interface'.InterfaceId]
-                                                                  ModuleKey =
-                                                                    stable prefix
-                                                                    |> Result.defaultWith (fun _ ->
-                                                                        invalidOp "invalid module key")
-                                                                  Name = interface'.Name
-                                                                  Shape =
-                                                                    InterfaceDeclaration
-                                                                        { SelfTypeKey =
-                                                                            typeKeys[interface'.SelfTypeId]
-                                                                          GenericParameters =
-                                                                            interface'.Parameters
-                                                                            |> List.map (fun parameter ->
-                                                                                parameter.Name,
-                                                                                typeKeys[parameter.TypeId])
-                                                                          Constraints = constraints
-                                                                          AssociatedTypes = associatedTypes
-                                                                          AssociatedConsts =
-                                                                            associatedConsts
-                                                                          AssociatedRelations =
-                                                                            associatedRelations
-                                                                          Methods = methods }
-                                                                  Relations =
-                                                                    ((associatedRelations |> List.map snd)
-                                                                     @ (methods |> List.collect _.Relations))
-                                                                    |> List.distinct
-                                                                    |> List.sort
-                                                                  GenericCapsule = None
-                                                                  CodeSymbol = None }))))))
+                                                            |> Result.bind (fun methods ->
+                                                                interface'.Constraints
+                                                                |> List.map (fun constraint' ->
+                                                                    resolveType constraint'.Subject
+                                                                    |> Result.bind (fun subject ->
+                                                                        match
+                                                                            Map.tryFind
+                                                                                constraint'.InterfaceId
+                                                                                interfaceKeys
+                                                                        with
+                                                                        | None ->
+                                                                            Error(
+                                                                                VerificationFailed
+                                                                                    "BKI212 interface constraint has no stable owner"
+                                                                            )
+                                                                        | Some interfaceKey ->
+                                                                            constraint'.Arguments
+                                                                            |> List.map resolveType
+                                                                            |> collect
+                                                                            |> Result.map
+                                                                                (fun arguments ->
+                                                                                    { SubjectTypeKey =
+                                                                                        subject
+                                                                                      InterfaceKey =
+                                                                                        interfaceKey
+                                                                                      ArgumentTypeKeys =
+                                                                                        arguments })))
+                                                                |> collect
+                                                                |> Result.map (fun constraints ->
+                                                                    { DeclarationKey =
+                                                                        interfaceKeys[interface'.InterfaceId]
+                                                                      ModuleKey =
+                                                                        stable prefix
+                                                                        |> Result.defaultWith (fun _ ->
+                                                                            invalidOp
+                                                                                "invalid module key")
+                                                                      Name = interface'.Name
+                                                                      ConstructorParameters =
+                                                                        [ match interface'.SelfKind with
+                                                                          | ConstructorKind arity ->
+                                                                              yield
+                                                                                  typeKeys[interface'.SelfTypeId],
+                                                                                  arity
+                                                                          | _ -> ()
+                                                                          for parameter in
+                                                                              interface'.Parameters do
+                                                                              match parameter.Kind with
+                                                                              | ConstructorKind arity ->
+                                                                                  yield
+                                                                                      typeKeys[parameter.TypeId],
+                                                                                      arity
+                                                                              | _ -> ()
+                                                                          for _, parameter, _ in
+                                                                              interface'.AssociatedConstructors do
+                                                                              match parameter.Kind with
+                                                                              | ConstructorKind arity ->
+                                                                                  yield
+                                                                                      typeKeys[parameter.TypeId],
+                                                                                      arity
+                                                                              | _ -> () ]
+                                                                      Shape =
+                                                                        InterfaceDeclaration
+                                                                            { SelfTypeKey =
+                                                                                typeKeys[interface'.SelfTypeId]
+                                                                              GenericParameters =
+                                                                                interface'.Parameters
+                                                                                |> List.map
+                                                                                    (fun parameter ->
+                                                                                        parameter.Name,
+                                                                                        typeKeys[parameter.TypeId])
+                                                                              Constraints = constraints
+                                                                              AssociatedTypes =
+                                                                                associatedTypes
+                                                                              AssociatedConstructors =
+                                                                                associatedConstructors
+                                                                              AssociatedConsts =
+                                                                                associatedConsts
+                                                                              AssociatedRelations =
+                                                                                associatedRelations
+                                                                              Methods = methods }
+                                                                      Relations =
+                                                                        ((associatedRelations
+                                                                          |> List.map snd)
+                                                                         @ (methods
+                                                                            |> List.collect _.Relations))
+                                                                        |> List.distinct
+                                                                        |> List.sort
+                                                                      GenericCapsule = None
+                                                                      CodeSymbol = None })))))))
                                         |> collect
 
                                     interfaceDeclarations
@@ -2728,6 +3452,37 @@ module Projection =
                                                                         "BKI214 forwarded relation must normalize before projection"
                                                                 ))
 
+                                                    let associatedConstructors =
+                                                        conformance.AssociatedConstructors
+                                                        |> List.map (fun (name, typeId) ->
+                                                            resolveType typeId
+                                                            |> Result.bind (fun typeKey ->
+                                                                boundModule.Interfaces
+                                                                |> List.find (
+                                                                    _.InterfaceId
+                                                                    >> (=) conformance.InterfaceId
+                                                                )
+                                                                |> _.AssociatedConstructors
+                                                                |> List.tryFind (fun (candidate, _, _) ->
+                                                                    candidate = name)
+                                                                |> Option.bind (fun (_, parameter, _) ->
+                                                                    match parameter.Kind with
+                                                                    | ConstructorKind arity -> Some arity
+                                                                    | _ -> None)
+                                                                |> Option.map (fun arity ->
+                                                                    name,
+                                                                    AssociatedConstructorContract(
+                                                                        arity,
+                                                                        typeKey
+                                                                    ))
+                                                                |> Option.map Ok
+                                                                |> Option.defaultValue (
+                                                                    Error(
+                                                                        VerificationFailed
+                                                                            "BKI214 associated constructor arity is unavailable"
+                                                                    )
+                                                                )))
+
                                                     let associatedConsts =
                                                         conformance.AssociatedConsts
                                                         |> List.map (fun (name, value) ->
@@ -2735,7 +3490,10 @@ module Projection =
                                                             |> Result.map (fun value ->
                                                                 name, AssociatedConstContract value))
 
-                                                    associatedTypes @ associatedRelations @ associatedConsts
+                                                    associatedTypes
+                                                    @ associatedConstructors
+                                                    @ associatedRelations
+                                                    @ associatedConsts
                                                     |> collect
                                                     |> Result.bind (fun associated ->
                                                         conformance.MethodBindings
@@ -2755,6 +3513,24 @@ module Projection =
                                                         |> Result.map (fun members ->
                                                             { ConformanceKey =
                                                                 conformanceKeys[conformance.ConformanceId]
+                                                              ParentConformanceKey =
+                                                                conformance.ParentConformanceId
+                                                                |> Option.map (fun parent ->
+                                                                    conformanceKeys[parent])
+                                                              GenericParameters =
+                                                                conformance.Parameters
+                                                                |> List.map (fun parameter ->
+                                                                    typeKeys[parameter.TypeId])
+                                                              ConstructorParameters =
+                                                                conformance.Parameters
+                                                                |> List.choose (fun parameter ->
+                                                                    match parameter.Kind with
+                                                                    | ConstructorKind arity ->
+                                                                        Some(
+                                                                            typeKeys[parameter.TypeId],
+                                                                            arity
+                                                                        )
+                                                                    | _ -> None)
                                                               TargetTypeKey = target
                                                               InterfaceKey = interfaceKey
                                                               InterfaceArguments =
@@ -2764,19 +3540,47 @@ module Projection =
                                                               MemberBindings = members }))))
                                         |> collect
                                         |> Result.bind (fun conformances ->
-                                            boundModule.TypeApplications
-                                            |> List.map (fun application ->
-                                                resolveType application.TypeId
-                                                |> Result.bind (fun typeKey ->
-                                                    resolveType application.TemplateTypeId
-                                                    |> Result.bind (fun templateKey ->
-                                                        application.Arguments
-                                                        |> List.map resolveType
-                                                        |> collect
-                                                        |> Result.map (fun argumentKeys ->
-                                                            { TypeKey = typeKey
-                                                              TemplateKey = templateKey
-                                                              ArgumentKeys = argumentKeys }))))
+                                            let typeApplicationContracts =
+                                                boundModule.TypeApplications
+                                                |> List.map (fun (application: SemanticTypeApplication) ->
+                                                    resolveType application.TypeId
+                                                    |> Result.bind (fun typeKey ->
+                                                        resolveType application.TemplateTypeId
+                                                        |> Result.bind (fun templateKey ->
+                                                            application.Arguments
+                                                            |> List.map resolveType
+                                                            |> collect
+                                                            |> Result.map (fun argumentKeys ->
+                                                                { TypeKey = typeKey
+                                                                  TemplateKey = templateKey
+                                                                  ArgumentKeys = argumentKeys
+                                                                  HoleIndexes = [] }))))
+
+                                            let typeConstructorContracts =
+                                                boundModule.TypeConstructors
+                                                |> List.map (fun (constructor: SemanticTypeConstructor) ->
+                                                    resolveType constructor.TypeId
+                                                    |> Result.bind (fun typeKey ->
+                                                        resolveType constructor.TemplateTypeId
+                                                        |> Result.bind (fun templateKey ->
+                                                            constructor.Arguments
+                                                            |> List.choose id
+                                                            |> List.map resolveType
+                                                            |> collect
+                                                            |> Result.map (fun argumentKeys ->
+                                                                { TypeKey = typeKey
+                                                                  TemplateKey = templateKey
+                                                                  ArgumentKeys = argumentKeys
+                                                                  HoleIndexes =
+                                                                    constructor.Arguments
+                                                                    |> List.indexed
+                                                                    |> List.choose (fun (index, value) ->
+                                                                        if value.IsNone then
+                                                                            Some index
+                                                                        else
+                                                                            None) }))))
+
+                                            typeApplicationContracts @ typeConstructorContracts
                                             |> collect
                                             |> Result.bind (fun typeApplications ->
                                                 boundModule.FixedArrays
@@ -2907,7 +3711,8 @@ module Projection =
                                                                         { TypeKey = typeKey
                                                                           TemplateKey =
                                                                             application.TemplateKey
-                                                                          ArgumentKeys = arguments }
+                                                                          ArgumentKeys = arguments
+                                                                          HoleIndexes = [] }
 
                                                                     applicationsByKey[typeKey] <- concrete
 
@@ -3079,6 +3884,7 @@ module Projection =
                                                                     |> Result.defaultWith (fun _ ->
                                                                         invalidOp "invalid module key")
                                                                   Name = function'.Name
+                                                                  ConstructorParameters = []
                                                                   Shape =
                                                                     FunctionDeclaration
                                                                         { GenericParameters = []
@@ -3097,6 +3903,9 @@ module Projection =
                                                                           Ffi = function'.Ffi
                                                                           UnsafeCallerObligation =
                                                                             function'.UnsafeCallerObligation
+                                                                          Accesses =
+                                                                            function'.AccessSummary
+                                                                            |> AccessSummary.accesses
                                                                           TakeFailureDispositions = [] }
                                                                   Relations = []
                                                                   GenericCapsule = None
@@ -3111,6 +3920,13 @@ module Projection =
                                                           |> List.filter _.Exported
                                                           |> List.map (fun definition ->
                                                               typeKeys[definition.TypeId])
+                                                      yield!
+                                                          boundModule.TypeAliases
+                                                          |> List.filter _.Exported
+                                                          |> List.map (fun alias ->
+                                                              stable $"{prefix}/alias/{alias.Name}"
+                                                              |> Result.defaultWith (fun _ ->
+                                                                  invalidOp "invalid alias key"))
                                                       yield!
                                                           projectedFunctions
                                                           |> List.filter _.Exported
@@ -3129,16 +3945,31 @@ module Projection =
                                                     externalDeclarations
                                                     @ (externalGenerics |> List.collect _.PrivateDeclarations)
                                                     @ typeDeclarations
+                                                    @ aliasDeclarations
                                                     @ functionDeclarations
                                                     @ ffiDeclarations
                                                     @ interfaceDeclarations
                                                     |> List.distinctBy _.DeclarationKey
 
+                                                let rec exportedTypeOwner key =
+                                                    if exportedKeys.Contains key then
+                                                        true
+                                                    else
+                                                        match applicationsByKey.TryGetValue key with
+                                                        | true, application ->
+                                                            exportedTypeOwner application.TemplateKey
+                                                        | false, _ -> false
+
                                                 let publicConformances =
                                                     conformances
                                                     |> List.filter (fun conformance ->
-                                                        exportedKeys.Contains conformance.TargetTypeKey
+                                                        exportedTypeOwner conformance.TargetTypeKey
                                                         && exportedKeys.Contains conformance.InterfaceKey)
+
+                                                let publicConformanceKeys =
+                                                    publicConformances
+                                                    |> List.map _.ConformanceKey
+                                                    |> Set.ofList
 
                                                 let publicKeys =
                                                     publicConformances
@@ -3167,6 +3998,9 @@ module Projection =
                                                         @ (shape.Cases
                                                            |> List.collect (fun case' ->
                                                                case'.Fields |> List.map _.TypeKey))
+                                                    | TypeAliasDeclaration shape ->
+                                                        shape.TargetTypeKey
+                                                        :: (shape.GenericParameters |> List.map snd)
                                                     | FunctionDeclaration shape ->
                                                         shape.ResultType
                                                         :: (shape.FailureType |> Option.toList)
@@ -3196,6 +4030,9 @@ module Projection =
                                                         @ (shape.AssociatedTypes
                                                            |> List.collect (fun (_, key, value) ->
                                                                key :: Option.toList value))
+                                                        @ (shape.AssociatedConstructors
+                                                           |> List.collect (fun (_, key, _, value) ->
+                                                               key :: Option.toList value))
                                                         @ (shape.AssociatedConsts
                                                            |> List.map (fun (_, key, _) -> key))
                                                         @ (shape.Methods
@@ -3207,6 +4044,37 @@ module Projection =
                                                                @ (method'.Parameters |> List.map _.TypeKey)))
 
                                                 let publicTypeReferences = HashSet<StableKey>(publicKeys)
+
+                                                for conformance in publicConformances do
+                                                    publicTypeReferences.Add conformance.TargetTypeKey
+                                                    |> ignore
+
+                                                    conformance.InterfaceArguments
+                                                    |> List.iter (publicTypeReferences.Add >> ignore)
+
+                                                    conformance.AssociatedItems
+                                                    |> List.iter (fun (_, item) ->
+                                                        match item with
+                                                        | AssociatedTypeContract key
+                                                        | AssociatedConstructorContract(_, key) ->
+                                                            publicTypeReferences.Add key |> ignore
+                                                        | AssociatedRelationContract _
+                                                        | AssociatedConstContract _ -> ())
+
+                                                for application in typeApplications do
+                                                    let memberPrefix =
+                                                        StableKey.value application.TypeKey + "/member/"
+
+                                                    if
+                                                        publicKeys
+                                                        |> Seq.exists (fun key ->
+                                                            (StableKey.value key)
+                                                                .StartsWith(
+                                                                    memberPrefix,
+                                                                    StringComparison.Ordinal
+                                                                ))
+                                                    then
+                                                        publicTypeReferences.Add application.TypeKey |> ignore
 
                                                 allDeclarations
                                                 |> List.filter (fun declaration ->
@@ -3380,12 +4248,8 @@ module Projection =
                                                         for conformance in conformances do
                                                             if
                                                                 references.Contains conformance.ConformanceKey
-                                                                || ((references.Contains
-                                                                         conformance.TargetTypeKey
-                                                                     || publicKeys.Contains
-                                                                         conformance.TargetTypeKey)
-                                                                    && references.Contains
-                                                                        conformance.InterfaceKey)
+                                                                || references.Contains
+                                                                    conformance.InterfaceKey
                                                             then
                                                                 changed <-
                                                                     references.Add conformance.ConformanceKey
@@ -3407,6 +4271,9 @@ module Projection =
                                                                 |> List.iter (fun (_, item) ->
                                                                     match item with
                                                                     | AssociatedTypeContract key ->
+                                                                        changed <-
+                                                                            references.Add key || changed
+                                                                    | AssociatedConstructorContract(_, key) ->
                                                                         changed <-
                                                                             references.Add key || changed
                                                                     | AssociatedRelationContract _
@@ -3475,9 +4342,8 @@ module Projection =
                                                         |> List.filter (fun conformance ->
                                                             references.Contains conformance.ConformanceKey
                                                             && not (
-                                                                publicKeys.Contains conformance.TargetTypeKey
-                                                                && publicKeys.Contains
-                                                                    conformance.InterfaceKey
+                                                                publicConformanceKeys.Contains
+                                                                    conformance.ConformanceKey
                                                             ))
 
                                                     let value =
@@ -3844,20 +4710,7 @@ module Projection =
             realizedFixedArrayKeys input.Declarations input.TypeApplications input.FixedArrays
 
         let targetTypes =
-            (input.Declarations
-             |> List.choose (fun declaration ->
-                 match declaration.Shape with
-                 | TypeDeclaration { Kind = OpaqueContract _ } -> None
-                 | TypeDeclaration _ -> Some declaration.DeclarationKey
-                 | _ -> None))
-            @ (input.TypeApplications |> List.map _.TypeKey)
-            @ (input.FixedArrays
-               |> List.choose (fun array ->
-                   if realizedArrays.Contains array.TypeKey then
-                       Some array.TypeKey
-                   else
-                       None))
-            |> Set.ofList
+            publicAbiTypeKeys input.Declarations input.TypeApplications input.FixedArrays
 
         let invalidTargetCoverage =
             input.Targets
@@ -3932,7 +4785,9 @@ module Projection =
                        conformance.AssociatedItems
                        |> List.choose (function
                            | _, AssociatedRelationContract hash -> Some hash
-                           | _, (AssociatedTypeContract _ | AssociatedConstContract _) -> None)))
+                           | _,
+                             (AssociatedTypeContract _ | AssociatedConstructorContract _ | AssociatedConstContract _) ->
+                               None)))
 
             let publicContract =
                 publicContractHash
@@ -4182,7 +5037,9 @@ module Projection =
                                            conformance.AssociatedItems
                                            |> List.choose (function
                                                | _, AssociatedRelationContract hash -> Some hash
-                                               | _, (AssociatedTypeContract _ | AssociatedConstContract _) -> None)))
+                                               | _,
+                                                 (AssociatedTypeContract _ | AssociatedConstructorContract _ | AssociatedConstContract _) ->
+                                                   None)))
 
                                 let missingRelation =
                                     relationReferences
@@ -4283,9 +5140,11 @@ module Projection =
 
                                   for field in case'.Fields do
                                       yield! nestedKey caseKey "field" field.Name |> Option.toList ]
+                    | TypeAliasDeclaration shape -> shape.GenericParameters |> List.map snd
                     | InterfaceDeclaration shape ->
                         shape.SelfTypeKey :: (shape.GenericParameters |> List.map snd)
                         @ (shape.AssociatedTypes |> List.map (fun (_, key, _) -> key))
+                        @ (shape.AssociatedConstructors |> List.map (fun (_, key, _, _) -> key))
                         @ (shape.Methods
                            |> List.collect (fun method' ->
                                method'.MemberKey :: (method'.GenericParameters |> List.map snd)))
@@ -4304,6 +5163,7 @@ module Projection =
                      | _ -> [])
                     @ (shape.Fields |> List.map _.TypeKey)
                     @ (shape.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey))
+                | TypeAliasDeclaration shape -> shape.TargetTypeKey :: (shape.GenericParameters |> List.map snd)
                 | FunctionDeclaration shape ->
                     shape.ResultType :: (shape.FailureType |> Option.toList)
                     @ (shape.GenericParameters |> List.map snd)
@@ -4330,6 +5190,8 @@ module Projection =
                             :: constraint'.ArgumentTypeKeys))
                     @ (shape.AssociatedTypes
                        |> List.collect (fun (_, key, value) -> key :: Option.toList value))
+                    @ (shape.AssociatedConstructors
+                       |> List.collect (fun (_, key, _, value) -> key :: Option.toList value))
                     @ (shape.AssociatedConsts |> List.map (fun (_, key, _) -> key))
                     @ (shape.Methods
                        |> List.collect (fun method' ->
@@ -4703,6 +5565,12 @@ module Projection =
             | "string-byte-count" -> Some HirStringByteCount
             | "box-get" -> Some HirBoxGet
             | "box-get-mut" -> Some HirBoxGetMut
+            | "shared-get" -> Some HirSharedGet
+            | "shared-retain" -> Some HirSharedRetain
+            | "shared-downgrade" -> Some HirSharedDowngrade
+            | "shared-release" -> Some HirSharedRelease
+            | "weak-upgrade" -> Some HirWeakUpgrade
+            | "weak-release" -> Some HirWeakRelease
             | "span-count" -> Some HirSpanCount
             | "mutable-span-count" -> Some HirMutableSpanCount
             | "mutable-span-as-span" -> Some HirMutableSpanAsSpan
@@ -5340,20 +6208,7 @@ module Projection =
                     Error(WrongTarget $"BKI501 target overlay is for '{overlay.Triple}'")
                 elif
                     overlay.Layouts |> List.map fst |> Set.ofList
-                    <> ((verified.Declarations
-                         |> List.choose (fun declaration ->
-                             match declaration.Shape with
-                             | TypeDeclaration { Kind = OpaqueContract _ } -> None
-                             | TypeDeclaration _ -> Some declaration.DeclarationKey
-                             | _ -> None))
-                        @ (verified.TypeApplications |> List.map _.TypeKey)
-                        @ (verified.FixedArrays
-                           |> List.choose (fun array ->
-                               if realizedArrays.Contains array.TypeKey then
-                                   Some array.TypeKey
-                               else
-                                   None))
-                        |> Set.ofList)
+                    <> publicAbiTypeKeys verified.Declarations verified.TypeApplications verified.FixedArrays
                 then
                     Error(VerificationFailed "BKI218 target layout coverage differs from the public ABI type set")
                 elif
@@ -5566,6 +6421,8 @@ module Projection =
 
             let members = String.concat "; " members
             $"{kind} {declaration.Name}{generics value.GenericParameters}{ownership} {{ {members} }}{relations declaration.Relations}"
+        | TypeAliasDeclaration value ->
+            $"type {declaration.Name}{generics value.GenericParameters} = {typeName value.TargetTypeKey}"
         | FunctionDeclaration value ->
             let cleanup = if value.IsCleanup then "@cleanup " else ""
             $"{cleanup}func {declaration.Name}{generics value.GenericParameters}({parameters value.Parameters}): {typeName value.ResultType}{failure value.FailureType}{constraints value.Constraints} // {execution value.Execution}{effects value.Pure value.NoAlloc value.MayPanic value.MayTrap}{dispositions value.TakeFailureDispositions}{relations declaration.Relations}"

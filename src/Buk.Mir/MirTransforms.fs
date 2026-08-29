@@ -18,10 +18,66 @@ module internal MirTransforms =
             |> Result.map (fun verified -> MirBody(builtins, authority, verified)))
 
     let private resolveInterfaceCalls (body: UncheckedMir) =
-        let conformances =
-            body.Conformances
-            |> List.map (fun conformance -> (conformance.TargetTypeId, conformance.InterfaceId), conformance)
+        let selections = ResizeArray<MirSpecializationSelection>()
+
+        let constructors =
+            body.TypeConstructors
+            |> List.map (fun constructor -> constructor.TypeId, constructor)
             |> Map.ofList
+
+        let typeApplications =
+            body.TypeApplications
+            |> List.map (fun application -> application.TypeId, application)
+            |> Map.ofList
+
+        let matchConformance (conformance: MirConformance) actual =
+            let parameters = conformance.Parameters |> List.map _.TypeId |> Set.ofList
+
+            let rec matchType visiting bindings expected found =
+                if parameters.Contains expected then
+                    match Map.tryFind expected bindings with
+                    | Some bound when bound = found -> Some bindings
+                    | Some _ -> None
+                    | None -> Some(Map.add expected found bindings)
+                elif expected = found then
+                    Some bindings
+                elif Set.contains (expected, found) visiting then
+                    Some bindings
+                else
+                    let visiting = Set.add (expected, found) visiting
+
+                    match
+                        Map.tryFind expected constructors,
+                        Map.tryFind found constructors,
+                        Map.tryFind expected typeApplications,
+                        Map.tryFind found typeApplications
+                    with
+                    | Some left, Some right, _, _ when
+                        left.TemplateTypeId = right.TemplateTypeId
+                        && left.Arguments.Length = right.Arguments.Length
+                        ->
+                        List.zip left.Arguments right.Arguments
+                        |> List.fold
+                            (fun state (left, right) ->
+                                state
+                                |> Option.bind (fun current ->
+                                    match left, right with
+                                    | None, None -> Some current
+                                    | Some left, Some right -> matchType visiting current left right
+                                    | _ -> None))
+                            (Some bindings)
+                    | _, _, Some left, Some right when
+                        left.TemplateTypeId = right.TemplateTypeId
+                        && left.Arguments.Length = right.Arguments.Length
+                        ->
+                        List.zip left.Arguments right.Arguments
+                        |> List.fold
+                            (fun state (left, right) ->
+                                state |> Option.bind (fun current -> matchType visiting current left right))
+                            (Some bindings)
+                    | _ -> None
+
+            matchType Set.empty Map.empty conformance.TargetTypeId actual
 
         let opaqueTypes =
             body.OpaqueInterfaces
@@ -29,6 +85,17 @@ module internal MirTransforms =
             |> Map.ofList
 
         let erasedTypes = body.ErasedInterfaces |> List.map _.TypeId |> Set.ofList
+
+        let interfaceApplications =
+            body.FunctionApplications
+            |> List.map (fun application -> application.FunctionId, application)
+            |> Map.ofList
+
+        let functionApplications =
+            body.FunctionApplications
+            |> List.map (fun application ->
+                (application.TemplateFunctionId, application.Arguments), application.FunctionId)
+            |> Map.ofList
 
         let eraseType typeId =
             Map.tryFind typeId opaqueTypes |> Option.defaultValue typeId
@@ -57,22 +124,71 @@ module internal MirTransforms =
                 value passed
                 |> Result.bind (fun passed -> result (MirPass(index, mode, retires, disarm, passed)))
             | MirInterfaceCall(subject, interfaceId, slot, arguments) ->
-                mapResults value arguments
-                |> Result.bind (fun arguments ->
+                match mapResults value arguments with
+                | Error problem -> Error problem
+                | Ok arguments ->
                     if erasedTypes.Contains subject then
                         result (MirInterfaceCall(subject, interfaceId, slot, arguments))
                     else
                         let implementer = eraseType subject
 
-                        match Map.tryFind (implementer, interfaceId) conformances with
-                        | None ->
+                        let matching =
+                            body.Conformances
+                            |> List.choose (fun conformance ->
+                                if conformance.InterfaceId = interfaceId then
+                                    matchConformance conformance implementer
+                                    |> Option.map (fun bindings -> conformance, bindings)
+                                else
+                                    None)
+
+                        let matchingById =
+                            matching
+                            |> List.map (fun (conformance, bindings) ->
+                                conformance.ConformanceId, (conformance, bindings))
+                            |> Map.ofList
+
+                        let selected =
+                            Specialization.selectMostSpecific
+                                (fun conformanceId ->
+                                    Map.tryFind conformanceId matchingById
+                                    |> Option.bind (fst >> _.ParentConformanceId))
+                                (matchingById |> Map.keys |> Seq.toList)
+                            |> Option.bind (fun conformanceId -> Map.tryFind conformanceId matchingById)
+
+                        match matching, selected with
+                        | [], _ ->
                             Error(
                                 $"MIR028 no exact conformance for type #{TypeId.value implementer} and interface #{InterfaceId.value interfaceId}"
                             )
-                        | Some conformance ->
-                            match conformance.MethodBindings |> List.tryFind (fst >> (=) slot) with
-                            | Some(_, target) -> result (MirCall(target, arguments))
-                            | None -> Error $"MIR029 conformance has no binding for method #{FunctionId.value slot}")
+                        | _, Some(conformance, bindings) ->
+                            let templateSlot, methodArguments =
+                                match Map.tryFind slot interfaceApplications with
+                                | Some application -> application.TemplateFunctionId, application.Arguments
+                                | None -> slot, []
+
+                            match conformance.MethodBindings |> List.tryFind (fst >> (=) templateSlot) with
+                            | Some(_, target) ->
+                                let implementationArguments =
+                                    (conformance.Parameters |> List.map (fun parameter -> bindings[parameter.TypeId]))
+                                    @ methodArguments
+
+                                let selected =
+                                    Map.tryFind (target, implementationArguments) functionApplications
+                                    |> Option.defaultValue target
+
+                                selections.Add
+                                    { SubjectTypeId = implementer
+                                      InterfaceId = interfaceId
+                                      SlotFunctionId = templateSlot
+                                      ConformanceId = conformance.ConformanceId
+                                      ParentConformanceId = conformance.ParentConformanceId
+                                      BoundFunctionId = selected }
+
+                                result (MirCall(selected, arguments))
+                            | None -> Error $"MIR029 conformance has no binding for method #{FunctionId.value slot}"
+                        | _ ->
+                            Error
+                                $"MIR028 ambiguous conformance for type #{TypeId.value implementer} and interface #{InterfaceId.value interfaceId}"
             | MirOpaquePack(_, nested) -> value nested
             | MirErasedPack(implementer, interfaceId, nested) ->
                 value nested
@@ -152,15 +268,63 @@ module internal MirTransforms =
         let interfaceTarget subject interfaceId slot =
             let implementer = eraseType subject
 
-            match Map.tryFind (implementer, interfaceId) conformances with
-            | None ->
+            let matching =
+                body.Conformances
+                |> List.choose (fun conformance ->
+                    if conformance.InterfaceId = interfaceId then
+                        matchConformance conformance implementer
+                        |> Option.map (fun bindings -> conformance, bindings)
+                    else
+                        None)
+
+            let matchingById =
+                matching
+                |> List.map (fun (conformance, bindings) -> conformance.ConformanceId, (conformance, bindings))
+                |> Map.ofList
+
+            let selected =
+                Specialization.selectMostSpecific
+                    (fun conformanceId ->
+                        Map.tryFind conformanceId matchingById
+                        |> Option.bind (fst >> _.ParentConformanceId))
+                    (matchingById |> Map.keys |> Seq.toList)
+                |> Option.bind (fun conformanceId -> Map.tryFind conformanceId matchingById)
+
+            match matching, selected with
+            | [], _ ->
                 Error(
                     $"MIR028 no exact conformance for type #{TypeId.value implementer} and interface #{InterfaceId.value interfaceId}"
                 )
-            | Some conformance ->
-                match conformance.MethodBindings |> List.tryFind (fst >> (=) slot) with
-                | Some(_, target) -> Ok target
+            | _, Some(conformance, bindings) ->
+                let templateSlot, methodArguments =
+                    match Map.tryFind slot interfaceApplications with
+                    | Some application -> application.TemplateFunctionId, application.Arguments
+                    | None -> slot, []
+
+                match conformance.MethodBindings |> List.tryFind (fst >> (=) templateSlot) with
+                | Some(_, target) ->
+                    let implementationArguments =
+                        (conformance.Parameters |> List.map (fun parameter -> bindings[parameter.TypeId]))
+                        @ methodArguments
+
+                    let selected =
+                        Map.tryFind (target, implementationArguments) functionApplications
+                        |> Option.defaultValue target
+
+                    selections.Add
+                        { SubjectTypeId = implementer
+                          InterfaceId = interfaceId
+                          SlotFunctionId = templateSlot
+                          ConformanceId = conformance.ConformanceId
+                          ParentConformanceId = conformance.ParentConformanceId
+                          BoundFunctionId = selected }
+
+                    Ok selected
                 | None -> Error $"MIR029 conformance has no binding for method #{FunctionId.value slot}"
+            | _ ->
+                Error(
+                    $"MIR028 ambiguous conformance for type #{TypeId.value implementer} and interface #{InterfaceId.value interfaceId}"
+                )
 
         let terminator =
             function
@@ -276,6 +440,9 @@ module internal MirTransforms =
                         | Some(MirCheckedBinary(_, _, _, success, panic)) ->
                             enqueue success
                             enqueue panic
+                        | Some(MirCheckedRefCount(_, _, _, success, panic)) ->
+                            enqueue success
+                            enqueue panic
                             panics <- true
                         | Some(MirInvokeNoPanic(_, _, success)) -> enqueue success
                         | Some(MirInvokePanic(target, _, success, panic)) ->
@@ -360,6 +527,7 @@ module internal MirTransforms =
                         | Some(MirSmallListAdd(_, _, success, failure))
                         | Some(MirSmallListSet(_, _, _, success, failure))
                         | Some(MirCheckedBinary(_, _, _, success, failure))
+                        | Some(MirCheckedRefCount(_, _, _, success, failure))
                         | Some(MirTryResult(_, _, success, _, failure))
                         | Some(MirBranch(_, success, failure)) ->
                             pending.Enqueue success
@@ -377,6 +545,17 @@ module internal MirTransforms =
 
                 { function' with
                     Blocks = blocks |> List.filter (fun block -> reached.Contains block.Id) }))
+        |> Result.map (fun functions ->
+            functions,
+            (selections
+             |> Seq.distinct
+             |> Seq.sortBy (fun selection ->
+                 selection.SubjectTypeId,
+                 selection.InterfaceId,
+                 selection.SlotFunctionId,
+                 selection.ConformanceId,
+                 selection.BoundFunctionId)
+             |> Seq.toList))
 
     let instantiate body : Result<MirBody<InstantiatedState>, string> =
         let (MirBody(builtins, authority, generic)) = body
@@ -393,13 +572,44 @@ module internal MirTransforms =
                     (types |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
                     generic
 
+            let functionParameters =
+                generic.FunctionTemplates
+                |> List.collect (fun template -> template.Parameters |> List.map _.TypeId)
+                |> Set.ofList
+
+            let dispatchApplicationTemplates =
+                (generic.Interfaces |> List.collect _.Methods |> List.map _.FunctionId)
+                @ (generic.Conformances |> List.collect _.MethodBindings |> List.map snd)
+                |> Set.ofList
+
+            let applicationsById =
+                generic.TypeApplications
+                |> List.map (fun application -> application.TypeId, application)
+                |> Map.ofList
+
+            let rec functionDependent visiting typeId =
+                functionParameters.Contains typeId
+                || (not (Set.contains typeId visiting)
+                    && (Map.tryFind typeId applicationsById
+                        |> Option.exists (fun application ->
+                            functionParameters.Contains application.TemplateTypeId
+                            || (application.Arguments
+                                |> List.exists (functionDependent (Set.add typeId visiting))))))
+
             let instantiated =
                 { generic with
                     Phase = Instantiated
                     Types = types
                     Functions = generic.Functions @ functions
+                    TypeApplications =
+                        generic.TypeApplications
+                        |> List.filter (fun application -> not (functionDependent Set.empty application.TypeId))
                     FunctionTemplates = []
-                    FunctionApplications = [] }
+                    FunctionApplications =
+                        generic.FunctionApplications
+                        |> List.filter (fun application ->
+                            application.Concrete
+                            && dispatchApplicationTemplates.Contains application.TemplateFunctionId) }
 
             verifyEventEffectAuthority authority instantiated
             |> Result.bind (verifyUnchecked Instantiated builtins)
@@ -412,15 +622,48 @@ module internal MirTransforms =
         |> Result.bind (verifyUnchecked Instantiated builtins)
         |> Result.bind (fun _ ->
             resolveInterfaceCalls instantiated
-            |> Result.bind (fun functions ->
+            |> Result.bind (fun (functions, selections) ->
                 MirAsync.specialize instantiated.Types instantiated.ImportedFunctions functions
                 |> Result.bind (fun functions ->
                     let erasedInterfaceIds =
                         instantiated.ErasedInterfaces |> List.map _.InterfaceId |> Set.ofList
 
+                    let compileTimeInterfaceTypes =
+                        instantiated.Interfaces
+                        |> List.filter (fun interface' -> not (erasedInterfaceIds.Contains interface'.InterfaceId))
+                        |> List.collect (fun interface' ->
+                            interface'.SelfTypeId
+                            :: ((interface'.Parameters |> List.map _.TypeId)
+                                @ (interface'.AssociatedTypes |> List.map fst)
+                                @ (interface'.Methods
+                                   |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId))))
+                        |> Set.ofList
+
+                    let applicationsById =
+                        instantiated.TypeApplications
+                        |> List.map (fun application -> application.TypeId, application)
+                        |> Map.ofList
+
+                    let rec interfaceDependent visiting typeId =
+                        compileTimeInterfaceTypes.Contains typeId
+                        || (not (Set.contains typeId visiting)
+                            && (Map.tryFind typeId applicationsById
+                                |> Option.exists (fun application ->
+                                    compileTimeInterfaceTypes.Contains application.TemplateTypeId
+                                    || (application.Arguments
+                                        |> List.exists (interfaceDependent (Set.add typeId visiting))))))
+
                     let specialized =
                         { instantiated with
                             Phase = Specialized
+                            TypeConstructors = []
+                            TypeApplications =
+                                instantiated.TypeApplications
+                                |> List.filter (fun application ->
+                                    not (interfaceDependent Set.empty application.TypeId))
+                            FixedArrays =
+                                instantiated.FixedArrays
+                                |> List.filter (fun array -> not (interfaceDependent Set.empty array.ElementTypeId))
                             Interfaces =
                                 instantiated.Interfaces
                                 |> List.filter (fun interface' -> erasedInterfaceIds.Contains interface'.InterfaceId)
@@ -428,7 +671,9 @@ module internal MirTransforms =
                                 instantiated.Conformances
                                 |> List.filter (fun conformance ->
                                     erasedInterfaceIds.Contains conformance.InterfaceId)
+                            SpecializationSelections = selections
                             OpaqueInterfaces = []
+                            FunctionApplications = []
                             Functions = functions }
 
                     verifyEventEffectAuthority authority specialized
@@ -600,7 +845,8 @@ module internal MirTransforms =
                     | MirAwait nested ->
                         let stack, nested = rewriteValue preserveTransfers stack nested
                         stack, { value with Kind = MirAwait nested }
-                    | MirUnary((MirListIntoIter | MirSmallListIntoIter as operation), nested) ->
+                    | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirSharedRelease | MirWeakRelease as operation),
+                               nested) ->
                         let stack, nested = rewriteValue true stack nested
 
                         stack,
@@ -788,6 +1034,9 @@ module internal MirTransforms =
                         let stack, left = rewriteValue false stack left
                         let stack, right = rewriteValue false stack right
                         stack, Some(MirCheckedBinary(left, operation, right, success, panic))
+                    | Some(MirCheckedRefCount(operation, operand, resultType, success, panic)) ->
+                        let stack, operand = rewriteValue false stack operand
+                        stack, Some(MirCheckedRefCount(operation, operand, resultType, success, panic))
                     | Some(MirTryResult(value, okCase, success, errorCase, failure)) ->
                         let stack, value = rewriteValue false stack value
                         stack, Some(MirTryResult(value, okCase, success, errorCase, failure))
@@ -937,6 +1186,7 @@ module internal MirTransforms =
                             | Some(MirSmallListAdd(_, _, success, failure))
                             | Some(MirSmallListSet(_, _, _, success, failure))
                             | Some(MirCheckedBinary(_, _, _, success, failure))
+                            | Some(MirCheckedRefCount(_, _, _, success, failure))
                             | Some(MirTryResult(_, _, success, _, failure))
                             | Some(MirBranch(_, success, failure)) -> [ success; failure ]
                             | Some(MirInvokeNoPanic(_, _, success)) -> [ success ]
@@ -1061,6 +1311,9 @@ module internal MirTransforms =
                         merge failure next
                     | Some(MirCheckedBinary(left, _, right, success, panic)) ->
                         let next = retirements (retirements available left) right
+                        [ success; panic ] |> List.iter (fun target -> merge target next)
+                    | Some(MirCheckedRefCount(_, operand, _, success, panic)) ->
+                        let next = retirements available operand
                         [ success; panic ] |> List.iter (fun target -> merge target next)
                     | Some(MirInvokeNoPanic(_, arguments, success)) ->
                         merge success (retireArguments available arguments)
@@ -1232,6 +1485,8 @@ module internal MirTransforms =
             | Some(MirSmallListSet(_, _, _, success, failure)) ->
                 $"small-list-set bb{BlockId.value success} fail bb{BlockId.value failure}"
             | Some(MirCheckedBinary(_, operation, _, success, panic)) ->
+                $"checked-{operation} bb{BlockId.value success} panic bb{BlockId.value panic}"
+            | Some(MirCheckedRefCount(operation, _, _, success, panic)) ->
                 $"checked-{operation} bb{BlockId.value success} panic bb{BlockId.value panic}"
             | Some(MirTryResult(_, _, success, _, failure)) ->
                 $"try-result bb{BlockId.value success} fail bb{BlockId.value failure}"

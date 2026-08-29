@@ -23,6 +23,8 @@ type BuiltinTypeIdentity =
     | SmallList
     | SmallListIterator
     | OwnedArray
+    | Shared
+    | Weak
     | CVoid
     | CChar
     | CSChar
@@ -72,6 +74,8 @@ module BuiltinTypeIdentity =
           SmallList, "SmallList"
           SmallListIterator, "SmallListIterator"
           OwnedArray, "OwnedArray"
+          Shared, "Shared"
+          Weak, "Weak"
           CVoid, "C.Void"
           CChar, "C.Char"
           CSChar, "C.SChar"

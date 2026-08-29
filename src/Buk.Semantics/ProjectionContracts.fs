@@ -98,6 +98,7 @@ type InterfaceMethodContract =
       NoTrap: bool
       Execution: ExecutionContract
       Relations: ContentHash list
+      Accesses: BoundaryAccess list
       RelationApplications: RelationApplicationContract list }
 
 type InterfaceContract =
@@ -105,6 +106,7 @@ type InterfaceContract =
       GenericParameters: (string * StableKey) list
       Constraints: ConstraintContract list
       AssociatedTypes: (string * StableKey * StableKey option) list
+      AssociatedConstructors: (string * StableKey * int * StableKey option) list
       AssociatedConsts: (string * StableKey * ConstantContract option) list
       AssociatedRelations: (string * ContentHash) list
       Methods: InterfaceMethodContract list }
@@ -125,10 +127,16 @@ type FunctionContract =
       Execution: ExecutionContract
       Ffi: ImportedFfiBoundary option
       UnsafeCallerObligation: bool
+      Accesses: BoundaryAccess list
       TakeFailureDispositions: (int * TakeFailureDispositionContract list) list }
+
+type TypeAliasContract =
+    { GenericParameters: (string * StableKey) list
+      TargetTypeKey: StableKey }
 
 type DeclarationShape =
     | TypeDeclaration of TypeDeclarationContract
+    | TypeAliasDeclaration of TypeAliasContract
     | FunctionDeclaration of FunctionContract
     | InterfaceDeclaration of InterfaceContract
 
@@ -136,6 +144,7 @@ type DeclarationContract =
     { DeclarationKey: StableKey
       ModuleKey: StableKey
       Name: string
+      ConstructorParameters: (StableKey * int) list
       Shape: DeclarationShape
       Relations: ContentHash list
       GenericCapsule: ContentHash option
@@ -143,11 +152,15 @@ type DeclarationContract =
 
 type AssociatedItemContract =
     | AssociatedTypeContract of StableKey
+    | AssociatedConstructorContract of int * StableKey
     | AssociatedRelationContract of ContentHash
     | AssociatedConstContract of ConstantContract
 
 type ConformanceContract =
     { ConformanceKey: StableKey
+      ParentConformanceKey: StableKey option
+      GenericParameters: StableKey list
+      ConstructorParameters: (StableKey * int) list
       TargetTypeKey: StableKey
       InterfaceKey: StableKey
       InterfaceArguments: StableKey list
@@ -157,7 +170,8 @@ type ConformanceContract =
 type TypeApplicationContract =
     { TypeKey: StableKey
       TemplateKey: StableKey
-      ArgumentKeys: StableKey list }
+      ArgumentKeys: StableKey list
+      HoleIndexes: int list }
 
 type FixedArrayContract =
     { TypeKey: StableKey

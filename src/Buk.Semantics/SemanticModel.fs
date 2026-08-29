@@ -17,6 +17,12 @@ type BoundUnaryOperator =
     | BoundStringAsBytes
     | BoundBoxGet
     | BoundBoxGetMut
+    | BoundSharedGet
+    | BoundSharedRetain
+    | BoundSharedDowngrade
+    | BoundSharedRelease
+    | BoundWeakUpgrade
+    | BoundWeakRelease
     | BoundSpanCount
     | BoundMutableSpanCount
     | BoundMutableSpanAsSpan
@@ -210,6 +216,7 @@ type BoundFunction =
       ActualExecution: ExecutionKind
       PublishedExecution: ExecutionKind
       Relations: RelationDescriptor
+      AccessSummary: AccessSummary
       Parameters: BoundParameter list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
@@ -254,7 +261,8 @@ type ImportedFunction =
       MayTrap: bool
       ActualExecution: ExecutionKind
       Execution: ExecutionKind
-      Relations: RelationDescriptor }
+      Relations: RelationDescriptor
+      AccessSummary: AccessSummary }
 
 type SemanticTypeKind =
     | StructType
@@ -272,6 +280,8 @@ type SemanticTypeKind =
     | ListType of TypeId
     | SmallListType of TypeId * TypeId * uint64
     | OwnedArrayType of TypeId
+    | SharedType of TypeId
+    | WeakType of TypeId
     | RawPointerType of CPointerKind * TypeId
     | CFunctionPointerType of CCallingConvention * TypeId list * TypeId
 
@@ -300,7 +310,28 @@ and SemanticCase =
       Fields: SemanticField list
       Origin: TextRange }
 
-type SemanticGenericParameter = { TypeId: TypeId; Name: string }
+type SemanticGenericKind =
+    | ConcreteTypeKind
+    | ConstructorKind of int
+    | ConstKind of TypeId
+
+type SemanticGenericParameter =
+    { TypeId: TypeId
+      Name: string
+      Kind: SemanticGenericKind }
+
+type SemanticTypeConstructor =
+    { TypeId: TypeId
+      TemplateTypeId: TypeId
+      HoleCount: int
+      Arguments: TypeId option list }
+
+type SemanticTypeAlias =
+    { Name: string
+      Exported: bool
+      Imported: bool
+      Parameters: SemanticGenericParameter list
+      TargetTypeId: TypeId }
 
 type SemanticTypeTemplate =
     { Definition: SemanticTypeDefinition
@@ -362,27 +393,33 @@ type SemanticInterfaceMethod =
       NoTrap: bool
       Execution: ExecutionKind
       Relations: RelationDescriptor
+      AccessSummary: AccessSummary
       RelationApplications: AssociatedRelationApplication list
       HasDefault: bool }
 
 type SemanticInterface =
     { InterfaceId: InterfaceId
       SelfTypeId: TypeId
+      SelfKind: SemanticGenericKind
       Name: string
       Exported: bool
       Parameters: SemanticGenericParameter list
       Constraints: SemanticConstraint list
       AssociatedTypes: (string * TypeId * TypeId option) list
+      AssociatedConstructors: (string * SemanticGenericParameter * TypeId option) list
       AssociatedConsts: (string * TypeId * BoundExpression option) list
       AssociatedRelations: (string * AssociatedRelationValue) list
       Methods: SemanticInterfaceMethod list }
 
 type SemanticConformance =
     { ConformanceId: ConformanceId
+      ParentConformanceId: ConformanceId option
+      Parameters: SemanticGenericParameter list
       TargetTypeId: TypeId
       InterfaceId: InterfaceId
       InterfaceArguments: TypeId list
       AssociatedTypes: (string * TypeId) list
+      AssociatedConstructors: (string * TypeId) list
       AssociatedConsts: (string * BoundExpression) list
       AssociatedRelations: (string * AssociatedRelationValue) list
       MethodBindings: (FunctionId * FunctionId) list }
@@ -410,6 +447,8 @@ type BoundModule =
       Types: SemanticTypeDefinition list
       TypeTemplates: SemanticTypeTemplate list
       TypeApplications: SemanticTypeApplication list
+      TypeConstructors: SemanticTypeConstructor list
+      TypeAliases: SemanticTypeAlias list
       FixedArrays: SemanticFixedArray list
       Functions: BoundFunction list
       FunctionTemplates: SemanticFunctionTemplate list

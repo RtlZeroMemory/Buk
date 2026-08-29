@@ -205,7 +205,7 @@ type FfiTests() =
         let builtins = SemanticContext.builtins context
 
         let program =
-            "module Main; unsafe func First(Span[u8] values): u8 [noalloc, no_panic, no_trap] { unsafe \"span stays live for the immediate pointer read\" { let pointer = values.AsPointer(); return pointer.Read(); } } unsafe func Recast(Ptr[u8] pointer): Ptr[C.Char] [noalloc, no_panic, no_trap] { unsafe \"C API consumes the same byte address as char\" { return pointer.Reinterpret[C.Char](); } } export func Main(): i32 { return 0; }"
+            "module Main; unsafe func First(Span[u8] values): u8 [noalloc, no_panic, no_trap] { unsafe \"span stays live for the immediate pointer read\" { let pointer = values.AsPointer(); return pointer.Read(); } } unsafe func Second(Span[u8] values): u8 [noalloc, no_panic, no_trap] { unsafe \"checked offset keeps the same span provenance\" { let pointer = values.AsPointer(); let offset = pointer.Offset(1); return offset.Read(); } } unsafe func Recast(Ptr[u8] pointer): Ptr[C.Char] [noalloc, no_panic, no_trap] { unsafe \"C API consumes the same byte address as char\" { return pointer.Reinterpret[C.Char](); } } export func Main(): i32 { return 0; }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)

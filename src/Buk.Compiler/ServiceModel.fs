@@ -81,6 +81,7 @@ type SourceFreeConsumerCompilation =
 
 type private RehydratedDeclarationId =
     | RehydratedType of TypeId
+    | RehydratedAlias
     | RehydratedFunction of FunctionId * BodyId
     | RehydratedInterface of InterfaceId
 

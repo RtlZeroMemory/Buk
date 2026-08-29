@@ -28,10 +28,24 @@ type BoundaryRelation =
     | InvalidatedBy of BoundaryPlace * BoundaryEvent
     | RetainedUntil of BoundaryPlace * BoundaryEvent
     | GenerationBound of BoundaryPlace * BoundaryPlace
+    | Disjoint of BoundaryPlace * BoundaryPlace
     | NoSuspendWhileLive of BoundaryPlace
     | CrossingRequirement of BoundaryPlace * CrossingFact
 
 type RelationDescriptor = private RelationDescriptor of BoundaryRelation list
+
+type BoundaryAccessKind =
+    | AccessLook
+    | AccessChange
+    | AccessTake
+    | AccessInvalidate
+    | AccessRetain
+
+type BoundaryAccess =
+    { AccessKind: BoundaryAccessKind
+      Target: BoundaryPlace }
+
+type AccessSummary = private AccessSummary of BoundaryAccess list
 
 type AssociatedRelationValue =
     | ExactRelation of RelationDescriptor
@@ -48,6 +62,7 @@ type RelationDescriptorError =
     | BoundaryAuthorityMismatch of BoundaryPlace
     | EmptyBoundarySources of BoundaryPlace
     | ConflictingBoundaryBorrow of BoundaryPlace
+    | ContradictoryBoundaryDisjoint of BoundaryPlace * BoundaryPlace
 
 [<RequireQualifiedAccess>]
 module RelationDescriptor =
@@ -59,7 +74,8 @@ module RelationDescriptor =
         | SharedBorrow(place, sources)
         | BackedBy(place, sources) -> place :: sources
         | ExclusiveBorrow(place, source)
-        | GenerationBound(place, source) -> [ place; source ]
+        | GenerationBound(place, source)
+        | Disjoint(place, source) -> [ place; source ]
         | InvalidatedBy(place, event)
         | RetainedUntil(place, event) ->
             let eventPlace =
@@ -86,6 +102,7 @@ module RelationDescriptor =
             function
             | SharedBorrow(place, sources) -> SharedBorrow(place, sources |> List.distinct |> List.sort)
             | BackedBy(place, sources) -> BackedBy(place, sources |> List.distinct |> List.sort)
+            | Disjoint(left, right) when right < left -> Disjoint(right, left)
             | relation -> relation
 
         let individuallyNormalized = relations |> List.map normalize
@@ -126,6 +143,7 @@ module RelationDescriptor =
                   match relation with
                   | SharedBorrow(place, [])
                   | BackedBy(place, []) -> yield EmptyBoundarySources place
+                  | Disjoint(left, right) when overlaps left right -> yield ContradictoryBoundaryDisjoint(left, right)
                   | _ -> ()
 
                   match relation with
@@ -188,6 +206,9 @@ module RelationDescriptor =
             | ExclusiveBorrow(leftTarget, leftSource), ExclusiveBorrow(rightTarget, rightSource)
             | GenerationBound(leftTarget, leftSource), GenerationBound(rightTarget, rightSource) ->
                 covers leftTarget rightTarget && covers leftSource rightSource
+            | Disjoint(leftTarget, leftSource), Disjoint(rightTarget, rightSource) ->
+                (covers leftTarget rightTarget && covers leftSource rightSource)
+                || (covers leftTarget rightSource && covers leftSource rightTarget)
             | InvalidatedBy(leftTarget, leftEvent), InvalidatedBy(rightTarget, rightEvent)
             | RetainedUntil(leftTarget, leftEvent), RetainedUntil(rightTarget, rightEvent) ->
                 covers leftTarget rightTarget && eventCovers leftEvent rightEvent
@@ -302,6 +323,7 @@ module RelationDescriptor =
             | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
             | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
             | GenerationBound(value, source) -> GenerationBound(place value, place source)
+            | Disjoint(left, right) -> Disjoint(place left, place right)
             | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
             | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
         |> create
@@ -368,6 +390,9 @@ module RelationDescriptor =
                         place value
                         |> Result.bind (fun value ->
                             place source |> Result.map (fun source -> GenerationBound(value, source)))
+                    | Disjoint(left, right) ->
+                        place left
+                        |> Result.bind (fun left -> place right |> Result.map (fun right -> Disjoint(left, right)))
                     | NoSuspendWhileLive value -> place value |> Result.map NoSuspendWhileLive
                     | CrossingRequirement(value, fact) ->
                         place value |> Result.map (fun value -> CrossingRequirement(value, fact))
@@ -417,6 +442,7 @@ module RelationDescriptor =
             | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
             | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
             | GenerationBound(value, source) -> GenerationBound(place value, place source)
+            | Disjoint(left, right) -> Disjoint(place left, place right)
             | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
             | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
         |> create
@@ -446,6 +472,7 @@ module RelationDescriptor =
             | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
             | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
             | GenerationBound(value, source) -> GenerationBound(place value, place source)
+            | Disjoint(left, right) -> Disjoint(place left, place right)
             | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
             | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
         |> create
@@ -456,3 +483,44 @@ module RelationDescriptor =
             |> List.forall (function
                 | Owned _ -> true
                 | _ -> false))
+
+[<RequireQualifiedAccess>]
+module AccessSummary =
+    let private coversKind broader narrower =
+        broader = narrower
+        || (narrower = AccessLook && (broader = AccessChange || broader = AccessTake))
+
+    let create accesses =
+        let covers broader narrower =
+            broader.Root = narrower.Root
+            && broader.Path.Length <= narrower.Path.Length
+            && List.take broader.Path.Length narrower.Path = broader.Path
+
+        accesses
+        |> List.distinct
+        |> List.sort
+        |> List.filter (fun access ->
+            accesses
+            |> List.exists (fun candidate ->
+                candidate <> access
+                && coversKind candidate.AccessKind access.AccessKind
+                && covers candidate.Target access.Target)
+            |> not)
+        |> AccessSummary
+
+    let accesses (AccessSummary accesses) = accesses
+
+    let independent = AccessSummary []
+
+    let refines (AccessSummary ceiling) (AccessSummary actual) =
+        let covers broader narrower =
+            broader.Root = narrower.Root
+            && broader.Path.Length <= narrower.Path.Length
+            && List.take broader.Path.Length narrower.Path = broader.Path
+
+        actual
+        |> List.forall (fun access ->
+            ceiling
+            |> List.exists (fun candidate ->
+                coversKind candidate.AccessKind access.AccessKind
+                && covers candidate.Target access.Target))

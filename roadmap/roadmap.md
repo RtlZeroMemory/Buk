@@ -239,7 +239,7 @@ unsafe authority, callback retention, or treaty verification.
 
 This phase is validated by the Phase-7 C/FFI Core receipt. The admitted Windows
 x64 core, source-free boundary, and native corpus are recorded in
-`phase-7-c-ffi-core-report.md`; Phase 8 remains unstarted.
+`phase-7-c-ffi-core-report.md`.
 
 ## Phase 8+ — advanced power
 
@@ -284,6 +284,13 @@ callbacks, partitioned parallelism, and semantic meta all reuse the one finished
 borrow model rather than accumulating feature-specific alias checkers. Runtime
 paranoid/sanitizer instrumentation is a separate later design question and is
 not part of this zero-runtime-cost static gate.
+
+Validated through the Shared/Weak checkpoint: constructor abstraction, sealed
+nominal specialization, BORROW-FINISH-001, and explicit local reference-counted
+ownership preserve their public contracts through `.bki`, MIR, LLVM, native
+Windows Rift, and Linux Docker platform lanes. The settled evidence and
+nonclaims are recorded in `phase-8-shared-weak-checkpoint-report.md`. Broader
+concurrency and its Send/Share/ThreadLocal crossing admission are not started.
 
 The meta architecture is frozen in
 [Semantic Metaprogramming Architecture Freeze](meta-architecture-freeze.md).

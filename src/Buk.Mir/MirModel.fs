@@ -37,6 +37,12 @@ type MirUnaryOperator =
     | MirStringAsBytes
     | MirBoxGet
     | MirBoxGetMut
+    | MirSharedGet
+    | MirSharedRetain
+    | MirSharedDowngrade
+    | MirSharedRelease
+    | MirWeakUpgrade
+    | MirWeakRelease
     | MirSpanCount
     | MirMutableSpanCount
     | MirMutableSpanAsSpan
@@ -162,6 +168,7 @@ type MirTerminator =
     | MirSmallListAdd of MirValue * MirValue * BlockId * BlockId
     | MirSmallListSet of MirValue * MirValue * MirValue * BlockId * BlockId
     | MirCheckedBinary of MirValue * MirBinaryOperator * MirValue * BlockId * BlockId
+    | MirCheckedRefCount of MirUnaryOperator * MirValue * TypeId * BlockId * BlockId
     | MirTryResult of MirValue * CaseId * BlockId * CaseId * BlockId
     | MirPanic
     | MirTrap
@@ -200,6 +207,7 @@ type MirFunction =
       PublishedExecution: ExecutionKind
       Frame: MirFramePlan option
       Relations: RelationDescriptor
+      AccessSummary: AccessSummary
       Parameters: MirParameter list
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
@@ -227,6 +235,8 @@ type MirTypeKind =
     | MirList of TypeId
     | MirSmallList of TypeId * TypeId * uint64
     | MirOwnedArray of TypeId
+    | MirShared of TypeId
+    | MirWeak of TypeId
     | MirRawPointer of CPointerKind * TypeId
     | MirCFunctionPointer of CCallingConvention * TypeId list * TypeId
 
@@ -259,6 +269,11 @@ type MirTypeApplication =
       FieldIds: (FieldId * FieldId) list
       CaseIds: (CaseId * CaseId) list
       Concrete: bool }
+
+type MirTypeConstructor =
+    { TypeId: TypeId
+      TemplateTypeId: TypeId
+      Arguments: TypeId option list }
 
 type MirFixedArray =
     { TypeId: TypeId
@@ -300,6 +315,7 @@ type MirInterfaceMethod =
       NoTrap: bool
       Execution: ExecutionKind
       Relations: RelationDescriptor
+      AccessSummary: AccessSummary
       RelationApplications: AssociatedRelationApplication list
       HasDefault: bool }
 
@@ -316,6 +332,8 @@ type MirInterface =
 
 type MirConformance =
     { ConformanceId: ConformanceId
+      ParentConformanceId: ConformanceId option
+      Parameters: MirGenericParameter list
       TargetTypeId: TypeId
       InterfaceId: InterfaceId
       InterfaceArguments: TypeId list
@@ -323,6 +341,14 @@ type MirConformance =
       AssociatedConsts: MirValue list
       AssociatedRelations: (string * AssociatedRelationValue) list
       MethodBindings: (FunctionId * FunctionId) list }
+
+type MirSpecializationSelection =
+    { SubjectTypeId: TypeId
+      InterfaceId: InterfaceId
+      SlotFunctionId: FunctionId
+      ConformanceId: ConformanceId
+      ParentConformanceId: ConformanceId option
+      BoundFunctionId: FunctionId }
 
 type MirOpaqueInterface =
     { TypeId: TypeId
@@ -355,7 +381,8 @@ type MirImportedFunction =
       MayPanic: bool
       MayTrap: bool
       Execution: ExecutionKind
-      Relations: RelationDescriptor }
+      Relations: RelationDescriptor
+      AccessSummary: AccessSummary }
 
 type MirSourcePoint =
     { FunctionId: FunctionId
@@ -413,12 +440,14 @@ type UncheckedMir =
       Types: MirTypeDefinition list
       TypeTemplates: MirTypeTemplate list
       TypeApplications: MirTypeApplication list
+      TypeConstructors: MirTypeConstructor list
       FixedArrays: MirFixedArray list
       FunctionTemplates: MirFunctionTemplate list
       FunctionApplications: MirFunctionApplication list
       ImportedFunctions: MirImportedFunction list
       Interfaces: MirInterface list
       Conformances: MirConformance list
+      SpecializationSelections: MirSpecializationSelection list
       OpaqueInterfaces: MirOpaqueInterface list
       ErasedInterfaces: MirErasedInterface list
       SourceMapProof: SourceMapProof

@@ -137,6 +137,7 @@ module internal MirAsync =
         | MirSystemListReserve(left, right, _, _)
         | MirSmallListAdd(left, right, _, _)
         | MirCheckedBinary(left, _, right, _, _) -> [ left; right ]
+        | MirCheckedRefCount(_, operand, _, _, _) -> [ operand ]
         | MirSmallListSet(first, second, third, _, _) -> [ first; second; third ]
         | MirTryResult(value, _, _, _, _) -> [ value ]
         | _ -> []
@@ -152,6 +153,7 @@ module internal MirAsync =
         | MirSmallListAdd(_, _, first, second)
         | MirSmallListSet(_, _, _, first, second)
         | MirCheckedBinary(_, _, _, first, second)
+        | MirCheckedRefCount(_, _, _, first, second)
         | MirTryResult(_, _, first, _, second)
         | MirBranch(_, first, second) -> [ first; second ]
         | MirInvokeNoPanic(_, _, target)
@@ -320,6 +322,8 @@ module internal MirAsync =
             MirSmallListSet(value first, value second, value third, yes, no)
         | MirCheckedBinary(left, operation, right, first, second) ->
             MirCheckedBinary(value left, operation, value right, first, second)
+        | MirCheckedRefCount(operation, operand, resultType, first, second) ->
+            MirCheckedRefCount(operation, value operand, resultType, first, second)
         | MirTryResult(result, okCase, first, errorCase, second) ->
             MirTryResult(value result, okCase, first, errorCase, second)
         | MirBranch(condition, first, second) -> MirBranch(value condition, first, second)

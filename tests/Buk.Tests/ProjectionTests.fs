@@ -165,6 +165,7 @@ module private ProjectionFixture =
 
     let declarations relationHash capsuleHash =
         [ { DeclarationKey = cell
+            ConstructorParameters = []
             ModuleKey = moduleKey
             Name = "Cell"
             Shape =
@@ -183,6 +184,7 @@ module private ProjectionFixture =
             GenericCapsule = None
             CodeSymbol = None }
           { DeclarationKey = iterator
+            ConstructorParameters = []
             ModuleKey = moduleKey
             Name = "Iterator"
             Shape =
@@ -191,6 +193,7 @@ module private ProjectionFixture =
                     GenericParameters = []
                     Constraints = []
                     AssociatedTypes = [ "Item", iteratorItem, Some(key "buk.builtin/i32") ]
+                    AssociatedConstructors = []
                     AssociatedConsts = []
                     AssociatedRelations = [ "ItemRelation", relationHash ]
                     Methods =
@@ -212,11 +215,13 @@ module private ProjectionFixture =
                           NoTrap = false
                           Execution = DirectContract
                           Relations = [ relationHash ]
+                          Accesses = []
                           RelationApplications = [] } ] }
             Relations = [ relationHash ]
             GenericCapsule = None
             CodeSymbol = None }
           { DeclarationKey = next
+            ConstructorParameters = []
             ModuleKey = moduleKey
             Name = "Next"
             Shape =
@@ -240,11 +245,13 @@ module private ProjectionFixture =
                     Execution = DirectContract
                     Ffi = None
                     UnsafeCallerObligation = false
+                    Accesses = []
                     TakeFailureDispositions = [] }
             Relations = [ relationHash ]
             GenericCapsule = None
             CodeSymbol = Some(Projection.codeSymbol next) }
           { DeclarationKey = map
+            ConstructorParameters = []
             ModuleKey = moduleKey
             Name = "Map"
             Shape =
@@ -264,6 +271,7 @@ module private ProjectionFixture =
                     Execution = DirectContract
                     Ffi = None
                     UnsafeCallerObligation = false
+                    Accesses = []
                     TakeFailureDispositions = [] }
             Relations = []
             GenericCapsule = Some capsuleHash
@@ -277,6 +285,9 @@ module private ProjectionFixture =
           FixedArrays = []
           Conformances =
             [ { ConformanceKey = key "model.core/cell.iterator"
+                ParentConformanceKey = None
+                GenericParameters = []
+                ConstructorParameters = []
                 TargetTypeKey = cell
                 InterfaceKey = iterator
                 InterfaceArguments = []
@@ -755,7 +766,7 @@ export func Main(in: Allocator storage): i32
         let context = SemanticContext.create ()
 
         let modelSource =
-            "module Model.Core; export union E { Bad } @must_drop export struct Resource { i32 Value; @cleanup export func Close(take self) [noalloc, no_panic, no_trap] { return; } func Dispose(take self): i32 fails E { self.Close(); fail E.Bad; } } export interface Disposer { func Dispose(take self): i32 fails E; } conform Resource to Disposer { } export struct Cell { i32 Value; func Value(self): i32 { return self.Value; } } export struct Pair[T,U] { T Left; U Right; } export struct GenericCell[T] { T Value; } export struct Wrapper[T] { GenericCell[T] Inner; } struct Wrapped { i32 Value; } interface Marker { func Value(self): i32; } conform Cell to Marker { } export func Identity(i32 value): i32 { return value; } export func PairSeed(Pair[i32,bool] value): i32 { if value.Right { return value.Left; } return 0; } export func WrapperSeed(Wrapper[i32] value): i32 { return value.Inner.Value; } export func Unwrap[T](Wrapper[T] value): T { return value.Inner.Value; } export func Empty[T](): GenericCell[T] { panic; } export func DisposeThenFail(take Resource value): i32 fails E { value.Close(); fail E.Bad; } export func Read(i32 value): i32 fails E { if value == 0 { fail E.Bad; } if value == 1 { panic; } return value; } export func Divide(i32 value): i32 { return 42 / value; } export func AddReserved(change List[i32] values) { values.AddReserved(42); } export func Map[T](T value): i32 requires T: Marker { let wrapped = Wrapped { Value: T.Value(value) }; if wrapped.Value == 0 { return 0; } return wrapped.Value; } export func Guard[T](T value, i32 flag): i32 fails E requires T: Marker { if flag == 0 { fail E.Bad; } if flag == 1 { panic; } return T.Value(value); } export func Forward[T](take Resource value, T ignored): i32 fails E { value.Close(); fail E.Bad; } export func Borrow(View[Cell] value): View[Cell] [borrows(result, value), backed_by(result, value)] { return value; } export func BorrowFallible(View[Cell] value, i32 flag): View[Cell] [borrows(result, value), backed_by(result, value)] { if flag == 0 { panic; } return value; } export func Shared(View[Cell] value): i32 { return value.Value; } export func Exclusive(MutView[Cell] value): i32 { return value.Value; } export func Slice(Span[Cell] value): i32 { if value.Count() == 1 { return 42; } return 0; } export func Mutable(MutableSpan[Cell] value): i32 { if value.Count() == 1 { return 42; } return 0; } export interface Valued { type Item; func Value(self): i32; } conform Cell to Valued { type Item = i32; } export view struct TestView { i32 Value; } export interface Iterator { relation ItemRelation = .Independent; func Next(change self): TestView [applies(Self.ItemRelation, result, self)]; } export struct Cursor { TestView Current; func Next(change self): TestView [borrows(result, self), backed_by(result, self), invalidated_by(result, next_change(self))] { return self.Current; } } conform Cursor to Iterator { relation ItemRelation = .ExclusiveLend; }"
+            "module Model.Core; export union E { Bad } @must_drop export struct Resource { i32 Value; @cleanup export func Close(take self) [noalloc, no_panic, no_trap] { return; } func Dispose(take self): i32 fails E { self.Close(); fail E.Bad; } } export interface Disposer { func Dispose(take self): i32 fails E; } export interface Counter { func Bump(change self) [access change self]; } conform Resource to Disposer { } export struct Cell { i32 Value; func Value(self): i32 { return self.Value; } } export struct Pair[T,U] { T Left; U Right; } export struct GenericCell[T] { T Value; } export struct Wrapper[T] { GenericCell[T] Inner; } struct Wrapped { i32 Value; } interface Marker { func Value(self): i32; } conform Cell to Marker { } export func Identity(i32 value): i32 { return value; } export func PairSeed(Pair[i32,bool] value): i32 { if value.Right { return value.Left; } return 0; } export func WrapperSeed(Wrapper[i32] value): i32 { return value.Inner.Value; } export func Unwrap[T](Wrapper[T] value): T { return value.Inner.Value; } export func Empty[T](): GenericCell[T] { panic; } export func DisposeThenFail(take Resource value): i32 fails E { value.Close(); fail E.Bad; } export func Read(i32 value): i32 fails E { if value == 0 { fail E.Bad; } if value == 1 { panic; } return value; } export func Divide(i32 value): i32 { return 42 / value; } export func AddReserved(change List[i32] values) { values.AddReserved(42); } export func Map[T](T value): i32 requires T: Marker { let wrapped = Wrapped { Value: T.Value(value) }; if wrapped.Value == 0 { return 0; } return wrapped.Value; } export func Guard[T](T value, i32 flag): i32 fails E requires T: Marker { if flag == 0 { fail E.Bad; } if flag == 1 { panic; } return T.Value(value); } export func Forward[T](take Resource value, T ignored): i32 fails E { value.Close(); fail E.Bad; } export func Borrow(View[Cell] value): View[Cell] [borrows(result, value), backed_by(result, value)] { return value; } export func BorrowFallible(View[Cell] value, i32 flag): View[Cell] [borrows(result, value), backed_by(result, value)] { if flag == 0 { panic; } return value; } export func Shared(View[Cell] value): i32 { return value.Value; } export func Exclusive(MutView[Cell] value): i32 { return value.Value; } export func Slice(Span[Cell] value): i32 { if value.Count() == 1 { return 42; } return 0; } export func Mutable(MutableSpan[Cell] value): i32 { if value.Count() == 1 { return 42; } return 0; } export interface Valued { type Item; func Value(self): i32; } conform Cell to Valued { type Item = i32; } export view struct TestView { i32 Value; } export struct State { Cell Config; i32 Counter; } export func BumpState(change State value) { value.Counter = value.Counter + 1; } export interface StatePartition { func Separate(change State value) [disjoint(value.Config, value.Counter)]; } export interface Iterator { relation ItemRelation = .Independent; func Next(change self): TestView [applies(Self.ItemRelation, result, self)]; } export struct Cursor { TestView Current; func Next(change self): TestView [borrows(result, self), backed_by(result, self), invalidated_by(result, next_change(self))] { return self.Current; } } conform Cursor to Iterator { relation ItemRelation = .ExclusiveLend; }"
 
         let bound =
             Text.admit (SourceFileId.create 1) (Encoding.UTF8.GetBytes modelSource)
@@ -775,8 +786,23 @@ export func Main(in: Allocator storage): i32
                 None
             |> ProjectionFixture.get
 
+        let counter = preliminary.Declarations |> List.find (_.Name >> (=) "Counter")
+
+        match counter.Shape with
+        | InterfaceDeclaration interface' ->
+            Assert.Equal<BoundaryAccess list>(
+                [ { AccessKind = AccessChange
+                    Target = { Root = ReceiverRoot; Path = [] } } ],
+                interface'.Methods.Head.Accesses
+            )
+        | _ -> failwith "expected Counter interface"
+
+        let publicAbiTypes =
+            Projection.publicAbiTypeKeys preliminary.Declarations preliminary.TypeApplications preliminary.FixedArrays
+
         let applicationLayouts =
             preliminary.TypeApplications
+            |> List.filter (fun application -> publicAbiTypes.Contains application.TypeKey)
             |> List.map (fun application ->
                 let layout =
                     match StableKey.value application.TemplateKey with
@@ -803,6 +829,7 @@ export func Main(in: Allocator storage): i32
                    ProjectionFixture.key "model/Model.Core/type/GenericCell", { Size = 8; Alignment = 8 }
                    ProjectionFixture.key "model/Model.Core/type/Wrapper", { Size = 8; Alignment = 8 }
                    ProjectionFixture.key "model/Model.Core/type/TestView", { Size = 4; Alignment = 4 }
+                   ProjectionFixture.key "model/Model.Core/type/State", { Size = 8; Alignment = 4 }
                    ProjectionFixture.key "model/Model.Core/type/Cursor", { Size = 4; Alignment = 4 } ]
                  @ applicationLayouts)
 
@@ -919,6 +946,41 @@ export func Main(in: Allocator storage): i32
         let mutableContract =
             input.Declarations
             |> List.find (fun declaration -> declaration.Name = "Mutable")
+
+        match
+            (input.Declarations
+             |> List.find (fun declaration -> declaration.Name = "BumpState"))
+                .Shape
+        with
+        | FunctionDeclaration bump ->
+            Assert.Equal<BoundaryAccess list>(
+                [ { AccessKind = AccessChange
+                    Target =
+                      { Root = ParameterRoot 0
+                        Path = [ "Counter" ] } } ],
+                bump.Accesses
+            )
+        | _ -> failwith "expected projected BumpState function"
+
+        let statePartition =
+            input.Declarations
+            |> List.find (fun declaration -> declaration.Name = "StatePartition")
+
+        match statePartition.Shape with
+        | InterfaceDeclaration partition ->
+            let relationHash = Assert.Single(partition.Methods).Relations |> Assert.Single
+            let relation = input.Relations |> List.find (_.Hash >> (=) relationHash)
+
+            Assert.Equal<BoundaryRelation list>(
+                [ Disjoint(
+                      { Root = ParameterRoot 0
+                        Path = [ "Config" ] },
+                      { Root = ParameterRoot 0
+                        Path = [ "Counter" ] }
+                  ) ],
+                RelationDescriptor.relations relation.Descriptor
+            )
+        | _ -> failwith "expected projected StatePartition interface"
 
         match readContract.Shape, divideContract.Shape, addReservedContract.Shape with
         | FunctionDeclaration read, FunctionDeclaration divide, FunctionDeclaration addReserved ->
@@ -1423,6 +1485,7 @@ export func Main(in: Allocator storage): i32
 
             let extraDeclaration =
                 { DeclarationKey = extra
+                  ConstructorParameters = []
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = "Extra"
                   Shape =
@@ -2068,6 +2131,7 @@ export func Main(in: Allocator storage): i32
             let declarations =
                 input.Declarations
                 @ [ { DeclarationKey = digest
+                      ConstructorParameters = []
                       ModuleKey = ProjectionFixture.moduleKey
                       Name = "Digest"
                       Shape =
@@ -2233,6 +2297,7 @@ export func Main(in: Allocator storage): i32
 
             let packet =
                 { DeclarationKey = packetKey
+                  ConstructorParameters = []
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = "Packet"
                   Shape =
@@ -2270,7 +2335,8 @@ export func Main(in: Allocator storage): i32
                     TypeApplications =
                         [ { TypeKey = packetU8Key
                             TemplateKey = packetKey
-                            ArgumentKeys = [ ProjectionFixture.key "buk.builtin/u8" ] } ]
+                            ArgumentKeys = [ ProjectionFixture.key "buk.builtin/u8" ]
+                            HoleIndexes = [] } ]
                     FixedArrays =
                         [ { TypeKey = symbolicArrayKey
                             ElementTypeKey = parameterKey
@@ -2303,6 +2369,7 @@ export func Main(in: Allocator storage): i32
 
             let zero =
                 { DeclarationKey = zeroKey
+                  ConstructorParameters = []
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = "Zero"
                   Shape =
@@ -2366,6 +2433,7 @@ export func Main(in: Allocator storage): i32
 
             let recursive =
                 { DeclarationKey = recursiveKey
+                  ConstructorParameters = []
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = "Recursive"
                   Shape =
@@ -2592,6 +2660,7 @@ export func Main(in: Allocator storage): i32
 
             let chainDeclaration =
                 { DeclarationKey = chainTemplate
+                  ConstructorParameters = []
                   ModuleKey = ProjectionFixture.moduleKey
                   Name = "Chain"
                   Shape =
@@ -2614,10 +2683,12 @@ export func Main(in: Allocator storage): i32
                     TypeApplications =
                         [ { TypeKey = left
                             TemplateKey = chainTemplate
-                            ArgumentKeys = [ right ] }
+                            ArgumentKeys = [ right ]
+                            HoleIndexes = [] }
                           { TypeKey = right
                             TemplateKey = chainTemplate
-                            ArgumentKeys = [ left ] } ] }
+                            ArgumentKeys = [ left ]
+                            HoleIndexes = [] } ] }
 
             match Projection.emit ProjectionFixture.trust (Path.Combine(root, "cycle.bki")) cyclic with
             | Error(VerificationFailed message) -> Assert.Contains("BKI201", message)
@@ -2632,10 +2703,12 @@ export func Main(in: Allocator storage): i32
                     TypeApplications =
                         [ { TypeKey = duplicate
                             TemplateKey = chainTemplate
-                            ArgumentKeys = [ ProjectionFixture.key "buk.builtin/i32" ] }
+                            ArgumentKeys = [ ProjectionFixture.key "buk.builtin/i32" ]
+                            HoleIndexes = [] }
                           { TypeKey = duplicate
                             TemplateKey = chainTemplate
-                            ArgumentKeys = [ ProjectionFixture.key "buk.builtin/i32" ] } ] }
+                            ArgumentKeys = [ ProjectionFixture.key "buk.builtin/i32" ]
+                            HoleIndexes = [] } ] }
 
             match Projection.emit ProjectionFixture.trust (Path.Combine(root, "shape.bki")) duplicateShape with
             | Error(VerificationFailed message) -> Assert.Contains("BKI201", message)
@@ -2652,7 +2725,8 @@ export func Main(in: Allocator storage): i32
                         Some(
                             { TypeKey = key
                               TemplateKey = chainTemplate
-                              ArgumentKeys = [ argument ] },
+                              ArgumentKeys = [ argument ]
+                              HoleIndexes = [] },
                             (index + 1, key)
                         ))
 

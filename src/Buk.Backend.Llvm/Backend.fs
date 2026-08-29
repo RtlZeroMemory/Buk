@@ -58,6 +58,25 @@ module internal LlvmLowering =
                     let mirTypes =
                         mir.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
 
+                    let expectedSharedControls =
+                        mir.Types
+                        |> List.choose (fun definition ->
+                            match definition.Kind with
+                            | MirShared payload
+                            | MirWeak payload -> Some payload
+                            | _ -> None)
+                        |> Set.ofList
+
+                    let plannedSharedControls =
+                        unit.Layout.SharedControlBlocks |> List.map _.PayloadType
+
+                    if
+                        plannedSharedControls.Length
+                        <> (plannedSharedControls |> Set.ofList |> Set.count)
+                        || (plannedSharedControls |> Set.ofList) <> expectedSharedControls
+                    then
+                        invalidOp "shared control-block plan does not match MIR ownership types"
+
                     let fixedArrays =
                         mir.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
 
@@ -247,6 +266,31 @@ module internal LlvmLowering =
                             userTypes[definition.TypeId]
                                 .StructSetBody(definition.Elements |> List.map llvmType |> List.toArray, false)
 
+                    let sharedControlTypes = Dictionary<TypeId, LLVMTypeRef>()
+
+                    let sharedControlPlan payload =
+                        unit.Layout.SharedControlBlocks
+                        |> List.find (fun plan -> plan.PayloadType = payload)
+
+                    let sharedControlType payload =
+                        match sharedControlTypes.TryGetValue payload with
+                        | true, type' -> type'
+                        | false, _ ->
+                            let plan = sharedControlPlan payload
+                            let type' = context.CreateNamedStruct($"buk_shared_control_{TypeId.value payload}")
+
+                            let fields = Array.zeroCreate 5
+                            fields[int plan.StrongCountIndex] <- context.Int64Type
+                            fields[int plan.WeakCountIndex] <- context.Int64Type
+                            fields[int plan.ProviderWordIndex] <- context.Int64Type
+                            fields[int plan.ContextWordIndex] <- context.Int64Type
+                            fields[int plan.PayloadIndex] <- llvmType payload
+
+                            type'.StructSetBody(fields, false)
+
+                            sharedControlTypes.Add(payload, type')
+                            type'
+
                     let targetData =
                         LLVMTargetDataRef.FromStringRepresentation(unit.Layout.Target.DataLayout)
 
@@ -325,6 +369,20 @@ module internal LlvmLowering =
                                     || not (optionalOffset owner.CursorIndex 48UL)
                                 then
                                     invalidOp "LLVM storage-owner layout differs from the verified LayoutPlan"
+
+                        for plan in unit.Layout.SharedControlBlocks do
+                            let controlType = sharedControlType plan.PayloadType
+
+                            if
+                                targetData.ABISizeOfType controlType <> uint64 plan.Size
+                                || targetData.ABIAlignmentOfType controlType <> uint32 plan.Alignment
+                                || targetData.OffsetOfElement(controlType, plan.StrongCountIndex) <> 0UL
+                                || targetData.OffsetOfElement(controlType, plan.WeakCountIndex) <> 8UL
+                                || targetData.OffsetOfElement(controlType, plan.ProviderWordIndex) <> 16UL
+                                || targetData.OffsetOfElement(controlType, plan.ContextWordIndex) <> 24UL
+                                || targetData.OffsetOfElement(controlType, plan.PayloadIndex) < 32UL
+                            then
+                                invalidOp "LLVM shared control-block layout differs from the verified LayoutPlan"
                     finally
                         LLVM.DisposeTargetData targetData
 
@@ -353,16 +411,23 @@ module internal LlvmLowering =
                     let pointerType = LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
                     let systemContextPointerType = LLVMTypeRef.CreatePointer(systemContextType, 0u)
                     let system = unit.Layout.SystemAllocator
+                    let windowsTarget = unit.Layout.Target.Triple = "x86_64-pc-windows-msvc"
 
                     let getProcessHeapType = LLVMTypeRef.CreateFunction(pointerType, Array.empty, false)
 
                     let getProcessHeap =
-                        llvmModule.AddFunction(system.GetProcessHeapSymbol, getProcessHeapType)
+                        if windowsTarget then
+                            llvmModule.AddFunction(system.GetProcessHeapSymbol, getProcessHeapType)
+                        else
+                            Unchecked.defaultof<LLVMValueRef>
 
                     let heapAllocateType =
                         LLVMTypeRef.CreateFunction(
                             pointerType,
-                            [| pointerType; context.Int32Type; context.Int64Type |],
+                            (if windowsTarget then
+                                 [| pointerType; context.Int32Type; context.Int64Type |]
+                             else
+                                 [| context.Int64Type |]),
                             false
                         )
 
@@ -371,7 +436,10 @@ module internal LlvmLowering =
                     let heapResizeType =
                         LLVMTypeRef.CreateFunction(
                             pointerType,
-                            [| pointerType; context.Int32Type; pointerType; context.Int64Type |],
+                            (if windowsTarget then
+                                 [| pointerType; context.Int32Type; pointerType; context.Int64Type |]
+                             else
+                                 [| pointerType; context.Int64Type |]),
                             false
                         )
 
@@ -379,12 +447,58 @@ module internal LlvmLowering =
 
                     let heapFreeType =
                         LLVMTypeRef.CreateFunction(
-                            context.Int32Type,
-                            [| pointerType; context.Int32Type; pointerType |],
+                            (if windowsTarget then
+                                 context.Int32Type
+                             else
+                                 context.VoidType),
+                            (if windowsTarget then
+                                 [| pointerType; context.Int32Type; pointerType |]
+                             else
+                                 [| pointerType |]),
                             false
                         )
 
                     let heapFree = llvmModule.AddFunction(system.FreeSymbol, heapFreeType)
+
+                    let allocateHeap heap bytes name =
+                        let flags = LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
+
+                        builder.BuildCall2(
+                            heapAllocateType,
+                            heapAllocate,
+                            (if windowsTarget then
+                                 [| heap; flags; bytes |]
+                             else
+                                 [| bytes |]),
+                            name
+                        )
+
+                    let resizeHeap heap backing bytes name =
+                        let flags = LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
+
+                        builder.BuildCall2(
+                            heapResizeType,
+                            heapResize,
+                            (if windowsTarget then
+                                 [| heap; flags; backing; bytes |]
+                             else
+                                 [| backing; bytes |]),
+                            name
+                        )
+
+                    let freeHeap heap backing =
+                        let flags = LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
+
+                        builder.BuildCall2(
+                            heapFreeType,
+                            heapFree,
+                            (if windowsTarget then
+                                 [| heap; flags; backing |]
+                             else
+                                 [| backing |]),
+                            ""
+                        )
+                        |> ignore
 
                     let getStdHandleType =
                         LLVMTypeRef.CreateFunction(pointerType, [| context.Int32Type |], false)
@@ -741,8 +855,7 @@ module internal LlvmLowering =
 
                             let heap = builder.BuildLoad2(pointerType, heapAddress, "reclaim_heap")
 
-                            builder.BuildCall2(heapFreeType, heapFree, [| heap; zero32; backing |], "")
-                            |> ignore
+                            freeHeap heap backing
 
                             let countAddress =
                                 builder.BuildStructGEP2(
@@ -1280,6 +1393,7 @@ module internal LlvmLowering =
                         )
 
                     let mutable emittingFunction = None
+                    let mutable checkedRefCountPanic = None
 
                     let rec addressOf (locals: Dictionary<LocalId, LLVMValueRef>) (value: MirValue) =
                         match value.Kind with
@@ -1511,6 +1625,192 @@ module internal LlvmLowering =
                             )
                             |> ignore
 
+                        let sharedParts prefix (operand: MirValue) =
+                            let payload =
+                                match mirTypes[operand.Type].Kind with
+                                | MirShared payload
+                                | MirWeak payload -> payload
+                                | _ -> invalidOp "verified shared intrinsic lacks a shared owner"
+
+                            let owner = emitValue locals operand
+                            let controlType = sharedControlType payload
+
+                            let control =
+                                builder.BuildPointerCast(
+                                    owner,
+                                    LLVMTypeRef.CreatePointer(controlType, 0u),
+                                    $"{prefix}_control"
+                                )
+
+                            payload, owner, controlType, control
+
+                        let atomicIncrement prefix address owner =
+                            let functionValue = builder.InsertBlock.Parent
+                            let loop = context.AppendBasicBlock(functionValue, $"{prefix}_increment")
+                            let attempt = context.AppendBasicBlock(functionValue, $"{prefix}_attempt")
+                            let overflow = context.AppendBasicBlock(functionValue, $"{prefix}_overflow")
+                            let complete = context.AppendBasicBlock(functionValue, $"{prefix}_complete")
+                            builder.BuildBr(loop) |> ignore
+                            builder.PositionAtEnd loop
+
+                            let current =
+                                builder.BuildAtomicRMW(
+                                    LLVMAtomicRMWBinOp.LLVMAtomicRMWBinOpOr,
+                                    address,
+                                    zero64,
+                                    LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent,
+                                    false
+                                )
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntEQ,
+                                    current,
+                                    LLVMValueRef.CreateConstInt(context.Int64Type, UInt64.MaxValue, false),
+                                    $"{prefix}_at_limit"
+                                ),
+                                overflow,
+                                attempt
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd attempt
+
+                            let next =
+                                builder.BuildAdd(
+                                    current,
+                                    LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                    $"{prefix}_next"
+                                )
+
+                            let exchanged: LLVMValueRef =
+                                LLVM.BuildAtomicCmpXchg(
+                                    LLVMBuilderRef.op_Implicit builder,
+                                    LLVMValueRef.op_Implicit address,
+                                    LLVMValueRef.op_Implicit current,
+                                    LLVMValueRef.op_Implicit next,
+                                    LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent,
+                                    LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent,
+                                    0
+                                )
+                                |> LLVMValueRef.op_Implicit
+
+                            builder.BuildCondBr(
+                                builder.BuildExtractValue(exchanged, 1u, $"{prefix}_won"),
+                                complete,
+                                loop
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd overflow
+
+                            match checkedRefCountPanic with
+                            | Some panic -> builder.BuildBr(panic) |> ignore
+                            | None ->
+                                builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+                                builder.BuildUnreachable() |> ignore
+
+                            builder.PositionAtEnd complete
+                            owner
+
+                        let freeShared prefix payload controlType control =
+                            let plan = sharedControlPlan payload
+
+                            let contextWord =
+                                builder.BuildLoad2(
+                                    context.Int64Type,
+                                    builder.BuildStructGEP2(
+                                        controlType,
+                                        control,
+                                        plan.ContextWordIndex,
+                                        $"{prefix}_context_address"
+                                    ),
+                                    $"{prefix}_context"
+                                )
+
+                            let allocatorContext =
+                                builder.BuildIntToPtr(
+                                    contextWord,
+                                    systemContextPointerType,
+                                    $"{prefix}_allocator_context"
+                                )
+
+                            let heap =
+                                builder.BuildLoad2(
+                                    pointerType,
+                                    builder.BuildStructGEP2(
+                                        systemContextType,
+                                        allocatorContext,
+                                        0u,
+                                        $"{prefix}_heap_address"
+                                    ),
+                                    $"{prefix}_heap"
+                                )
+
+                            freeHeap heap (builder.BuildPointerCast(control, pointerType, $"{prefix}_backing"))
+
+                            let countAddress =
+                                builder.BuildStructGEP2(
+                                    systemContextType,
+                                    allocatorContext,
+                                    1u,
+                                    $"{prefix}_count_address"
+                                )
+
+                            let count = builder.BuildLoad2(context.Int64Type, countAddress, $"{prefix}_count")
+
+                            builder.BuildStore(
+                                builder.BuildSub(
+                                    count,
+                                    LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                    $"{prefix}_count_next"
+                                ),
+                                countAddress
+                            )
+                            |> ignore
+
+                        let releaseWeak prefix payload controlType control =
+                            let plan = sharedControlPlan payload
+
+                            let weakAddress =
+                                builder.BuildStructGEP2(
+                                    controlType,
+                                    control,
+                                    plan.WeakCountIndex,
+                                    $"{prefix}_weak_address"
+                                )
+
+                            let previous =
+                                builder.BuildAtomicRMW(
+                                    LLVMAtomicRMWBinOp.LLVMAtomicRMWBinOpSub,
+                                    weakAddress,
+                                    LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                    LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent,
+                                    false
+                                )
+
+                            let release = context.AppendBasicBlock(builder.InsertBlock.Parent, $"{prefix}_free")
+
+                            let complete =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, $"{prefix}_complete")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntEQ,
+                                    previous,
+                                    LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                    $"{prefix}_last"
+                                ),
+                                release,
+                                complete
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd release
+                            freeShared prefix payload controlType control
+                            builder.BuildBr(complete) |> ignore
+                            builder.PositionAtEnd complete
+
                         match value.Kind with
                         | MirInt32Constant number ->
                             LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 number), true)
@@ -1531,6 +1831,252 @@ module internal LlvmLowering =
                         | MirTransfer _ -> invalidOp "unresolved transfer cleanup reached LLVM backend"
                         | MirPass(_, _, _, _, passed) -> emitValue locals passed
                         | MirAwait _ -> invalidOp "semantic await reached LLVM emission"
+                        | MirUnary(MirSharedGet, operand) ->
+                            let payload, _, controlType, control = sharedParts "shared_get" operand
+                            let plan = sharedControlPlan payload
+                            builder.BuildStructGEP2(controlType, control, plan.PayloadIndex, "shared_payload")
+                        | MirUnary(MirSharedRetain, operand) ->
+                            let payload, owner, controlType, control = sharedParts "shared_retain" operand
+                            let plan = sharedControlPlan payload
+
+                            let strong =
+                                builder.BuildStructGEP2(
+                                    controlType,
+                                    control,
+                                    plan.StrongCountIndex,
+                                    "shared_strong_address"
+                                )
+
+                            atomicIncrement "shared_strong" strong owner
+                        | MirUnary(MirSharedDowngrade, operand) ->
+                            let payload, owner, controlType, control = sharedParts "shared_downgrade" operand
+                            let plan = sharedControlPlan payload
+
+                            let weak =
+                                builder.BuildStructGEP2(
+                                    controlType,
+                                    control,
+                                    plan.WeakCountIndex,
+                                    "shared_weak_address"
+                                )
+
+                            atomicIncrement "shared_weak" weak owner
+                            |> fun retained -> builder.BuildPointerCast(retained, llvmType value.Type, "weak_owner")
+                        | MirUnary(MirWeakRelease, operand) ->
+                            let operand =
+                                match operand.Kind with
+                                | MirTransfer(_, _, nested) -> nested
+                                | _ -> operand
+
+                            let payload, _, controlType, control = sharedParts "weak_release" operand
+                            releaseWeak "weak_release" payload controlType control
+                            unitType.Undef
+                        | MirUnary(MirSharedRelease, operand) ->
+                            let operand =
+                                match operand.Kind with
+                                | MirTransfer(_, _, nested) -> nested
+                                | _ -> operand
+
+                            let payload, _, controlType, control = sharedParts "shared_release" operand
+                            let plan = sharedControlPlan payload
+
+                            let strongAddress =
+                                builder.BuildStructGEP2(
+                                    controlType,
+                                    control,
+                                    plan.StrongCountIndex,
+                                    "shared_release_strong_address"
+                                )
+
+                            let previous =
+                                builder.BuildAtomicRMW(
+                                    LLVMAtomicRMWBinOp.LLVMAtomicRMWBinOpSub,
+                                    strongAddress,
+                                    LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                    LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent,
+                                    false
+                                )
+
+                            let release =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "shared_release_payload")
+
+                            let complete =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "shared_release_complete")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntEQ,
+                                    previous,
+                                    LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                    "shared_release_last"
+                                ),
+                                release,
+                                complete
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd release
+
+                            let payloadValue =
+                                builder.BuildLoad2(
+                                    llvmType payload,
+                                    builder.BuildStructGEP2(
+                                        controlType,
+                                        control,
+                                        plan.PayloadIndex,
+                                        "shared_release_payload_address"
+                                    ),
+                                    "shared_release_payload_value"
+                                )
+
+                            let cleanup =
+                                Seq.append
+                                    (mir.Functions
+                                     |> Seq.map (fun function' ->
+                                         function'.FunctionId, function'.OwnerTypeId, function'.IsCleanup))
+                                    (mir.ImportedFunctions
+                                     |> Seq.map (fun function' ->
+                                         function'.FunctionId, function'.OwnerTypeId, function'.IsCleanup))
+                                |> Seq.tryFind (fun (_, owner, isCleanup) -> isCleanup && owner = Some payload)
+
+                            match cleanup with
+                            | Some(target, _, _) ->
+                                let targetFunction, targetType = functions[target]
+                                builder.BuildCall2(targetType, targetFunction, [| payloadValue |], "") |> ignore
+                            | None when ownsStorage Set.empty payload -> reclaimValue payload payloadValue
+                            | None -> ()
+
+                            releaseWeak "shared_release_implicit_weak" payload controlType control
+                            builder.BuildBr(complete) |> ignore
+                            builder.PositionAtEnd complete
+                            unitType.Undef
+                        | MirUnary(MirWeakUpgrade, operand) ->
+                            let payload, owner, controlType, control = sharedParts "weak_upgrade" operand
+                            let plan = sharedControlPlan payload
+
+                            let strongAddress =
+                                builder.BuildStructGEP2(
+                                    controlType,
+                                    control,
+                                    plan.StrongCountIndex,
+                                    "weak_upgrade_strong_address"
+                                )
+
+                            let functionValue = builder.InsertBlock.Parent
+                            let loop = context.AppendBasicBlock(functionValue, "weak_upgrade_load")
+                            let attempt = context.AppendBasicBlock(functionValue, "weak_upgrade_attempt")
+                            let absent = context.AppendBasicBlock(functionValue, "weak_upgrade_none")
+                            let overflow = context.AppendBasicBlock(functionValue, "weak_upgrade_overflow")
+                            let present = context.AppendBasicBlock(functionValue, "weak_upgrade_some")
+                            let complete = context.AppendBasicBlock(functionValue, "weak_upgrade_complete")
+                            builder.BuildBr(loop) |> ignore
+                            builder.PositionAtEnd loop
+
+                            let current =
+                                builder.BuildAtomicRMW(
+                                    LLVMAtomicRMWBinOp.LLVMAtomicRMWBinOpOr,
+                                    strongAddress,
+                                    zero64,
+                                    LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent,
+                                    false
+                                )
+
+                            let nonzero = context.AppendBasicBlock(functionValue, "weak_upgrade_nonzero")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, current, zero64, "weak_upgrade_expired"),
+                                absent,
+                                nonzero
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd nonzero
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntEQ,
+                                    current,
+                                    LLVMValueRef.CreateConstInt(context.Int64Type, UInt64.MaxValue, false),
+                                    "weak_upgrade_at_limit"
+                                ),
+                                overflow,
+                                attempt
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd attempt
+
+                            let next =
+                                builder.BuildAdd(
+                                    current,
+                                    LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                    "weak_upgrade_next"
+                                )
+
+                            let exchanged: LLVMValueRef =
+                                LLVM.BuildAtomicCmpXchg(
+                                    LLVMBuilderRef.op_Implicit builder,
+                                    LLVMValueRef.op_Implicit strongAddress,
+                                    LLVMValueRef.op_Implicit current,
+                                    LLVMValueRef.op_Implicit next,
+                                    LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent,
+                                    LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent,
+                                    0
+                                )
+                                |> LLVMValueRef.op_Implicit
+
+                            builder.BuildCondBr(
+                                builder.BuildExtractValue(exchanged, 1u, "weak_upgrade_won"),
+                                present,
+                                loop
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd overflow
+
+                            match checkedRefCountPanic with
+                            | Some panic -> builder.BuildBr(panic) |> ignore
+                            | None ->
+                                builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+                                builder.BuildUnreachable() |> ignore
+
+                            let some = mirTypes[value.Type].Cases |> List.find (fun case -> case.Name = "Some")
+                            let none = mirTypes[value.Type].Cases |> List.find (fun case -> case.Name = "None")
+
+                            let tagged case =
+                                builder.BuildInsertValue(
+                                    (llvmType value.Type).Undef,
+                                    LLVMValueRef.CreateConstInt(
+                                        context.Int32Type,
+                                        uint64 (uint32 caseTags[case.CaseId]),
+                                        false
+                                    ),
+                                    tagIndexes[value.Type],
+                                    "weak_upgrade_option_tag"
+                                )
+
+                            builder.PositionAtEnd present
+
+                            let selected =
+                                builder.BuildInsertValue(
+                                    tagged some,
+                                    builder.BuildPointerCast(
+                                        owner,
+                                        llvmType some.Fields.Head.Type,
+                                        "weak_upgrade_shared"
+                                    ),
+                                    fieldIndexes[some.Fields.Head.FieldId],
+                                    "weak_upgrade_some"
+                                )
+
+                            builder.BuildBr(complete) |> ignore
+                            builder.PositionAtEnd absent
+                            let empty = tagged none
+                            builder.BuildBr(complete) |> ignore
+                            builder.PositionAtEnd complete
+                            let result = builder.BuildPhi(llvmType value.Type, "weak_upgrade")
+                            result.AddIncoming([| selected; empty |], [| present; absent |], 2u)
+                            result
                         | MirUnary(MirListDischargeRemaining, operand) ->
                             let operand =
                                 match operand.Kind with
@@ -3306,6 +3852,14 @@ module internal LlvmLowering =
                                     builder.BuildAlloca(llvmType left.Type, $"checked_success_{BlockId.value block.Id}")
 
                                 invokeSlots.Add(block.Id, (success, success))
+                            | Some(MirCheckedRefCount(_, _, resultType, _, _)) ->
+                                let success =
+                                    builder.BuildAlloca(
+                                        llvmType resultType,
+                                        $"refcount_success_{BlockId.value block.Id}"
+                                    )
+
+                                invokeSlots.Add(block.Id, (success, success))
                             | _ -> ()
 
                         for block in function'.Blocks do
@@ -4867,8 +5421,24 @@ module internal LlvmLowering =
                                 let first = emitValue locals (passed 0)
                                 let allocator = emitValue locals (passed 1)
 
+                                let shared =
+                                    match mirTypes[boxType].Kind with
+                                    | MirShared _ -> true
+                                    | _ -> false
+
                                 let owner =
-                                    unit.Layout.StorageOwners |> List.find (fun owner -> owner.TypeId = boxType)
+                                    unit.Layout.StorageOwners
+                                    |> List.tryFind (fun owner -> owner.TypeId = boxType)
+                                    |> Option.defaultValue
+                                        { TypeId = boxType
+                                          FieldPath = []
+                                          BackingPointerIndex = 0u
+                                          CountIndex = None
+                                          CapacityIndex = None
+                                          ProviderWordIndex = 0u
+                                          ContextWordIndex = 0u
+                                          DischargeWordIndex = None
+                                          CursorIndex = None }
 
                                 let ownedArray =
                                     match mirTypes[boxType].Kind with
@@ -4876,44 +5446,50 @@ module internal LlvmLowering =
                                     | _ -> false
 
                                 let allocationBytes, allocationOverflow =
-                                    match owner.CapacityIndex with
-                                    | None ->
-                                        LLVMValueRef.CreateConstInt(context.Int64Type, sizeOf payloadType, false),
+                                    if shared then
+                                        let plan = sharedControlPlan payloadType
+
+                                        LLVMValueRef.CreateConstInt(context.Int64Type, uint64 plan.Size, false),
                                         LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false)
-                                    | Some _ ->
-                                        let elementBytes = sizeOf payloadType
+                                    else
+                                        match owner.CapacityIndex with
+                                        | None ->
+                                            LLVMValueRef.CreateConstInt(context.Int64Type, sizeOf payloadType, false),
+                                            LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false)
+                                        | Some _ ->
+                                            let elementBytes = sizeOf payloadType
 
-                                        let bytes =
-                                            builder.BuildMul(
-                                                first,
-                                                LLVMValueRef.CreateConstInt(context.Int64Type, elementBytes, false),
-                                                "list_allocation_bytes"
-                                            )
+                                            let bytes =
+                                                builder.BuildMul(
+                                                    first,
+                                                    LLVMValueRef.CreateConstInt(context.Int64Type, elementBytes, false),
+                                                    "list_allocation_bytes"
+                                                )
 
-                                        builder.BuildSelect(
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntEQ,
+                                            builder.BuildSelect(
+                                                builder.BuildICmp(
+                                                    LLVMIntPredicate.LLVMIntEQ,
+                                                    bytes,
+                                                    zero64,
+                                                    "list_zero_capacity"
+                                                ),
+                                                LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
                                                 bytes,
-                                                zero64,
-                                                "list_zero_capacity"
+                                                "storage_allocation_bytes"
                                             ),
-                                            LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
-                                            bytes,
-                                            "storage_allocation_bytes"
-                                        ),
-                                        (if elementBytes = 0UL then
-                                             LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false)
-                                         else
-                                             builder.BuildICmp(
-                                                 LLVMIntPredicate.LLVMIntUGT,
-                                                 first,
-                                                 LLVMValueRef.CreateConstInt(
-                                                     context.Int64Type,
-                                                     UInt64.MaxValue / elementBytes,
-                                                     false
-                                                 ),
-                                                 "storage_allocation_overflow"
-                                             ))
+                                            (if elementBytes = 0UL then
+                                                 LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false)
+                                             else
+                                                 builder.BuildICmp(
+                                                     LLVMIntPredicate.LLVMIntUGT,
+                                                     first,
+                                                     LLVMValueRef.CreateConstInt(
+                                                         context.Int64Type,
+                                                         UInt64.MaxValue / elementBytes,
+                                                         false
+                                                     ),
+                                                     "storage_allocation_overflow"
+                                                 ))
 
                                 let provider =
                                     builder.BuildExtractValue(
@@ -4953,13 +5529,7 @@ module internal LlvmLowering =
                                 builder.BuildCondBr(allocationOverflow, exhausted, allocate) |> ignore
                                 builder.PositionAtEnd allocate
 
-                                let backing =
-                                    builder.BuildCall2(
-                                        heapAllocateType,
-                                        heapAllocate,
-                                        [| heap; zero32; allocationBytes |],
-                                        "storage_backing"
-                                    )
+                                let backing = allocateHeap heap allocationBytes "storage_backing"
 
                                 builder.BuildCondBr(
                                     builder.BuildICmp(
@@ -5209,8 +5779,7 @@ module internal LlvmLowering =
                                             remaining.AddIncoming([| next |], [| cleanupTail |], 1u)
                                             builder.PositionAtEnd release
 
-                                            builder.BuildCall2(heapFreeType, heapFree, [| heap; zero32; backing |], "")
-                                            |> ignore
+                                            freeHeap heap backing
 
                                             let currentExit = exits[function'.FunctionId]
 
@@ -5263,62 +5832,95 @@ module internal LlvmLowering =
                                     index.AddIncoming([| next |], [| tail |], 1u)
                                     builder.PositionAtEnd initialized
 
-                                if owner.CountIndex.IsNone then
+                                if not shared && owner.CountIndex.IsNone then
                                     builder.BuildStore(first, backing) |> ignore
 
                                 let box =
-                                    builder.BuildInsertValue(
-                                        (llvmType boxType).Undef,
-                                        backing,
-                                        owner.BackingPointerIndex,
-                                        "storage_backing_value"
-                                    )
-                                    |> fun value ->
-                                        match owner.CountIndex, owner.CapacityIndex with
-                                        | Some countIndex, Some capacityIndex ->
-                                            builder.BuildInsertValue(
-                                                value,
-                                                (if ownedArray then first else zero64),
-                                                countIndex,
-                                                "list_count_value"
+                                    if shared then
+                                        let controlType = sharedControlType payloadType
+                                        let plan = sharedControlPlan payloadType
+
+                                        let control =
+                                            builder.BuildPointerCast(
+                                                backing,
+                                                LLVMTypeRef.CreatePointer(controlType, 0u),
+                                                "shared_control"
                                             )
-                                            |> fun value ->
+
+                                        let store (index: uint32) (value: LLVMValueRef) (name: string) =
+                                            builder.BuildStore(
+                                                value,
+                                                builder.BuildStructGEP2(controlType, control, index, name)
+                                            )
+                                            |> ignore
+
+                                        store
+                                            plan.StrongCountIndex
+                                            (LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false))
+                                            "shared_strong_address"
+
+                                        store
+                                            plan.WeakCountIndex
+                                            (LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false))
+                                            "shared_weak_address"
+
+                                        store plan.ProviderWordIndex provider "shared_provider_address"
+                                        store plan.ContextWordIndex contextWord "shared_context_address"
+                                        store plan.PayloadIndex first "shared_payload_address"
+                                        builder.BuildPointerCast(control, llvmType boxType, "shared_owner")
+                                    else
+                                        builder.BuildInsertValue(
+                                            (llvmType boxType).Undef,
+                                            backing,
+                                            owner.BackingPointerIndex,
+                                            "storage_backing_value"
+                                        )
+                                        |> fun value ->
+                                            match owner.CountIndex, owner.CapacityIndex with
+                                            | Some countIndex, Some capacityIndex ->
                                                 builder.BuildInsertValue(
                                                     value,
-                                                    first,
-                                                    capacityIndex,
-                                                    "list_capacity_value"
+                                                    (if ownedArray then first else zero64),
+                                                    countIndex,
+                                                    "list_count_value"
                                                 )
-                                        | _ -> value
-                                    |> fun value ->
-                                        builder.BuildInsertValue(
-                                            value,
-                                            provider,
-                                            owner.ProviderWordIndex,
-                                            "storage_provider_value"
-                                        )
-                                    |> fun value ->
-                                        builder.BuildInsertValue(
-                                            value,
-                                            contextWord,
-                                            owner.ContextWordIndex,
-                                            "storage_context_value"
-                                        )
-                                    |> fun value ->
-                                        match owner.DischargeWordIndex with
-                                        | Some index ->
+                                                |> fun value ->
+                                                    builder.BuildInsertValue(
+                                                        value,
+                                                        first,
+                                                        capacityIndex,
+                                                        "list_capacity_value"
+                                                    )
+                                            | _ -> value
+                                        |> fun value ->
                                             builder.BuildInsertValue(
                                                 value,
-                                                emitValue locals (passed 2),
-                                                index,
-                                                "list_discharge_value"
+                                                provider,
+                                                owner.ProviderWordIndex,
+                                                "storage_provider_value"
                                             )
-                                        | None -> value
-                                    |> fun value ->
-                                        match owner.CursorIndex with
-                                        | Some index ->
-                                            builder.BuildInsertValue(value, zero64, index, "list_cursor_value")
-                                        | None -> value
+                                        |> fun value ->
+                                            builder.BuildInsertValue(
+                                                value,
+                                                contextWord,
+                                                owner.ContextWordIndex,
+                                                "storage_context_value"
+                                            )
+                                        |> fun value ->
+                                            match owner.DischargeWordIndex with
+                                            | Some index ->
+                                                builder.BuildInsertValue(
+                                                    value,
+                                                    emitValue locals (passed 2),
+                                                    index,
+                                                    "list_discharge_value"
+                                                )
+                                            | None -> value
+                                        |> fun value ->
+                                            match owner.CursorIndex with
+                                            | Some index ->
+                                                builder.BuildInsertValue(value, zero64, index, "list_cursor_value")
+                                            | None -> value
 
                                 let countAddress =
                                     builder.BuildStructGEP2(
@@ -5487,19 +6089,15 @@ module internal LlvmLowering =
                                     )
 
                                 let resized =
-                                    builder.BuildCall2(
-                                        heapResizeType,
-                                        heapResize,
-                                        [| heap
-                                           zero32
-                                           backing
-                                           builder.BuildMul(
-                                               desired,
-                                               LLVMValueRef.CreateConstInt(context.Int64Type, elementBytes, false),
-                                               "list_reserve_bytes"
-                                           ) |],
+                                    resizeHeap
+                                        heap
+                                        backing
+                                        (builder.BuildMul(
+                                            desired,
+                                            LLVMValueRef.CreateConstInt(context.Int64Type, elementBytes, false),
+                                            "list_reserve_bytes"
+                                        ))
                                         "list_reserve_resized"
-                                    )
 
                                 let resizedBlock =
                                     context.AppendBasicBlock(functionValue, "list_reserve_resized_ok")
@@ -5828,6 +6426,18 @@ module internal LlvmLowering =
                                     builder.BuildStore(result, successSlot) |> ignore
                                     builder.BuildBr(blocks[success]) |> ignore
                                 | _ -> invalidOp "non-arithmetic operator reached checked arithmetic terminator"
+                            | Some(MirCheckedRefCount(operation, operand, resultType, success, panic)) ->
+                                checkedRefCountPanic <- Some blocks[panic]
+
+                                let result =
+                                    emitValue
+                                        locals
+                                        { Kind = MirUnary(operation, operand)
+                                          Type = resultType }
+
+                                checkedRefCountPanic <- None
+                                builder.BuildStore(result, fst invokeSlots[block.Id]) |> ignore
+                                builder.BuildBr(blocks[success]) |> ignore
                             | Some(MirTryResult(result, okCase, success, _, failure)) ->
                                 let condition =
                                     { Kind = MirCaseTest(result, okCase)
@@ -5854,7 +6464,13 @@ module internal LlvmLowering =
                                 builder.BuildAlloca(systemContextType, "system_allocator_context")
 
                             let heap =
-                                builder.BuildCall2(getProcessHeapType, getProcessHeap, Array.empty, "process_heap")
+                                if windowsTarget then
+                                    builder.BuildCall2(getProcessHeapType, getProcessHeap, Array.empty, "process_heap")
+                                else
+                                    LLVMValueRef.CreateConstIntToPtr(
+                                        LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                        pointerType
+                                    )
 
                             let heapReady = context.AppendBasicBlock(startup, "process_heap_ready")
                             let heapUnavailable = context.AppendBasicBlock(startup, "process_heap_unavailable")

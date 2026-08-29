@@ -31,6 +31,7 @@ module internal SignatureBinding =
               "invalidated_by"
               "retained_until"
               "generation_bound"
+              "disjoint"
               "no_suspend_while_live"
               "crossing_requirement" ]
 
@@ -194,6 +195,9 @@ module internal SignatureBinding =
                         exact 2
                         |> Result.bind (fun () ->
                             map2 (fun target source -> GenerationBound(target, source)) (place 0) (place 1))
+                    | "disjoint" ->
+                        exact 2
+                        |> Result.bind (fun () -> map2 (fun left right -> Disjoint(left, right)) (place 0) (place 1))
                     | "no_suspend_while_live" ->
                         exact 1 |> Result.bind (fun () -> place 0 |> Result.map NoSuspendWhileLive)
                     | "crossing_requirement" ->
@@ -301,21 +305,50 @@ module internal SignatureBinding =
                 | _ -> Error "'applies' contract is missing ')'"
             | _ -> Error "malformed 'applies' contract"
 
+        let bindAccess (item: BracketItemSyntax) =
+            match item.Tokens with
+            | { Text = "access" } :: { Text = kind } :: placeTokens ->
+                let kind =
+                    match kind with
+                    | "look" -> Ok AccessLook
+                    | "change" -> Ok AccessChange
+                    | "take" -> Ok AccessTake
+                    | "invalidate" -> Ok AccessInvalidate
+                    | "retain" -> Ok AccessRetain
+                    | _ -> Error "access kind must be look, change, take, invalidate, or retain"
+
+                map2 (fun kind place -> kind, place) kind (bindPlace placeTokens)
+                |> Result.bind (fun (kind, place) ->
+                    match kind, sourceMode place with
+                    | AccessLook, Some _
+                    | AccessRetain, Some _
+                    | AccessChange, Some Change
+                    | AccessInvalidate, Some Change
+                    | AccessTake, Some Take -> Ok { AccessKind = kind; Target = place }
+                    | _ -> Error $"access {kind.ToString().Substring(6).ToLowerInvariant()} lacks parameter authority")
+            | _ -> Error "access contract must be 'access <kind> <place>'"
+
         items
         |> List.map (fun item ->
             match item.Tokens with
-            | [ { Kind = Identifier; Text = name } ] when effectNames.Contains name -> Ok([], [])
+            | [ { Kind = Identifier; Text = name } ] when effectNames.Contains name -> Ok([], [], [])
             | { Kind = Identifier; Text = name } :: _ when relationNames.Contains name ->
-                bindRelation item |> Result.map (fun relation -> [ relation ], [])
-            | { Text = "relation" } :: _ -> bindPresentation item |> Result.map (fun relations -> relations, [])
+                bindRelation item |> Result.map (fun relation -> [ relation ], [], [])
+            | { Text = "relation" } :: _ -> bindPresentation item |> Result.map (fun relations -> relations, [], [])
             | { Kind = Identifier; Text = "applies" } :: _ ->
-                bindApplied item |> Result.map (fun application -> [], [ application ])
+                bindApplied item |> Result.map (fun application -> [], [ application ], [])
+            | { Text = "access" } :: _ -> bindAccess item |> Result.map (fun access -> [], [], [ access ])
             | { Text = name } :: _ -> Error $"unsupported function contract '{name}'"
             | [] -> Error "empty function contract")
         |> sequenceResults
         |> Result.bind (fun values ->
             values
-            |> List.collect fst
+            |> List.collect (fun (relations, _, _) -> relations)
             |> RelationDescriptor.create
             |> Result.mapError (sprintf "%A")
-            |> Result.map (fun descriptor -> descriptor, (values |> List.collect snd)))
+            |> Result.map (fun descriptor ->
+                descriptor,
+                (values |> List.collect (fun (_, applications, _) -> applications)),
+                (values
+                 |> List.collect (fun (_, _, accesses) -> accesses)
+                 |> AccessSummary.create)))

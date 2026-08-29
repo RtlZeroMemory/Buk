@@ -885,10 +885,6 @@ type SemanticFoundationTests() =
     [<InlineData("module Main; interface Valued { func Value(Self input): i32 { return 1; } } export func Main(): i32 { return 0; }",
                  "SEM109")>]
     [<InlineData("module Main; interface Convert[T] { } export func Main(): i32 { return 0; }", "SEM108")>]
-    [<InlineData("module Main; interface Factory { func Make[T](T value): T; } export func Main(): i32 { return 0; }",
-                 "SEM110")>]
-    [<InlineData("module Main; interface Marker { } struct Cell[T] { T Value; } conform[T] Cell[T] to Marker; export func Main(): i32 { return 0; }",
-                 "SEM111")>]
     [<InlineData("module Main; interface A { } interface B { } struct Cell { } conform Cell to A requires Cell: B; export func Main(): i32 { return 0; }",
                  "SEM113")>]
     [<InlineData("module Main; interface A { func Value(Self input): i32 requires Self: A; } export func Main(): i32 { return 0; }",
@@ -899,7 +895,7 @@ type SemanticFoundationTests() =
                  "SEM105")>]
     [<InlineData("module Main; union E { Bad } interface Fallible[F] { func Get(Self input): i32 fails F; } func Read[T](T value): i32 requires T: Fallible[E] { return T.Get(value) catch { _ => 0, }; } export func Main(): i32 { return 0; }",
                  "SEM108")>]
-    member _.``unimplemented interface variants fail closed``(source: string, expected: string) =
+    member _.``unsupported interface variants fail closed``(source: string, expected: string) =
         let root = Helpers.tempSourcePackage source
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
