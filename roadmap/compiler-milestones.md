@@ -11,8 +11,8 @@ Foundation also creates typed IDs, immutable sources, a serial in-memory query
 executor with real edges/cycles/cancellation/cutoff, diagnostics, toolchain
 discovery, the LLVMSharp firewall, validation entry, and machine truth.
 
-Native Spine compiles one real package rooted by `buk.toml` and
-`src/main.buk`; it does not expose a file-to-LLVM route. The source is:
+Native Spine compiles one real package rooted by `buk.toml` and `src/main.buk`;
+it does not expose a file-to-LLVM route. The source is:
 
     module Main;
 
@@ -140,6 +140,54 @@ The later Phase-6 receipt validates execution inference, await/await-for,
 source-free execution contracts, async MIR/frame verification, native lowering,
 and Direct erasure.
 
+## Phase-8 Borrow Precision Closure
+
+After HKT/constructor identity and sealed specialization land, execute the
+mandatory `BORROW-FINISH-001` gate before Shared/Weak and broader concurrency.
+The frozen plan is [Borrow Checker Finishing Story](borrow-checker-finishing.md),
+implemented by the existing relation owner in
+[`compiler/borrow-solver.md`](../compiler/borrow-solver.md).
+
+This is not a migration from one checker to another. The existing validated
+Polonius-family typed least-fixed-point engine remains authoritative and gains
+six precision strata:
+
+1. edge/path-sensitive conditional origin/loan propagation;
+2. inferred/projected public callable AccessSummary so field/place precision
+   survives calls;
+3. bounded finite Disjoint/partition proof over fields, constants, checked
+   `usize` ranges/intervals, split/chunk APIs, iterator partitions and later
+   structured parallel partitions;
+4. discriminant-sensitive sum payload places plus obligation-safe strong
+   updates/partial reinitialization;
+5. internal backing verification using existing BackedBy/generation/relocation
+   semantics, admitting stable separately allocated self-backing without `Pin`;
+6. static provenance continuity for supported raw transformations, with safe
+   view reconstruction requiring provenance + live backing + extent +
+   initialization + alignment + authority.
+
+The public relation algebra gains only `Disjoint(place,place)`. AccessSummary is
+separate callable-contract truth. No local edge predicate, partition/provenance
+identity, range proof state, LoanId/PointId, proof graph, SMT theorem language,
+fractional permission syntax, `Pin`, or place-lifetime notation projects.
+
+Implementation is demand-driven: ordinary point/place liveness remains the fast
+path; edge-sensitive solving runs only when coarse joining causes an unresolved
+conflict; partition/range solving runs only after an overlap conflict; public
+summary inference/cache/cutoff is independent from local proof state. Source-
+free packages consume verified Disjoint/AccessSummary/internal-backing summaries
+without dependency-body re-solving.
+
+Acceptance includes conditional reborrow/linked traversal, split mutable views,
+source-free disjoint-field method composition, discriminant strong update,
+fallible partial construction, stable internal backing, rejected movable inline
+self-reference, raw provenance preservation/loss, hostile forged proof facts,
+zero regression across arenas/Iterator/async/FFI, and measured bounded solver
+cost.
+
+Runtime alias/UAF/provenance instrumentation and any paranoid mode remain a
+separate optional design; this gate is compile-time and zero-runtime-cost.
+
 ## Typed Semantic Metaprogramming
 
 The final architecture is frozen in
@@ -172,9 +220,10 @@ generation authority.
 
 Public reflection exposes stable language facts—nominal identity, generic/HKT
 shape, declared fields/variants/metadata, ownership/resource category, failure,
-execution, public relations/crossing, selected semantic conformance identity and
-authenticated FFI treaty facts—but never syntax AST, arbitrary normal bodies,
-HIR/MIR/CFG, solver IDs or backend plans.
+execution, public relations including Disjoint, public AccessSummary/crossing,
+selected semantic conformance identity and authenticated FFI treaty facts—but
+never syntax AST, arbitrary normal bodies, HIR/MIR/CFG, solver IDs, partition/
+provenance proof internals or backend plans.
 
 There is no public `MetaValue[T]`, root `DeriveView`, broad `ProgramView`,
 `DeclSet`, mirrored builder-AST surface, arbitrary rewrite pass, or ambient build
@@ -208,13 +257,13 @@ user derives have the same observable semantic view/output/admission contract.
 Unsafe/C Interop delivers reasoned unsafe and trusted authority, C declarations
 and call conventions, Clang-based import/oracle evidence, bindgen normalization,
 Smart FFI treaties, resource/callback ownership, Raw bindgen source admission
-through the ordinary syntax frontend,
-HIR/MIR/projection, ABI/layout/header emission, LLVM lowering, diagnostics, and
-native cross-language validation. It adds no second backend. Native `[T; N]`
-participates in C layout only through explicit CAbiSafe/classifier evidence and
-does not inherit C array-to-pointer decay. FFI work consumes the final
-StorageDestination/relation-presentation source model; no foreign shortcut can
-restore the old allocator path or bypass normalized relations.
+through the ordinary syntax frontend, HIR/MIR/projection, ABI/layout/header
+emission, LLVM lowering, diagnostics, and native cross-language validation. It
+adds no second backend. Native `[T; N]` participates in C layout only through
+explicit CAbiSafe/classifier evidence and does not inherit C array-to-pointer
+decay. FFI work consumes the final StorageDestination/relation-presentation
+source model; no foreign shortcut can restore the old allocator path or bypass
+normalized relations.
 
 Callables/iteration delivers function pointers, nonescaping/escaping/scoped
 closures, kinds, provenance, iterators/adapters, and fusion-ready facts. Native
