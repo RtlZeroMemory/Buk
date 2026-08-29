@@ -14,7 +14,7 @@
   "activeGoal": null,
   "nextGoal": "PHASE-8-ADVANCED-POWER",
   "nextGoalProfile": null,
-  "nextGoalMission": "Phase 7 is closed. Phase 8 remains unstarted pending a separate explicit goal.",
+  "nextGoalMission": "Phase 7 is closed. Phase 8 remains unstarted pending a separate explicit goal. Phase 8 order includes BORROW-FINISH-001 after HKT/specialization and before Shared/Weak/concurrency.",
   "rootProfile": "stdlib-core",
   "blockers": [],
   "features": {
@@ -28,15 +28,16 @@
     "async-core": "validated",
     "c-ffi-core": "validated",
     "hkt": "designed-implement-later",
-    "general-meta": "designed-implement-later",
+    "specialization": "designed-implement-later",
+    "borrow-finish": "designed-implement-later",
     "shared-weak": "designed-implement-later",
+    "advanced-concurrency": "designed-implement-later",
+    "general-meta": "designed-implement-later",
     "smart-ffi": "designed-implement-later",
     "open-sums": "designed-implement-later",
     "generative-domains": "designed-implement-later",
-    "advanced-concurrency": "designed-implement-later",
     "simd": "designed-implement-later",
     "temporal-globalization": "designed-implement-later",
-    "specialization": "designed-implement-later",
     "lto-pgo": "designed-implement-later"
   },
   "evidenceLaw": "State and evidence are separate. Only executable product evidence may advance implemented to validated."
