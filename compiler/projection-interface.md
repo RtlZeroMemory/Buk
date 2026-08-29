@@ -14,17 +14,18 @@ BukPackage/
   conformances
   relations/<RelationSummaryHash>
   generics/<GenericCapsuleHash>
+  compiletime/<CompileTimeExecutableHash>  # reserved, implemented with meta/CTFE
   targets/<triple>/<TargetOverlayHash>
   native/<NativeClosureHash>
   tooling/<ToolingHash>
-  meta/<MetaExecutableHash>       # reserved, implemented later
 ```
 
 An indexed archive, directory, or content-addressed object graph may realize
 this topology; physical encoding is schema/tool policy, not language semantics.
 Ordinary binding and LSP load the lightweight declaration/conformance index and
 only referenced relation or companion chunks. They never eagerly load generic
-bodies, target overlays, tooling maps, or meta executables.
+bodies, compile-time executables, target overlays, tooling maps, or other heavy
+companions.
 
 It publishes package/module/declaration/type identity, visibility, signatures,
 interfaces/conformances/constraints and resolved member fulfillment, public typed
@@ -105,11 +106,21 @@ borrowed backing/invalidators, retention, callback crossing/thread policy,
 affinity, blocking, allocation/cost knowledge plus evidence identity, no-unwind,
 unsafe callable obligation, required RawFfi authority, trusted authority
 where externally relevant, export, and generated adapter identity/evidence.
-Exported meta signatures reserve authority/schema requirements and an executable
-companion identity; cross-package executable companions are a later meta stage,
-not an initial implementation claim. Generated declarations project with a stable producer and
-declaration identity. Range-bearing origin DAGs remain a tooling companion keyed
-by MetaProvenanceIdentity and do not perturb public semantic bytes.
+
+Public meta declarations project typed signature, authority profile/ceiling,
+required semantic-view/evaluator schemas, target dependence, declared budget
+policy and a lazy `CompileTimeExecutable` companion identity. Exported ordinary
+body-bearing functions also reserve a lazy `CompileTimeExecutable` companion so
+a source-free consumer can perform the same ordinary dual-use CTFE as a source-
+present consumer. Generated declarations project stable producer/invocation and
+declaration identities. Range-bearing origin DAGs remain a tooling companion and
+do not perturb public semantic bytes.
+
+The compile-time companion closes over private execution-body dependencies needed
+by the exported function/generator without turning those helpers into public
+semantic declarations. Ordinary binding/LSP/API inspection does not load it.
+A downstream const/meta invocation creates a dependency on the selected
+executable companion only when execution actually occurs.
 
 Private bodies, local spans, comments, timestamps, machine paths, private
 optimization evidence, host-resolved native paths/SDK handles/artifact locations,
@@ -120,11 +131,14 @@ loader identities needed by dependents remain projected.
     PackageInterface(PackageId)-> BkiBundleManifest
 
 Projection consumes typed semantic/autonomous HIR facts, never token scans.
-PublicContractIdentity hashes canonical published semantics. An ordinary
-runtime-private body edit that preserves it produces byte-identical .bki and no
-dependent semantic invalidation. An exported `meta func` body edit changes
-MetaExecutableIdentity and its companion reference, invalidating executions
-that consume it. BodyImplementationIdentity and CodegenIdentity remain separate.
+`PublicContractIdentity` hashes canonical published semantics. An ordinary body
+edit that preserves the public contract therefore leaves the semantic public
+contract hash unchanged. If the edited body has an exported
+`CompileTimeExecutable`, its separate executable content identity/reference may
+change; only consumers that execute/read that companion invalidate from that
+edge. Runtime-only dependents do not rebuild merely because an executable
+companion body changed. BodyImplementationIdentity and CodegenIdentity remain
+separate again.
 
 If generics require a private companion artifact, its lazy GenericCapsule is
 typed, identity-bound, validated, and never public API truth. It closes over
@@ -133,6 +147,12 @@ constraints, private helper/type/conformance/member closure, associated
 normalization, relation inputs, failure/effect/execution contracts, capsule-local
 private identities, IR/schema/compiler-language cohort, content hash, and
 verifier receipt. Private helpers do not become public declarations.
+
+A compile-time executable companion similarly closes over versioned autonomous
+typed HIR/evaluator semantics, private callable/type/conformance dependencies,
+stage-stability contracts, authority requirements, evaluator/view schema,
+content hash and verifier receipt. It never contains already-trusted generated
+output and never bypasses generated declaration admission.
 
 The semantic core is target-neutral. Target overlays carry pointer/usize/C
 scalar layout, native fixed-array realized layout where target-bound information
@@ -172,22 +192,33 @@ filesystem bundles from an unrelated process without an admitted authority or
 local source reverification.
 
 Language semantics, bundle manifest/container, type encoding, relation summary,
-generic IR, later meta IR, tooling, target/ABI overlay, and native closure have
-independent versions. Serialization is deterministic and stable-ordered and
-does not promise arbitrary compiler-version portability.
+generic IR, compile-time executable IR, tooling, target/ABI overlay, and native
+closure have independent versions. Serialization is deterministic and stable-
+ordered and does not promise arbitrary compiler-version portability.
 
-When the cross-package meta stage is implemented, Meta companion import verifies content address, signature/body and transitive
-executable identities, evaluator/view schemas, authority ceiling, and the exact
-`.bki` reference before evaluation. Source maps are a separately addressed
-tooling companion and never affect semantic execution identity.
+When source-free compile-time execution is implemented, companion import
+verifies content address, signature/body and transitive executable identities,
+evaluator/view schemas, authority ceiling/profile, closed private execution
+closure and the exact `.bki` reference before evaluation. Source maps/origin DAGs
+are separately addressed tooling companions and never affect semantic execution
+identity.
+
+Indexed package meta queries operate over projected semantic indexes rather than
+loading dependency source. Public `PackageSet` query capability can observe only
+public projected declarations/metadata of dependencies; optional local-private
+queries remain local-package authority. There is no broad whole-package
+`ProgramView` companion.
 
 API diff, docs, hover, navigation, explain, and package-impact tooling consume
 this model. API diff includes Look/Change/Take, failure and fallible-Take
 disposition, From conformance, relations/backing, execution ceiling,
 allocation/storage/StorageReclaim, MustDrop/cleanup, crossing/affinity,
 representation/layout/open-sum, native-array element/extent identity, and
-FFI/native contract. The exact container encoding is schema policy; semantic
-content and identity boundaries are fixed.
+FFI/native contract. Generated public declarations are compared as ordinary
+semantic API with producer identity available for explanation. Compile-time
+executable-body identity is not itself a public semantic API break when the
+public generated/declaration contract is unchanged. The exact container encoding
+is schema policy; semantic content and identity boundaries are fixed.
 
 C-header emission consumes this projection plus target-bound accepted ABI and
 layout plans. It never scans source or invents a foreign representation.
@@ -215,8 +246,10 @@ mutex layout, and runtime observations are excluded.
 
 Adversarial projection tests delete dependency source and compile from the
 bundle; lazily load generic private-helper closure, relation, target, native,
-and tooling companions; prove ordinary hover loads no generic body; preserve
-PublicContractHash across tooling-only edits; reject huge/malformed counts,
-hash/reference/cohort mismatch, forged safety/cleanup/treaty facts, native-array
-const/backing forgeries, and wrong-target overlays; and verify source-free
-synthesized navigation.
+compile-time executable and tooling companions; prove ordinary hover loads no
+generic/compile-time body; preserve PublicContractHash across tooling-only and
+executable-body-only semantic-contract-preserving edits; invalidate actual const/
+meta consumers when their executable companion changes; reject huge/malformed
+counts, hash/reference/cohort mismatch, forged safety/cleanup/treaty/meta facts,
+native-array const/backing forgeries, and wrong-target overlays; and verify
+source-free synthesized navigation.
