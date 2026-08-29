@@ -236,15 +236,25 @@ x64 core, source-free boundary, and native corpus are recorded in
 
 ## Phase 8+ — advanced power
 
-Implement, in dependency order: HKT and constructor interfaces; type lambdas
-if dogfood still justifies them; specialization; Shared/Weak; broader channels,
-synchronization, native threads, and lock-order analysis; the staged meta path
-from const evaluation through compiler-known derives, typed metadata,
-restricted user derive/TypeView, quote/expand/general meta, and finally
-ProgramView/artifacts/cross-package meta; open sums;
-generative domains; Smart FFI wrappers and retained complex callbacks; TZDB and
-globalization; portable/ISA SIMD and semantic vector planning; parallel
-iteration; and LTO/PGO. These remain accepted architecture, not Phase 1 scope.
+Implement, in dependency order: HKT and constructor interfaces; type lambdas if
+dogfood still justifies them; specialization; Shared/Weak; broader channels,
+synchronization, native threads, and lock-order analysis; then the frozen
+semantic-meta vertical from ordinary dual-use const evaluation through
+compiler-known derives/typed metadata, restricted `DeriveInput`/`TypeView`,
+typed quotation and `Declarations`, provider expressions, explicit `expand`
+with `PackageSet` indexed semantic queries, logical artifacts, exported/source-
+free compile-time executables, and Smart FFI generation; then open sums,
+generative domains, TZDB/globalization, portable/ISA SIMD and semantic vector
+planning, parallel iteration, and measured LTO/PGO.
+
+The meta architecture is frozen in
+[Semantic Metaprogramming Architecture Freeze](meta-architecture-freeze.md).
+There is no public `MetaValue[T]`, root `DeriveView`, broad `ProgramView`,
+`DeclSet`, mirrored builder AST, general body/HIR/MIR reflection, or ambient
+build-script authority. Ordinary const computation remains ordinary Buk;
+provider `expr` is the bounded code-reification road; package expansion is
+explicit/indexed/exact-read tracked; all generated declarations re-enter normal
+semantic admission. These are accepted architecture, not implementation claims.
 
 The post-Phase-5 source doctrine applies throughout: first-order generic calls
 use principal local inference where unique; HKT/type-lambda ambiguity remains
