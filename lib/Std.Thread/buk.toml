@@ -1,0 +1,8 @@
+[package]
+name = "Buk.Std.Thread"
+version = "0.1.0"
+kind = "library"
+root = "src"
+
+[dependencies]
+threading = { path = "../Std.Sys.Threading", version = "0.1.0" }

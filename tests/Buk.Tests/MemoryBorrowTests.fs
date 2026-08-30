@@ -34,6 +34,42 @@ type PrimitiveMemoryTests() =
         | Ok _ -> failwith "out-of-range u8 literal reached HIR"
 
     [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``crossing requirements use structural compiler evidence``() =
+        let instantiate source =
+            let context = Helpers.semanticContext ()
+
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify (Helpers.builtins context)
+            |> Helpers.get
+            |> Pipeline.lower (Helpers.builtins context)
+            |> Pipeline.instantiate
+
+        instantiate
+            "module Main; func Handoff(i32 value) [crossing_requirement(value, send)] { return; } export func Main(): i32 { let value = 42; Handoff(value); return 42; }"
+        |> Helpers.get
+        |> ignore
+
+        match
+            instantiate
+                "module Main; func Handoff(StringView value) [crossing_requirement(value, send)] { return; } export func Main(): i32 { let value = \"borrowed\"; Handoff(value); return 42; }"
+        with
+        | Error problem when problem.StartsWith("MIR080 crossing requirement is not proven") -> ()
+        | Error problem -> failwith $"wrong crossing rejection: {problem}"
+        | Ok _ -> failwith "borrowed StringView forged Send"
+
+        for source in
+            [ "module Main; @no_send struct Guard { i32 Value; } func Handoff(Guard value) [crossing_requirement(value, send)] { return; } export func Main(): i32 { let value = Guard { Value: 42 }; Handoff(value); return 42; }"
+              "module Main; @no_send struct Guard { i32 Value; } struct Wrapper { Guard Value; } func Handoff(Wrapper value) [crossing_requirement(value, send)] { return; } export func Main(): i32 { let value = Wrapper { Value: Guard { Value: 42 } }; Handoff(value); return 42; }" ] do
+            match instantiate source with
+            | Error problem when problem.StartsWith("MIR080 crossing requirement is not proven") -> ()
+            | Error problem -> failwith $"wrong NoSend crossing rejection: {problem}"
+            | Ok _ -> failwith "@no_send type forged Send"
+
+    [<Fact; Trait("Category", "BorrowCore")>]
     member _.``compiler-known view layouts are address-shaped and non-fabricable``() =
         let ready =
             Helpers.codegenReadySource
@@ -204,6 +240,18 @@ type PrimitiveMemoryTests() =
         | Ok _ -> failwith "usize fabricated a safe View address"
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    member _.``matching a viewed union lends its payload``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; union Holder { Empty, Item(Cell) } struct Cell { i32 Value; } struct Owner { Holder Value; } func Borrow(View[Holder] holder): View[Cell] { return match holder { .Empty => panic, .Item(value) => value, }; } export func Main(): i32 { let owner = Owner { Value: Holder.Item(Cell { Value: 42 }) }; return Borrow(owner.Value).Value; }"
+
+        let artifact =
+            Buk.Compiler.Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``Box views read and mutate the original backing``() =
         let root =
             Helpers.tempSourcePackage
@@ -283,6 +331,11 @@ type BorrowRelationTests() =
           ChangeReservations = reservations
           Accesses = accesses
           DisjointPlaces = []
+          DisjointLoans = []
+          SharedStrongClaims = []
+          SharedLoanBackings = []
+          CrossingEvidence = []
+          CrossingDemands = []
           Backings = backings
           PlaceBackings = placeBackings
           Invalidations = invalidations
@@ -290,6 +343,39 @@ type BorrowRelationTests() =
           Marks = []
           BackingsAfterMarks = []
           Rewinds = [] }
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``crossing evidence is closed and requirements fail closed``() =
+        let owner = place 1 []
+        let at = point 0
+        let baseInput = input [ 0 ] [] [] [] [] [] [] [] [] []
+
+        let accepted =
+            Relations.solve
+                { baseInput with
+                    CrossingEvidence =
+                        [ { Place = owner; Fact = ShareRequired }
+                          { Place = owner; Fact = SyncRequired } ]
+                    CrossingDemands =
+                        [ { Point = at
+                            Place = owner
+                            Fact = ShareRequired } ] }
+
+        Assert.Empty accepted.Errors
+
+        let forged =
+            Relations.solve
+                { baseInput with
+                    CrossingEvidence =
+                        [ { Place = owner; Fact = SendRequired }
+                          { Place = owner; Fact = NoSendRequired } ]
+                    CrossingDemands =
+                        [ { Point = at
+                            Place = owner
+                            Fact = SyncRequired } ] }
+
+        Assert.Contains(ContradictoryCrossingEvidence owner, forged.Errors)
+        Assert.Contains(UnsatisfiedCrossingDemand(at, owner, SyncRequired), forged.Errors)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``NLL ends a shared loan at its last use across a loop``() =
@@ -468,6 +554,19 @@ type BorrowRelationTests() =
         |> Helpers.get
         |> ignore
 
+        Helpers.parse
+            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } view struct SplitView { MutView[Cell] Left; MutView[Cell] Right; } func SplitBoth(change Holder holder): SplitView [pure, noalloc, borrows(result.Left, holder), backed_by(result.Left, holder), borrows(result.Right, holder), backed_by(result.Right, holder), disjoint(result.Left, result.Right)] { let left = match holder.Values.GetMutChecked(0) { .None => panic, .Some(value) => value, }; let right = match holder.Values.GetMutChecked(1) { .None => panic, .Some(value) => value, }; return SplitView { Left: left, Right: right }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; let split = SplitBoth(change holder); return split.Left.Value + split.Right.Value; }"
+        |> Binding.bindModule context
+        |> Result.bind (EntryPoint.validateExecutable builtins)
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
         let dynamicIndices =
             Helpers.parse
                 "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadBoth(change Holder holder, usize leftIndex, usize rightIndex): i32 { let left = holder.Values.GetMutChecked(leftIndex); let right = holder.Values.GetMutChecked(rightIndex); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadBoth(change holder, 0, 1); }"
@@ -484,6 +583,112 @@ type BorrowRelationTests() =
         | Error problem when problem.Contains("missing: distinct bounded indices") -> ()
         | Error problem -> failwith $"wrong dynamic-index proof failure: {problem}"
         | Ok _ -> failwith "dynamic indices minted an unproven disjointness fact"
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``authenticated Disjoint discharges conservative overlap and forged loan facts fail closed``() =
+        let root = place 1 []
+        let left = loan 1
+        let right = loan 2
+
+        let conservative =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ { Loan = left
+                    Origin = origin 1
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point 0 }
+                  { Loan = right
+                    Origin = origin 2
+                    Place = root
+                    Kind = ExclusiveLoan
+                    Point = point 0 } ]
+                [ left, point 1; right, point 1 ]
+                []
+                []
+                []
+                []
+                []
+                []
+
+        Assert.Contains(
+            conservative |> Relations.solve |> _.Errors,
+            fun error ->
+                match error with
+                | ConflictingLoans _ -> true
+                | _ -> false
+        )
+
+        Assert.Empty(
+            Relations.solve
+                { conservative with
+                    DisjointLoans = [ left, right ] }
+            |> _.Errors
+        )
+
+        let forged = loan 99
+
+        Assert.Contains(
+            ContradictoryDisjointLoan(left, forged),
+            Relations.solve
+                { conservative with
+                    DisjointLoans = [ left, forged ] }
+            |> _.Errors
+        )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``Shared view follows the live strong claim set``() =
+        let owner = place 1 []
+        let sibling = place 2 []
+        let view = loan 1
+        let backing = BackingId.create 7
+
+        let relationInput =
+            input
+                [ 0; 1; 2; 3 ]
+                [ 0, 1; 1, 2; 2, 3 ]
+                [ { Loan = view
+                    Origin = origin 1
+                    Place = owner
+                    Kind = SharedLoan
+                    Point = point 0 } ]
+                [ view, point 3 ]
+                []
+                []
+                [ { Point = point 2
+                    Place = owner
+                    Kind = MoveAccess } ]
+                []
+                []
+                []
+
+        let claim value place created discharged =
+            { Claim = SharedClaimId.create value
+              Backing = backing
+              Place = place
+              CreatedAt = point created
+              DischargedAt = discharged |> Option.map point }
+
+        Assert.Empty(
+            Relations.solve
+                { relationInput with
+                    SharedStrongClaims = [ claim 1 owner 0 (Some 2); claim 2 sibling 1 None ]
+                    SharedLoanBackings = [ view, backing ] }
+            |> _.Errors
+        )
+
+        Assert.Contains(
+            Relations.solve
+                { relationInput with
+                    SharedStrongClaims = [ claim 1 owner 0 (Some 2); claim 2 sibling 1 (Some 1) ]
+                    SharedLoanBackings = [ view, backing ] }
+            |> _.Errors,
+            fun error ->
+                match error with
+                | ConflictingAccess _ -> true
+                | _ -> false
+        )
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``sum payload loans permit dead strong updates and reject live transitions``() =

@@ -1,0 +1,12 @@
+@link(system)
+module Std.Sys.Environment;
+
+@callconv(.C) export extern unsafe func getenv(Ptr[C.Char] name): NullableMutPtr[C.Char];
+
+export func EnvironmentVariableExists(Ptr[u8] name): bool
+{
+    unsafe "the terminated environment name is borrowed for POSIX getenv"
+    {
+        return getenv(name.Reinterpret[C.Char]()).IsNotNull();
+    }
+}

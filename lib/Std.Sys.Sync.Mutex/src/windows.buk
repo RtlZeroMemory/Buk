@@ -1,0 +1,68 @@
+@link(system)
+module Std.Sys.Sync.Mutex;
+
+@callconv(.WinApi) export extern unsafe func CreateMutexW(NullablePtr[C.Void] attributes, i32 initialOwner, NullablePtr[u16] name): i64 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func WaitForSingleObject(i64 handle, u32 milliseconds): u32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func ReleaseMutex(i64 handle): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func CloseHandle(i64 handle): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func GetLastError(): i32 [noalloc, no_panic, no_trap];
+
+struct NativeMutexStorage { i64 Handle; }
+
+export opaque NativeMutex: NativeMutexStorage
+{
+    export unsafe func Create(): NativeMutexCreate [noalloc, no_panic, no_trap]
+    {
+        unsafe "CreateMutexW returns one process-local kernel mutex handle"
+        {
+            let handle = CreateMutexW(NullablePtr[C.Void].Null(), 0, NullablePtr[u16].Null());
+            if handle == 0 { return NativeMutexCreate.Failed(GetLastError()); }
+            return NativeMutexCreate.Created(NativeMutex { Value: NativeMutexStorage { Handle: handle } });
+        }
+    }
+
+    export func Lock(self): bool [noalloc, no_panic, no_trap]
+    {
+        unsafe "the live mutex handle remains owned by self while this call blocks"
+        {
+            let result = WaitForSingleObject(self.Value.Handle, 4294967295);
+            if result == 0 { return true; }
+            return result == 128;
+        }
+    }
+
+    export func TryLock(self): bool [noalloc, no_panic, no_trap]
+    {
+        unsafe "a zero timeout probes the live mutex without blocking"
+        {
+            let result = WaitForSingleObject(self.Value.Handle, 0);
+            if result == 0 { return true; }
+            return result == 128;
+        }
+    }
+
+    export func Unlock(self): bool [noalloc, no_panic, no_trap]
+    {
+        unsafe "the calling thread owns the mutex after a successful Lock" { return ReleaseMutex(self.Value.Handle) != 0; }
+    }
+
+    export unsafe func CloseInPlace(change self) [noalloc, no_panic, no_trap]
+    {
+        if self.Value.Handle != 0
+        {
+            unsafe "CloseHandle consumes the live process-local mutex handle exactly once"
+            {
+                CloseHandle(self.Value.Handle);
+                self.Value.Handle = 0;
+            }
+        }
+        return;
+    }
+
+}
+
+export union NativeMutexCreate
+{
+    Created(NativeMutex),
+    Failed(i32),
+}

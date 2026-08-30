@@ -14,6 +14,35 @@ open Xunit
 
 type BackendTests() =
     [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
+    member _.``failure ABI keeps success and failure tags stable``() =
+        let source =
+            "module Main; func Answer(): i32 fails i32 { return 42; } func Checked(i32 value): i32 fails i32 { return value + 1; } export func Main(): i32 { return Answer() catch { _ => 0, }; }"
+
+        let mir = Helpers.codegenReadySource source
+        let unit = Abi.plan Helpers.target mir |> Helpers.get
+
+        let failing =
+            unit.Abi.FunctionExits |> List.filter (fun exit -> exit.FailureType.IsSome)
+
+        Assert.All(
+            failing,
+            fun exit ->
+                Assert.Equal(0uy, exit.SuccessTag)
+                Assert.Equal(Some 1uy, exit.FailureTag)
+        )
+
+        let panicking = failing |> List.find _.MayPanic
+        Assert.Equal(Some 2uy, panicking.PanicTag)
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
     member _.``zero sized aggregates emit without unproved pointer attributes``() =
         let root =
             Helpers.tempSourcePackage
@@ -292,6 +321,25 @@ type SemanticClosureTests() =
         |> Hir.verify (Helpers.builtins context)
         |> Helpers.get
         |> ignore
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``nonblocking ceiling rejects a blocking callable transitively``() =
+        let source =
+            "module Main; func Invoke(scoped func(): i32 action): i32 { return action(); } func Lie(scoped func(): i32 action): i32 [nonblocking] { return Invoke(action); } export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM300")
+        | Ok _ -> failwith "blocking callable escaped a nonblocking effect ceiling"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("func Value(): i32 { return 42; } func Escape(): scoped func(): i32 { return Value; }")>]
+    [<InlineData("struct Holder { scoped func(): i32 Callback; }")>]
+    member _.``scoped callables cannot enter escaping positions``(declaration: string) =
+        let source = $"module Main; {declaration} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM299")
+        | Ok _ -> failwith "scoped callable escaped its lexical boundary"
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``opaque interface return keeps one static implementer through native execution``() =

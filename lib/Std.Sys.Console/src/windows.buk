@@ -1,0 +1,48 @@
+@link(system)
+module Std.Sys.Console;
+
+@callconv(.WinApi) export extern unsafe func GetStdHandle(i32 kind): i64;
+@callconv(.WinApi) export extern unsafe func WriteFile(i64 handle, Ptr[u8] bytes, u32 count, Out[u32] written, NullableMutPtr[C.Void] overlapped): i32;
+
+func WriteHandle(i32 kind, Span[u8] bytes): bool
+{
+    if bytes.Count() == 0
+    {
+        return true;
+    }
+    unsafe "the byte span stays live for every synchronous Windows write"
+    {
+        let handle = GetStdHandle(kind);
+        var offset: usize = 0;
+        while offset < bytes.Count()
+        {
+            let remaining = bytes.Count() - offset;
+            var chunk = remaining;
+            if chunk > 4294967295 { chunk = 4294967295; }
+            let written = Out[u32].Create();
+            if WriteFile(handle, bytes.AsPointer().Offset(offset), u32.Truncate(chunk), written, NullableMutPtr[C.Void].Null()) == 0
+            {
+                return false;
+            }
+            let count = usize.From(written.Take());
+            if count == 0 { return false; }
+            offset = offset + count;
+        }
+        return true;
+    }
+}
+
+export func WriteStandardError(StringView text): bool
+{
+    return WriteHandle(-12, text.AsBytes());
+}
+
+export func WriteStandardOutput(StringView text): bool
+{
+    return WriteHandle(-11, text.AsBytes());
+}
+
+export func WriteStandardOutputBytes(Span[u8] bytes): bool
+{
+    return WriteHandle(-11, bytes);
+}

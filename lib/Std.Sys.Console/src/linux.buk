@@ -1,0 +1,44 @@
+@link(system)
+module Std.Sys.Console;
+
+@callconv(.C) export extern unsafe func write(i32 descriptor, Ptr[u8] bytes, C.Size count): i64;
+@callconv(.C) export extern unsafe func __errno_location(): Ptr[i32];
+
+func WriteDescriptor(i32 descriptor, Span[u8] bytes): bool
+{
+    if bytes.Count() == 0
+    {
+        return true;
+    }
+    unsafe "the byte span stays live for every synchronous POSIX write"
+    {
+        var offset: usize = 0;
+        while offset < bytes.Count()
+        {
+            let written = write(descriptor, bytes.AsPointer().Offset(offset), C.Size.From(bytes.Count() - offset));
+            if written < 0
+            {
+                if __errno_location().Read() == 4 { continue; }
+                return false;
+            }
+            if written == 0 { return false; }
+            offset = offset + usize.Truncate(written);
+        }
+        return true;
+    }
+}
+
+export func WriteStandardError(StringView text): bool
+{
+    return WriteDescriptor(2, text.AsBytes());
+}
+
+export func WriteStandardOutput(StringView text): bool
+{
+    return WriteDescriptor(1, text.AsBytes());
+}
+
+export func WriteStandardOutputBytes(Span[u8] bytes): bool
+{
+    return WriteDescriptor(1, bytes);
+}

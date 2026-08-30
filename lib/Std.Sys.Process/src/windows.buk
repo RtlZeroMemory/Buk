@@ -1,0 +1,75 @@
+@link(system)
+module Std.Sys.Process;
+
+@callconv(.WinApi) export extern unsafe func GetCurrentProcessId(): u32;
+@callconv(.WinApi) export extern unsafe func CreateProcessW(NullablePtr[u16] application, MutPtr[u16] command, NullablePtr[C.Void] processAttributes, NullablePtr[C.Void] threadAttributes, i32 inheritHandles, u32 creationFlags, NullablePtr[C.Void] environment, NullablePtr[u16] directory, Ptr[i64] startup, Out[ProcessInformation] process): i32;
+@callconv(.WinApi) export extern unsafe func WaitForSingleObject(i64 handle, u32 milliseconds): u32;
+@callconv(.WinApi) export extern unsafe func GetExitCodeProcess(i64 handle, Out[u32] exitCode): i32;
+@callconv(.WinApi) export extern unsafe func CloseHandle(i64 handle): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func GetLastError(): i32;
+
+@repr(C) struct ProcessInformation
+{
+    i64 Process;
+    i64 Thread;
+    u32 ProcessId;
+    u32 ThreadId;
+}
+
+@move_only export opaque NativeProcessHandle: i64;
+
+@move_only export struct NativeSpawnResult
+{
+    NativeProcessHandle Handle;
+    i32 Error;
+}
+
+export struct NativeWaitResult
+{
+    i32 ExitCode;
+    i32 Error;
+}
+
+export func CurrentProcessId(): u32
+{
+    unsafe "GetCurrentProcessId has no memory preconditions" { return GetCurrentProcessId(); }
+}
+
+export func SpawnProcess(change MutableSpan[u16] command): NativeSpawnResult
+{
+    unsafe "CreateProcessW synchronously consumes the terminated mutable command buffer"
+    {
+        let startup: [i64; 13] = [104, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let process = Out[ProcessInformation].Create();
+        let created = CreateProcessW(NullablePtr[u16].Null(), command.AsPointer(), NullablePtr[C.Void].Null(), NullablePtr[C.Void].Null(), 0, 0, NullablePtr[C.Void].Null(), NullablePtr[u16].Null(), startup.AsSpan().AsPointer(), process);
+        if created == 0
+        {
+            return NativeSpawnResult { Handle: NativeProcessHandle { Value: 0 }, Error: GetLastError() };
+        }
+        let information = process.Take();
+        CloseHandle(information.Thread);
+        return NativeSpawnResult { Handle: NativeProcessHandle { Value: information.Process }, Error: 0 };
+    }
+}
+
+export func WaitProcess(NativeProcessHandle handle): NativeWaitResult
+{
+    unsafe "the process handle remains live for wait and exit-code retrieval"
+    {
+        if WaitForSingleObject(handle.Value, 4294967295) == 4294967295
+        {
+            return NativeWaitResult { ExitCode: 0, Error: GetLastError() };
+        }
+        let exitCode = Out[u32].Create();
+        if GetExitCodeProcess(handle.Value, exitCode) == 0
+        {
+            return NativeWaitResult { ExitCode: 0, Error: GetLastError() };
+        }
+        return NativeWaitResult { ExitCode: i32.Truncate(exitCode.Take()), Error: 0 };
+    }
+}
+
+export func CloseProcess(NativeProcessHandle handle): bool [noalloc, no_panic, no_trap]
+{
+    unsafe "the handle is a live process owner" { return CloseHandle(handle.Value) != 0; }
+}

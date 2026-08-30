@@ -1,0 +1,11 @@
+[package]
+name = "Buk.Std.Sync"
+version = "0.1.0"
+kind = "library"
+root = "src"
+
+[dependencies]
+kernel = { path = "../Std.Kernel", version = "0.1.0" }
+mutex = { path = "../Std.Sys.Sync.Mutex", version = "0.1.0" }
+rwlock = { path = "../Std.Sys.Sync.RwLock", version = "0.1.0" }
+threading = { path = "../Std.Sys.Threading", version = "0.1.0" }

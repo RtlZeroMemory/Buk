@@ -43,7 +43,8 @@ module internal SignatureBinding =
               "ExclusiveUntilChange"
               "RetainedBy" ]
 
-    let private effectNames = set [ "pure"; "noalloc"; "no_panic"; "no_trap" ]
+    let private effectNames =
+        set [ "pure"; "noalloc"; "nonblocking"; "no_panic"; "no_trap" ]
 
     let bindEffectNames (items: BracketItemSyntax list) =
         items
@@ -207,9 +208,17 @@ module internal SignatureBinding =
                                 match arguments[1] with
                                 | [ { Kind = Identifier; Text = "share" } ] -> Ok ShareRequired
                                 | [ { Kind = Identifier; Text = "send" } ] -> Ok SendRequired
+                                | [ { Kind = Identifier; Text = "sync" } ] -> Ok SyncRequired
+                                | [ { Kind = Identifier
+                                      Text = "thread_local" } ] -> Ok ThreadLocalRequired
+                                | [ { Kind = Identifier; Text = "no_send" } ] -> Ok NoSendRequired
+                                | [ { Kind = Identifier
+                                      Text = "no_suspend" } ] -> Ok NoSuspendRequired
                                 | [ { Kind = Identifier
                                       Text = "stable_address" } ] -> Ok StableAddressRequired
-                                | _ -> Error "crossing requirement must be share, send, or stable_address"
+                                | _ ->
+                                    Error
+                                        "crossing requirement must be share, send, sync, thread_local, no_send, no_suspend, or stable_address"
 
                             map2 (fun target value -> CrossingRequirement(target, value)) (place 0) fact)
                     | _ -> Error $"malformed '{name}' relation"

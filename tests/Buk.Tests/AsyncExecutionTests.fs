@@ -308,7 +308,7 @@ type AsyncExecutionTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact>]
-    member _.``Std Runtime is authenticated and lowers its native suspension primitive``() =
+    member _.``Std Runtime suspension uses the native scheduling package``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
         let root =
@@ -335,8 +335,19 @@ type AsyncExecutionTests() =
             Buk.Compiler.Service.build (Path.Combine(root, "buk.toml")) output
             |> Helpers.get
 
-        let runtimeObject = File.ReadAllBytes(Path.Combine(output, "Buk.Std.Runtime.obj"))
-        Assert.Contains("SwitchToThread", System.Text.Encoding.ASCII.GetString runtimeObject)
+        let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+
+        let schedulingObject =
+            File.ReadAllBytes(Path.Combine(output, "Buk.Std.Sys.Scheduling" + extension))
+
+        Assert.Contains(
+            (if OperatingSystem.IsWindows() then
+                 "SwitchToThread"
+             else
+                 "sched_yield"),
+            System.Text.Encoding.ASCII.GetString schedulingObject
+        )
+
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact>]

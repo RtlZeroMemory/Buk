@@ -10,6 +10,7 @@ type BackingId = private BackingId of int
 type RegionId = private RegionId of int
 type GenerationId = private GenerationId of int
 type MarkId = private MarkId of int
+type SharedClaimId = private SharedClaimId of int
 
 [<RequireQualifiedAccess>]
 module PointId =
@@ -40,6 +41,10 @@ module GenerationId =
 [<RequireQualifiedAccess>]
 module MarkId =
     let create value = MarkId value
+
+[<RequireQualifiedAccess>]
+module SharedClaimId =
+    let create value = SharedClaimId value
 
 type PlaceProjection =
     | FieldProjection of FieldId
@@ -110,6 +115,20 @@ type ArenaMark =
 
 type ArenaRewind = { Mark: MarkId; Point: PointId }
 
+type SharedStrongClaim =
+    { Claim: SharedClaimId
+      Backing: BackingId
+      Place: Place
+      CreatedAt: PointId
+      DischargedAt: PointId option }
+
+type CrossingEvidence = { Place: Place; Fact: CrossingFact }
+
+type CrossingDemand =
+    { Point: PointId
+      Place: Place
+      Fact: CrossingFact }
+
 type RelationInput =
     { Points: PointId list
       Edges: (PointId * PointId) list
@@ -119,6 +138,11 @@ type RelationInput =
       ChangeReservations: ChangeReservation list
       Accesses: Access list
       DisjointPlaces: (Place * Place) list
+      DisjointLoans: (LoanId * LoanId) list
+      SharedStrongClaims: SharedStrongClaim list
+      SharedLoanBackings: (LoanId * BackingId) list
+      CrossingEvidence: CrossingEvidence list
+      CrossingDemands: CrossingDemand list
       Backings: Backing list
       PlaceBackings: (Place * BackingId) list
       Invalidations: BackingInvalidation list
@@ -144,6 +168,14 @@ type RelationError =
     | ConflictingLoans of PointId * LoanId * LoanId
     | ConflictingAccess of PointId * LoanId * AccessKind
     | ContradictoryDisjoint of Place * Place
+    | ContradictoryDisjointLoan of LoanId * LoanId
+    | DuplicateSharedClaim of SharedClaimId
+    | InvalidSharedClaimLoan of LoanId
+    | ContradictorySharedLoanBacking of LoanId
+    | InvalidSharedClaimPoint of SharedClaimId * PointId
+    | InvalidCrossingPoint of PointId
+    | ContradictoryCrossingEvidence of Place
+    | UnsatisfiedCrossingDemand of PointId * Place * CrossingFact
     | InvalidatedLiveBacking of PointId * LoanId * BackingId
 
 type RelationSolution =
@@ -239,6 +271,23 @@ module Relations =
             |> List.exists (fun (first, second) ->
                 (contains first left && contains second right)
                 || (contains first right && contains second left))
+
+        let disjointLoans =
+            input.DisjointLoans
+            |> List.choose (fun (left, right) ->
+                if
+                    left = right
+                    || not (allLoanIds.Contains left)
+                    || not (allLoanIds.Contains right)
+                then
+                    errors.Add(ContradictoryDisjointLoan(left, right))
+                    None
+                else
+                    Some(left, right))
+
+        let provenDisjointLoans left right =
+            disjointLoans
+            |> List.exists (fun (first, second) -> (first = left && second = right) || (first = right && second = left))
 
         input.Edges
         |> List.collect (fun (source, target) -> [ source; target ])
@@ -384,6 +433,153 @@ module Relations =
             | Some leftPoint, Some rightPoint -> reaches leftPoint rightPoint || reaches rightPoint leftPoint
             | _ -> true
 
+        let crossingByPlace =
+            input.CrossingEvidence
+            |> List.groupBy _.Place
+            |> List.map (fun (place, evidence) -> place, (evidence |> List.map _.Fact |> Set.ofList))
+            |> Map.ofList
+
+        crossingByPlace
+        |> Map.iter (fun place facts ->
+            if
+                (facts.Contains SendRequired && facts.Contains NoSendRequired)
+                || (facts.Contains ThreadLocalRequired && not (facts.Contains NoSendRequired))
+                || (facts.Contains SyncRequired && not (facts.Contains ShareRequired))
+            then
+                errors.Add(ContradictoryCrossingEvidence place))
+
+        input.CrossingDemands
+        |> List.iter (fun demand ->
+            if not (points.Contains demand.Point) then
+                errors.Add(InvalidCrossingPoint demand.Point)
+            else
+                let facts =
+                    Map.tryFind demand.Place crossingByPlace |> Option.defaultValue Set.empty
+
+                let satisfied =
+                    facts.Contains demand.Fact
+                    || (demand.Fact = ShareRequired && facts.Contains SyncRequired)
+
+                if not satisfied then
+                    errors.Add(UnsatisfiedCrossingDemand(demand.Point, demand.Place, demand.Fact)))
+
+        let duplicateClaims =
+            input.SharedStrongClaims
+            |> List.countBy _.Claim
+            |> List.choose (fun (claim, count) -> if count > 1 then Some claim else None)
+            |> Set.ofList
+
+        duplicateClaims |> Set.iter (DuplicateSharedClaim >> errors.Add)
+
+        let sharedClaims =
+            input.SharedStrongClaims
+            |> List.filter (fun claim ->
+                if duplicateClaims.Contains claim.Claim then
+                    false
+                elif not (points.Contains claim.CreatedAt) then
+                    errors.Add(InvalidSharedClaimPoint(claim.Claim, claim.CreatedAt))
+                    false
+                elif claim.DischargedAt |> Option.exists (points.Contains >> not) then
+                    errors.Add(InvalidSharedClaimPoint(claim.Claim, claim.DischargedAt.Value))
+                    false
+                else
+                    true)
+
+        let sharedLoanBackings =
+            input.SharedLoanBackings
+            |> List.groupBy fst
+            |> List.choose (fun (loan, values) ->
+                let backings = values |> List.map snd |> List.distinct
+
+                if not (allLoanIds.Contains loan) then
+                    errors.Add(InvalidSharedClaimLoan loan)
+                    None
+                elif backings.Length <> 1 then
+                    errors.Add(ContradictorySharedLoanBacking loan)
+                    None
+                else
+                    Some(loan, backings.Head))
+            |> Map.ofList
+
+        let claimsCreatedAt = sharedClaims |> List.groupBy _.CreatedAt |> Map.ofList
+
+        let claimsDischargedAt =
+            sharedClaims
+            |> List.choose (fun claim -> claim.DischargedAt |> Option.map (fun point -> point, claim))
+            |> List.groupBy fst
+            |> List.map (fun (point, claims) -> point, claims |> List.map snd)
+            |> Map.ofList
+
+        let entryPoints =
+            points
+            |> Set.filter (fun point ->
+                match predecessors.TryGetValue point with
+                | true, values -> values.Count = 0
+                | _ -> true)
+
+        let reachablePoints = reachable successors entryPoints (fun _ -> false)
+        let allClaims = sharedClaims |> List.map _.Claim |> Set.ofList
+        let claimState = Dictionary<PointId, Set<SharedClaimId>>()
+        let claimOut = Dictionary<PointId, Set<SharedClaimId>>()
+
+        reachablePoints
+        |> Set.iter (fun point ->
+            claimState[point] <- if entryPoints.Contains point then Set.empty else allClaims
+            claimOut[point] <- if entryPoints.Contains point then Set.empty else allClaims)
+
+        let mutable claimsChanged = true
+
+        while claimsChanged do
+            claimsChanged <- false
+
+            for point in reachablePoints do
+                let incomingClaims =
+                    if entryPoints.Contains point then
+                        Set.empty
+                    else
+                        match predecessors.TryGetValue point with
+                        | true, values ->
+                            values
+                            |> Seq.filter reachablePoints.Contains
+                            |> Seq.map (fun predecessor -> claimOut[predecessor])
+                            |> Seq.reduce Set.intersect
+                        | _ -> Set.empty
+
+                let atPoint =
+                    Map.tryFind point claimsCreatedAt
+                    |> Option.defaultValue []
+                    |> List.fold (fun state claim -> Set.add claim.Claim state) incomingClaims
+
+                let afterPoint =
+                    Map.tryFind point claimsDischargedAt
+                    |> Option.defaultValue []
+                    |> List.fold (fun state claim -> Set.remove claim.Claim state) atPoint
+
+                if claimState[point] <> atPoint || claimOut[point] <> afterPoint then
+                    claimState[point] <- atPoint
+                    claimOut[point] <- afterPoint
+                    claimsChanged <- true
+
+        let releaseHasSurvivingClaim loan (access: Access) =
+            match Map.tryFind loan sharedLoanBackings, claimState.TryGetValue access.Point with
+            | Some backing, (true, liveClaims) ->
+                let released =
+                    sharedClaims
+                    |> List.filter (fun claim ->
+                        claim.Backing = backing
+                        && claim.Place = access.Place
+                        && claim.DischargedAt = Some access.Point)
+                    |> List.map _.Claim
+                    |> Set.ofList
+
+                not released.IsEmpty
+                && sharedClaims
+                   |> List.exists (fun claim ->
+                       claim.Backing = backing
+                       && not (released.Contains claim.Claim)
+                       && liveClaims.Contains claim.Claim)
+            | _ -> false
+
         for index = 0 to orderedLoans.Length - 1 do
             let left = orderedLoans[index]
 
@@ -397,6 +593,7 @@ module Relations =
                     if
                         placeOverlaps leftPlace rightPlace
                         && not (provenDisjoint leftPlace rightPlace)
+                        && not (provenDisjointLoans left right)
                         && canCoexist left right
                     then
                         Set.intersect live[left] live[right]
@@ -456,7 +653,8 @@ module Relations =
                                 || kind = InvalidationLoan
                                 || kind = NextChangeRetentionLoan
                             | MoveAccess
-                            | InvalidateAccess -> true
+                            | InvalidateAccess ->
+                                access.Kind <> MoveAccess || not (releaseHasSurvivingClaim loan access)
                             | ResetAccess ->
                                 kind = SharedLoan
                                 || kind = ExclusiveLoan

@@ -26,6 +26,12 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Rift", "Rift", "{A1000010-0
 		dogfood\Rift\src\main.buk = dogfood\Rift\src\main.buk
 	EndProjectSection
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Weave", "Weave", "{A1000011-0000-4000-8000-000000000011}"
+	ProjectSection(SolutionItems) = preProject
+		dogfood\Weave\buk.toml = dogfood\Weave\buk.toml
+		dogfood\Weave\src\main.buk = dogfood\Weave\src\main.buk
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU

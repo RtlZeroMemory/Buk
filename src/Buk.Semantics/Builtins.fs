@@ -25,6 +25,7 @@ type BuiltinTypeIdentity =
     | OwnedArray
     | Shared
     | Weak
+    | Atomic
     | CVoid
     | CChar
     | CSChar
@@ -76,6 +77,7 @@ module BuiltinTypeIdentity =
           OwnedArray, "OwnedArray"
           Shared, "Shared"
           Weak, "Weak"
+          Atomic, "Atomic"
           CVoid, "C.Void"
           CChar, "C.Char"
           CSChar, "C.SChar"
@@ -142,67 +144,3 @@ module BuiltinProtocolIdentity =
 
     let is identity spelling = tryParse spelling = Some identity
     let allocatorInterfaceId = InterfaceId.create 0
-
-[<RequireQualifiedAccess>]
-type TrustedPrimitiveId =
-    | WriteStandardError
-    | WriteStandardOutput
-    | WriteStandardOutputBytes
-    | CurrentProcessArguments
-    | CurrentProcessId
-    | SpawnProcess
-    | WaitProcess
-    | CloseProcess
-    | EnvironmentVariableExists
-    | ProcessArgument
-    | NativeCodeUnit
-    | NativeCodeUnitEqualsByte
-    | OpenFileRead
-    | OpenFileReadUnits
-    | ReadFileChunk
-    | CloseFile
-    | FindFirstFile
-    | FindNextFile
-    | CloseFind
-    | FindDataIsDirectory
-    | FindDataIsReparsePoint
-    | WallClockTicks
-    | MonotonicTicks
-    | MonotonicFrequency
-    | RuntimeSuspendOnce
-
-[<RequireQualifiedAccess>]
-module TrustedPrimitive =
-    let all =
-        [ TrustedPrimitiveId.WriteStandardError, "WriteStandardError"
-          TrustedPrimitiveId.WriteStandardOutput, "WriteStandardOutput"
-          TrustedPrimitiveId.WriteStandardOutputBytes, "WriteStandardOutputBytes"
-          TrustedPrimitiveId.CurrentProcessArguments, "CurrentProcessArguments"
-          TrustedPrimitiveId.CurrentProcessId, "CurrentProcessId"
-          TrustedPrimitiveId.SpawnProcess, "SpawnProcess"
-          TrustedPrimitiveId.WaitProcess, "WaitProcess"
-          TrustedPrimitiveId.CloseProcess, "CloseProcess"
-          TrustedPrimitiveId.EnvironmentVariableExists, "EnvironmentVariableExists"
-          TrustedPrimitiveId.ProcessArgument, "ProcessArgument"
-          TrustedPrimitiveId.NativeCodeUnit, "NativeCodeUnit"
-          TrustedPrimitiveId.NativeCodeUnitEqualsByte, "NativeCodeUnitEqualsByte"
-          TrustedPrimitiveId.OpenFileRead, "OpenFileRead"
-          TrustedPrimitiveId.OpenFileReadUnits, "OpenFileReadUnits"
-          TrustedPrimitiveId.ReadFileChunk, "ReadFileChunk"
-          TrustedPrimitiveId.CloseFile, "CloseFile"
-          TrustedPrimitiveId.FindFirstFile, "FindFirstFile"
-          TrustedPrimitiveId.FindNextFile, "FindNextFile"
-          TrustedPrimitiveId.CloseFind, "CloseFind"
-          TrustedPrimitiveId.FindDataIsDirectory, "FindDataIsDirectory"
-          TrustedPrimitiveId.FindDataIsReparsePoint, "FindDataIsReparsePoint"
-          TrustedPrimitiveId.WallClockTicks, "WallClockTicks"
-          TrustedPrimitiveId.MonotonicTicks, "MonotonicTicks"
-          TrustedPrimitiveId.MonotonicFrequency, "MonotonicFrequency"
-          TrustedPrimitiveId.RuntimeSuspendOnce, "RuntimeSuspendOnce" ]
-
-    let tryParse name =
-        all
-        |> List.tryPick (fun (identity, spelling) -> if spelling = name then Some identity else None)
-
-    let name identity =
-        all |> List.find (fst >> (=) identity) |> snd

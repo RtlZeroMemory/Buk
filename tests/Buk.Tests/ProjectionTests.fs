@@ -70,7 +70,7 @@ module private ProjectionFixture =
         Buffer.BlockCopy(Encoding.ASCII.GetBytes newText, 0, bytes, index, newText.Length)
         bytes
 
-    let cohort = "buk-0.1|projection-2|generic-ir-1|relation-1"
+    let cohort = "buk-0.1|projection-6|generic-ir-1|relation-1"
     let package = key "model"
     let moduleKey = key "model.core"
     let cell = key "model.core/cell"
@@ -130,10 +130,12 @@ module private ProjectionFixture =
                 IsCleanup = false
                 Pure = false
                 NoAlloc = false
+                NonBlocking = false
                 MayPanic = false
                 MayTrap = false
                 Execution = DirectContract
                 Relations = []
+                LockOrder = LockOrderSummary.empty
                 TakeFailureDispositions = []
                 Body = genericCallReturn privateMap }
               { DefinitionKey = privateMap
@@ -145,10 +147,12 @@ module private ProjectionFixture =
                 IsCleanup = false
                 Pure = false
                 NoAlloc = false
+                NonBlocking = false
                 MayPanic = false
                 MayTrap = false
                 Execution = DirectContract
                 Relations = []
+                LockOrder = LockOrderSummary.empty
                 TakeFailureDispositions = []
                 Body = genericReturn 0 } ]
             []
@@ -175,6 +179,7 @@ module private ProjectionFixture =
                     Representation = None
                     MoveOnlyRoot = false
                     MustDropRoot = false
+                    NoSendRoot = true
                     NoSuspendRoot = false
                     Fields =
                       [ { Name = "Value"
@@ -211,6 +216,7 @@ module private ProjectionFixture =
                           TakeFailureDispositions = []
                           Pure = false
                           NoAlloc = false
+                          NonBlocking = false
                           NoPanic = false
                           NoTrap = false
                           Execution = DirectContract
@@ -239,13 +245,16 @@ module private ProjectionFixture =
                     FailureType = None
                     Pure = false
                     NoAlloc = false
+                    NonBlocking = false
                     MayPanic = false
                     MayTrap = false
                     ActualExecution = DirectContract
                     Execution = DirectContract
+                    CExported = false
                     Ffi = None
                     UnsafeCallerObligation = false
                     Accesses = []
+                    LockOrder = LockOrderSummary.empty
                     TakeFailureDispositions = [] }
             Relations = [ relationHash ]
             GenericCapsule = None
@@ -265,13 +274,16 @@ module private ProjectionFixture =
                     FailureType = None
                     Pure = false
                     NoAlloc = false
+                    NonBlocking = false
                     MayPanic = false
                     MayTrap = false
                     ActualExecution = DirectContract
                     Execution = DirectContract
+                    CExported = false
                     Ffi = None
                     UnsafeCallerObligation = false
                     Accesses = []
+                    LockOrder = LockOrderSummary.empty
                     TakeFailureDispositions = [] }
             Relations = []
             GenericCapsule = Some capsuleHash
@@ -315,6 +327,61 @@ module private ProjectionFixture =
             Directory.Delete(root, true)
 
 type ProjectionCoreTests() =
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "AdvancedConcurrency")>]
+    member _.``projection rejects forged lock-order boundary roots``() =
+        ProjectionFixture.withBundle (fun root _ ->
+            let input = ProjectionFixture.input ()
+            let forgedPlace = { Root = ResultRoot; Path = [] }
+
+            let declarations =
+                input.Declarations
+                |> List.map (fun declaration ->
+                    match declaration.Shape with
+                    | FunctionDeclaration function' when declaration.Name = "Next" ->
+                        { declaration with
+                            Shape =
+                                FunctionDeclaration
+                                    { function' with
+                                        LockOrder =
+                                            LockOrderSummary.create [ forgedPlace ] [] false } }
+                    | _ -> declaration)
+
+            match
+                Projection.emit
+                    ProjectionFixture.trust
+                    (Path.Combine(root, "forged-lock-order.bki"))
+                    { input with Declarations = declarations }
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("callable contract", message)
+            | other -> failwithf "expected forged lock-order rejection, got %A" other)
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "AdvancedConcurrency")>]
+    member _.``projection rejects forged lock-order field paths``() =
+        ProjectionFixture.withBundle (fun root _ ->
+            let input = ProjectionFixture.input ()
+            let forgedPlace = { Root = ReceiverRoot; Path = [ "Missing" ] }
+
+            let declarations =
+                input.Declarations
+                |> List.map (fun declaration ->
+                    match declaration.Shape with
+                    | FunctionDeclaration function' when declaration.Name = "Next" ->
+                        { declaration with
+                            Shape =
+                                FunctionDeclaration
+                                    { function' with
+                                        LockOrder = LockOrderSummary.create [ forgedPlace ] [] false } }
+                    | _ -> declaration)
+
+            match
+                Projection.emit
+                    ProjectionFixture.trust
+                    (Path.Combine(root, "forged-lock-field.bki"))
+                    { input with Declarations = declarations }
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("callable contract", message)
+            | other -> failwithf "expected forged lock path rejection, got %A" other)
+
     [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
     member _.``generic StorageDestination proof survives source-free projection``() =
         let root =
@@ -1408,6 +1475,10 @@ export func Main(in: Allocator storage): i32
             Assert.Single(compilation.Conformances) |> ignore
             Assert.Equal("ItemRelation", compilation.Conformances.Head.AssociatedItems[1] |> fst)
 
+            match compilation.Contracts |> List.find (_.Name >> (=) "Cell") |> _.Shape with
+            | TypeDeclaration cell -> Assert.True cell.NoSendRoot
+            | _ -> failwith "expected Cell type contract"
+
             Assert.Equal<string list>(
                 [ "conformances"
                   "declarations"
@@ -1495,6 +1566,7 @@ export func Main(in: Allocator storage): i32
                           Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false
+                          NoSendRoot = false
                           NoSuspendRoot = false
                           Fields = []
                           Cases = [] }
@@ -2010,6 +2082,7 @@ export func Main(in: Allocator storage): i32
                                   Representation = None
                                   MoveOnlyRoot = false
                                   MustDropRoot = false
+                                  NoSendRoot = false
                                   NoSuspendRoot = false
                                   Fields = []
                                   Cases = [] } }
@@ -2077,6 +2150,29 @@ export func Main(in: Allocator storage): i32
         | [ Changed(key, [ "failure" ]) ] -> Assert.Equal(ProjectionFixture.next, key)
         | changes -> failwithf "unexpected disposition API diff: %A" changes
 
+        let lockOrderChanged =
+            before
+            |> List.map (fun declaration ->
+                if declaration.DeclarationKey = ProjectionFixture.next then
+                    match declaration.Shape with
+                    | FunctionDeclaration callable ->
+                        { declaration with
+                            Shape =
+                                FunctionDeclaration
+                                    { callable with
+                                        LockOrder =
+                                            LockOrderSummary.create
+                                                [ { Root = ReceiverRoot; Path = [] } ]
+                                                []
+                                                false } }
+                    | _ -> declaration
+                else
+                    declaration)
+
+        match Projection.semanticDiff before lockOrderChanged with
+        | [ Changed(key, [ "concurrency" ]) ] -> Assert.Equal(ProjectionFixture.next, key)
+        | changes -> failwithf "unexpected lock-order API diff: %A" changes
+
         let beforeConformance = (ProjectionFixture.input ()).Conformances
 
         let afterConformance =
@@ -2141,6 +2237,7 @@ export func Main(in: Allocator storage): i32
                               Representation = None
                               MoveOnlyRoot = false
                               MustDropRoot = false
+                              NoSendRoot = false
                               NoSuspendRoot = false
                               Fields = [ { Name = "Bytes"; TypeKey = arrayKey } ]
                               Cases = [] }
@@ -2307,6 +2404,7 @@ export func Main(in: Allocator storage): i32
                           Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false
+                          NoSendRoot = false
                           NoSuspendRoot = false
                           Fields =
                             [ { Name = "Items"
@@ -2379,6 +2477,7 @@ export func Main(in: Allocator storage): i32
                           Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false
+                          NoSendRoot = false
                           NoSuspendRoot = false
                           Fields =
                             [ { Name = "Items"
@@ -2443,6 +2542,7 @@ export func Main(in: Allocator storage): i32
                           Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false
+                          NoSendRoot = false
                           NoSuspendRoot = false
                           Fields =
                             [ { Name = "Items"
@@ -2648,6 +2748,7 @@ export func Main(in: Allocator storage): i32
                         |> Option.map _.Descriptor)
                     cyclicSubstitution.Declarations
                     cyclicSubstitution.TypeApplications
+                    Map.empty
                     cyclicSubstitution.Conformances.Head
             with
             | Error(VerificationFailed message) -> Assert.Contains("BKI202", message)
@@ -2670,6 +2771,7 @@ export func Main(in: Allocator storage): i32
                           Representation = None
                           MoveOnlyRoot = false
                           MustDropRoot = false
+                          NoSendRoot = false
                           NoSuspendRoot = false
                           Fields = []
                           Cases = [] }

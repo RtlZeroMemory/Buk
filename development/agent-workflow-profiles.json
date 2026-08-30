@@ -16,6 +16,8 @@
     "mir-verifier",
     "llvm-verifier",
     "native-run",
+    "dogfood",
+    "linux-native",
     "diff-check"
   ],
   "profiles": {
@@ -330,6 +332,28 @@
         "diff-check"
       ],
       "conditionalLanes": ["native-host"]
+    },
+    "advanced-concurrency": {
+      "implemented": true,
+      "rootSteps": [
+        "doctor",
+        "design-reference-integrity",
+        "stale-contracts",
+        "format-check",
+        "locked-restore",
+        "release-build",
+        "tests",
+        "architecture",
+        "hir-verifier",
+        "mir-verifier",
+        "llvm-verifier",
+        "native-run",
+        "dogfood",
+        "linux-native",
+        "truth",
+        "diff-check"
+      ],
+      "conditionalLanes": ["native-host", "windows-native-threading", "source-free-dogfood"]
     }
   }
 }

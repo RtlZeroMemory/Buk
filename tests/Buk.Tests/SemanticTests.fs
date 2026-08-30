@@ -835,6 +835,19 @@ type SemanticFoundationTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``pattern matching does not resurrect a consumed owner``() =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Consume(take Resource value) { value.Close(); } func Run(take Resource value): i32 { Consume(take value); return match true { true => 42, false => 0, }; } export func Main(): i32 { use value = Resource { Value: 1 }; return Run(take value); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
     member _.``generic static dispatch preserves Change authority``() =
         let source =
             "module Main; interface Bumpable { func Bump(change Self value): i32; } struct Cell { i32 Value; func Bump(change Cell value): i32 { value = Cell { Value: value.Value + 1 }; return value.Value; } } conform Cell to Bumpable; func Apply[T](change T value): i32 requires T: Bumpable { return T.Bump(change value); } export func Main(): i32 { var cell = Cell { Value: 41 }; let changed = Apply[Cell](change cell); return changed + cell.Value - 42; }"

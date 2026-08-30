@@ -6,4 +6,3 @@ module Backend =
     let renderLibrary = LlvmModule.renderLibrary
     let emitObject = LlvmModule.emitObject
     let emitLibraryObject = LlvmModule.emitLibraryObject
-    let emitTrustedLibraryObject = LlvmModule.emitTrustedLibraryObject

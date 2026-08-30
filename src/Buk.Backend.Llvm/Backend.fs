@@ -15,7 +15,7 @@ module internal LlvmLowering =
             LLVM.InitializeX86TargetMC()
             LLVM.InitializeX86AsmPrinter()
 
-    let internal withModule functionSymbols trustedPrimitives emitStartup unit action =
+    let internal withModule functionSymbols emitStartup unit action =
         if not (Abi.verify unit) then
             Error $"LLVM001 unsupported target '{unit.Abi.Target.Triple}'"
         else
@@ -46,14 +46,6 @@ module internal LlvmLowering =
                                     | Some(MirSystemBoxAllocate _)
                                     | Some(MirSystemListReserve _) -> true
                                     | _ -> false)))
-
-                    let usesRuntimeSuspend =
-                        (trustedPrimitives
-                         |> Map.exists (fun _ primitive -> primitive = Semantics.TrustedPrimitiveId.RuntimeSuspendOnce))
-                        || (mir.Functions
-                            |> List.exists (fun function' ->
-                                function'.Frame |> Option.exists (fun frame -> not frame.AwaitPoints.IsEmpty)))
-
 
                     let mirTypes =
                         mir.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
@@ -263,8 +255,12 @@ module internal LlvmLowering =
 
                             userTypes[definition.TypeId].StructSetBody(fields, false)
                         | PlannedAggregate ->
-                            userTypes[definition.TypeId]
-                                .StructSetBody(definition.Elements |> List.map llvmType |> List.toArray, false)
+                            match mirTypes[definition.TypeId].Kind with
+                            | MirAtomic payload when payload = unit.Builtins.Bool ->
+                                userTypes[definition.TypeId].StructSetBody([| context.Int8Type |], false)
+                            | _ ->
+                                userTypes[definition.TypeId]
+                                    .StructSetBody(definition.Elements |> List.map llvmType |> List.toArray, false)
 
                     let sharedControlTypes = Dictionary<TypeId, LLVMTypeRef>()
 
@@ -500,195 +496,6 @@ module internal LlvmLowering =
                         )
                         |> ignore
 
-                    let getStdHandleType =
-                        LLVMTypeRef.CreateFunction(pointerType, [| context.Int32Type |], false)
-
-                    let getStdHandle = llvmModule.AddFunction("GetStdHandle", getStdHandleType)
-
-                    let writeFileType =
-                        LLVMTypeRef.CreateFunction(
-                            context.Int32Type,
-                            [| pointerType; pointerType; context.Int32Type; pointerType; pointerType |],
-                            false
-                        )
-
-                    let writeFile = llvmModule.AddFunction("WriteFile", writeFileType)
-
-                    let getCommandLineType = LLVMTypeRef.CreateFunction(pointerType, Array.empty, false)
-                    let getCommandLine = llvmModule.AddFunction("GetCommandLineW", getCommandLineType)
-
-                    let currentProcessIdType =
-                        LLVMTypeRef.CreateFunction(context.Int32Type, Array.empty, false)
-
-                    let currentProcessId =
-                        llvmModule.AddFunction("GetCurrentProcessId", currentProcessIdType)
-
-                    let startupInfoType = context.CreateNamedStruct("buk_windows_startup_info")
-
-                    startupInfoType.StructSetBody(
-                        [| context.Int32Type
-                           pointerType
-                           pointerType
-                           pointerType
-                           context.Int32Type
-                           context.Int32Type
-                           context.Int32Type
-                           context.Int32Type
-                           context.Int32Type
-                           context.Int32Type
-                           context.Int32Type
-                           context.Int32Type
-                           context.Int16Type
-                           context.Int16Type
-                           pointerType
-                           pointerType
-                           pointerType
-                           pointerType |],
-                        false
-                    )
-
-                    let processInformationType =
-                        context.CreateNamedStruct("buk_windows_process_information")
-
-                    processInformationType.StructSetBody(
-                        [| pointerType; pointerType; context.Int32Type; context.Int32Type |],
-                        false
-                    )
-
-                    let createProcessType =
-                        LLVMTypeRef.CreateFunction(
-                            context.Int32Type,
-                            [| pointerType
-                               pointerType
-                               pointerType
-                               pointerType
-                               context.Int32Type
-                               context.Int32Type
-                               pointerType
-                               pointerType
-                               pointerType
-                               pointerType |],
-                            false
-                        )
-
-                    let createProcess = llvmModule.AddFunction("CreateProcessW", createProcessType)
-
-                    let waitForSingleObjectType =
-                        LLVMTypeRef.CreateFunction(context.Int32Type, [| pointerType; context.Int32Type |], false)
-
-                    let waitForSingleObject =
-                        llvmModule.AddFunction("WaitForSingleObject", waitForSingleObjectType)
-
-                    let getExitCodeProcessType =
-                        LLVMTypeRef.CreateFunction(context.Int32Type, [| pointerType; pointerType |], false)
-
-                    let getExitCodeProcess =
-                        llvmModule.AddFunction("GetExitCodeProcess", getExitCodeProcessType)
-
-                    let getEnvironmentVariableType =
-                        LLVMTypeRef.CreateFunction(
-                            context.Int32Type,
-                            [| pointerType; pointerType; context.Int32Type |],
-                            false
-                        )
-
-                    let getEnvironmentVariable =
-                        llvmModule.AddFunction("GetEnvironmentVariableW", getEnvironmentVariableType)
-
-                    let commandLineToArgvType =
-                        LLVMTypeRef.CreateFunction(pointerType, [| pointerType; pointerType |], false)
-
-                    let commandLineToArgv =
-                        llvmModule.AddFunction("CommandLineToArgvW", commandLineToArgvType)
-
-                    let mutable processArguments =
-                        llvmModule.AddGlobal(pointerType, "buk_process_arguments")
-
-                    processArguments.Linkage <- LLVMLinkage.LLVMPrivateLinkage
-                    processArguments.Initializer <- LLVMValueRef.CreateConstNull(pointerType)
-
-                    let mutable processArgumentCount =
-                        llvmModule.AddGlobal(context.Int64Type, "buk_process_argument_count")
-
-                    processArgumentCount.Linkage <- LLVMLinkage.LLVMPrivateLinkage
-                    processArgumentCount.Initializer <- LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false)
-
-                    let mutable processArgumentsReady =
-                        llvmModule.AddGlobal(context.Int1Type, "buk_process_arguments_ready")
-
-                    processArgumentsReady.Linkage <- LLVMLinkage.LLVMPrivateLinkage
-                    processArgumentsReady.Initializer <- LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false)
-
-                    let stringLengthType =
-                        LLVMTypeRef.CreateFunction(context.Int32Type, [| pointerType |], false)
-
-                    let stringLength = llvmModule.AddFunction("lstrlenW", stringLengthType)
-
-                    let createFileType =
-                        LLVMTypeRef.CreateFunction(
-                            pointerType,
-                            [| pointerType
-                               context.Int32Type
-                               context.Int32Type
-                               pointerType
-                               context.Int32Type
-                               context.Int32Type
-                               pointerType |],
-                            false
-                        )
-
-                    let createFile = llvmModule.AddFunction("CreateFileW", createFileType)
-                    let readFile = llvmModule.AddFunction("ReadFile", writeFileType)
-
-                    let findFirstFileType =
-                        LLVMTypeRef.CreateFunction(pointerType, [| pointerType; pointerType |], false)
-
-                    let findFirstFile = llvmModule.AddFunction("FindFirstFileW", findFirstFileType)
-
-                    let findNextFileType =
-                        LLVMTypeRef.CreateFunction(context.Int32Type, [| pointerType; pointerType |], false)
-
-                    let findNextFile = llvmModule.AddFunction("FindNextFileW", findNextFileType)
-
-                    let closeHandleType =
-                        LLVMTypeRef.CreateFunction(context.Int32Type, [| pointerType |], false)
-
-                    let closeHandle = llvmModule.AddFunction("CloseHandle", closeHandleType)
-                    let findClose = llvmModule.AddFunction("FindClose", closeHandleType)
-
-                    let getLastErrorType =
-                        LLVMTypeRef.CreateFunction(context.Int32Type, Array.empty, false)
-
-                    let getLastError = llvmModule.AddFunction("GetLastError", getLastErrorType)
-
-                    let setLastErrorType =
-                        LLVMTypeRef.CreateFunction(context.VoidType, [| context.Int32Type |], false)
-
-                    let setLastError = llvmModule.AddFunction("SetLastError", setLastErrorType)
-
-                    let systemTimeType =
-                        LLVMTypeRef.CreateFunction(context.VoidType, [| pointerType |], false)
-
-                    let getSystemTime =
-                        llvmModule.AddFunction("GetSystemTimeAsFileTime", systemTimeType)
-
-                    let performanceCounterType =
-                        LLVMTypeRef.CreateFunction(context.Int32Type, [| pointerType |], false)
-
-                    let queryPerformanceCounter =
-                        llvmModule.AddFunction("QueryPerformanceCounter", performanceCounterType)
-
-                    let queryPerformanceFrequency =
-                        llvmModule.AddFunction("QueryPerformanceFrequency", performanceCounterType)
-
-                    let switchToThreadType =
-                        LLVMTypeRef.CreateFunction(context.Int32Type, Array.empty, false)
-
-                    let switchToThread =
-                        if usesRuntimeSuspend then
-                            Some(llvmModule.AddFunction("SwitchToThread", switchToThreadType))
-                        else
-                            None
 
                     let zero32 = LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
 
@@ -1109,6 +916,26 @@ module internal LlvmLowering =
 
                             exitTypes.Add(exit.FunctionId, exitType)
 
+                    let callableExitTypes = Dictionary<TypeId, LLVMTypeRef>()
+
+                    for definition in mir.Types do
+                        match definition.Kind with
+                        | MirCallable contract ->
+                            let exitType =
+                                context.CreateNamedStruct($"buk_callable_exit_{TypeId.value definition.TypeId}")
+
+                            exitType.StructSetBody(
+                                [| yield context.Int8Type
+                                   yield llvmType contract.ResultType
+                                   match contract.FailureType with
+                                   | Some failure -> yield llvmType failure
+                                   | None -> () |],
+                                false
+                            )
+
+                            callableExitTypes.Add(definition.TypeId, exitType)
+                        | _ -> ()
+
                     let nativeSymbols =
                         Dictionary<string, LLVMValueRef * LLVMTypeRef>(StringComparer.Ordinal)
 
@@ -1348,6 +1175,8 @@ module internal LlvmLowering =
                         mir.Functions |> List.map (fun value -> value.FunctionId, value) |> Map.ofList
 
                     let mutable invokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
+                    let mutable nativeThreadThunkIndex = 0
+                    let callableAdapters = Dictionary<FunctionId * TypeId, LLVMValueRef>()
                     let stringLiterals = Dictionary<string, LLVMValueRef>(StringComparer.Ordinal)
 
                     let stringLiteral (bytes: byte array) =
@@ -1415,6 +1244,11 @@ module internal LlvmLowering =
                                     fieldIndexes[field],
                                     "field_address"
                                 )
+                        | MirClosedThunk _
+                        | MirFunctionAddress _ ->
+                            let storage = builder.BuildAlloca(llvmType value.Type, "scoped_callable")
+                            builder.BuildStore(emitValue locals value, storage) |> ignore
+                            storage
                         | _ -> invalidOp "verified Change argument is not an addressable place"
 
                     and emitValue (locals: Dictionary<LocalId, LLVMValueRef>) (value: MirValue) =
@@ -1822,9 +1656,294 @@ module internal LlvmLowering =
                         | MirUnitConstant -> LLVMValueRef.CreateConstNamedStruct(unitType, [||])
                         | MirLoadLocal local ->
                             builder.BuildLoad2(llvmType value.Type, locals[local], $"load_{LocalId.value local}")
+                        | MirAtomicOperation(operation, operands) ->
+                            let ordering (operand: MirValue) =
+                                let operand =
+                                    match operand.Kind with
+                                    | MirPass(_, _, _, _, passed) -> passed
+                                    | _ -> operand
+
+                                match operand.Kind with
+                                | MirSumCase(_, caseId, []) ->
+                                    let case: MirCaseDefinition =
+                                        mirTypes[operand.Type].Cases
+                                        |> List.find (fun candidate -> candidate.CaseId = caseId)
+
+                                    match case.Name with
+                                    | "Relaxed" -> LLVMAtomicOrdering.LLVMAtomicOrderingMonotonic
+                                    | "Acquire" -> LLVMAtomicOrdering.LLVMAtomicOrderingAcquire
+                                    | "Release" -> LLVMAtomicOrdering.LLVMAtomicOrderingRelease
+                                    | "AcqRel" -> LLVMAtomicOrdering.LLVMAtomicOrderingAcquireRelease
+                                    | "SeqCst" -> LLVMAtomicOrdering.LLVMAtomicOrderingSequentiallyConsistent
+                                    | _ -> invalidOp "verified atomic operation has an unknown memory order"
+                                | _ -> invalidOp "verified atomic operation requires a constant memory order"
+
+                            let atomicAddress (receiver: MirValue) =
+                                match layoutsByType[receiver.Type].Representation with
+                                | PlannedAddress payload ->
+                                    builder.BuildStructGEP2(
+                                        llvmType payload,
+                                        emitValue locals receiver,
+                                        0u,
+                                        "atomic_value_address"
+                                    )
+                                | _ ->
+                                    builder.BuildStructGEP2(
+                                        llvmType receiver.Type,
+                                        addressOf locals receiver,
+                                        0u,
+                                        "atomic_value_address"
+                                    )
+
+                            let rec atomicPayload typeId =
+                                match mirTypes[typeId].Kind with
+                                | MirAtomic payload -> payload
+                                | MirView owner
+                                | MirMutView owner -> atomicPayload owner
+                                | _ -> invalidOp "verified atomic receiver lacks an Atomic payload"
+
+                            let atomicStorageType payload =
+                                if payload = unit.Builtins.Bool then context.Int8Type else llvmType payload
+
+                            let toAtomic payload value =
+                                let emitted = emitValue locals value
+                                if payload = unit.Builtins.Bool then
+                                    builder.BuildZExt(emitted, context.Int8Type, "atomic_bool_store")
+                                else
+                                    emitted
+
+                            let fromAtomic payload emitted =
+                                if payload = unit.Builtins.Bool then
+                                    builder.BuildTrunc(emitted, context.Int1Type, "atomic_bool_load")
+                                else
+                                    emitted
+
+                            let taggedPayload name payload =
+                                let definition = mirTypes[value.Type]
+                                let case: MirCaseDefinition =
+                                    definition.Cases
+                                    |> List.find (fun candidate -> candidate.Name = name)
+
+                                builder.BuildInsertValue(
+                                    builder.BuildInsertValue(
+                                        (llvmType value.Type).Undef,
+                                        LLVMValueRef.CreateConstInt(
+                                            context.Int32Type,
+                                            uint64 (uint32 caseTags[case.CaseId]),
+                                            false
+                                        ),
+                                        tagIndexes[value.Type],
+                                        "atomic_result_tag"
+                                    ),
+                                    payload,
+                                    fieldIndexes[case.Fields.Head.FieldId],
+                                    "atomic_result_payload"
+                                )
+
+                            match operation, operands with
+                            | Buk.Semantics.AtomicIsAlwaysLockFree, [] ->
+                                LLVMValueRef.CreateConstInt(context.Int1Type, 1UL, false)
+                            | Buk.Semantics.AtomicCreate, [ initial ] ->
+                                let payload = atomicPayload value.Type
+                                builder.BuildInsertValue(
+                                    (llvmType value.Type).Undef,
+                                    toAtomic payload initial,
+                                    0u,
+                                    "atomic_create"
+                                )
+                            | Buk.Semantics.AtomicLoad, [ receiver; order ] ->
+                                let payload = atomicPayload receiver.Type
+                                let loaded =
+                                    builder.BuildLoad2(atomicStorageType payload, atomicAddress receiver, "atomic_load")
+
+                                LLVM.SetOrdering(loaded, ordering order)
+                                fromAtomic payload loaded
+                            | Buk.Semantics.AtomicStore, [ receiver; desired; order ] ->
+                                let payload = atomicPayload receiver.Type
+                                let stored = builder.BuildStore(toAtomic payload desired, atomicAddress receiver)
+                                LLVM.SetOrdering(stored, ordering order)
+                                unitType.Undef
+                            | Buk.Semantics.AtomicExchange, [ receiver; desired; order ] ->
+                                let payload = atomicPayload receiver.Type
+                                builder.BuildAtomicRMW(
+                                    LLVMAtomicRMWBinOp.LLVMAtomicRMWBinOpXchg,
+                                    atomicAddress receiver,
+                                    toAtomic payload desired,
+                                    ordering order,
+                                    false
+                                )
+                                |> fromAtomic payload
+                            | Buk.Semantics.AtomicFetchAdd, [ receiver; increment; order ] ->
+                                builder.BuildAtomicRMW(
+                                    LLVMAtomicRMWBinOp.LLVMAtomicRMWBinOpAdd,
+                                    atomicAddress receiver,
+                                    emitValue locals increment,
+                                    ordering order,
+                                    false
+                                )
+                            | (Buk.Semantics.AtomicCompareExchange | Buk.Semantics.AtomicCompareExchangeWeak),
+                              [ receiver; expected; desired; successOrder; failureOrder ] ->
+                                let payload = atomicPayload receiver.Type
+                                let expectedPhysical = toAtomic payload expected
+                                let exchanged: LLVMValueRef =
+                                    LLVM.BuildAtomicCmpXchg(
+                                        LLVMBuilderRef.op_Implicit builder,
+                                        LLVMValueRef.op_Implicit (atomicAddress receiver),
+                                        LLVMValueRef.op_Implicit expectedPhysical,
+                                        LLVMValueRef.op_Implicit (toAtomic payload desired),
+                                        ordering successOrder,
+                                        ordering failureOrder,
+                                        0
+                                    )
+                                    |> LLVMValueRef.op_Implicit
+
+                                if operation = Buk.Semantics.AtomicCompareExchangeWeak then
+                                    LLVM.SetWeak(exchanged, 1)
+
+                                let observedPhysical = builder.BuildExtractValue(exchanged, 0u, "atomic_observed")
+                                let observed = fromAtomic payload observedPhysical
+                                let succeeded = builder.BuildExtractValue(exchanged, 1u, "atomic_exchanged")
+                                let exchangedResult = taggedPayload "Exchanged" observed
+                                let mismatchResult = taggedPayload "Mismatch" observed
+
+                                let failedResult =
+                                    if operation = Buk.Semantics.AtomicCompareExchangeWeak then
+                                        builder.BuildSelect(
+                                            builder.BuildICmp(
+                                                LLVMIntPredicate.LLVMIntEQ,
+                                                observedPhysical,
+                                                expectedPhysical,
+                                                "atomic_spurious"
+                                            ),
+                                            taggedPayload "Spurious" observed,
+                                            mismatchResult,
+                                            "atomic_weak_failure"
+                                        )
+                                    else
+                                        mismatchResult
+
+                                builder.BuildSelect(succeeded, exchangedResult, failedResult, "atomic_result")
+                            | _ -> invalidOp "verified atomic operation has malformed operands"
                         | MirFunctionAddress target ->
                             if value.Type = unit.Builtins.USize then
                                 builder.BuildPtrToInt(fst functions[target], context.Int64Type, "function_address")
+                            elif
+                                match mirTypes[value.Type].Kind with
+                                | MirCallable _ -> true
+                                | _ -> false
+                            then
+                                let contract =
+                                    match mirTypes[value.Type].Kind with
+                                    | MirCallable contract -> contract
+                                    | _ -> invalidOp "verified callable address lacks callable type"
+
+                                let adapter =
+                                    match callableAdapters.TryGetValue((target, value.Type)) with
+                                    | true, adapter -> adapter
+                                    | _ ->
+                                        let returnType = callableExitTypes[value.Type]
+
+                                        let adapterType =
+                                            LLVMTypeRef.CreateFunction(
+                                                returnType,
+                                                [| yield pointerType
+                                                   yield!
+                                                       List.zip contract.ParameterModes contract.ParameterTypes
+                                                       |> List.map (fun (mode, typeId) ->
+                                                           if mode = Change then pointerType else llvmType typeId) |],
+                                                false
+                                            )
+
+                                        let adapter =
+                                            llvmModule.AddFunction(
+                                                $"buk_callable_adapter_{FunctionId.value target}_{TypeId.value value.Type}",
+                                                adapterType
+                                            )
+
+                                        let parentBlock = builder.InsertBlock
+                                        let entry = context.AppendBasicBlock(adapter, "entry")
+                                        builder.PositionAtEnd entry
+                                        let targetFunction, targetType = functions[target]
+
+                                        let called =
+                                            builder.BuildCall2(
+                                                targetType,
+                                                targetFunction,
+                                                [| for index in 0 .. contract.ParameterTypes.Length - 1 do
+                                                       yield adapter.GetParam(uint32 (index + 1)) |],
+                                                "callable_target"
+                                            )
+
+                                        let targetExit = exits[target]
+                                        let mutable outcome = returnType.Undef
+
+                                        let tag, success, failure =
+                                            if targetExit.FailureType.IsNone && not targetExit.MayPanic then
+                                                LLVMValueRef.CreateConstInt(context.Int8Type, 0UL, false), called, None
+                                            else
+                                                let rawTag =
+                                                    builder.BuildExtractValue(called, 0u, "callable_target_tag")
+
+                                                let tag =
+                                                    if rawTag.TypeOf = context.Int8Type then
+                                                        rawTag
+                                                    else
+                                                        builder.BuildZExt(
+                                                            rawTag,
+                                                            context.Int8Type,
+                                                            "callable_target_tag8"
+                                                        )
+
+                                                let success =
+                                                    builder.BuildExtractValue(called, 1u, "callable_target_success")
+
+                                                let failure =
+                                                    if targetExit.FailureType.IsSome then
+                                                        Some(
+                                                            builder.BuildExtractValue(
+                                                                called,
+                                                                2u,
+                                                                "callable_target_failure"
+                                                            )
+                                                        )
+                                                    else
+                                                        None
+
+                                                tag, success, failure
+
+                                        outcome <- builder.BuildInsertValue(outcome, tag, 0u, "callable_outcome_tag")
+
+                                        outcome <-
+                                            builder.BuildInsertValue(outcome, success, 1u, "callable_outcome_success")
+
+                                        failure
+                                        |> Option.iter (fun failed ->
+                                            outcome <-
+                                                builder.BuildInsertValue(
+                                                    outcome,
+                                                    failed,
+                                                    2u,
+                                                    "callable_outcome_failure"
+                                                ))
+
+                                        builder.BuildRet outcome |> ignore
+                                        builder.PositionAtEnd parentBlock
+                                        callableAdapters.Add((target, value.Type), adapter)
+                                        adapter
+
+                                let callable = llvmType value.Type
+
+                                builder.BuildInsertValue(
+                                    builder.BuildInsertValue(
+                                        callable.Undef,
+                                        builder.BuildPointerCast(adapter, pointerType, "callable_function"),
+                                        0u,
+                                        "callable_with_function"
+                                    ),
+                                    LLVMValueRef.CreateConstPointerNull(pointerType),
+                                    1u,
+                                    "callable"
+                                )
                             else
                                 fst functions[target]
                         | MirTransfer(_, None, transferred) -> emitValue locals transferred
@@ -2098,17 +2217,179 @@ module internal LlvmLowering =
                                         $"owned_array_{index}"
                                     ))
                                 (llvmType value.Type).Undef
-                        | MirClosedThunk(_, captures, _, _) ->
-                            captures
-                            |> List.fold
-                                (fun environment (field, capture) ->
+                        | MirClosedThunk(target, captures, _, _) ->
+                            match mirTypes[value.Type].Kind with
+                            | MirCallable contract ->
+                                let captureArgument (capture: MirValue) =
+                                    match capture.Kind with
+                                    | MirPass(_, Change, _, _, passed) -> addressOf locals passed
+                                    | MirPass(_, _, _, _, passed) -> emitValue locals passed
+                                    | _ -> invalidOp "verified callable capture has no passing mode"
+
+                                let captured = captures |> List.map (snd >> captureArgument)
+
+                                let environmentType =
+                                    context.GetStructType(captured |> List.map _.TypeOf |> List.toArray, false)
+
+                                let environment = builder.BuildAlloca(environmentType, "callable_environment")
+
+                                captured
+                                |> List.iteri (fun index capture ->
+                                    builder.BuildStore(
+                                        capture,
+                                        builder.BuildStructGEP2(
+                                            environmentType,
+                                            environment,
+                                            uint32 index,
+                                            "callable_capture"
+                                        )
+                                    )
+                                    |> ignore)
+
+                                nativeThreadThunkIndex <- nativeThreadThunkIndex + 1
+
+                                let adapterType =
+                                    LLVMTypeRef.CreateFunction(
+                                        callableExitTypes[value.Type],
+                                        [| yield pointerType
+                                           yield!
+                                               List.zip contract.ParameterModes contract.ParameterTypes
+                                               |> List.map (fun (mode, typeId) ->
+                                                   if mode = Change then pointerType else llvmType typeId) |],
+                                        false
+                                    )
+
+                                let adapter =
+                                    llvmModule.AddFunction($"buk_callable_{nativeThreadThunkIndex}", adapterType)
+
+                                let parentBlock = builder.InsertBlock
+                                let entry = context.AppendBasicBlock(adapter, "entry")
+                                builder.PositionAtEnd entry
+                                let targetFunction, targetType = functions[target]
+
+                                let captureValues =
+                                    captured
+                                    |> List.mapi (fun index capture ->
+                                        builder.BuildLoad2(
+                                            capture.TypeOf,
+                                            builder.BuildStructGEP2(
+                                                environmentType,
+                                                adapter.GetParam(0u),
+                                                uint32 index,
+                                                "callable_capture_address"
+                                            ),
+                                            "callable_capture_value"
+                                        ))
+
+                                let called =
+                                    builder.BuildCall2(
+                                        targetType,
+                                        targetFunction,
+                                        [| yield! captureValues
+                                           for index in 0 .. contract.ParameterTypes.Length - 1 do
+                                               yield adapter.GetParam(uint32 (index + 1)) |],
+                                        "callable_body"
+                                    )
+
+                                let returnType = callableExitTypes[value.Type]
+                                let targetExit = exits[target]
+                                let mutable outcome = returnType.Undef
+
+                                let tag, success, failure =
+                                    if targetExit.FailureType.IsNone && not targetExit.MayPanic then
+                                        LLVMValueRef.CreateConstInt(context.Int8Type, 0UL, false), called, None
+                                    else
+                                        let rawTag = builder.BuildExtractValue(called, 0u, "callable_body_tag")
+
+                                        let tag =
+                                            if rawTag.TypeOf = context.Int8Type then
+                                                rawTag
+                                            else
+                                                builder.BuildZExt(rawTag, context.Int8Type, "callable_body_tag8")
+
+                                        let success = builder.BuildExtractValue(called, 1u, "callable_body_success")
+
+                                        let failure =
+                                            if targetExit.FailureType.IsSome then
+                                                Some(builder.BuildExtractValue(called, 2u, "callable_body_failure"))
+                                            else
+                                                None
+
+                                        tag, success, failure
+
+                                outcome <- builder.BuildInsertValue(outcome, tag, 0u, "callable_outcome_tag")
+                                outcome <- builder.BuildInsertValue(outcome, success, 1u, "callable_outcome_success")
+
+                                failure
+                                |> Option.iter (fun failed ->
+                                    outcome <-
+                                        builder.BuildInsertValue(outcome, failed, 2u, "callable_outcome_failure"))
+
+                                builder.BuildRet outcome |> ignore
+                                builder.PositionAtEnd parentBlock
+
+                                builder.BuildInsertValue(
                                     builder.BuildInsertValue(
-                                        environment,
-                                        emitValue locals capture,
-                                        fieldIndexes[field],
-                                        "closed_thunk_capture"
-                                    ))
-                                (llvmType value.Type).Undef
+                                        (llvmType value.Type).Undef,
+                                        builder.BuildPointerCast(adapter, pointerType, "callable_function"),
+                                        0u,
+                                        "callable_with_function"
+                                    ),
+                                    builder.BuildPointerCast(environment, pointerType, "callable_environment_pointer"),
+                                    1u,
+                                    "callable"
+                                )
+                            | _ ->
+                                captures
+                                |> List.fold
+                                    (fun environment (field, capture) ->
+                                        builder.BuildInsertValue(
+                                            environment,
+                                            emitValue locals capture,
+                                            fieldIndexes[field],
+                                            "closed_thunk_capture"
+                                        ))
+                                    (llvmType value.Type).Undef
+                        | MirCallableCall(callable, arguments) ->
+                            let callableTypeId = callable.Type
+
+                            let contract =
+                                match mirTypes[callableTypeId].Kind with
+                                | MirCallable contract -> contract
+                                | _ -> invalidOp "verified callable invocation lacks callable type"
+
+                            let callable = emitValue locals callable
+                            let functionPointer = builder.BuildExtractValue(callable, 0u, "callable_function")
+                            let environment = builder.BuildExtractValue(callable, 1u, "callable_environment")
+
+                            let callableType =
+                                LLVMTypeRef.CreateFunction(
+                                    callableExitTypes[callableTypeId],
+                                    [| yield pointerType
+                                       yield!
+                                           List.zip contract.ParameterModes contract.ParameterTypes
+                                           |> List.map (fun (mode, typeId) ->
+                                               if mode = Change then pointerType else llvmType typeId) |],
+                                    false
+                                )
+
+                            let argument (argument: MirValue) =
+                                match argument.Kind with
+                                | MirPass(index, Change, _, _, passed) -> index, addressOf locals passed
+                                | MirPass(index, _, _, _, passed) -> index, emitValue locals passed
+                                | _ -> invalidOp "verified callable argument has no passing mode"
+
+                            let ordered = arguments |> List.map argument |> List.sortBy fst |> List.map snd
+
+                            let outcome =
+                                builder.BuildCall2(
+                                    callableType,
+                                    builder.BuildPointerCast(functionPointer, pointerType, "callable_target"),
+                                    [| yield environment; yield! ordered |],
+                                    "callable_call"
+                                )
+
+                            builder.BuildExtractValue(outcome, 1u, "callable_success")
                         | MirCall(target, arguments) ->
                             let functionValue, functionType = functions[target]
 
@@ -2239,9 +2520,29 @@ module internal LlvmLowering =
                         | MirUnary(MirNot, operand) -> builder.BuildNot(emitValue locals operand, "not")
                         | MirUnary(MirUSizeFromU8, operand) ->
                             builder.BuildZExt(emitValue locals operand, context.Int64Type, "usize_from_u8")
+                        | MirUnary(MirUSizeFromU32, operand) ->
+                            builder.BuildZExt(emitValue locals operand, context.Int64Type, "usize_from_u32")
+                        | MirUnary(MirU32TruncateUSize, operand) ->
+                            builder.BuildTrunc(emitValue locals operand, context.Int32Type, "u32_truncate_usize")
+                        | MirUnary(MirU16FromU8, operand) ->
+                            builder.BuildZExt(emitValue locals operand, context.Int16Type, "u16_from_u8")
+                        | MirUnary(MirI32TruncateU32, operand) -> emitValue locals operand
+                        | MirUnary(MirCSizeFromUSize, operand) -> emitValue locals operand
+                        | MirUnary(MirUSizeTruncateI64, operand) -> emitValue locals operand
+                        | MirUnary(MirNullPointer, operand) ->
+                            emitValue locals operand |> ignore
+                            LLVMValueRef.CreateConstNull(llvmType value.Type)
+                        | MirUnary(MirPointerNullable, operand) -> emitValue locals operand
+                        | MirUnary(MirPointerIsNotNull, operand) ->
+                            builder.BuildICmp(
+                                LLVMIntPredicate.LLVMIntNE,
+                                emitValue locals operand,
+                                LLVMValueRef.CreateConstNull(llvmType operand.Type),
+                                "pointer_is_not_null"
+                            )
                         | MirUnary(MirViewRead, operand) ->
                             builder.BuildLoad2(llvmType value.Type, emitValue locals operand, "view_read")
-                        | MirUnary((MirPointerRead | MirOutTake | MirAssumeInit), operand) ->
+                        | MirUnary((MirPointerRead | MirPointerTake | MirOutTake | MirAssumeInit), operand) ->
                             builder.BuildLoad2(llvmType value.Type, emitValue locals operand, "raw_pointer_read")
                         | MirUnary(MirPointerReinterpret, operand) -> emitValue locals operand
                         | MirUnary(MirAssumeNonNull, operand) -> emitValue locals operand
@@ -2264,6 +2565,16 @@ module internal LlvmLowering =
                             builder.BuildExtractValue(emitValue locals operand, 1u, "span_count")
                         | MirUnary((MirSpanAsPointer | MirMutableSpanAsPointer), operand) ->
                             builder.BuildExtractValue(emitValue locals operand, 0u, "span_address")
+                        | MirUnary(MirOwnedArrayAsPointer, operand) ->
+                            let owner =
+                                unit.Layout.StorageOwners
+                                |> List.find (fun owner -> owner.TypeId = operand.Type)
+
+                            builder.BuildExtractValue(
+                                emitValue locals operand,
+                                owner.BackingPointerIndex,
+                                "owned_array_stable_address"
+                            )
                         | MirUnary(MirStringAsBytes, operand) ->
                             let text = emitValue locals operand
 
@@ -2620,6 +2931,439 @@ module internal LlvmLowering =
                             result.AddIncoming([| selected; empty |], [| hasItemBlock; emptyBlock |], 2u)
                             result
                         | MirUnary(MirListNext, _) -> invalidOp "verified consuming iterator Next has no mutable local"
+                        | MirUnary(MirThreadSpawn, ({ Kind = MirClosedThunk(target, captures, _, _) } as work)) ->
+                            let sumCase typeId name payload =
+                                let case = mirTypes[typeId].Cases |> List.find (fun case -> case.Name = name)
+
+                                let tagged =
+                                    builder.BuildInsertValue(
+                                        (llvmType typeId).Undef,
+                                        LLVMValueRef.CreateConstInt(
+                                            context.Int32Type,
+                                            uint64 (uint32 caseTags[case.CaseId]),
+                                            false
+                                        ),
+                                        tagIndexes[typeId],
+                                        $"thread_{name}_tag"
+                                    )
+
+                                List.zip case.Fields payload
+                                |> List.fold
+                                    (fun aggregate (field, item) ->
+                                        builder.BuildInsertValue(
+                                            aggregate,
+                                            item,
+                                            fieldIndexes[field.FieldId],
+                                            $"thread_{name}_payload"
+                                        ))
+                                    tagged
+
+                            let spawnDefinition = mirTypes[value.Type]
+
+                            let startedCase =
+                                spawnDefinition.Cases |> List.find (fun case -> case.Name = "Started")
+
+                            let notStartedCase =
+                                spawnDefinition.Cases |> List.find (fun case -> case.Name = "NotStarted")
+
+                            let handleType = startedCase.Fields.Head.Type
+                            let handleDefinition = mirTypes[handleType]
+
+                            let storageType =
+                                match handleDefinition.Kind with
+                                | MirOpaque representation -> representation
+                                | _ -> invalidOp "verified ThreadHandle is not opaque"
+
+                            let storageDefinition = mirTypes[storageType]
+
+                            let handleArguments =
+                                mir.TypeApplications
+                                |> List.find (fun application -> application.TypeId = handleType)
+                                |> _.Arguments
+
+                            let outcomeType =
+                                mir.TypeApplications
+                                |> List.find (fun application ->
+                                    application.Arguments = handleArguments
+                                    && mirTypes[application.TypeId].Name = "ThreadOutcome")
+                                |> _.TypeId
+
+                            let startFailureType = notStartedCase.Fields.Head.Type
+                            let startFailureDefinition = mirTypes[startFailureType]
+
+                            let captureArgument (_, capture: MirValue) =
+                                match capture.Kind with
+                                | MirPass(_, _, _, _, passed) -> emitValue locals passed
+                                | _ -> invalidOp "verified Thread.Spawn capture has no passing mode"
+
+                            let arguments = captures |> List.map captureArgument
+                            let targetValue, targetType = functions[target]
+
+                            let environmentType =
+                                context.GetStructType(
+                                    [| yield llvmType outcomeType; yield! arguments |> List.map _.TypeOf |],
+                                    false
+                                )
+
+                            let heap =
+                                if windowsTarget then
+                                    builder.BuildCall2(getProcessHeapType, getProcessHeap, Array.empty, "thread_heap")
+                                else
+                                    LLVMValueRef.CreateConstIntToPtr(
+                                        LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                        pointerType
+                                    )
+
+                            let environment = allocateHeap heap environmentType.SizeOf "thread_environment"
+                            let resultAddress = builder.BuildAlloca(llvmType value.Type, "thread_spawn_result")
+
+                            let allocationReady =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_allocated")
+
+                            let notAllocated =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_not_allocated")
+
+                            let continuation =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_spawn_continue")
+
+                            let notStarted error =
+                                let failure =
+                                    startFailureDefinition.Fields
+                                    |> List.fold
+                                        (fun aggregate field ->
+                                            let fieldValue =
+                                                match field.Name with
+                                                | "Work" -> emitValue locals work
+                                                | "Error" -> error
+                                                | _ -> invalidOp "verified ThreadStartFailure has an unknown field"
+
+                                            builder.BuildInsertValue(
+                                                aggregate,
+                                                fieldValue,
+                                                fieldIndexes[field.FieldId],
+                                                "thread_start_failure"
+                                            ))
+                                        (llvmType startFailureType).Undef
+
+                                sumCase value.Type "NotStarted" [ failure ]
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntNE,
+                                    environment,
+                                    LLVMValueRef.CreateConstNull(pointerType),
+                                    "thread_environment_allocated"
+                                ),
+                                allocationReady,
+                                notAllocated
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd notAllocated
+                            builder.BuildStore(notStarted zero32, resultAddress) |> ignore
+                            builder.BuildBr continuation |> ignore
+                            builder.PositionAtEnd allocationReady
+
+                            arguments
+                            |> List.iteri (fun index argument ->
+                                builder.BuildStore(
+                                    argument,
+                                    builder.BuildStructGEP2(
+                                        environmentType,
+                                        environment,
+                                        uint32 (index + 1),
+                                        "thread_capture"
+                                    )
+                                )
+                                |> ignore)
+
+                            nativeThreadThunkIndex <- nativeThreadThunkIndex + 1
+
+                            let callbackType =
+                                LLVMTypeRef.CreateFunction(
+                                    (if windowsTarget then context.Int32Type else pointerType),
+                                    [| pointerType |],
+                                    false
+                                )
+
+                            let callback =
+                                llvmModule.AddFunction($"buk_thread_{nativeThreadThunkIndex}", callbackType)
+
+                            let parentBlock = builder.InsertBlock
+                            let callbackEntry = context.AppendBasicBlock(callback, "entry")
+                            builder.PositionAtEnd callbackEntry
+
+                            let callbackArguments =
+                                arguments
+                                |> List.mapi (fun index argument ->
+                                    builder.BuildLoad2(
+                                        argument.TypeOf,
+                                        builder.BuildStructGEP2(
+                                            environmentType,
+                                            callback.GetParam(0u),
+                                            uint32 (index + 1),
+                                            "thread_capture_address"
+                                        ),
+                                        "thread_capture_value"
+                                    ))
+                                |> List.toArray
+
+                            let called =
+                                builder.BuildCall2(targetType, targetValue, callbackArguments, "thread_work")
+
+                            let targetExit = exits[target]
+
+                            let completedValue, failureValue, panicked =
+                                if targetExit.FailureTag.IsNone && not targetExit.MayPanic then
+                                    called, None, None
+                                else
+                                    let tag = builder.BuildExtractValue(called, 0u, "thread_work_tag")
+                                    let completed = builder.BuildExtractValue(called, 1u, "thread_work_result")
+
+                                    let failure =
+                                        targetExit.FailureTag
+                                        |> Option.map (fun failureTag ->
+                                            builder.BuildICmp(
+                                                LLVMIntPredicate.LLVMIntEQ,
+                                                tag,
+                                                tagValue targetExit failureTag,
+                                                "thread_work_failed"
+                                            ),
+                                            builder.BuildExtractValue(called, 2u, "thread_work_failure"))
+
+                                    let panic =
+                                        targetExit.PanicTag
+                                        |> Option.map (fun panicTag ->
+                                            builder.BuildICmp(
+                                                LLVMIntPredicate.LLVMIntEQ,
+                                                tag,
+                                                tagValue targetExit panicTag,
+                                                "thread_work_panicked"
+                                            ))
+
+                                    completed, failure, panic
+
+                            let mutable outcome = sumCase outcomeType "Completed" [ completedValue ]
+
+                            match failureValue with
+                            | Some(condition, failed) ->
+                                outcome <-
+                                    builder.BuildSelect(
+                                        condition,
+                                        sumCase outcomeType "Failed" [ failed ],
+                                        outcome,
+                                        "thread_terminal_failure"
+                                    )
+                            | None -> ()
+
+                            match panicked with
+                            | Some condition ->
+                                outcome <-
+                                    builder.BuildSelect(
+                                        condition,
+                                        sumCase outcomeType "Panicked" [ zero32 ],
+                                        outcome,
+                                        "thread_terminal_panic"
+                                    )
+                            | None -> ()
+
+                            builder.BuildStore(
+                                outcome,
+                                builder.BuildStructGEP2(
+                                    environmentType,
+                                    callback.GetParam(0u),
+                                    0u,
+                                    "thread_outcome_address"
+                                )
+                            )
+                            |> ignore
+
+                            if windowsTarget then
+                                builder.BuildRet(zero32) |> ignore
+                            else
+                                builder.BuildRet(LLVMValueRef.CreateConstNull(pointerType)) |> ignore
+
+                            builder.PositionAtEnd parentBlock
+
+                            let nativeThreadStartType =
+                                LLVMTypeRef.CreateFunction(context.Int64Type, [| pointerType; pointerType |], false)
+
+                            let nativeThreadStart =
+                                let existing = llvmModule.GetNamedFunction("BukThreadStartRaw")
+
+                                if existing.Handle = IntPtr.Zero then
+                                    llvmModule.AddFunction("BukThreadStartRaw", nativeThreadStartType)
+                                else
+                                    existing
+
+                            let native =
+                                builder.BuildCall2(
+                                    nativeThreadStartType,
+                                    nativeThreadStart,
+                                    [| callback; environment |],
+                                    "thread_start"
+                                )
+
+                            let started = context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_started")
+
+                            let startFailed =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_start_failed")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, native, zero64, "thread_did_start"),
+                                started,
+                                startFailed
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd startFailed
+                            freeHeap heap environment
+
+                            let nativeThreadStartErrorType =
+                                LLVMTypeRef.CreateFunction(context.Int32Type, [||], false)
+
+                            let nativeThreadStartError =
+                                let existing = llvmModule.GetNamedFunction("BukThreadStartErrorRaw")
+
+                                if existing.Handle = IntPtr.Zero then
+                                    llvmModule.AddFunction("BukThreadStartErrorRaw", nativeThreadStartErrorType)
+                                else
+                                    existing
+
+                            builder.BuildStore(
+                                notStarted (
+                                    builder.BuildCall2(
+                                        nativeThreadStartErrorType,
+                                        nativeThreadStartError,
+                                        [||],
+                                        "thread_start_error"
+                                    )
+                                ),
+                                resultAddress
+                            )
+                            |> ignore
+
+                            builder.BuildBr continuation |> ignore
+                            builder.PositionAtEnd started
+
+                            let storage =
+                                storageDefinition.Fields
+                                |> List.fold
+                                    (fun aggregate field ->
+                                        let fieldValue =
+                                            match field.Name with
+                                            | "Native" -> native
+                                            | "State" -> environment
+                                            | _ -> invalidOp "verified ThreadStorage has an unknown field"
+
+                                        builder.BuildInsertValue(
+                                            aggregate,
+                                            fieldValue,
+                                            fieldIndexes[field.FieldId],
+                                            "thread_storage"
+                                        ))
+                                    (llvmType storageType).Undef
+
+                            let handle =
+                                builder.BuildInsertValue(
+                                    (llvmType handleType).Undef,
+                                    storage,
+                                    fieldIndexes[handleDefinition.Fields.Head.FieldId],
+                                    "thread_handle"
+                                )
+
+                            builder.BuildStore(sumCase value.Type "Started" [ handle ], resultAddress)
+                            |> ignore
+
+                            builder.BuildBr continuation |> ignore
+                            builder.PositionAtEnd continuation
+                            builder.BuildLoad2(llvmType value.Type, resultAddress, "thread_spawn")
+                        | MirUnary(MirThreadSpawn, _) -> invalidOp "verified Thread.Spawn lacks closed work"
+                        | MirUnary(MirThreadJoin, operand) ->
+                            let handleDefinition = mirTypes[operand.Type]
+
+                            let storageType =
+                                match handleDefinition.Kind with
+                                | MirOpaque storage -> storage
+                                | _ -> invalidOp "verified ThreadHandle.Join receiver is not opaque"
+
+                            let storageDefinition = mirTypes[storageType]
+
+                            let nativeField =
+                                storageDefinition.Fields |> List.find (fun field -> field.Name = "Native")
+
+                            let stateField =
+                                storageDefinition.Fields |> List.find (fun field -> field.Name = "State")
+
+                            let handle = emitValue locals operand
+
+                            let storage =
+                                builder.BuildExtractValue(
+                                    handle,
+                                    fieldIndexes[handleDefinition.Fields.Head.FieldId],
+                                    "thread_storage"
+                                )
+
+                            let native =
+                                builder.BuildExtractValue(storage, fieldIndexes[nativeField.FieldId], "thread_native")
+
+                            let state =
+                                builder.BuildExtractValue(storage, fieldIndexes[stateField.FieldId], "thread_state")
+
+                            let alreadyJoined =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_already_joined")
+
+                            let joinNative =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_join_native")
+
+                            let joined = context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_joined")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, native, zero64, "thread_needs_join"),
+                                alreadyJoined,
+                                joinNative
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd joinNative
+
+                            let nativeThreadJoinType =
+                                LLVMTypeRef.CreateFunction(context.Int32Type, [| context.Int64Type |], false)
+
+                            let nativeThreadJoin =
+                                let existing = llvmModule.GetNamedFunction("BukThreadJoinRaw")
+
+                                if existing.Handle = IntPtr.Zero then
+                                    llvmModule.AddFunction("BukThreadJoinRaw", nativeThreadJoinType)
+                                else
+                                    existing
+
+                            builder.BuildCall2(nativeThreadJoinType, nativeThreadJoin, [| native |], "thread_join")
+                            |> ignore
+
+                            builder.BuildBr joined |> ignore
+                            builder.PositionAtEnd alreadyJoined
+                            builder.BuildBr joined |> ignore
+                            builder.PositionAtEnd joined
+
+                            let outcome = builder.BuildLoad2(llvmType value.Type, state, "thread_outcome")
+
+                            let heap =
+                                if windowsTarget then
+                                    builder.BuildCall2(
+                                        getProcessHeapType,
+                                        getProcessHeap,
+                                        Array.empty,
+                                        "thread_state_heap"
+                                    )
+                                else
+                                    LLVMValueRef.CreateConstIntToPtr(
+                                        LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                        pointerType
+                                    )
+
+                            freeHeap heap state
+                            outcome
                         | MirBinary(text, MirStringGetByteChecked, index) ->
                             let text = emitValue locals text
                             let index = emitValue locals index
@@ -2801,6 +3545,385 @@ module internal LlvmLowering =
                             | true, { Kind = MirView viewed } when viewed = payload -> address
                             | _ -> builder.BuildLoad2(llvmType payload, address, "array_element")
                         | MirBinary(scope,
+                                    MirThreadScopeSpawn,
+                                    ({ Kind = MirClosedThunk(target, captures, _, _) } as work)) ->
+                            let sumCase typeId name payload =
+                                let case = mirTypes[typeId].Cases |> List.find (fun case -> case.Name = name)
+
+                                let tagged =
+                                    builder.BuildInsertValue(
+                                        (llvmType typeId).Undef,
+                                        LLVMValueRef.CreateConstInt(
+                                            context.Int32Type,
+                                            uint64 (uint32 caseTags[case.CaseId]),
+                                            false
+                                        ),
+                                        tagIndexes[typeId],
+                                        $"thread_scope_{name}_tag"
+                                    )
+
+                                List.zip case.Fields payload
+                                |> List.fold
+                                    (fun aggregate (field, item) ->
+                                        builder.BuildInsertValue(
+                                            aggregate,
+                                            item,
+                                            fieldIndexes[field.FieldId],
+                                            $"thread_scope_{name}_payload"
+                                        ))
+                                    tagged
+
+                            let scopeDefinition = mirTypes[scope.Type]
+                            let scopeAddress = addressOf locals scope
+
+                            let scopeValue =
+                                builder.BuildLoad2(llvmType scope.Type, scopeAddress, "thread_scope")
+
+                            let field name =
+                                scopeDefinition.Fields |> List.find (fun field -> field.Name = name)
+
+                            let capacityField, acceptedField = field "Capacity", field "Accepted"
+
+                            let capacity =
+                                builder.BuildExtractValue(
+                                    scopeValue,
+                                    fieldIndexes[capacityField.FieldId],
+                                    "thread_scope_capacity"
+                                )
+
+                            let accepted =
+                                builder.BuildExtractValue(
+                                    scopeValue,
+                                    fieldIndexes[acceptedField.FieldId],
+                                    "thread_scope_accepted"
+                                )
+
+                            let acceptedBlock =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_scope_accepted")
+
+                            let capacityBlock =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_scope_capacity_full")
+
+                            let continuation =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_scope_continue")
+
+                            let resultAddress = builder.BuildAlloca(llvmType value.Type, "thread_scope_result")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntULT,
+                                    accepted,
+                                    capacity,
+                                    "thread_scope_has_capacity"
+                                ),
+                                acceptedBlock,
+                                capacityBlock
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd capacityBlock
+
+                            builder.BuildStore(sumCase value.Type "Capacity" [ emitValue locals work ], resultAddress)
+                            |> ignore
+
+                            builder.BuildBr continuation |> ignore
+                            builder.PositionAtEnd acceptedBlock
+
+                            builder.BuildStore(
+                                builder.BuildInsertValue(
+                                    scopeValue,
+                                    builder.BuildAdd(
+                                        accepted,
+                                        LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                        "thread_scope_next"
+                                    ),
+                                    fieldIndexes[acceptedField.FieldId],
+                                    "thread_scope_updated"
+                                ),
+                                scopeAddress
+                            )
+                            |> ignore
+
+                            let startedCase =
+                                mirTypes[value.Type].Cases |> List.find (fun case -> case.Name = "Started")
+
+                            let handleType = startedCase.Fields.Head.Type
+                            let handleDefinition = mirTypes[handleType]
+
+                            let storageType =
+                                match handleDefinition.Kind with
+                                | MirOpaque representation -> representation
+                                | _ -> invalidOp "verified scoped ThreadHandle is not opaque"
+
+                            let storageDefinition = mirTypes[storageType]
+
+                            let handleArguments =
+                                mir.TypeApplications
+                                |> List.find (fun application -> application.TypeId = handleType)
+                                |> _.Arguments
+
+                            let outcomeType =
+                                mir.TypeApplications
+                                |> List.find (fun application ->
+                                    application.Arguments = handleArguments
+                                    && mirTypes[application.TypeId].Name = "ThreadOutcome")
+                                |> _.TypeId
+
+                            let captureArgument (_, capture: MirValue) =
+                                match capture.Kind with
+                                | MirPass(_, Change, _, _, passed) -> addressOf locals passed
+                                | MirPass(_, _, _, _, passed) -> emitValue locals passed
+                                | _ -> invalidOp "verified Thread.Scope capture has no passing mode"
+
+                            let arguments = captures |> List.map captureArgument
+                            let targetValue, targetType = functions[target]
+
+                            let environmentType =
+                                context.GetStructType(
+                                    [| yield llvmType outcomeType; yield! arguments |> List.map _.TypeOf |],
+                                    false
+                                )
+
+                            let heap =
+                                if windowsTarget then
+                                    builder.BuildCall2(
+                                        getProcessHeapType,
+                                        getProcessHeap,
+                                        Array.empty,
+                                        "thread_scope_heap"
+                                    )
+                                else
+                                    LLVMValueRef.CreateConstIntToPtr(
+                                        LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                        pointerType
+                                    )
+
+                            let environment =
+                                allocateHeap heap environmentType.SizeOf "thread_scope_environment"
+
+                            let allocationReady =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_scope_allocated")
+
+                            let allocationFailed =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_scope_allocation_failed")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntNE,
+                                    environment,
+                                    LLVMValueRef.CreateConstNull(pointerType),
+                                    "thread_scope_environment_allocated"
+                                ),
+                                allocationReady,
+                                allocationFailed
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd allocationFailed
+                            builder.BuildStore(scopeValue, scopeAddress) |> ignore
+
+                            builder.BuildStore(sumCase value.Type "Capacity" [ emitValue locals work ], resultAddress)
+                            |> ignore
+
+                            builder.BuildBr continuation |> ignore
+                            builder.PositionAtEnd allocationReady
+
+                            arguments
+                            |> List.iteri (fun index argument ->
+                                builder.BuildStore(
+                                    argument,
+                                    builder.BuildStructGEP2(
+                                        environmentType,
+                                        environment,
+                                        uint32 (index + 1),
+                                        "thread_scope_capture"
+                                    )
+                                )
+                                |> ignore)
+
+                            nativeThreadThunkIndex <- nativeThreadThunkIndex + 1
+
+                            let callbackType =
+                                LLVMTypeRef.CreateFunction(
+                                    (if windowsTarget then context.Int32Type else pointerType),
+                                    [| pointerType |],
+                                    false
+                                )
+
+                            let callback =
+                                llvmModule.AddFunction($"buk_thread_scope_{nativeThreadThunkIndex}", callbackType)
+
+                            let parentBlock = builder.InsertBlock
+                            let callbackEntry = context.AppendBasicBlock(callback, "entry")
+                            builder.PositionAtEnd callbackEntry
+
+                            let callbackArguments =
+                                arguments
+                                |> List.mapi (fun index argument ->
+                                    builder.BuildLoad2(
+                                        argument.TypeOf,
+                                        builder.BuildStructGEP2(
+                                            environmentType,
+                                            callback.GetParam(0u),
+                                            uint32 (index + 1),
+                                            "thread_scope_capture_address"
+                                        ),
+                                        "thread_scope_capture_value"
+                                    ))
+                                |> List.toArray
+
+                            let called =
+                                builder.BuildCall2(targetType, targetValue, callbackArguments, "thread_scope_work")
+
+                            let targetExit = exits[target]
+
+                            let completedValue, failureValue, panicked =
+                                if targetExit.FailureTag.IsNone && not targetExit.MayPanic then
+                                    called, None, None
+                                else
+                                    let tag = builder.BuildExtractValue(called, 0u, "thread_scope_work_tag")
+                                    let completed = builder.BuildExtractValue(called, 1u, "thread_scope_work_result")
+
+                                    let failure =
+                                        targetExit.FailureTag
+                                        |> Option.map (fun failureTag ->
+                                            builder.BuildICmp(
+                                                LLVMIntPredicate.LLVMIntEQ,
+                                                tag,
+                                                tagValue targetExit failureTag,
+                                                "thread_scope_work_failed"
+                                            ),
+                                            builder.BuildExtractValue(called, 2u, "thread_scope_work_failure"))
+
+                                    let panic =
+                                        targetExit.PanicTag
+                                        |> Option.map (fun panicTag ->
+                                            builder.BuildICmp(
+                                                LLVMIntPredicate.LLVMIntEQ,
+                                                tag,
+                                                tagValue targetExit panicTag,
+                                                "thread_scope_work_panicked"
+                                            ))
+
+                                    completed, failure, panic
+
+                            let mutable outcome = sumCase outcomeType "Completed" [ completedValue ]
+
+                            match failureValue with
+                            | Some(condition, failed) ->
+                                outcome <-
+                                    builder.BuildSelect(
+                                        condition,
+                                        sumCase outcomeType "Failed" [ failed ],
+                                        outcome,
+                                        "thread_scope_terminal_failure"
+                                    )
+                            | None -> ()
+
+                            match panicked with
+                            | Some condition ->
+                                outcome <-
+                                    builder.BuildSelect(
+                                        condition,
+                                        sumCase outcomeType "Panicked" [ zero32 ],
+                                        outcome,
+                                        "thread_scope_terminal_panic"
+                                    )
+                            | None -> ()
+
+                            builder.BuildStore(
+                                outcome,
+                                builder.BuildStructGEP2(
+                                    environmentType,
+                                    callback.GetParam(0u),
+                                    0u,
+                                    "thread_scope_outcome"
+                                )
+                            )
+                            |> ignore
+
+                            if windowsTarget then
+                                builder.BuildRet(zero32) |> ignore
+                            else
+                                builder.BuildRet(LLVMValueRef.CreateConstNull(pointerType)) |> ignore
+
+                            builder.PositionAtEnd parentBlock
+
+                            let nativeThreadStartType =
+                                LLVMTypeRef.CreateFunction(context.Int64Type, [| pointerType; pointerType |], false)
+
+                            let nativeThreadStart =
+                                let existing = llvmModule.GetNamedFunction("BukThreadStartRaw")
+
+                                if existing.Handle = IntPtr.Zero then
+                                    llvmModule.AddFunction("BukThreadStartRaw", nativeThreadStartType)
+                                else
+                                    existing
+
+                            let native =
+                                builder.BuildCall2(
+                                    nativeThreadStartType,
+                                    nativeThreadStart,
+                                    [| callback; environment |],
+                                    "thread_scope_start"
+                                )
+
+                            let started =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_scope_started")
+
+                            let startFailed =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_scope_start_failed")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, native, zero64, "thread_scope_did_start"),
+                                started,
+                                startFailed
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd startFailed
+                            freeHeap heap environment
+                            builder.BuildStore(scopeValue, scopeAddress) |> ignore
+
+                            builder.BuildStore(sumCase value.Type "Capacity" [ emitValue locals work ], resultAddress)
+                            |> ignore
+
+                            builder.BuildBr continuation |> ignore
+                            builder.PositionAtEnd started
+
+                            let storage =
+                                storageDefinition.Fields
+                                |> List.fold
+                                    (fun aggregate field ->
+                                        let fieldValue =
+                                            match field.Name with
+                                            | "Native" -> native
+                                            | "State" -> environment
+                                            | _ -> invalidOp "verified ThreadStorage has an unknown field"
+
+                                        builder.BuildInsertValue(
+                                            aggregate,
+                                            fieldValue,
+                                            fieldIndexes[field.FieldId],
+                                            "thread_scope_storage"
+                                        ))
+                                    (llvmType storageType).Undef
+
+                            let handle =
+                                builder.BuildInsertValue(
+                                    (llvmType handleType).Undef,
+                                    storage,
+                                    fieldIndexes[handleDefinition.Fields.Head.FieldId],
+                                    "thread_scope_handle"
+                                )
+
+                            builder.BuildStore(sumCase value.Type "Started" [ handle ], resultAddress)
+                            |> ignore
+
+                            builder.BuildBr continuation |> ignore
+                            builder.PositionAtEnd continuation
+                            builder.BuildLoad2(llvmType value.Type, resultAddress, "thread_scope_spawn")
+                        | MirBinary(scope,
                                     MirScopeSpawn,
                                     ({ Kind = MirClosedThunk(target, captures, resultType, _) } as work)) ->
                             let sumCase typeId name payload =
@@ -2904,11 +4027,157 @@ module internal LlvmLowering =
                                 | MirPass(_, _, _, _, passed) -> emitValue locals passed
                                 | _ -> emitValue locals capture
 
-                            let called =
+                            let arguments = captures |> List.map captureArgument
+
+                            let resultType =
+                                if exitTypes.ContainsKey target then
+                                    exitTypes[target]
+                                else
+                                    llvmType resultType
+
+                            let environmentType =
+                                context.GetStructType(
+                                    [| yield! arguments |> List.map _.TypeOf; yield resultType |],
+                                    false
+                                )
+
+                            let environment = builder.BuildAlloca(environmentType, "scope_thread_environment")
+
+                            arguments
+                            |> List.iteri (fun index argument ->
+                                builder.BuildStore(
+                                    argument,
+                                    builder.BuildStructGEP2(
+                                        environmentType,
+                                        environment,
+                                        uint32 index,
+                                        "scope_thread_capture"
+                                    )
+                                )
+                                |> ignore)
+
+                            nativeThreadThunkIndex <- nativeThreadThunkIndex + 1
+
+                            let callbackType =
+                                LLVMTypeRef.CreateFunction(
+                                    (if windowsTarget then context.Int32Type else pointerType),
+                                    [| pointerType |],
+                                    false
+                                )
+
+                            let callback =
+                                llvmModule.AddFunction($"buk_scope_thread_{nativeThreadThunkIndex}", callbackType)
+
+                            let parentBlock = builder.InsertBlock
+                            let callbackEntry = context.AppendBasicBlock(callback, "entry")
+                            builder.PositionAtEnd callbackEntry
+
+                            let callbackArguments =
+                                arguments
+                                |> List.mapi (fun index argument ->
+                                    builder.BuildLoad2(
+                                        argument.TypeOf,
+                                        builder.BuildStructGEP2(
+                                            environmentType,
+                                            callback.GetParam(0u),
+                                            uint32 index,
+                                            "scope_thread_capture_address"
+                                        ),
+                                        "scope_thread_capture_value"
+                                    ))
+                                |> List.toArray
+
+                            let callbackResult =
+                                builder.BuildCall2(targetType, targetValue, callbackArguments, "scope_thread_work")
+
+                            builder.BuildStore(
+                                callbackResult,
+                                builder.BuildStructGEP2(
+                                    environmentType,
+                                    callback.GetParam(0u),
+                                    uint32 arguments.Length,
+                                    "scope_thread_result_address"
+                                )
+                            )
+                            |> ignore
+
+                            if windowsTarget then
+                                builder.BuildRet(zero32) |> ignore
+                            else
+                                builder.BuildRet(LLVMValueRef.CreateConstNull(pointerType)) |> ignore
+
+                            builder.PositionAtEnd parentBlock
+
+                            let nativeThreadStartType =
+                                LLVMTypeRef.CreateFunction(context.Int64Type, [| pointerType; pointerType |], false)
+
+                            let nativeThreadStart =
+                                let existing = llvmModule.GetNamedFunction("BukThreadStartRaw")
+
+                                if existing.Handle = IntPtr.Zero then
+                                    llvmModule.AddFunction("BukThreadStartRaw", nativeThreadStartType)
+                                else
+                                    existing
+
+                            let nativeThreadJoinType =
+                                LLVMTypeRef.CreateFunction(context.Int32Type, [| context.Int64Type |], false)
+
+                            let nativeThreadJoin =
+                                let existing = llvmModule.GetNamedFunction("BukThreadJoinRaw")
+
+                                if existing.Handle = IntPtr.Zero then
+                                    llvmModule.AddFunction("BukThreadJoinRaw", nativeThreadJoinType)
+                                else
+                                    existing
+
+                            let handle =
                                 builder.BuildCall2(
-                                    targetType,
-                                    targetValue,
-                                    captures |> List.map captureArgument |> List.toArray,
+                                    nativeThreadStartType,
+                                    nativeThreadStart,
+                                    [| callback; environment |],
+                                    "scope_thread_start"
+                                )
+
+                            let nativeStartedBlock =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "scope_thread_started")
+
+                            let nativeFailedBlock =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "scope_thread_not_started")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, handle, zero64, "scope_thread_did_start"),
+                                nativeStartedBlock,
+                                nativeFailedBlock
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd nativeFailedBlock
+                            builder.BuildStore(scopeValue, scopeAddress) |> ignore
+
+                            builder.BuildStore(sumCase value.Type "Capacity" [ emitValue locals work ], resultAddress)
+                            |> ignore
+
+                            builder.BuildBr continuation |> ignore
+
+                            builder.PositionAtEnd nativeStartedBlock
+
+                            builder.BuildCall2(
+                                nativeThreadJoinType,
+                                nativeThreadJoin,
+                                [| handle |],
+                                "scope_thread_join"
+                            )
+                            |> ignore
+
+                            let called =
+                                builder.BuildLoad2(
+                                    resultType,
+                                    builder.BuildStructGEP2(
+                                        environmentType,
+                                        environment,
+                                        uint32 arguments.Length,
+                                        "scope_thread_joined_result"
+                                    ),
                                     "scope_work"
                                 )
 
@@ -2950,9 +4219,27 @@ module internal LlvmLowering =
                             let childType = startedCase.Fields.Head.Type
                             let childDefinition = mirTypes[childType]
 
-                            let outcomeType =
+                            let outcomeType, threadStorage =
                                 match childDefinition.Kind with
-                                | MirOpaque outcome -> outcome
+                                | MirOpaque representation ->
+                                    let represented = mirTypes[representation]
+
+                                    if represented.Name = "ThreadStorage" then
+                                        let arguments =
+                                            mir.TypeApplications
+                                            |> List.find (fun application -> application.TypeId = childType)
+                                            |> _.Arguments
+
+                                        let outcomeType =
+                                            mir.TypeApplications
+                                            |> List.find (fun application ->
+                                                application.Arguments = arguments
+                                                && mirTypes[application.TypeId].Name = "ThreadOutcome")
+                                            |> _.TypeId
+
+                                        outcomeType, Some represented
+                                    else
+                                        representation, None
                                 | _ -> invalidOp "verified Scope.Spawn child is not opaque"
 
                             let mutable outcome = sumCase outcomeType "Completed" [ completedValue ]
@@ -2979,10 +4266,78 @@ module internal LlvmLowering =
                                     )
                             | None -> ()
 
+                            let representation =
+                                match threadStorage with
+                                | None -> outcome
+                                | Some storage ->
+                                    let heap =
+                                        if windowsTarget then
+                                            builder.BuildCall2(
+                                                getProcessHeapType,
+                                                getProcessHeap,
+                                                Array.empty,
+                                                "scope_thread_state_heap"
+                                            )
+                                        else
+                                            LLVMValueRef.CreateConstIntToPtr(
+                                                LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                                pointerType
+                                            )
+
+                                    let state =
+                                        allocateHeap
+                                            heap
+                                            (LLVMValueRef.CreateConstInt(context.Int64Type, sizeOf outcomeType, false))
+                                            "scope_thread_state"
+
+                                    let allocated =
+                                        context.AppendBasicBlock(builder.InsertBlock.Parent, "scope_thread_state_ready")
+
+                                    let allocationFailed =
+                                        context.AppendBasicBlock(
+                                            builder.InsertBlock.Parent,
+                                            "scope_thread_state_failed"
+                                        )
+
+                                    builder.BuildCondBr(
+                                        builder.BuildICmp(
+                                            LLVMIntPredicate.LLVMIntNE,
+                                            state,
+                                            LLVMValueRef.CreateConstNull(pointerType),
+                                            "scope_thread_state_allocated"
+                                        ),
+                                        allocated,
+                                        allocationFailed
+                                    )
+                                    |> ignore
+
+                                    builder.PositionAtEnd allocationFailed
+                                    builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+                                    builder.BuildUnreachable() |> ignore
+                                    builder.PositionAtEnd allocated
+                                    builder.BuildStore(outcome, state) |> ignore
+
+                                    storage.Fields
+                                    |> List.fold
+                                        (fun aggregate field ->
+                                            let fieldValue =
+                                                match field.Name with
+                                                | "Native" -> zero64
+                                                | "State" -> state
+                                                | _ -> invalidOp "verified ThreadStorage has an unknown field"
+
+                                            builder.BuildInsertValue(
+                                                aggregate,
+                                                fieldValue,
+                                                fieldIndexes[field.FieldId],
+                                                "scope_thread_storage"
+                                            ))
+                                        (llvmType storage.TypeId).Undef
+
                             let child =
                                 builder.BuildInsertValue(
                                     (llvmType childType).Undef,
-                                    outcome,
+                                    representation,
                                     fieldIndexes[childDefinition.Fields.Head.FieldId],
                                     "scope_child"
                                 )
@@ -3573,6 +4928,7 @@ module internal LlvmLowering =
                             | MirSmallListDrain -> invalidOp "verified SmallList.Drain missed intrinsic lowering"
                             | MirRuntimeRun -> invalidOp "verified RuntimeHost.Run missed intrinsic lowering"
                             | MirScopeSpawn -> invalidOp "verified Scope.Spawn missed intrinsic lowering"
+                            | MirThreadScopeSpawn -> invalidOp "verified Thread.Scope.Spawn missed native lowering"
                         | MirProduct(typeId, fields) ->
                             fields
                             |> List.fold
@@ -3639,7 +4995,11 @@ module internal LlvmLowering =
                                 | Some(MirView _)
                                 | Some(MirMutView _) -> address
                                 | _ -> builder.BuildLoad2(llvmType value.Type, address, "view_field")
-                            | _ -> builder.BuildExtractValue(emitValue locals receiver, fieldIndexes[field], "field")
+                            | _ ->
+                                match Map.tryFind value.Type mirTypes |> Option.map _.Kind with
+                                | Some(MirView _)
+                                | Some(MirMutView _) -> addressOf locals value
+                                | _ -> builder.BuildExtractValue(emitValue locals receiver, fieldIndexes[field], "field")
                         | MirSumCase(typeId, caseId, payload) ->
                             let tagged =
                                 builder.BuildInsertValue(
@@ -3664,14 +5024,50 @@ module internal LlvmLowering =
                                     ))
                                 tagged
                         | MirCaseTest(receiver, caseId) ->
+                            let tag =
+                                match mirTypes[receiver.Type].Kind with
+                                | MirView payload
+                                | MirMutView payload ->
+                                    let address =
+                                        builder.BuildStructGEP2(
+                                            llvmType payload,
+                                            emitValue locals receiver,
+                                            tagIndexes[payload],
+                                            "view_tag_address"
+                                        )
+
+                                    builder.BuildLoad2(context.Int32Type, address, "view_tag")
+                                | _ ->
+                                    builder.BuildExtractValue(
+                                        emitValue locals receiver,
+                                        tagIndexes[receiver.Type],
+                                        "tag"
+                                    )
+
                             builder.BuildICmp(
                                 LLVMIntPredicate.LLVMIntEQ,
-                                builder.BuildExtractValue(emitValue locals receiver, tagIndexes[receiver.Type], "tag"),
+                                tag,
                                 LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 caseTags[caseId]), false),
                                 "case"
                             )
                         | MirCasePayload(receiver, _, field) ->
-                            builder.BuildExtractValue(emitValue locals receiver, fieldIndexes[field], "payload")
+                            match mirTypes[receiver.Type].Kind with
+                            | MirView payload
+                            | MirMutView payload ->
+                                let address =
+                                    builder.BuildStructGEP2(
+                                        llvmType payload,
+                                        emitValue locals receiver,
+                                        fieldIndexes[field],
+                                        "view_payload_address"
+                                    )
+
+                                match Map.tryFind value.Type mirTypes |> Option.map _.Kind with
+                                | Some(MirView _)
+                                | Some(MirMutView _) -> address
+                                | _ -> builder.BuildLoad2(llvmType value.Type, address, "view_payload")
+                            | _ ->
+                                builder.BuildExtractValue(emitValue locals receiver, fieldIndexes[field], "payload")
                         | MirInvokeSuccess predecessor ->
                             builder.BuildLoad2(llvmType value.Type, fst invokeSlots[predecessor], "invoke_success")
                         | MirInvokeFailure predecessor ->
@@ -3808,6 +5204,29 @@ module internal LlvmLowering =
                                          $"invoke_failure_{BlockId.value block.Id}"
                                      ))
                                 )
+                            | Some(MirCallableInvoke(callable, _, _, failure, _)) ->
+                                let contract =
+                                    match mirTypes[callable.Type].Kind with
+                                    | MirCallable contract -> contract
+                                    | _ -> invalidOp "verified callable invoke lacks callable type"
+
+                                let success =
+                                    builder.BuildAlloca(
+                                        llvmType contract.ResultType,
+                                        $"invoke_success_{BlockId.value block.Id}"
+                                    )
+
+                                let failure =
+                                    match failure, contract.FailureType with
+                                    | Some _, Some failureType ->
+                                        builder.BuildAlloca(
+                                            llvmType failureType,
+                                            $"invoke_failure_{BlockId.value block.Id}"
+                                        )
+                                    | None, None -> success
+                                    | _ -> invalidOp "verified callable invoke has inconsistent failure edge"
+
+                                invokeSlots.Add(block.Id, (success, failure))
                             | Some(MirInterfaceInvoke _)
                             | Some(MirInterfaceInvokePanic _)
                             | Some(MirInterfaceInvokeFailurePanic _) ->
@@ -3946,15 +5365,9 @@ module internal LlvmLowering =
                                         builder.BuildStore(replace aggregate path, locals[local]) |> ignore
                                 | MirEvaluate value -> emitValue locals value |> ignore
                                 | MirRegisterCleanup _
-                                | MirRunCleanups _ -> invalidOp "semantic cleanup reached LLVM emission"
-                                | MirSuspendPoint _ ->
-                                    builder.BuildCall2(
-                                        switchToThreadType,
-                                        Option.get switchToThread,
-                                        Array.empty,
-                                        "runtime_suspend"
-                                    )
-                                    |> ignore
+                                | MirRunCleanups _
+                                | MirRetireLocal _ -> invalidOp "semantic ownership instruction reached LLVM emission"
+                                | MirSuspendPoint _ -> ()
                                 | MirStorageReclaim(local, typeId) ->
                                     reclaimValue
                                         typeId
@@ -3962,1215 +5375,209 @@ module internal LlvmLowering =
 
                             match block.Terminator with
                             | Some(MirReturn value) ->
-                                let returned =
-                                    match Map.tryFind function'.FunctionId trustedPrimitives with
-                                    | Some(Semantics.TrustedPrimitiveId.WriteStandardError as primitive)
-                                    | Some(Semantics.TrustedPrimitiveId.WriteStandardOutput as primitive)
-                                    | Some(Semantics.TrustedPrimitiveId.WriteStandardOutputBytes as primitive) ->
-                                        let text = functionValue.GetParam(0u)
-                                        let address = builder.BuildExtractValue(text, 0u, "stderr_address")
-                                        let length = builder.BuildExtractValue(text, 1u, "stderr_length")
-                                        let length32 = builder.BuildTrunc(length, context.Int32Type, "stderr_length32")
+                                let threadHandleCleanup =
+                                    function'.IsCleanup
+                                    && (function'.OwnerTypeId
+                                        |> Option.bind (fun owner -> Map.tryFind owner mirTypes)
+                                        |> Option.exists (fun owner -> owner.Name = "ThreadHandle"))
 
-                                        let writtenAddress =
-                                            builder.BuildAlloca(context.Int32Type, "stderr_written_address")
+                                if threadHandleCleanup then
+                                    let owner = function'.OwnerTypeId.Value
+                                    let parameter = function'.Parameters.Head
 
-                                        let handle =
-                                            builder.BuildCall2(
-                                                getStdHandleType,
-                                                getStdHandle,
-                                                [| LLVMValueRef.CreateConstInt(
-                                                       context.Int32Type,
-                                                       uint64 (
-                                                           uint32 (
-                                                               if
-                                                                   primitive = Semantics.TrustedPrimitiveId.WriteStandardError
-                                                               then
-                                                                   -12
-                                                               else
-                                                                   -11
-                                                           )
-                                                       ),
-                                                       false
-                                                   ) |],
-                                                "stderr_handle"
-                                            )
+                                    let handleDefinition = mirTypes[owner]
 
-                                        let wrote =
-                                            builder.BuildCall2(
-                                                writeFileType,
-                                                writeFile,
-                                                [| handle
-                                                   address
-                                                   length32
-                                                   writtenAddress
-                                                   LLVMValueRef.CreateConstNull(pointerType) |],
-                                                "stderr_write"
-                                            )
+                                    let storageType =
+                                        match handleDefinition.Kind with
+                                        | MirOpaque storage -> storage
+                                        | _ -> invalidOp "verified ThreadHandle cleanup receiver is not opaque"
 
-                                        let validLength =
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntULE,
-                                                length,
-                                                LLVMValueRef.CreateConstInt(
-                                                    context.Int64Type,
-                                                    uint64 UInt32.MaxValue,
-                                                    false
-                                                ),
-                                                "stderr_length_valid"
-                                            )
+                                    let storageDefinition = mirTypes[storageType]
 
-                                        let succeeded =
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntNE,
-                                                wrote,
-                                                LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false),
-                                                "stderr_write_succeeded"
-                                            )
+                                    let handleArguments =
+                                        mir.TypeApplications
+                                        |> List.tryFind (fun application -> application.TypeId = owner)
+                                        |> Option.defaultWith (fun () ->
+                                            invalidOp "verified ThreadHandle cleanup lacks its type application")
+                                        |> _.Arguments
 
-                                        let complete =
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntEQ,
-                                                builder.BuildLoad2(context.Int32Type, writtenAddress, "stderr_written"),
-                                                length32,
-                                                "stderr_write_complete"
-                                            )
+                                    let outcomeType =
+                                        mir.TypeApplications
+                                        |> List.tryFind (fun application ->
+                                            application.Arguments = handleArguments
+                                            && mirTypes[application.TypeId].Name = "ThreadOutcome")
+                                        |> Option.defaultWith (fun () ->
+                                            invalidOp
+                                                "verified ThreadHandle cleanup lacks its ThreadOutcome application")
+                                        |> _.TypeId
 
-                                        builder.BuildAnd(
-                                            validLength,
-                                            builder.BuildAnd(succeeded, complete, "stderr_write_ok"),
-                                            "stderr_result"
+                                    let handle =
+                                        builder.BuildLoad2(
+                                            llvmType parameter.Type,
+                                            locals[parameter.LocalId],
+                                            "thread_cleanup_handle"
                                         )
-                                    | Some Semantics.TrustedPrimitiveId.CurrentProcessArguments ->
-                                        let cached = context.AppendBasicBlock(functionValue, "arguments_cached")
-                                        let initialize = context.AppendBasicBlock(functionValue, "arguments_initialize")
-                                        let continuation = context.AppendBasicBlock(functionValue, "arguments_continue")
 
-                                        builder.BuildCondBr(
-                                            builder.BuildLoad2(
-                                                context.Int1Type,
-                                                processArgumentsReady,
-                                                "arguments_ready"
-                                            ),
-                                            cached,
-                                            initialize
+                                    let storage =
+                                        builder.BuildExtractValue(
+                                            handle,
+                                            fieldIndexes[(handleDefinition.Fields
+                                                          |> List.tryHead
+                                                          |> Option.defaultWith (fun () ->
+                                                              invalidOp
+                                                                  "verified ThreadHandle cleanup lacks opaque storage field"))
+                                                             .FieldId],
+                                            "thread_cleanup_storage"
                                         )
-                                        |> ignore
 
-                                        builder.PositionAtEnd initialize
+                                    let nativeField =
+                                        storageDefinition.Fields
+                                        |> List.tryFind (fun field -> field.Name = "Native")
+                                        |> Option.defaultWith (fun () ->
+                                            invalidOp "verified ThreadHandle cleanup lacks native storage field")
 
-                                        let countAddress =
-                                            builder.BuildAlloca(context.Int32Type, "argument_count_address")
+                                    let stateField =
+                                        storageDefinition.Fields
+                                        |> List.tryFind (fun field -> field.Name = "State")
+                                        |> Option.defaultWith (fun () ->
+                                            invalidOp "verified ThreadHandle cleanup lacks state storage field")
 
-                                        builder.BuildStore(zero32, countAddress) |> ignore
+                                    let native =
+                                        builder.BuildExtractValue(
+                                            storage,
+                                            fieldIndexes[nativeField.FieldId],
+                                            "thread_cleanup_native"
+                                        )
 
-                                        let commandLine =
+                                    let state =
+                                        builder.BuildExtractValue(
+                                            storage,
+                                            fieldIndexes[stateField.FieldId],
+                                            "thread_cleanup_state"
+                                        )
+
+                                    let nativeThreadJoinType =
+                                        LLVMTypeRef.CreateFunction(context.Int32Type, [| context.Int64Type |], false)
+
+                                    let nativeThreadJoin =
+                                        let existing = llvmModule.GetNamedFunction("BukThreadJoinRaw")
+
+                                        if existing.Handle = IntPtr.Zero then
+                                            llvmModule.AddFunction("BukThreadJoinRaw", nativeThreadJoinType)
+                                        else
+                                            existing
+
+                                    builder.BuildCall2(
+                                        nativeThreadJoinType,
+                                        nativeThreadJoin,
+                                        [| native |],
+                                        "thread_cleanup_join"
+                                    )
+                                    |> ignore
+
+                                    let outcome =
+                                        builder.BuildLoad2(llvmType outcomeType, state, "thread_cleanup_outcome")
+
+                                    let heap =
+                                        if windowsTarget then
                                             builder.BuildCall2(
-                                                getCommandLineType,
-                                                getCommandLine,
+                                                getProcessHeapType,
+                                                getProcessHeap,
                                                 Array.empty,
-                                                "command_line"
-                                            )
-
-                                        let arguments =
-                                            builder.BuildCall2(
-                                                commandLineToArgvType,
-                                                commandLineToArgv,
-                                                [| commandLine; countAddress |],
-                                                "process_arguments"
-                                            )
-
-                                        let initializedCount =
-                                            builder.BuildSelect(
-                                                builder.BuildICmp(
-                                                    LLVMIntPredicate.LLVMIntNE,
-                                                    arguments,
-                                                    LLVMValueRef.CreateConstNull(pointerType),
-                                                    "process_arguments_present"
-                                                ),
-                                                builder.BuildZExt(
-                                                    builder.BuildLoad2(
-                                                        context.Int32Type,
-                                                        countAddress,
-                                                        "process_argument_count"
-                                                    ),
-                                                    context.Int64Type,
-                                                    "process_argument_count64"
-                                                ),
-                                                LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false),
-                                                "safe_process_argument_count"
-                                            )
-
-                                        builder.BuildStore(arguments, processArguments) |> ignore
-                                        builder.BuildStore(initializedCount, processArgumentCount) |> ignore
-
-                                        builder.BuildStore(
-                                            LLVMValueRef.CreateConstInt(context.Int1Type, 1UL, false),
-                                            processArgumentsReady
-                                        )
-                                        |> ignore
-
-                                        builder.BuildBr continuation |> ignore
-
-                                        builder.PositionAtEnd cached
-
-                                        let cachedArguments =
-                                            builder.BuildLoad2(
-                                                pointerType,
-                                                processArguments,
-                                                "cached_process_arguments"
-                                            )
-
-                                        let cachedCount =
-                                            builder.BuildLoad2(
-                                                context.Int64Type,
-                                                processArgumentCount,
-                                                "cached_process_argument_count"
-                                            )
-
-                                        builder.BuildBr continuation |> ignore
-
-                                        builder.PositionAtEnd continuation
-                                        let address = builder.BuildPhi(pointerType, "process_arguments_address")
-
-                                        address.AddIncoming(
-                                            [| cachedArguments; arguments |],
-                                            [| cached; initialize |],
-                                            2u
-                                        )
-
-                                        let count = builder.BuildPhi(context.Int64Type, "process_argument_count")
-
-                                        count.AddIncoming(
-                                            [| cachedCount; initializedCount |],
-                                            [| cached; initialize |],
-                                            2u
-                                        )
-
-                                        let resultType = llvmType function'.ResultType
-
-                                        let representationType =
-                                            match mirTypes[function'.ResultType].Kind with
-                                            | MirOpaque representation -> llvmType representation
-                                            | _ -> invalidOp "trusted argument result is not opaque"
-
-                                        let valuesType = LLVMTypeRef.CreateArray2(context.Int64Type, 2UL)
-
-                                        let withAddress =
-                                            builder.BuildInsertValue(
-                                                valuesType.Undef,
-                                                builder.BuildPtrToInt(
-                                                    address,
-                                                    context.Int64Type,
-                                                    "process_arguments_address"
-                                                ),
-                                                0u,
-                                                "native_arguments_address"
-                                            )
-
-                                        let values =
-                                            builder.BuildInsertValue(withAddress, count, 1u, "native_arguments_count")
-
-                                        builder.BuildInsertValue(
-                                            resultType.Undef,
-                                            builder.BuildInsertValue(
-                                                representationType.Undef,
-                                                values,
-                                                0u,
-                                                "native_arguments_values"
-                                            ),
-                                            0u,
-                                            "native_arguments"
-                                        )
-                                    | Some Semantics.TrustedPrimitiveId.CurrentProcessId ->
-                                        builder.BuildCall2(
-                                            currentProcessIdType,
-                                            currentProcessId,
-                                            Array.empty,
-                                            "current_process_id"
-                                        )
-                                    | Some Semantics.TrustedPrimitiveId.SpawnProcess ->
-                                        let commandType = llvmType function'.Parameters[0].Type
-
-                                        let command =
-                                            builder.BuildLoad2(
-                                                commandType,
-                                                functionValue.GetParam(0u),
-                                                "process_command_span"
-                                            )
-
-                                        let commandAddress =
-                                            builder.BuildExtractValue(command, 0u, "process_command_address")
-
-                                        let nullPointer = LLVMValueRef.CreateConstNull(pointerType)
-                                        let zero16 = LLVMValueRef.CreateConstInt(context.Int16Type, 0UL, false)
-
-                                        let startupInfo =
-                                            builder.BuildAlloca(startupInfoType, "process_startup_information")
-
-                                        builder.BuildStore(
-                                            LLVMValueRef.CreateConstNamedStruct(
-                                                startupInfoType,
-                                                [| LLVMValueRef.CreateConstInt(context.Int32Type, 104UL, false)
-                                                   nullPointer
-                                                   nullPointer
-                                                   nullPointer
-                                                   zero32
-                                                   zero32
-                                                   zero32
-                                                   zero32
-                                                   zero32
-                                                   zero32
-                                                   zero32
-                                                   zero32
-                                                   zero16
-                                                   zero16
-                                                   nullPointer
-                                                   nullPointer
-                                                   nullPointer
-                                                   nullPointer |]
-                                            ),
-                                            startupInfo
-                                        )
-                                        |> ignore
-
-                                        let processInformation =
-                                            builder.BuildAlloca(processInformationType, "process_information")
-
-                                        builder.BuildStore(
-                                            LLVMValueRef.CreateConstNamedStruct(
-                                                processInformationType,
-                                                [| nullPointer; nullPointer; zero32; zero32 |]
-                                            ),
-                                            processInformation
-                                        )
-                                        |> ignore
-
-                                        let created =
-                                            builder.BuildCall2(
-                                                createProcessType,
-                                                createProcess,
-                                                [| nullPointer
-                                                   builder.BuildIntToPtr(commandAddress, pointerType, "process_command")
-                                                   nullPointer
-                                                   nullPointer
-                                                   zero32
-                                                   zero32
-                                                   nullPointer
-                                                   nullPointer
-                                                   startupInfo
-                                                   processInformation |],
-                                                "process_created"
-                                            )
-
-                                        let failed =
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntEQ,
-                                                created,
-                                                zero32,
-                                                "process_create_failed"
-                                            )
-
-                                        let error =
-                                            builder.BuildCall2(
-                                                getLastErrorType,
-                                                getLastError,
-                                                Array.empty,
-                                                "process_create_error"
-                                            )
-
-                                        let processHandle =
-                                            builder.BuildLoad2(
-                                                pointerType,
-                                                builder.BuildStructGEP2(
-                                                    processInformationType,
-                                                    processInformation,
-                                                    0u,
-                                                    "process_handle_address"
-                                                ),
-                                                "process_handle"
-                                            )
-
-                                        let threadHandle =
-                                            builder.BuildLoad2(
-                                                pointerType,
-                                                builder.BuildStructGEP2(
-                                                    processInformationType,
-                                                    processInformation,
-                                                    1u,
-                                                    "process_thread_handle_address"
-                                                ),
-                                                "process_thread_handle"
-                                            )
-
-                                        builder.BuildCall2(
-                                            closeHandleType,
-                                            closeHandle,
-                                            [| builder.BuildSelect(
-                                                   failed,
-                                                   nullPointer,
-                                                   threadHandle,
-                                                   "process_thread_to_close"
-                                               ) |],
-                                            "process_thread_close"
-                                        )
-                                        |> ignore
-
-                                        let resultType = llvmType function'.ResultType
-                                        let handleType = mirTypes[function'.ResultType].Fields.Head.Type
-
-                                        let handleValue =
-                                            builder.BuildInsertValue(
-                                                (llvmType handleType).Undef,
-                                                builder.BuildSelect(
-                                                    failed,
-                                                    zero64,
-                                                    builder.BuildPtrToInt(
-                                                        processHandle,
-                                                        context.Int64Type,
-                                                        "process_handle_word"
-                                                    ),
-                                                    "spawn_handle"
-                                                ),
-                                                0u,
-                                                "native_process_handle"
-                                            )
-
-                                        let withHandle =
-                                            builder.BuildInsertValue(
-                                                resultType.Undef,
-                                                handleValue,
-                                                0u,
-                                                "spawn_result_handle"
-                                            )
-
-                                        builder.BuildInsertValue(
-                                            withHandle,
-                                            builder.BuildSelect(failed, error, zero32, "spawn_error"),
-                                            1u,
-                                            "spawn_result_error"
-                                        )
-                                    | Some Semantics.TrustedPrimitiveId.WaitProcess ->
-                                        let handle =
-                                            builder.BuildIntToPtr(
-                                                builder.BuildExtractValue(
-                                                    functionValue.GetParam(0u),
-                                                    0u,
-                                                    "wait_process_handle_word"
-                                                ),
-                                                pointerType,
-                                                "wait_process_handle"
-                                            )
-
-                                        let waited =
-                                            builder.BuildCall2(
-                                                waitForSingleObjectType,
-                                                waitForSingleObject,
-                                                [| handle
-                                                   LLVMValueRef.CreateConstInt(
-                                                       context.Int32Type,
-                                                       uint64 UInt32.MaxValue,
-                                                       false
-                                                   ) |],
-                                                "process_waited"
-                                            )
-
-                                        let waitFailed =
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntEQ,
-                                                waited,
-                                                LLVMValueRef.CreateConstInt(
-                                                    context.Int32Type,
-                                                    uint64 UInt32.MaxValue,
-                                                    false
-                                                ),
-                                                "process_wait_failed"
-                                            )
-
-                                        let waitError =
-                                            builder.BuildCall2(
-                                                getLastErrorType,
-                                                getLastError,
-                                                Array.empty,
-                                                "process_wait_error"
-                                            )
-
-                                        let exitCodeAddress =
-                                            builder.BuildAlloca(context.Int32Type, "process_exit_code_address")
-
-                                        let gotExitCode =
-                                            builder.BuildCall2(
-                                                getExitCodeProcessType,
-                                                getExitCodeProcess,
-                                                [| handle; exitCodeAddress |],
-                                                "process_exit_code_read"
-                                            )
-
-                                        let exitError =
-                                            builder.BuildCall2(
-                                                getLastErrorType,
-                                                getLastError,
-                                                Array.empty,
-                                                "process_exit_code_error"
-                                            )
-
-                                        let exitFailed =
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntEQ,
-                                                gotExitCode,
-                                                zero32,
-                                                "process_exit_code_failed"
-                                            )
-
-                                        let failed =
-                                            builder.BuildOr(waitFailed, exitFailed, "process_wait_result_failed")
-
-                                        let resultType = llvmType function'.ResultType
-
-                                        let withExitCode =
-                                            builder.BuildInsertValue(
-                                                resultType.Undef,
-                                                builder.BuildSelect(
-                                                    failed,
-                                                    zero32,
-                                                    builder.BuildLoad2(
-                                                        context.Int32Type,
-                                                        exitCodeAddress,
-                                                        "process_exit_code"
-                                                    ),
-                                                    "wait_exit_code"
-                                                ),
-                                                0u,
-                                                "wait_result_exit_code"
-                                            )
-
-                                        builder.BuildInsertValue(
-                                            withExitCode,
-                                            builder.BuildSelect(
-                                                waitFailed,
-                                                waitError,
-                                                builder.BuildSelect(exitFailed, exitError, zero32, "process_exit_error"),
-                                                "process_wait_error_result"
-                                            ),
-                                            1u,
-                                            "wait_result_error"
-                                        )
-                                    | Some Semantics.TrustedPrimitiveId.CloseProcess ->
-                                        builder.BuildICmp(
-                                            LLVMIntPredicate.LLVMIntNE,
-                                            builder.BuildCall2(
-                                                closeHandleType,
-                                                closeHandle,
-                                                [| builder.BuildIntToPtr(
-                                                       builder.BuildExtractValue(
-                                                           functionValue.GetParam(0u),
-                                                           0u,
-                                                           "process_close_handle_word"
-                                                       ),
-                                                       pointerType,
-                                                       "process_close_handle"
-                                                   ) |],
-                                                "process_close"
-                                            ),
-                                            zero32,
-                                            "process_closed"
-                                        )
-                                    | Some Semantics.TrustedPrimitiveId.EnvironmentVariableExists ->
-                                        let name =
-                                            builder.BuildExtractValue(
-                                                functionValue.GetParam(0u),
-                                                0u,
-                                                "environment_name"
-                                            )
-
-                                        let nameAddress =
-                                            builder.BuildExtractValue(
-                                                builder.BuildExtractValue(name, 0u, "environment_name_address_value"),
-                                                0u,
-                                                "environment_name_address"
-                                            )
-
-                                        builder.BuildCall2(setLastErrorType, setLastError, [| zero32 |], "") |> ignore
-
-                                        let length =
-                                            builder.BuildCall2(
-                                                getEnvironmentVariableType,
-                                                getEnvironmentVariable,
-                                                [| builder.BuildIntToPtr(nameAddress, pointerType, "environment_name")
-                                                   LLVMValueRef.CreateConstNull(pointerType)
-                                                   zero32 |],
-                                                "environment_value_length"
-                                            )
-
-                                        builder.BuildOr(
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntNE,
-                                                length,
-                                                zero32,
-                                                "environment_value_nonempty"
-                                            ),
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntEQ,
-                                                builder.BuildCall2(
-                                                    getLastErrorType,
-                                                    getLastError,
-                                                    Array.empty,
-                                                    "environment_lookup_error"
-                                                ),
-                                                zero32,
-                                                "environment_empty_value"
-                                            ),
-                                            "environment_variable_exists"
-                                        )
-                                    | Some Semantics.TrustedPrimitiveId.ProcessArgument ->
-                                        let representation =
-                                            builder.BuildExtractValue(
-                                                functionValue.GetParam(0u),
-                                                0u,
-                                                "arguments_representation"
-                                            )
-
-                                        let arguments = builder.BuildExtractValue(representation, 0u, "arguments")
-                                        let index = functionValue.GetParam(1u)
-                                        let address = builder.BuildExtractValue(arguments, 0u, "arguments_address")
-                                        let count = builder.BuildExtractValue(arguments, 1u, "arguments_count")
-
-                                        let present =
-                                            builder.BuildAnd(
-                                                builder.BuildICmp(
-                                                    LLVMIntPredicate.LLVMIntNE,
-                                                    address,
-                                                    LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false),
-                                                    "arguments_present"
-                                                ),
-                                                builder.BuildICmp(
-                                                    LLVMIntPredicate.LLVMIntULT,
-                                                    index,
-                                                    count,
-                                                    "argument_in_bounds"
-                                                ),
-                                                "argument_present"
-                                            )
-
-                                        let emptyText = builder.BuildAlloca(context.Int16Type, "empty_native_text")
-
-                                        builder.BuildStore(
-                                            LLVMValueRef.CreateConstInt(context.Int16Type, 0UL, false),
-                                            emptyText
-                                        )
-                                        |> ignore
-
-                                        let fallbackArguments = builder.BuildAlloca(pointerType, "fallback_arguments")
-                                        builder.BuildStore(emptyText, fallbackArguments) |> ignore
-
-                                        let argumentVector =
-                                            builder.BuildIntToPtr(address, pointerType, "argument_vector")
-
-                                        let safeVector =
-                                            builder.BuildSelect(
-                                                present,
-                                                argumentVector,
-                                                fallbackArguments,
-                                                "safe_argument_vector"
-                                            )
-
-                                        let safeIndex =
-                                            builder.BuildSelect(
-                                                present,
-                                                index,
-                                                LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false),
-                                                "safe_argument_index"
-                                            )
-
-                                        let argumentAddress =
-                                            builder.BuildGEP2(
-                                                pointerType,
-                                                safeVector,
-                                                [| safeIndex |],
-                                                "argument_address"
-                                            )
-
-                                        let argument = builder.BuildLoad2(pointerType, argumentAddress, "argument")
-
-                                        let codeUnits =
-                                            builder.BuildCall2(
-                                                stringLengthType,
-                                                stringLength,
-                                                [| argument |],
-                                                "argument_code_units"
-                                            )
-
-                                        let resultType = llvmType function'.ResultType
-
-                                        let representationType =
-                                            match mirTypes[function'.ResultType].Kind with
-                                            | MirOpaque representation -> llvmType representation
-                                            | _ -> invalidOp "trusted text result is not opaque"
-
-                                        let valuesType = LLVMTypeRef.CreateArray2(context.Int64Type, 2UL)
-
-                                        let withAddress =
-                                            builder.BuildInsertValue(
-                                                valuesType.Undef,
-                                                builder.BuildSelect(
-                                                    present,
-                                                    builder.BuildPtrToInt(
-                                                        argument,
-                                                        context.Int64Type,
-                                                        "native_text_address"
-                                                    ),
-                                                    LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false),
-                                                    "native_text_present_address"
-                                                ),
-                                                0u,
-                                                "native_text_address_value"
-                                            )
-
-                                        let values =
-                                            builder.BuildInsertValue(
-                                                withAddress,
-                                                builder.BuildSelect(
-                                                    present,
-                                                    builder.BuildZExt(
-                                                        codeUnits,
-                                                        context.Int64Type,
-                                                        "argument_code_units64"
-                                                    ),
-                                                    LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false),
-                                                    "native_text_code_units"
-                                                ),
-                                                1u,
-                                                "native_text_code_units_value"
-                                            )
-
-                                        builder.BuildInsertValue(
-                                            resultType.Undef,
-                                            builder.BuildInsertValue(
-                                                representationType.Undef,
-                                                values,
-                                                0u,
-                                                "native_text_values"
-                                            ),
-                                            0u,
-                                            "native_text"
-                                        )
-                                    | Some(Semantics.TrustedPrimitiveId.NativeCodeUnit as primitive)
-                                    | Some(Semantics.TrustedPrimitiveId.NativeCodeUnitEqualsByte as primitive) ->
-                                        let representation =
-                                            builder.BuildExtractValue(
-                                                functionValue.GetParam(0u),
-                                                0u,
-                                                "native_text_representation"
-                                            )
-
-                                        let text = builder.BuildExtractValue(representation, 0u, "native_text")
-                                        let index = functionValue.GetParam(1u)
-                                        let address = builder.BuildExtractValue(text, 0u, "native_text_address")
-                                        let count = builder.BuildExtractValue(text, 1u, "native_text_count")
-
-                                        let present =
-                                            builder.BuildAnd(
-                                                builder.BuildICmp(
-                                                    LLVMIntPredicate.LLVMIntNE,
-                                                    address,
-                                                    LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false),
-                                                    "native_text_present"
-                                                ),
-                                                builder.BuildICmp(
-                                                    LLVMIntPredicate.LLVMIntULT,
-                                                    index,
-                                                    count,
-                                                    "native_text_index_in_bounds"
-                                                ),
-                                                "native_code_unit_present"
-                                            )
-
-                                        let emptyText = builder.BuildAlloca(context.Int16Type, "empty_native_text")
-
-                                        builder.BuildStore(
-                                            LLVMValueRef.CreateConstInt(context.Int16Type, 0UL, false),
-                                            emptyText
-                                        )
-                                        |> ignore
-
-                                        let textAddress =
-                                            builder.BuildIntToPtr(address, pointerType, "native_text_pointer")
-
-                                        let safeText =
-                                            builder.BuildSelect(present, textAddress, emptyText, "safe_native_text")
-
-                                        let safeIndex =
-                                            builder.BuildSelect(
-                                                present,
-                                                index,
-                                                LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false),
-                                                "safe_native_text_index"
-                                            )
-
-                                        let codeUnit =
-                                            builder.BuildLoad2(
-                                                context.Int16Type,
-                                                builder.BuildGEP2(
-                                                    context.Int16Type,
-                                                    safeText,
-                                                    [| safeIndex |],
-                                                    "native_code_unit_address"
-                                                ),
-                                                "native_code_unit"
-                                            )
-
-                                        if primitive = Semantics.TrustedPrimitiveId.NativeCodeUnitEqualsByte then
-                                            builder.BuildAnd(
-                                                present,
-                                                builder.BuildICmp(
-                                                    LLVMIntPredicate.LLVMIntEQ,
-                                                    codeUnit,
-                                                    builder.BuildZExt(
-                                                        functionValue.GetParam(2u),
-                                                        context.Int16Type,
-                                                        "native_text_byte"
-                                                    ),
-                                                    "native_code_unit_equals_byte"
-                                                ),
-                                                "native_code_unit_equals_byte_present"
+                                                "thread_cleanup_heap"
                                             )
                                         else
-                                            codeUnit
-                                    | Some(Semantics.TrustedPrimitiveId.OpenFileRead as primitive)
-                                    | Some(Semantics.TrustedPrimitiveId.OpenFileReadUnits as primitive) ->
-                                        let path =
-                                            if primitive = Semantics.TrustedPrimitiveId.OpenFileRead then
-                                                builder.BuildExtractValue(functionValue.GetParam(0u), 0u, "native_path")
-                                            else
-                                                functionValue.GetParam(0u)
-
-                                        let pathAddress =
-                                            let address = builder.BuildExtractValue(path, 0u, "path_address_value")
-
-                                            if primitive = Semantics.TrustedPrimitiveId.OpenFileRead then
-                                                builder.BuildExtractValue(address, 0u, "path_address")
-                                            else
-                                                address
-
-                                        let handle =
-                                            builder.BuildCall2(
-                                                createFileType,
-                                                createFile,
-                                                [| builder.BuildIntToPtr(pathAddress, pointerType, "path_pointer")
-                                                   LLVMValueRef.CreateConstInt(context.Int32Type, 0x80000000UL, false)
-                                                   LLVMValueRef.CreateConstInt(context.Int32Type, 7UL, false)
-                                                   LLVMValueRef.CreateConstNull(pointerType)
-                                                   LLVMValueRef.CreateConstInt(context.Int32Type, 3UL, false)
-                                                   LLVMValueRef.CreateConstInt(context.Int32Type, 0x80UL, false)
-                                                   LLVMValueRef.CreateConstNull(pointerType) |],
-                                                "file_handle"
+                                            LLVMValueRef.CreateConstIntToPtr(
+                                                LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                                pointerType
                                             )
 
-                                        let failed =
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntEQ,
-                                                handle,
-                                                LLVMValueRef.CreateConstPointerCast(
-                                                    LLVMValueRef.CreateConstIntToPtr(
-                                                        LLVMValueRef.CreateConstInt(
-                                                            context.Int64Type,
-                                                            UInt64.MaxValue,
-                                                            false
-                                                        ),
-                                                        pointerType
-                                                    ),
-                                                    pointerType
-                                                ),
-                                                "file_open_failed"
-                                            )
+                                    freeHeap heap state
 
-                                        let error =
-                                            builder.BuildCall2(
-                                                getLastErrorType,
-                                                getLastError,
-                                                Array.empty,
-                                                "file_open_error"
-                                            )
+                                    let outcomeDefinition = mirTypes[outcomeType]
 
-                                        let resultType = llvmType function'.ResultType
+                                    let cleanupTarget typeId =
+                                        Seq.append
+                                            (mir.Functions
+                                             |> Seq.map (fun candidate ->
+                                                 candidate.FunctionId, candidate.OwnerTypeId, candidate.IsCleanup))
+                                            (mir.ImportedFunctions
+                                             |> Seq.map (fun candidate ->
+                                                 candidate.FunctionId, candidate.OwnerTypeId, candidate.IsCleanup))
+                                        |> Seq.tryFind (fun (_, candidateOwner, cleanup) ->
+                                            cleanup && candidateOwner = Some typeId)
 
-                                        let handleType = mirTypes[function'.ResultType].Fields.Head.Type
+                                    let relevant =
+                                        outcomeDefinition.Cases
+                                        |> List.filter (fun case ->
+                                            case.Fields
+                                            |> List.exists (fun field ->
+                                                cleanupTarget field.Type |> Option.isSome
+                                                || ownsStorage Set.empty field.Type))
 
-                                        let handleValue =
-                                            builder.BuildInsertValue(
-                                                (llvmType handleType).Undef,
-                                                builder.BuildSelect(
-                                                    failed,
-                                                    LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false),
-                                                    builder.BuildPtrToInt(handle, context.Int64Type, "file_handle_word"),
-                                                    "open_handle"
-                                                ),
-                                                0u,
-                                                "native_handle"
-                                            )
+                                    if not relevant.IsEmpty then
+                                        let disposed =
+                                            context.AppendBasicBlock(functionValue, "thread_cleanup_disposed")
 
-                                        let withHandle =
-                                            builder.BuildInsertValue(
-                                                resultType.Undef,
-                                                handleValue,
-                                                0u,
-                                                "open_result_handle"
-                                            )
-
-                                        builder.BuildInsertValue(
-                                            withHandle,
-                                            builder.BuildSelect(
-                                                failed,
-                                                error,
-                                                LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false),
-                                                "open_error"
-                                            ),
-                                            1u,
-                                            "open_result_error"
-                                        )
-                                    | Some Semantics.TrustedPrimitiveId.ReadFileChunk ->
-                                        let handle =
+                                        let tag =
                                             builder.BuildExtractValue(
-                                                functionValue.GetParam(0u),
-                                                0u,
-                                                "file_handle_word"
+                                                outcome,
+                                                tagIndexes[outcomeType],
+                                                "thread_cleanup_tag"
                                             )
 
-                                        let buffer = functionValue.GetParam(1u)
-                                        let readAddress = builder.BuildAlloca(context.Int32Type, "file_read_address")
-                                        let bufferType = llvmType function'.Parameters[1].Type
-                                        let buffer = builder.BuildLoad2(bufferType, buffer, "file_read_buffer")
+                                        for index, case in relevant |> List.indexed do
+                                            let selected =
+                                                context.AppendBasicBlock(functionValue, "thread_cleanup_case")
 
-                                        let bufferPointer =
-                                            builder.BuildExtractValue(buffer, 0u, "file_read_buffer_address")
+                                            let next =
+                                                if index = relevant.Length - 1 then
+                                                    disposed
+                                                else
+                                                    context.AppendBasicBlock(functionValue, "thread_cleanup_next")
 
-                                        let bufferCount =
-                                            builder.BuildExtractValue(buffer, 1u, "file_read_buffer_count")
-
-                                        let maxRead =
-                                            LLVMValueRef.CreateConstInt(
-                                                context.Int64Type,
-                                                uint64 UInt32.MaxValue,
-                                                false
-                                            )
-
-                                        let bufferCount32 =
-                                            builder.BuildTrunc(
-                                                builder.BuildSelect(
-                                                    builder.BuildICmp(
-                                                        LLVMIntPredicate.LLVMIntUGT,
-                                                        bufferCount,
-                                                        maxRead,
-                                                        "file_read_count_large"
+                                            builder.BuildCondBr(
+                                                builder.BuildICmp(
+                                                    LLVMIntPredicate.LLVMIntEQ,
+                                                    tag,
+                                                    LLVMValueRef.CreateConstInt(
+                                                        context.Int32Type,
+                                                        uint64 (uint32 caseTags[case.CaseId]),
+                                                        false
                                                     ),
-                                                    maxRead,
-                                                    bufferCount,
-                                                    "file_read_count"
+                                                    "thread_cleanup_matches"
                                                 ),
-                                                context.Int32Type,
-                                                "file_read_count32"
+                                                selected,
+                                                next
                                             )
+                                            |> ignore
 
-                                        let read =
-                                            builder.BuildCall2(
-                                                writeFileType,
-                                                readFile,
-                                                [| builder.BuildIntToPtr(handle, pointerType, "file_read_handle")
-                                                   bufferPointer
-                                                   bufferCount32
-                                                   readAddress
-                                                   LLVMValueRef.CreateConstNull(pointerType) |],
-                                                "file_read"
-                                            )
+                                            builder.PositionAtEnd selected
 
-                                        let failed =
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntEQ,
-                                                read,
-                                                LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false),
-                                                "file_read_failed"
-                                            )
+                                            for field in case.Fields do
+                                                let payload =
+                                                    builder.BuildExtractValue(
+                                                        outcome,
+                                                        fieldIndexes[field.FieldId],
+                                                        "thread_cleanup_payload"
+                                                    )
 
-                                        let error =
-                                            builder.BuildCall2(
-                                                getLastErrorType,
-                                                getLastError,
-                                                Array.empty,
-                                                "file_read_error"
-                                            )
+                                                match cleanupTarget field.Type with
+                                                | Some(target, _, _) ->
+                                                    let cleanupFunction, cleanupType = functions[target]
 
-                                        let count =
-                                            builder.BuildLoad2(context.Int32Type, readAddress, "file_read_count")
+                                                    builder.BuildCall2(cleanupType, cleanupFunction, [| payload |], "")
+                                                    |> ignore
+                                                | None when ownsStorage Set.empty field.Type ->
+                                                    reclaimValue field.Type payload
+                                                | None -> ()
 
-                                        let resultType = llvmType function'.ResultType
+                                            builder.BuildBr disposed |> ignore
+                                            builder.PositionAtEnd next
 
-                                        let withCount =
-                                            builder.BuildInsertValue(
-                                                resultType.Undef,
-                                                builder.BuildSelect(
-                                                    failed,
-                                                    LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false),
-                                                    builder.BuildZExt(count, context.Int64Type, "file_read_count64"),
-                                                    "read_count"
-                                                ),
-                                                0u,
-                                                "read_result_count"
-                                            )
+                                        builder.PositionAtEnd disposed
 
-                                        builder.BuildInsertValue(
-                                            withCount,
-                                            builder.BuildSelect(
-                                                failed,
-                                                error,
-                                                LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false),
-                                                "read_error"
-                                            ),
-                                            1u,
-                                            "read_result_error"
-                                        )
-                                    | Some Semantics.TrustedPrimitiveId.CloseFile ->
-                                        builder.BuildICmp(
-                                            LLVMIntPredicate.LLVMIntNE,
-                                            builder.BuildCall2(
-                                                closeHandleType,
-                                                closeHandle,
-                                                [| builder.BuildIntToPtr(
-                                                       builder.BuildExtractValue(
-                                                           functionValue.GetParam(0u),
-                                                           0u,
-                                                           "file_handle_word"
-                                                       ),
-                                                       pointerType,
-                                                       "file_close_handle"
-                                                   ) |],
-                                                "file_close"
-                                            ),
-                                            LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false),
-                                            "file_closed"
-                                        )
-                                    | Some Semantics.TrustedPrimitiveId.FindFirstFile ->
-                                        let pattern = functionValue.GetParam(0u)
-                                        let data = functionValue.GetParam(1u)
-
-                                        let patternAddress =
-                                            builder.BuildExtractValue(pattern, 0u, "find_pattern_address")
-
-                                        let handle =
-                                            builder.BuildCall2(
-                                                findFirstFileType,
-                                                findFirstFile,
-                                                [| patternAddress; data |],
-                                                "find_first"
-                                            )
-
-                                        let failed =
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntEQ,
-                                                handle,
-                                                LLVMValueRef.CreateConstPointerCast(
-                                                    LLVMValueRef.CreateConstIntToPtr(
-                                                        LLVMValueRef.CreateConstInt(
-                                                            context.Int64Type,
-                                                            UInt64.MaxValue,
-                                                            false
-                                                        ),
-                                                        pointerType
-                                                    ),
-                                                    pointerType
-                                                ),
-                                                "find_first_failed"
-                                            )
-
-                                        let error =
-                                            builder.BuildCall2(
-                                                getLastErrorType,
-                                                getLastError,
-                                                Array.empty,
-                                                "find_first_error"
-                                            )
-
-                                        let resultType = llvmType function'.ResultType
-
-                                        let handleType = mirTypes[function'.ResultType].Fields.Head.Type
-
-                                        let handleValue =
-                                            builder.BuildInsertValue(
-                                                (llvmType handleType).Undef,
-                                                builder.BuildSelect(
-                                                    failed,
-                                                    zero64,
-                                                    builder.BuildPtrToInt(handle, context.Int64Type, "find_handle_word"),
-                                                    "find_result_handle_value"
-                                                ),
-                                                0u,
-                                                "native_find_handle"
-                                            )
-
-                                        builder.BuildInsertValue(
-                                            builder.BuildInsertValue(
-                                                resultType.Undef,
-                                                handleValue,
-                                                0u,
-                                                "find_result_handle"
-                                            ),
-                                            builder.BuildSelect(failed, error, zero32, "find_result_error_value"),
-                                            1u,
-                                            "find_result_error"
-                                        )
-                                    | Some Semantics.TrustedPrimitiveId.FindNextFile ->
-                                        let handle =
-                                            builder.BuildIntToPtr(
-                                                builder.BuildExtractValue(
-                                                    functionValue.GetParam(0u),
-                                                    0u,
-                                                    "find_handle_word"
-                                                ),
-                                                pointerType,
-                                                "find_next_handle"
-                                            )
-
-                                        let found =
-                                            builder.BuildCall2(
-                                                findNextFileType,
-                                                findNextFile,
-                                                [| handle; functionValue.GetParam(1u) |],
-                                                "find_next"
-                                            )
-
-                                        let succeeded =
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntNE,
-                                                found,
-                                                zero32,
-                                                "find_next_succeeded"
-                                            )
-
-                                        let error =
-                                            builder.BuildCall2(
-                                                getLastErrorType,
-                                                getLastError,
-                                                Array.empty,
-                                                "find_next_error"
-                                            )
-
-                                        let noMore =
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntEQ,
-                                                error,
-                                                LLVMValueRef.CreateConstInt(context.Int32Type, 18UL, false),
-                                                "find_no_more_files"
-                                            )
-
-                                        let resultType = llvmType function'.ResultType
-
-                                        builder.BuildInsertValue(
-                                            builder.BuildInsertValue(
-                                                resultType.Undef,
-                                                succeeded,
-                                                0u,
-                                                "find_next_has_value"
-                                            ),
-                                            builder.BuildSelect(
-                                                builder.BuildOr(succeeded, noMore, "find_next_complete"),
-                                                zero32,
-                                                error,
-                                                "find_next_error_value"
-                                            ),
-                                            1u,
-                                            "find_next_result_error"
-                                        )
-                                    | Some Semantics.TrustedPrimitiveId.CloseFind ->
-                                        builder.BuildICmp(
-                                            LLVMIntPredicate.LLVMIntNE,
-                                            builder.BuildCall2(
-                                                closeHandleType,
-                                                findClose,
-                                                [| builder.BuildIntToPtr(
-                                                       builder.BuildExtractValue(
-                                                           functionValue.GetParam(0u),
-                                                           0u,
-                                                           "find_handle_word"
-                                                       ),
-                                                       pointerType,
-                                                       "find_close_handle"
-                                                   ) |],
-                                                "find_close"
-                                            ),
-                                            zero32,
-                                            "find_closed"
-                                        )
-                                    | Some(Semantics.TrustedPrimitiveId.FindDataIsDirectory as primitive)
-                                    | Some(Semantics.TrustedPrimitiveId.FindDataIsReparsePoint as primitive) ->
-                                        builder.BuildICmp(
-                                            LLVMIntPredicate.LLVMIntNE,
-                                            builder.BuildAnd(
-                                                builder.BuildExtractValue(
-                                                    functionValue.GetParam(0u),
-                                                    0u,
-                                                    "find_attributes"
-                                                ),
-                                                LLVMValueRef.CreateConstInt(
-                                                    context.Int32Type,
-                                                    (if
-                                                         primitive = Semantics.TrustedPrimitiveId.FindDataIsDirectory
-                                                     then
-                                                         16UL
-                                                     else
-                                                         1024UL),
-                                                    false
-                                                ),
-                                                "find_attribute"
-                                            ),
-                                            zero32,
-                                            "find_attribute_present"
-                                        )
-                                    | Some Semantics.TrustedPrimitiveId.WallClockTicks ->
-                                        let ticksAddress = builder.BuildAlloca(context.Int64Type, "wall_clock_address")
-
-                                        builder.BuildCall2(systemTimeType, getSystemTime, [| ticksAddress |], "")
-                                        |> ignore
-
-                                        builder.BuildLoad2(context.Int64Type, ticksAddress, "wall_clock_ticks")
-                                    | Some(Semantics.TrustedPrimitiveId.MonotonicTicks as primitive)
-                                    | Some(Semantics.TrustedPrimitiveId.MonotonicFrequency as primitive) ->
-                                        let ticksAddress = builder.BuildAlloca(context.Int64Type, "monotonic_address")
-
-                                        let query =
-                                            if primitive = Semantics.TrustedPrimitiveId.MonotonicTicks then
-                                                queryPerformanceCounter
-                                            else
-                                                queryPerformanceFrequency
-
-                                        let succeeded =
-                                            builder.BuildCall2(
-                                                performanceCounterType,
-                                                query,
-                                                [| ticksAddress |],
-                                                "monotonic_query"
-                                            )
-
-                                        builder.BuildSelect(
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntNE,
-                                                succeeded,
-                                                LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false),
-                                                "monotonic_query_succeeded"
-                                            ),
-                                            builder.BuildLoad2(context.Int64Type, ticksAddress, "monotonic_ticks"),
-                                            LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false),
-                                            "monotonic_result"
-                                        )
-                                    | Some Semantics.TrustedPrimitiveId.RuntimeSuspendOnce ->
-                                        builder.BuildCall2(
-                                            switchToThreadType,
-                                            Option.get switchToThread,
-                                            Array.empty,
-                                            "runtime_yield"
-                                        )
-                                        |> ignore
-
-                                        functionValue.GetParam(0u)
-                                    | None -> emitValue locals value
+                                let returned = emitValue locals value
 
                                 match exportedPlan, function'.FailureType, exits[function'.FunctionId].MayPanic with
                                 | Some plan, None, false ->
@@ -5241,8 +5648,124 @@ module internal LlvmLowering =
 
                                 builder.BuildRet tagged |> ignore
                             | Some MirTrap ->
-                                builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
-                                builder.BuildUnreachable() |> ignore
+                                let threadJoin =
+                                    function'.OwnerTypeId
+                                    |> Option.bind (fun owner -> Map.tryFind owner mirTypes)
+                                    |> Option.exists (fun owner ->
+                                        owner.Name = "ThreadHandle"
+                                        && function'.Parameters.Length = 1
+                                        && mirTypes[function'.ResultType].Name = "ThreadOutcome")
+
+                                if threadJoin then
+                                    let parameter = function'.Parameters.Head
+                                    let handleDefinition = mirTypes[parameter.Type]
+
+                                    let storageType =
+                                        match handleDefinition.Kind with
+                                        | MirOpaque storage -> storage
+                                        | _ -> invalidOp "verified ThreadHandle.Join receiver is not opaque"
+
+                                    let storageDefinition = mirTypes[storageType]
+
+                                    let nativeField =
+                                        storageDefinition.Fields |> List.find (fun field -> field.Name = "Native")
+
+                                    let stateField =
+                                        storageDefinition.Fields |> List.find (fun field -> field.Name = "State")
+
+                                    let handle =
+                                        builder.BuildLoad2(
+                                            llvmType parameter.Type,
+                                            locals[parameter.LocalId],
+                                            "thread_handle"
+                                        )
+
+                                    let storage =
+                                        builder.BuildExtractValue(
+                                            handle,
+                                            fieldIndexes[handleDefinition.Fields.Head.FieldId],
+                                            "thread_storage"
+                                        )
+
+                                    let native =
+                                        builder.BuildExtractValue(
+                                            storage,
+                                            fieldIndexes[nativeField.FieldId],
+                                            "thread_native"
+                                        )
+
+                                    let state =
+                                        builder.BuildExtractValue(
+                                            storage,
+                                            fieldIndexes[stateField.FieldId],
+                                            "thread_state"
+                                        )
+
+                                    let alreadyJoined = context.AppendBasicBlock(functionValue, "thread_already_joined")
+
+                                    let joinNative = context.AppendBasicBlock(functionValue, "thread_join_native")
+                                    let joined = context.AppendBasicBlock(functionValue, "thread_joined")
+
+                                    builder.BuildCondBr(
+                                        builder.BuildICmp(
+                                            LLVMIntPredicate.LLVMIntEQ,
+                                            native,
+                                            zero64,
+                                            "thread_needs_join"
+                                        ),
+                                        alreadyJoined,
+                                        joinNative
+                                    )
+                                    |> ignore
+
+                                    builder.PositionAtEnd joinNative
+
+                                    let nativeThreadJoinType =
+                                        LLVMTypeRef.CreateFunction(context.Int32Type, [| context.Int64Type |], false)
+
+                                    let nativeThreadJoin =
+                                        let existing = llvmModule.GetNamedFunction("BukThreadJoinRaw")
+
+                                        if existing.Handle = IntPtr.Zero then
+                                            llvmModule.AddFunction("BukThreadJoinRaw", nativeThreadJoinType)
+                                        else
+                                            existing
+
+                                    builder.BuildCall2(
+                                        nativeThreadJoinType,
+                                        nativeThreadJoin,
+                                        [| native |],
+                                        "thread_join"
+                                    )
+                                    |> ignore
+
+                                    builder.BuildBr joined |> ignore
+                                    builder.PositionAtEnd alreadyJoined
+                                    builder.BuildBr joined |> ignore
+                                    builder.PositionAtEnd joined
+
+                                    let outcome =
+                                        builder.BuildLoad2(llvmType function'.ResultType, state, "thread_outcome")
+
+                                    let heap =
+                                        if windowsTarget then
+                                            builder.BuildCall2(
+                                                getProcessHeapType,
+                                                getProcessHeap,
+                                                Array.empty,
+                                                "thread_state_heap"
+                                            )
+                                        else
+                                            LLVMValueRef.CreateConstIntToPtr(
+                                                LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                                pointerType
+                                            )
+
+                                    freeHeap heap state
+                                    builder.BuildRet outcome |> ignore
+                                else
+                                    builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+                                    builder.BuildUnreachable() |> ignore
                             | Some(MirInvoke(target, arguments, success, failure)) ->
                                 let functionValue, functionType = functions[target]
 
@@ -5264,7 +5787,8 @@ module internal LlvmLowering =
                                         "invoke"
                                     )
 
-                                let succeeded = builder.BuildExtractValue(outcome, 0u, "invoke_tag")
+                                let targetExit = exits[target]
+                                let tag = builder.BuildExtractValue(outcome, 0u, "invoke_tag")
 
                                 let successSlot, failureSlot = invokeSlots[block.Id]
 
@@ -5279,6 +5803,14 @@ module internal LlvmLowering =
                                     failureSlot
                                 )
                                 |> ignore
+
+                                let succeeded =
+                                    builder.BuildICmp(
+                                        LLVMIntPredicate.LLVMIntEQ,
+                                        tag,
+                                        tagValue targetExit targetExit.SuccessTag,
+                                        "invoke_succeeded"
+                                    )
 
                                 builder.BuildCondBr(succeeded, blocks[success], blocks[failure]) |> ignore
                             | Some(MirInvokePanic(target, arguments, success, panic)) ->
@@ -5405,6 +5937,106 @@ module internal LlvmLowering =
                                     )
 
                                 builder.BuildCondBr(failed, blocks[failure], blocks[panic]) |> ignore
+                            | Some(MirCallableInvoke(callable, arguments, success, failure, panic)) ->
+                                let contract =
+                                    match mirTypes[callable.Type].Kind with
+                                    | MirCallable contract -> contract
+                                    | _ -> invalidOp "verified callable invoke lacks callable type"
+
+                                let callableValue = emitValue locals callable
+
+                                let functionPointer =
+                                    builder.BuildExtractValue(callableValue, 0u, "callable_function")
+
+                                let environment =
+                                    builder.BuildExtractValue(callableValue, 1u, "callable_environment")
+
+                                let callableType =
+                                    LLVMTypeRef.CreateFunction(
+                                        callableExitTypes[callable.Type],
+                                        [| yield pointerType
+                                           yield!
+                                               List.zip contract.ParameterModes contract.ParameterTypes
+                                               |> List.map (fun (mode, typeId) ->
+                                                   if mode = Change then pointerType else llvmType typeId) |],
+                                        false
+                                    )
+
+                                let argument (value: MirValue) =
+                                    match value.Kind with
+                                    | MirPass(index, Change, _, _, passed) -> index, addressOf locals passed
+                                    | MirPass(index, _, _, _, passed) -> index, emitValue locals passed
+                                    | _ -> invalidOp "verified callable invoke argument has no passing mode"
+
+                                let ordered = arguments |> List.map argument |> List.sortBy fst |> List.map snd
+
+                                let outcome =
+                                    builder.BuildCall2(
+                                        callableType,
+                                        builder.BuildPointerCast(functionPointer, pointerType, "callable_target"),
+                                        [| yield environment; yield! ordered |],
+                                        "callable_invoke"
+                                    )
+
+                                let tag = builder.BuildExtractValue(outcome, 0u, "callable_invoke_tag")
+                                let successSlot, failureSlot = invokeSlots[block.Id]
+
+                                builder.BuildStore(
+                                    builder.BuildExtractValue(outcome, 1u, "callable_invoke_success"),
+                                    successSlot
+                                )
+                                |> ignore
+
+                                match failure with
+                                | Some failureBlock ->
+                                    builder.BuildStore(
+                                        builder.BuildExtractValue(outcome, 2u, "callable_invoke_failure"),
+                                        failureSlot
+                                    )
+                                    |> ignore
+
+                                    let dispatch =
+                                        context.AppendBasicBlock(
+                                            functionValue,
+                                            $"callable_dispatch_{BlockId.value block.Id}"
+                                        )
+
+                                    let succeeded =
+                                        builder.BuildICmp(
+                                            LLVMIntPredicate.LLVMIntEQ,
+                                            tag,
+                                            LLVMValueRef.CreateConstInt(context.Int8Type, 0UL, false),
+                                            "callable_succeeded"
+                                        )
+
+                                    builder.BuildCondBr(succeeded, blocks[success], dispatch) |> ignore
+                                    builder.PositionAtEnd dispatch
+
+                                    match panic with
+                                    | Some panicBlock ->
+                                        let failed =
+                                            builder.BuildICmp(
+                                                LLVMIntPredicate.LLVMIntEQ,
+                                                tag,
+                                                LLVMValueRef.CreateConstInt(context.Int8Type, 1UL, false),
+                                                "callable_failed"
+                                            )
+
+                                        builder.BuildCondBr(failed, blocks[failureBlock], blocks[panicBlock]) |> ignore
+                                    | None -> builder.BuildBr(blocks[failureBlock]) |> ignore
+                                | None ->
+                                    match panic with
+                                    | Some panicBlock ->
+                                        let succeeded =
+                                            builder.BuildICmp(
+                                                LLVMIntPredicate.LLVMIntEQ,
+                                                tag,
+                                                LLVMValueRef.CreateConstInt(context.Int8Type, 0UL, false),
+                                                "callable_succeeded"
+                                            )
+
+                                        builder.BuildCondBr(succeeded, blocks[success], blocks[panicBlock]) |> ignore
+                                    | None -> builder.BuildBr(blocks[success]) |> ignore
                             | Some(MirInterfaceInvoke _)
                             | Some(MirInterfaceInvokePanic _)
                             | Some(MirInterfaceInvokeFailurePanic _) ->
@@ -6452,6 +7084,20 @@ module internal LlvmLowering =
                             | Some MirUnreachable -> builder.BuildUnreachable() |> ignore
                             | None -> invalidOp "verified CodegenReady MIR block has no terminator"
 
+                    if not emitStartup && not (functions.ContainsKey mir.MainFunctionId) then
+                        let emptyType = LLVMTypeRef.CreateFunction(context.Int32Type, Array.empty, false)
+
+                        let empty =
+                            llvmModule.AddFunction($"buk_empty_module_{FunctionId.value mir.MainFunctionId}", emptyType)
+
+                        let emptyEntry = context.AppendBasicBlock(empty, "entry")
+                        builder.PositionAtEnd emptyEntry
+
+                        builder.BuildRet(LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false))
+                        |> ignore
+
+                        functions.Add(mir.MainFunctionId, (empty, emptyType))
+
                     let startupType = LLVMTypeRef.CreateFunction(context.Int32Type, Array.empty, false)
                     let startup = llvmModule.AddFunction(unit.Abi.Symbol, startupType)
                     let startupEntry = context.AppendBasicBlock(startup, "entry")
@@ -6512,9 +7158,9 @@ module internal LlvmLowering =
                             None, None
 
                     let startupArguments =
-                        match mirFunctions[mir.MainFunctionId].Parameters with
-                        | [] -> Array.empty
-                        | [ parameter ] when
+                        match Map.tryFind mir.MainFunctionId mirFunctions |> Option.map _.Parameters with
+                        | Some [] -> Array.empty
+                        | Some [ parameter ] when
                             parameter.Role = StorageDestination
                             && parameter.Mode = Look
                             && parameter.Type = unit.Builtins.Allocator
@@ -6544,6 +7190,7 @@ module internal LlvmLowering =
                                    "system_allocator"
                                ) |]
                         | _ when not emitStartup -> Array.empty
+                        | None -> invalidOp "verified executable has no Main function"
                         | _ -> invalidOp "verified Main has an unsupported startup signature"
 
                     let result = builder.BuildCall2(mainType, mainFunction, startupArguments, "main")
@@ -6570,7 +7217,7 @@ module internal LlvmLowering =
                         builder.BuildUnreachable() |> ignore
                         builder.PositionAtEnd balanced)
 
-                    if exits[mir.MainFunctionId].MayPanic then
+                    if emitStartup && exits[mir.MainFunctionId].MayPanic then
                         let mainExit = exits[mir.MainFunctionId]
                         let success = context.AppendBasicBlock(startup, "success")
                         let panicked = context.AppendBasicBlock(startup, "panicked")
@@ -6611,4 +7258,4 @@ module internal LlvmLowering =
                 finally
                     llvmModule.Dispose()
             with problem ->
-                Error $"LLVM002 {problem.Message}"
+                Error $"LLVM002 {problem}"

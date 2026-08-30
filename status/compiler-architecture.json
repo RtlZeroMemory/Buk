@@ -16,6 +16,7 @@
     { "id": "hir", "state": "actual", "productionOwner": "Buk.Semantics.Hir", "assembly": "Buk.Semantics" },
     { "id": "ownership", "state": "actual", "productionOwner": "Buk.Semantics.Ownership", "assembly": "Buk.Semantics" },
     { "id": "execution", "state": "actual", "productionOwner": "Buk.Semantics.Execution", "assembly": "Buk.Semantics" },
+    { "id": "advanced-concurrency", "state": "planned", "plannedOwner": "Buk.Semantics.Concurrency", "plannedAssembly": "Buk.Semantics" },
     { "id": "projection-contracts", "state": "actual", "productionOwner": "Buk.Semantics.ProjectionContracts", "assembly": "Buk.Semantics" },
     { "id": "projection-encoding", "state": "actual", "productionOwner": "Buk.Semantics.ProjectionEncoding", "assembly": "Buk.Semantics" },
     { "id": "projection-bki", "state": "actual", "productionOwner": "Buk.Semantics.Projection", "assembly": "Buk.Semantics" },

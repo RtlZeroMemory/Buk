@@ -315,6 +315,7 @@ module Abi =
                     | MirEnum -> [ builtins.I32 ]
                     | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
                     | MirOpaque representation -> [ representation ]
+                    | MirAtomic payload -> [ payload ]
                     | MirSmallList(_, storage, _) -> [ storage; builtins.USize; builtins.USize ]
                     | MirErasedInterface _ -> []
                     | MirFlagsEnum -> []
@@ -329,6 +330,7 @@ module Abi =
                     | MirMutableSpan _ -> []
                     | MirRawPointer _
                     | MirCFunctionPointer _ -> []
+                    | MirCallable _ -> []
 
                 if definition.Kind = MirFlagsEnum then
                     visiting.Remove definition.TypeId |> ignore
@@ -341,6 +343,7 @@ module Abi =
                     | MirShared _
                     | MirWeak _
                     | MirErasedInterface _
+                    | MirCallable _
                     | MirView _
                     | MirMutView _
                     | MirSpan _
@@ -357,6 +360,7 @@ module Abi =
                         | MirShared payload
                         | MirWeak payload -> PlannedAddress payload, 8
                         | MirErasedInterface _ -> PlannedErasedInterface, 16
+                        | MirCallable _ -> PlannedErasedInterface, 16
                         | MirView payload
                         | MirMutView payload -> PlannedAddress payload, 8
                         | MirSpan payload
@@ -560,6 +564,7 @@ module Abi =
                 | MirEnum -> [ builtins.I32 ]
                 | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
                 | MirOpaque representation -> [ representation ]
+                | MirAtomic payload -> [ payload ]
                 | MirSmallList(_, storage, _) -> [ storage; builtins.USize; builtins.USize ]
                 | MirFlagsEnum
                 | MirBox _
@@ -573,7 +578,8 @@ module Abi =
                 | MirSpan _
                 | MirMutableSpan _ -> []
                 | MirRawPointer _
-                | MirCFunctionPointer _ -> []
+                | MirCFunctionPointer _
+                | MirCallable _ -> []
 
         let pending = Dictionary<TypeId, int>()
         let dependents = Dictionary<TypeId, ResizeArray<TypeId>>()
@@ -625,9 +631,9 @@ module Abi =
             |> Result.map List.rev
 
     let plan target mir =
-        if not (Target.isCodegenSupported target) then
-            Error $"ABI001 unsupported target '{target.Triple}'"
-        else
+        match Target.classifyCodegen target with
+        | None -> Error $"ABI001 unsupported target '{target.Triple}'"
+        | Some targetKind ->
             let body = Pipeline.value mir
             let builtins = Pipeline.builtins mir
 
@@ -945,14 +951,15 @@ module Abi =
                                   ContextWordIndex = 3u
                                   PayloadIndex = 4u })
                           SystemAllocator =
-                            if target.Triple = "x86_64-pc-windows-msvc" then
+                            match targetKind with
+                            | WindowsX64 ->
                                 { ProviderWord = 1UL
                                   Library = "kernel32.lib"
                                   GetProcessHeapSymbol = "GetProcessHeap"
                                   AllocateSymbol = "HeapAlloc"
                                   ResizeSymbol = "HeapReAlloc"
                                   FreeSymbol = "HeapFree" }
-                            else
+                            | LinuxX64Llvm ->
                                 { ProviderWord = 1UL
                                   Library = "libc"
                                   GetProcessHeapSymbol = ""
@@ -962,16 +969,14 @@ module Abi =
                           Types = layouts }
                       Abi =
                         { Symbol =
-                            if target.Triple = "x86_64-pc-windows-msvc" then
-                                "mainCRTStartup"
-                            else
-                                "main"
+                            match targetKind with
+                            | WindowsX64 -> "mainCRTStartup"
+                            | LinuxX64Llvm -> "main"
                           ReturnType = "i32"
                           CallingConvention =
-                            if target.Triple = "x86_64-pc-windows-msvc" then
-                                "win64"
-                            else
-                                "sysv64"
+                            match targetKind with
+                            | WindowsX64 -> "win64"
+                            | LinuxX64Llvm -> "sysv64"
                           PanicExitCode = 101
                           ForeignFunctions = foreignFunctions
                           FunctionExits =
@@ -983,23 +988,32 @@ module Abi =
                                    SuccessType = function'.ResultType
                                    FailureType = function'.FailureType
                                    MayPanic = mayPanic
-                                   TagBits = if mayPanic then 8 else 1
-                                   SuccessTag = if mayPanic then 0uy else 1uy
-                                   FailureTag =
-                                     function'.FailureType |> Option.map (fun _ -> if mayPanic then 1uy else 0uy)
-                                   PanicTag = if mayPanic then Some 2uy else None }))
+                                   TagBits = if mayPanic && function'.FailureType.IsSome then 8 else 1
+                                   SuccessTag = 0uy
+                                   FailureTag = function'.FailureType |> Option.map (fun _ -> 1uy)
+                                   PanicTag =
+                                     if mayPanic then
+                                         Some(if function'.FailureType.IsSome then 2uy else 1uy)
+                                     else
+                                         None }))
                             @ (body.ImportedFunctions
                                |> List.map (fun function' ->
                                    { FunctionId = function'.FunctionId
                                      SuccessType = function'.ResultType
                                      FailureType = function'.FailureType
                                      MayPanic = function'.MayPanic
-                                     TagBits = if function'.MayPanic then 8 else 1
-                                     SuccessTag = if function'.MayPanic then 0uy else 1uy
-                                     FailureTag =
-                                       function'.FailureType
-                                       |> Option.map (fun _ -> if function'.MayPanic then 1uy else 0uy)
-                                     PanicTag = if function'.MayPanic then Some 2uy else None }))
+                                     TagBits =
+                                       if function'.MayPanic && function'.FailureType.IsSome then
+                                           8
+                                       else
+                                           1
+                                     SuccessTag = 0uy
+                                     FailureTag = function'.FailureType |> Option.map (fun _ -> 1uy)
+                                     PanicTag =
+                                       if function'.MayPanic then
+                                           Some(if function'.FailureType.IsSome then 2uy else 1uy)
+                                       else
+                                           None }))
                           Target = target }
                       CExports = body.CExports |> Map.ofList }))
 
@@ -1073,6 +1087,7 @@ module LinkPlan =
         let inputArgument input =
             match input.Kind, input.Path, input.SdkName with
             | (StaticArchive | ImportLibrary | ObjectFile), Some path, None -> Ok(Path.GetFullPath path)
+            | SystemLibrary, None, Some name when target.Triple = "x86_64-unknown-linux-gnu" -> Ok("-l" + name)
             | SystemLibrary, None, Some name ->
                 sdkLibrary name
                 |> Option.map Ok
@@ -1138,6 +1153,7 @@ module LinkPlan =
             let arguments =
                 (if target.Triple = "x86_64-pc-windows-msvc" then
                      [ "/nologo"
+                       "/Brepro"
                        "/nodefaultlib"
                        "/machine:x64"
                        "/subsystem:console"
@@ -1192,6 +1208,7 @@ module LinkPlan =
             |> Result.map (fun nativeArguments ->
                 (if plan.Target.Triple = "x86_64-pc-windows-msvc" then
                      [ "/nologo"
+                       "/Brepro"
                        "/nodefaultlib"
                        "/machine:x64"
                        "/subsystem:console"
@@ -1225,7 +1242,7 @@ module LinkPlan =
              else
                  not (linkerName.Equals("clang", StringComparison.OrdinalIgnoreCase)))
         then
-            Error "LNK003 target requires lld-link"
+            Error $"LNK003 target requires {plan.Target.LinkerKind}"
         elif not (File.Exists plan.LinkerPath) then
             Error "LNK004 linker does not exist"
         elif plan.ObjectPaths.IsEmpty || plan.ObjectPaths |> List.exists (File.Exists >> not) then

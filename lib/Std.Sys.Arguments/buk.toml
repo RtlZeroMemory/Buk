@@ -1,0 +1,33 @@
+[package]
+name = "Buk.Std.Sys.Arguments"
+version = "0.1.0"
+kind = "library"
+root = "src"
+
+[source.targets."x86_64-pc-windows-msvc"]
+path = "src/windows.buk"
+
+[source.targets."x86_64-unknown-linux-gnu"]
+path = "src/linux.buk"
+
+[unsafe]
+raw_ffi = "audited"
+raw_ffi_modules = ["Std.Sys.Arguments"]
+
+[native.system.targets."x86_64-pc-windows-msvc"]
+order = [{ input = "kernel32" }, { input = "shell32" }]
+
+[native.system.targets."x86_64-pc-windows-msvc".inputs.kernel32]
+kind = "system-library"
+name = "Kernel32.lib"
+
+[native.system.targets."x86_64-pc-windows-msvc".inputs.shell32]
+kind = "system-library"
+name = "Shell32.lib"
+
+[native.system.targets."x86_64-unknown-linux-gnu"]
+order = [{ input = "c" }]
+
+[native.system.targets."x86_64-unknown-linux-gnu".inputs.c]
+kind = "system-library"
+name = "c"

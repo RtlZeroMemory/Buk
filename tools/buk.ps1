@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('doctor', 'truth', 'restore', 'format', 'build', 'test', 'check', 'validate')]
+    [ValidateSet('doctor', 'truth', 'restore', 'format', 'build', 'test', 'linux-test', 'resolve', 'package', 'ffi-authorize', 'concurrency-map', 'check', 'validate')]
     [string] $Command,
 
     [switch] $Check,
@@ -11,10 +11,14 @@ param(
 
     [string] $Filter,
 
+    [string] $Manifest,
+
+    [string] $Output,
+
     [ValidateSet('S0', 'S1')]
     [string] $Stage,
 
-    [ValidateSet('foundation', 'native-spine', 'semantic-algebraic', 'semantic-generics-interfaces', 'semantic-ownership-modes', 'semantic-typed-failure', 'semantic-panic-trap', 'semantic-allocation-routing', 'semantic-system-allocator', 'semantic-storage-reclaim', 'semantic-core', 'borrow-relations', 'borrow-core', 'projection-core', 'stdlib-core', 'c-ffi-core')]
+    [ValidateSet('foundation', 'native-spine', 'semantic-algebraic', 'semantic-generics-interfaces', 'semantic-ownership-modes', 'semantic-typed-failure', 'semantic-panic-trap', 'semantic-allocation-routing', 'semantic-system-allocator', 'semantic-storage-reclaim', 'semantic-core', 'borrow-relations', 'borrow-core', 'projection-core', 'stdlib-core', 'c-ffi-core', 'advanced-concurrency')]
     [string] $Profile
 )
 
@@ -76,6 +80,15 @@ function Get-LinkerCommand {
         if ($found) { return $found }
     }
     return $null
+}
+
+function Invoke-BukCompiler([string[]] $Arguments) {
+    $runtime = if ($IsWindows) { 'win-x64' } else { 'linux-x64' }
+    $name = if ($IsWindows) { 'bukc.exe' } else { 'bukc' }
+    $compiler = Join-Path $script:RepositoryRoot "src/Buk.Compiler/bin/Release/net10.0/$runtime/$name"
+    if (-not (Test-Path -LiteralPath $compiler)) { throw "release bukc does not exist: $compiler" }
+    & $compiler @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "bukc $($Arguments[0]) failed with exit $LASTEXITCODE" }
 }
 
 function Get-LinkerVersionArgument([string] $Name) {
@@ -238,6 +251,12 @@ function Get-TruthErrors([string] $Root = $script:RepositoryRoot) {
     $activeFeatures = @($project.features.PSObject.Properties | Where-Object Value -EQ 'implementation-active')
     if ($null -eq $project.activeGoal -and $activeFeatures.Count -gt 0) { $errors.Add('active feature exists while activeGoal is null') }
     if ($null -ne $project.activeGoal -and $activeFeatures.Count -ne 1) { $errors.Add('activeGoal requires exactly one implementation-active feature') }
+    foreach ($feature in $activeFeatures) {
+        $matchingCapabilityIds = @("lang.$($feature.Name)", "std.$($feature.Name)")
+        if (@($matchingCapabilityIds | Where-Object { $_ -in $capabilityIds }).Count -eq 0) {
+            $errors.Add("active project feature '$($feature.Name)' has no corresponding capability row")
+        }
+    }
     if ($project.PSObject.Properties.Name -contains 'implementation') { $errors.Add('redundant project-level implementation field exists') }
     if ($project.features.'native-spine' -eq 'ready' -and @($project.blockers).Count -gt 0) { $errors.Add('ready native-spine has project blockers') }
 
@@ -380,6 +399,7 @@ function Test-Harness {
     Assert-SelfTestDetection 'duplicate vocabulary state' 'vocabulary is not canonical' { param($r) $p=Join-Path $r 'status/project-state.json'; $j=Read-Json $p; $j.statusVocabulary[1]=$j.statusVocabulary[0]; Write-TestJson $p $j }
     Assert-SelfTestDetection 'ready blocker' 'has blockers' { param($r) $p=Join-Path $r 'status/language-capabilities.json'; $j=Read-Json $p; $j.capabilities[0].state='ready'; $j.capabilities[0].blockers=@('blocked'); Write-TestJson $p $j }
     Assert-SelfTestDetection 'validated evidence' 'has no evidence' { param($r) $p=Join-Path $r 'status/language-capabilities.json'; $j=Read-Json $p; $j.capabilities[0].state='validated'; $j.capabilities[0].evidence=@(); Write-TestJson $p $j }
+    Assert-SelfTestDetection 'missing active feature capability' 'has no corresponding capability row' { param($r) $p=Join-Path $r 'status/language-capabilities.json'; $j=Read-Json $p; $j.capabilities=@($j.capabilities | Where-Object id -NE 'lang.advanced-concurrency'); Write-TestJson $p $j }
     Assert-SelfTestDetection 'stale project path' 'stale path' { param($r) Set-Content -LiteralPath (Join-Path $r 'stale.md') -Value ('roadmap/' + 'project-state.json') }
     Assert-SelfTestDetection 'stale docs path' 'stale path' { param($r) Set-Content -LiteralPath (Join-Path $r 'stale.md') -Value ('docs/' + 'status/project-state.json') }
     Assert-SelfTestDetection 'missing global' 'missing global.json' { param($r) Remove-Item -LiteralPath (Join-Path $r 'global.json') } -Doctor
@@ -610,6 +630,29 @@ function Invoke-NativeRun {
     Write-Host 'PASS native-run: generated executable exit 42'
 }
 
+function Invoke-LinuxTest([string] $TestFilter) {
+    if ($IsLinux) { throw 'linux-test must run from the host, not recursively inside its container' }
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'docker is required for linux-test' }
+
+    $image = 'buk-linux-x64'
+    $dockerfile = Join-Path $script:RepositoryRoot 'tools/docker/linux-x64.Dockerfile'
+    & docker build --tag $image --file $dockerfile $script:RepositoryRoot
+    if ($LASTEXITCODE -ne 0) { throw "linux image build failed with exit $LASTEXITCODE" }
+
+    $mount = "$($script:RepositoryRoot):/workspace"
+    $common = @('run', '--rm', '--env', 'DOTNET_CLI_HOME=/tmp/dotnet', '--volume', 'buk-nuget:/tmp/dotnet/.nuget/packages', '--volume', $mount, '--workdir', '/workspace', $image, 'pwsh', './tools/buk.ps1')
+
+    foreach ($operation in @('restore', 'build')) {
+        & docker @common $operation
+        if ($LASTEXITCODE -ne 0) { throw "linux $operation failed with exit $LASTEXITCODE" }
+    }
+
+    $arguments = @($common) + @('test')
+    if ($TestFilter) { $arguments += @('-Filter', $TestFilter) }
+    & docker @arguments
+    if ($LASTEXITCODE -ne 0) { throw "linux tests failed with exit $LASTEXITCODE" }
+}
+
 function Invoke-Step([string] $Step) {
     switch ($Step) {
         'doctor' { Invoke-Doctor }
@@ -626,6 +669,8 @@ function Invoke-Step([string] $Step) {
         'mir-verifier' { Invoke-TestCategory MIR }
         'llvm-verifier' { Invoke-TestCategory LLVM }
         'native-run' { Invoke-NativeRun }
+        'dogfood' { Invoke-TestCategory Dogfood }
+        'linux-native' { Invoke-LinuxTest }
         'diff-check' { Invoke-DiffCheck }
         default { throw "NOT IMPLEMENTED: validation step '$Step' has no production route yet." }
     }
@@ -696,6 +741,23 @@ try {
         'format' { Invoke-WorkspaceCommand format -VerifyFormat:$Check }
         'build' { Invoke-WorkspaceCommand build }
         'test' { Invoke-WorkspaceCommand test -TestFilter $Filter }
+        'linux-test' { Invoke-LinuxTest -TestFilter $Filter }
+        'resolve' {
+            if (-not $Manifest) { throw 'resolve requires -Manifest <buk.toml>' }
+            Invoke-BukCompiler @('resolve', $Manifest)
+        }
+        'package' {
+            if (-not $Manifest -or -not $Output) { throw 'package requires -Manifest <buk.toml> -Output <archive.zip>' }
+            Invoke-BukCompiler @('package', $Manifest, '--out', $Output)
+        }
+        'ffi-authorize' {
+            if (-not $Manifest) { throw 'ffi-authorize requires -Manifest <buk.toml>' }
+            Invoke-BukCompiler @('ffi', 'authorize', $Manifest)
+        }
+        'concurrency-map' {
+            if (-not $Manifest) { throw 'concurrency-map requires -Manifest <buk.toml>' }
+            Invoke-BukCompiler @('concurrency-map', $Manifest)
+        }
         'check' {
             if (-not $Stage) { throw 'check requires -Stage S0 or S1' }
             if ($Stage -eq 'S0') {

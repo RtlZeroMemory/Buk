@@ -11,6 +11,7 @@
     <Compile Include="FfiTreaty.fs" />
     <Compile Include="Execution.fs" />
     <Compile Include="SemanticModel.fs" />
+    <Compile Include="Concurrency.fs" />
     <Compile Include="Ownership.fs" />
     <Compile Include="Hkt.fs" />
     <Compile Include="Specialization.fs" />

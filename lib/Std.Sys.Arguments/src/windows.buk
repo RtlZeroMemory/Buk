@@ -1,0 +1,91 @@
+@link(system)
+module Std.Sys.Arguments;
+
+@callconv(.WinApi) export extern unsafe func GetCommandLineW(): Ptr[u16];
+@callconv(.WinApi) export extern unsafe func CommandLineToArgvW(Ptr[u16] command, Out[u32] count): NullablePtr[Ptr[u16]];
+@callconv(.WinApi) export extern unsafe func lstrlenW(Ptr[u16] text): u32;
+@callconv(.WinApi) export extern unsafe func LocalFree(NullablePtr[C.Void] memory): NullableMutPtr[C.Void] [noalloc, no_panic, no_trap];
+
+struct NativeArgumentsValue
+{
+    NullablePtr[Ptr[u16]] Values;
+    usize Count;
+}
+
+@move_only @must_drop export opaque NativeArguments: NativeArgumentsValue
+{
+    export func Count(self): usize
+    {
+        return self.Value.Count;
+    }
+
+    @cleanup export func Close(take self)
+    {
+        unsafe "CommandLineToArgvW transfers one LocalFree allocation"
+        {
+            if self.Value.Values.IsNotNull()
+            {
+                LocalFree(self.Value.Values.Reinterpret[C.Void]());
+            }
+        }
+    }
+}
+
+struct NativeTextValue
+{
+    Ptr[u16] Address;
+    usize Count;
+}
+
+export opaque NativeTextView: NativeTextValue
+{
+    export func CodeUnitCount(self): usize
+    {
+        return self.Value.Count;
+    }
+}
+
+export func CurrentProcessArguments(): NativeArguments
+{
+    unsafe "CommandLineToArgvW returns process-lifetime argument storage used by Args"
+    {
+        let count = Out[u32].Create();
+        let values = CommandLineToArgvW(GetCommandLineW(), count);
+        if !values.IsNotNull()
+        {
+            return NativeArguments { Value: NativeArgumentsValue { Values: values, Count: 0 } };
+        }
+        return NativeArguments { Value: NativeArgumentsValue { Values: values, Count: usize.From(count.Take()) } };
+    }
+}
+
+export func ProcessArgument(NativeArguments arguments, usize index): NativeTextView
+{
+    unsafe "Args checks the index and the Windows argument vector owns terminated strings"
+    {
+        let address = arguments.Value.Values.AssumeNonNull().Offset(index).Read();
+        return NativeTextView { Value: NativeTextValue { Address: address, Count: usize.From(lstrlenW(address)) } };
+    }
+}
+
+export func NativeCodeUnit(NativeTextView text, usize index): u16
+{
+    if index >= text.Value.Count
+    {
+        return 0;
+    }
+    unsafe "the checked index remains inside the process-owned argument string"
+    {
+        return text.Value.Address.Offset(index).Read();
+    }
+}
+
+export func NativeCodeUnitEqualsByte(NativeTextView text, usize index, u8 byte): bool
+{
+    return NativeCodeUnit(text, index) == u16.From(byte);
+}
+
+export func NativeTextPointer(NativeTextView text): Ptr[u16]
+{
+    return text.Value.Address;
+}

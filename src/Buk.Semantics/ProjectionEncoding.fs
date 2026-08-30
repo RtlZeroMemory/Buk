@@ -78,7 +78,7 @@ module internal ProjectionCodec =
     let maxSectionBytes = 4 * 1024 * 1024
     let maxSections = 256
     let maxRows = 16384
-    let maxStringBytes = 64 * 1024
+    let maxStringBytes = maxSectionBytes
 
     let encodeText (value: string) =
         Convert.ToBase64String(utf8.GetBytes value)
@@ -139,21 +139,47 @@ module internal ProjectionCodec =
     let packageFunctionSymbols package (boundModule: BoundModule) =
         let prefix = StableKey.value package + "/" + boundModule.Name
 
+        let applications =
+            boundModule.FunctionApplications |> List.map _.FunctionId |> Set.ofList
+
         let types =
-            boundModule.Types
+            [ yield! boundModule.Types
+              yield! boundModule.TypeTemplates |> List.map _.Definition ]
             |> List.map (fun value -> value.TypeId, value.Name)
             |> Map.ofList
 
+        let symbolOwners =
+            boundModule.Functions
+            |> List.map (fun function' ->
+                let value =
+                    match function'.OwnerTypeId |> Option.bind (fun typeId -> Map.tryFind typeId types) with
+                    | Some owner -> $"{prefix}/type/{owner}/member/{function'.Name}"
+                    | None -> $"{prefix}/function/{function'.Name}"
+
+                function'.FunctionId, value)
+
+        let duplicateOwners =
+            symbolOwners
+            |> List.countBy snd
+            |> List.choose (fun (value, count) -> if count > 1 then Some value else None)
+            |> Set.ofList
+
         boundModule.Functions
         |> List.map (fun function' ->
-            let value =
-                match function'.OwnerTypeId |> Option.bind (fun typeId -> Map.tryFind typeId types) with
-                | Some owner -> $"{prefix}/type/{owner}/member/{function'.Name}"
-                | None -> $"{prefix}/function/{function'.Name}"
+            if function'.CExported then
+                Ok(function'.FunctionId, function'.Name)
+            else
+                let value = symbolOwners |> List.find (fst >> (=) function'.FunctionId) |> snd
 
-            StableKey.create value
-            |> Result.mapError Malformed
-            |> Result.map (fun key -> function'.FunctionId, codeSymbol key))
+                let value =
+                    if applications.Contains function'.FunctionId || duplicateOwners.Contains value then
+                        $"{value}/application/{FunctionId.value function'.FunctionId}"
+                    else
+                        value
+
+                StableKey.create value
+                |> Result.mapError Malformed
+                |> Result.map (fun key -> function'.FunctionId, codeSymbol key))
         |> collect
         |> Result.map Map.ofList
 
@@ -252,6 +278,10 @@ module internal ProjectionCodec =
                 match fact with
                 | ShareRequired -> "share"
                 | SendRequired -> "send"
+                | SyncRequired -> "sync"
+                | ThreadLocalRequired -> "thread-local"
+                | NoSendRequired -> "no-send"
+                | NoSuspendRequired -> "no-suspend"
                 | StableAddressRequired -> "stable"
 
             "crossing|" + relationPlace place + "|" + value
@@ -279,7 +309,49 @@ module internal ProjectionCodec =
                     path
                     |> List.map decodeText
                     |> collect
-                    |> Result.map (fun parsedPath -> { Root = parsedRoot; Path = parsedPath })))
+                     |> Result.map (fun parsedPath -> { Root = parsedRoot; Path = parsedPath })))
+
+    let encodeLockOrder (summary: LockOrderSummary) =
+        let edge value = relationPlace value.Before + ">" + relationPlace value.After
+
+        String.concat
+            "!"
+            [ if summary.Unknown then "1" else "0"
+              summary.Acquisitions |> List.map relationPlace |> String.concat ","
+              summary.Edges |> List.map edge |> String.concat "," ]
+
+    let decodeLockOrder (value: string) =
+        let places value = splitComma value |> Result.bind (List.map parsePlace >> collect)
+        let edge value =
+            splitDelimited '>' 2 "BKI155 invalid lock-order edge" value
+            |> Result.bind (function
+                | [| before; after |] ->
+                    parsePlace before
+                    |> Result.bind (fun before ->
+                        parsePlace after
+                        |> Result.map (fun after -> { Before = before; After = after }))
+                | _ -> Error(Malformed "BKI155 invalid lock-order edge"))
+
+        splitDelimited '!' 3 "BKI155 invalid lock-order summary" value
+        |> Result.bind (function
+            | [| unknown; acquisitions; edges |] ->
+                (match unknown with
+                 | "0" -> Ok false
+                 | "1" -> Ok true
+                 | _ -> Error(Malformed "BKI155 invalid lock-order unknown flag"))
+                |> Result.bind (fun unknown ->
+                    places acquisitions
+                    |> Result.bind (fun acquisitions ->
+                        splitComma edges
+                        |> Result.bind (List.map edge >> collect)
+                        |> Result.bind (fun edges ->
+                            let summary = LockOrderSummary.create acquisitions edges unknown
+
+                            if summary.Acquisitions = acquisitions && summary.Edges = edges then
+                                Ok summary
+                            else
+                                Error(Malformed "BKI155 noncanonical lock-order summary"))))
+            | _ -> Error(Malformed "BKI155 invalid lock-order summary"))
 
     let parseEvent (value: string) =
         if value.Length < 3 || value[1] <> ':' then
@@ -337,6 +409,10 @@ module internal ProjectionCodec =
                     match fact with
                     | "share" -> Ok(CrossingRequirement(place, ShareRequired))
                     | "send" -> Ok(CrossingRequirement(place, SendRequired))
+                    | "sync" -> Ok(CrossingRequirement(place, SyncRequired))
+                    | "thread-local" -> Ok(CrossingRequirement(place, ThreadLocalRequired))
+                    | "no-send" -> Ok(CrossingRequirement(place, NoSendRequired))
+                    | "no-suspend" -> Ok(CrossingRequirement(place, NoSuspendRequired))
                     | "stable" -> Ok(CrossingRequirement(place, StableAddressRequired))
                     | _ -> Error(Malformed "BKI110 invalid crossing fact"))
             | _ -> Error(Malformed "BKI111 invalid relation atom"))
@@ -404,6 +480,44 @@ module internal ProjectionCodec =
                 + convention
                 + ":"
                 + StableKey.value result
+                + ":"
+                + items StableKey.value parameters
+            | CallableTypeContract(unsafe',
+                                   scoped,
+                                   escaping,
+                                   noAlloc,
+                                   nonblocking,
+                                   noPanic,
+                                   noTrap,
+                                   invocation,
+                                   modes,
+                                   parameters,
+                                   result,
+                                   failure,
+                                   execution') ->
+                let mode =
+                    function
+                    | Look -> "l"
+                    | Change -> "c"
+                    | Take -> "t"
+
+                let flags =
+                    [ unsafe'; scoped; escaping; noAlloc; nonblocking; noPanic; noTrap ]
+                    |> List.map boolean
+                    |> String.concat ""
+
+                "q:"
+                + flags
+                + ":"
+                + mode invocation
+                + ":"
+                + execution execution'
+                + ":"
+                + StableKey.value result
+                + ":"
+                + (failure |> Option.map StableKey.value |> Option.defaultValue "-")
+                + ":"
+                + items mode modes
                 + ":"
                 + items StableKey.value parameters
 
@@ -484,6 +598,7 @@ module internal ProjectionCodec =
                   optionKey value.FailureType
                   boolean value.Pure
                   boolean value.NoAlloc
+                  boolean value.NonBlocking
                   boolean value.NoPanic
                   boolean value.NoTrap
                   execution value.Execution
@@ -524,6 +639,7 @@ module internal ProjectionCodec =
                       representation value.Representation
                       boolean value.MoveOnlyRoot
                       boolean value.MustDropRoot
+                      boolean value.NoSendRoot
                       boolean value.NoSuspendRoot
                       items field value.Fields
                       items case value.Cases ]
@@ -546,13 +662,16 @@ module internal ProjectionCodec =
                       optionKey value.FailureType
                       boolean value.Pure
                       boolean value.NoAlloc
+                      boolean value.NonBlocking
                       boolean value.MayPanic
                       boolean value.MayTrap
                       execution value.ActualExecution
                       execution value.Execution
+                      boolean value.CExported
                       ffi value.Ffi
                       boolean value.UnsafeCallerObligation
                       items access value.Accesses
+                      encodeLockOrder value.LockOrder
                       takeFailures value.TakeFailureDispositions ]
             | InterfaceDeclaration value ->
                 String.concat
@@ -680,7 +799,7 @@ module internal ProjectionCodec =
                 key value |> Result.map Some
 
         let parseKind (value: string) =
-            match value.Split(':', 4) with
+            match value.Split(':', 8) with
             | [| "s" |] -> Ok StructContract
             | [| "v" |] -> Ok ViewStructContract
             | [| "e" |] -> Ok EnumContract
@@ -697,6 +816,44 @@ module internal ProjectionCodec =
                     |> Result.bind (fun result ->
                         parseItems key parameters
                         |> Result.map (fun parameters -> CFunctionPointerContract(convention, parameters, result))))
+            | [| "q"; flags; invocation; execution; result; failure; modes; parameters |] when flags.Length = 7 ->
+                let mode =
+                    function
+                    | "l" -> Ok Look
+                    | "c" -> Ok Change
+                    | "t" -> Ok Take
+                    | _ -> invalid ()
+
+                [ for flag in flags -> parseBool (string flag) ]
+                |> collect
+                |> Result.bind (fun flags ->
+                    mode invocation
+                    |> Result.bind (fun invocation ->
+                        parseExecution execution
+                        |> Result.bind (fun execution ->
+                            key result
+                            |> Result.bind (fun result ->
+                                parseOptionKey failure
+                                |> Result.bind (fun failure ->
+                                    parseItems mode modes
+                                    |> Result.bind (fun modes ->
+                                        parseItems key parameters
+                                        |> Result.map (fun parameters ->
+                                            CallableTypeContract(
+                                                flags[0],
+                                                flags[1],
+                                                flags[2],
+                                                flags[3],
+                                                flags[4],
+                                                flags[5],
+                                                flags[6],
+                                                invocation,
+                                                modes,
+                                                parameters,
+                                                result,
+                                                failure,
+                                                execution
+                                            ))))))))
             | _ -> invalid ()
 
         let parseFfi value =
@@ -821,7 +978,7 @@ module internal ProjectionCodec =
                     |> Result.map (fun target -> { AccessKind = kind; Target = target }))
 
         let parseMethod value =
-            splitDelimited '|' 16 "BKI143 interface method field count exceeds limit" value
+            splitDelimited '|' 17 "BKI143 interface method field count exceeds limit" value
             |> Result.bind (function
                 | [| memberKey
                      name
@@ -832,6 +989,7 @@ module internal ProjectionCodec =
                      failureType
                      pureText
                      noAlloc
+                     nonBlocking
                      mayPanic
                      mayTrap
                      execution
@@ -855,6 +1013,7 @@ module internal ProjectionCodec =
                                             |> Result.bind (fun failureType ->
                                                 [ parseBool pureText
                                                   parseBool noAlloc
+                                                  parseBool nonBlocking
                                                   parseBool mayPanic
                                                   parseBool mayTrap ]
                                                 |> collect
@@ -884,8 +1043,9 @@ module internal ProjectionCodec =
                                                                             takeFailures
                                                                           Pure = effects[0]
                                                                           NoAlloc = effects[1]
-                                                                          NoPanic = effects[2]
-                                                                          NoTrap = effects[3]
+                                                                          NonBlocking = effects[2]
+                                                                          NoPanic = effects[3]
+                                                                          NoTrap = effects[4]
                                                                           Execution = execution
                                                                           Relations = relations
                                                                           Accesses = accesses
@@ -940,9 +1100,9 @@ module internal ProjectionCodec =
             | _ -> invalid ()
 
         let parseShape value =
-            splitDelimited '|' 18 "BKI143 declaration shape field count exceeds limit" value
+            splitDelimited '|' 21 "BKI143 declaration shape field count exceeds limit" value
             |> Result.bind (function
-                | [| "t"; kind; genericParameters; representation; moveOnly; mustDrop; noSuspend; fields; cases |] ->
+                | [| "t"; kind; genericParameters; representation; moveOnly; mustDrop; noSend; noSuspend; fields; cases |] ->
                     parseKind kind
                     |> Result.bind (fun kind ->
                         parseItems parseGeneric genericParameters
@@ -953,21 +1113,24 @@ module internal ProjectionCodec =
                                 |> Result.bind (fun moveOnly ->
                                     parseBool mustDrop
                                     |> Result.bind (fun mustDrop ->
-                                        parseBool noSuspend
-                                        |> Result.bind (fun noSuspend ->
-                                            parseItems parseField fields
-                                            |> Result.bind (fun fields ->
-                                                parseItems parseCase cases
-                                                |> Result.map (fun cases ->
-                                                    TypeDeclaration
-                                                        { Kind = kind
-                                                          GenericParameters = genericParameters
-                                                          Representation = representation
-                                                          MoveOnlyRoot = moveOnly
-                                                          MustDropRoot = mustDrop
-                                                          NoSuspendRoot = noSuspend
-                                                          Fields = fields
-                                                          Cases = cases }))))))))
+                                        parseBool noSend
+                                        |> Result.bind (fun noSend ->
+                                            parseBool noSuspend
+                                            |> Result.bind (fun noSuspend ->
+                                                parseItems parseField fields
+                                                |> Result.bind (fun fields ->
+                                                    parseItems parseCase cases
+                                                    |> Result.map (fun cases ->
+                                                        TypeDeclaration
+                                                            { Kind = kind
+                                                              GenericParameters = genericParameters
+                                                              Representation = representation
+                                                              MoveOnlyRoot = moveOnly
+                                                              MustDropRoot = mustDrop
+                                                              NoSendRoot = noSend
+                                                              NoSuspendRoot = noSuspend
+                                                              Fields = fields
+                                                              Cases = cases })))))))))
                 | [| "a"; genericParameters; targetType |] ->
                     parseItems parseGeneric genericParameters
                     |> Result.bind (fun genericParameters ->
@@ -986,13 +1149,16 @@ module internal ProjectionCodec =
                      failureType
                      pureText
                      noAlloc
+                     nonBlocking
                      mayPanic
                      mayTrap
                      actualExecution
                      execution
+                     cExported
                      ffi
                      unsafeCaller
                      accesses
+                     lockOrder
                      takeFailures |] ->
                     parseItems parseGeneric genericParameters
                     |> Result.bind (fun genericParameters ->
@@ -1010,6 +1176,7 @@ module internal ProjectionCodec =
                                             |> Result.bind (fun failureType ->
                                                 [ parseBool pureText
                                                   parseBool noAlloc
+                                                  parseBool nonBlocking
                                                   parseBool mayPanic
                                                   parseBool mayTrap ]
                                                 |> collect
@@ -1018,43 +1185,62 @@ module internal ProjectionCodec =
                                                     |> Result.bind (fun actualExecution ->
                                                         parseExecution execution
                                                         |> Result.bind (fun execution ->
-                                                            parseFfi ffi
-                                                            |> Result.bind (fun ffi ->
-                                                                parseBool unsafeCaller
-                                                                |> Result.bind (fun unsafeCaller ->
-                                                                    parseItems parseAccess accesses
-                                                                    |> Result.bind (fun accesses ->
-                                                                        splitComma takeFailures
-                                                                        |> Result.bind (
-                                                                            List.map parseTakeFailure
-                                                                            >> collect
-                                                                        )
-                                                                        |> Result.map (fun takeFailures ->
-                                                                            accesses, takeFailures))
-                                                                    |> Result.map
-                                                                        (fun (accesses, takeFailures) ->
-                                                                            FunctionDeclaration
-                                                                                { GenericParameters =
-                                                                                    genericParameters
-                                                                                  Constraints = constraints
-                                                                                  IsCleanup = cleanup
-                                                                                  HasReceiver = receiver
-                                                                                  Parameters = parameters
-                                                                                  ResultType = resultType
-                                                                                  FailureType = failureType
-                                                                                  Pure = effects[0]
-                                                                                  NoAlloc = effects[1]
-                                                                                  MayPanic = effects[2]
-                                                                                  MayTrap = effects[3]
-                                                                                  ActualExecution =
-                                                                                    actualExecution
-                                                                                  Execution = execution
-                                                                                  Ffi = ffi
-                                                                                  UnsafeCallerObligation =
-                                                                                    unsafeCaller
-                                                                                  Accesses = accesses
-                                                                                  TakeFailureDispositions =
-                                                                                    takeFailures })))))))))))))
+                                                            parseBool cExported
+                                                            |> Result.bind (fun cExported ->
+                                                                parseFfi ffi
+                                                                |> Result.bind (fun ffi ->
+                                                                    parseBool unsafeCaller
+                                                                    |> Result.bind (fun unsafeCaller ->
+                                                                        parseItems parseAccess accesses
+                                                                        |> Result.bind (fun accesses ->
+                                                                            decodeLockOrder lockOrder
+                                                                            |> Result.bind (fun lockOrder ->
+                                                                                splitComma takeFailures
+                                                                                |> Result.bind (
+                                                                                    List.map parseTakeFailure
+                                                                                    >> collect
+                                                                                )
+                                                                                |> Result.map
+                                                                                    (fun takeFailures ->
+                                                                                        accesses,
+                                                                                        lockOrder,
+                                                                                        takeFailures)))
+                                                                        |> Result.map
+                                                                            (fun (accesses, lockOrder, takeFailures) ->
+                                                                                FunctionDeclaration
+                                                                                    { GenericParameters =
+                                                                                        genericParameters
+                                                                                      Constraints =
+                                                                                        constraints
+                                                                                      IsCleanup = cleanup
+                                                                                      HasReceiver =
+                                                                                        receiver
+                                                                                      Parameters =
+                                                                                        parameters
+                                                                                      ResultType =
+                                                                                        resultType
+                                                                                      FailureType =
+                                                                                        failureType
+                                                                                      Pure = effects[0]
+                                                                                      NoAlloc = effects[1]
+                                                                                      NonBlocking =
+                                                                                        effects[2]
+                                                                                      MayPanic =
+                                                                                        effects[3]
+                                                                                      MayTrap = effects[4]
+                                                                                      ActualExecution =
+                                                                                        actualExecution
+                                                                                      Execution =
+                                                                                        execution
+                                                                                      CExported =
+                                                                                        cExported
+                                                                                      Ffi = ffi
+                                                                                      UnsafeCallerObligation =
+                                                                                        unsafeCaller
+                                                                                      Accesses = accesses
+                                                                                      LockOrder = lockOrder
+                                                                                      TakeFailureDispositions =
+                                                                                        takeFailures }))))))))))))))
                 | [| "i"
                      selfType
                      genericParameters
@@ -1540,6 +1726,7 @@ module internal ProjectionCodec =
               if value.IsCleanup then "1" else "0"
               if value.Pure then "1" else "0"
               if value.NoAlloc then "1" else "0"
+              if value.NonBlocking then "1" else "0"
               if value.MayPanic then "1" else "0"
               if value.MayTrap then "1" else "0"
               (match value.Execution with
@@ -1547,6 +1734,7 @@ module internal ProjectionCodec =
                | SelectableContract -> "s"
                | SuspendingContract -> "u")
               value.Relations |> List.map ContentHash.value |> String.concat ","
+              encodeLockOrder value.LockOrder
               value.TakeFailureDispositions
               |> List.map (fun (index, dispositions) ->
                   string index
@@ -1656,7 +1844,7 @@ module internal ProjectionCodec =
                         |> Result.map (fun dispositions -> index, dispositions)
                 | _ -> Error(Malformed "BKI154 invalid take-failure disposition row"))
 
-        match splitTabs 15 value with
+        match splitTabs 17 value with
         | Ok [| definition
                 genericParameters
                 constraints
@@ -1666,10 +1854,12 @@ module internal ProjectionCodec =
                 cleanupText
                 pureText
                 noAlloc
+                nonBlocking
                 mayPanic
                 mayTrap
                 executionText
                 relations
+                lockOrder
                 takeFailures
                 body |] ->
             key definition
@@ -1693,21 +1883,24 @@ module internal ProjectionCodec =
                                     [ boolean cleanupText
                                       boolean pureText
                                       boolean noAlloc
+                                      boolean nonBlocking
                                       boolean mayPanic
                                       boolean mayTrap ]
                                     |> collect
                                     |> Result.bind (fun effects ->
                                         execution executionText
                                         |> Result.bind (fun execution ->
-                                            splitComma relations
-                                            |> Result.bind (List.map contentHash >> collect)
-                                            |> Result.bind (fun relations ->
-                                                splitComma takeFailures
-                                                |> Result.bind (List.map takeFailure >> collect)
-                                                |> Result.bind (fun takeFailures ->
-                                                    decodeText body
-                                                    |> Result.bind decodeGenericHir
-                                                    |> Result.map (fun body ->
+                                             splitComma relations
+                                             |> Result.bind (List.map contentHash >> collect)
+                                             |> Result.bind (fun relations ->
+                                                decodeLockOrder lockOrder
+                                                |> Result.bind (fun lockOrder ->
+                                                    splitComma takeFailures
+                                                    |> Result.bind (List.map takeFailure >> collect)
+                                                    |> Result.bind (fun takeFailures ->
+                                                        decodeText body
+                                                        |> Result.bind decodeGenericHir
+                                                        |> Result.map (fun body ->
                                                         { DefinitionKey = definition
                                                           GenericParameters = genericParameters
                                                           Constraints = constraints
@@ -1717,12 +1910,14 @@ module internal ProjectionCodec =
                                                           IsCleanup = effects[0]
                                                           Pure = effects[1]
                                                           NoAlloc = effects[2]
-                                                          MayPanic = effects[3]
-                                                          MayTrap = effects[4]
+                                                          NonBlocking = effects[3]
+                                                          MayPanic = effects[4]
+                                                          MayTrap = effects[5]
                                                           Execution = execution
                                                           Relations = relations
+                                                          LockOrder = lockOrder
                                                           TakeFailureDispositions = takeFailures
-                                                          Body = body })))))))))))
+                                                          Body = body }))))))))))))
         | _ -> Error(Malformed "BKI151 invalid generic definition")
 
     let encodeGeneric (value: GenericCapsule) =

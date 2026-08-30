@@ -58,7 +58,7 @@ type SharedWeakTests() =
     member _.``a retained claim keeps Shared backing live after its sibling releases``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; struct Cell { i32 Value; } func Run(in: Allocator storage): i32 fails AllocError { use owner = Shared[Cell].Create(Cell { Value: 42 }); use retained = owner.Retain(); let value = retained.Get(); owner.Release(); return value.Value; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; struct Cell { i32 Value; } func Run(in: Allocator storage): i32 fails AllocError { use owner = Shared[Cell].Create(Cell { Value: 42 }); let value = owner.Get(); use retained = owner.Retain(); owner.Release(); return value.Value; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))

@@ -112,11 +112,16 @@ type MissingToken =
     { Expected: TokenKind
       Range: TextRange }
 
+type ExecutionSyntax =
+    | SelectableExecutionSyntax
+    | SuspendingExecutionSyntax
+
 type InterfaceBoundarySyntax =
     | NamedTypeSyntax
     | OpaqueInterfaceSyntax
     | ErasedInterfaceSyntax
     | ForeignFunctionSyntax of Token option * TypeSyntax list * TypeSyntax option
+    | CallableSyntax of CallableTypeSyntax
 
 and TypeSyntax =
     { Boundary: InterfaceBoundarySyntax
@@ -126,6 +131,26 @@ and TypeSyntax =
       FixedArray: (TypeSyntax * Token option) option
       Range: TextRange }
 
+and CallableParameterSyntax =
+    { Mode: PassingMode
+      Type: TypeSyntax
+      Name: Token option
+      Range: TextRange }
+
+and CallableTypeSyntax =
+    { Unsafe: bool
+      Scoped: bool
+      Escaping: bool
+      NoAlloc: bool
+      NonBlocking: bool
+      NoPanic: bool
+      NoTrap: bool
+      Invocation: PassingMode
+      Parameters: CallableParameterSyntax list
+      Result: TypeSyntax option
+      Failure: TypeSyntax option
+      Execution: ExecutionSyntax option }
+
 and BracketItemSyntax =
     { Tokens: Token list; Range: TextRange }
 
@@ -133,10 +158,6 @@ type GenericParameterSyntax =
     | TypeParameterSyntax of Token
     | ConstParameterSyntax of Token * TypeSyntax
     | ConstructorParameterSyntax of Token * int
-
-type ExecutionSyntax =
-    | SelectableExecutionSyntax
-    | SuspendingExecutionSyntax
 
 type ParameterSyntax =
     { Role: ParameterRole
@@ -709,6 +730,19 @@ module Parser =
         let rec parseType () =
             let start = (current ()).Range.Start
 
+            let identifier text =
+                at Identifier && (current ()).Text = text
+
+            let callableStart () =
+                at FuncKeyword
+                || at UnsafeKeyword
+                || identifier "scoped"
+                || identifier "escaping"
+                || identifier "noalloc"
+                || identifier "nonblocking"
+                || identifier "no_panic"
+                || identifier "no_trap"
+
             if at LeftBracket then
                 advance () |> ignore
                 let element = parseType ()
@@ -724,6 +758,119 @@ module Parser =
                   Arguments = []
                   Associated = None
                   FixedArray = Some(element, length)
+                  Range = rangeFrom start }
+            elif callableStart () then
+                let unsafe =
+                    if at UnsafeKeyword then
+                        advance () |> ignore
+                        true
+                    else
+                        false
+
+                let takeFlag text =
+                    if identifier text then
+                        advance () |> ignore
+                        true
+                    else
+                        false
+
+                let scoped = takeFlag "scoped"
+                let escaping = takeFlag "escaping"
+                let noAlloc = takeFlag "noalloc"
+                let nonblocking = takeFlag "nonblocking"
+                let noPanic = takeFlag "no_panic"
+                let noTrap = takeFlag "no_trap"
+
+                expect "SYN179" FuncKeyword "expected 'func' in callable type" |> ignore
+
+                let invocation =
+                    if at ChangeKeyword then
+                        advance () |> ignore
+                        Change
+                    elif at TakeKeyword then
+                        advance () |> ignore
+                        Take
+                    else
+                        Look
+
+                expect "SYN180" LeftParen "expected '(' before callable parameters" |> ignore
+                let parameters = ResizeArray<CallableParameterSyntax>()
+                let mutable more = not (at RightParen)
+
+                while more && not (at EndOfFile) do
+                    let parameterStart = (current ()).Range.Start
+
+                    let mode =
+                        if at ChangeKeyword then
+                            advance () |> ignore
+                            Change
+                        elif at TakeKeyword then
+                            advance () |> ignore
+                            Take
+                        else
+                            Look
+
+                    let type' = parseType ()
+                    let name = if at Identifier then Some(advance ()) else None
+
+                    parameters.Add
+                        { Mode = mode
+                          Type = type'
+                          Name = name
+                          Range = rangeFrom parameterStart }
+
+                    if at Comma then
+                        advance () |> ignore
+                        more <- not (at RightParen)
+                    else
+                        more <- false
+
+                expect "SYN181" RightParen "expected ')' after callable parameters" |> ignore
+
+                let result =
+                    if at Colon then
+                        advance () |> ignore
+                        Some(parseType ())
+                    else
+                        None
+
+                let failure =
+                    if at FailsKeyword then
+                        advance () |> ignore
+                        Some(parseType ())
+                    else
+                        None
+
+                let execution =
+                    if at SuspendsKeyword then
+                        advance () |> ignore
+
+                        if at AlwaysKeyword then
+                            advance () |> ignore
+                            Some SuspendingExecutionSyntax
+                        else
+                            Some SelectableExecutionSyntax
+                    else
+                        None
+
+                { Boundary =
+                    CallableSyntax
+                        { Unsafe = unsafe
+                          Scoped = scoped
+                          Escaping = escaping
+                          NoAlloc = noAlloc
+                          NonBlocking = nonblocking
+                          NoPanic = noPanic
+                          NoTrap = noTrap
+                          Invocation = invocation
+                          Parameters = parameters |> Seq.toList
+                          Result = result
+                          Failure = failure
+                          Execution = execution }
+                  Name = None
+                  Arguments = []
+                  Associated = None
+                  FixedArray = None
                   Range = rangeFrom start }
             elif at ExternKeyword then
                 advance () |> ignore
@@ -1618,6 +1765,7 @@ module Parser =
                             |> Option.exists (fun token ->
                                 token.Text = "pure"
                                 || token.Text = "noalloc"
+                                || token.Text = "nonblocking"
                                 || token.Text = "no_panic"
                                 || token.Text = "no_trap"
                                 || token.Text = "uses"
@@ -1630,7 +1778,8 @@ module Parser =
                                 || token.Text = "retained_until"
                                 || token.Text = "generation_bound"
                                 || token.Text = "no_suspend_while_live"
-                                || token.Text = "crossing_requirement")))
+                                || token.Text = "crossing_requirement"
+                                || token.Text = "disjoint")))
                     ->
                     Some { type' with Arguments = [] }, type'.Arguments
                 | value -> value, []

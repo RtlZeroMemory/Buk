@@ -1,10 +1,11 @@
 [package]
 name = "Buk.Rift"
+version = "0.1.0"
 kind = "executable"
 root = "src"
 entry = "src/main.buk"
 
 [dependencies]
-json = { path = "../../lib/Std.Json" }
-kernel = { path = "../../lib/Std.Kernel" }
-platform = { path = "../../lib/Std.Platform" }
+json = { path = "../../lib/Std.Json", version = "0.1.0" }
+kernel = { path = "../../lib/Std.Kernel", version = "0.1.0" }
+platform = { path = "../../lib/Std.Platform", version = "0.1.0" }

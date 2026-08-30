@@ -8,13 +8,13 @@ open LlvmLowering
 
 module internal LlvmModule =
     let render (unit: CodegenUnit) =
-        withModule unit.CExports Map.empty true unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
+        withModule unit.CExports true unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
 
     let renderLibrary functionSymbols unit =
-        withModule functionSymbols Map.empty false unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
+        withModule functionSymbols false unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
 
-    let private emitObjectWith functionSymbols trustedPrimitives emitStartup unit =
-        withModule functionSymbols trustedPrimitives emitStartup unit (fun llvmModule ->
+    let private emitObjectWith functionSymbols emitStartup unit =
+        withModule functionSymbols emitStartup unit (fun llvmModule ->
             let root =
                 Path.Combine(Path.GetTempPath(), "buk-object-" + Guid.NewGuid().ToString("N"))
 
@@ -53,11 +53,7 @@ module internal LlvmModule =
                 then
                     Directory.Delete(resolved, true))
 
-    let emitObject (unit: CodegenUnit) =
-        emitObjectWith unit.CExports Map.empty true unit
+    let emitObject (unit: CodegenUnit) = emitObjectWith unit.CExports true unit
 
     let emitLibraryObject functionSymbols unit =
-        emitObjectWith functionSymbols Map.empty false unit
-
-    let emitTrustedLibraryObject functionSymbols trustedPrimitives unit =
-        emitObjectWith functionSymbols trustedPrimitives false unit
+        emitObjectWith functionSymbols false unit

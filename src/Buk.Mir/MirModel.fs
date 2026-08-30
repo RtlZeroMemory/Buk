@@ -26,8 +26,19 @@ type MirUnaryOperator =
     | MirNegate
     | MirNot
     | MirUSizeFromU8
+    | MirUSizeFromU32
+    | MirU32TruncateUSize
+    | MirU16FromU8
+    | MirI32TruncateU32
+    | MirCSizeFromUSize
+    | MirUSizeTruncateI64
+    | MirNullPointer
+    | MirPointerNullable
+    | MirPointerIsNotNull
     | MirViewRead
     | MirPointerRead
+    | MirPointerTake
+    | MirOwnedArrayAsPointer
     | MirPointerReinterpret
     | MirAssumeNonNull
     | MirOutTake
@@ -74,6 +85,8 @@ type MirUnaryOperator =
     | MirSmallListIntoIter
     | MirSmallListAsSpan
     | MirSmallListAsMutableSpan
+    | MirThreadSpawn
+    | MirThreadJoin
 
 type MirBinaryOperator =
     | MirAdd
@@ -105,6 +118,7 @@ type MirBinaryOperator =
     | MirSmallListDrain
     | MirRuntimeRun
     | MirScopeSpawn
+    | MirThreadScopeSpawn
 
 type MirValueKind =
     | MirInt32Constant of int32
@@ -118,12 +132,14 @@ type MirValueKind =
     | MirTransfer of bool * CleanupId option * MirValue
     | MirPass of int * PassingMode * bool * CleanupId option * MirValue
     | MirCall of FunctionId * MirValue list
+    | MirCallableCall of MirValue * MirValue list
     | MirClosedThunk of FunctionId * (FieldId * MirValue) list * TypeId * TypeId option
     | MirInterfaceCall of TypeId * InterfaceId * FunctionId * MirValue list
     | MirOpaquePack of TypeId * MirValue
     | MirErasedPack of TypeId * InterfaceId * MirValue
     | MirUnary of MirUnaryOperator * MirValue
     | MirBinary of MirValue * MirBinaryOperator * MirValue
+    | MirAtomicOperation of AtomicOperation * MirValue list
     | MirProduct of TypeId * (FieldId * MirValue) list
     | MirFixedArrayValue of MirValue list
     | MirFixedArrayRepeat of MirValue * uint64
@@ -140,6 +156,7 @@ and MirValue = { Kind: MirValueKind; Type: TypeId }
 type MirCleanupAction =
     | MirDeferredThunk of FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list
     | MirStaticCleanup of LocalId * TypeId * FunctionId
+    | MirIntrinsicCleanup of LocalId * TypeId * MirUnaryOperator
 
 type MirInstruction =
     | MirDeclareLocal of LocalId * bool * TypeId
@@ -148,6 +165,7 @@ type MirInstruction =
     | MirEvaluate of MirValue
     | MirRegisterCleanup of CleanupId * MirCleanupAction
     | MirRunCleanups of CleanupId list
+    | MirRetireLocal of LocalId * TypeId
     | MirStorageReclaim of LocalId * TypeId
     | MirSuspendPoint of int * LocalId list
 
@@ -158,6 +176,7 @@ type MirTerminator =
     | MirInvokeNoPanic of FunctionId * MirValue list * BlockId
     | MirInvokePanic of FunctionId * MirValue list * BlockId * BlockId
     | MirInvokeFailurePanic of FunctionId * MirValue list * BlockId * BlockId * BlockId
+    | MirCallableInvoke of MirValue * MirValue list * BlockId * BlockId option * BlockId option
     | MirInterfaceInvoke of TypeId * InterfaceId * FunctionId * MirValue list * BlockId * BlockId
     | MirInterfaceInvokePanic of TypeId * InterfaceId * FunctionId * MirValue list * BlockId * BlockId
     | MirInterfaceInvokeFailurePanic of TypeId * InterfaceId * FunctionId * MirValue list * BlockId * BlockId * BlockId
@@ -203,6 +222,7 @@ type MirFunction =
       HasReceiver: bool
       Pure: bool
       NoAlloc: bool
+      NonBlocking: bool
       Execution: ExecutionKind
       PublishedExecution: ExecutionKind
       Frame: MirFramePlan option
@@ -237,8 +257,10 @@ type MirTypeKind =
     | MirOwnedArray of TypeId
     | MirShared of TypeId
     | MirWeak of TypeId
+    | MirAtomic of TypeId
     | MirRawPointer of CPointerKind * TypeId
     | MirCFunctionPointer of CCallingConvention * TypeId list * TypeId
+    | MirCallable of CallableContract
 
 type MirCaseDefinition =
     { CaseId: CaseId
@@ -252,6 +274,7 @@ type MirTypeDefinition =
       Representation: CRepresentation option
       MoveOnlyRoot: bool
       MustDropRoot: bool
+      NoSendRoot: bool
       NoSuspendRoot: bool
       Fields: MirFieldDefinition list
       Cases: MirCaseDefinition list }
@@ -311,6 +334,7 @@ type MirInterfaceMethod =
       FailureType: TypeId option
       Pure: bool
       NoAlloc: bool
+      NonBlocking: bool
       NoPanic: bool
       NoTrap: bool
       Execution: ExecutionKind
@@ -369,6 +393,7 @@ type MirImportedFunction =
       Ffi: ImportedFfiBoundary option
       UnsafeCallerObligation: bool
       OwnerTypeId: TypeId option
+      ConcurrencyPrimitive: ConcurrencyPrimitive option
       IsCleanup: bool
       HasReceiver: bool
       ParameterRoles: ParameterRole list
@@ -378,6 +403,7 @@ type MirImportedFunction =
       ResultType: TypeId
       FailureType: TypeId option
       NoAlloc: bool
+      NonBlocking: bool
       MayPanic: bool
       MayTrap: bool
       Execution: ExecutionKind

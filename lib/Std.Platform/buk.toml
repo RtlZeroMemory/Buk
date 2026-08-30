@@ -1,8 +1,20 @@
 [package]
 name = "Buk.Std.Platform"
+version = "0.1.0"
 kind = "library"
 root = "src"
 
 [dependencies]
-kernel = { path = "../Std.Kernel" }
-sys = { path = "../Std.Sys" }
+kernel = { path = "../Std.Kernel", version = "0.1.0" }
+arguments = { path = "../Std.Sys.Arguments", version = "0.1.0" }
+console = { path = "../Std.Sys.Console", version = "0.1.0" }
+environment = { path = "../Std.Sys.Environment", version = "0.1.0" }
+files = { path = "../Std.Sys.Files", version = "0.1.0" }
+process = { path = "../Std.Sys.Process", version = "0.1.0" }
+time = { path = "../Std.Sys.Time", version = "0.1.0" }
+
+[source.targets."x86_64-pc-windows-msvc"]
+path = "src/windows.buk"
+
+[source.targets."x86_64-unknown-linux-gnu"]
+path = "src/linux.buk"

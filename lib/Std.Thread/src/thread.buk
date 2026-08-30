@@ -1,0 +1,99 @@
+module Std.Thread;
+
+export enum ScopePolicy { CollectAll }
+
+export union ThreadOutcome[T,E]
+{
+    Completed(T),
+    Failed(E),
+    Panicked(i32),
+}
+
+struct ThreadStorage
+{
+    i64 Native;
+    NullableMutPtr[C.Void] State;
+}
+
+@move_only @must_drop export opaque ThreadHandle[T,E]: ThreadStorage
+{
+    export func Join(take self): ThreadOutcome[T,E] [noalloc, no_panic, no_trap]
+    {
+        trap;
+    }
+
+    @cleanup export func Abandon(take self)
+    {
+        return;
+    }
+}
+
+export struct ThreadStartFailure[W]
+{
+    W Work;
+    i32 Error;
+}
+
+export union ThreadSpawn[T,E,W]
+{
+    Started(ThreadHandle[T,E]),
+    NotStarted(ThreadStartFailure[W]),
+}
+
+export opaque Thread: i32
+{
+    export func Spawn[T,E,W](take W work): ThreadSpawn[T,E,W]
+    {
+        return trap;
+    }
+}
+
+export union ScopeSpawn[T,E,W]
+{
+    Started(ThreadHandle[T,E]),
+    Capacity(W),
+}
+
+@move_only @must_drop export struct ScopeOutcome
+{
+    usize Joined;
+
+    export func Count(self): usize [noalloc]
+    {
+        return self.Joined;
+    }
+
+    @cleanup export func Abandon(take self)
+    {
+        return;
+    }
+}
+
+@move_only @must_drop export struct Scope[E]
+{
+    ScopePolicy Policy;
+    usize Capacity;
+    usize Accepted;
+
+    export func Create(usize capacity): Scope[E]
+    {
+        return Scope[E] { Policy: ScopePolicy.CollectAll, Capacity: capacity, Accepted: 0 };
+    }
+
+    export func Spawn[T,W](change self, take W work): ScopeSpawn[T,E,W]
+    {
+        return trap;
+    }
+
+    export func Finish(take self): ScopeOutcome
+    {
+        let joined = self.Accepted;
+        self.Abandon();
+        return ScopeOutcome { Joined: joined };
+    }
+
+    @cleanup export func Abandon(take self)
+    {
+        return;
+    }
+}

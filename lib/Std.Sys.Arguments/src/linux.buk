@@ -1,0 +1,43 @@
+@link(system)
+module Std.Sys.Arguments;
+
+@callconv(.C) export extern unsafe func open(Ptr[C.Char] path, i32 options): i32;
+@callconv(.C) export extern unsafe func read(i32 descriptor, MutPtr[u8] bytes, C.Size count): i64;
+@callconv(.C) export extern unsafe func close(i32 descriptor): i32 [noalloc, no_panic, no_trap];
+@callconv(.C) export extern unsafe func __errno_location(): Ptr[i32];
+@callconv(.C) export extern unsafe func sysconf(i32 name): i64;
+
+export struct NativeArgumentReadResult
+{
+    usize Count;
+    i32 Error;
+}
+
+export func ProcessArgumentCapacity(): usize
+{
+    unsafe "POSIX sysconf(_SC_ARG_MAX) returns the admitted process argument bound"
+    {
+        let capacity = sysconf(0);
+        if capacity <= 0 { return 131072; }
+        return usize.Truncate(capacity);
+    }
+}
+
+export func ReadProcessArguments(change MutableSpan[u8] buffer): NativeArgumentReadResult
+{
+    let path: [u8; 19] = [47, 112, 114, 111, 99, 47, 115, 101, 108, 102, 47, 99, 109, 100, 108, 105, 110, 101, 0];
+    unsafe "the fixed path is terminated and the buffer is exclusively borrowed for open/read/close"
+    {
+        let descriptor = open(path.AsSpan().AsPointer().Reinterpret[C.Char](), 0);
+        if descriptor < 0
+        {
+            return NativeArgumentReadResult { Count: 0, Error: __errno_location().Read() };
+        }
+        let count = read(descriptor, buffer.AsPointer(), C.Size.From(buffer.Count()));
+        var error: i32 = 0;
+        if count < 0 { error = __errno_location().Read(); }
+        close(descriptor);
+        if count < 0 { return NativeArgumentReadResult { Count: 0, Error: error }; }
+        return NativeArgumentReadResult { Count: usize.Truncate(count), Error: 0 };
+    }
+}

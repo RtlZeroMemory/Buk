@@ -11,7 +11,7 @@ type StableKey = private StableKey of string
 [<RequireQualifiedAccess>]
 module StableKey =
     let private pattern =
-        Regex("^[A-Za-z][A-Za-z0-9]*(?:[._/-][A-Za-z0-9]+)*$", RegexOptions.CultureInvariant)
+        Regex("^[A-Za-z][A-Za-z0-9_]*(?:[./-][A-Za-z0-9_]+)*$", RegexOptions.CultureInvariant)
 
     let create value =
         if
@@ -37,6 +37,11 @@ type ConstantContract =
     | BooleanConstantContract of bool
     | UnitConstantContract
 
+type ExecutionContract =
+    | DirectContract
+    | SelectableContract
+    | SuspendingContract
+
 type TypeKindContract =
     | StructContract
     | ViewStructContract
@@ -45,6 +50,20 @@ type TypeKindContract =
     | UnionContract
     | OpaqueContract of StableKey
     | CFunctionPointerContract of CCallingConvention * StableKey list * StableKey
+    | CallableTypeContract of
+        bool *
+        bool *
+        bool *
+        bool *
+        bool *
+        bool *
+        bool *
+        PassingMode *
+        PassingMode list *
+        StableKey list *
+        StableKey *
+        StableKey option *
+        ExecutionContract
 
 type FieldContract = { Name: string; TypeKey: StableKey }
 
@@ -58,6 +77,7 @@ type TypeDeclarationContract =
       Representation: CRepresentation option
       MoveOnlyRoot: bool
       MustDropRoot: bool
+      NoSendRoot: bool
       NoSuspendRoot: bool
       Fields: FieldContract list
       Cases: CaseContract list }
@@ -71,11 +91,6 @@ type RelationApplicationContract =
     { Name: string
       Target: BoundaryPlace
       Source: BoundaryPlace }
-
-type ExecutionContract =
-    | DirectContract
-    | SelectableContract
-    | SuspendingContract
 
 type TakeFailureDispositionContract =
     | ReturnedContract
@@ -94,6 +109,7 @@ type InterfaceMethodContract =
       TakeFailureDispositions: (int * TakeFailureDispositionContract list) list
       Pure: bool
       NoAlloc: bool
+      NonBlocking: bool
       NoPanic: bool
       NoTrap: bool
       Execution: ExecutionContract
@@ -121,13 +137,16 @@ type FunctionContract =
       FailureType: StableKey option
       Pure: bool
       NoAlloc: bool
+      NonBlocking: bool
       MayPanic: bool
       MayTrap: bool
       ActualExecution: ExecutionContract
       Execution: ExecutionContract
+      CExported: bool
       Ffi: ImportedFfiBoundary option
       UnsafeCallerObligation: bool
       Accesses: BoundaryAccess list
+      LockOrder: LockOrderSummary
       TakeFailureDispositions: (int * TakeFailureDispositionContract list) list }
 
 type TypeAliasContract =
@@ -201,10 +220,12 @@ type GenericDefinition =
       IsCleanup: bool
       Pure: bool
       NoAlloc: bool
+      NonBlocking: bool
       MayPanic: bool
       MayTrap: bool
       Execution: ExecutionContract
       Relations: ContentHash list
+      LockOrder: LockOrderSummary
       TakeFailureDispositions: (int * TakeFailureDispositionContract list) list
       Body: GenericHirNode list }
 

@@ -1,5 +1,7 @@
 namespace Buk.Semantics
 
+open Buk.Base
+
 [<RequireQualifiedAccess>]
 module ProjectionApiDiff =
     let semanticDiff (before: DeclarationContract list) (after: DeclarationContract list) =
@@ -27,7 +29,8 @@ module ProjectionApiDiff =
 
                 let ownership =
                     function
-                    | TypeDeclaration value -> box (value.MoveOnlyRoot, value.MustDropRoot, value.NoSuspendRoot)
+                    | TypeDeclaration value ->
+                        box (value.MoveOnlyRoot, value.MustDropRoot, value.NoSendRoot, value.NoSuspendRoot)
                     | TypeAliasDeclaration _ -> box "transparent"
                     | FunctionDeclaration value -> box (value.Parameters |> List.map (fun parameter -> parameter.Mode))
                     | InterfaceDeclaration _ -> box "nominal-static"
@@ -41,6 +44,11 @@ module ProjectionApiDiff =
                     function
                     | FunctionDeclaration value -> Some value.Execution
                     | _ -> None
+
+                let concurrency =
+                    function
+                    | FunctionDeclaration value -> box value.LockOrder
+                    | _ -> box LockOrderSummary.empty
 
                 let signature =
                     function
@@ -81,6 +89,8 @@ module ProjectionApiDiff =
                           "failure"
                       if execution left.Shape <> execution right.Shape then
                           "execution"
+                      if concurrency left.Shape <> concurrency right.Shape then
+                          "concurrency"
                       if left.Relations <> right.Relations then
                           "relation" ]
 

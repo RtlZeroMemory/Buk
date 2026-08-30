@@ -6,49 +6,6 @@ import Std.Platform.{Args, ConsoleError, Directory, DirectoryEntry, ErrorOutput,
 
 union RiftError { File(FileError), Console(ConsoleError), Allocation(AllocError) }
 
-union Outcome[T,E] { Success(T), Failure(E) }
-
-interface ArgumentShape
-{
-    func Preserve[A](take Self[A] value): Self[A];
-}
-
-struct RiftPartition { usize LeftEnd; usize RightStart; }
-struct RiftByte { u8 Value; }
-struct RiftShared { i32 Value; }
-union RiftBorrow { Empty, Item(MutView[RiftByte]) }
-
-interface RiftPartitionContract
-{
-    func Authenticate(change RiftPartition partition) [disjoint(partition.LeftEnd, partition.RightStart)];
-}
-
-func AdvanceLeft(change RiftPartition partition)
-{
-    partition.LeftEnd = partition.LeftEnd + 1;
-}
-
-conform[E] Outcome[_,E] to ArgumentShape
-{
-    func Preserve[A](take Outcome[A,E] value): Outcome[A,E]
-    {
-        return take value;
-    }
-}
-
-conform Outcome[_,bool] to ArgumentShape
-{
-    func Preserve[A](take Outcome[A,bool] value): Outcome[A,bool]
-    {
-        return take value;
-    }
-}
-
-func PreserveArgument[F[_]](take F[i32] value): F[i32] requires F: ArgumentShape
-{
-    return F.Preserve[i32](take value);
-}
-
 conform RiftError to From[FileError]
 {
     func From(FileError value): RiftError
@@ -94,75 +51,6 @@ func SameBytes(Span[u8] left, Span[u8] right, usize count): bool
         index = index + 1;
     }
     return true;
-}
-
-func BranchByte(change MutableSpan[RiftByte] bytes, bool first): u8
-{
-    if first
-    {
-        return match bytes.GetMutChecked(0)
-        {
-            .None => 0,
-            .Some(value) => value.Value,
-        };
-    }
-    return match bytes.GetMutChecked(1)
-    {
-        .None => 0,
-        .Some(value) => value.Value,
-    };
-}
-
-func SumDistinct(change [RiftByte; 2] bytes): u8
-{
-    let left = bytes.GetMutChecked(0);
-    let right = bytes.GetMutChecked(1);
-    return match left
-    {
-        .None => 0,
-        .Some(leftValue) => match right
-        {
-            .None => 0,
-            .Some(rightValue) => leftValue.Value + rightValue.Value,
-        },
-    };
-}
-
-func RewriteBorrow(change [RiftByte; 2] bytes): u8
-{
-    var selected = match bytes.GetMutChecked(0)
-    {
-        .None => RiftBorrow.Empty,
-        .Some(value) => RiftBorrow.Item(value),
-    };
-    let snapshot: u8 = match selected
-    {
-        .Empty => 0,
-        .Item(value) => value.Value,
-    };
-    selected = RiftBorrow.Empty;
-    return snapshot;
-}
-
-func ConsumeShared(take Shared[RiftShared] owner): i32
-{
-    let value = owner.Get().Value;
-    owner.Release();
-    return value;
-}
-
-func SharedCheckpoint(in: Allocator storage): i32 fails AllocError
-{
-    use owner = Shared[RiftShared].Create(RiftShared { Value: 42 });
-    use retained = owner.Retain();
-    use weak = owner.Downgrade();
-    let upgraded = match weak.Upgrade()
-    {
-        .None => 0,
-        .Some(value) => ConsumeShared(take value),
-    };
-    let retainedValue = retained.Get().Value;
-    return upgraded + retainedValue - 42;
 }
 
 func CompareFiles(Path left, Path right): bool fails FileError
@@ -298,35 +186,21 @@ func RunMode(OsStringView mode, PathView leftView, PathView rightView, in: Alloc
 
 func Run(in: Allocator storage): i32 fails RiftError
 {
-    var partition = RiftPartition { LeftEnd: 0, RightStart: 2 };
-    AdvanceLeft(change partition);
-    var branchBytes: [RiftByte; 2] = [RiftByte { Value: 0 }; 2];
-    var branchSpan = branchBytes.AsMutableSpan();
-    let checkedBranch = BranchByte(change branchSpan, true);
-    let distinctBytes = SumDistinct(change branchBytes);
-    let rewrittenBorrow = RewriteBorrow(change branchBytes);
-    let sharedCheckpoint = SharedCheckpoint();
-    let arguments = Args.Current();
-    let accepted = match arguments.Count() == 4
+    use arguments = Args.Current();
+    if arguments.Count() != 4
     {
-        true => Outcome[i32,bool].Success(0),
-        false => Outcome[i32,bool].Failure(false),
-    };
-    let preserved = PreserveArgument(take accepted);
-    return match preserved
+        return Usage();
+    }
+    return match arguments.Get(1)
     {
-    .Failure(_) => Usage(),
-    .Success(_) => match arguments.Get(1)
+        .None => Usage(),
+        .Some(mode) => match arguments.GetPath(2)
         {
             .None => Usage(),
-            .Some(mode) => match arguments.GetPath(2)
+            .Some(left) => match arguments.GetPath(3)
             {
                 .None => Usage(),
-                .Some(left) => match arguments.GetPath(3)
-                {
-                    .None => Usage(),
-                    .Some(right) => RunMode(mode, left, right),
-                },
+                .Some(right) => RunMode(mode, left, right),
             },
         },
     };

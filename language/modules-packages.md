@@ -39,12 +39,19 @@ dependencies form a DAG.
 ```toml
 [package]
 name = "tool"
+version = "1.0.0"
 kind = "executable"
 root = "src"
 entry = "src/main.buk"
 
 [dependencies]
-model = { path = "../model" }
+model = { path = "../model", version = "1.4.2" }
+
+[source.targets."x86_64-pc-windows-msvc"]
+path = "src/windows.buk"
+
+[source.targets."x86_64-unknown-linux-gnu"]
+path = "src/linux.buk"
 
 [workspace]
 members = ["packages/*"]
@@ -146,10 +153,12 @@ fields reject.
 | Field | Type/default |
 | --- | --- |
 | package.name | required canonical identifier |
+| package.version | exact SemVer, default `0.0.0` for unversioned local packages |
 | package.kind | `library` (default), `object`, `static-library`, `shared-library`, or `executable` |
 | package.root | relative directory, default `src` |
 | package.entry | required relative `.buk` path for executable |
-| dependencies.name | exact version or root-confined relative path |
+| source.targets.triple.path | optional exact-target `.buk` source; every selected target must have one when present |
+| dependencies.name | root-confined relative `path` and optional exact SemVer `version` assertion |
 | workspace.members | stable-ordered root-confined path patterns |
 | features | named booleans, false unless selected |
 | target/profile | named policy selected by build request |
@@ -235,6 +244,18 @@ toolchain target. It is the only dependency identity used
 by a reproducible build; no ambient library search may change a build silently.
 The selected native graph participates in PackageIdentity, WorkspaceSnapshot,
 query/build receipt identity, and package-impact analysis.
+
+`bukc resolve <buk.toml>` rewrites `buk.lock` from the canonical resolved graph.
+An ordinary `bukc build` also refreshes the lock after resolution;
+`bukc build --locked` rejects a missing or stale lock before compilation. The
+deterministic JSON lock records package versions, manifest/source hashes,
+dependency identities, target, profile, and toolchain identity.
+
+`bukc package <buk.toml> --out <archive.zip>` builds an executable product and
+writes a reproducible ZIP containing `buk.toml`, `buk.lock`, the executable, and
+its verified packaged runtime payloads. Compiler intermediates (`.o`, `.obj`,
+and `.bki`) are excluded. Library products are not deployable application
+packages.
 
 The prelude is intentionally small: foundational identities such as Unit,
 Never, Option, Result, Span, ByteSpan, and StringView. It provides no ambient

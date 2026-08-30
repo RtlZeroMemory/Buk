@@ -18,6 +18,10 @@ type BoundaryEvent =
 type CrossingFact =
     | ShareRequired
     | SendRequired
+    | SyncRequired
+    | ThreadLocalRequired
+    | NoSendRequired
+    | NoSuspendRequired
     | StableAddressRequired
 
 type BoundaryRelation =
@@ -46,6 +50,41 @@ type BoundaryAccess =
       Target: BoundaryPlace }
 
 type AccessSummary = private AccessSummary of BoundaryAccess list
+
+type LockOrderEdge =
+    { Before: BoundaryPlace
+      After: BoundaryPlace }
+
+type LockOrderSummary =
+    { Acquisitions: BoundaryPlace list
+      Edges: LockOrderEdge list
+      Unknown: bool }
+
+[<RequireQualifiedAccess>]
+module LockOrderSummary =
+    let empty =
+        { Acquisitions = []
+          Edges = []
+          Unknown = false }
+
+    let create acquisitions edges unknown =
+        { Acquisitions = acquisitions |> List.distinct |> List.sort
+          Edges = edges |> List.distinct |> List.sort
+          Unknown = unknown }
+
+    let validate hasReceiver parameterCount summary =
+        let valid place =
+            let rootValid =
+                match place.Root with
+                | ReceiverRoot -> hasReceiver
+                | ParameterRoot index -> index >= 0 && index < parameterCount
+                | ResultRoot -> false
+
+            rootValid && (place.Path |> List.forall (System.String.IsNullOrEmpty >> not))
+
+        summary = create summary.Acquisitions summary.Edges summary.Unknown
+        && summary.Acquisitions |> List.forall valid
+        && summary.Edges |> List.forall (fun edge -> valid edge.Before && valid edge.After)
 
 type AssociatedRelationValue =
     | ExactRelation of RelationDescriptor

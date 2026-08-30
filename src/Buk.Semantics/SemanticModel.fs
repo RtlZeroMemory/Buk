@@ -6,8 +6,19 @@ type BoundUnaryOperator =
     | BoundNegate
     | BoundNot
     | BoundUSizeFromU8
+    | BoundUSizeFromU32
+    | BoundU32TruncateUSize
+    | BoundU16FromU8
+    | BoundI32TruncateU32
+    | BoundCSizeFromUSize
+    | BoundUSizeTruncateI64
+    | BoundNullPointer
+    | BoundPointerNullable
+    | BoundPointerIsNotNull
     | BoundViewRead
     | BoundPointerRead
+    | BoundPointerTake
+    | BoundOwnedArrayAsPointer
     | BoundPointerReinterpret
     | BoundAssumeNonNull
     | BoundOutTake
@@ -54,6 +65,8 @@ type BoundUnaryOperator =
     | BoundSmallListIntoIter
     | BoundSmallListAsSpan
     | BoundSmallListAsMutableSpan
+    | BoundThreadSpawn
+    | BoundThreadJoin
 
 type BoundFailureConversion =
     | BoundFailureIdentity
@@ -68,6 +81,16 @@ type TakeFailureDisposition =
     | Transferred of TypeId
     | Discharged of FunctionId
     | Committed of FunctionId
+
+type AtomicOperation =
+    | AtomicCreate
+    | AtomicIsAlwaysLockFree
+    | AtomicLoad
+    | AtomicStore
+    | AtomicExchange
+    | AtomicFetchAdd
+    | AtomicCompareExchange
+    | AtomicCompareExchangeWeak
 
 type BoundBinaryOperator =
     | BoundAdd
@@ -98,6 +121,7 @@ type BoundBinaryOperator =
     | BoundSmallListDrain
     | BoundRuntimeRun
     | BoundScopeSpawn
+    | BoundThreadScopeSpawn
 
 type BoundPattern =
     | BoundWildcard
@@ -126,6 +150,7 @@ and BoundExpressionKind =
     | BoundTransfer of bool * CleanupId option * BoundExpression
     | BoundPass of int * PassingMode * bool * CleanupId option * BoundExpression
     | BoundCall of FunctionId * TypeId option * BoundCallFailure option * BoundExpression list
+    | BoundCallableCall of BoundExpression * TypeId option * BoundCallFailure option * BoundExpression list
     | BoundClosedThunk of FunctionId * (FieldId * BoundExpression) list * TypeId * TypeId option
     | BoundBoxCreate of TypeId * BoundCallFailure * BoundExpression list
     | BoundListReserve of BoundExpression * BoundExpression * BoundCallFailure
@@ -149,6 +174,7 @@ and BoundExpressionKind =
     | BoundErasedPack of TypeId * InterfaceId * BoundExpression
     | BoundUnary of BoundUnaryOperator * BoundExpression
     | BoundBinary of BoundExpression * BoundBinaryOperator * BoundExpression
+    | BoundAtomicOperation of AtomicOperation * BoundExpression list
     | BoundProduct of TypeId * (FieldId * BoundExpression) list
     | BoundFixedArray of BoundExpression list
     | BoundFixedArrayRepeat of BoundExpression * uint64
@@ -199,6 +225,15 @@ type BoundBody =
       Parameters: BoundParameter list
       Statements: BoundStatement list }
 
+type ConcurrencyPrimitive =
+    | MutexAcquire
+    | MutexScopedAcquire
+    | RwLockReadAcquire
+    | RwLockWriteAcquire
+    | RwLockScopedReadAcquire
+    | RwLockScopedWriteAcquire
+    | LockGuardRelease
+
 type BoundFunction =
     { FunctionId: FunctionId
       BodyId: BodyId
@@ -206,12 +241,14 @@ type BoundFunction =
       Exported: bool
       CExported: bool
       UnsafeCallerObligation: bool
+      ConcurrencyPrimitive: ConcurrencyPrimitive option
       OwnerTypeId: TypeId option
       ConformanceId: ConformanceId option
       IsCleanup: bool
       HasReceiver: bool
       Pure: bool
       NoAlloc: bool
+      NonBlocking: bool
       IntrinsicExecution: ExecutionKind
       ActualExecution: ExecutionKind
       PublishedExecution: ExecutionKind
@@ -247,6 +284,7 @@ type ImportedFunction =
       Ffi: ImportedFfiBoundary option
       UnsafeCallerObligation: bool
       OwnerTypeId: TypeId option
+      ConcurrencyPrimitive: ConcurrencyPrimitive option
       IsCleanup: bool
       HasReceiver: bool
       ParameterNames: string list
@@ -257,12 +295,29 @@ type ImportedFunction =
       ResultType: TypeId
       FailureType: TypeId option
       NoAlloc: bool
+      NonBlocking: bool
       MayPanic: bool
       MayTrap: bool
       ActualExecution: ExecutionKind
       Execution: ExecutionKind
       Relations: RelationDescriptor
+      LockOrder: LockOrderSummary
       AccessSummary: AccessSummary }
+
+type CallableContract =
+    { UnsafeCallerObligation: bool
+      Scoped: bool
+      Escaping: bool
+      NoAlloc: bool
+      NonBlocking: bool
+      NoPanic: bool
+      NoTrap: bool
+      Invocation: PassingMode
+      ParameterModes: PassingMode list
+      ParameterTypes: TypeId list
+      ResultType: TypeId
+      FailureType: TypeId option
+      Execution: ExecutionKind }
 
 type SemanticTypeKind =
     | StructType
@@ -282,8 +337,10 @@ type SemanticTypeKind =
     | OwnedArrayType of TypeId
     | SharedType of TypeId
     | WeakType of TypeId
+    | AtomicType of TypeId
     | RawPointerType of CPointerKind * TypeId
     | CFunctionPointerType of CCallingConvention * TypeId list * TypeId
+    | CallableType of CallableContract
 
 type SemanticField =
     { FieldId: FieldId
@@ -299,6 +356,7 @@ type SemanticTypeDefinition =
       Representation: CRepresentation option
       MoveOnlyRoot: bool
       MustDropRoot: bool
+      NoSendRoot: bool
       NoSuspendRoot: bool
       Fields: SemanticField list
       Cases: SemanticCase list
@@ -360,7 +418,8 @@ type ImportedGenericFunction =
       GenericParameters: SemanticGenericParameter list
       Constraints: SemanticConstraint list
       Pure: bool
-      NoAlloc: bool }
+      NoAlloc: bool
+      NonBlocking: bool }
 
 type SemanticFunctionTemplate =
     { Function: BoundFunction
@@ -389,6 +448,7 @@ type SemanticInterfaceMethod =
       FailureType: TypeId option
       Pure: bool
       NoAlloc: bool
+      NonBlocking: bool
       NoPanic: bool
       NoTrap: bool
       Execution: ExecutionKind
@@ -454,6 +514,7 @@ type BoundModule =
       FunctionTemplates: SemanticFunctionTemplate list
       FunctionApplications: SemanticFunctionApplication list
       ImportedFunctions: ImportedFunction list
+      ImportedFunctionTemplates: ImportedFunction list
       Interfaces: SemanticInterface list
       Conformances: SemanticConformance list
       OpaqueInterfaces: SemanticOpaqueInterface list

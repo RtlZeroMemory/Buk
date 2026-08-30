@@ -4,6 +4,7 @@ open System
 open System.IO
 open System.Runtime.InteropServices
 open System.Text
+open System.Text.Json
 open System.Text.RegularExpressions
 open Buk.Base
 open Buk.SourceSyntax
@@ -64,12 +65,39 @@ type ManifestNativeDependency =
       Clang: string
       Targets: ManifestNativeTarget list }
 
+type ResolvedNativeInput =
+    { Dependency: string
+      Id: string
+      Kind: ManifestNativeInputKind
+      Path: string option
+      SdkName: string option
+      Identity: ContentHash }
+
+type ResolvedNativeOrder =
+    | ResolvedInput of string
+    | ResolvedGroup of string list
+    | ResolvedWholeArchive of string
+
+type ResolvedRuntimePayload =
+    { Id: string
+      SourcePath: string
+      Destination: string
+      Loader: string
+      Identity: ContentHash }
+
+type ManifestDependency =
+    { Alias: string
+      Path: string
+      Version: string option }
+
 type PackageManifest =
     { Name: string
+      Version: string
       Kind: string
       Root: string
       Entry: string option
-      Dependencies: (string * string) list
+      TargetSources: (string * string) list
+      Dependencies: ManifestDependency list
       StrictUnsafeReasons: bool
       RawFfiRequested: bool
       RawFfiModules: string list
@@ -81,12 +109,19 @@ type TargetIdentity =
       DataLayout: string
       LinkerKind: string }
 
+type CodegenTarget =
+    | WindowsX64
+    | LinuxX64Llvm
+
 type WorkspaceSnapshot =
     { ManifestPath: string
       Manifest: PackageManifest
       EntryPath: string
       EntrySource: SourceText
       Dependencies: (string * WorkspaceSnapshot) list
+      NativeInputs: ResolvedNativeInput list
+      NativeOrder: ResolvedNativeOrder list
+      RuntimePayloads: ResolvedRuntimePayload list
       Target: TargetIdentity
       Profile: string
       ToolchainIdentity: string
@@ -94,18 +129,19 @@ type WorkspaceSnapshot =
 
 [<RequireQualifiedAccess>]
 module Target =
-    let isCodegenSupported target =
-        (target.Triple = "x86_64-pc-windows-msvc"
-         && target.DataLayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-         && target.LinkerKind = "lld-link")
-        || (target.Triple = "x86_64-unknown-linux-gnu"
-            && target.DataLayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-            && target.LinkerKind = "clang")
+    let classifyCodegen target =
+        match target.Triple, target.DataLayout, target.LinkerKind with
+        | "x86_64-pc-windows-msvc",
+          "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+          "lld-link" -> Some WindowsX64
+        | "x86_64-unknown-linux-gnu",
+          "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+          "clang" -> Some LinuxX64Llvm
+        | _ -> None
 
-    let isAdmitted target =
-        target.Triple = "x86_64-pc-windows-msvc"
-        && target.DataLayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-        && target.LinkerKind = "lld-link"
+    let isCodegenSupported target = classifyCodegen target |> Option.isSome
+
+    let isAdmitted target = classifyCodegen target |> Option.isSome
 
     let admittedHost () =
         if
@@ -116,6 +152,14 @@ module Target =
                 { Triple = "x86_64-pc-windows-msvc"
                   DataLayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
                   LinkerKind = "lld-link" }
+        elif
+            RuntimeInformation.IsOSPlatform OSPlatform.Linux
+            && RuntimeInformation.OSArchitecture = Architecture.X64
+        then
+            Ok
+                { Triple = "x86_64-unknown-linux-gnu"
+                  DataLayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+                  LinkerKind = "clang" }
         else
             Error
                 { Id = "PRJ020"
@@ -143,12 +187,20 @@ module Loader =
         else
             Error(error "PRJ003" Manifest $"line {lineNumber}: expected quoted string")
 
+    let private semVer =
+        Regex(
+            "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-((?:0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+            RegexOptions.CultureInvariant
+        )
+
+    let private isExactSemVer (value: string) = semVer.IsMatch value
+
     let private parseManifest (bytes: byte array) =
         let text = UTF8Encoding(false, true).GetString bytes
         let fields = Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal)
 
         let dependencies =
-            Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal)
+            Collections.Generic.Dictionary<string, string * string option>(StringComparer.Ordinal)
 
         let extensionFields =
             Collections.Generic.Dictionary<string * string, string>(HashIdentity.Structural)
@@ -204,7 +256,11 @@ module Loader =
                         table <- "package"
                     elif line = "[dependencies]" then
                         table <- "dependencies"
-                    elif line = "[unsafe]" || line.StartsWith("[native.", StringComparison.Ordinal) then
+                    elif
+                        line = "[unsafe]"
+                        || line.StartsWith("[native.", StringComparison.Ordinal)
+                        || line.StartsWith("[source.targets.\"", StringComparison.Ordinal)
+                    then
                         table <- line.Substring(1, line.Length - 2)
                     else
                         table <- ""
@@ -219,20 +275,48 @@ module Loader =
                     elif table = "dependencies" then
                         let alias = line.Substring(0, separator).Trim()
                         let value = line.Substring(separator + 1).Trim()
-                        let matched = Regex.Match(value, "^\\{\\s*path\\s*=\\s*\"([^\"]+)\"\\s*\\}$")
+                        let path = Regex.Match(value, "(?:^|[,\\s])path\\s*=\\s*\"([^\"]+)\"")
+                        let version = Regex.Match(value, "(?:^|[,\\s])version\\s*=\\s*\"([^\"]+)\"")
 
-                        if not (Regex.IsMatch(alias, "^[A-Za-z][A-Za-z0-9_-]*$")) || not matched.Success then
+                        let residue =
+                            Regex
+                                .Replace(value, "(?:path|version)\\s*=\\s*\"[^\"]+\"", "")
+                                .Replace("{", "")
+                                .Replace("}", "")
+                                .Replace(",", "")
+                                .Trim()
+
+                        if
+                            not (Regex.IsMatch(alias, "^[A-Za-z][A-Za-z0-9_-]*$"))
+                            || not path.Success
+                            || residue <> ""
+                        then
                             errors.Add(
                                 error
                                     "PRJ003"
                                     Manifest
-                                    $"line {lineNumber}: dependency must be 'name = {{ path = \"...\" }}'"
+                                    $"line {lineNumber}: dependency must be 'name = {{ path = \"...\", version = \"x.y.z\" }}'"
+                            )
+                        elif version.Success && not (isExactSemVer version.Groups[1].Value) then
+                            errors.Add(
+                                error "PRJ003" Manifest $"line {lineNumber}: dependency version must be exact SemVer"
                             )
                         elif dependencies.ContainsKey alias then
                             errors.Add(error "PRJ004" Manifest $"line {lineNumber}: duplicate dependency '{alias}'")
                         else
-                            dependencies.Add(alias, matched.Groups[1].Value)
-                    elif table = "unsafe" || table.StartsWith("native.", StringComparison.Ordinal) then
+                            dependencies.Add(
+                                alias,
+                                (path.Groups[1].Value,
+                                 if version.Success then
+                                     Some version.Groups[1].Value
+                                 else
+                                     None)
+                            )
+                    elif
+                        table = "unsafe"
+                        || table.StartsWith("native.", StringComparison.Ordinal)
+                        || table.StartsWith("source.targets.\"", StringComparison.Ordinal)
+                    then
                         let key = line.Substring(0, separator).Trim()
                         let value = line.Substring(separator + 1).Trim()
                         let identity = table, key
@@ -244,7 +328,13 @@ module Loader =
                     else
                         let key = line.Substring(0, separator).Trim()
 
-                        if key <> "name" && key <> "kind" && key <> "root" && key <> "entry" then
+                        if
+                            key <> "name"
+                            && key <> "version"
+                            && key <> "kind"
+                            && key <> "root"
+                            && key <> "entry"
+                        then
                             errors.Add(
                                 error "PRJ002" Unsupported $"line {lineNumber}: unsupported package field '{key}'"
                             )
@@ -258,13 +348,15 @@ module Loader =
         if not (text.Split('\n') |> Array.exists (fun line -> line.Trim() = "[package]")) then
             errors.Add(error "PRJ001" Manifest "missing [package] table")
 
-        for required in [ "name"; "kind"; "root" ] do
+        for required in [ "name" ] do
             if not (fields.ContainsKey required) then
                 errors.Add(error "PRJ005" Manifest $"missing package.{required}")
 
         let allowedExtensionField table key =
             if table = "unsafe" then
                 Set.contains key (Set.ofList [ "reasons"; "raw_ffi"; "raw_ffi_modules" ])
+            elif Regex.IsMatch(table, "^source\.targets\.\"[^\"]+\"$") then
+                key = "path"
             elif Regex.IsMatch(table, "^native\.[A-Za-z][A-Za-z0-9_-]*$") then
                 Set.contains
                     key
@@ -292,15 +384,25 @@ module Loader =
             if not (allowedExtensionField extensionTable extensionKey) then
                 errors.Add(error "PRJ002" Unsupported $"unsupported manifest field '{extensionTable}.{extensionKey}'")
 
+        let fieldOr key fallback =
+            match fields.TryGetValue key with
+            | true, value -> value
+            | false, _ -> fallback
+
         if errors.Count > 0 then
             Error(errors |> Seq.toList)
-        elif fields["kind"] <> "executable" && fields["kind"] <> "library" then
+        elif fields.ContainsKey "version" && not (isExactSemVer fields["version"]) then
+            Error [ error "PRJ003" Manifest "package.version must be exact SemVer" ]
+        elif
+            fieldOr "kind" "library" <> "executable"
+            && fieldOr "kind" "library" <> "library"
+        then
             Error [ error "PRJ006" Unsupported "package.kind must be executable or library" ]
         elif not (Regex.IsMatch(fields["name"], "^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z][A-Za-z0-9_-]*)*$")) then
             Error [ error "PRJ008" Manifest "package.name must be a portable identifier" ]
-        elif fields["kind"] = "executable" && not (fields.ContainsKey "entry") then
+        elif fieldOr "kind" "library" = "executable" && not (fields.ContainsKey "entry") then
             Error [ error "PRJ005" Manifest "missing package.entry" ]
-        elif fields["kind"] = "library" && fields.ContainsKey "entry" then
+        elif fieldOr "kind" "library" = "library" && fields.ContainsKey "entry" then
             Error [ error "PRJ009" Manifest "library packages omit package.entry" ]
         elif
             fields.ContainsKey "entry"
@@ -332,6 +434,24 @@ module Loader =
                 match extension table key with
                 | None -> Ok fallback
                 | Some value -> parseQuoted 0 value
+
+            let targetSources =
+                extensionFields.Keys
+                |> Seq.choose (fun (table, key) ->
+                    let matched = Regex.Match(table, "^source\.targets\.\"([^\"]+)\"$")
+
+                    if matched.Success && key = "path" then
+                        Some(matched.Groups[1].Value, extensionFields[(table, key)])
+                    else
+                        None)
+                |> Seq.sortBy fst
+                |> Seq.map (fun (triple, value) -> parseQuoted 0 value |> Result.map (fun path -> triple, path))
+                |> Seq.fold
+                    (fun state item ->
+                        state
+                        |> Result.bind (fun values -> item |> Result.map (fun value -> value :: values)))
+                    (Ok [])
+                |> Result.map List.rev
 
             let parseKind =
                 function
@@ -663,35 +783,44 @@ module Loader =
             let rawFfi = quotedDefault "unsafe" "raw_ffi" "deny"
             let rawModules = quotedArray "unsafe" "raw_ffi_modules"
 
-            nativeDependencies
-            |> Result.bind (fun nativeDependencies ->
-                unsafeReasons
-                |> Result.bind (fun unsafeReasons ->
-                    rawFfi
-                    |> Result.bind (fun rawFfi ->
-                        rawModules
-                        |> Result.bind (fun rawModules ->
-                            if unsafeReasons <> "review" && unsafeReasons <> "strict" then
-                                Error(error "PRJ002" Unsupported "unsafe.reasons must be review or strict")
-                            elif rawFfi <> "deny" && rawFfi <> "audited" then
-                                Error(error "PRJ002" Unsupported "unsafe.raw_ffi must be deny or audited")
-                            elif rawFfi = "deny" && not rawModules.IsEmpty then
-                                Error(error "PRJ003" Manifest "raw_ffi_modules requires unsafe.raw_ffi = audited")
-                            else
-                                Ok(nativeDependencies, unsafeReasons, rawFfi, rawModules)))))
-            |> Result.map (fun (nativeDependencies, unsafeReasons, rawFfi, rawModules) ->
+            targetSources
+            |> Result.bind (fun targetSources ->
+                nativeDependencies
+                |> Result.bind (fun nativeDependencies ->
+                    unsafeReasons
+                    |> Result.bind (fun unsafeReasons ->
+                        rawFfi
+                        |> Result.bind (fun rawFfi ->
+                            rawModules
+                            |> Result.bind (fun rawModules ->
+                                if unsafeReasons <> "review" && unsafeReasons <> "strict" then
+                                    Error(error "PRJ002" Unsupported "unsafe.reasons must be review or strict")
+                                elif rawFfi <> "deny" && rawFfi <> "audited" then
+                                    Error(error "PRJ002" Unsupported "unsafe.raw_ffi must be deny or audited")
+                                elif rawFfi = "deny" && not rawModules.IsEmpty then
+                                    Error(
+                                        error "PRJ003" Manifest "raw_ffi_modules requires unsafe.raw_ffi = audited"
+                                    )
+                                else
+                                    Ok(targetSources, nativeDependencies, unsafeReasons, rawFfi, rawModules))))))
+            |> Result.map (fun (targetSources, nativeDependencies, unsafeReasons, rawFfi, rawModules) ->
                 { Name = fields["name"]
-                  Kind = fields["kind"]
-                  Root = fields["root"]
+                  Version = fieldOr "version" "0.0.0"
+                  Kind = fieldOr "kind" "library"
+                  Root = fieldOr "root" "src"
                   Entry =
                     if fields.ContainsKey "entry" then
                         Some fields["entry"]
                     else
                         None
+                  TargetSources = targetSources
                   Dependencies =
                     dependencies
-                    |> Seq.map (fun pair -> pair.Key, pair.Value)
-                    |> Seq.sortBy fst
+                    |> Seq.map (fun pair ->
+                        { Alias = pair.Key
+                          Path = fst pair.Value
+                          Version = snd pair.Value })
+                    |> Seq.sortBy _.Alias
                     |> Seq.toList
                   StrictUnsafeReasons = unsafeReasons = "strict"
                   RawFfiRequested = rawFfi = "audited"
@@ -699,6 +828,123 @@ module Loader =
                   NativeDependencies = List.rev nativeDependencies
                   Hash = ContentHash.ofBytes bytes })
             |> Result.mapError List.singleton
+
+    let private resolveNative
+        (packagePath: string)
+        (packageName: string)
+        (target: TargetIdentity)
+        (toolchainIdentity: string)
+        (dependencies: ManifestNativeDependency list)
+        =
+        let packageRoot = Path.GetDirectoryName packagePath
+
+        let prefix =
+            packageRoot.TrimEnd(Path.DirectorySeparatorChar)
+            + string Path.DirectorySeparatorChar
+
+        let confined relative =
+            let path = Path.GetFullPath(relative, packageRoot)
+
+            if
+                Path.IsPathRooted relative
+                || not (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            then
+                Error [ error "PRJ011" Manifest $"native path '{relative}' escapes the package root" ]
+            else
+                Ok path
+
+        dependencies
+        |> List.sortBy _.Name
+        |> List.fold
+            (fun state (dependency: ManifestNativeDependency) ->
+                state
+                |> Result.bind (fun (inputs, order, runtime) ->
+                    match
+                        dependency.Targets
+                        |> List.tryFind (fun selected -> selected.Triple = target.Triple)
+                    with
+                    | None ->
+                        Error
+                            [ error
+                                  "PRJ025"
+                                  Unsupported
+                                  $"native dependency '{dependency.Name}' has no target '{target.Triple}'" ]
+                    | Some selected ->
+                        let dependencyId = packageName + "/" + dependency.Name
+                        let qualify id = dependencyId + "/" + id
+
+                        let resolveInput (input: ManifestNativeInput) =
+                            match input.Path, input.Name with
+                            | Some relative, None ->
+                                confined relative
+                                |> Result.bind (fun path ->
+                                    if not (File.Exists path) then
+                                        Error [ error "PRJ026" Input $"native input does not exist: {path}" ]
+                                    else
+                                        Ok
+                                            { Dependency = dependencyId
+                                              Id = qualify input.Id
+                                              Kind = input.Kind
+                                              Path = Some path
+                                              SdkName = None
+                                              Identity = File.ReadAllBytes path |> ContentHash.ofBytes })
+                            | None, Some name when
+                                input.Kind = ManifestSystemLibrary || input.Kind = ManifestAppleFramework
+                                ->
+                                Ok
+                                    { Dependency = dependencyId
+                                      Id = qualify input.Id
+                                      Kind = input.Kind
+                                      Path = None
+                                      SdkName = Some name
+                                      Identity = ContentHash.ofString $"{toolchainIdentity}|{target.Triple}|{name}" }
+                            | _ ->
+                                Error
+                                    [ error
+                                          "PRJ027"
+                                          Manifest
+                                          $"native input '{input.Id}' has an invalid kind/source pairing" ]
+
+                        let resolveRuntime (payload: ManifestRuntimePayload) =
+                            confined payload.Path
+                            |> Result.bind (fun path ->
+                                if not (File.Exists path) then
+                                    Error [ error "PRJ028" Input $"runtime payload does not exist: {path}" ]
+                                else
+                                    Ok
+                                        { Id = qualify payload.Id
+                                          SourcePath = path
+                                          Destination = payload.Destination
+                                          Loader = payload.Loader
+                                          Identity = File.ReadAllBytes path |> ContentHash.ofBytes })
+
+                        selected.Inputs
+                        |> List.map resolveInput
+                        |> List.fold
+                            (fun current value ->
+                                current
+                                |> Result.bind (fun values ->
+                                    value |> Result.map (fun resolved -> resolved :: values)))
+                            (Ok [])
+                        |> Result.bind (fun selectedInputs ->
+                            selected.Runtime
+                            |> List.map resolveRuntime
+                            |> List.fold
+                                (fun current value ->
+                                    current
+                                    |> Result.bind (fun values ->
+                                        value |> Result.map (fun resolved -> resolved :: values)))
+                                (Ok [])
+                            |> Result.map (fun selectedRuntime ->
+                                List.rev selectedInputs @ inputs,
+                                order
+                                @ (selected.Order
+                                   |> List.map (function
+                                       | ManifestInput id -> ResolvedInput(qualify id)
+                                       | ManifestGroup ids -> ResolvedGroup(List.map qualify ids)
+                                       | ManifestWholeArchive id -> ResolvedWholeArchive(qualify id))),
+                                List.rev selectedRuntime @ runtime))))
+            (Ok([], [], []))
 
     let load manifestPath target profile toolchainIdentity =
         try
@@ -733,6 +979,7 @@ module Loader =
                          if
                              Path.IsPathRooted manifest.Root
                              || manifest.Entry |> Option.exists Path.IsPathRooted
+                             || manifest.TargetSources |> List.exists (snd >> Path.IsPathRooted)
                              || not (rootPath.StartsWith(packagePrefix, StringComparison.OrdinalIgnoreCase))
                          then
                              Error [ error "PRJ011" Manifest "package.root or package.entry escapes the package root" ]
@@ -740,16 +987,16 @@ module Loader =
                              let dependencies =
                                  manifest.Dependencies
                                  |> List.fold
-                                     (fun state (alias, path) ->
+                                     (fun state requirement ->
                                          state
                                          |> Result.bind (fun values ->
-                                             if Path.IsPathRooted path then
+                                             if Path.IsPathRooted requirement.Path then
                                                  Error [ error "PRJ011" Manifest "dependency.path must be relative" ]
                                              else
                                                  loadManifest
                                                      (Set.add fullManifestPath visiting)
                                                      (Path.Combine(
-                                                         Path.GetFullPath(path, packageDirectory),
+                                                         Path.GetFullPath(requirement.Path, packageDirectory),
                                                          "buk.toml"
                                                      ))
                                                  |> Result.bind (fun dependency ->
@@ -759,39 +1006,59 @@ module Loader =
                                                                    "PRJ018"
                                                                    Manifest
                                                                    $"dependency '{dependency.Manifest.Name}' is not a library" ]
+                                                     elif
+                                                         requirement.Version
+                                                         |> Option.exists ((<>) dependency.Manifest.Version)
+                                                     then
+                                                         Error
+                                                             [ error
+                                                                   "PRJ022"
+                                                                   Manifest
+                                                                   $"dependency '{dependency.Manifest.Name}' resolved version '{dependency.Manifest.Version}', expected exact '{requirement.Version.Value}'" ]
                                                      else
-                                                         Ok((alias, dependency) :: values))))
+                                                         Ok((requirement.Alias, dependency) :: values))))
                                      (Ok [])
                                  |> Result.map List.rev
 
                              dependencies
                              |> Result.bind (fun dependencies ->
                                  let sourcePath =
-                                     match manifest.Entry with
-                                     | Some entry -> Ok(Path.GetFullPath(entry, packageDirectory))
-                                     | None ->
-                                         let sources =
-                                             if Directory.Exists rootPath then
-                                                 Directory.GetFiles(rootPath, "*.buk", SearchOption.AllDirectories)
-                                                 |> Array.sortWith (fun left right ->
-                                                     StringComparer.Ordinal.Compare(left, right))
-                                             else
-                                                 [||]
-
-                                         match sources with
-                                         | [| source |] -> Ok(Path.GetFullPath source)
-                                         | [||] ->
+                                     match manifest.TargetSources with
+                                     | _ :: _ ->
+                                         match manifest.TargetSources |> List.tryFind (fst >> (=) target.Triple) with
+                                         | Some(_, path) -> Ok(Path.GetFullPath(path, packageDirectory))
+                                         | None ->
                                              Error
                                                  [ error
-                                                       "PRJ012"
-                                                       Input
-                                                       $"library source root has no .buk file: {rootPath}" ]
-                                         | _ ->
-                                             Error
-                                                 [ error
-                                                       "PRJ015"
+                                                       "PRJ021"
                                                        Unsupported
-                                                       "multiple source files require the Phase-4 module/package graph" ]
+                                                       $"package '{manifest.Name}' has no source for target '{target.Triple}'" ]
+                                     | [] ->
+                                         match manifest.Entry with
+                                         | Some entry -> Ok(Path.GetFullPath(entry, packageDirectory))
+                                         | None ->
+                                             let sources =
+                                                 if Directory.Exists rootPath then
+                                                     Directory.GetFiles(rootPath, "*.buk", SearchOption.AllDirectories)
+                                                     |> Array.sortWith (fun left right ->
+                                                         StringComparer.Ordinal.Compare(left, right))
+                                                 else
+                                                     [||]
+
+                                             match sources with
+                                             | [| source |] -> Ok(Path.GetFullPath source)
+                                             | [||] ->
+                                                 Error
+                                                     [ error
+                                                           "PRJ012"
+                                                           Input
+                                                           $"library source root has no .buk file: {rootPath}" ]
+                                             | _ ->
+                                                 Error
+                                                     [ error
+                                                           "PRJ015"
+                                                           Unsupported
+                                                           "multiple source files require the Phase-4 module/package graph" ]
 
                                  sourcePath
                                  |> Result.bind (fun entryPath ->
@@ -815,32 +1082,55 @@ module Loader =
                                              Error
                                                  [ error "PRJ013" Input $"entry source is not valid UTF-8: {message}" ]
                                          | Ok source ->
-                                             let identityText =
-                                                 String.concat
-                                                     "|"
-                                                     [ ContentHash.value manifest.Hash
-                                                       ContentHash.value (Text.hash source)
-                                                       dependencies
-                                                       |> List.map (fun (alias, dependency) ->
-                                                           $"{alias}={ContentHash.value dependency.Identity}")
+                                             resolveNative
+                                                 fullManifestPath
+                                                 manifest.Name
+                                                 target
+                                                 toolchainIdentity
+                                                 manifest.NativeDependencies
+                                             |> Result.map (fun (nativeInputs, nativeOrder, runtimePayloads) ->
+                                                 let nativeIdentity =
+                                                     [ nativeInputs
+                                                       |> List.map (fun (input: ResolvedNativeInput) ->
+                                                           $"{input.Id}={ContentHash.value input.Identity}")
                                                        |> String.concat ","
-                                                       target.Triple
-                                                       profile
-                                                       toolchainIdentity ]
+                                                       nativeOrder |> sprintf "%A"
+                                                       runtimePayloads
+                                                       |> List.map (fun (payload: ResolvedRuntimePayload) ->
+                                                           $"{payload.Id}:{payload.Destination}:{payload.Loader}={ContentHash.value payload.Identity}")
+                                                       |> String.concat "," ]
+                                                     |> String.concat "|"
 
-                                             let snapshot =
-                                                 { ManifestPath = fullManifestPath
-                                                   Manifest = manifest
-                                                   EntryPath = entryPath
-                                                   EntrySource = source
-                                                   Dependencies = dependencies
-                                                   Target = target
-                                                   Profile = profile
-                                                   ToolchainIdentity = toolchainIdentity
-                                                   Identity = ContentHash.ofString identityText }
+                                                 let identityText =
+                                                     String.concat
+                                                         "|"
+                                                         [ ContentHash.value manifest.Hash
+                                                           ContentHash.value (Text.hash source)
+                                                           dependencies
+                                                           |> List.map (fun (alias, dependency) ->
+                                                               $"{alias}={ContentHash.value dependency.Identity}")
+                                                           |> String.concat ","
+                                                           nativeIdentity
+                                                           target.Triple
+                                                           profile
+                                                           toolchainIdentity ]
 
-                                             snapshots.Add(fullManifestPath, snapshot)
-                                             Ok snapshot)))
+                                                 let snapshot =
+                                                     { ManifestPath = fullManifestPath
+                                                       Manifest = manifest
+                                                       EntryPath = entryPath
+                                                       EntrySource = source
+                                                       Dependencies = dependencies
+                                                       NativeInputs = nativeInputs
+                                                       NativeOrder = nativeOrder
+                                                       RuntimePayloads = runtimePayloads
+                                                       Target = target
+                                                       Profile = profile
+                                                       ToolchainIdentity = toolchainIdentity
+                                                       Identity = ContentHash.ofString identityText }
+
+                                                 snapshots.Add(fullManifestPath, snapshot)
+                                                 snapshot))))
 
             loadManifest Set.empty manifestPath
             |> Result.bind (fun root ->
@@ -866,3 +1156,136 @@ module Loader =
             Error [ error "PRJ011" Manifest $"invalid package path: {problem.Message}" ]
         | :? NotSupportedException as problem ->
             Error [ error "PRJ011" Manifest $"invalid package path: {problem.Message}" ]
+
+    let private lockBytes (root: WorkspaceSnapshot) =
+        let rootDirectory = Path.GetDirectoryName root.ManifestPath
+
+        let rec collect snapshot =
+            snapshot :: (snapshot.Dependencies |> List.collect (snd >> collect))
+
+        let packages =
+            collect root
+            |> List.distinctBy _.ManifestPath
+            |> List.sortBy (fun snapshot -> snapshot.Manifest.Name, snapshot.Manifest.Version)
+
+        use stream = new MemoryStream()
+        use writer = new Utf8JsonWriter(stream, JsonWriterOptions(Indented = true))
+        writer.WriteStartObject()
+        writer.WriteString("schema", "buk.lock.v2")
+        writer.WriteString("target", root.Target.Triple)
+        writer.WriteString("profile", root.Profile)
+        writer.WriteString("toolchain", root.ToolchainIdentity)
+        writer.WriteString("root", root.Manifest.Name)
+        writer.WriteStartArray("packages")
+
+        for snapshot in packages do
+            writer.WriteStartObject()
+            writer.WriteString("name", snapshot.Manifest.Name)
+            writer.WriteString("version", snapshot.Manifest.Version)
+
+            writer.WriteString(
+                "manifest",
+                Path.GetRelativePath(rootDirectory, snapshot.ManifestPath).Replace('\\', '/')
+            )
+
+            writer.WriteString("manifestHash", ContentHash.value snapshot.Manifest.Hash)
+            writer.WriteString("sourceHash", ContentHash.value (Text.hash snapshot.EntrySource))
+            writer.WriteString("identity", ContentHash.value snapshot.Identity)
+            writer.WriteStartArray("dependencies")
+
+            for alias, dependency in snapshot.Dependencies |> List.sortBy fst do
+                writer.WriteStartObject()
+                writer.WriteString("alias", alias)
+                writer.WriteString("name", dependency.Manifest.Name)
+                writer.WriteString("version", dependency.Manifest.Version)
+                writer.WriteString("identity", ContentHash.value dependency.Identity)
+                writer.WriteEndObject()
+
+            writer.WriteEndArray()
+            writer.WriteStartArray("nativeInputs")
+
+            for input in snapshot.NativeInputs |> List.sortBy _.Id do
+                writer.WriteStartObject()
+                writer.WriteString("dependency", input.Dependency)
+                writer.WriteString("id", input.Id)
+
+                writer.WriteString(
+                    "kind",
+                    match input.Kind with
+                    | ManifestSystemLibrary -> "system-library"
+                    | ManifestStaticArchive -> "static-archive"
+                    | ManifestImportLibrary -> "import-library"
+                    | ManifestDynamicLibrary -> "dynamic-library"
+                    | ManifestObjectFile -> "object"
+                    | ManifestAppleFramework -> "apple-framework"
+                )
+
+                match input.Path, input.SdkName with
+                | Some path, _ ->
+                    writer.WriteString("path", Path.GetRelativePath(rootDirectory, path).Replace('\\', '/'))
+                | _, Some name -> writer.WriteString("name", name)
+                | _ -> ()
+
+                writer.WriteString("identity", ContentHash.value input.Identity)
+                writer.WriteEndObject()
+
+            writer.WriteEndArray()
+            writer.WriteStartArray("nativeOrder")
+
+            for item in snapshot.NativeOrder do
+                writer.WriteStartObject()
+
+                match item with
+                | ResolvedInput id ->
+                    writer.WriteString("kind", "input")
+                    writer.WriteString("id", id)
+                | ResolvedGroup ids ->
+                    writer.WriteString("kind", "group")
+                    writer.WriteStartArray("ids")
+                    ids |> List.iter writer.WriteStringValue
+                    writer.WriteEndArray()
+                | ResolvedWholeArchive id ->
+                    writer.WriteString("kind", "whole-archive")
+                    writer.WriteString("id", id)
+
+                writer.WriteEndObject()
+
+            writer.WriteEndArray()
+            writer.WriteStartArray("runtime")
+
+            for payload in snapshot.RuntimePayloads |> List.sortBy _.Id do
+                writer.WriteStartObject()
+                writer.WriteString("id", payload.Id)
+
+                writer.WriteString("path", Path.GetRelativePath(rootDirectory, payload.SourcePath).Replace('\\', '/'))
+
+                writer.WriteString("destination", payload.Destination)
+                writer.WriteString("loader", payload.Loader)
+                writer.WriteString("identity", ContentHash.value payload.Identity)
+                writer.WriteEndObject()
+
+            writer.WriteEndArray()
+            writer.WriteEndObject()
+
+        writer.WriteEndArray()
+        writer.WriteEndObject()
+        writer.Flush()
+        stream.ToArray()
+
+    let lockPath (snapshot: WorkspaceSnapshot) =
+        Path.Combine(Path.GetDirectoryName snapshot.ManifestPath, "buk.lock")
+
+    let writeLock snapshot =
+        let path = lockPath snapshot
+        File.WriteAllBytes(path, lockBytes snapshot)
+        path
+
+    let verifyLock snapshot =
+        let path = lockPath snapshot
+
+        if not (File.Exists path) then
+            Error [ error "PRJ023" Input $"lock file does not exist: {path}" ]
+        elif File.ReadAllBytes path <> lockBytes snapshot then
+            Error [ error "PRJ024" Input "buk.lock does not match the resolved package graph" ]
+        else
+            Ok path

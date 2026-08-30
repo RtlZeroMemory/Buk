@@ -24,6 +24,7 @@ type BuiltinTypes =
       OwnedArray: TypeId
       Shared: TypeId
       Weak: TypeId
+      Atomic: TypeId
       StringView: TypeId
       CVoid: TypeId
       CChar: TypeId
@@ -77,6 +78,7 @@ module BuiltinTypes =
         | BuiltinTypeIdentity.OwnedArray -> builtins.OwnedArray
         | BuiltinTypeIdentity.Shared -> builtins.Shared
         | BuiltinTypeIdentity.Weak -> builtins.Weak
+        | BuiltinTypeIdentity.Atomic -> builtins.Atomic
         | BuiltinTypeIdentity.CVoid -> builtins.CVoid
         | BuiltinTypeIdentity.CChar -> builtins.CChar
         | BuiltinTypeIdentity.CSChar -> builtins.CSChar
@@ -133,7 +135,7 @@ module SemanticContext =
           NextBody = 1
           NextLocal = 1
           NextCleanup = 1
-          NextType = 48
+          NextType = 49
           NextField = 1
           NextCase = 1
           NextInterface = 1
@@ -185,7 +187,8 @@ module SemanticContext =
               OutPtr = TypeId.create 44
               Uninit = TypeId.create 45
               Shared = TypeId.create 46
-              Weak = TypeId.create 47 } }
+              Weak = TypeId.create 47
+              Atomic = TypeId.create 48 } }
 
     let builtins context = context.Builtins
 

@@ -1,0 +1,83 @@
+@link(system)
+module Std.Sys.Sync.RwLock;
+
+@callconv(.WinApi) export extern unsafe func InitializeSRWLock(MutPtr[i64] lock) [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func AcquireSRWLockShared(MutPtr[i64] lock) [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func ReleaseSRWLockShared(MutPtr[i64] lock) [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func AcquireSRWLockExclusive(MutPtr[i64] lock) [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func ReleaseSRWLockExclusive(MutPtr[i64] lock) [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func GetProcessHeap(): i64 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func HeapAlloc(i64 allocatorHandle, u32 options, C.Size size): NullableMutPtr[C.Void];
+@callconv(.WinApi) export extern unsafe func HeapFree(i64 allocatorHandle, u32 options, MutPtr[C.Void] memory): i32 [noalloc, no_panic, no_trap];
+
+struct NativeRwLockStorage { MutPtr[i64] Address; bool Live; }
+
+export opaque NativeRwLock: NativeRwLockStorage
+{
+    export unsafe func Create(): NativeRwLockCreate
+    {
+        unsafe "the process heap returns suitably aligned storage for one pointer-sized SRWLOCK"
+        {
+            let allocated = HeapAlloc(GetProcessHeap(), 8, C.Size.From(8));
+            if !allocated.IsNotNull() { return NativeRwLockCreate.Failed(8); }
+            let address = allocated.AssumeNonNull().Reinterpret[i64]();
+            InitializeSRWLock(address);
+            return NativeRwLockCreate.Created(
+                NativeRwLock { Value: NativeRwLockStorage { Address: address, Live: true } },
+            );
+        }
+    }
+
+    export func ReadLock(change self): bool [noalloc, no_panic, no_trap]
+    {
+        unsafe "the live SRW lock remains owned by self while shared acquisition blocks"
+        {
+            AcquireSRWLockShared(self.Value.Address);
+            return true;
+        }
+    }
+
+    export func ReadUnlock(change self) [noalloc, no_panic, no_trap]
+    {
+        unsafe "the calling thread owns one shared acquisition"
+        {
+            ReleaseSRWLockShared(self.Value.Address);
+        }
+    }
+
+    export func WriteLock(change self): bool [noalloc, no_panic, no_trap]
+    {
+        unsafe "the live SRW lock remains owned by self while exclusive acquisition blocks"
+        {
+            AcquireSRWLockExclusive(self.Value.Address);
+            return true;
+        }
+    }
+
+    export func WriteUnlock(change self) [noalloc, no_panic, no_trap]
+    {
+        unsafe "the calling thread owns the exclusive acquisition"
+        {
+            ReleaseSRWLockExclusive(self.Value.Address);
+        }
+    }
+
+    export unsafe func CloseInPlace(change self) [noalloc, no_panic, no_trap]
+    {
+        if self.Value.Live
+        {
+            unsafe "HeapFree consumes the process-heap SRWLOCK storage exactly once"
+            {
+                HeapFree(GetProcessHeap(), 0, self.Value.Address.Reinterpret[C.Void]());
+                self.Value.Live = false;
+            }
+        }
+    }
+
+}
+
+export union NativeRwLockCreate
+{
+    Created(NativeRwLock),
+    Failed(i32),
+}

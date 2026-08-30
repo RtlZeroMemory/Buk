@@ -1,0 +1,16 @@
+@link(system)
+module Std.Sys.Environment;
+
+@callconv(.WinApi) export extern unsafe func GetEnvironmentVariableW(Ptr[u16] name, NullableMutPtr[u16] buffer, u32 count): u32;
+@callconv(.WinApi) export extern unsafe func GetLastError(): i32;
+@callconv(.WinApi) export extern unsafe func SetLastError(i32 error): C.Void;
+
+export func EnvironmentVariableExists(Ptr[u16] name): bool
+{
+    unsafe "the terminated environment name is borrowed for the Windows lookup"
+    {
+        SetLastError(0);
+        if GetEnvironmentVariableW(name, NullableMutPtr[u16].Null(), 0) != 0 { return true; }
+        return GetLastError() == 0;
+    }
+}

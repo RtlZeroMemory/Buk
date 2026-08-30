@@ -12,6 +12,9 @@ type CompilerFailure =
 type BuildArtifact =
     { ExecutablePath: string
       ObjectPath: string
+      Bound: BoundModule
+      HirText: string
+      MirText: string
       LlvmText: string }
 
 type SemanticRangeV1 = { Start: int; Length: int }

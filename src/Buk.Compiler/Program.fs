@@ -31,6 +31,25 @@ module Program =
                 Console.WriteLine artifact.ExecutablePath
                 0
             | Error failure -> printFailure failure
+        | [| "build"; manifest; "--out"; output; "--locked" |]
+        | [| "build"; "--locked"; manifest; "--out"; output |] ->
+            match Service.buildLocked manifest output with
+            | Ok artifact ->
+                Console.WriteLine artifact.ExecutablePath
+                0
+            | Error failure -> printFailure failure
+        | [| "resolve"; manifest |] ->
+            match Service.resolvePackages manifest with
+            | Ok path ->
+                Console.WriteLine path
+                0
+            | Error failure -> printFailure failure
+        | [| "package"; manifest; "--out"; output |] ->
+            match Service.package manifest output with
+            | Ok path ->
+                Console.WriteLine path
+                0
+            | Error failure -> printFailure failure
         | [| "emit"; "hir"; manifest |] -> Service.emitHir manifest |> printResult
         | [| "emit"; "mir"; manifest |] -> Service.emitMir manifest |> printResult
         | [| "emit"; "llvm"; manifest |] -> Service.emitLlvm manifest |> printResult
@@ -61,13 +80,18 @@ module Program =
         | [| "unsafe-map"; manifest; "--json" |] -> Service.unsafeMap manifest true |> printResult
         | [| "explain"; "borrow"; manifest |] -> Service.explainBorrow manifest |> printResult
         | [| "explain"; "ffi"; manifest |] -> Service.explainFfi manifest |> printResult
+        | [| "explain"; "concurrency"; manifest |]
+        | [| "concurrency-map"; manifest |] ->
+            Service.semanticReport "concurrency" manifest
+            |> Result.map Service.renderSemanticReport
+            |> printResult
         | [| "facts"; operation; manifest |] ->
             Service.semanticReport operation manifest
             |> Result.map Service.renderSemanticReport
             |> printResult
         | _ ->
             Console.Error.WriteLine(
-                "usage: bukc build <buk.toml> --out <directory> | bukc emit <hir|mir|llvm|c-header> <buk.toml> | bukc ffi bindgen <header> --module <name> --link <dependency> --out <file> | bukc ffi authorize <buk.toml> | bukc ffi verify <buk.toml> | bukc unsafe-map [--json] <buk.toml> | bukc explain <borrow|ffi> <buk.toml> | bukc facts <check|allocation|borrow|iterator|ownership|failure|test> <buk.toml>"
+                "usage: bukc build [--locked] <buk.toml> --out <directory> | bukc resolve <buk.toml> | bukc package <buk.toml> --out <archive.zip> | bukc emit <hir|mir|llvm|c-header> <buk.toml> | bukc ffi bindgen <header> --module <name> --link <dependency> --out <file> | bukc ffi authorize <buk.toml> | bukc ffi verify <buk.toml> | bukc unsafe-map [--json] <buk.toml> | bukc explain <borrow|ffi|concurrency> <buk.toml> | bukc concurrency-map <buk.toml> | bukc facts <check|allocation|borrow|iterator|ownership|failure|concurrency|test> <buk.toml>"
             )
 
             2

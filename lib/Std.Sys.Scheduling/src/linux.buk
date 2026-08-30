@@ -1,0 +1,16 @@
+@link(system)
+module Std.Sys.Scheduling;
+
+@callconv(.C) export extern unsafe func sched_yield(): i32 [noalloc, no_panic, no_trap];
+@callconv(.C) export extern unsafe func usleep(u32 microseconds): i32 [noalloc, no_panic, no_trap];
+
+export func YieldThread(): bool [noalloc, no_panic, no_trap]
+{
+    unsafe "sched_yield has no memory preconditions" { return sched_yield() == 0; }
+}
+
+export func SleepMilliseconds(u32 milliseconds) [noalloc, no_panic, no_trap]
+{
+    unsafe "usleep blocks only the calling POSIX thread and the bounded conversion fits u32" { usleep(milliseconds * 1000); }
+    return;
+}

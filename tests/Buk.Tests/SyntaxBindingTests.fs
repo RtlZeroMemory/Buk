@@ -109,6 +109,71 @@ type PackageTests() =
         | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = "PRJ016")
         | Ok _ -> failwith "dependency cycle loaded"
 
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``exact package versions and deterministic lock bind the resolved graph``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-lock-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "model")
+        let tool = Path.Combine(root, "tool")
+
+        for directory in [ library; tool ] do
+            Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(library, "src", "model.buk"),
+            "module Model; export func Value(): i32 { return 42; }"
+        )
+
+        File.WriteAllText(Path.Combine(library, "buk.toml"), "[package]\nname = \"model\"\nversion = \"1.2.3\"\n")
+        File.WriteAllText(Path.Combine(tool, "src", "main.buk"), "module Main; export func Main(): i32 { return 42; }")
+        let manifest = Path.Combine(tool, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"tool\"\nversion = \"2.0.0\"\nkind = \"executable\"\nentry = \"src/main.buk\"\n[dependencies]\nmodel = { path = \"../model\", version = \"1.2.3\" }\n"
+        )
+
+        let snapshot = Loader.load manifest Helpers.target "release" "test" |> Helpers.get
+        Assert.Equal("2.0.0", snapshot.Manifest.Version)
+        let first = Loader.writeLock snapshot
+        let bytes = File.ReadAllBytes first
+        Assert.Equal(first, Loader.writeLock snapshot)
+        Assert.Equal<byte>(bytes, File.ReadAllBytes first)
+        Assert.True(Loader.verifyLock snapshot |> Result.isOk)
+
+        File.AppendAllText(Path.Combine(library, "src", "model.buk"), "\n")
+        let changed = Loader.load manifest Helpers.target "release" "test" |> Helpers.get
+        Assert.True(Loader.verifyLock changed |> Result.isError)
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"tool\"\nkind = \"executable\"\nentry = \"src/main.buk\"\n[dependencies]\nmodel = { path = \"../model\", version = \"9.0.0\" }\n"
+        )
+
+        match Loader.load manifest Helpers.target "release" "test" with
+        | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = "PRJ022")
+        | Ok _ -> failwith "mismatched exact dependency version loaded"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("01.2.3")>]
+    [<InlineData("1.02.3")>]
+    [<InlineData("1.2.03")>]
+    [<InlineData("1.2.3-01")>]
+    [<InlineData("1.2")>]
+    member _.``package versions reject non-SemVer forms``(version: string) =
+        let root = Helpers.tempPackage 0
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            $"[package]\nname = \"invalid_version\"\nversion = \"{version}\"\nkind = \"executable\"\nentry = \"src/main.buk\"\n"
+        )
+
+        match Loader.load manifest Helpers.target "release" "test" with
+        | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = "PRJ003")
+        | Ok _ -> failwith $"invalid SemVer '{version}' loaded"
+
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``canonical manifest loads through package owner``() =
         let manifest =
@@ -145,6 +210,27 @@ type PackageTests() =
             |> List.map _.Text
             |> String.concat "."
         )
+
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``manifest selects one exact target source``() =
+        let root =
+            Helpers.tempManifest
+                "[package]\nname = \"platform.library\"\nkind = \"library\"\nroot = \"src\"\n[source.targets.\"x86_64-pc-windows-msvc\"]\npath = \"src/windows.buk\"\n[source.targets.\"x86_64-unknown-linux-gnu\"]\npath = \"src/linux.buk\"\n"
+
+        File.WriteAllText(Path.Combine(root, "src", "windows.buk"), "module Platform.Windows;")
+        File.WriteAllText(Path.Combine(root, "src", "linux.buk"), "module Platform.Linux;")
+        let manifest = Path.Combine(root, "buk.toml")
+        let windows = Loader.load manifest Helpers.target "release" "test" |> Helpers.get
+
+        let linuxTarget =
+            { Helpers.target with
+                Triple = "x86_64-unknown-linux-gnu"
+                DataLayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+                LinkerKind = "clang" }
+
+        let linux = Loader.load manifest linuxTarget "release" "test" |> Helpers.get
+        Assert.EndsWith("windows.buk", windows.EntryPath)
+        Assert.EndsWith("linux.buk", linux.EntryPath)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``single-source Std Memory library loads through the package owner``() =
@@ -603,6 +689,7 @@ type BindingHirTests() =
               Representation = None
               MoveOnlyRoot = false
               MustDropRoot = false
+              NoSendRoot = false
               NoSuspendRoot = false
               Fields =
                 [ { FieldId = FieldId.create 999
@@ -914,6 +1001,7 @@ type BindingHirTests() =
               Representation = None
               MoveOnlyRoot = false
               MustDropRoot = false
+              NoSendRoot = false
               NoSuspendRoot = false
               Fields =
                 [ { FieldId = FieldId.create 999

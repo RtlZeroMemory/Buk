@@ -1,0 +1,468 @@
+module Std.Sync;
+
+import Std.Kernel.{Result};
+import Std.Sys.Sync.Mutex.{NativeMutex, NativeMutexCreate};
+import Std.Sys.Sync.RwLock.{NativeRwLock, NativeRwLockCreate};
+import Std.Sys.Threading.{CurrentThreadId};
+
+export union InnerState[T]
+{
+    Healthy(T),
+    Poisoned(T),
+}
+
+export enum LoadOrder { Relaxed, Acquire, SeqCst }
+export enum StoreOrder { Relaxed, Release, SeqCst }
+export enum RmwOrder { Relaxed, Acquire, Release, AcqRel, SeqCst }
+export enum CompareFailureOrder { Relaxed, Acquire, SeqCst }
+
+export union CompareExchange[T]
+{
+    Exchanged(T),
+    Mismatch(T),
+}
+
+export union WeakCompareExchange[T]
+{
+    Exchanged(T),
+    Mismatch(T),
+    Spurious(T),
+}
+
+union OnceState[T]
+{
+    Empty,
+    Initializing,
+    Ready(T),
+}
+
+struct OnceStorage[T]
+{
+    NativeMutex Native;
+    OnceState[T] State;
+    Atomic[usize] Initializer;
+}
+
+func OnceReady[T](View[OnceState[T]] state): View[T]
+{
+    return match state
+    {
+        .Ready(value) => value,
+        .Empty => panic,
+        .Initializing => panic,
+    };
+}
+
+func BeginOnce[T](take OnceState[T] state): OnceState[T]
+{
+    return match state
+    {
+        .Empty => OnceState[T].Initializing,
+        .Initializing => panic,
+        .Ready(value) => OnceState[T].Ready(take value),
+    };
+}
+
+func ResetOnce[T](take OnceState[T] state): OnceState[T] [noalloc, no_panic, no_trap]
+{
+    return match state
+    {
+        .Empty => OnceState[T].Empty,
+        .Initializing => OnceState[T].Empty,
+        .Ready(value) => OnceState[T].Ready(take value),
+    };
+}
+
+func PublishOnce[T](take OnceState[T] state, take T value): OnceState[T]
+{
+    let allowed = match state
+    {
+        .Empty => true,
+        .Initializing => true,
+        .Ready(previous) => panic,
+    };
+    return OnceState[T].Ready(take value);
+}
+
+func AssembleOnceStorage[T](take OnceState[T] state, NativeMutex native, take Atomic[usize] initializer): OnceStorage[T] [noalloc, no_panic, no_trap]
+{
+    return OnceStorage[T] { Native: native, State: take state, Initializer: take initializer };
+}
+
+func BeginOnceParts[T](NativeMutex native, take OnceState[T] state, take Atomic[usize] initializer): OnceStorage[T]
+{
+    let next = BeginOnce[T](take state);
+    return AssembleOnceStorage[T](take next, native, take initializer);
+}
+
+func ResetOnceParts[T](NativeMutex native, take OnceState[T] state, take Atomic[usize] initializer): OnceStorage[T] [noalloc, no_panic, no_trap]
+{
+    let next = ResetOnce[T](take state);
+    return AssembleOnceStorage[T](take next, native, take initializer);
+}
+
+func PublishOnceParts[T](NativeMutex native, take OnceState[T] state, take Atomic[usize] initializer, take T value): OnceStorage[T]
+{
+    let next = PublishOnce[T](take state, take value);
+    return AssembleOnceStorage[T](take next, native, take initializer);
+}
+
+func BeginOnceStorage[T](take OnceStorage[T] storage): OnceStorage[T]
+{
+    return match storage {
+        OnceStorage { Native: native, State: state, Initializer: initializer } =>
+            BeginOnceParts[T](native, take state, take initializer),
+    };
+}
+
+func ResetOnceStorage[T](take OnceStorage[T] storage): OnceStorage[T] [noalloc, no_panic, no_trap]
+{
+    return match storage {
+        OnceStorage { Native: native, State: state, Initializer: initializer } =>
+            ResetOnceParts[T](native, take state, take initializer),
+    };
+}
+
+func PublishOnceStorage[T](take OnceStorage[T] storage, take T value): OnceStorage[T]
+{
+    return match storage {
+        OnceStorage { Native: native, State: state, Initializer: initializer } =>
+            PublishOnceParts[T](native, take state, take initializer, take value),
+    };
+}
+
+@move_only @must_drop export opaque Once[T]: OnceStorage[T]
+{
+    export func Create(): Once[T]
+    {
+        let created = unsafe "Std.Sync becomes the sole safe owner of the newly initialized Once mutex"
+        {
+            NativeMutex.Create()
+        };
+        return match created
+        {
+            .Created(native) => Once[T] {
+                Value: OnceStorage[T] {
+                    Native: take native,
+                    State: OnceState[T].Empty,
+                    Initializer: Atomic[usize].Create(0),
+                },
+            },
+            .Failed(_) => panic,
+        };
+    }
+
+    export func GetOrInit[E](change self, scoped func(): T fails E init): View[T] fails E
+    {
+        let current = CurrentThreadId();
+        if self.Value.Initializer.Load(LoadOrder.Acquire) == current { panic; }
+        if !self.Value.Native.Lock() { trap; }
+        var native = self.Value.Native;
+        defer { native.Unlock(); }
+
+        if !(self.Value.State is .Ready(_))
+        {
+            self = Once[T] { Value: BeginOnceStorage[T](take self.Value) };
+            self.Value.Initializer.Store(current, StoreOrder.Release);
+
+            let value = init() catch { error => OnceFailure[T,E](change self, error), };
+            self = Once[T] { Value: PublishOnceStorage[T](take self.Value, take value) };
+            self.Value.Initializer.Store(0, StoreOrder.Release);
+        }
+        return OnceReady[T](self.Value.State);
+    }
+
+    @cleanup export func Release(take self)
+    {
+        unsafe "Once owns the nested native mutex and invalidates it before the outer storage expires"
+        {
+            self.Value.Native.CloseInPlace();
+        }
+    }
+}
+
+func OnceFailure[T,E](change Once[T] once, E error): T fails E
+{
+    once.Value.Initializer.Store(0, StoreOrder.Release);
+    once = Once[T] { Value: ResetOnceStorage[T](take once.Value) };
+    fail error;
+}
+
+export struct MutexStartFailure[T]
+{
+    T Value;
+    i32 Error;
+}
+
+export union MutexCreate[T]
+{
+    Created(Mutex[T]),
+    NotCreated(MutexStartFailure[T]),
+}
+
+struct MutexStorage[T]
+{
+    NativeMutex Native;
+    T Value;
+    bool Poisoned;
+}
+
+@move_only @must_drop @no_send @no_suspend export struct MutexGuard[T]
+{
+    NativeMutex Native;
+    MutView[T] Protected;
+
+    export func Value(change self): MutView[T]
+    {
+        return self.Protected;
+    }
+
+    @cleanup export func Release(take self)
+    {
+        let unlocked = self.Native.Unlock();
+        return;
+    }
+}
+
+func ExtractMutex[T](take MutexStorage[T] storage): InnerState[T]
+{
+    let poisoned = storage.Poisoned;
+    unsafe "the consumed mutex storage invalidates its native state before transferring the payload"
+    {
+        storage.Native.CloseInPlace();
+    }
+    if poisoned { return InnerState[T].Poisoned(take storage.Value); }
+    return InnerState[T].Healthy(take storage.Value);
+}
+
+@move_only @must_drop export opaque Mutex[T]: MutexStorage[T]
+{
+    export func Create(take T value): MutexCreate[T]
+    {
+        let created = unsafe "Std.Sync becomes the sole safe owner of the newly initialized native mutex"
+        {
+            NativeMutex.Create()
+        };
+        return match created
+        {
+            .Created(native) => MutexCreate[T].Created(
+                Mutex[T] {
+                    Value: MutexStorage[T] {
+                        Native: take native,
+                        Value: take value,
+                        Poisoned: false,
+                    },
+                },
+            ),
+            .Failed(error) => MutexCreate[T].NotCreated(
+                MutexStartFailure[T] { Value: take value, Error: error },
+            ),
+        };
+    }
+
+    export func WithLock[R,E](change self, change scoped nonblocking func change(change T): R fails E callback): R fails E
+    {
+        if !self.Value.Native.Lock() { return trap; }
+        defer { self.Value.Native.Unlock(); }
+
+        if self.Value.Poisoned { panic; }
+        self.Value.Poisoned = true;
+        let outcome: Result[R,E] = attempt callback(change self.Value.Value);
+        self.Value.Poisoned = false;
+        return try take outcome;
+    }
+
+    export func Lock(change self): MutexGuard[T]
+    {
+        if !self.Value.Native.Lock() { return trap; }
+        if self.Value.Poisoned
+        {
+            if !self.Value.Native.Unlock() { return trap; }
+            return panic;
+        }
+        return MutexGuard[T] { Native: self.Value.Native, Protected: self.Value.Value };
+    }
+
+    export func Repair[R,E](change self, change scoped nonblocking func change(change T): R fails E callback): R fails E
+    {
+        if !self.Value.Native.Lock() { trap; }
+        defer { self.Value.Native.Unlock(); }
+
+        self.Value.Poisoned = true;
+        let outcome: Result[R,E] = attempt callback(change self.Value.Value);
+        self.Value.Poisoned = false;
+        return try take outcome;
+    }
+
+    export func IntoInner(take self): InnerState[T]
+    {
+        return ExtractMutex[T](take self.Value);
+    }
+
+    @cleanup export func Release(take self)
+    {
+        unsafe "Mutex owns the nested native mutex and invalidates it before the outer storage expires"
+        {
+            self.Value.Native.CloseInPlace();
+        }
+        return;
+    }
+}
+
+export struct RwLockStartFailure[T]
+{
+    T Value;
+    i32 Error;
+}
+
+export union RwLockCreate[T]
+{
+    Created(RwLock[T]),
+    NotCreated(RwLockStartFailure[T]),
+}
+
+struct RwLockStorage[T]
+{
+    NativeRwLock Native;
+    T Value;
+    bool Poisoned;
+}
+
+@move_only @must_drop @no_send @no_suspend export struct ReadGuard[T]
+{
+    NativeRwLock Native;
+    View[T] Protected;
+
+    export func Value(self): View[T]
+    {
+        return self.Protected;
+    }
+
+    @cleanup export func Release(take self)
+    {
+        self.Native.ReadUnlock();
+        return;
+    }
+}
+
+@move_only @must_drop @no_send @no_suspend export struct WriteGuard[T]
+{
+    NativeRwLock Native;
+    MutView[T] Protected;
+
+    export func Value(change self): MutView[T]
+    {
+        return self.Protected;
+    }
+
+    @cleanup export func Release(take self)
+    {
+        self.Native.WriteUnlock();
+        return;
+    }
+}
+
+func ExtractRwLock[T](take RwLockStorage[T] storage): InnerState[T]
+{
+    let poisoned = storage.Poisoned;
+    unsafe "the consumed rwlock storage invalidates its native state before transferring the payload"
+    {
+        storage.Native.CloseInPlace();
+    }
+    if poisoned { return InnerState[T].Poisoned(take storage.Value); }
+    return InnerState[T].Healthy(take storage.Value);
+}
+
+@move_only @must_drop export opaque RwLock[T]: RwLockStorage[T]
+{
+    export func Create(take T value): RwLockCreate[T]
+    {
+        let created = unsafe "Std.Sync becomes the sole safe owner of the newly initialized native rwlock"
+        {
+            NativeRwLock.Create()
+        };
+        return match created
+        {
+            .Created(native) => RwLockCreate[T].Created(
+                RwLock[T] {
+                    Value: RwLockStorage[T] {
+                        Native: take native,
+                        Value: take value,
+                        Poisoned: false,
+                    },
+                },
+            ),
+            .Failed(error) => RwLockCreate[T].NotCreated(
+                RwLockStartFailure[T] { Value: take value, Error: error },
+            ),
+        };
+    }
+
+    export func WithRead[R,E](change self, scoped nonblocking func(T): R fails E callback): R fails E
+    {
+        if !self.Value.Native.ReadLock() { trap; }
+        defer { self.Value.Native.ReadUnlock(); }
+
+        if self.Value.Poisoned { panic; }
+        return callback(self.Value.Value);
+    }
+
+    export func WithWrite[R,E](change self, change scoped nonblocking func change(change T): R fails E callback): R fails E
+    {
+        if !self.Value.Native.WriteLock() { trap; }
+        defer { self.Value.Native.WriteUnlock(); }
+
+        if self.Value.Poisoned { panic; }
+        self.Value.Poisoned = true;
+        let outcome: Result[R,E] = attempt callback(change self.Value.Value);
+        self.Value.Poisoned = false;
+        return try take outcome;
+    }
+
+    export func ReadLock(change self): ReadGuard[T]
+    {
+        if !self.Value.Native.ReadLock() { return trap; }
+        if self.Value.Poisoned
+        {
+            self.Value.Native.ReadUnlock();
+            return panic;
+        }
+        return ReadGuard[T] { Native: self.Value.Native, Protected: self.Value.Value };
+    }
+
+    export func WriteLock(change self): WriteGuard[T]
+    {
+        if !self.Value.Native.WriteLock() { return trap; }
+        if self.Value.Poisoned
+        {
+            self.Value.Native.WriteUnlock();
+            return panic;
+        }
+        return WriteGuard[T] { Native: self.Value.Native, Protected: self.Value.Value };
+    }
+
+    export func Repair[R,E](change self, change scoped nonblocking func change(change T): R fails E callback): R fails E
+    {
+        if !self.Value.Native.WriteLock() { trap; }
+        defer { self.Value.Native.WriteUnlock(); }
+
+        self.Value.Poisoned = true;
+        let outcome: Result[R,E] = attempt callback(change self.Value.Value);
+        self.Value.Poisoned = false;
+        return try take outcome;
+    }
+
+    export func IntoInner(take self): InnerState[T]
+    {
+        return ExtractRwLock[T](take self.Value);
+    }
+
+    @cleanup export func Release(take self)
+    {
+        unsafe "RwLock owns the nested native rwlock and invalidates it before the outer storage expires"
+        {
+            self.Value.Native.CloseInPlace();
+        }
+        return;
+    }
+}

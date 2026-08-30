@@ -1,0 +1,99 @@
+@link(system)
+module Std.Sys.Process;
+
+@callconv(.C) export extern unsafe func getpid(): u32;
+@callconv(.C) export extern unsafe func fork(): i32;
+@callconv(.C) export extern unsafe func execv(Ptr[C.Char] path, Ptr[NullablePtr[C.Char]] argv): i32;
+@callconv(.C) export extern unsafe func pipe2(MutPtr[i32] descriptors, i32 options): i32;
+@callconv(.C) export extern unsafe func read(i32 descriptor, Out[i32] error, C.Size count): i64;
+@callconv(.C) export extern unsafe func write(i32 descriptor, Ptr[u8] error, C.Size count): i64;
+@callconv(.C) export extern unsafe func close(i32 descriptor): i32 [noalloc, no_panic, no_trap];
+@callconv(.C) export extern unsafe func waitpid(i32 process, Out[i32] status, i32 options): i32 [noalloc, no_panic, no_trap];
+@callconv(.C) export extern unsafe func _exit(i32 status): C.Void [noalloc, no_panic, no_trap];
+@callconv(.C) export extern unsafe func __errno_location(): Ptr[i32] [noalloc, no_panic, no_trap];
+
+@move_only export opaque NativeProcessHandle: i32;
+
+@move_only export struct NativeSpawnResult
+{
+    NativeProcessHandle Handle;
+    i32 Error;
+}
+
+export struct NativeWaitResult
+{
+    i32 ExitCode;
+    i32 Error;
+}
+
+export func CurrentProcessId(): u32
+{
+    unsafe "getpid has no memory preconditions" { return getpid(); }
+}
+
+export func SpawnProcess(Ptr[C.Char] path, Ptr[NullablePtr[C.Char]] argv): NativeSpawnResult
+{
+    unsafe "the close-on-exec pipe reports an execv error before the parent publishes the child handle"
+    {
+        var descriptors: [i32; 2] = [0, 0];
+        var descriptorStorage = descriptors.AsMutableSpan();
+        if pipe2(descriptorStorage.AsPointer(), 524288) < 0
+        {
+            return NativeSpawnResult { Handle: NativeProcessHandle { Value: 0 }, Error: __errno_location().Read() };
+        }
+        let readDescriptor = descriptorStorage.AsPointer().Read();
+        let writeDescriptor = descriptorStorage.AsPointer().Offset(1).Read();
+        let process = fork();
+        if process < 0
+        {
+            close(readDescriptor);
+            close(writeDescriptor);
+            return NativeSpawnResult { Handle: NativeProcessHandle { Value: 0 }, Error: __errno_location().Read() };
+        }
+        if process == 0
+        {
+            close(readDescriptor);
+            execv(path, argv);
+            let error: [i32; 1] = [__errno_location().Read()];
+            write(writeDescriptor, error.AsSpan().AsPointer().Reinterpret[u8](), C.Size.From(4));
+            close(writeDescriptor);
+            _exit(127);
+            return trap;
+        }
+        close(writeDescriptor);
+        let error = Out[i32].Create();
+        let received = read(readDescriptor, error, C.Size.From(4));
+        close(readDescriptor);
+        if received > 0
+        {
+            let status = Out[i32].Create();
+            waitpid(process, status, 0);
+            return NativeSpawnResult { Handle: NativeProcessHandle { Value: 0 }, Error: error.Take() };
+        }
+        return NativeSpawnResult { Handle: NativeProcessHandle { Value: process }, Error: 0 };
+    }
+}
+
+func Wait(NativeProcessHandle handle): NativeWaitResult [noalloc, no_panic, no_trap]
+{
+    unsafe "waitpid initializes status for this owned child"
+    {
+        let status = Out[i32].Create();
+        if waitpid(handle.Value, status, 0) < 0
+        {
+            return NativeWaitResult { ExitCode: 0, Error: __errno_location().Read() };
+        }
+        return NativeWaitResult { ExitCode: (status.Take() / 256) % 256, Error: 0 };
+    }
+}
+
+export func WaitProcess(NativeProcessHandle handle): NativeWaitResult { return Wait(handle); }
+
+export func CloseProcess(NativeProcessHandle handle): bool [noalloc, no_panic, no_trap]
+{
+    unsafe "waitpid reaps the owned child and initializes the ignored status"
+    {
+        let status = Out[i32].Create();
+        return waitpid(handle.Value, status, 0) >= 0;
+    }
+}

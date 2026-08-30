@@ -1,7 +1,11 @@
 module Std.Runtime;
 
-import Std.Kernel.{Option};
-import Std.Sys.{MonotonicFrequency, MonotonicTicks};
+import Std.Kernel.{Option, Result};
+import Std.Memory.{Discharge};
+import Std.Sys.Scheduling.{YieldThread};
+import Std.Sys.Sync.Mutex.{NativeMutex};
+import Std.Sys.Time.{MonotonicFrequency, MonotonicTicks};
+import Std.Sync.{LoadOrder, RmwOrder, StoreOrder};
 
 export enum RuntimeConfigError
 {
@@ -385,9 +389,738 @@ func DrainIoBytes(take OwnedArray[u8] bytes)
     }
 }
 
-// Authenticated by the compiler as the smallest native suspension primitive.
-// The ordinary body preserves source-free shape and is never emitted as runtime behavior.
-export func RuntimeSuspendOnce(i32 value): i32 suspends always [noalloc]
+export func RuntimeSuspendOnce(i32 value): i32 suspends always
 {
+    YieldThread();
     return value;
+}
+
+export struct RuntimeMutexStartFailure[T]
+{
+    T Value;
+    i32 Error;
+}
+
+export union RuntimeMutexCreate[T,C]
+{
+    Created(Mutex[T,C]),
+    NotCreated(RuntimeMutexStartFailure[T]),
+}
+
+export union RuntimeMutexInner[T]
+{
+    Healthy(T),
+    Poisoned(T),
+}
+
+struct RuntimeMutexStorage[T]
+{
+    NativeMutex Native;
+    T Value;
+    bool Poisoned;
+}
+
+func ExtractRuntimeMutex[T](take RuntimeMutexStorage[T] storage): RuntimeMutexInner[T]
+{
+    let poisoned = storage.Poisoned;
+    unsafe "the consumed runtime mutex invalidates native state before transferring its payload"
+    {
+        storage.Native.CloseInPlace();
+    }
+    if poisoned { return RuntimeMutexInner[T].Poisoned(take storage.Value); }
+    return RuntimeMutexInner[T].Healthy(take storage.Value);
+}
+
+@move_only @must_drop export opaque Mutex[T,C]: RuntimeMutexStorage[T]
+{
+    export func Create(take T value): RuntimeMutexCreate[T,C]
+    {
+        let created = unsafe "Std.Runtime owns the initialized native mutex until Release or IntoInner"
+        {
+            NativeMutex.Create()
+        };
+        return match created
+        {
+            .Created(native) => RuntimeMutexCreate[T,C].Created(
+                Mutex[T,C] {
+                    Value: RuntimeMutexStorage[T] {
+                        Native: take native,
+                        Value: take value,
+                        Poisoned: false,
+                    },
+                },
+            ),
+            .Failed(error) => RuntimeMutexCreate[T,C].NotCreated(
+                RuntimeMutexStartFailure[T] { Value: take value, Error: error },
+            ),
+        };
+    }
+
+    export func WithLock[R,E](change self, change scoped nonblocking func change(change T): R fails E callback): R fails E suspends always
+    {
+        while !self.Value.Native.TryLock()
+        {
+            await RuntimeSuspendOnce(0);
+        }
+        defer { self.Value.Native.Unlock(); }
+        if self.Value.Poisoned { trap; }
+        self.Value.Poisoned = true;
+        let outcome: Result[R,E] = attempt callback(change self.Value.Value);
+        self.Value.Poisoned = false;
+        return try take outcome;
+    }
+
+    export func WithLockUntil[R,E](change self, Deadline[C] deadline, change scoped nonblocking func change(change T): R fails E callback): DeadlineOutcome[R] fails E suspends always
+    {
+        while !self.Value.Native.TryLock()
+        {
+            if MonotonicTicks() >= deadline.Value { return DeadlineOutcome[R].DeadlineElapsed; }
+            await RuntimeSuspendOnce(0);
+        }
+        defer { self.Value.Native.Unlock(); }
+        if self.Value.Poisoned { trap; }
+        self.Value.Poisoned = true;
+        let outcome: Result[R,E] = attempt callback(change self.Value.Value);
+        self.Value.Poisoned = false;
+        return DeadlineOutcome[R].Completed(try take outcome);
+    }
+
+    export func Repair[R,E](change self, change scoped nonblocking func change(change T): R fails E callback): R fails E suspends always
+    {
+        while !self.Value.Native.TryLock()
+        {
+            await RuntimeSuspendOnce(0);
+        }
+        defer { self.Value.Native.Unlock(); }
+        self.Value.Poisoned = true;
+        let outcome: Result[R,E] = attempt callback(change self.Value.Value);
+        self.Value.Poisoned = false;
+        return try take outcome;
+    }
+
+    export func IntoInner(take self): RuntimeMutexInner[T]
+    {
+        return ExtractRuntimeMutex[T](take self.Value);
+    }
+
+    @cleanup export func Release(take self) [noalloc, no_panic, no_trap]
+    {
+        unsafe "Runtime Mutex owns its native mutex"
+        {
+            self.Value.Native.CloseInPlace();
+        }
+        return;
+    }
+}
+
+@must_drop struct SemaphoreControl
+{
+    NativeMutex Native;
+    Atomic[usize] Available;
+    usize Maximum;
+
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        unsafe "the last semaphore claim closes its native mutex"
+        {
+            self.Native.CloseInPlace();
+        }
+        return;
+    }
+}
+
+@move_only @must_drop export struct Permit[C]
+{
+    Shared[SemaphoreControl] Control;
+
+    @cleanup export func Release(take self) [noalloc, no_panic, no_trap]
+    {
+        return match self
+        {
+            Permit { Control: control } => ReleasePermitControl[C](take control),
+        };
+    }
+
+}
+
+func ReleasePermitControl[C](take Shared[SemaphoreControl] owner) [noalloc, no_panic, no_trap]
+{
+    let control = owner.Get();
+    let native = control.Native;
+    let locked = native.Lock();
+    let available = control.Available.Load(LoadOrder.Relaxed);
+    if available < control.Maximum
+    {
+        let previous = control.Available.FetchAdd(1, RmwOrder.Release);
+    }
+    let unlocked = native.Unlock();
+    owner.Release();
+    return;
+}
+
+export union PermitUntil[C]
+{
+    Acquired(Permit[C]),
+    DeadlineElapsed,
+}
+
+@move_only @must_drop export struct Semaphore[C]
+{
+    Shared[SemaphoreControl] Control;
+
+    export func Create(usize initial, usize maximum, in: Allocator storage): Semaphore[C] fails AllocError
+    {
+        if maximum == 0 { trap; }
+        if initial > maximum { trap; }
+        let native = match unsafe "Std.Runtime owns the initialized semaphore mutex"
+        {
+            NativeMutex.Create()
+        }
+        {
+            .Created(value) => value,
+            .Failed(_) => trap,
+        };
+        use control = SemaphoreControl {
+            Native: take native,
+            Available: Atomic[usize].Create(initial),
+            Maximum: maximum,
+        };
+        use shared = Shared[SemaphoreControl].Create(take control);
+        return Semaphore[C] { Control: take shared };
+    }
+
+    func TryAcquire(self): Option[Permit[C]]
+    {
+        let control = self.Control.Get();
+        let native = control.Native;
+        if !native.Lock() { trap; }
+        let available = control.Available.Load(LoadOrder.Acquire);
+        if available == 0
+        {
+            if !native.Unlock() { trap; }
+            return Option[Permit[C]].None;
+        }
+        let previous = control.Available.FetchAdd(18446744073709551615, RmwOrder.AcqRel);
+        use retained = self.Control.Retain();
+        if !native.Unlock() { trap; }
+        return Option[Permit[C]].Some(Permit[C] { Control: take retained });
+    }
+
+    export func Acquire(self): Permit[C] suspends always
+    {
+        loop
+        {
+            let control = self.Control.Get();
+            let native = control.Native;
+            if !native.Lock() { trap; }
+            let available = control.Available.Load(LoadOrder.Acquire);
+            if available > 0
+            {
+                let previous = control.Available.FetchAdd(18446744073709551615, RmwOrder.AcqRel);
+                use retained = self.Control.Retain();
+                if !native.Unlock() { trap; }
+                return Permit[C] { Control: take retained };
+            }
+            if !native.Unlock() { trap; }
+            await RuntimeSuspendOnce(0);
+        }
+    }
+
+    export func AcquireUntil(self, Deadline[C] deadline): PermitUntil[C] suspends always
+    {
+        loop
+        {
+            let control = self.Control.Get();
+            let native = control.Native;
+            if !native.Lock() { trap; }
+            let available = control.Available.Load(LoadOrder.Acquire);
+            if available > 0
+            {
+                let previous = control.Available.FetchAdd(18446744073709551615, RmwOrder.AcqRel);
+                use retained = self.Control.Retain();
+                if !native.Unlock() { trap; }
+                return PermitUntil[C].Acquired(Permit[C] { Control: take retained });
+            }
+            if !native.Unlock() { trap; }
+            if MonotonicTicks() >= deadline.Value { return PermitUntil[C].DeadlineElapsed; }
+            await RuntimeSuspendOnce(0);
+        }
+    }
+
+    export func Retain(self): Semaphore[C]
+    {
+        return Semaphore[C] { Control: self.Control.Retain() };
+    }
+
+    @cleanup export func Release(take self) [noalloc, no_panic, no_trap]
+    {
+        return match self
+        {
+            Semaphore { Control: control } => ReleaseSemaphoreControl(take control),
+        };
+    }
+}
+
+func ReleaseSemaphoreControl(take Shared[SemaphoreControl] control) [noalloc, no_panic, no_trap]
+{
+    control.Release();
+    return;
+}
+
+struct SignalControl { Atomic[bool] Set; }
+
+export union SignalWaitUntil { Set, DeadlineElapsed }
+
+@move_only @must_drop export struct ManualResetSignal[C]
+{
+    Shared[SignalControl] Control;
+
+    export func Create(bool initiallySet, in: Allocator storage): ManualResetSignal[C] fails AllocError
+    {
+        use shared = Shared[SignalControl].Create(
+            SignalControl { Set: Atomic[bool].Create(initiallySet) },
+        );
+        return ManualResetSignal[C] { Control: take shared };
+    }
+
+    export func Set(self)
+    {
+        self.Control.Get().Set.Store(true, StoreOrder.Release);
+        return;
+    }
+
+    export func Reset(self)
+    {
+        self.Control.Get().Set.Store(false, StoreOrder.Release);
+        return;
+    }
+
+    export func IsSet(self): bool
+    {
+        return self.Control.Get().Set.Load(LoadOrder.Acquire);
+    }
+
+    export func Wait(self) suspends always
+    {
+        while !self.IsSet()
+        {
+            await RuntimeSuspendOnce(0);
+        }
+        return;
+    }
+
+    export func WaitUntil(self, Deadline[C] deadline): SignalWaitUntil suspends always
+    {
+        while !self.IsSet()
+        {
+            if MonotonicTicks() >= deadline.Value { return SignalWaitUntil.DeadlineElapsed; }
+            await RuntimeSuspendOnce(0);
+        }
+        return SignalWaitUntil.Set;
+    }
+
+    export func Retain(self): ManualResetSignal[C]
+    {
+        return ManualResetSignal[C] { Control: self.Control.Retain() };
+    }
+
+    @cleanup export func Release(take self) [noalloc, no_panic, no_trap]
+    {
+        return match self
+        {
+            ManualResetSignal { Control: control } => ReleaseSignalControl(take control),
+        };
+    }
+}
+
+func ReleaseSignalControl(take Shared[SignalControl] control) [noalloc, no_panic, no_trap]
+{
+    control.Release();
+    return;
+}
+
+export union TrySend[T]
+{
+    Sent,
+    Full(T),
+    Closed(T),
+}
+
+export union SendUntil[T]
+{
+    Sent,
+    DeadlineElapsed(T),
+    Closed(T),
+}
+
+export union TryReceive[T]
+{
+    Item(T),
+    Empty,
+    Closed,
+}
+
+export union ReceiveUntil[T]
+{
+    Item(T),
+    DeadlineElapsed,
+    Closed,
+}
+
+struct ChannelState
+{
+    Atomic[usize] Read;
+    Atomic[usize] Write;
+    Atomic[usize] Count;
+    Atomic[usize] Senders;
+    Atomic[bool] Closed;
+}
+
+struct ChannelSlot[T]
+{
+    Option[T] Value;
+    noalloc no_panic no_trap func(take T) Discharge;
+}
+
+func TakeChannelValue[T](take Option[T] value): Option[T]
+{
+    return match value
+    {
+        .None => Option[T].None,
+        .Some(item) => Option[T].Some(take item),
+    };
+}
+
+func CloseChannelSlot[T](take ChannelSlot[T] slot) [noalloc, no_panic, no_trap]
+{
+    return match slot
+    {
+        ChannelSlot { Value: value, Discharge: discharge } => CloseChannelValue[T](take value, discharge),
+    };
+}
+
+func CloseChannelValue[T](take Option[T] value, noalloc no_panic no_trap func(take T) discharge) [noalloc, no_panic, no_trap]
+{
+    return match value
+    {
+        .None => EmptyChannelSlot(),
+        .Some(item) => discharge(take item),
+    };
+}
+
+enum ChannelSlotDischarge[T] { Value }
+
+conform[T] ChannelSlotDischarge[T] to Discharge[ChannelSlot[T]]
+{
+    func Discharge(take ChannelSlot[T] slot) [noalloc, no_panic, no_trap]
+    {
+        CloseChannelSlot[T](take slot);
+        return;
+    }
+}
+
+@must_drop struct ChannelControl[T]
+{
+    NativeMutex Native;
+    MutPtr[ChannelSlot[T]] Slots;
+    OwnedArray[ChannelSlot[T]] Storage;
+    usize Capacity;
+    ChannelState State;
+    noalloc no_panic no_trap func(take T) Discharge;
+
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap]
+    {
+        return match self
+        {
+            ChannelControl { Native: native, Slots: slots, Storage: storage, Capacity: capacity, State: state, Discharge: discharge }
+                => CloseChannelControl[T](take native, take storage),
+        };
+    }
+}
+
+func CloseChannelControl[T](take NativeMutex native, take OwnedArray[ChannelSlot[T]] storage) [noalloc, no_panic, no_trap]
+{
+    unsafe "the final endpoint owns the ring storage and every initialized slot"
+    {
+        native.CloseInPlace();
+    }
+    storage.DischargeRemaining();
+    return;
+}
+
+func EmptyChannelSlot() [noalloc, no_panic, no_trap] { return; }
+
+func ReceiveChannelSlot[T](take ChannelSlot[T] slot): TryReceive[T]
+{
+    return match TakeChannelSlot[T](take slot)
+    {
+        .Some(item) => TryReceive[T].Item(take item),
+        .None => trap,
+    };
+}
+
+func TakeChannelSlot[T](take ChannelSlot[T] slot): Option[T]
+{
+    return match slot
+    {
+        ChannelSlot { Value: value, Discharge: discharge } => TakeChannelValue[T](take value),
+    };
+}
+
+@move_only @must_drop export struct Sender[T,C,D]
+{
+    Shared[ChannelControl[T]] Control;
+
+    export func TrySend(self, take T value): TrySend[T] [noalloc, no_panic]
+    {
+        let control = self.Control.Get();
+        let native = control.Native;
+        if !native.Lock() { trap; }
+        if control.State.Closed.Load(LoadOrder.Acquire)
+        {
+            if !native.Unlock() { trap; }
+            return TrySend[T].Closed(take value);
+        }
+        let count = control.State.Count.Load(LoadOrder.Relaxed);
+        if count >= control.Capacity
+        {
+            if !native.Unlock() { trap; }
+            return TrySend[T].Full(take value);
+        }
+        let index = control.State.Write.Load(LoadOrder.Relaxed);
+        if index >= control.Capacity { trap; }
+        unsafe "the native mutex serializes the bounded ring slot transition from None to Some"
+        {
+            control.Slots.Offset(index).Write(ChannelSlot[T] {
+                Value: Option[T].Some(take value),
+                Discharge: control.Discharge,
+            });
+        }
+        let writeBefore = control.State.Write.FetchAdd(1, RmwOrder.Relaxed);
+        if control.State.Write.Load(LoadOrder.Relaxed) >= control.Capacity
+        {
+            control.State.Write.Store(0, StoreOrder.Relaxed);
+        }
+        let previous = control.State.Count.FetchAdd(1, RmwOrder.Release);
+        if !native.Unlock() { trap; }
+        return TrySend[T].Sent;
+    }
+
+    export func Send(self, take T item): TrySend[T] suspends always
+    {
+        return match self.TrySend(take item)
+        {
+            .Sent => TrySend[T].Sent,
+            .Closed(rejected) => TrySend[T].Closed(take rejected),
+            .Full(rejected) => await self.SendAfterYield(take rejected),
+        };
+    }
+
+    func SendAfterYield(self, take T value): TrySend[T] suspends always
+    {
+        await RuntimeSuspendOnce(0);
+        return await self.Send(take value);
+    }
+
+    export func SendUntil(self, take T item, Deadline[C] deadline): SendUntil[T] suspends always
+    {
+        if MonotonicTicks() >= deadline.Value { return SendUntil[T].DeadlineElapsed(take item); }
+        return match self.TrySend(take item)
+        {
+            .Sent => SendUntil[T].Sent,
+            .Closed(rejected) => SendUntil[T].Closed(take rejected),
+            .Full(rejected) => await self.SendUntilAfterYield(take rejected, deadline),
+        };
+    }
+
+    func SendUntilAfterYield(self, take T value, Deadline[C] deadline): SendUntil[T] suspends always
+    {
+        await RuntimeSuspendOnce(0);
+        return await self.SendUntil(take value, deadline);
+    }
+
+    export func Retain(self): Sender[T,C,D]
+    {
+        let control = self.Control.Get();
+        let native = control.Native;
+        if !native.Lock() { trap; }
+        let senders = control.State.Senders.Load(LoadOrder.Relaxed);
+        if senders == 18446744073709551615
+        {
+            if !native.Unlock() { trap; }
+            trap;
+        }
+        let previous = control.State.Senders.FetchAdd(1, RmwOrder.AcqRel);
+        if !native.Unlock() { trap; }
+        return Sender[T,C,D] { Control: self.Control.Retain() };
+    }
+
+    @cleanup export func Release(take self) [noalloc, no_panic, no_trap]
+    {
+        return match self
+        {
+            Sender { Control: control } => ReleaseSender[T,D](take control),
+        };
+    }
+}
+
+func ReleaseSender[T,D](take Shared[ChannelControl[T]] owner) [noalloc, no_panic, no_trap]
+{
+    let control = owner.Get();
+    let native = control.Native;
+    let locked = native.Lock();
+    let senders = control.State.Senders.Load(LoadOrder.Relaxed);
+    if senders > 0
+    {
+        let previous = control.State.Senders.FetchAdd(18446744073709551615, RmwOrder.AcqRel);
+        if senders == 1 { control.State.Closed.Store(true, StoreOrder.Release); }
+    }
+    let unlocked = native.Unlock();
+    owner.Release();
+    return;
+}
+
+@move_only @must_drop export struct Receiver[T,C,D]
+{
+    Shared[ChannelControl[T]] Control;
+
+    export func TryReceive(self): TryReceive[T] [noalloc, no_panic]
+    {
+        let control = self.Control.Get();
+        let native = control.Native;
+        if !native.Lock() { trap; }
+        let count = control.State.Count.Load(LoadOrder.Acquire);
+        if count == 0
+        {
+            let closed = control.State.Closed.Load(LoadOrder.Acquire);
+            if !native.Unlock() { trap; }
+            if closed { return TryReceive[T].Closed; }
+            return TryReceive[T].Empty;
+        }
+        let index = control.State.Read.Load(LoadOrder.Relaxed);
+        if index >= control.Capacity { trap; }
+        let slot = unsafe "the native mutex gives this receiver sole dequeue ownership of the initialized slot"
+        {
+            control.Slots.Offset(index).Take()
+        };
+        unsafe "the native mutex serializes the bounded ring slot transition from Some to None"
+        {
+            control.Slots.Offset(index).Write(ChannelSlot[T] {
+                Value: Option[T].None,
+                Discharge: control.Discharge,
+            });
+        }
+        let readBefore = control.State.Read.FetchAdd(1, RmwOrder.Relaxed);
+        if control.State.Read.Load(LoadOrder.Relaxed) >= control.Capacity
+        {
+            control.State.Read.Store(0, StoreOrder.Relaxed);
+        }
+        let previous = control.State.Count.FetchAdd(18446744073709551615, RmwOrder.AcqRel);
+        if !native.Unlock() { trap; }
+        return ReceiveChannelSlot[T](take slot);
+    }
+
+    export func Receive(self): TryReceive[T] suspends always
+    {
+        return match self.TryReceive()
+        {
+            .Item(value) => TryReceive[T].Item(take value),
+            .Closed => TryReceive[T].Closed,
+            .Empty => await self.ReceiveAfterYield(),
+        };
+    }
+
+    func ReceiveAfterYield(self): TryReceive[T] suspends always
+    {
+        await RuntimeSuspendOnce(0);
+        return await self.Receive();
+    }
+
+    export func ReceiveUntil(self, Deadline[C] deadline): ReceiveUntil[T] suspends always
+    {
+        if MonotonicTicks() >= deadline.Value { return ReceiveUntil[T].DeadlineElapsed; }
+        return match self.TryReceive()
+        {
+            .Item(value) => ReceiveUntil[T].Item(take value),
+            .Closed => ReceiveUntil[T].Closed,
+            .Empty => await self.ReceiveUntilAfterYield(deadline),
+        };
+    }
+
+    func ReceiveUntilAfterYield(self, Deadline[C] deadline): ReceiveUntil[T] suspends always
+    {
+        await RuntimeSuspendOnce(0);
+        return await self.ReceiveUntil(deadline);
+    }
+
+    @cleanup export func Finish(take self) [noalloc, no_panic, no_trap]
+    {
+        return match self
+        {
+            Receiver { Control: control } => FinishReceiver[T,D](take control),
+        };
+    }
+}
+
+func FinishReceiver[T,D](take Shared[ChannelControl[T]] owner) [noalloc, no_panic, no_trap]
+{
+    owner.Get().State.Closed.Store(true, StoreOrder.Release);
+    owner.Release();
+    return;
+}
+
+export struct Channel
+{
+    export func Create[T,C,D](usize capacity, in: Allocator storage): ChannelEndpoints[T,C,D] fails AllocError requires D: Discharge[T]
+    {
+        if capacity == 0 { trap; }
+        let discharge = ChannelSlotDischarge[T].Value;
+        let dischargeValue: noalloc no_panic no_trap func(take T) = |take value| D.Discharge(take value);
+        var slots = OwnedArray[ChannelSlot[T]].Create(
+            capacity,
+            |index| ChannelSlot[T] {
+                Value: Option[T].None,
+                Discharge: dischargeValue,
+            },
+            discharge: discharge,
+        );
+        let pointer = unsafe "the moved OwnedArray keeps the stable ring pointer live inside ChannelControl"
+        {
+            slots.StablePointer()
+        };
+        let native = match unsafe "ChannelControl owns one initialized native mutex"
+        {
+            NativeMutex.Create()
+        }
+        {
+            .Created(value) => value,
+            .Failed(_) => trap,
+        };
+        use control = ChannelControl[T] {
+            Native: take native,
+            Slots: pointer,
+            Storage: take slots,
+            Capacity: capacity,
+            State: ChannelState {
+                Read: Atomic[usize].Create(0),
+                Write: Atomic[usize].Create(0),
+                Count: Atomic[usize].Create(0),
+                Senders: Atomic[usize].Create(1),
+                Closed: Atomic[bool].Create(false),
+            },
+            Discharge: dischargeValue,
+        };
+        use receiverControl = Shared[ChannelControl[T]].Create(take control);
+        use senderControl = receiverControl.Retain();
+        return ChannelEndpoints[T,C,D] {
+            Sender: Sender[T,C,D] { Control: take senderControl },
+            Receiver: Receiver[T,C,D] { Control: take receiverControl },
+        };
+    }
+}
+
+@move_only export struct ChannelEndpoints[T,C,D]
+{
+    Sender[T,C,D] Sender;
+    Receiver[T,C,D] Receiver;
 }

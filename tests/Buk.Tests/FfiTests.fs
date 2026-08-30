@@ -662,8 +662,9 @@ type FfiTests() =
         File.WriteAllBytes(Path.Combine(root, "vendor", "basic.lib"), [| 1uy |])
         File.WriteAllBytes(Path.Combine(root, "vendor", "basic.dll"), [| 2uy |])
 
-        File.WriteAllText(
-            Path.Combine(root, "buk.toml"),
+        let target = Target.admittedHost () |> Helpers.get
+
+        let manifest =
             """[package]
 name = "native_test"
 kind = "executable"
@@ -682,23 +683,25 @@ defines = []
 clang_options = []
 treaties = []
 
-[native.basic.targets."x86_64-pc-windows-msvc"]
+[native.basic.targets."$TARGET"]
 order = [{ input = "basic" }]
 runtime = [
   { id = "basic-runtime", path = "vendor/basic.dll", destination = "basic.dll", loader = "basic.dll" },
 ]
 
-[native.basic.targets."x86_64-pc-windows-msvc".inputs.basic]
+[native.basic.targets."$TARGET".inputs.basic]
 kind = "import-library"
 path = "vendor/basic.lib"
 deployment = "packaged"
 loader = "basic.dll"
 runtime = "basic-runtime"
 """
-        )
+                .Replace("$TARGET", target.Triple)
+
+        File.WriteAllText(Path.Combine(root, "buk.toml"), manifest)
 
         let snapshot =
-            Loader.load (Path.Combine(root, "buk.toml")) (Target.admittedHost () |> Helpers.get) "debug" "test"
+            Loader.load (Path.Combine(root, "buk.toml")) target "debug" "test"
             |> Helpers.get
 
         Assert.True(snapshot.Manifest.StrictUnsafeReasons)
@@ -706,6 +709,16 @@ runtime = "basic-runtime"
         let native = snapshot.Manifest.NativeDependencies.Head.Targets.Head
         Assert.Equal(ManifestImportLibrary, native.Inputs.Head.Kind)
         Assert.Equal("basic.dll", native.Runtime.Head.Destination)
+        Assert.Single(snapshot.NativeInputs) |> ignore
+        Assert.Single(snapshot.RuntimePayloads) |> ignore
+        Loader.writeLock snapshot |> ignore
+        File.WriteAllBytes(Path.Combine(root, "vendor", "basic.lib"), [| 3uy |])
+
+        let changed =
+            Loader.load (Path.Combine(root, "buk.toml")) target "debug" "test"
+            |> Helpers.get
+
+        Assert.True(Loader.verifyLock changed |> Result.isError)
 
     [<Fact>]
     member _.``RawFfi authority requires a compiler-signed matching generation receipt``() =

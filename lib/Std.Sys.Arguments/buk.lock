@@ -1,0 +1,18 @@
+{
+  "schema": "buk.lock.v1",
+  "target": "x86_64-unknown-linux-gnu",
+  "profile": "release",
+  "toolchain": "dotnet-10.0.303|llvm-20.1.2|linker:8ef402d453d1ba4902e4ee0f0f847f6cfa01400c95aa43c24e97818b9c0e3f45",
+  "root": "Buk.Std.Sys.Arguments",
+  "packages": [
+    {
+      "name": "Buk.Std.Sys.Arguments",
+      "version": "0.1.0",
+      "manifest": "buk.toml",
+      "manifestHash": "c4fa7d1caacd80fe0c8dc2bbe5dc8d4fd1f167190be4dd9c42f530555e1a5c34",
+      "sourceHash": "6313c10c2a9783076bdba43bb4ccbc4d2f6de63ddbaef9bc522b0b86aca59fcc",
+      "identity": "e512f250508aec6e19848a78462ad3a961aa68b45db60b7f5e7c4c5f72b52c66",
+      "dependencies": []
+    }
+  ]
+}

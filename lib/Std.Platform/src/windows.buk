@@ -1,7 +1,12 @@
 module Std.Platform;
 
 import Std.Kernel.{From, Iterator, Option};
-import Std.Sys.{CloseFile, CloseFind, CloseProcess, CurrentProcessArguments, CurrentProcessId, EmptyFindData, EnvironmentVariableExists, FindDataIsDirectory, FindDataIsReparsePoint, FindFirstFile, FindNextFile, MonotonicFrequency, MonotonicTicks, NativeArguments, NativeCodeUnit, NativeCodeUnitEqualsByte, NativeFindData, NativeHandle, NativeTextView, OpenFileRead, OpenFileReadUnits, ProcessArgument, ReadFileChunk, SpawnProcess, WaitProcess, WallClockTicks, WriteStandardError, WriteStandardOutput, WriteStandardOutputBytes};
+import Std.Sys.Arguments.{CurrentProcessArguments, NativeArguments, NativeCodeUnit, NativeCodeUnitEqualsByte, NativeTextPointer, NativeTextView, ProcessArgument};
+import Std.Sys.Console.{WriteStandardError, WriteStandardOutput, WriteStandardOutputBytes};
+import Std.Sys.Environment.{EnvironmentVariableExists};
+import Std.Sys.Files.{CloseFile, CloseFind, FindDataIsDirectory, FindDataIsReparsePoint, FindFirstFile, FindNextFile, NativeFileHandle, NativeFindData, NativeFindHandle, OpenFileRead, ReadFileChunk};
+import Std.Sys.Process.{CloseProcess, CurrentProcessId, NativeProcessHandle, SpawnProcess, WaitProcess};
+import Std.Sys.Time.{MonotonicFrequency, MonotonicTicks, WallClockTicks};
 
 export opaque OsStringView: NativeTextView
 {
@@ -42,9 +47,9 @@ export opaque OsStringView: NativeTextView
 
 export opaque PathView: OsStringView;
 
-export opaque Args: NativeArguments
+@move_only @must_drop export opaque Args: NativeArguments
 {
-    export func Current(): Args
+    export func Current(in: Allocator storage): Args fails AllocError
     {
         return Args { Value: CurrentProcessArguments() };
     }
@@ -71,6 +76,11 @@ export opaque Args: NativeArguments
             .Some(value) => Option[PathView].Some(PathView { Value: value }),
         };
     }
+
+    @cleanup export func Close(take self)
+    {
+        self.Value.Close();
+    }
 }
 
 export struct Process
@@ -92,7 +102,7 @@ export struct Environment
 {
     export func Contains(OsStringView name): bool
     {
-        return EnvironmentVariableExists(name.Value);
+        return EnvironmentVariableExists(NativeTextPointer(name.Value));
     }
 }
 
@@ -229,7 +239,7 @@ func AppendQuoted(change List[u16] units, NativeTextView text)
     }
 }
 
-@move_only @must_drop export opaque ChildProcess: NativeHandle
+@move_only @must_drop export opaque ChildProcess: NativeProcessHandle
 {
     export func Wait(self): i32 fails ProcessError
     {
@@ -324,11 +334,11 @@ conform FileError to From[AllocError]
     }
 }
 
-@must_drop export opaque File: NativeHandle
+@must_drop export opaque File: NativeFileHandle
 {
     export func OpenRead(PathView path): File fails FileError
     {
-        let opened = OpenFileRead(path.Value.Value);
+        let opened = OpenFileRead(NativeTextPointer(path.Value.Value));
         if opened.Error != 0
         {
             fail FileError.Native(opened.Error);
@@ -339,7 +349,10 @@ conform FileError to From[AllocError]
     export func OpenOwned(Path path): File fails FileError
     {
         let units = path.Value.AsSpan();
-        let opened = OpenFileReadUnits(units);
+        let opened = unsafe "Path owns terminated Windows code units"
+        {
+            OpenFileRead(units.AsPointer())
+        };
         if opened.Error != 0
         {
             fail FileError.Native(opened.Error);
@@ -429,7 +442,7 @@ func DirectoryPattern(Path path, in: Allocator storage): Path fails AllocError
 
 struct DirectoryState
 {
-    NativeHandle Handle;
+    NativeFindHandle Handle;
     NativeFindData Data;
     bool Pending;
 }
@@ -489,16 +502,18 @@ export opaque DirectoryEntry: DirectoryEntryValue
     export func Open(Path path, in: Allocator storage): Directory fails FileError
     {
         let pattern = DirectoryPattern(path);
-        var data = EmptyFindData();
         let units = pattern.Value.AsSpan();
-        let opened = FindFirstFile(units, change data);
+        let opened = unsafe "the owned directory pattern is terminated"
+        {
+            FindFirstFile(units.AsPointer())
+        };
         if opened.Error != 0
         {
             fail FileError.Native(opened.Error);
         }
         return Directory
         {
-            Value: DirectoryState { Handle: opened.Handle, Data: data, Pending: true },
+            Value: DirectoryState { Handle: opened.Handle, Data: opened.Data, Pending: true },
         };
     }
 
@@ -510,7 +525,7 @@ export opaque DirectoryEntry: DirectoryEntryValue
         }
         else
         {
-            let next = FindNextFile(self.Value.Handle, change self.Value.Data);
+            let next = FindNextFile(self.Value.Handle);
             if next.Error != 0
             {
                 fail FileError.Native(next.Error);
@@ -519,6 +534,7 @@ export opaque DirectoryEntry: DirectoryEntryValue
             {
                 return false;
             }
+            self.Value.Data = next.Data;
         }
         if IsDotEntry(self.Value.Data)
         {
