@@ -82,6 +82,20 @@ Dereference, write, offset, reinterpretation, pointer-to-view construction,
 nullable assumption, ownership adoption, and detach are unsafe. A constructed
 view still carries normal extent, provenance, backing, and invalidators.
 
+`View[T].FromRaw(Ptr[T])`, `MutView[T].FromRaw(MutPtr[T])`,
+`Span[T].FromRaw(Ptr[T], count)`, and
+`MutableSpan[T].FromRaw(MutPtr[T], count)` are the one compiler-known
+raw-to-safe reconstruction family. They create no ownership or retention.
+Admission requires provenance, live backing, sufficient initialized extent,
+alignment for `T`, and matching Look/Change authority. An unsafe assertion may
+state only a missing proof class at this operation; it cannot invent ownership,
+retention, or resurrect dead backing. Integer or opaque unsupported round trips
+lose provenance and cannot use numeric address equality to recover it.
+
+Treaty `result-pointer-provenance` transports only an already-proven readable
+pointer argument and a checked extent. It cannot authenticate an unrelated
+foreign address or upgrade readable authority to mutable authority.
+
 `Out[T]` and `OutPtr[T]` cannot be read before an initialization transition.
 A foreign success treaty may prove the transition; otherwise taking the value
 requires a reasoned `out_pointer_take`. `Uninit[T]` becomes initialized through

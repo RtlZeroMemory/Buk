@@ -4364,113 +4364,15 @@ module Service =
             |> Result.mapError (List.map (projectDiagnostic Project) >> UserDiagnostics)
             |> Result.bind (fun () -> session.BindModule())
             |> Result.bind (fun boundModule ->
-                let snapshot = session.Snapshot
-
-                let definitions =
-                    boundModule.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
-
-                let applications =
-                    boundModule.TypeApplications
-                    |> List.map (fun value -> value.TypeId, value)
-                    |> Map.ofList
-
-                let builtins = SemanticContext.builtins boundModule.Context
-
-                let pointerKind typeId =
-                    Map.tryFind typeId definitions
-                    |> Option.bind (fun definition ->
-                        match definition.Kind with
-                        | RawPointerType(kind, _) -> Some kind
-                        | _ -> None)
-                    |> Option.orElseWith (fun () ->
-                        Map.tryFind typeId applications
-                        |> Option.bind (fun application ->
-                            if application.TemplateTypeId = builtins.Ptr then
-                                Some ReadPointer
-                            elif application.TemplateTypeId = builtins.MutPtr then
-                                Some MutablePointer
-                            elif application.TemplateTypeId = builtins.NullablePtr then
-                                Some NullableReadPointer
-                            elif application.TemplateTypeId = builtins.NullableMutPtr then
-                                Some NullableMutablePointer
-                            elif application.TemplateTypeId = builtins.Out then
-                                Some OutValue
-                            elif application.TemplateTypeId = builtins.OutPtr then
-                                Some OutPointer
-                            elif application.TemplateTypeId = builtins.Uninit then
-                                Some Uninitialized
-                            else
-                                None))
-
-                snapshot.Manifest.NativeDependencies
-                |> List.collect (fun dependency ->
-                    Loader.nativeResources snapshot dependency.Name NativeTreaty
-                    |> List.map (fun treaty -> dependency, treaty))
-                |> List.map (fun (dependency, treaty) ->
-                    TreatyVerifier.parse (File.ReadAllText treaty.Path)
-                    |> Result.mapError List.singleton
-                    |> Result.bind (fun parsed ->
-                        match
-                            boundModule.ImportedFunctions
-                            |> List.filter (fun function' ->
-                                function'.LinkName = parsed.Symbol
-                                && (function'.Ffi
-                                    |> Option.exists (fun ffi ->
-                                        ffi.NativeDependency = dependency.Name && ffi.RawFfiAuthenticated)))
-                        with
-                        | [ function' ] ->
-                            let headerIdentities =
-                                Loader.nativeResources snapshot dependency.Name NativeHeader
-                                |> List.map (fun header -> $"sha256:{ContentHash.value header.Identity}")
-                                |> Set.ofList
-
-                            let pointerParameters =
-                                function'.ParameterTypes
-                                |> List.mapi (fun index typeId -> index, pointerKind typeId)
-                                |> List.choose (fun (index, kind) -> kind |> Option.map (fun _ -> index))
-                                |> Set.ofList
-
-                            let outParameters =
-                                function'.ParameterTypes
-                                |> List.mapi (fun index typeId -> index, pointerKind typeId)
-                                |> List.choose (fun (index, kind) ->
-                                    match kind with
-                                    | Some OutValue
-                                    | Some OutPointer -> Some index
-                                    | _ -> None)
-                                |> Set.ofList
-
-                            TreatyVerifier.planSafeAdapter
-                                { Symbol = parsed.Symbol
-                                  Target = snapshot.Target.Triple
-                                  NativeDependency = dependency.Name
-                                  ParameterCount = function'.ParameterTypes.Length
-                                  PointerParameters = pointerParameters
-                                  OutParameters = outParameters
-                                  CallbackParameters = Set.empty
-                                  ReturnsPointer = pointerKind function'.ResultType |> Option.isSome
-                                  RawFfiAuthenticated = true
-                                  EvidenceIdentities = headerIdentities }
-                                parsed
-                            |> Result.map (fun plan ->
-                                $"{plan.Symbol}\t{plan.NativeDependency}\t{plan.Blocking}\t{Path.GetFileName treaty.Path}")
-                        | [] ->
-                            Error
-                                [ $"treaty symbol '{parsed.Symbol}' has no authenticated RawFfi declaration in '{dependency.Name}'" ]
-                        | _ -> Error [ $"treaty symbol '{parsed.Symbol}' is ambiguous in '{dependency.Name}'" ]))
-                |> List.fold
-                    (fun state value ->
-                        state
-                        |> Result.bind (fun accumulated ->
-                            value |> Result.map (fun verified -> verified :: accumulated)))
-                    (Ok [])
+                TreatyVerifier.authenticateModule session.Snapshot boundModule
                 |> Result.mapError (fun messages ->
                     InfrastructureFailure("FFI treaty verification failed: " + String.concat "; " messages))
-                |> Result.map (
-                    List.rev
-                    >> String.concat Environment.NewLine
-                    >> fun value -> if value = "" then value else value + Environment.NewLine
-                )))
+                |> Result.map (fun (_, applications) ->
+                    applications
+                    |> List.map (fun application ->
+                        $"{application.Plan.Symbol}\t{application.Plan.NativeDependency}\t{application.Plan.Blocking}\t{application.FileName}")
+                    |> String.concat Environment.NewLine
+                    |> fun value -> if value = "" then value else value + Environment.NewLine)))
 
     let private emitMirSingle manifestPath =
         createSession manifestPath

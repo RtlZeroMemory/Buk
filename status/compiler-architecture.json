@@ -25,6 +25,7 @@
     { "id": "projection-api-diff", "state": "actual", "productionOwner": "Buk.Semantics.ProjectionApiDiff", "assembly": "Buk.Semantics" },
     { "id": "diagnostics", "state": "actual", "productionOwner": "Buk.Semantics.Diagnostics", "assembly": "Buk.Semantics" },
     { "id": "relation-solver", "state": "actual", "productionOwner": "Buk.Mir.Relations", "assembly": "Buk.Mir" },
+    { "id": "provenance", "state": "actual", "productionOwner": "Buk.Mir.Provenance", "assembly": "Buk.Mir" },
     { "id": "mir-model", "state": "actual", "productionOwner": "Buk.Mir.MirModel", "assembly": "Buk.Mir" },
     { "id": "mir-core", "state": "actual", "productionOwner": "Buk.Mir.MirCore", "assembly": "Buk.Mir" },
     { "id": "mir-specialization", "state": "actual", "productionOwner": "Buk.Mir.MirTransforms", "assembly": "Buk.Mir" },

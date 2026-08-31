@@ -40,6 +40,8 @@ type MirUnaryOperator =
     | MirPointerTake
     | MirOwnedArrayAsPointer
     | MirPointerReinterpret
+    | MirViewFromRaw
+    | MirMutViewFromRaw
     | MirAssumeNonNull
     | MirOutTake
     | MirAssumeInit
@@ -105,6 +107,8 @@ type MirBinaryOperator =
     | MirPointerOffset
     | MirStringGetByteChecked
     | MirSpanPrefix
+    | MirSpanFromRaw
+    | MirMutableSpanFromRaw
     | MirSpanGetChecked
     | MirMutableSpanGetChecked
     | MirMutableSpanGetMutChecked

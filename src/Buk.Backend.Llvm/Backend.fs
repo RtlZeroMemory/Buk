@@ -2676,7 +2676,8 @@ module internal LlvmLowering =
                             builder.BuildLoad2(llvmType value.Type, emitValue locals operand, "view_read")
                         | MirUnary((MirPointerRead | MirPointerTake | MirOutTake | MirAssumeInit), operand) ->
                             builder.BuildLoad2(llvmType value.Type, emitValue locals operand, "raw_pointer_read")
-                        | MirUnary(MirPointerReinterpret, operand) -> emitValue locals operand
+                        | MirUnary((MirPointerReinterpret | MirViewFromRaw | MirMutViewFromRaw), operand) ->
+                            emitValue locals operand
                         | MirUnary(MirAssumeNonNull, operand) -> emitValue locals operand
                         | MirUnary(MirUninitCreate, operand) ->
                             emitValue locals operand |> ignore
@@ -4592,6 +4593,14 @@ module internal LlvmLowering =
                                     | _ -> invalidOp "verified pointer offset lacks address layout"
 
                                 builder.BuildGEP2(llvmType payload, left, [| right |], "raw_pointer_offset")
+                            | MirSpanFromRaw
+                            | MirMutableSpanFromRaw ->
+                                builder.BuildInsertValue(
+                                    builder.BuildInsertValue((llvmType value.Type).Undef, left, 0u, "raw_span_address"),
+                                    right,
+                                    1u,
+                                    "raw_span_count"
+                                )
                             | MirStringGetByteChecked ->
                                 invalidOp "verified StringView checked byte access missed intrinsic lowering"
                             | MirSpanGetChecked

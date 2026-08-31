@@ -655,7 +655,10 @@ module internal ProjectionCodec =
                       | BlockingPolicy.NonBlocking -> "n"
                       | BlockingPolicy.Blocking -> "b"
                       | BlockingPolicy.BlockingUnknown -> "u"
-                      value.TreatyIdentity |> Option.map encodeText |> Option.defaultValue "-" ]
+                      value.TreatyIdentity |> Option.map encodeText |> Option.defaultValue "-"
+                      value.ResultProvenance
+                      |> Option.map (fun proof -> $"{proof.BackingParameter},{proof.LengthParameter}")
+                      |> Option.defaultValue "-" ]
 
         let constraint' (value: ConstraintContract) =
             String.concat
@@ -982,7 +985,7 @@ module internal ProjectionCodec =
                 Ok None
             else
                 match value.Split(':') with
-                | [| convention; dependency; authenticated; blocking; treaty |] ->
+                | [| convention; dependency; authenticated; blocking; treaty; provenance |] ->
                     (match convention with
                      | "c" -> Ok C
                      | "w" -> Ok WinApi
@@ -1002,13 +1005,34 @@ module internal ProjectionCodec =
                                          Ok None
                                      else
                                          decodeText treaty |> Result.map Some)
-                                    |> Result.map (fun treaty ->
-                                        Some
-                                            { Convention = convention
-                                              NativeDependency = dependency
-                                              RawFfiAuthenticated = authenticated
-                                              Blocking = blocking
-                                              TreatyIdentity = treaty })))))
+                                    |> Result.bind (fun treaty ->
+                                        let resultProvenance =
+                                            if provenance = "-" then
+                                                Ok None
+                                            else
+                                                match provenance.Split(',') with
+                                                | [| backing; length |] ->
+                                                    match Int32.TryParse backing, Int32.TryParse length with
+                                                    | (true, backing), (true, length) when
+                                                        backing >= 0 && length >= 0
+                                                        ->
+                                                        Ok(
+                                                            Some
+                                                                { BackingParameter = backing
+                                                                  LengthParameter = length }
+                                                        )
+                                                    | _ -> invalid ()
+                                                | _ -> invalid ()
+
+                                        resultProvenance
+                                        |> Result.map (fun resultProvenance ->
+                                            Some
+                                                { Convention = convention
+                                                  NativeDependency = dependency
+                                                  RawFfiAuthenticated = authenticated
+                                                  Blocking = blocking
+                                                  TreatyIdentity = treaty
+                                                  ResultProvenance = resultProvenance }))))))
                 | _ -> invalid ()
 
         let parseRepresentation (value: string) =

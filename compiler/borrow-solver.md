@@ -342,6 +342,29 @@ Provenance IDs never project. Dynamic provenance/alias checking belongs to a
 separate optional paranoid/debug-runtime design and is not part of this static
 solver gate.
 
+The production owner is `Buk.Mir.Provenance`. It assigns typed internal
+`ProvenanceId` values demand-first only in functions that expose or reconstruct
+raw addresses, intersects lineage at CFG joins, and delegates backing liveness
+and access conflicts to the existing relation solver. Supported local storage,
+field/case projection, zero or bounded constant pointer offset, and typed
+reinterpretation preserve lineage. Opaque/erased packing and ordinary calls
+lose it. `View.FromRaw`, `MutView.FromRaw`, `Span.FromRaw`, and
+`MutableSpan.FromRaw` are the only reconstruction operations; their HIR/MIR
+shape is reverified and their local provenance IDs are never encoded in `.bki`.
+
+Authenticated FFI calls are the sole ordinary-call exception. A verified
+`result-pointer-provenance(backing,length)` fact forwards the readable backing
+argument's private identity and intersects its extent with the named count.
+The projected plan contains parameter indices and treaty evidence identity,
+never the private ID; without an incoming fact the call produces none.
+
+An `unsafe func` is the caller-obligation boundary for proof classes that are
+not locally derivable. This can assert raw provenance, initialized extent, and
+alignment for the immediate reconstruction, but the resulting view still
+passes ordinary relation solving: it cannot acquire ownership or retention and
+cannot escape without an authenticated backing relation. A reasoned unsafe
+block in an otherwise safe function does not by itself mint missing lineage.
+
 ## FFI, async, Shared, and concurrency
 
 Foreign retention uses ordinary loans/backings/invalidation closure. A

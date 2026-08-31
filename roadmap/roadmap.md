@@ -284,23 +284,21 @@ borrow model rather than accumulating feature-specific alias checkers. Runtime
 paranoid/sanitizer instrumentation is a separate later design question and is
 not part of this zero-runtime-cost static gate.
 
-HKT constructor abstraction and sealed nominal specialization remain validated.
-BORROW-FINISH-001 is implementation-active: public `Disjoint`, inferred and
-source-free AccessSummary, and hostile contract checks exist, while
-edge-conditioned origin state, dynamic bounded partition/range reasoning,
-discriminant partial-place strong updates, stable internal backing, and static
-raw-pointer provenance remain unfinished. Shared/Weak is implemented but cannot
-be validated before that borrow gate closes. Broader concurrency is also
-implementation-active and remains blocked on the canonical Thread contract and
-the missing canonical language path for Channel's capability-bound tuple return.
+HKT constructor abstraction, sealed nominal specialization, BORROW-FINISH-001,
+and Shared/Weak are validated. The borrow gate has executable edge/path,
+partition/range, discriminant, internal-backing, raw-provenance, native, and
+source-free hostile evidence. Broader concurrency remains implementation-active
+and blocked on production async/runtime execution, the canonical Thread
+contract, and Channel's production capability-bound tuple-return implementation.
 ADV-CONC-003 supersedes the blocked execution tail of ADV-CONC-002. Its starting
-checkpoint is production-hardening work, not a validated milestone. Suspending
-state-machine lowering and Runtime scheduling, general finite effects/Blocking,
-structural tuples, interface-typed lexical capabilities, scoped Runtime domain
-truth, BORROW-FINISH provenance reconstruction, the canonical Thread and Channel
-surfaces, production Runtime containment, and source-free library artifacts all
-remain incomplete. Channel is not on its frozen public surface and Beacon is
-absent. The Linux Docker compiler build is green, but its test lane is 584/608;
+checkpoint is production-hardening work, not a validated milestone. Finite
+effects/Blocking, structural tuples, interface-typed lexical capabilities,
+scoped Runtime domain truth, and BORROW-FINISH provenance reconstruction are now
+implemented with executable evidence. Suspending state-machine lowering and
+Runtime scheduling, the canonical Thread and Channel surfaces, production
+Runtime containment, and source-free library artifacts remain incomplete.
+Channel is not on its frozen public surface and Beacon is absent. The Linux
+Docker compiler build is green, but its test lane is 584/608;
 the remaining 24 portability, ABI, and Windows-assumption failures are
 nonterminal evidence and do not validate the Linux product lane.
 The earlier checkpoint claims and their correction are recorded in

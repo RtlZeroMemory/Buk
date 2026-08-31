@@ -20,12 +20,24 @@ export interface Discharge[T]
 
 // Compiler-known hidden-address place capabilities. Safe source has no field
 // constructor and can obtain them only from authenticated place operations.
-export view struct View[T] { }
+export view struct View[T]
+{
+    export unsafe func FromRaw(Ptr[T] pointer): View[T];
+}
 @move_only
-export view struct MutView[T] { }
+export view struct MutView[T]
+{
+    export unsafe func FromRaw(MutPtr[T] pointer): MutView[T];
+}
+
+// FromRaw is the one raw-to-safe reconstruction family. It is unsafe and
+// compiler-known; it creates no ownership or retention and succeeds only with
+// provenance, live backing, extent, initialization, alignment, and matching
+// Look/Change authority.
 
 export view struct Span[T]
 {
+    export unsafe func FromRaw(Ptr[T] pointer, usize count): Span[T];
     export func Count(self): usize;
     export func GetChecked(self, usize index): Option[View[T]];
     export func Iter(self): opaque Iterator;
@@ -34,6 +46,7 @@ export view struct Span[T]
 @move_only
 export view struct MutableSpan[T]
 {
+    export unsafe func FromRaw(MutPtr[T] pointer, usize count): MutableSpan[T];
     export func Count(self): usize;
     export func GetChecked(self, usize index): Option[View[T]];
     export func GetMutChecked(change self, usize index): Option[MutView[T]];

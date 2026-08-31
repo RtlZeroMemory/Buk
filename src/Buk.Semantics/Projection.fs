@@ -3289,6 +3289,8 @@ module Projection =
                                 | HirPointerTake -> "pointer-take"
                                 | HirOwnedArrayAsPointer -> "owned-array-pointer"
                                 | HirPointerReinterpret -> "pointer-reinterpret"
+                                | HirViewFromRaw -> "view-from-raw"
+                                | HirMutViewFromRaw -> "mut-view-from-raw"
                                 | HirAssumeNonNull -> "assume-non-null"
                                 | HirOutTake -> "out-take"
                                 | HirAssumeInit -> "assume-init"
@@ -3354,6 +3356,8 @@ module Projection =
                                 | HirPointerOffset -> "pointer-offset"
                                 | HirStringGetByteChecked -> "string-get-byte-checked"
                                 | HirSpanPrefix -> "span-prefix"
+                                | HirSpanFromRaw -> "span-from-raw"
+                                | HirMutableSpanFromRaw -> "mutable-span-from-raw"
                                 | HirSpanGetChecked -> "span-get-checked"
                                 | HirMutableSpanGetChecked -> "mutable-span-get-checked"
                                 | HirMutableSpanGetMutChecked -> "mutable-span-get-mut-checked"
@@ -7292,6 +7296,8 @@ module Projection =
             | "pointer-take" -> Some HirPointerTake
             | "owned-array-pointer" -> Some HirOwnedArrayAsPointer
             | "pointer-reinterpret" -> Some HirPointerReinterpret
+            | "view-from-raw" -> Some HirViewFromRaw
+            | "mut-view-from-raw" -> Some HirMutViewFromRaw
             | "assume-non-null" -> Some HirAssumeNonNull
             | "out-take" -> Some HirOutTake
             | "assume-init" -> Some HirAssumeInit
@@ -7368,6 +7374,8 @@ module Projection =
             | "pointer-offset" -> Some HirPointerOffset
             | "string-get-byte-checked" -> Some HirStringGetByteChecked
             | "span-prefix" -> Some HirSpanPrefix
+            | "span-from-raw" -> Some HirSpanFromRaw
+            | "mutable-span-from-raw" -> Some HirMutableSpanFromRaw
             | "span-get-checked" -> Some HirSpanGetChecked
             | "mutable-span-get-checked" -> Some HirMutableSpanGetChecked
             | "mutable-span-get-mut-checked" -> Some HirMutableSpanGetMutChecked

@@ -257,6 +257,21 @@ provenance
 + access authority
 ```
 
+The compiler-known `FromRaw` family is the only raw-to-safe reconstruction
+surface:
+
+```buk
+unsafe func View[T].FromRaw(Ptr[T] pointer): View[T];
+unsafe func MutView[T].FromRaw(MutPtr[T] pointer): MutView[T];
+unsafe func Span[T].FromRaw(Ptr[T] pointer, usize count): Span[T];
+unsafe func MutableSpan[T].FromRaw(MutPtr[T] pointer, usize count): MutableSpan[T];
+```
+
+The single-value forms require extent one. The span forms require the stated
+half-open extent. None creates ownership, retention, initialization, alignment,
+or access authority. There is no `RawView`, alternate pointer extension, or
+numeric-address reconstruction path.
+
 Supported raw projection/arithmetic/reinterpretation preserves lineage only
 when its defined semantics justify it. Integer/opaque-foreign round trips and
 unsupported transformations lose static provenance; numerical address equality
@@ -267,6 +282,11 @@ Provenance IDs and lineage never enter public `.bki`; only stable backing/
 relation/ABI facts do. This is a compile-time proof story, not a claim that
 arbitrary unsafe code is safe. Optional dynamic alias/provenance checking is a
 separate paranoid/debug-runtime design question.
+
+An authenticated FFI treaty may preserve these facts only from a proven
+readable pointer argument plus its bounded `usize`/`C.Size` count. An unknown
+foreign pointer result starts with no provenance; the treaty plan projects
+parameter indices and evidence identity, never the compiler-private lineage.
 
 ## Design-cemented normal relation presentations
 

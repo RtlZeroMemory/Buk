@@ -41,6 +41,18 @@ retention, cleanup, initialization, buffer/length relation, invalidation, error,
 blocking, affinity, foreign allocator pairing, or callback lifetime/thread/
 concurrency/containment truth. Raw remains available.
 
+`result-pointer-provenance` is the finite treaty fact for a readable raw
+pointer result derived from an existing readable pointer parameter. It names
+that backing parameter and a `usize`/`C.Size` length parameter. Verification
+transports the backing argument's existing compiler-private provenance and
+bounds it by both extents; it never originates lineage, ownership, retention,
+initialization, or change access. Mutable returned-pointer transport remains
+Raw until its distinct access relation is admitted.
+
+```json
+{"kind":"result-pointer-provenance","backing":0,"length":1,"evidence":{"kind":"treaty","anchor":"native.slice","authority":"audit","identity":"sha256:..."}}
+```
+
 ## Failure and lifecycle
 
 C status, sentinel, null, out, errno, and GetLastError conventions map to normal

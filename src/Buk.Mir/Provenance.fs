@@ -1,0 +1,462 @@
+namespace Buk.Mir
+
+open System.Collections.Generic
+open Buk.Base
+open Buk.Semantics
+
+type private ProvenanceId = private ProvenanceId of int
+
+[<RequireQualifiedAccess>]
+module private ProvenanceId =
+    let create value = ProvenanceId value
+
+type private RawProvenanceFact =
+    { Identity: ProvenanceId
+      PointerKind: CPointerKind
+      Pointee: TypeId
+      Extent: MirValue option
+      Backing: Place option
+      Initialized: bool
+      Aligned: bool }
+
+type private ProvenanceState =
+    { Facts: Map<Place, RawProvenanceFact>
+      Live: Set<LocalId> }
+
+module internal Provenance =
+    let verifyFunction
+        (builtins: BuiltinTypes)
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (typeApplications: Map<TypeId, MirTypeApplication>)
+        (importedFunctions: Map<FunctionId, MirImportedFunction>)
+        (function': MirFunction)
+        =
+        let mutable nextIdentity = 0
+        let identities = Dictionary<MirValue, ProvenanceId>()
+
+        let identity (source: MirValue) =
+            match identities.TryGetValue source with
+            | true, value -> value
+            | _ ->
+                let value = ProvenanceId.create nextIdentity
+                nextIdentity <- nextIdentity + 1
+                identities.Add(source, value)
+                value
+
+        let pointerKind (typeId: TypeId) =
+            Map.tryFind typeId typeDefinitions
+            |> Option.bind (fun definition ->
+                match definition.Kind with
+                | MirRawPointer(kind, payload) -> Some(kind, payload)
+                | _ -> None)
+            |> Option.orElseWith (fun () ->
+                Map.tryFind typeId typeApplications
+                |> Option.bind (fun application ->
+                    match application.TemplateTypeId, application.Arguments with
+                    | template, [ payload ] when template = builtins.Ptr -> Some(ReadPointer, payload)
+                    | template, [ payload ] when template = builtins.MutPtr -> Some(MutablePointer, payload)
+                    | _ -> None))
+
+        let spanCount (source: MirValue) : MirValue =
+            let operation =
+                match Map.tryFind source.Type typeDefinitions, Map.tryFind source.Type typeApplications with
+                | Some { Kind = MirMutableSpan _ }, _ -> MirMutableSpanCount
+                | Some { Kind = MirOwnedArray _ }, _ -> MirListCount
+                | _, Some application when application.TemplateTypeId = builtins.MutableSpan -> MirMutableSpanCount
+                | _, Some application when application.TemplateTypeId = builtins.OwnedArray -> MirListCount
+                | _ -> MirSpanCount
+
+            { Kind = MirUnary(operation, source)
+              Type = builtins.USize }
+
+        let alignmentCompatible source target =
+            let byteAligned typeId =
+                typeId = builtins.U8
+                || typeId = builtins.CChar
+                || typeId = builtins.CSChar
+                || typeId = builtins.CUChar
+
+            source = target || byteAligned target
+
+        let rawPath (value: MirValue) =
+            let rec loop projections (candidate: MirValue) =
+                match candidate.Kind with
+                | MirLoadLocal local ->
+                    Some
+                        { Root = local
+                          Projections = projections }
+                | MirField(receiver, field) -> loop (FieldProjection field :: projections) receiver
+                | MirCasePayload(receiver, caseId, field) ->
+                    loop (CaseFieldProjection(caseId, field) :: projections) receiver
+                | MirPass(_, _, _, _, nested)
+                | MirTransfer(_, _, nested) -> loop projections nested
+                | _ -> None
+
+            loop [] value
+
+        let successors (terminator: MirTerminator option) =
+            match terminator with
+            | Some(MirInvoke(_, _, success, failure))
+            | Some(MirInterfaceInvoke(_, _, _, _, success, failure))
+            | Some(MirBoxCreate(_, _, _, success, failure))
+            | Some(MirSystemBoxAllocate(_, _, _, success, failure))
+            | Some(MirListReserve(_, _, success, failure))
+            | Some(MirSystemListReserve(_, _, success, failure))
+            | Some(MirSmallListAdd(_, _, success, failure))
+            | Some(MirSmallListSet(_, _, _, success, failure))
+            | Some(MirCheckedBinary(_, _, _, success, failure))
+            | Some(MirCheckedRefCount(_, _, _, success, failure))
+            | Some(MirTryResult(_, _, success, _, failure)) -> [ success; failure ]
+            | Some(MirInvokePanic(_, _, success, panic))
+            | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic)) -> [ success; panic ]
+            | Some(MirInvokeFailurePanic(_, _, success, failure, panic))
+            | Some(MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic)) -> [ success; failure; panic ]
+            | Some(MirCallableInvoke(_, _, success, failure, panic)) ->
+                success :: (Option.toList failure @ Option.toList panic)
+            | Some(MirInvokeNoPanic(_, _, success))
+            | Some(MirGoto success) -> [ success ]
+            | Some(MirBranch(_, yes, no)) -> [ yes; no ]
+            | _ -> []
+
+        let blocks =
+            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+        let entry = function'.Blocks.Head.Id
+
+        let incoming = Dictionary<BlockId, ProvenanceState>()
+
+        let queue = Queue<BlockId>()
+
+        incoming.Add(
+            entry,
+            { Facts = Map.empty
+              Live = function'.Parameters |> List.map _.LocalId |> Set.ofList }
+        )
+
+        queue.Enqueue entry
+        let mutable error = None
+
+        let merge target state =
+            match blocks.ContainsKey target, incoming.TryGetValue target with
+            | false, _ -> ()
+            | true, (true, known) ->
+                let shared =
+                    { Facts =
+                        known.Facts
+                        |> Map.filter (fun place fact -> Map.tryFind place state.Facts = Some fact)
+                      Live = Set.intersect known.Live state.Live }
+
+                if shared <> known then
+                    incoming[target] <- shared
+                    queue.Enqueue target
+            | true, _ ->
+                incoming.Add(target, state)
+                queue.Enqueue target
+
+        while queue.Count > 0 && error.IsNone do
+            let blockId = queue.Dequeue()
+            let block = blocks[blockId]
+            let mutable state = incoming[blockId]
+
+            let extentCovers (available: MirValue option) (required: MirValue) =
+                match available, required.Kind with
+                | _, MirUnsignedConstant 0UL -> true
+                | Some available, _ when available = required -> true
+                | Some { Kind = MirUnsignedConstant count }, MirUnsignedConstant required -> required <= count
+                | _ -> false
+
+            let rec factFor (value: MirValue) =
+                let derived kind payload (extent: MirValue option) (source: MirValue) =
+                    rawPath source
+                    |> Option.map (fun backing ->
+                        { Identity = identity source
+                          PointerKind = kind
+                          Pointee = payload
+                          Extent = extent
+                          Backing = Some backing
+                          Initialized = true
+                          Aligned = true })
+
+                match value.Kind with
+                | MirTransfer(_, _, nested)
+                | MirPass(_, _, _, _, nested) -> factFor nested
+                | MirLoadLocal _
+                | MirField _
+                | MirCasePayload _ -> rawPath value |> Option.bind (fun place -> Map.tryFind place state.Facts)
+                | MirUnary((MirSpanAsPointer | MirMutableSpanAsPointer | MirOwnedArrayAsPointer as operation), source) ->
+                    match pointerKind value.Type with
+                    | Some(kind, payload) ->
+                        let extent =
+                            match operation with
+                            | MirSpanAsPointer
+                            | MirMutableSpanAsPointer
+                            | MirOwnedArrayAsPointer -> Some(spanCount source)
+                            | _ -> None
+
+                        derived kind payload extent source
+                    | _ -> None
+                | MirUnary(MirPointerReinterpret, source) ->
+                    match factFor source, pointerKind value.Type with
+                    | Some fact, Some(kind, payload) ->
+                        Some
+                            { fact with
+                                PointerKind = kind
+                                Pointee = payload
+                                Aligned = fact.Aligned && alignmentCompatible fact.Pointee payload }
+                    | _ -> None
+                | MirBinary(source, MirPointerOffset, offset) ->
+                    match factFor source with
+                    | Some fact ->
+                        let remaining =
+                            match fact.Extent, offset.Kind with
+                            | value, MirUnsignedConstant 0UL -> value
+                            | Some { Kind = MirUnsignedConstant count }, MirUnsignedConstant skipped when
+                                skipped <= count
+                                ->
+                                Some
+                                    { Kind = MirUnsignedConstant(count - skipped)
+                                      Type = builtins.USize }
+                            | _ -> None
+
+                        Some { fact with Extent = remaining }
+                    | None -> None
+                | MirCall(target, arguments) ->
+                    match Map.tryFind target importedFunctions, pointerKind value.Type with
+                    | Some imported, Some(kind, payload) ->
+                        imported.Ffi
+                        |> Option.bind _.ResultProvenance
+                        |> Option.bind (fun proof ->
+                            match
+                                List.tryItem proof.BackingParameter arguments,
+                                List.tryItem proof.LengthParameter arguments
+                            with
+                            | Some backing, Some length ->
+                                let rec extentValue (value: MirValue) =
+                                    match value.Kind with
+                                    | MirPass(_, _, _, _, nested)
+                                    | MirTransfer(_, _, nested)
+                                    | MirUnary(MirCSizeFromUSize, nested) -> extentValue nested
+                                    | _ -> value
+
+                                let extent = extentValue length
+
+                                factFor backing
+                                |> Option.bind (fun fact ->
+                                    if
+                                        extentCovers fact.Extent extent
+                                        && (kind <> MutablePointer || fact.PointerKind = MutablePointer)
+                                    then
+                                        Some
+                                            { fact with
+                                                PointerKind = kind
+                                                Pointee = payload
+                                                Extent = Some extent
+                                                Aligned = fact.Aligned && alignmentCompatible fact.Pointee payload }
+                                    else
+                                        None)
+                            | _ -> None)
+                    | _ -> None
+                | _ -> None
+
+            let validateReconstruction (value: MirValue) =
+                let rec validate (candidate: MirValue) =
+                    let validateMany (values: MirValue list) = values |> List.tryPick validate
+
+                    match candidate.Kind with
+                    | MirUnary((MirViewFromRaw | MirMutViewFromRaw as operation), pointer) ->
+                        match factFor pointer with
+                        | None when function'.UnsafeCallerObligation -> None
+                        | None -> Some "MIR083 raw reconstruction is missing provenance"
+                        | Some fact when
+                            fact.Backing
+                            |> Option.forall (fun backing -> not (state.Live.Contains backing.Root))
+                            ->
+                            Some "MIR083 raw reconstruction is missing backing"
+                        | Some fact when not fact.Initialized ->
+                            Some "MIR083 raw reconstruction is missing initialization"
+                        | Some fact when not fact.Aligned && not function'.UnsafeCallerObligation ->
+                            Some "MIR083 raw reconstruction is missing alignment"
+                        | Some fact when operation = MirMutViewFromRaw && fact.PointerKind <> MutablePointer ->
+                            Some "MIR083 raw reconstruction is missing change access"
+                        | Some fact when
+                            not (
+                                extentCovers
+                                    fact.Extent
+                                    { Kind = MirUnsignedConstant 1UL
+                                      Type = builtins.USize }
+                            )
+                            && not function'.UnsafeCallerObligation
+                            ->
+                            Some "MIR083 raw reconstruction is missing extent"
+                        | _ -> None
+                    | MirBinary(pointer, (MirSpanFromRaw | MirMutableSpanFromRaw as operation), count) ->
+                        match factFor pointer with
+                        | None when function'.UnsafeCallerObligation -> None
+                        | None -> Some "MIR083 raw reconstruction is missing provenance"
+                        | Some fact when
+                            fact.Backing
+                            |> Option.forall (fun backing -> not (state.Live.Contains backing.Root))
+                            ->
+                            Some "MIR083 raw reconstruction is missing backing"
+                        | Some fact when not fact.Initialized ->
+                            Some "MIR083 raw reconstruction is missing initialization"
+                        | Some fact when not fact.Aligned && not function'.UnsafeCallerObligation ->
+                            Some "MIR083 raw reconstruction is missing alignment"
+                        | Some fact when operation = MirMutableSpanFromRaw && fact.PointerKind <> MutablePointer ->
+                            Some "MIR083 raw reconstruction is missing change access"
+                        | Some fact when not (extentCovers fact.Extent count) && not function'.UnsafeCallerObligation ->
+                            Some "MIR083 raw reconstruction is missing extent"
+                        | _ -> validateMany [ pointer; count ]
+                    | MirCall(_, values)
+                    | MirInterfaceCall(_, _, _, values)
+                    | MirSumCase(_, _, values)
+                    | MirAtomicOperation(_, values)
+                    | MirFixedArrayValue values -> validateMany values
+                    | MirClosedThunk(_, captures, _, _)
+                    | MirProduct(_, captures) -> captures |> List.map snd |> validateMany
+                    | MirTransfer(_, _, nested)
+                    | MirPass(_, _, _, _, nested)
+                    | MirOpaquePack(_, nested)
+                    | MirErasedPack(_, _, nested)
+                    | MirUnary(_, nested)
+                    | MirAwait nested
+                    | MirField(nested, _)
+                    | MirCaseTest(nested, _)
+                    | MirCasePayload(nested, _, _) -> validate nested
+                    | MirBinary(left, _, right) -> validateMany [ left; right ]
+                    | MirFixedArrayRepeat(nested, _) -> validate nested
+                    | _ -> None
+
+                validate value
+
+            let removeRoot local =
+                state.Facts |> Map.filter (fun place _ -> place.Root <> local)
+
+            let rec startsWith (prefix: PlaceProjection list) (values: PlaceProjection list) =
+                match prefix, values with
+                | [], _ -> true
+                | expected :: remaining, actual :: tail when expected = actual -> startsWith remaining tail
+                | _ -> false
+
+            let invalidateOverwrite
+                (local: LocalId)
+                (projections: PlaceProjection list)
+                (facts: Map<Place, RawProvenanceFact>)
+                =
+                facts
+                |> Map.filter (fun place fact ->
+                    let overwritten (place': Place) =
+                        place'.Root = local && startsWith projections place'.Projections
+
+                    not (overwritten place) && (fact.Backing |> Option.exists overwritten |> not))
+
+            let rec collect path (value: MirValue) collected =
+                match pointerKind value.Type, factFor value with
+                | Some _, Some fact ->
+                    Map.add
+                        { Root = LocalId.create -1
+                          Projections = path }
+                        fact
+                        collected
+                | _ ->
+                    match value.Kind with
+                    | MirProduct(_, fields) ->
+                        fields
+                        |> List.fold
+                            (fun state (field, nested) -> collect (path @ [ FieldProjection field ]) nested state)
+                            collected
+                    | MirSumCase(typeId, caseId, values) ->
+                        match Map.tryFind typeId typeDefinitions with
+                        | Some definition ->
+                            match definition.Cases |> List.tryFind (fun case -> case.CaseId = caseId) with
+                            | Some case ->
+                                List.zip case.Fields values
+                                |> List.fold
+                                    (fun state (field, nested) ->
+                                        collect (path @ [ CaseFieldProjection(caseId, field.FieldId) ]) nested state)
+                                    collected
+                            | None -> collected
+                        | None -> collected
+                    | _ -> collected
+
+            for instruction in block.Instructions do
+                if error.IsNone then
+                    match instruction with
+                    | MirStoreLocal(local, value) ->
+                        error <- validateReconstruction value
+
+                        state <-
+                            { state with
+                                Facts = invalidateOverwrite local [] state.Facts }
+
+                        let facts =
+                            collect [] value Map.empty
+                            |> Map.fold
+                                (fun facts place fact -> Map.add { place with Root = local } fact facts)
+                                state.Facts
+
+                        state <- { state with Facts = facts }
+                    | MirStoreField(local, path, value) ->
+                        error <- validateReconstruction value
+
+                        let projections = path |> List.map (snd >> FieldProjection)
+
+                        state <-
+                            { state with
+                                Facts = invalidateOverwrite local projections state.Facts }
+
+                        let facts =
+                            collect [] value Map.empty
+                            |> Map.fold
+                                (fun facts place fact ->
+                                    Map.add
+                                        { Root = local
+                                          Projections = projections @ place.Projections }
+                                        fact
+                                        facts)
+                                state.Facts
+
+                        state <- { state with Facts = facts }
+                    | MirEvaluate value -> error <- validateReconstruction value
+                    | MirDeclareLocal(local, _, _) ->
+                        state <-
+                            { state with
+                                Live = Set.add local state.Live }
+                    | MirRetireLocal(local, _)
+                    | MirStorageReclaim(local, _) ->
+                        state <-
+                            { Facts = removeRoot local
+                              Live = Set.remove local state.Live }
+                    | _ -> ()
+
+            if error.IsNone then
+                let terminatorValues =
+                    match block.Terminator with
+                    | Some(MirReturn value)
+                    | Some(MirFail value)
+                    | Some(MirTryResult(value, _, _, _, _))
+                    | Some(MirBranch(value, _, _)) -> [ value ]
+                    | Some(MirInvoke(_, values, _, _))
+                    | Some(MirInvokeNoPanic(_, values, _))
+                    | Some(MirInvokePanic(_, values, _, _))
+                    | Some(MirInvokeFailurePanic(_, values, _, _, _))
+                    | Some(MirInterfaceInvoke(_, _, _, values, _, _))
+                    | Some(MirInterfaceInvokePanic(_, _, _, values, _, _))
+                    | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _))
+                    | Some(MirBoxCreate(_, _, values, _, _))
+                    | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values
+                    | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
+                    | Some(MirListReserve(left, right, _, _))
+                    | Some(MirSystemListReserve(left, right, _, _))
+                    | Some(MirSmallListAdd(left, right, _, _))
+                    | Some(MirCheckedBinary(left, _, right, _, _)) -> [ left; right ]
+                    | Some(MirCheckedRefCount(_, value, _, _, _)) -> [ value ]
+                    | Some(MirSmallListSet(first, second, third, _, _)) -> [ first; second; third ]
+                    | _ -> []
+
+                error <- terminatorValues |> List.tryPick validateReconstruction
+
+            if error.IsNone then
+                successors block.Terminator |> List.iter (fun target -> merge target state)
+
+        error |> Option.map Error |> Option.defaultValue (Ok())

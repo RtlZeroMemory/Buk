@@ -158,13 +158,23 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             "BindModule:entry"
             (fun () ->
                 this.ModuleHeader()
-                |> Result.map (fun tree ->
-                    Binding.bindPackageModule
-                        snapshot.Manifest.Name
-                        (FfiBindgen.authenticate snapshot)
-                        (FfiBindgen.authenticateTrusted snapshot)
-                        semantics
-                        tree))
+                |> Result.bind (fun tree ->
+                    match
+                        Binding.bindPackageModule
+                            snapshot.Manifest.Name
+                            (FfiBindgen.authenticate snapshot)
+                            (FfiBindgen.authenticateTrusted snapshot)
+                            semantics
+                            tree
+                    with
+                    | Error diagnostics -> Ok(Error diagnostics)
+                    | Ok module' ->
+                        TreatyVerifier.authenticateModule snapshot module'
+                        |> Result.map (fst >> Ok)
+                        |> Result.mapError (
+                            String.concat "; "
+                            >> fun message -> InfrastructureFailure("FFI treaty verification failed: " + message)
+                        )))
             (function
              | Ok program -> ContentHash.ofString (sprintf "ok|%A" program)
              | Error diagnostics ->

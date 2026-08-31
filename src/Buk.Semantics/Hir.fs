@@ -20,6 +20,8 @@ type HirUnaryOperator =
     | HirPointerTake
     | HirOwnedArrayAsPointer
     | HirPointerReinterpret
+    | HirViewFromRaw
+    | HirMutViewFromRaw
     | HirAssumeNonNull
     | HirOutTake
     | HirAssumeInit
@@ -92,6 +94,8 @@ type HirBinaryOperator =
     | HirPointerOffset
     | HirStringGetByteChecked
     | HirSpanPrefix
+    | HirSpanFromRaw
+    | HirMutableSpanFromRaw
     | HirSpanGetChecked
     | HirMutableSpanGetChecked
     | HirMutableSpanGetMutChecked
@@ -582,6 +586,8 @@ module Hir =
             | BoundUnary(BoundPointerTake, operand) -> HirUnary(HirPointerTake, lowerExpression operand)
             | BoundUnary(BoundOwnedArrayAsPointer, operand) -> HirUnary(HirOwnedArrayAsPointer, lowerExpression operand)
             | BoundUnary(BoundPointerReinterpret, operand) -> HirUnary(HirPointerReinterpret, lowerExpression operand)
+            | BoundUnary(BoundViewFromRaw, operand) -> HirUnary(HirViewFromRaw, lowerExpression operand)
+            | BoundUnary(BoundMutViewFromRaw, operand) -> HirUnary(HirMutViewFromRaw, lowerExpression operand)
             | BoundUnary(BoundAssumeNonNull, operand) -> HirUnary(HirAssumeNonNull, lowerExpression operand)
             | BoundUnary(BoundOutTake, operand) -> HirUnary(HirOutTake, lowerExpression operand)
             | BoundUnary(BoundAssumeInit, operand) -> HirUnary(HirAssumeInit, lowerExpression operand)
@@ -654,6 +660,8 @@ module Hir =
                     | BoundPointerOffset -> HirPointerOffset
                     | BoundStringGetByteChecked -> HirStringGetByteChecked
                     | BoundSpanPrefix -> HirSpanPrefix
+                    | BoundSpanFromRaw -> HirSpanFromRaw
+                    | BoundMutableSpanFromRaw -> HirMutableSpanFromRaw
                     | BoundSpanGetChecked -> HirSpanGetChecked
                     | BoundMutableSpanGetChecked -> HirMutableSpanGetChecked
                     | BoundMutableSpanGetMutChecked -> HirMutableSpanGetMutChecked
@@ -1974,7 +1982,8 @@ module Hir =
                                value) -> origin value |> Option.map (fun (place, _) -> place, Look)
                     | HirUnary((HirMutableSpanAsPointer | HirListAsMutableSpan | HirListIntoIter | HirSmallListIntoIter | HirFixedArrayAsMutableSpan | HirSmallListAsMutableSpan),
                                value) -> origin value
-                    | HirBinary(value, (HirSpanPrefix | HirFixedArrayIndex), _) -> origin value
+                    | HirBinary(value, (HirSpanPrefix | HirSpanFromRaw | HirMutableSpanFromRaw | HirFixedArrayIndex), _) ->
+                        origin value
                     | HirField(value, field) ->
                         origin value
                         |> Option.bind (fun (place, mode) ->
@@ -5840,6 +5849,32 @@ module Hir =
         let validImportedFunctions =
             program.ImportedFunctions
             |> List.forall (fun import ->
+                let validFfiProvenance =
+                    match import.Ffi |> Option.bind _.ResultProvenance with
+                    | None -> true
+                    | Some proof ->
+                        match import.Ffi with
+                        | Some ffi ->
+                            ffi.RawFfiAuthenticated
+                            && ffi.TreatyIdentity |> Option.exists (System.String.IsNullOrWhiteSpace >> not)
+                            && proof.BackingParameter >= 0
+                            && proof.BackingParameter < import.ParameterTypes.Length
+                            && proof.LengthParameter >= 0
+                            && proof.LengthParameter < import.ParameterTypes.Length
+                            && (import.ParameterTypes[proof.LengthParameter] = builtins.USize
+                                || import.ParameterTypes[proof.LengthParameter] = builtins.CSize)
+                            && (Map.tryFind import.ParameterTypes[proof.BackingParameter] typeDefinitions
+                                |> Option.exists (fun definition ->
+                                    match definition.Kind with
+                                    | HirRawPointer((ReadPointer | MutablePointer), _) -> true
+                                    | _ -> false))
+                            && (Map.tryFind import.ResultType typeDefinitions
+                                |> Option.exists (fun definition ->
+                                    match definition.Kind with
+                                    | HirRawPointer((ReadPointer | MutablePointer), _) -> true
+                                    | _ -> false))
+                        | None -> false
+
                 let requiredIndices =
                     if import.FailureType.IsSome then
                         List.zip import.ParameterModes import.ParameterTypes
@@ -5853,6 +5888,7 @@ module Hir =
                         []
 
                 import.Name <> ""
+                && validFfiProvenance
                 && import.ParameterRoles.Length = import.ParameterModes.Length
                 && import.ParameterModes.Length = import.ParameterTypes.Length
                 && import.ParameterTypes |> List.forall validType
@@ -7018,6 +7054,17 @@ module Hir =
                         ->
                         verifyExpression locals operand
                     | _ -> Error "HIR060 invalid raw pointer reinterpretation"
+                | HirUnary((HirViewFromRaw | HirMutViewFromRaw as operation), operand) ->
+                    match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
+                    | Some source, Some result when
+                        (match operation, source.Kind, result.Kind with
+                         | HirViewFromRaw, HirRawPointer(ReadPointer, payload), HirView viewed
+                         | HirMutViewFromRaw, HirRawPointer(MutablePointer, payload), HirMutView viewed ->
+                             payload = viewed
+                         | _ -> false)
+                        ->
+                        verifyExpression locals operand
+                    | _ -> Error "HIR083 invalid raw view reconstruction"
                 | HirUnary(HirAssumeNonNull, operand) ->
                     match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
                     | Some { Kind = HirRawPointer(NullableReadPointer, payload) },
@@ -7526,6 +7573,19 @@ module Hir =
                         |> Result.bind (fun () -> verifyExpression locals right)
                     else
                         Error "HIR057 invalid StringView checked byte access"
+                | HirBinary(left, (HirSpanFromRaw | HirMutableSpanFromRaw as operation), right) ->
+                    match Map.tryFind left.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
+                    | Some source, Some result when
+                        right.Type = builtins.USize
+                        && (match operation, source.Kind, result.Kind with
+                            | HirSpanFromRaw, HirRawPointer(ReadPointer, payload), HirSpan viewed
+                            | HirMutableSpanFromRaw, HirRawPointer(MutablePointer, payload), HirMutableSpan viewed ->
+                                payload = viewed
+                            | _ -> false)
+                        ->
+                        verifyExpression locals left
+                        |> Result.bind (fun () -> verifyExpression locals right)
+                    | _ -> Error "HIR083 invalid raw span reconstruction"
                 | HirBinary(left, HirSpanPrefix, right) ->
                     match Map.tryFind left.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
                     | Some { Kind = HirSpan payload }, Some { Kind = HirSpan result } when

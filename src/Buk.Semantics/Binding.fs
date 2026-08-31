@@ -3994,6 +3994,68 @@ module Binding =
                               Type = builtins.Bool
                               Origin = range })
                     | _ -> Error(diagnostic "SEM258" tree range "IsNotNull requires a nullable raw pointer"))
+            | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ pointer ], _) when
+                methodName.Text = "FromRaw"
+                && (typeName.Text = BuiltinTypeIdentity.name BuiltinTypeIdentity.View
+                    || typeName.Text = BuiltinTypeIdentity.name BuiltinTypeIdentity.MutView)
+                ->
+                bindWithoutExpected bindExpression pointer
+                |> Result.bind (fun pointer ->
+                    match typeName.Text, tryDefinition pointer.Type with
+                    | name, Some { Kind = RawPointerType(ReadPointer, payload) } when
+                        name = BuiltinTypeIdentity.name BuiltinTypeIdentity.View
+                        ->
+                        bindUnsafeOperation range RawViewReconstruction (fun () ->
+                            { Kind = BoundUnary(BoundViewFromRaw, pointer)
+                              Type = requestBuiltinApplication BuiltinView payload
+                              Origin = range })
+                    | name, Some { Kind = RawPointerType(MutablePointer, payload) } when
+                        name = BuiltinTypeIdentity.name BuiltinTypeIdentity.MutView
+                        ->
+                        bindUnsafeOperation range RawViewReconstruction (fun () ->
+                            { Kind = BoundUnary(BoundMutViewFromRaw, pointer)
+                              Type = requestBuiltinApplication BuiltinMutView payload
+                              Origin = range })
+                    | _ ->
+                        Error(
+                            diagnostic
+                                "SEM312"
+                                tree
+                                range
+                                $"{typeName.Text}.FromRaw requires its matching typed raw pointer"
+                        ))
+            | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ pointer; count ], _) when
+                methodName.Text = "FromRaw"
+                && (typeName.Text = BuiltinTypeIdentity.name BuiltinTypeIdentity.Span
+                    || typeName.Text = BuiltinTypeIdentity.name BuiltinTypeIdentity.MutableSpan)
+                ->
+                bindWithoutExpected bindExpression pointer
+                |> Result.bind (fun pointer ->
+                    bindExpected builtins.USize bindExpression count
+                    |> Result.bind (fun count ->
+                        match typeName.Text, tryDefinition pointer.Type with
+                        | name, Some { Kind = RawPointerType(ReadPointer, payload) } when
+                            name = BuiltinTypeIdentity.name BuiltinTypeIdentity.Span
+                            ->
+                            bindUnsafeOperation range RawViewReconstruction (fun () ->
+                                { Kind = BoundBinary(pointer, BoundSpanFromRaw, count)
+                                  Type = requestBuiltinApplication BuiltinSpan payload
+                                  Origin = range })
+                        | name, Some { Kind = RawPointerType(MutablePointer, payload) } when
+                            name = BuiltinTypeIdentity.name BuiltinTypeIdentity.MutableSpan
+                            ->
+                            bindUnsafeOperation range RawViewReconstruction (fun () ->
+                                { Kind = BoundBinary(pointer, BoundMutableSpanFromRaw, count)
+                                  Type = requestBuiltinApplication BuiltinMutableSpan payload
+                                  Origin = range })
+                        | _ ->
+                            Error(
+                                diagnostic
+                                    "SEM312"
+                                    tree
+                                    range
+                                    $"{typeName.Text}.FromRaw requires its matching typed raw pointer and usize count"
+                            )))
             | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
                 typeName.Text = BuiltinTypeIdentity.name BuiltinTypeIdentity.StringView
                 && methodName.Text = "FromTrustedUtf8"
@@ -14132,7 +14194,8 @@ module Binding =
                                   NativeDependency = moduleLink |> Option.defaultValue ""
                                   RawFfiAuthenticated = rawFfiAuthorized
                                   Blocking = header.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown
-                                  TreatyIdentity = None }
+                                  TreatyIdentity = None
+                                  ResultProvenance = None }
                           UnsafeCallerObligation = true
                           OwnerTypeId = None
                           ConcurrencyPrimitive = None

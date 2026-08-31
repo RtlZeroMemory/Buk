@@ -9,9 +9,9 @@
     <Compile Include="SemanticContext.fs" />
     <Compile Include="Effects.fs" />
     <Compile Include="Ffi.fs" />
-    <Compile Include="FfiTreaty.fs" />
     <Compile Include="Execution.fs" />
     <Compile Include="SemanticModel.fs" />
+    <Compile Include="FfiTreaty.fs" />
     <Compile Include="ScopedRuntimeDomain.fs" />
     <Compile Include="Concurrency.fs" />
     <Compile Include="Ownership.fs" />

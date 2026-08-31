@@ -1,7 +1,10 @@
 namespace Buk.Semantics
 
 open System
+open System.IO
 open System.Text.Json
+open Buk.Base
+open Buk.Project
 
 type RawFfiDeclarationFacts =
     { Symbol: string
@@ -9,6 +12,7 @@ type RawFfiDeclarationFacts =
       NativeDependency: string
       ParameterCount: int
       PointerParameters: Set<int>
+      LengthParameters: Set<int>
       OutParameters: Set<int>
       CallbackParameters: Set<int>
       ReturnsPointer: bool
@@ -25,10 +29,15 @@ type VerifiedSafeFfiAdapter =
       ImmediateErrorCapture: string option
       Cleanup: string option
       BorrowedBacking: string option
+      ResultProvenance: FfiResultProvenance option
       RetainedUntil: string option
       CallbackPolicy: (CallbackCardinality * CallbackConcurrency * CallbackReentrancy * CallbackThread) option
       CallbackUnregister: (string * string) option
       PanicContainment: PanicContainment option }
+
+type VerifiedFfiTreatyApplication =
+    { Plan: VerifiedSafeFfiAdapter
+      FileName: string }
 
 [<RequireQualifiedAccess>]
 module TreatyVerifier =
@@ -109,6 +118,11 @@ module TreatyVerifier =
                 |> Result.bind (fun buffer ->
                     intProperty value "length"
                     |> Result.map (fun length -> BufferLength(buffer, length)))
+            | "result-pointer-provenance" ->
+                intProperty value "backing"
+                |> Result.bind (fun backing ->
+                    intProperty value "length"
+                    |> Result.map (fun length -> ResultPointerProvenance(backing, length)))
             | "borrowed-backing" -> stringProperty value "value" |> Result.map BorrowedBacking
             | "invalidated-by" -> stringProperty value "value" |> Result.map TreatyInvalidatedBy
             | "retained-until" -> stringProperty value "value" |> Result.map TreatyRetainedUntil
@@ -205,6 +219,10 @@ module TreatyVerifier =
         let invalidIndex index =
             index < 0 || index >= declaration.ParameterCount
 
+        let borrowedResult =
+            treaty.Facts
+            |> List.exists (fun item -> item.Fact = ResultOwnership FfiBorrowed)
+
         let contradictions =
             treaty.Facts
             |> List.groupBy (fun item ->
@@ -215,6 +233,7 @@ module TreatyVerifier =
                 | ResultOwnership _ -> "result-ownership"
                 | InitializesOut(index, outcome) -> $"initializes:{index}:{outcome}"
                 | BufferLength(index, _) -> $"buffer:{index}"
+                | ResultPointerProvenance _ -> "result-pointer-provenance"
                 | fact -> $"{fact}")
             |> List.choose (fun (key, values) ->
                 if values |> List.map _.Fact |> List.distinct |> List.length > 1 then
@@ -242,6 +261,15 @@ module TreatyVerifier =
                     || not (declaration.PointerParameters.Contains buffer)
                     ->
                     Some "buffer/length fact does not match the raw declaration"
+                | ResultPointerProvenance(backing, length) when
+                    not declaration.ReturnsPointer
+                    || not borrowedResult
+                    || invalidIndex backing
+                    || invalidIndex length
+                    || not (declaration.PointerParameters.Contains backing)
+                    || not (declaration.LengthParameters.Contains length)
+                    ->
+                    Some "result provenance requires borrowed pointer ownership and matching backing/length parameters"
                 | ErrorConvention value when Ffi.tryErrorConvention value |> Option.isNone ->
                     Some $"unsupported foreign error convention '{value}'"
                 | _ -> None)
@@ -344,6 +372,14 @@ module TreatyVerifier =
                 |> List.tryPick (function
                     | BorrowedBacking value -> Some value
                     | _ -> None)
+              ResultProvenance =
+                facts
+                |> List.tryPick (function
+                    | ResultPointerProvenance(backing, length) ->
+                        Some
+                            { BackingParameter = backing
+                              LengthParameter = length }
+                    | _ -> None)
               RetainedUntil =
                 facts
                 |> List.tryPick (function
@@ -365,3 +401,162 @@ module TreatyVerifier =
                 |> List.tryPick (function
                     | CallbackPanic value -> Some value
                     | _ -> None) })
+
+    let authenticateModule (snapshot: WorkspaceSnapshot) (boundModule: BoundModule) =
+        let definitions =
+            boundModule.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+        let applications =
+            boundModule.TypeApplications
+            |> List.map (fun value -> value.TypeId, value)
+            |> Map.ofList
+
+        let builtins = SemanticContext.builtins boundModule.Context
+
+        let pointerKind typeId =
+            Map.tryFind typeId definitions
+            |> Option.bind (fun definition ->
+                match definition.Kind with
+                | RawPointerType(kind, _) -> Some kind
+                | _ -> None)
+            |> Option.orElseWith (fun () ->
+                Map.tryFind typeId applications
+                |> Option.bind (fun application ->
+                    if application.TemplateTypeId = builtins.Ptr then
+                        Some ReadPointer
+                    elif application.TemplateTypeId = builtins.MutPtr then
+                        Some MutablePointer
+                    elif application.TemplateTypeId = builtins.NullablePtr then
+                        Some NullableReadPointer
+                    elif application.TemplateTypeId = builtins.NullableMutPtr then
+                        Some NullableMutablePointer
+                    elif application.TemplateTypeId = builtins.Out then
+                        Some OutValue
+                    elif application.TemplateTypeId = builtins.OutPtr then
+                        Some OutPointer
+                    elif application.TemplateTypeId = builtins.Uninit then
+                        Some Uninitialized
+                    else
+                        None))
+
+        let treaties =
+            snapshot.Manifest.NativeDependencies
+            |> List.collect (fun dependency ->
+                Loader.nativeResources snapshot dependency.Name NativeTreaty
+                |> List.map (fun treaty -> dependency.Name, treaty))
+
+        treaties
+        |> List.fold
+            (fun state (dependency, resource) ->
+                state
+                |> Result.bind (fun (module', verified) ->
+                    parse (File.ReadAllText resource.Path)
+                    |> Result.mapError List.singleton
+                    |> Result.bind (fun treaty ->
+                        match
+                            module'.ImportedFunctions
+                            |> List.filter (fun function' ->
+                                function'.LinkName = treaty.Symbol
+                                && function'.DeclarationKey.StartsWith(
+                                    $"ffi/{module'.Name}/",
+                                    StringComparison.Ordinal
+                                )
+                                && (function'.Ffi
+                                    |> Option.exists (fun ffi ->
+                                        ffi.NativeDependency = dependency && ffi.RawFfiAuthenticated)))
+                        with
+                        | [ function' ] ->
+                            let pointerParameters =
+                                function'.ParameterTypes
+                                |> List.indexed
+                                |> List.choose (fun (index, typeId) ->
+                                    pointerKind typeId |> Option.map (fun _ -> index))
+                                |> Set.ofList
+
+                            let outParameters =
+                                function'.ParameterTypes
+                                |> List.indexed
+                                |> List.choose (fun (index, typeId) ->
+                                    match pointerKind typeId with
+                                    | Some OutValue
+                                    | Some OutPointer -> Some index
+                                    | _ -> None)
+                                |> Set.ofList
+
+                            let evidence =
+                                Loader.nativeResources snapshot dependency NativeHeader
+                                |> List.map (fun header -> $"sha256:{ContentHash.value header.Identity}")
+                                |> Set.ofList
+
+                            planSafeAdapter
+                                { Symbol = treaty.Symbol
+                                  Target = snapshot.Target.Triple
+                                  NativeDependency = dependency
+                                  ParameterCount = function'.ParameterTypes.Length
+                                  PointerParameters = pointerParameters
+                                  LengthParameters =
+                                    function'.ParameterTypes
+                                    |> List.indexed
+                                    |> List.choose (fun (index, typeId) ->
+                                        if typeId = builtins.USize || typeId = builtins.CSize then
+                                            Some index
+                                        else
+                                            None)
+                                    |> Set.ofList
+                                  OutParameters = outParameters
+                                  CallbackParameters = Set.empty
+                                  ReturnsPointer = pointerKind function'.ResultType |> Option.isSome
+                                  RawFfiAuthenticated = true
+                                  EvidenceIdentities = evidence }
+                                treaty
+                            |> Result.bind (fun plan ->
+                                let relations =
+                                    match plan.ResultProvenance, pointerKind function'.ResultType with
+                                    | None, _ -> Ok function'.Relations
+                                    | Some proof, Some ReadPointer ->
+                                        let target = { Root = ResultRoot; Path = [] }
+
+                                        let source =
+                                            { Root = ParameterRoot proof.BackingParameter
+                                              Path = [] }
+
+                                        [ SharedBorrow(target, [ source ]); BackedBy(target, [ source ]) ]
+                                        |> RelationDescriptor.create
+                                        |> Result.mapError (List.map (sprintf "%A"))
+                                    | Some _, Some _ ->
+                                        Error
+                                            [ "result provenance currently requires a readable raw pointer result" ]
+                                    | Some _, None -> Error [ "result provenance requires a raw pointer result" ]
+
+                                relations
+                                |> Result.map (fun relations ->
+                                    let imports =
+                                        module'.ImportedFunctions
+                                        |> List.map (fun candidate ->
+                                            if candidate.FunctionId = function'.FunctionId then
+                                                { candidate with
+                                                    Ffi =
+                                                        candidate.Ffi
+                                                        |> Option.map (fun ffi ->
+                                                            { ffi with
+                                                                Blocking = plan.Blocking
+                                                                TreatyIdentity =
+                                                                    Some(ContentHash.value resource.Identity)
+                                                                ResultProvenance = plan.ResultProvenance })
+                                                    Blocking = plan.Blocking
+                                                    NonBlocking = plan.Blocking = NonBlocking
+                                                    Relations = relations }
+                                            else
+                                                candidate)
+
+                                    { module' with
+                                        ImportedFunctions = imports },
+                                    { Plan = plan
+                                      FileName = Path.GetFileName resource.Path }
+                                    :: verified))
+                        | [] ->
+                            Error
+                                [ $"treaty symbol '{treaty.Symbol}' has no authenticated RawFfi declaration in '{dependency}'" ]
+                        | _ -> Error [ $"treaty symbol '{treaty.Symbol}' is ambiguous in '{dependency}'" ])))
+            (Ok(boundModule, []))
+        |> Result.map (fun (module', verified) -> module', List.rev verified)

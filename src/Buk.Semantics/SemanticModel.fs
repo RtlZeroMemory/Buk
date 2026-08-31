@@ -20,6 +20,8 @@ type BoundUnaryOperator =
     | BoundPointerTake
     | BoundOwnedArrayAsPointer
     | BoundPointerReinterpret
+    | BoundViewFromRaw
+    | BoundMutViewFromRaw
     | BoundAssumeNonNull
     | BoundOutTake
     | BoundAssumeInit
@@ -108,6 +110,8 @@ type BoundBinaryOperator =
     | BoundPointerOffset
     | BoundStringGetByteChecked
     | BoundSpanPrefix
+    | BoundSpanFromRaw
+    | BoundMutableSpanFromRaw
     | BoundSpanGetChecked
     | BoundMutableSpanGetChecked
     | BoundMutableSpanGetMutChecked
@@ -281,12 +285,17 @@ type BoundFunction =
       Body: BoundBody
       Origin: TextRange }
 
+type FfiResultProvenance =
+    { BackingParameter: int
+      LengthParameter: int }
+
 type ImportedFfiBoundary =
     { Convention: CCallingConvention
       NativeDependency: string
       RawFfiAuthenticated: bool
       Blocking: BlockingPolicy
-      TreatyIdentity: string option }
+      TreatyIdentity: string option
+      ResultProvenance: FfiResultProvenance option }
 
 type UnsafeOperation =
     { Category: UnsafeCategory

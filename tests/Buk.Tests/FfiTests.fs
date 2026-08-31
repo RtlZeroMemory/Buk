@@ -309,6 +309,189 @@ type FfiTests() =
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM257")
         | Ok _ -> Assert.Fail("expected raw extraction reason")
 
+    [<Fact; Trait("Category", "HIR"); Trait("Category", "MIR"); Trait("Category", "FFI")>]
+    member _.``Raw view reconstruction preserves authenticated provenance only``() =
+        let compile source =
+            let context = Helpers.semanticContext ()
+            let builtins = SemanticContext.builtins context
+
+            let generic =
+                source
+                |> Helpers.parse
+                |> Binding.bindModule context
+                |> Result.bind (EntryPoint.validateExecutable builtins)
+                |> Helpers.get
+                |> Hir.lower
+                |> Hir.verify builtins
+                |> Helpers.get
+                |> Pipeline.lower builtins
+
+            generic
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+
+        "module Main; func Rebuild(Span[i32] values): usize [noalloc, no_panic, no_trap] { unsafe \"the pointer and exact count come from this live span\" { let pointer = values.AsPointer(); let rebuilt = Span.FromRaw(pointer, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+        |> compile
+        |> Helpers.get
+        |> ignore
+
+        "module Main; func Rebuild(Span[i32] values): usize [noalloc, no_panic, no_trap] { unsafe \"zero offset preserves this span's exact extent\" { let pointer = values.AsPointer(); let offset = pointer.Offset(0); let rebuilt = Span.FromRaw(offset, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+        |> compile
+        |> Helpers.get
+        |> ignore
+
+        "module Main; struct Holder { Ptr[i32] Pointer; } func Rebuild(Span[i32] values): usize [noalloc, no_panic, no_trap] { unsafe \"the raw field carries the pointer's authenticated lineage\" { let pointer = values.AsPointer(); let holder = Holder { Pointer: pointer }; let rebuilt = Span.FromRaw(holder.Pointer, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+        |> compile
+        |> Helpers.get
+        |> ignore
+
+        "module Main; func Rebuild(Span[u8] values): usize [noalloc, no_panic, no_trap] { unsafe \"byte and C char share the asserted representation and lineage\" { let pointer = values.AsPointer(); let characters = pointer.Reinterpret[C.Char](); let rebuilt = Span.FromRaw(characters, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+        |> compile
+        |> Helpers.get
+        |> ignore
+
+        "module Main; func Rebuild(Span[i32] values): usize [noalloc, no_panic, no_trap] { unsafe \"a more-aligned element proves byte alignment conservatively\" { let bytes = values.AsPointer().Reinterpret[u8](); let rebuilt = Span.FromRaw(bytes, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+        |> compile
+        |> Helpers.get
+        |> ignore
+
+        let compileTreaty source =
+            let context = Helpers.semanticContext ()
+            let builtins = SemanticContext.builtins context
+
+            let bound = source |> Helpers.parse |> bindFfiModule context |> Helpers.get
+
+            let imports =
+                bound.ImportedFunctions
+                |> List.map (fun imported ->
+                    let target = { Root = ResultRoot; Path = [] }
+
+                    let source = { Root = ParameterRoot 0; Path = [] }
+
+                    { imported with
+                        Ffi =
+                            imported.Ffi
+                            |> Option.map (fun ffi ->
+                                { ffi with
+                                    TreatyIdentity = Some "sha256:treaty"
+                                    ResultProvenance =
+                                        Some
+                                            { BackingParameter = 0
+                                              LengthParameter = 1 } })
+                        Relations =
+                            RelationDescriptor.create
+                                [ SharedBorrow(target, [ source ]); BackedBy(target, [ source ]) ]
+                            |> Helpers.get })
+
+            let generic =
+                { bound with
+                    ImportedFunctions = imports }
+                |> EntryPoint.validateExecutable builtins
+                |> Helpers.get
+                |> Hir.lower
+                |> Hir.verify builtins
+                |> Helpers.get
+                |> Pipeline.lower builtins
+
+            generic
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+
+        "@link(test) module Main; export extern unsafe func identity(Ptr[i32] pointer, C.Size count): Ptr[i32]; func Rebuild(Span[i32] values): usize { unsafe \"the treaty preserves the proven buffer argument and its bounded extent\" { let pointer = identity(values.AsPointer(), C.Size.From(values.Count())); let rebuilt = Span.FromRaw(pointer, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+        |> compileTreaty
+        |> Helpers.get
+        |> ignore
+
+        match
+            "@link(test) module Main; export extern unsafe func identity(Ptr[i32] pointer, C.Size count): Ptr[i32]; func Bad(Ptr[i32] pointer, usize count): usize { unsafe \"a treaty cannot originate lineage for an unproven argument\" { let returned = identity(pointer, C.Size.From(count)); let rebuilt = Span.FromRaw(returned, count); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+            |> compileTreaty
+        with
+        | Error message -> Assert.Contains("MIR083 raw reconstruction is missing provenance", message)
+        | Ok _ -> Assert.Fail("treaty boundary minted provenance")
+
+        match
+            "@link(test) module Main; export extern unsafe func identity(Ptr[u8] pointer, C.Size count): Ptr[i32]; func Bad(Span[u8] values): i32 { unsafe \"a treaty preserves lineage but cannot invent stronger result alignment\" { let returned = identity(values.AsPointer(), C.Size.From(values.Count())); return View.FromRaw(returned); } } export func Main(): i32 { return 0; }"
+            |> compileTreaty
+        with
+        | Error message -> Assert.Contains("MIR083 raw reconstruction is missing alignment", message)
+        | Ok _ -> Assert.Fail("treaty boundary invented result alignment")
+
+        "module Main; unsafe func Read(Ptr[i32] pointer): i32 [noalloc, no_panic, no_trap] { unsafe \"the caller proves one initialized aligned readable element\" { let value = View.FromRaw(pointer); return value; } } export func Main(): i32 { return 0; }"
+        |> compile
+        |> Helpers.get
+        |> ignore
+
+        match
+            "module Main; func Bad(Ptr[i32] pointer): i32 [noalloc, no_panic, no_trap] { unsafe \"a reason cannot mint pointer provenance\" { let value = View.FromRaw(pointer); return value; } } export func Main(): i32 { return 0; }"
+            |> compile
+        with
+        | Error message -> Assert.Contains("MIR083 raw reconstruction is missing provenance", message)
+        | Ok _ -> Assert.Fail("safe raw pointer parameter minted provenance")
+
+        match
+            "module Main; func Identity(Ptr[i32] pointer): Ptr[i32] { return pointer; } func Bad(Span[i32] values): usize { unsafe \"an opaque call must not preserve local lineage\" { let pointer = Identity(values.AsPointer()); let rebuilt = Span.FromRaw(pointer, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+            |> compile
+        with
+        | Error message -> Assert.Contains("MIR083 raw reconstruction is missing provenance", message)
+        | Ok _ -> Assert.Fail("opaque call preserved pointer provenance")
+
+        match
+            "module Main; func Bad(Span[i32] values): usize { unsafe \"the requested extent exceeds the authenticated span\" { let pointer = values.AsPointer(); let rebuilt = Span.FromRaw(pointer, values.Count() + 1); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+            |> compile
+        with
+        | Error message -> Assert.Contains("MIR083 raw reconstruction is missing extent", message)
+        | Ok _ -> Assert.Fail("raw reconstruction enlarged its authenticated extent")
+
+        match
+            "module Main; func Bad(Span[i32] first, Span[i32] second): usize { var current = first; unsafe \"replacing the backing span invalidates the earlier address\" { let pointer = current.AsPointer(); current = second; let rebuilt = Span.FromRaw(pointer, first.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+            |> compile
+        with
+        | Error message -> Assert.Contains("MIR083 raw reconstruction is missing provenance", message)
+        | Ok _ -> Assert.Fail("backing replacement preserved stale provenance")
+
+        match
+            "module Main; func Bad(Span[u8] values): i32 { unsafe \"byte storage does not prove i32 alignment\" { let pointer = values.AsPointer().Reinterpret[i32](); return View.FromRaw(pointer); } } export func Main(): i32 { return 0; }"
+            |> compile
+        with
+        | Error message -> Assert.Contains("MIR083 raw reconstruction is missing alignment", message)
+        | Ok _ -> Assert.Fail("reinterpretation invented alignment")
+
+        match
+            "module Main; func Bad(Ptr[i32] pointer): MutView[i32] { unsafe \"read authority cannot become change authority\" { return MutView.FromRaw(pointer); } } export func Main(): i32 { return 0; }"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM312")
+        | Ok _ -> Assert.Fail("read pointer became a mutable view")
+
+        let context = Helpers.semanticContext ()
+
+        let program =
+            "module Main; export func Main(): i32 { unsafe \"the pointer and exact count come from this live span\" { let values = [40, 2]; let span = values.AsSpan(); let pointer = span.AsPointer(); let rebuilt = Span.FromRaw(pointer, span.Count()); rebuilt.Count(); return 42; } }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (SemanticContext.builtins context))
+            |> Helpers.get
+
+        Assert.Contains(program.Module.UnsafeOperations, fun operation -> operation.Category = RawViewReconstruction)
+
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; export func Main(): i32 { unsafe \"the rebuilt span retains its exact two-element extent\" { let values = [40, 2]; let span = values.AsSpan(); let pointer = span.AsPointer(); let rebuilt = Span.FromRaw(pointer, span.Count()); if rebuilt.Count() == 2 { return 42; } return 0; } }"
+
+        try
+            let artifact =
+                Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+                |> Helpers.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        finally
+            Directory.Delete(root, true)
+
     [<Fact>]
     member _.``Out storage is explicit and taking it consumes the state``() =
         let context = Helpers.semanticContext ()
@@ -546,6 +729,7 @@ type FfiTests() =
               NativeDependency = "native.sqlite"
               ParameterCount = 1
               PointerParameters = Set.singleton 0
+              LengthParameters = Set.empty
               OutParameters = Set.empty
               CallbackParameters = Set.empty
               ReturnsPointer = false
@@ -583,6 +767,49 @@ type FfiTests() =
         | Error errors -> Assert.Contains(errors, fun error -> error.Contains("not authenticated"))
         | Ok _ -> Assert.Fail("treaty invented evidence authority")
 
+        let resultTreaty =
+            """{"schemaVersion":"buk.ffi-treaty.v1","symbol":"slice","target":"x86_64-pc-windows-msvc","facts":[{"kind":"parameter-nullability","parameter":0,"value":"nonnull","evidence":{"kind":"header","anchor":"native.slice","authority":"clang","identity":"sha256:slice"}},{"kind":"result-nullability","value":"nonnull","evidence":{"kind":"header","anchor":"native.slice","authority":"clang","identity":"sha256:slice"}},{"kind":"result-ownership","value":"borrowed","evidence":{"kind":"header","anchor":"native.slice","authority":"clang","identity":"sha256:slice"}},{"kind":"borrowed-backing","value":"buffer","evidence":{"kind":"treaty","anchor":"native.slice","authority":"audit","identity":"sha256:slice"}},{"kind":"result-pointer-provenance","backing":0,"length":1,"evidence":{"kind":"treaty","anchor":"native.slice","authority":"audit","identity":"sha256:slice"}},{"kind":"blocking","value":"nonblocking","evidence":{"kind":"docs","anchor":"native.slice","authority":"audit","identity":"sha256:slice"}}]}"""
+            |> TreatyVerifier.parse
+            |> Helpers.get
+
+        let resultRaw =
+            { Symbol = "slice"
+              Target = "x86_64-pc-windows-msvc"
+              NativeDependency = "native.slice"
+              ParameterCount = 2
+              PointerParameters = Set.singleton 0
+              LengthParameters = Set.singleton 1
+              OutParameters = Set.empty
+              CallbackParameters = Set.empty
+              ReturnsPointer = true
+              RawFfiAuthenticated = true
+              EvidenceIdentities = Set.singleton "sha256:slice" }
+
+        let resultPlan =
+            TreatyVerifier.planSafeAdapter resultRaw resultTreaty |> Helpers.get
+
+        Assert.Equal(
+            Some
+                { BackingParameter = 0
+                  LengthParameter = 1 },
+            resultPlan.ResultProvenance
+        )
+
+        let contradictory =
+            { resultTreaty with
+                Facts =
+                    resultTreaty.Facts
+                    |> List.map (fun item ->
+                        if item.Fact = ResultOwnership FfiBorrowed then
+                            { item with
+                                Fact = ResultOwnership FfiReturned }
+                        else
+                            item) }
+
+        match TreatyVerifier.verify resultRaw [] contradictory with
+        | Error errors -> Assert.Contains(errors, fun error -> error.Contains("requires borrowed pointer ownership"))
+        | Ok _ -> Assert.Fail("owned result claimed borrowed provenance")
+
     [<Fact>]
     member _.``Callback adaptation requires policy containment and retained unregister``() =
         let raw =
@@ -591,6 +818,7 @@ type FfiTests() =
               NativeDependency = "native.visit"
               ParameterCount = 1
               PointerParameters = Set.empty
+              LengthParameters = Set.empty
               OutParameters = Set.empty
               CallbackParameters = Set.singleton 0
               ReturnsPointer = false
@@ -651,6 +879,7 @@ type FfiTests() =
               NativeDependency = "native.read"
               ParameterCount = 0
               PointerParameters = Set.empty
+              LengthParameters = Set.empty
               OutParameters = Set.empty
               CallbackParameters = Set.empty
               ReturnsPointer = false
@@ -1305,9 +1534,21 @@ root = "src"
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
         let header = Path.Combine(root, "vendor", "basic.h")
         File.Copy(Path.Combine(repository, "tests", "fixtures", "ffi", "basic.h"), header)
+
+        File.WriteAllText(
+            header,
+            File
+                .ReadAllText(header)
+                .Replace("#define BUK_FFI_BASIC_H", "#define BUK_FFI_BASIC_H\n#include <stddef.h>")
+                .Replace("#endif", "const int *identity_slice(const int *values, size_t count);\n\n#endif")
+        )
+
         let output = Path.Combine(root, "src", "Basic.buk")
-        FfiBindgen.generate header "Basic.Raw" "basic" output |> Helpers.get |> ignore
-        File.AppendAllText(output, "export func Marker(): i32 { return 0; }\n")
+
+        File.WriteAllText(
+            output,
+            "@link(basic) module Main; export extern unsafe func identity_slice(Ptr[C.Int] values, C.Size count): Ptr[C.Int]; export func Rebuild(Span[C.Int] values): usize { unsafe \"the treaty preserves this readable buffer and bounded extent\" { let returned = identity_slice(values.AsPointer(), C.Size.From(values.Count())); let rebuilt = Span.FromRaw(returned, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }\n"
+        )
 
         let identity =
             File.ReadAllBytes header
@@ -1317,7 +1558,7 @@ root = "src"
 
         File.WriteAllText(
             Path.Combine(root, "vendor", "basic.treaty.json"),
-            $"""{{"schemaVersion":"buk.ffi-treaty.v1","symbol":"add_point","target":"x86_64-pc-windows-msvc","facts":[{{"kind":"parameter-nullability","parameter":0,"value":"nonnull","evidence":{{"kind":"header","anchor":"basic","authority":"clang","identity":"{identity}"}}}},{{"kind":"blocking","value":"nonblocking","evidence":{{"kind":"header","anchor":"basic","authority":"clang","identity":"{identity}"}}}}]}}"""
+            $"""{{"schemaVersion":"buk.ffi-treaty.v1","symbol":"identity_slice","target":"x86_64-pc-windows-msvc","facts":[{{"kind":"parameter-nullability","parameter":0,"value":"nonnull","evidence":{{"kind":"header","anchor":"basic","authority":"clang","identity":"{identity}"}}}},{{"kind":"result-nullability","value":"nonnull","evidence":{{"kind":"header","anchor":"basic","authority":"clang","identity":"{identity}"}}}},{{"kind":"result-ownership","value":"borrowed","evidence":{{"kind":"header","anchor":"basic","authority":"clang","identity":"{identity}"}}}},{{"kind":"borrowed-backing","value":"values","evidence":{{"kind":"treaty","anchor":"basic","authority":"audit","identity":"{identity}"}}}},{{"kind":"result-pointer-provenance","backing":0,"length":1,"evidence":{{"kind":"treaty","anchor":"basic","authority":"audit","identity":"{identity}"}}}},{{"kind":"blocking","value":"nonblocking","evidence":{{"kind":"header","anchor":"basic","authority":"clang","identity":"{identity}"}}}}]}}"""
         )
 
         let manifest = Path.Combine(root, "buk.toml")
@@ -1326,12 +1567,13 @@ root = "src"
             manifest,
             """[package]
 name = "basic_raw"
-kind = "library"
+kind = "executable"
 root = "src"
+entry = "src/Basic.buk"
 
 [unsafe]
 raw_ffi = "audited"
-raw_ffi_modules = ["Basic.Raw"]
+raw_ffi_modules = ["Main"]
 
 [native.basic]
 headers = ["vendor/basic.h"]
@@ -1349,7 +1591,8 @@ name = "Kernel32.lib"
         Service.grantResolvedAuthority manifest [ "basic_raw" ] |> Helpers.get |> ignore
 
         let verified = Service.verifyFfiTreaties manifest |> Helpers.get
-        Assert.Contains("add_point\tbasic\tNonBlocking\tbasic.treaty.json", verified)
+        Assert.Contains("identity_slice\tbasic\tNonBlocking\tbasic.treaty.json", verified)
+        Service.emitMir manifest |> Helpers.get |> ignore
 
         File.AppendAllText(header, "\n/* evidence changed */\n")
 

@@ -553,7 +553,23 @@ module internal MirCore =
         let validImportedFunctions =
             body.ImportedFunctions
             |> List.forall (fun function' ->
-                Map.tryFind function'.FunctionId authority.ConcurrencyPrimitives = Some function'.ConcurrencyPrimitive
+                let validFfiProvenance =
+                    match function'.Ffi |> Option.bind _.ResultProvenance with
+                    | None -> true
+                    | Some proof ->
+                        match function'.Ffi with
+                        | Some ffi ->
+                            ffi.RawFfiAuthenticated
+                            && ffi.TreatyIdentity |> Option.exists (System.String.IsNullOrWhiteSpace >> not)
+                            && proof.BackingParameter >= 0
+                            && proof.BackingParameter < function'.ParameterTypes.Length
+                            && proof.LengthParameter >= 0
+                            && proof.LengthParameter < function'.ParameterTypes.Length
+                        | None -> false
+
+                validFfiProvenance
+                && Map.tryFind function'.FunctionId authority.ConcurrencyPrimitives = Some
+                    function'.ConcurrencyPrimitive
                 && Map.tryFind function'.FunctionId authority.RuntimeLinks = Some function'.RuntimeLinkRole)
 
         let validCExports =
@@ -672,8 +688,9 @@ module internal MirCore =
             | MirTransfer(_, _, nested)
             | MirOpaquePack(_, nested)
             | MirErasedPack(_, _, nested)
-            | MirUnary((MirPointerReinterpret | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
+            | MirUnary((MirPointerReinterpret | MirViewFromRaw | MirMutViewFromRaw | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
                        nested) -> place projections nested
+            | MirBinary(nested, (MirSpanFromRaw | MirMutableSpanFromRaw), _) -> place projections nested
             | _ -> None
 
         let fieldNames =
@@ -770,7 +787,8 @@ module internal MirCore =
                         mode))
             | None ->
                 match value.Kind with
-                | MirBinary(source, (MirSpanPrefix | MirFixedArrayIndex), _) -> origin source
+                | MirBinary(source, (MirSpanPrefix | MirSpanFromRaw | MirMutableSpanFromRaw | MirFixedArrayIndex), _) ->
+                    origin source
                 | _ ->
                     match Map.tryFind value.Type typeDefinitions with
                     | Some definition when definition.Kind = MirViewStruct ->
@@ -783,6 +801,7 @@ module internal MirCore =
                 |> List.choose (function
                     | SharedBorrow({ Root = ResultRoot; Path = [] }, [ source ]) -> Some source
                     | ExclusiveBorrow({ Root = ResultRoot; Path = [] }, source) -> Some source
+                    | BackedBy({ Root = ResultRoot; Path = [] }, [ source ]) -> Some source
                     | _ -> None)
 
             match source with
@@ -842,8 +861,9 @@ module internal MirCore =
 
         let stableCompilerBorrow (value: MirValue) =
             match value.Kind with
-            | MirUnary((MirPointerReinterpret | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
+            | MirUnary((MirPointerReinterpret | MirViewFromRaw | MirMutViewFromRaw | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
                        _) -> true
+            | MirBinary(_, (MirSpanFromRaw | MirMutableSpanFromRaw), _) -> true
             | _ -> false
 
         let mutable changed = true
@@ -1091,7 +1111,7 @@ module internal MirCore =
                     |> Option.bind (fun path ->
                         facts { Root = ResultRoot; Path = [] } nested
                         |> Option.map (projectFacts target path)))
-            | MirBinary(source, MirSpanPrefix, _) ->
+            | MirBinary(source, (MirSpanPrefix | MirSpanFromRaw | MirMutableSpanFromRaw), _) ->
                 joinedOrigin source |> Option.map (List.map (fun origin -> target, origin))
             | MirBinary(source, operation, _) when
                 operation = MirSpanGetChecked
@@ -1262,7 +1282,7 @@ module internal MirCore =
                     |> Option.bind (fun path ->
                         sourceFacts { Root = ResultRoot; Path = [] } nested
                         |> Option.map (projectFacts target path)))
-            | MirBinary(source, MirSpanPrefix, _) ->
+            | MirBinary(source, (MirSpanPrefix | MirSpanFromRaw | MirMutableSpanFromRaw), _) ->
                 joinedOrigin source |> Option.map (List.map (fun origin -> target, origin))
             | MirBinary(source, operation, _) when
                 operation = MirSpanGetChecked
@@ -1706,8 +1726,9 @@ module internal MirCore =
             | MirTransfer(_, _, nested)
             | MirOpaquePack(_, nested)
             | MirErasedPack(_, _, nested)
-            | MirUnary((MirPointerReinterpret | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
+            | MirUnary((MirPointerReinterpret | MirViewFromRaw | MirMutViewFromRaw | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
                        nested) -> place projections nested
+            | MirBinary(nested, (MirSpanFromRaw | MirMutableSpanFromRaw), _) -> place projections nested
             | _ -> None
 
         let rec appendPath typeId names place' =
@@ -2176,10 +2197,12 @@ module internal MirCore =
 
         let isCompilerKnownBorrow (value: MirValue) =
             match value.Kind with
-            | MirUnary((MirPointerReinterpret | MirBoxGet | MirBoxGetMut | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirSpanUtf8View | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirSpanNext | MirMutableSpanNext),
+            | MirUnary((MirPointerReinterpret | MirViewFromRaw | MirMutViewFromRaw | MirBoxGet | MirBoxGetMut | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirSpanUtf8View | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirSpanNext | MirMutableSpanNext),
                        _) -> true
             | MirBinary(_, operation, _) ->
                 operation = MirSpanPrefix
+                || operation = MirSpanFromRaw
+                || operation = MirMutableSpanFromRaw
                 || operation = MirPointerOffset
                 || operation = MirSpanGetChecked
                 || operation = MirMutableSpanGetChecked
@@ -2270,6 +2293,8 @@ module internal MirCore =
                     | MirUnary(MirMutableSpanAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
                     | MirUnary(MirSpanAsPointer, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
                     | MirUnary(MirMutableSpanAsPointer, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
+                    | MirUnary(MirViewFromRaw, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+                    | MirUnary(MirMutViewFromRaw, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
                     | MirUnary(MirStringAsBytes, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
                     | MirUnary(MirSpanUtf8View, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
                     | MirUnary(MirFixedArrayAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
@@ -2284,6 +2309,8 @@ module internal MirCore =
                     | MirUnary(MirSpanNext, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [ "Some" ])
                     | MirUnary(MirMutableSpanNext, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [ "Some" ])
                     | MirBinary(operand, MirSpanPrefix, _) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+                    | MirBinary(operand, MirSpanFromRaw, _) -> Some(operand, [ SharedLoan; BackingLoan ], [])
+                    | MirBinary(operand, MirMutableSpanFromRaw, _) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
                     | MirBinary(operand, MirPointerOffset, _) ->
                         let kind =
                             place [] operand
@@ -4364,6 +4391,17 @@ module internal MirCore =
                         ->
                         verify operand
                     | _ -> Error "MIR079 invalid raw pointer reinterpretation"
+                | MirUnary((MirViewFromRaw | MirMutViewFromRaw as operation), operand) ->
+                    match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
+                    | Some source, Some result when
+                        (match operation, source.Kind, result.Kind with
+                         | MirViewFromRaw, MirRawPointer(ReadPointer, payload), MirView viewed
+                         | MirMutViewFromRaw, MirRawPointer(MutablePointer, payload), MirMutView viewed ->
+                             payload = viewed
+                         | _ -> false)
+                        ->
+                        verify operand
+                    | _ -> Error "MIR083 invalid raw view reconstruction"
                 | MirUnary(MirAssumeNonNull, operand) ->
                     match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
                     | Some { Kind = MirRawPointer(NullableReadPointer, payload) },
@@ -4729,6 +4767,18 @@ module internal MirCore =
                         verify left |> Result.bind (fun () -> verify right)
                     else
                         Error "MIR073 invalid StringView checked byte access"
+                | MirBinary(left, (MirSpanFromRaw | MirMutableSpanFromRaw as operation), right) ->
+                    match Map.tryFind left.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
+                    | Some source, Some result when
+                        right.Type = builtins.USize
+                        && (match operation, source.Kind, result.Kind with
+                            | MirSpanFromRaw, MirRawPointer(ReadPointer, payload), MirSpan viewed
+                            | MirMutableSpanFromRaw, MirRawPointer(MutablePointer, payload), MirMutableSpan viewed ->
+                                payload = viewed
+                            | _ -> false)
+                        ->
+                        verify left |> Result.bind (fun () -> verify right)
+                    | _ -> Error "MIR083 invalid raw span reconstruction"
                 | MirBinary(left, MirSpanPrefix, right) ->
                     match Map.tryFind left.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
                     | Some { Kind = MirSpan payload }, Some { Kind = MirSpan result } when
@@ -11098,8 +11148,22 @@ module internal MirCore =
                                 |> List.forall (fun (index, instruction) ->
                                     validProvenanceInstruction block index instruction)))
 
+                    let rawProvenance =
+                        Provenance.verifyFunction
+                            builtins
+                            typeDefinitions
+                            (body.TypeApplications
+                             |> List.map (fun application -> application.TypeId, application)
+                             |> Map.ofList)
+                            (body.ImportedFunctions
+                             |> List.map (fun imported -> imported.FunctionId, imported)
+                             |> Map.ofList)
+                            function'
+
                     if not validAsyncPhase then
                         Error "MIR051 invalid async phase metadata"
+                    elif rawProvenance |> Result.isError then
+                        rawProvenance
                     elif
                         not validMustDropProvenance
                         || parameterLocals.Count <> function'.Parameters.Length
@@ -14449,7 +14513,7 @@ module internal MirCore =
                 block,
                 { Kind = MirUnary(MirViewRead, operand)
                   Type = expression.Type }
-            | HirUnary((HirPointerRead | HirPointerTake | HirOwnedArrayAsPointer | HirPointerReinterpret | HirAssumeNonNull | HirOutTake | HirAssumeInit | HirUninitCreate as operation),
+            | HirUnary((HirPointerRead | HirPointerTake | HirOwnedArrayAsPointer | HirPointerReinterpret | HirViewFromRaw | HirMutViewFromRaw | HirAssumeNonNull | HirOutTake | HirAssumeInit | HirUninitCreate as operation),
                        operand) ->
                 let block, operand = lowerExpression block operand
 
@@ -14459,6 +14523,8 @@ module internal MirCore =
                     | HirPointerTake -> MirPointerTake
                     | HirOwnedArrayAsPointer -> MirOwnedArrayAsPointer
                     | HirPointerReinterpret -> MirPointerReinterpret
+                    | HirViewFromRaw -> MirViewFromRaw
+                    | HirMutViewFromRaw -> MirMutViewFromRaw
                     | HirAssumeNonNull -> MirAssumeNonNull
                     | HirOutTake -> MirOutTake
                     | HirAssumeInit -> MirAssumeInit
@@ -14665,6 +14731,8 @@ module internal MirCore =
                     | HirPointerOffset -> MirPointerOffset
                     | HirStringGetByteChecked -> MirStringGetByteChecked
                     | HirSpanPrefix -> MirSpanPrefix
+                    | HirSpanFromRaw -> MirSpanFromRaw
+                    | HirMutableSpanFromRaw -> MirMutableSpanFromRaw
                     | HirSpanGetChecked -> MirSpanGetChecked
                     | HirMutableSpanGetChecked -> MirMutableSpanGetChecked
                     | HirMutableSpanGetMutChecked -> MirMutableSpanGetMutChecked

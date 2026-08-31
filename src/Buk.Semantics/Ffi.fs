@@ -67,6 +67,7 @@ type UnsafeCategory =
     | RawPointerDeref
     | RawPointerArithmetic
     | PointerReinterpret
+    | RawViewReconstruction
     | AssumeNonNull
     | OutPointerTake
     | UncheckedIndex
@@ -195,6 +196,7 @@ type TreatyFact =
     | ResultOwnership of OwnershipDisposition
     | InitializesOut of int * string
     | BufferLength of int * int
+    | ResultPointerProvenance of backingParameter: int * lengthParameter: int
     | BorrowedBacking of string
     | TreatyInvalidatedBy of string
     | TreatyRetainedUntil of string
@@ -261,6 +263,7 @@ module Ffi =
         | RawPointerDeref -> "raw_pointer_deref"
         | RawPointerArithmetic -> "raw_pointer_arithmetic"
         | PointerReinterpret -> "pointer_reinterpret"
+        | RawViewReconstruction -> "raw_view_reconstruction"
         | AssumeNonNull -> "assume_nonnull"
         | OutPointerTake -> "out_pointer_take"
         | UncheckedIndex -> "unchecked_index"

@@ -2234,6 +2234,155 @@ export func Main(in: Allocator storage): i32
                 | _ -> false
         )
 
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "MIR"); Trait("Category", "FFI")>]
+    member _.``raw reconstruction is source-free and forged lineage rejects``() =
+        let context = SemanticContext.create ()
+        let builtins = SemanticContext.builtins context
+
+        let bound =
+            Text.admit
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes
+                    "module Model.Raw; export func Rebuild[T](Span[T] values): usize [noalloc, no_panic, no_trap] { unsafe \"the pointer and count come from this live span\" { let pointer = values.AsPointer(); let rebuilt = Span.FromRaw(pointer, values.Count()); return rebuilt.Count(); } }")
+            |> ProjectionFixture.get
+            |> Parser.parse
+            |> Binding.bindModule context
+            |> ProjectionFixture.get
+
+        let preliminary =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                builtins
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let rebuild = preliminary.Declarations |> List.find (_.Name >> (=) "Rebuild")
+
+        let capsule =
+            preliminary.Generics |> List.find (_.Hash >> (=) rebuild.GenericCapsule.Value)
+
+        let rec nodes node =
+            node :: (node.Children |> List.collect nodes)
+
+        let bodyNodes = capsule.Definitions |> List.collect (_.Body >> List.collect nodes)
+        Assert.Contains(bodyNodes, fun node -> node.Kind = "unary.span-as-pointer")
+        Assert.Contains(bodyNodes, fun node -> node.Kind = "binary.span-from-raw")
+
+        let host = Buk.Project.Target.admittedHost () |> ProjectionFixture.get
+
+        let target =
+            Projection.publicAbiTypeKeys preliminary.Declarations preliminary.TypeApplications preliminary.FixedArrays
+            |> Set.toList
+            |> List.map (fun key ->
+                let name = StableKey.value key
+
+                key,
+                if name.Contains("/Span", StringComparison.Ordinal) then
+                    { Size = 16; Alignment = 8 }
+                elif name.Contains("/Ptr", StringComparison.Ordinal) then
+                    { Size = 8; Alignment = 8 }
+                else
+                    { Size = 0; Alignment = 1 })
+            |> Projection.targetOverlay host.Triple 64
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                builtins
+                bound
+                [ target ]
+                None
+                None
+            |> ProjectionFixture.get
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-provenance-projection-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        let load name input =
+            let path = Path.Combine(root, name + ".bki")
+
+            Projection.emit ProjectionFixture.trust path input
+            |> ProjectionFixture.get
+            |> ignore
+
+            Service.loadSourceFreeDependency
+                ProjectionFixture.verifier
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                path
+
+        let compile name input =
+            let dependency = load name input |> ProjectionFixture.get
+
+            Service.compileSourceFreeConsumer
+                host
+                (SourceFileId.create 2)
+                (Encoding.UTF8.GetBytes
+                    "module Main; import Model.Raw.{Rebuild}; export func Main(): i32 { let values = [40, 2]; let span = values.AsSpan(); if Rebuild(span) == 2 { return 42; } return 0; }")
+                [ rebuild.DeclarationKey ]
+                dependency
+
+        try
+            compile "valid" projected
+            |> ProjectionFixture.get
+            |> _.Artifact.ObjectBytes
+            |> Assert.NotEmpty
+
+            let rec forge (node: GenericHirNode) =
+                if node.Kind = "unary.span-as-pointer" then
+                    { node with
+                        Kind = "local"
+                        Numbers = node.Children.Head.Numbers
+                        Children = [] }
+                else
+                    { node with
+                        Children = node.Children |> List.map forge }
+
+            let forgedCapsule =
+                { capsule with
+                    Definitions =
+                        capsule.Definitions
+                        |> List.map (fun definition ->
+                            { definition with
+                                Body = definition.Body |> List.map forge }) }
+                |> Projection.rehashGenericCapsule
+
+            let forged =
+                { projected with
+                    Generics =
+                        projected.Generics
+                        |> List.map (fun generic ->
+                            if generic.Hash = capsule.Hash then
+                                forgedCapsule
+                            else
+                                generic)
+                    Declarations =
+                        projected.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.GenericCapsule = Some capsule.Hash then
+                                { declaration with
+                                    GenericCapsule = Some forgedCapsule.Hash }
+                            else
+                                declaration) }
+
+            match compile "forged" forged with
+            | Error(ConsumerVerification message) ->
+                Assert.True(
+                    message.Contains("HIR", StringComparison.Ordinal)
+                    || message.Contains("MIR083", StringComparison.Ordinal),
+                    message
+                )
+            | result -> failwithf "expected forged provenance rejection, got %A" result
+        finally
+            Directory.Delete(root, true)
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``real bound package projects and compiles source-free through stable contracts``() =
         let context = SemanticContext.create ()
