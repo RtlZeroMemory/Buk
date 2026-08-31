@@ -4,13 +4,23 @@ module Std.Sys.Scheduling;
 @callconv(.WinApi) export extern unsafe func SwitchToThread(): i32 [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func Sleep(u32 milliseconds): C.Void [noalloc, no_panic, no_trap];
 
-export func YieldThread(): bool [noalloc, no_panic, no_trap]
+export func YieldThread(): bool
 {
     unsafe "SwitchToThread has no memory preconditions" { return SwitchToThread() != 0; }
 }
 
-export func SleepMilliseconds(u32 milliseconds) [noalloc, no_panic, no_trap]
+export func SleepMilliseconds(u32 milliseconds)
 {
-    unsafe "Sleep blocks only the calling Windows thread for the requested duration" { Sleep(milliseconds); }
-    return;
+    unsafe "Sleep treats DWORD max as INFINITE, so the finite maximum is split into two waits"
+    {
+        if milliseconds == 4294967295
+        {
+            Sleep(4294967294);
+            Sleep(1);
+        }
+        else
+        {
+            Sleep(milliseconds);
+        }
+    }
 }

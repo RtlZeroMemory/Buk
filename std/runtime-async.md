@@ -84,7 +84,8 @@ Operation[Result[T,E]] data and adapters may try it.
 
 `Operation[Result[T,E]]` is permanent public semantics, not temporary async
 lowering. Operation completion is data and Result is outcome data. Only
-`try take completion` deliberately converts it to typed failure control;
+`try completion` deliberately converts it to typed failure control and owns any
+required Result consumption;
 changing this public surface to failure control is an API break.
 
 Operation is MoveOnly/MustDrop. Await and CancelAndDrain are consuming terminal
@@ -107,7 +108,7 @@ Awaitable byte IO uses registered IoBuffer:
         in: arena);
     let raw: Operation[Result[usize, SocketError]] = socket.BeginRead(buffer);
     let completion = await raw;
-    let count = try take completion;
+    let count = try completion;
 
 It holds backing loans and blocks invalid reset/rewind/cleanup/transfer.
 

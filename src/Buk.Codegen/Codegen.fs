@@ -76,6 +76,88 @@ type SharedControlBlockPlan =
       ContextWordIndex: uint32
       PayloadIndex: uint32 }
 
+type NativeThreadOutcomePlan =
+    { OutcomeType: TypeId
+      CompletedCase: CaseId
+      CompletedValueField: FieldId
+      FailedCase: CaseId
+      FailedErrorField: FieldId
+      PanickedCase: CaseId
+      PanickedReportField: FieldId }
+
+type NativeThreadHandlePlan =
+    { HandleType: TypeId
+      HandleStorageField: FieldId
+      StorageType: TypeId
+      NativeField: FieldId
+      StateField: FieldId
+      Outcome: NativeThreadOutcomePlan }
+
+type NativeThreadSpawnPlan =
+    { SpawnType: TypeId
+      WorkType: TypeId
+      StartedCase: CaseId
+      StartedHandleField: FieldId
+      NotStartedCase: CaseId
+      NotStartedFailureField: FieldId
+      FailureType: TypeId
+      FailureWorkField: FieldId
+      FailureErrorField: FieldId
+      HandleType: TypeId }
+
+type NativeThreadScopeSpawnPlan =
+    { ScopeType: TypeId
+      ScopeCapacityField: FieldId
+      ScopeAcceptedField: FieldId
+      SpawnType: TypeId
+      WorkType: TypeId
+      StartedCase: CaseId
+      StartedHandleField: FieldId
+      CapacityCase: CaseId
+      CapacityWorkField: FieldId
+      HandleType: TypeId }
+
+type NativeThreadRuntimePlan =
+    { StartFunctionId: FunctionId
+      JoinFunctionId: FunctionId
+      NativeHandleType: TypeId
+      StartResultType: TypeId
+      StartedCase: CaseId
+      StartedHandleField: FieldId
+      FailedCase: CaseId
+      FailedErrorField: FieldId
+      Handles: Map<TypeId, NativeThreadHandlePlan>
+      Spawns: Map<TypeId, NativeThreadSpawnPlan>
+      ScopeSpawns: Map<TypeId, NativeThreadScopeSpawnPlan> }
+
+type private RuntimeLinkFunction =
+    { Role: RuntimeLinkRole
+      FunctionId: FunctionId
+      OwnerTypeId: TypeId option
+      IsCleanup: bool
+      HasReceiver: bool
+      UnsafeCallerObligation: bool
+      CompilerPrimitive: CompilerPrimitive option
+      ConcurrencyPrimitive: ConcurrencyPrimitive option
+      Ffi: bool
+      ParameterRoles: ParameterRole list
+      ParameterModes: PassingMode list
+      ParameterTypes: TypeId list
+      ResultType: TypeId
+      FailureType: TypeId option
+      Execution: ExecutionKind }
+
+type private NativeThreadUse =
+    | NativeSpawnUse of spawnType: TypeId * workType: TypeId * resultType: TypeId * failureType: TypeId option
+    | NativeJoinUse of handleType: TypeId * outcomeType: TypeId * cleanupJoin: bool
+    | NativeScopeSpawnUse of
+        scopeType: TypeId *
+        spawnType: TypeId *
+        workType: TypeId *
+        resultType: TypeId *
+        failureType: TypeId option
+    | InvalidNativeThreadUse
+
 type LayoutPlan =
     { TypeName: string
       Size: int
@@ -92,6 +174,7 @@ type AbiPlan =
       ReturnType: string
       CallingConvention: string
       PanicExitCode: int32
+      NativeThread: NativeThreadRuntimePlan option
       FunctionExits: PlannedFunctionExit list
       ForeignFunctions: PlannedForeignFunction list
       Target: TargetIdentity }
@@ -172,7 +255,11 @@ module Abi =
     let private alignUp value alignment =
         ((value + alignment - 1) / alignment) * alignment
 
-    let private layoutTypes builtins (mir: UncheckedMir) : Result<PlannedTypeLayout list, string> =
+    let private cScalarSizeAndAlignment target scalar =
+        Ffi.scalarLayout target scalar
+        |> Result.map (fun layout -> layout.CSize, layout.CAlignment)
+
+    let private layoutTypes target builtins (mir: UncheckedMir) : Result<PlannedTypeLayout list, string> =
         let symbolicTypes =
             HashSet<TypeId>(
                 (mir.TypeTemplates
@@ -237,20 +324,16 @@ module Abi =
                 || typeId = builtins.CBool
             then
                 Ok(1, 1)
-            elif
-                typeId = builtins.CShort
-                || typeId = builtins.CUShort
-                || typeId = builtins.CWChar
-            then
+            elif typeId = builtins.CShort || typeId = builtins.CUShort then
                 Ok(2, 2)
-            elif
-                typeId = builtins.CInt
-                || typeId = builtins.CUInt
-                || typeId = builtins.CLong
-                || typeId = builtins.CULong
-                || typeId = builtins.CFloat
-            then
+            elif typeId = builtins.CInt || typeId = builtins.CUInt || typeId = builtins.CFloat then
                 Ok(4, 4)
+            elif typeId = builtins.CLong then
+                cScalarSizeAndAlignment target CScalar.CLong
+            elif typeId = builtins.CULong then
+                cScalarSizeAndAlignment target CScalar.CULong
+            elif typeId = builtins.CWChar then
+                cScalarSizeAndAlignment target CScalar.CWChar
             elif
                 typeId = builtins.CLongLong
                 || typeId = builtins.CULongLong
@@ -630,12 +713,97 @@ module Abi =
                 (Ok [])
             |> Result.map List.rev
 
+    let private nativeThreadUses (body: UncheckedMir) =
+        let rec uses cleanupJoin (value: MirValue) =
+            let current =
+                match value.Kind with
+                | MirUnary(MirThreadSpawn _, ({ Kind = MirClosedThunk(_, _, resultType, failureType) } as work)) ->
+                    [ NativeSpawnUse(value.Type, work.Type, resultType, failureType) ]
+                | MirUnary(MirThreadSpawn _, _) -> [ InvalidNativeThreadUse ]
+                | MirUnary(MirThreadJoin _, handle) -> [ NativeJoinUse(handle.Type, value.Type, cleanupJoin) ]
+                | MirBinary(scope,
+                            MirThreadScopeSpawn _,
+                            ({ Kind = MirClosedThunk(_, _, resultType, failureType) } as work)) ->
+                    [ NativeScopeSpawnUse(scope.Type, value.Type, work.Type, resultType, failureType) ]
+                | MirBinary(_, MirThreadScopeSpawn _, _) -> [ InvalidNativeThreadUse ]
+                | _ -> []
+
+            let many values =
+                values |> List.collect (uses cleanupJoin)
+
+            current
+            @ (match value.Kind with
+               | MirCall(_, values)
+               | MirInterfaceCall(_, _, _, values)
+               | MirAtomicOperation(_, values)
+               | MirFixedArrayValue values
+               | MirSumCase(_, _, values) -> many values
+               | MirCallableCall(callable, values) -> many (callable :: values)
+               | MirClosedThunk(_, captures, _, _)
+               | MirProduct(_, captures) -> captures |> List.map snd |> many
+               | MirTransfer(_, _, nested)
+               | MirPass(_, _, _, _, nested)
+               | MirOpaquePack(_, nested)
+               | MirErasedPack(_, _, nested)
+               | MirUnary(_, nested)
+               | MirField(nested, _)
+               | MirCaseTest(nested, _)
+               | MirCasePayload(nested, _, _)
+               | MirAwait nested
+               | MirFixedArrayRepeat(nested, _) -> uses cleanupJoin nested
+               | MirBinary(left, _, right) -> many [ left; right ]
+               | _ -> [])
+
+        body.Functions
+        |> List.collect (fun function' ->
+            let cleanupJoin =
+                function'.IsCleanup && function'.ConcurrencyPrimitive = Some NativeThreadJoin
+
+            function'.Blocks
+            |> List.collect (fun block ->
+                let instruction =
+                    function
+                    | MirStoreLocal(_, value)
+                    | MirStoreField(_, _, value)
+                    | MirEvaluate value -> uses cleanupJoin value
+                    | _ -> []
+
+                let terminator =
+                    function
+                    | Some(MirReturn value)
+                    | Some(MirFail value)
+                    | Some(MirBranch(value, _, _))
+                    | Some(MirTryResult(value, _, _, _, _)) -> uses cleanupJoin value
+                    | Some(MirInvoke(_, values, _, _))
+                    | Some(MirInvokeNoPanic(_, values, _))
+                    | Some(MirInvokePanic(_, values, _, _))
+                    | Some(MirInvokeFailurePanic(_, values, _, _, _))
+                    | Some(MirInterfaceInvoke(_, _, _, values, _, _))
+                    | Some(MirInterfaceInvokePanic(_, _, _, values, _, _))
+                    | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _))
+                    | Some(MirBoxCreate(_, _, values, _, _))
+                    | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values |> List.collect (uses cleanupJoin)
+                    | Some(MirCallableInvoke(callable, values, _, _, _)) ->
+                        (callable :: values) |> List.collect (uses cleanupJoin)
+                    | Some(MirListReserve(left, right, _, _))
+                    | Some(MirSystemListReserve(left, right, _, _))
+                    | Some(MirSmallListAdd(left, right, _, _))
+                    | Some(MirCheckedBinary(left, _, right, _, _)) ->
+                        [ left; right ] |> List.collect (uses cleanupJoin)
+                    | Some(MirSmallListSet(receiver, index, value, _, _)) ->
+                        [ receiver; index; value ] |> List.collect (uses cleanupJoin)
+                    | Some(MirCheckedRefCount(_, value, _, _, _)) -> uses cleanupJoin value
+                    | _ -> []
+
+                (block.Instructions |> List.collect instruction) @ terminator block.Terminator))
+
     let plan target mir =
         match Target.classifyCodegen target with
         | None -> Error $"ABI001 unsupported target '{target.Triple}'"
         | Some targetKind ->
             let body = Pipeline.value mir
             let builtins = Pipeline.builtins mir
+            let threadTemplates = Pipeline.nativeThreadTemplates mir
 
             let mutable panicFunctions =
                 body.Functions
@@ -684,13 +852,381 @@ module Abi =
                 changed <- next <> panicFunctions
                 panicFunctions <- next
 
-            layoutTypes builtins body
+            layoutTypes target builtins body
             |> Result.bind (fun layouts ->
                 let definitions =
                     body.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
 
                 let fixedArrays =
                     body.FixedArrays |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+                let runtimeLinks =
+                    [ yield!
+                          body.Functions
+                          |> List.choose (fun function' ->
+                              function'.RuntimeLinkRole
+                              |> Option.map (fun role ->
+                                  { Role = role
+                                    FunctionId = function'.FunctionId
+                                    OwnerTypeId = function'.OwnerTypeId
+                                    IsCleanup = function'.IsCleanup
+                                    HasReceiver = function'.HasReceiver
+                                    UnsafeCallerObligation = function'.UnsafeCallerObligation
+                                    CompilerPrimitive = function'.CompilerPrimitive
+                                    ConcurrencyPrimitive = function'.ConcurrencyPrimitive
+                                    Ffi = false
+                                    ParameterRoles = function'.Parameters |> List.map _.Role
+                                    ParameterModes = function'.Parameters |> List.map _.Mode
+                                    ParameterTypes = function'.Parameters |> List.map _.Type
+                                    ResultType = function'.ResultType
+                                    FailureType = function'.FailureType
+                                    Execution = function'.Execution }))
+                      yield!
+                          body.ImportedFunctions
+                          |> List.choose (fun function' ->
+                              function'.RuntimeLinkRole
+                              |> Option.map (fun role ->
+                                  { Role = role
+                                    FunctionId = function'.FunctionId
+                                    OwnerTypeId = function'.OwnerTypeId
+                                    IsCleanup = function'.IsCleanup
+                                    HasReceiver = function'.HasReceiver
+                                    UnsafeCallerObligation = function'.UnsafeCallerObligation
+                                    CompilerPrimitive = None
+                                    ConcurrencyPrimitive = function'.ConcurrencyPrimitive
+                                    Ffi = function'.Ffi.IsSome
+                                    ParameterRoles = function'.ParameterRoles
+                                    ParameterModes = function'.ParameterModes
+                                    ParameterTypes = function'.ParameterTypes
+                                    ResultType = function'.ResultType
+                                    FailureType = function'.FailureType
+                                    Execution = function'.Execution })) ]
+
+                let nativeUses = nativeThreadUses body
+
+                let nativeThreadPlan =
+                    if nativeUses.IsEmpty then
+                        Ok None
+                    else
+                        let exact role =
+                            runtimeLinks |> List.filter (_.Role >> (=) role) |> List.tryExactlyOne
+
+                        let nativeLinks =
+                            runtimeLinks
+                            |> List.filter (fun function' ->
+                                function'.Role = NativeThreadStartSupport
+                                || function'.Role = NativeThreadJoinSupport)
+
+                        let one (values: Set<TypeId>) =
+                            values |> Set.toList |> List.tryExactlyOne
+
+                        let hasSpawnUse =
+                            nativeUses
+                            |> List.exists (function
+                                | NativeSpawnUse _ -> true
+                                | _ -> false)
+
+                        let hasScopeUse =
+                            nativeUses
+                            |> List.exists (function
+                                | NativeScopeSpawnUse _ -> true
+                                | _ -> false)
+
+                        let required needed values =
+                            if needed then one values else Some builtins.Unit
+
+                        match
+                            required hasSpawnUse threadTemplates.SpawnTypeTemplates,
+                            one threadTemplates.HandleTypeTemplates,
+                            one threadTemplates.OutcomeTypeTemplates,
+                            required hasScopeUse threadTemplates.ScopeTypeTemplates,
+                            required hasScopeUse threadTemplates.ScopeSpawnTypeTemplates,
+                            exact NativeThreadStartSupport,
+                            exact NativeThreadJoinSupport
+                        with
+                        | Some spawnTypeTemplate,
+                          Some handleTypeTemplate,
+                          Some outcomeTypeTemplate,
+                          Some scopeTypeTemplate,
+                          Some scopeSpawnTypeTemplate,
+                          Some start,
+                          Some join when nativeLinks.Length = 2 ->
+                            let common (function': RuntimeLinkFunction) =
+                                function'.OwnerTypeId.IsNone
+                                && not function'.IsCleanup
+                                && not function'.HasReceiver
+                                && not function'.UnsafeCallerObligation
+                                && function'.CompilerPrimitive.IsNone
+                                && function'.ConcurrencyPrimitive.IsNone
+                                && not function'.Ffi
+                                && function'.FailureType.IsNone
+                                && function'.Execution = Direct
+
+                            let nullableVoid typeId =
+                                match Map.tryFind typeId definitions with
+                                | Some { Kind = MirRawPointer(NullableMutablePointer, payload) } ->
+                                    payload = builtins.CVoid
+                                | _ -> false
+
+                            let applications =
+                                body.TypeApplications
+                                |> List.map (fun application -> application.TypeId, application)
+                                |> Map.ofList
+
+                            let instantiation template arguments =
+                                body.TypeApplications
+                                |> List.filter (fun application ->
+                                    application.TemplateTypeId = template
+                                    && application.Arguments = arguments
+                                    && application.Concrete)
+                                |> List.tryExactlyOne
+
+                            let outcomePlan resultType failureType =
+                                match instantiation outcomeTypeTemplate [ resultType; failureType ] with
+                                | Some application ->
+                                    match Map.tryFind application.TypeId definitions with
+                                    | Some { Kind = MirUnion
+                                             Cases = [ completed; failed; panicked ] } ->
+                                        match completed.Fields, failed.Fields, panicked.Fields with
+                                        | [ completedValue ], [ failedError ], [ panickedReport ] when
+                                            completedValue.Type = resultType
+                                            && failedError.Type = failureType
+                                            && panickedReport.Type = builtins.I32
+                                            ->
+                                            Ok
+                                                { OutcomeType = application.TypeId
+                                                  CompletedCase = completed.CaseId
+                                                  CompletedValueField = completedValue.FieldId
+                                                  FailedCase = failed.CaseId
+                                                  FailedErrorField = failedError.FieldId
+                                                  PanickedCase = panicked.CaseId
+                                                  PanickedReportField = panickedReport.FieldId }
+                                        | _ -> Error "ABI016 invalid native Thread outcome cases"
+                                    | _ -> Error "ABI016 invalid native Thread outcome contract"
+                                | None -> Error "ABI016 invalid native Thread outcome instantiation"
+
+                            let handlePlan nativeHandleType resultType failureType handleType =
+                                match Map.tryFind handleType applications, Map.tryFind handleType definitions with
+                                | Some application,
+                                  Some { Kind = MirOpaque storageType
+                                         MoveOnlyRoot = true
+                                         MustDropRoot = true
+                                         Fields = [ handleStorageField ] } when
+                                    application.TemplateTypeId = handleTypeTemplate
+                                    && application.Concrete
+                                    && application.Arguments = [ resultType; failureType ]
+                                    && handleStorageField.Type = storageType
+                                    ->
+                                    match Map.tryFind storageType definitions with
+                                    | Some { Kind = MirStruct
+                                             Fields = [ nativeField; stateField ] } when
+                                        nativeField.Type = nativeHandleType && nullableVoid stateField.Type
+                                        ->
+                                        outcomePlan resultType failureType
+                                        |> Result.map (fun outcome ->
+                                            { HandleType = handleType
+                                              HandleStorageField = handleStorageField.FieldId
+                                              StorageType = storageType
+                                              NativeField = nativeField.FieldId
+                                              StateField = stateField.FieldId
+                                              Outcome = outcome })
+                                    | _ -> Error "ABI016 invalid native Thread handle storage contract"
+                                | _ -> Error "ABI016 invalid native Thread handle contract"
+
+                            let spawnPlan nativeHandleType spawnType workType resultType failureType =
+                                let failureType = defaultArg failureType builtins.Unit
+
+                                match Map.tryFind spawnType applications, Map.tryFind spawnType definitions with
+                                | Some application,
+                                  Some { Kind = MirUnion
+                                         Cases = [ started; notStarted ] } when
+                                    application.TemplateTypeId = spawnTypeTemplate
+                                    && application.Concrete
+                                    && application.Arguments = [ resultType; failureType; workType ]
+                                    ->
+                                    match started.Fields, notStarted.Fields with
+                                    | [ startedHandle ], [ notStartedFailure ] ->
+                                        match
+                                            Map.tryFind notStartedFailure.Type applications,
+                                            Map.tryFind notStartedFailure.Type definitions
+                                        with
+                                        | Some failureApplication,
+                                          Some { Kind = MirStruct
+                                                 Fields = [ failureWork; failureError ] } when
+                                            failureApplication.Concrete
+                                            && failureApplication.Arguments = [ workType ]
+                                            && failureWork.Type = workType
+                                            && failureError.Type = builtins.I32
+                                            ->
+                                            handlePlan nativeHandleType resultType failureType startedHandle.Type
+                                            |> Result.map (fun handle ->
+                                                { SpawnType = spawnType
+                                                  WorkType = workType
+                                                  StartedCase = started.CaseId
+                                                  StartedHandleField = startedHandle.FieldId
+                                                  NotStartedCase = notStarted.CaseId
+                                                  NotStartedFailureField = notStartedFailure.FieldId
+                                                  FailureType = notStartedFailure.Type
+                                                  FailureWorkField = failureWork.FieldId
+                                                  FailureErrorField = failureError.FieldId
+                                                  HandleType = startedHandle.Type },
+                                                handle)
+                                        | _ -> Error "ABI016 invalid native Thread start-failure contract"
+                                    | _ -> Error "ABI016 invalid native Thread spawn cases"
+                                | _ -> Error "ABI016 invalid native Thread spawn contract"
+
+                            let scopeSpawnPlan nativeHandleType scopeType spawnType workType resultType failureType =
+                                let failureType = defaultArg failureType builtins.Unit
+
+                                match
+                                    Map.tryFind scopeType applications,
+                                    Map.tryFind scopeType definitions,
+                                    Map.tryFind spawnType applications,
+                                    Map.tryFind spawnType definitions
+                                with
+                                | Some scopeApplication,
+                                  Some { Kind = MirStruct
+                                         MoveOnlyRoot = true
+                                         MustDropRoot = true
+                                         Fields = [ _; capacityField; acceptedField ] },
+                                  Some application,
+                                  Some { Kind = MirUnion
+                                         Cases = [ started; capacity ] } when
+                                    scopeApplication.TemplateTypeId = scopeTypeTemplate
+                                    && scopeApplication.Arguments = [ failureType ]
+                                    && scopeApplication.Concrete
+                                    && application.TemplateTypeId = scopeSpawnTypeTemplate
+                                    && application.Concrete
+                                    && capacityField.Type = builtins.USize
+                                    && acceptedField.Type = builtins.USize
+                                    && application.Arguments = [ resultType; failureType; workType ]
+                                    ->
+                                    match started.Fields, capacity.Fields with
+                                    | [ startedHandle ], [ capacityWork ] when capacityWork.Type = workType ->
+                                        handlePlan nativeHandleType resultType failureType startedHandle.Type
+                                        |> Result.map (fun handle ->
+                                            { ScopeType = scopeType
+                                              ScopeCapacityField = capacityField.FieldId
+                                              ScopeAcceptedField = acceptedField.FieldId
+                                              SpawnType = spawnType
+                                              WorkType = workType
+                                              StartedCase = started.CaseId
+                                              StartedHandleField = startedHandle.FieldId
+                                              CapacityCase = capacity.CaseId
+                                              CapacityWorkField = capacityWork.FieldId
+                                              HandleType = startedHandle.Type },
+                                            handle)
+                                    | _ -> Error "ABI016 invalid native Thread scope-spawn cases"
+                                | _ -> Error "ABI016 invalid native Thread scope-spawn contract"
+
+                            let addExact key value values =
+                                match Map.tryFind key values with
+                                | None -> Ok(Map.add key value values)
+                                | Some existing when existing = value -> Ok values
+                                | Some _ -> Error "ABI016 conflicting native Thread instantiation contract"
+
+                            let highLevelPlans nativeHandleType =
+                                nativeUses
+                                |> List.fold
+                                    (fun state use' ->
+                                        state
+                                        |> Result.bind (fun (handles, spawns, scopeSpawns) ->
+                                            match use' with
+                                            | NativeSpawnUse(spawnType, workType, resultType, failureType) ->
+                                                spawnPlan nativeHandleType spawnType workType resultType failureType
+                                                |> Result.bind (fun (spawn, handle) ->
+                                                    addExact handle.HandleType handle handles
+                                                    |> Result.bind (fun handles ->
+                                                        addExact spawn.SpawnType spawn spawns
+                                                        |> Result.map (fun spawns -> handles, spawns, scopeSpawns)))
+                                            | NativeJoinUse(handleType, outcomeType, cleanupJoin) ->
+                                                match Map.tryFind handleType applications with
+                                                | Some { TemplateTypeId = template
+                                                         Arguments = [ resultType; failureType ]
+                                                         Concrete = true } when template = handleTypeTemplate ->
+                                                    handlePlan nativeHandleType resultType failureType handleType
+                                                    |> Result.bind (fun handle ->
+                                                        if
+                                                            (cleanupJoin && outcomeType <> builtins.Unit)
+                                                            || (not cleanupJoin
+                                                                && outcomeType <> handle.Outcome.OutcomeType)
+                                                        then
+                                                            Error "ABI016 native Thread join outcome mismatch"
+                                                        else
+                                                            addExact handle.HandleType handle handles
+                                                            |> Result.map (fun handles ->
+                                                                handles, spawns, scopeSpawns))
+                                                | _ -> Error "ABI016 invalid native Thread join instantiation"
+                                            | NativeScopeSpawnUse(scopeType,
+                                                                  spawnType,
+                                                                  workType,
+                                                                  resultType,
+                                                                  failureType) ->
+                                                scopeSpawnPlan
+                                                    nativeHandleType
+                                                    scopeType
+                                                    spawnType
+                                                    workType
+                                                    resultType
+                                                    failureType
+                                                |> Result.bind (fun (scopeSpawn, handle) ->
+                                                    addExact handle.HandleType handle handles
+                                                    |> Result.bind (fun handles ->
+                                                        addExact scopeSpawn.SpawnType scopeSpawn scopeSpawns
+                                                        |> Result.map (fun scopeSpawns ->
+                                                            handles, spawns, scopeSpawns)))
+                                            | InvalidNativeThreadUse ->
+                                                Error "ABI016 invalid native Thread carrier residue"))
+                                    (Ok(Map.empty, Map.empty, Map.empty))
+
+                            match
+                                start.ParameterTypes, Map.tryFind start.ResultType definitions, join.ParameterTypes
+                            with
+                            | [ callbackType; contextType ],
+                              Some { Kind = MirUnion
+                                     Cases = [ started; failed ] },
+                              [ joinHandleType ] when
+                                common start
+                                && common join
+                                && start.ParameterRoles = [ Ordinary; Ordinary ]
+                                && start.ParameterModes = [ Look; Look ]
+                                && join.ParameterRoles = [ Ordinary ]
+                                && join.ParameterModes = [ Take ]
+                                && join.ResultType = builtins.Bool
+                                && nullableVoid contextType
+                                && started.Fields.Length = 1
+                                && failed.Fields.Length = 1
+                                && failed.Fields.Head.Type = builtins.I32
+                                && joinHandleType = started.Fields.Head.Type
+                                && (match Map.tryFind callbackType definitions with
+                                    | Some { Kind = MirCFunctionPointer(C, [ parameter ], result) } ->
+                                        parameter = contextType
+                                        && result = (match targetKind with
+                                                     | WindowsX64 -> builtins.U32
+                                                     | LinuxX64Llvm -> contextType)
+                                    | _ -> false)
+                                && (match Map.tryFind joinHandleType definitions with
+                                    | Some { Kind = MirOpaque _
+                                             MoveOnlyRoot = true
+                                             MustDropRoot = true } -> true
+                                    | _ -> false)
+                                ->
+                                highLevelPlans joinHandleType
+                                |> Result.map (fun (handles, spawns, scopeSpawns) ->
+                                    Some
+                                        { StartFunctionId = start.FunctionId
+                                          JoinFunctionId = join.FunctionId
+                                          NativeHandleType = joinHandleType
+                                          StartResultType = start.ResultType
+                                          StartedCase = started.CaseId
+                                          StartedHandleField = started.Fields.Head.FieldId
+                                          FailedCase = failed.CaseId
+                                          FailedErrorField = failed.Fields.Head.FieldId
+                                          Handles = handles
+                                          Spawns = spawns
+                                          ScopeSpawns = scopeSpawns })
+                            | _ -> Error "ABI016 invalid native thread runtime-link contract"
+                        | _ -> Error "ABI016 native thread runtime-link roles must be unique and paired"
 
                 let rec ffiValue visiting typeId =
                     match FfiBinding.tryScalar builtins typeId with
@@ -794,9 +1330,12 @@ module Abi =
                                     with
                                     | None -> Error "ABI012 C export has no function body"
                                     | Some function' when
-                                        function'.FailureType.IsSome || panicFunctions.Contains function'.FunctionId
+                                        function'.FailureType.IsSome
+                                        || panicFunctions.Contains function'.FunctionId
+                                        || function'.Execution <> Direct
                                         ->
-                                        Error $"ABI015 C export '{symbol}' must not expose failure or Panic"
+                                        Error
+                                            $"ABI015 C export '{symbol}' must not expose failure, Panic, or suspension"
                                     | Some function' ->
                                         function'.Parameters
                                         |> List.map (fun parameter -> classify parameter.Type C)
@@ -829,8 +1368,6 @@ module Abi =
                         || typeId = builtins.AllocError
                         || typeId = builtins.CInt
                         || typeId = builtins.CUInt
-                        || typeId = builtins.CLong
-                        || typeId = builtins.CULong
                         || typeId = builtins.CFloat
                     then
                         4, 4
@@ -844,13 +1381,14 @@ module Abi =
                         || typeId = builtins.CDouble
                     then
                         8, 8
-                    elif
-                        typeId = builtins.U16
-                        || typeId = builtins.CShort
-                        || typeId = builtins.CUShort
-                        || typeId = builtins.CWChar
-                    then
+                    elif typeId = builtins.U16 || typeId = builtins.CShort || typeId = builtins.CUShort then
                         2, 2
+                    elif typeId = builtins.CLong then
+                        cScalarSizeAndAlignment target CScalar.CLong |> Result.defaultWith invalidOp
+                    elif typeId = builtins.CULong then
+                        cScalarSizeAndAlignment target CScalar.CULong |> Result.defaultWith invalidOp
+                    elif typeId = builtins.CWChar then
+                        cScalarSizeAndAlignment target CScalar.CWChar |> Result.defaultWith invalidOp
                     elif
                         typeId = builtins.U8
                         || typeId = builtins.Bool
@@ -886,141 +1424,197 @@ module Abi =
                                     |> Option.map (fun planned -> planned.ElementIndex :: path, isList)))
                         | _ -> None
 
-                foreignFunctionsResult
-                |> Result.map (fun foreignFunctions ->
-                    { ModuleName = body.ModuleName
-                      Mir = mir
-                      Builtins = builtins
-                      Layout =
-                        { TypeName = "i32"
-                          Size = 4
-                          Alignment = 4
-                          Target = target
-                          CapturedCapabilities =
-                            [ { TypeId = builtins.Allocator
-                                Size = 16
-                                Alignment = 8
-                                ProviderWordIndex = 0u
-                                ContextWordIndex = 1u } ]
-                          StorageOwners =
-                            layouts
-                            |> List.choose (fun layout ->
-                                match storageOwner Set.empty layout.TypeId with
-                                | Some(path, false) ->
-                                    Some
-                                        { TypeId = layout.TypeId
-                                          FieldPath = path
-                                          BackingPointerIndex = 0u
-                                          CountIndex = None
-                                          CapacityIndex = None
-                                          ProviderWordIndex = 1u
-                                          ContextWordIndex = 2u
-                                          DischargeWordIndex = None
-                                          CursorIndex = None }
-                                | Some(path, true) ->
-                                    Some
-                                        { TypeId = layout.TypeId
-                                          FieldPath = path
-                                          BackingPointerIndex = 0u
-                                          CountIndex = Some 1u
-                                          CapacityIndex = Some 2u
-                                          ProviderWordIndex = 3u
-                                          ContextWordIndex = 4u
-                                          DischargeWordIndex = Some 5u
-                                          CursorIndex = Some 6u }
-                                | _ -> None)
-                          SharedControlBlocks =
-                            body.Types
-                            |> List.choose (fun definition ->
-                                match definition.Kind with
-                                | MirShared payload
-                                | MirWeak payload -> Some payload
-                                | _ -> None)
-                            |> List.distinct
-                            |> List.map (fun payload ->
-                                let payloadSize, payloadAlignment = builtinSizeAndAlignment payload
+                nativeThreadPlan
+                |> Result.bind (fun nativeThread ->
+                    foreignFunctionsResult
+                    |> Result.map (fun foreignFunctions ->
+                        { ModuleName = body.ModuleName
+                          Mir = mir
+                          Builtins = builtins
+                          Layout =
+                            { TypeName = "i32"
+                              Size = 4
+                              Alignment = 4
+                              Target = target
+                              CapturedCapabilities =
+                                [ { TypeId = builtins.Allocator
+                                    Size = 16
+                                    Alignment = 8
+                                    ProviderWordIndex = 0u
+                                    ContextWordIndex = 1u } ]
+                              StorageOwners =
+                                layouts
+                                |> List.choose (fun layout ->
+                                    match storageOwner Set.empty layout.TypeId with
+                                    | Some(path, false) ->
+                                        Some
+                                            { TypeId = layout.TypeId
+                                              FieldPath = path
+                                              BackingPointerIndex = 0u
+                                              CountIndex = None
+                                              CapacityIndex = None
+                                              ProviderWordIndex = 1u
+                                              ContextWordIndex = 2u
+                                              DischargeWordIndex = None
+                                              CursorIndex = None }
+                                    | Some(path, true) ->
+                                        Some
+                                            { TypeId = layout.TypeId
+                                              FieldPath = path
+                                              BackingPointerIndex = 0u
+                                              CountIndex = Some 1u
+                                              CapacityIndex = Some 2u
+                                              ProviderWordIndex = 3u
+                                              ContextWordIndex = 4u
+                                              DischargeWordIndex = Some 5u
+                                              CursorIndex = Some 6u }
+                                    | _ -> None)
+                              SharedControlBlocks =
+                                body.Types
+                                |> List.choose (fun definition ->
+                                    match definition.Kind with
+                                    | MirShared payload
+                                    | MirWeak payload -> Some payload
+                                    | _ -> None)
+                                |> List.distinct
+                                |> List.map (fun payload ->
+                                    let payloadSize, payloadAlignment = builtinSizeAndAlignment payload
 
-                                let alignment = max 8 payloadAlignment
+                                    let alignment = max 8 payloadAlignment
 
-                                { PayloadType = payload
-                                  Size = alignUp (alignUp 32 alignment + payloadSize) alignment
-                                  Alignment = alignment
-                                  StrongCountIndex = 0u
-                                  WeakCountIndex = 1u
-                                  ProviderWordIndex = 2u
-                                  ContextWordIndex = 3u
-                                  PayloadIndex = 4u })
-                          SystemAllocator =
-                            match targetKind with
-                            | WindowsX64 ->
-                                { ProviderWord = 1UL
-                                  Library = "kernel32.lib"
-                                  GetProcessHeapSymbol = "GetProcessHeap"
-                                  AllocateSymbol = "HeapAlloc"
-                                  ResizeSymbol = "HeapReAlloc"
-                                  FreeSymbol = "HeapFree" }
-                            | LinuxX64Llvm ->
-                                { ProviderWord = 1UL
-                                  Library = "libc"
-                                  GetProcessHeapSymbol = ""
-                                  AllocateSymbol = "malloc"
-                                  ResizeSymbol = "realloc"
-                                  FreeSymbol = "free" }
-                          Types = layouts }
-                      Abi =
-                        { Symbol =
-                            match targetKind with
-                            | WindowsX64 -> "mainCRTStartup"
-                            | LinuxX64Llvm -> "main"
-                          ReturnType = "i32"
-                          CallingConvention =
-                            match targetKind with
-                            | WindowsX64 -> "win64"
-                            | LinuxX64Llvm -> "sysv64"
-                          PanicExitCode = 101
-                          ForeignFunctions = foreignFunctions
-                          FunctionExits =
-                            (body.Functions
-                             |> List.map (fun function' ->
-                                 let mayPanic = panicFunctions.Contains function'.FunctionId
+                                    { PayloadType = payload
+                                      Size = alignUp (alignUp 32 alignment + payloadSize) alignment
+                                      Alignment = alignment
+                                      StrongCountIndex = 0u
+                                      WeakCountIndex = 1u
+                                      ProviderWordIndex = 2u
+                                      ContextWordIndex = 3u
+                                      PayloadIndex = 4u })
+                              SystemAllocator =
+                                match targetKind with
+                                | WindowsX64 ->
+                                    { ProviderWord = 1UL
+                                      Library = "kernel32.lib"
+                                      GetProcessHeapSymbol = "GetProcessHeap"
+                                      AllocateSymbol = "HeapAlloc"
+                                      ResizeSymbol = "HeapReAlloc"
+                                      FreeSymbol = "HeapFree" }
+                                | LinuxX64Llvm ->
+                                    { ProviderWord = 1UL
+                                      Library = "libc"
+                                      GetProcessHeapSymbol = ""
+                                      AllocateSymbol = "malloc"
+                                      ResizeSymbol = "realloc"
+                                      FreeSymbol = "free" }
+                              Types = layouts }
+                          Abi =
+                            { Symbol =
+                                match targetKind with
+                                | WindowsX64 -> "mainCRTStartup"
+                                | LinuxX64Llvm -> "main"
+                              ReturnType = "i32"
+                              CallingConvention =
+                                match targetKind with
+                                | WindowsX64 -> "win64"
+                                | LinuxX64Llvm -> "sysv64"
+                              PanicExitCode = 101
+                              NativeThread = nativeThread
+                              ForeignFunctions = foreignFunctions
+                              FunctionExits =
+                                (body.Functions
+                                 |> List.map (fun function' ->
+                                     let mayPanic = panicFunctions.Contains function'.FunctionId
 
-                                 { FunctionId = function'.FunctionId
-                                   SuccessType = function'.ResultType
-                                   FailureType = function'.FailureType
-                                   MayPanic = mayPanic
-                                   TagBits = if mayPanic && function'.FailureType.IsSome then 8 else 1
-                                   SuccessTag = 0uy
-                                   FailureTag = function'.FailureType |> Option.map (fun _ -> 1uy)
-                                   PanicTag =
-                                     if mayPanic then
-                                         Some(if function'.FailureType.IsSome then 2uy else 1uy)
-                                     else
-                                         None }))
-                            @ (body.ImportedFunctions
-                               |> List.map (fun function' ->
-                                   { FunctionId = function'.FunctionId
-                                     SuccessType = function'.ResultType
-                                     FailureType = function'.FailureType
-                                     MayPanic = function'.MayPanic
-                                     TagBits =
-                                       if function'.MayPanic && function'.FailureType.IsSome then
-                                           8
-                                       else
-                                           1
-                                     SuccessTag = 0uy
-                                     FailureTag = function'.FailureType |> Option.map (fun _ -> 1uy)
-                                     PanicTag =
-                                       if function'.MayPanic then
-                                           Some(if function'.FailureType.IsSome then 2uy else 1uy)
-                                       else
-                                           None }))
-                          Target = target }
-                      CExports = body.CExports |> Map.ofList }))
+                                     { FunctionId = function'.FunctionId
+                                       SuccessType = function'.ResultType
+                                       FailureType = function'.FailureType
+                                       MayPanic = mayPanic
+                                       TagBits = if mayPanic && function'.FailureType.IsSome then 8 else 1
+                                       SuccessTag = 0uy
+                                       FailureTag = function'.FailureType |> Option.map (fun _ -> 1uy)
+                                       PanicTag =
+                                         if mayPanic then
+                                             Some(if function'.FailureType.IsSome then 2uy else 1uy)
+                                         else
+                                             None }))
+                                @ (body.ImportedFunctions
+                                   |> List.map (fun function' ->
+                                       { FunctionId = function'.FunctionId
+                                         SuccessType = function'.ResultType
+                                         FailureType = function'.FailureType
+                                         MayPanic = function'.MayPanic
+                                         TagBits =
+                                           if function'.MayPanic && function'.FailureType.IsSome then
+                                               8
+                                           else
+                                               1
+                                         SuccessTag = 0uy
+                                         FailureTag = function'.FailureType |> Option.map (fun _ -> 1uy)
+                                         PanicTag =
+                                           if function'.MayPanic then
+                                               Some(if function'.FailureType.IsSome then 2uy else 1uy)
+                                           else
+                                               None }))
+                              Target = target }
+                          CExports = body.CExports |> Map.ofList })))
 
     let verify unit = plan unit.Abi.Target unit.Mir = Ok unit
 
 [<RequireQualifiedAccess>]
 module LinkPlan =
+    let private canonicalRuntimePlan runtime =
+        runtime.Payloads
+        |> List.fold
+            (fun state payload ->
+                state
+                |> Result.bind (fun payloads ->
+                    Loader.normalizeRuntimeDestination payload.Destination
+                    |> Result.mapError (fun _ -> "LNK012 invalid runtime package plan")
+                    |> Result.map (fun destination ->
+                        { payload with
+                            Destination = destination }
+                        :: payloads)))
+            (Ok [])
+        |> Result.map (fun payloads -> { Payloads = List.rev payloads })
+
+    let private runtimeDestinationsAreDisjoint plan =
+        let comparison =
+            if plan.Target.Triple = "x86_64-pc-windows-msvc" then
+                StringComparison.OrdinalIgnoreCase
+            else
+                StringComparison.Ordinal
+
+        let collides (left: string) (right: string) =
+            String.Equals(left, right, comparison)
+            || left.StartsWith(right + "/", comparison)
+            || right.StartsWith(left + "/", comparison)
+
+        let outputRoot = Path.GetDirectoryName(Path.GetFullPath plan.OutputPath)
+
+        let relativeArtifact path =
+            let relative =
+                Path.GetRelativePath(outputRoot, Path.GetFullPath path).Replace('\\', '/')
+
+            if relative = ".." || relative.StartsWith("../", StringComparison.Ordinal) then
+                None
+            else
+                Some relative
+
+        let artifacts =
+            Path.GetFileName plan.OutputPath
+            :: (plan.ObjectPaths
+                |> List.collect (fun path -> [ path; Path.ChangeExtension(path, ".bki") ])
+                |> List.choose relativeArtifact)
+
+        let destinations = plan.Runtime.Payloads |> List.map _.Destination
+
+        (destinations
+         |> List.exists (fun destination -> artifacts |> List.exists (collides destination)))
+        || (destinations
+            |> List.indexed
+            |> List.exists (fun (index, destination) ->
+                destinations |> List.skip (index + 1) |> List.exists (collides destination)))
+
     let stackProbeLibraryPath =
         lazy
             ([ Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
@@ -1075,21 +1669,37 @@ module LinkPlan =
         [ "kernel32.lib"; "shell32.lib" ]
         |> List.map (fun library -> Path.Combine(versionRoot, "um", "x64", library))
 
+    let private sdkLibraryPath name =
+        let root =
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                "Windows Kits",
+                "10",
+                "Lib"
+            )
+
+        if Directory.Exists root then
+            Directory.EnumerateDirectories root
+            |> Seq.sortDescending
+            |> Seq.collect (fun version ->
+                [ Path.Combine(version, "um", "x64", name)
+                  Path.Combine(version, "ucrt", "x64", name) ])
+            |> Seq.tryFind File.Exists
+        else
+            None
+
     let private nativeArguments (target: TargetIdentity) (inputs: NativeLinkInput list) order =
         let byId = inputs |> List.map (fun input -> input.Id, input) |> Map.ofList
-
-        let sdkLibrary name =
-            systemLibraryPaths ()
-            |> List.tryHead
-            |> Option.map (Path.GetDirectoryName >> fun directory -> Path.Combine(directory, name))
-            |> Option.filter File.Exists
 
         let inputArgument input =
             match input.Kind, input.Path, input.SdkName with
             | (StaticArchive | ImportLibrary | ObjectFile), Some path, None -> Ok(Path.GetFullPath path)
-            | SystemLibrary, None, Some name when target.Triple = "x86_64-unknown-linux-gnu" -> Ok("-l" + name)
-            | SystemLibrary, None, Some name ->
-                sdkLibrary name
+            | SystemLibrary, None, Some name when
+                Loader.isValidSdkName name && target.Triple = "x86_64-unknown-linux-gnu"
+                ->
+                Ok("-l" + name)
+            | SystemLibrary, None, Some name when Loader.isValidSdkName name ->
+                sdkLibraryPath name
                 |> Option.map Ok
                 |> Option.defaultValue (Error $"LNK009 SDK library does not exist: '{name}'")
             | kind, _, _ -> Error $"LNK009 unsupported or incomplete native input '{input.Id}' ({kind})"
@@ -1148,41 +1758,43 @@ module LinkPlan =
                  [])
             |> List.map (fun path -> path, File.ReadAllBytes path |> ContentHash.ofBytes)
 
-        nativeArguments target nativeInputs nativeOrder
-        |> Result.map (fun nativeArguments ->
-            let arguments =
-                (if target.Triple = "x86_64-pc-windows-msvc" then
-                     [ "/nologo"
-                       "/Brepro"
-                       "/nodefaultlib"
-                       "/machine:x64"
-                       "/subsystem:console"
-                       "/entry:mainCRTStartup"
-                       $"/out:{Path.GetFullPath outputPath}"
-                       yield! objectPaths |> List.map Path.GetFullPath ]
-                 else
-                     [ "-no-pie"
-                       "-o"
-                       Path.GetFullPath outputPath
-                       yield! objectPaths |> List.map Path.GetFullPath ])
-                @ nativeArguments
-                @ (systemLibraries |> List.map fst)
+        canonicalRuntimePlan runtime
+        |> Result.bind (fun runtime ->
+            nativeArguments target nativeInputs nativeOrder
+            |> Result.map (fun nativeArguments ->
+                let arguments =
+                    (if target.Triple = "x86_64-pc-windows-msvc" then
+                         [ "/nologo"
+                           "/Brepro"
+                           "/nodefaultlib"
+                           "/machine:x64"
+                           "/subsystem:console"
+                           "/entry:mainCRTStartup"
+                           $"/out:{Path.GetFullPath outputPath}"
+                           yield! objectPaths |> List.map Path.GetFullPath ]
+                     else
+                         [ "-no-pie"
+                           "-o"
+                           Path.GetFullPath outputPath
+                           yield! objectPaths |> List.map Path.GetFullPath ])
+                    @ nativeArguments
+                    @ (systemLibraries |> List.map fst)
 
-            { Target = target
-              LinkerPath = Path.GetFullPath linkerPath
-              ObjectPaths = objectPaths |> List.map Path.GetFullPath
-              OutputPath = Path.GetFullPath outputPath
-              EntrySymbol =
-                if target.Triple = "x86_64-pc-windows-msvc" then
-                    "mainCRTStartup"
-                else
-                    "main"
-              NativeInputs = nativeInputs
-              NativeOrder = nativeOrder
-              Runtime = runtime
-              SystemLibraryPaths = systemLibraries |> List.map fst
-              SystemLibraryHashes = systemLibraries |> List.map snd
-              Arguments = arguments })
+                { Target = target
+                  LinkerPath = Path.GetFullPath linkerPath
+                  ObjectPaths = objectPaths |> List.map Path.GetFullPath
+                  OutputPath = Path.GetFullPath outputPath
+                  EntrySymbol =
+                    if target.Triple = "x86_64-pc-windows-msvc" then
+                        "mainCRTStartup"
+                    else
+                        "main"
+                  NativeInputs = nativeInputs
+                  NativeOrder = nativeOrder
+                  Runtime = runtime
+                  SystemLibraryPaths = systemLibraries |> List.map fst
+                  SystemLibraryHashes = systemLibraries |> List.map snd
+                  Arguments = arguments }))
 
     let createMany target linkerPath objectPaths outputPath usesSystemAllocator =
         createManyWithNative target linkerPath objectPaths outputPath usesSystemAllocator [] [] { Payloads = [] }
@@ -1256,19 +1868,23 @@ module LinkPlan =
                 | Some path ->
                     not (File.Exists path)
                     || (File.ReadAllBytes path |> ContentHash.ofBytes) <> input.Identity
-                | None -> input.Kind <> SystemLibrary || input.SdkName.IsNone)
+                | None ->
+                    input.Kind <> SystemLibrary
+                    || input.SdkName |> Option.exists (Loader.isValidSdkName >> not)
+                    || input.SdkName.IsNone)
         then
             Error "LNK011 native input identity changed"
         elif
             plan.Runtime.Payloads
             |> List.exists (fun payload ->
-                Path.IsPathRooted payload.Destination
-                || payload.Destination.Split([| '/'; '\\' |], StringSplitOptions.RemoveEmptyEntries)
-                   |> Array.contains ".."
+                Loader.normalizeRuntimeDestination payload.Destination <> Ok payload.Destination
+                || not (Loader.isValidSdkName payload.Loader)
                 || not (File.Exists payload.SourcePath)
                 || (File.ReadAllBytes payload.SourcePath |> ContentHash.ofBytes)
                    <> payload.Identity)
         then
+            Error "LNK012 invalid runtime package plan"
+        elif runtimeDestinationsAreDisjoint plan then
             Error "LNK012 invalid runtime package plan"
         elif plan.SystemLibraryPaths.Length <> plan.SystemLibraryHashes.Length then
             Error "LNK007 incomplete System import plan"

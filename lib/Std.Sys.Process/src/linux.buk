@@ -1,16 +1,16 @@
 @link(system)
 module Std.Sys.Process;
 
-@callconv(.C) export extern unsafe func getpid(): u32;
-@callconv(.C) export extern unsafe func fork(): i32;
-@callconv(.C) export extern unsafe func execv(Ptr[C.Char] path, Ptr[NullablePtr[C.Char]] argv): i32;
-@callconv(.C) export extern unsafe func pipe2(MutPtr[i32] descriptors, i32 options): i32;
-@callconv(.C) export extern unsafe func read(i32 descriptor, Out[i32] error, C.Size count): i64;
-@callconv(.C) export extern unsafe func write(i32 descriptor, Ptr[u8] error, C.Size count): i64;
-@callconv(.C) export extern unsafe func close(i32 descriptor): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func waitpid(i32 process, Out[i32] status, i32 options): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func _exit(i32 status): C.Void [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func __errno_location(): Ptr[i32] [noalloc, no_panic, no_trap];
+export extern unsafe func getpid(): i32;
+export extern unsafe func fork(): i32;
+export extern unsafe func execv(Ptr[C.Char] path, Ptr[NullablePtr[C.Char]] argv): i32;
+export extern unsafe func pipe2(MutPtr[i32] descriptors, i32 options): i32;
+export extern unsafe func read(i32 descriptor, MutPtr[u8] bytes, C.Size count): C.SSize;
+export extern unsafe func write(i32 descriptor, Ptr[u8] bytes, C.Size count): C.SSize;
+export extern unsafe func close(i32 descriptor): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func waitpid(i32 process, Out[i32] status, i32 options): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func _exit(i32 status): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func __errno_location(): MutPtr[i32] [noalloc, no_panic, no_trap];
 
 @move_only export opaque NativeProcessHandle: i32;
 
@@ -26,9 +26,22 @@ export struct NativeWaitResult
     i32 Error;
 }
 
+func SignedCount(C.SSize value): i64
+{
+    unsafe "the admitted Linux x64 target represents ssize_t as one signed 64-bit scalar"
+    {
+        let storage: [C.SSize; 1] = [value];
+        return storage.AsSpan().AsPointer().Reinterpret[i64]().Read();
+    }
+}
+
 export func CurrentProcessId(): u32
 {
-    unsafe "getpid has no memory preconditions" { return getpid(); }
+    unsafe "getpid returns one positive 32-bit pid_t bit pattern"
+    {
+        let process: [i32; 1] = [getpid()];
+        return process.AsSpan().AsPointer().Reinterpret[u32]().Read();
+    }
 }
 
 export func SpawnProcess(Ptr[C.Char] path, Ptr[NullablePtr[C.Char]] argv): NativeSpawnResult
@@ -46,54 +59,127 @@ export func SpawnProcess(Ptr[C.Char] path, Ptr[NullablePtr[C.Char]] argv): Nativ
         let process = fork();
         if process < 0
         {
+            let error = __errno_location().Read();
             close(readDescriptor);
             close(writeDescriptor);
-            return NativeSpawnResult { Handle: NativeProcessHandle { Value: 0 }, Error: __errno_location().Read() };
+            return NativeSpawnResult { Handle: NativeProcessHandle { Value: 0 }, Error: error };
         }
         if process == 0
         {
             close(readDescriptor);
             execv(path, argv);
             let error: [i32; 1] = [__errno_location().Read()];
-            write(writeDescriptor, error.AsSpan().AsPointer().Reinterpret[u8](), C.Size.From(4));
+            let errorBytes = error.AsSpan().AsPointer().Reinterpret[u8]();
+            var sent: usize = 0;
+            var writing = true;
+            while writing
+            {
+                if sent == 4
+                {
+                    writing = false;
+                }
+                else
+                {
+                    let written = SignedCount(write(writeDescriptor, errorBytes.Offset(sent), C.Size.From(4 - sent)));
+                    if written < 0
+                    {
+                        if __errno_location().Read() != 4 { writing = false; }
+                    }
+                    else if written == 0
+                    {
+                        writing = false;
+                    }
+                    else
+                    {
+                        sent = sent + usize.Truncate(written);
+                    }
+                }
+            }
             close(writeDescriptor);
             _exit(127);
-            return trap;
+            trap;
         }
         close(writeDescriptor);
-        let error = Out[i32].Create();
-        let received = read(readDescriptor, error, C.Size.From(4));
+        var error: [i32; 1] = [0];
+        var errorBytes = error.AsMutableSpan().AsPointer().Reinterpret[u8]();
+        var received: usize = 0;
+        var readError: i32 = 0;
+        var reading = true;
+        while reading
+        {
+            if received == 4
+            {
+                reading = false;
+            }
+            else
+            {
+                let count = SignedCount(read(readDescriptor, errorBytes.Offset(received), C.Size.From(4 - received)));
+                if count < 0
+                {
+                    let current = __errno_location().Read();
+                    if current != 4
+                    {
+                        readError = current;
+                        reading = false;
+                    }
+                }
+                else if count == 0
+                {
+                    reading = false;
+                }
+                else
+                {
+                    received = received + usize.Truncate(count);
+                }
+            }
+        }
         close(readDescriptor);
-        if received > 0
+        if readError != 0
+        {
+            WaitChild(process);
+            return NativeSpawnResult { Handle: NativeProcessHandle { Value: 0 }, Error: readError };
+        }
+        if received == 0 { return NativeSpawnResult { Handle: NativeProcessHandle { Value: process }, Error: 0 }; }
+        WaitChild(process);
+        if received != 4 { return NativeSpawnResult { Handle: NativeProcessHandle { Value: 0 }, Error: 5 }; }
+        return NativeSpawnResult { Handle: NativeProcessHandle { Value: 0 }, Error: error.AsSpan().AsPointer().Read() };
+    }
+}
+
+func WaitChild(i32 process): NativeWaitResult
+{
+    unsafe "waitpid initializes a fresh status cell on each attempt and EINTR does not reap the child"
+    {
+        loop
         {
             let status = Out[i32].Create();
-            waitpid(process, status, 0);
-            return NativeSpawnResult { Handle: NativeProcessHandle { Value: 0 }, Error: error.Take() };
+            if waitpid(process, status, 0) >= 0
+            {
+                let value = status.Take();
+                let signal = value % 128;
+                if signal == 0
+                {
+                    return NativeWaitResult { ExitCode: (value / 256) % 256, Error: 0 };
+                }
+                return NativeWaitResult { ExitCode: 128 + signal, Error: 0 };
+            }
+            let error = __errno_location().Read();
+            if error != 4 { return NativeWaitResult { ExitCode: 0, Error: error }; }
         }
-        return NativeSpawnResult { Handle: NativeProcessHandle { Value: process }, Error: 0 };
     }
 }
 
-func Wait(NativeProcessHandle handle): NativeWaitResult [noalloc, no_panic, no_trap]
+export func WaitProcess(NativeProcessHandle handle): NativeWaitResult { return WaitChild(handle.Value); }
+
+export func CloseProcess(NativeProcessHandle handle): bool
 {
-    unsafe "waitpid initializes status for this owned child"
+    unsafe "waitpid reaps the owned child and EINTR leaves it available for the next attempt"
     {
-        let status = Out[i32].Create();
-        if waitpid(handle.Value, status, 0) < 0
+        loop
         {
-            return NativeWaitResult { ExitCode: 0, Error: __errno_location().Read() };
+            let status = Out[i32].Create();
+            if waitpid(handle.Value, status, 0) >= 0 { return true; }
+            if __errno_location().Read() != 4 { return false; }
         }
-        return NativeWaitResult { ExitCode: (status.Take() / 256) % 256, Error: 0 };
-    }
-}
-
-export func WaitProcess(NativeProcessHandle handle): NativeWaitResult { return Wait(handle); }
-
-export func CloseProcess(NativeProcessHandle handle): bool [noalloc, no_panic, no_trap]
-{
-    unsafe "waitpid reaps the owned child and initializes the ignored status"
-    {
-        let status = Out[i32].Create();
-        return waitpid(handle.Value, status, 0) >= 0;
     }
 }

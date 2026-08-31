@@ -31,8 +31,16 @@ execution     = "suspends", [ "always" ] ;
 facts         = "[", fact, { ",", fact }, "]" ;
 parameters    = "(", [ parameter, { ",", parameter }, [ "," ] ], ")" ;
 parameter     = receiver | storage_destination | using_parameter |
+                callback_parameter |
                 [ passing_mode ], type, parameter_name,
                 [ "=", expression ] ;
+callback_parameter = "func", [ passing_mode ], parameter_name,
+                "(", [ callable_parameter,
+                { ",", callable_parameter }, [ "," ] ], ")",
+                [ ":", type ], [ "fails", type ], [ execution ],
+                [ callback_facts ] ;
+callback_facts = "[", callback_fact, { ",", callback_fact }, "]" ;
+callback_fact = "noalloc" | "nonblocking" | "no_panic" | "no_trap" ;
 storage_destination = "in", ":", type, parameter_name ;
 using_parameter = "using", [ passing_mode ], type, parameter_name,
                   [ "=", expression ] ;
@@ -114,7 +122,8 @@ constraint      = type, ":", type, { "+", type } ;
 
 type            = type_path | meta_hole | tuple_type | array_type |
                   callable_type | opaque_interface_type | erased_type |
-                  extern_callable_type | type_lambda ;
+                  extern_callable_type | type_lambda | grouped_type ;
+grouped_type     = "(", type, ")" ;
 array_type      = "[", type, ";", expression, "]" ;
 type_path       = type_segment, { ".", type_segment } ;
 type_segment    = name, [ generic_arguments ] ;
@@ -128,7 +137,7 @@ opaque_interface_type = "opaque", type_path ;
 extern_callable_type = "extern", "(", string, ")", "unsafe",
                   callable_signature ;
 callable_type   = [ "unsafe" ], callable_signature ;
-callable_signature = [ "scoped" | "escaping" ],
+callable_signature = [ "scoped" | "escaping" ], [ "noalloc" ],
                   [ "nonblocking" ], [ "no_panic" ], [ "no_trap" ],
                   "func", [ passing_mode ],
                   "(", [ callable_parameter,
@@ -297,10 +306,18 @@ comparison tokens only.
 Execution clauses are a dedicated function/callable contract dimension, never
 generic arguments or `requires` constraints. A body-bearing function with no
 clause infers its exact public execution contract. A body-bearing function may
-publish `suspends` as a deliberate Selectable ceiling or `suspends always` as a
-Suspending-only requirement while its actual body execution remains inferred.
-Bodyless declarations and callable types use no clause for Direct, `suspends`
-for a Selectable ceiling, or `suspends always` for Suspending-only.
+publish `suspends` only as a deliberate Selectable ceiling different from its
+uniquely inferred actual implementation. Redundant `suspends` and every
+body-bearing `suspends always` are rejected. Bodyless declarations and callable
+types use no clause for Direct, `suspends` for a Selectable ceiling, or
+`suspends always` for Suspending-only.
+
+A declaration-shaped callback parameter is scoped and nonescaping by default;
+its one optional `change` or `take` disposition governs both parameter authority
+and callable invocation kind. When those two facts intentionally differ, the
+ordinary parameter uses a grouped first-class callable type such as
+`take (func(Event): Result) handler`. Ungrouped type-shaped callback parameter
+stacks are rejected.
 
 Pattern precedence is primary, then optional `name @`, then left-associative
 or-pattern. `take` occurs only on binding leaves/payload bindings; whole-subject

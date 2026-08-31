@@ -85,8 +85,8 @@ type MirUnaryOperator =
     | MirSmallListIntoIter
     | MirSmallListAsSpan
     | MirSmallListAsMutableSpan
-    | MirThreadSpawn
-    | MirThreadJoin
+    | MirThreadSpawn of FunctionId
+    | MirThreadJoin of FunctionId
 
 type MirBinaryOperator =
     | MirAdd
@@ -116,9 +116,8 @@ type MirBinaryOperator =
     | MirListAddReserved
     | MirSmallListRemove
     | MirSmallListDrain
-    | MirRuntimeRun
     | MirScopeSpawn
-    | MirThreadScopeSpawn
+    | MirThreadScopeSpawn of FunctionId
 
 type MirValueKind =
     | MirInt32Constant of int32
@@ -220,9 +219,13 @@ type MirFunction =
       OwnerTypeId: TypeId option
       IsCleanup: bool
       HasReceiver: bool
+      UnsafeCallerObligation: bool
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      CompilerPrimitive: CompilerPrimitive option
+      ConcurrencyPrimitive: ConcurrencyPrimitive option
+      RuntimeLinkRole: RuntimeLinkRole option
       Execution: ExecutionKind
       PublishedExecution: ExecutionKind
       Frame: MirFramePlan option
@@ -279,7 +282,9 @@ type MirTypeDefinition =
       Fields: MirFieldDefinition list
       Cases: MirCaseDefinition list }
 
-type MirGenericParameter = { TypeId: TypeId }
+type MirGenericParameter =
+    { TypeId: TypeId
+      Kind: SemanticGenericKind }
 
 type MirTypeTemplate =
     { Definition: MirTypeDefinition
@@ -306,13 +311,16 @@ type MirFixedArray =
 type MirFunctionTemplate =
     { Function: MirFunction
       Parameters: MirGenericParameter list
+      GenerativeParameter: TypeId option
       Constraints: SemanticConstraint list }
 
 type MirFunctionApplication =
     { FunctionId: FunctionId
       BodyId: BodyId
       TemplateFunctionId: FunctionId
+      ConcurrencyPrimitive: ConcurrencyPrimitive option
       Arguments: TypeId list
+      GenerativeDomain: TypeId option
       LocalIds: (LocalId * LocalId) list
       Concrete: bool }
 
@@ -394,6 +402,7 @@ type MirImportedFunction =
       UnsafeCallerObligation: bool
       OwnerTypeId: TypeId option
       ConcurrencyPrimitive: ConcurrencyPrimitive option
+      RuntimeLinkRole: RuntimeLinkRole option
       IsCleanup: bool
       HasReceiver: bool
       ParameterRoles: ParameterRole list
@@ -402,6 +411,7 @@ type MirImportedFunction =
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
       FailureType: TypeId option
+      Pure: bool
       NoAlloc: bool
       NonBlocking: bool
       MayPanic: bool
@@ -460,7 +470,7 @@ type SourceMapProof =
 type UncheckedMir =
     { Phase: MirPhase
       ModuleName: string
-      MainFunctionId: FunctionId
+      MainFunctionId: FunctionId option
       CExports: (FunctionId * string) list
       RequireExecutableEntry: bool
       Types: MirTypeDefinition list
@@ -488,12 +498,25 @@ type internal AssociatedEventAuthority =
     { Relations: (string * AssociatedRelationValue) list
       Applications: (FunctionId * AssociatedRelationApplication list) list }
 
+type NativeThreadTemplateAuthority =
+    { SpawnTypeTemplates: Set<TypeId>
+      HandleTypeTemplates: Set<TypeId>
+      OutcomeTypeTemplates: Set<TypeId>
+      ScopeTypeTemplates: Set<TypeId>
+      ScopeSpawnTypeTemplates: Set<TypeId> }
+
 type internal EventEffectAuthority =
     { Rows: Map<FunctionId, BoundaryRelation list>
+      Primitives: Map<FunctionId, CompilerPrimitive option>
+      ConcurrencyPrimitives: Map<FunctionId, ConcurrencyPrimitive option>
+      ConcurrencySignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
+      RuntimeLinks: Map<FunctionId, RuntimeLinkRole option>
       FunctionIds: Set<FunctionId>
       TemplateIds: Set<FunctionId>
       ApplicationIds: Set<FunctionId>
       InterfaceIds: Set<FunctionId>
+      CExports: Map<FunctionId, string>
+      NativeThreadTemplates: NativeThreadTemplateAuthority
       AssociatedAuthority: Map<InterfaceId, AssociatedEventAuthority>
       SourceBlocks: (FunctionId * BlockId * int) list
       SourceLocals: (FunctionId * LocalId) list

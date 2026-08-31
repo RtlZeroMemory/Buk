@@ -42,13 +42,19 @@ module ProjectionApiDiff =
 
                 let execution =
                     function
-                    | FunctionDeclaration value -> Some value.Execution
+                    | FunctionDeclaration value -> Some(value.Execution, value.CompilerPrimitive)
                     | _ -> None
 
                 let concurrency =
                     function
-                    | FunctionDeclaration value -> box value.LockOrder
-                    | _ -> box LockOrderSummary.empty
+                    | FunctionDeclaration value ->
+                        box (value.ConcurrencyPrimitive, value.RuntimeLinkRole, value.LockOrder)
+                    | _ -> box (None, None, LockOrderSummary.empty)
+
+                let access =
+                    function
+                    | FunctionDeclaration value -> box value.Accesses
+                    | _ -> box []
 
                 let signature =
                     function
@@ -65,6 +71,7 @@ module ProjectionApiDiff =
                     | FunctionDeclaration value ->
                         box (
                             value.GenericParameters,
+                            value.GenerativeParameter,
                             value.Constraints,
                             value.IsCleanup,
                             value.HasReceiver,
@@ -73,6 +80,8 @@ module ProjectionApiDiff =
                             value.ResultType,
                             value.Pure,
                             value.NoAlloc,
+                            value.NonBlocking,
+                            value.UnsafeCallerObligation,
                             value.MayPanic,
                             value.MayTrap
                         )
@@ -91,6 +100,8 @@ module ProjectionApiDiff =
                           "execution"
                       if concurrency left.Shape <> concurrency right.Shape then
                           "concurrency"
+                      if access left.Shape <> access right.Shape then
+                          "access"
                       if left.Relations <> right.Relations then
                           "relation" ]
 

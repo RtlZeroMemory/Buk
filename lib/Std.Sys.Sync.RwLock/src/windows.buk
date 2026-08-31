@@ -28,7 +28,7 @@ export opaque NativeRwLock: NativeRwLockStorage
         }
     }
 
-    export func ReadLock(change self): bool [noalloc, no_panic, no_trap]
+    export func ReadLock(change self): bool
     {
         unsafe "the live SRW lock remains owned by self while shared acquisition blocks"
         {
@@ -37,7 +37,7 @@ export opaque NativeRwLock: NativeRwLockStorage
         }
     }
 
-    export func ReadUnlock(change self) [noalloc, no_panic, no_trap]
+    export func ReadUnlock(change self)
     {
         unsafe "the calling thread owns one shared acquisition"
         {
@@ -45,7 +45,7 @@ export opaque NativeRwLock: NativeRwLockStorage
         }
     }
 
-    export func WriteLock(change self): bool [noalloc, no_panic, no_trap]
+    export func WriteLock(change self): bool
     {
         unsafe "the live SRW lock remains owned by self while exclusive acquisition blocks"
         {
@@ -54,7 +54,7 @@ export opaque NativeRwLock: NativeRwLockStorage
         }
     }
 
-    export func WriteUnlock(change self) [noalloc, no_panic, no_trap]
+    export func WriteUnlock(change self)
     {
         unsafe "the calling thread owns the exclusive acquisition"
         {
@@ -62,16 +62,17 @@ export opaque NativeRwLock: NativeRwLockStorage
         }
     }
 
-    export unsafe func CloseInPlace(change self) [noalloc, no_panic, no_trap]
+    export unsafe func CloseInPlace(change self): bool
     {
         if self.Value.Live
         {
             unsafe "HeapFree consumes the process-heap SRWLOCK storage exactly once"
             {
-                HeapFree(GetProcessHeap(), 0, self.Value.Address.Reinterpret[C.Void]());
+                if HeapFree(GetProcessHeap(), 0, self.Value.Address.Reinterpret[C.Void]()) == 0 { return false; }
                 self.Value.Live = false;
             }
         }
+        return true;
     }
 
 }

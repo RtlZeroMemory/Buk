@@ -22,13 +22,17 @@ type LockOrderAnalysis =
 
 [<RequireQualifiedAccess>]
 module Concurrency =
+    let permitsChangedExclusiveReturn =
+        function
+        | MutexAcquire
+        | RwLockWriteAcquire -> true
+        | _ -> false
+
     type private LockRoot =
         | ParameterLock of int
         | LocalLock of LocalId
 
-    type private LockPlace =
-        { Root: LockRoot
-          Path: string list }
+    type private LockPlace = { Root: LockRoot; Path: string list }
 
     type private Edge =
         { Before: LockPlace
@@ -37,9 +41,8 @@ module Concurrency =
 
     let private renderPlace =
         function
-        | { Root = ParameterLock index; Path = path } ->
-            $"parameter[{index}]"
-            + (path |> List.map ((+) ".") |> String.concat "")
+        | { Root = ParameterLock index
+            Path = path } -> $"parameter[{index}]" + (path |> List.map ((+) ".") |> String.concat "")
         | { Root = LocalLock local; Path = path } ->
             $"local#{LocalId.value local}"
             + (path |> List.map ((+) ".") |> String.concat "")
@@ -52,7 +55,12 @@ module Concurrency =
         | RwLockWriteAcquire
         | RwLockScopedReadAcquire
         | RwLockScopedWriteAcquire -> true
-        | LockGuardRelease -> false
+        | RuntimeHostRun
+        | LockGuardRelease
+        | NativeThreadSpawn
+        | NativeThreadJoin
+        | NativeThreadScope
+        | NativeThreadScopeSpawn -> false
 
     let private scopedAcquire =
         function
@@ -63,13 +71,13 @@ module Concurrency =
 
     let analyze (bound: BoundModule) =
         let fieldNames =
-            [ yield! bound.Types
-              yield! bound.TypeTemplates |> List.map _.Definition ]
+            [ yield! bound.Types; yield! bound.TypeTemplates |> List.map _.Definition ]
             |> List.collect (fun type' ->
                 (type'.Fields |> List.map (fun field -> field.FieldId, field.Name))
                 @ (type'.Cases
                    |> List.collect (fun case' -> case'.Fields |> List.map (fun field -> field.FieldId, field.Name))))
             |> Map.ofList
+
         let primitiveDefinitions =
             [ yield!
                   bound.ImportedFunctions
@@ -117,7 +125,11 @@ module Concurrency =
                       |> Option.map (fun summary -> application.FunctionId, summary)) ]
             |> Map.ofList
 
-        let functions = bound.Functions |> List.map (fun function' -> function'.FunctionId, function') |> Map.ofList
+        let functions =
+            bound.Functions
+            |> List.map (fun function' -> function'.FunctionId, function')
+            |> Map.ofList
+
         let mutable localSummaries: Map<FunctionId, LockOrderSummary> = Map.empty
         let edges = ResizeArray<FunctionId * Edge>()
         let acquisitions = ResizeArray<FunctionId * LockPlace>()
@@ -138,7 +150,9 @@ module Concurrency =
                     place receiver
                     |> Option.bind (fun (value: LockPlace) ->
                         Map.tryFind field fieldNames
-                        |> Option.map (fun name -> { value with Path = value.Path @ [ name ] }))
+                        |> Option.map (fun name ->
+                            { value with
+                                Path = value.Path @ [ name ] }))
                 | BoundLocal local ->
                     Some
                         { Root =
@@ -152,14 +166,22 @@ module Concurrency =
                 acquisitions.Add(function'.FunctionId, acquired)
 
                 for owner in held do
-                    edges.Add(function'.FunctionId, { Before = owner; After = acquired; Origin = origin })
+                    edges.Add(
+                        function'.FunctionId,
+                        { Before = owner
+                          After = acquired
+                          Origin = origin }
+                    )
 
             let callPrimitive (value: BoundExpression) =
                 match value.Kind with
                 | BoundCall(target, _, _, arguments) ->
                     Map.tryFind target primitives
                     |> Option.bind (fun primitive ->
-                        arguments |> List.tryHead |> Option.bind place |> Option.map (fun lock -> primitive, lock))
+                        arguments
+                        |> List.tryHead
+                        |> Option.bind place
+                        |> Option.map (fun lock -> primitive, lock))
                 | _ -> None
 
             let instantiate arguments (boundary: BoundaryPlace) =
@@ -168,12 +190,16 @@ module Concurrency =
                     arguments
                     |> List.tryItem index
                     |> Option.bind place
-                    |> Option.map (fun value -> { value with Path = value.Path @ boundary.Path })
+                    |> Option.map (fun value ->
+                        { value with
+                            Path = value.Path @ boundary.Path })
                 | ReceiverRoot ->
                     arguments
                     |> List.tryHead
                     |> Option.bind place
-                    |> Option.map (fun value -> { value with Path = value.Path @ boundary.Path })
+                    |> Option.map (fun value ->
+                        { value with
+                            Path = value.Path @ boundary.Path })
                 | ResultRoot -> None
 
             let summary target =
@@ -189,7 +215,12 @@ module Concurrency =
                     for edge in value.Edges do
                         match instantiate arguments edge.Before, instantiate arguments edge.After with
                         | Some before, Some after ->
-                            edges.Add(function'.FunctionId, { Before = before; After = after; Origin = origin })
+                            edges.Add(
+                                function'.FunctionId,
+                                { Before = before
+                                  After = after
+                                  Origin = origin }
+                            )
                         | _ -> ()
 
                     if value.Unknown then
@@ -227,9 +258,10 @@ module Concurrency =
                             |> Option.iter (fun (target, captures) ->
                                 applySummary target captures (held @ [ acquired ]) value.Origin |> ignore)
                     | None, _ ->
-                        if not (applySummary target arguments held value.Origin)
-                           && not held.IsEmpty
-                           && not (functions.ContainsKey target)
+                        if
+                            not (applySummary target arguments held value.Origin)
+                            && not held.IsEmpty
+                            && not (functions.ContainsKey target)
                         then
                             unknown.Add
                                 { Classification = UnknownLockOrder
@@ -257,8 +289,7 @@ module Concurrency =
                 | BoundClosedThunk(_, captures, _, _) -> captures |> List.map snd |> nested
                 | BoundBoxCreate(_, _, values)
                 | BoundAtomicOperation(_, values)
-                | BoundSumCase(_, _, values) ->
-                    nested values
+                | BoundSumCase(_, _, values) -> nested values
                 | BoundProduct(_, fields) -> fields |> List.map snd |> nested
                 | BoundInterfaceCall(_, _, _, _, _, values)
                 | BoundFixedArray values -> nested values
@@ -279,7 +310,11 @@ module Concurrency =
                 | BoundFixedArrayRepeat(nested', _) -> expression held nested'
                 | BoundMatch(subject, _, arms, _) ->
                     expression held subject
-                    arms |> List.iter (fun arm -> arm.Condition |> Option.iter (expression held); expression held arm.Value)
+
+                    arms
+                    |> List.iter (fun arm ->
+                        arm.Condition |> Option.iter (expression held)
+                        expression held arm.Value)
                 | _ -> ()
 
             let guards = System.Collections.Generic.Dictionary<LocalId, LockPlace>()
@@ -301,9 +336,7 @@ module Concurrency =
                         | _ -> ()
                     | BoundExpressionStatement(value, _) ->
                         match value.Kind with
-                        | BoundCall(target, _, _, arguments) when
-                            Map.tryFind target primitives = Some LockGuardRelease
-                            ->
+                        | BoundCall(target, _, _, arguments) when Map.tryFind target primitives = Some LockGuardRelease ->
                             match arguments |> List.tryHead |> Option.bind place with
                             | Some { Root = LocalLock guard; Path = [] } when guards.ContainsKey guard ->
                                 held <- held |> List.filter ((<>) guards[guard])
@@ -340,15 +373,17 @@ module Concurrency =
 
         let boundaryPlace (function': BoundFunction) (place: LockPlace) : BoundaryPlace option =
             match place with
-            | { Root = ParameterLock index; Path = path } ->
-                Some
-                    ({ Root =
+            | { Root = ParameterLock index
+                Path = path } ->
+                Some(
+                    { Root =
                         if function'.HasReceiver && index = 0 then
                             ReceiverRoot
                         else
                             ParameterRoot(index - if function'.HasReceiver then 1 else 0)
-                       Path = path }
-                     : BoundaryPlace)
+                      Path = path }
+                    : BoundaryPlace
+                )
             | _ -> None
 
         let summarize () =
@@ -359,8 +394,7 @@ module Concurrency =
                     |> Seq.choose (fun (functionId, edge) ->
                         if functionId = function'.FunctionId then
                             match boundaryPlace function' edge.Before, boundaryPlace function' edge.After with
-                            | Some before, Some after ->
-                                Some({ Before = before; After = after }: LockOrderEdge)
+                            | Some before, Some after -> Some({ Before = before; After = after }: LockOrderEdge)
                             | _ -> None
                         else
                             None)
@@ -369,10 +403,15 @@ module Concurrency =
                 let functionAcquisitions =
                     acquisitions
                     |> Seq.choose (fun (functionId, acquired) ->
-                        if functionId = function'.FunctionId then boundaryPlace function' acquired else None)
+                        if functionId = function'.FunctionId then
+                            boundaryPlace function' acquired
+                        else
+                            None)
                     |> Seq.toList
 
-                let functionUnknown = unknown |> Seq.exists (fun finding -> finding.FunctionId = function'.FunctionId)
+                let functionUnknown =
+                    unknown |> Seq.exists (fun finding -> finding.FunctionId = function'.FunctionId)
+
                 function'.FunctionId, LockOrderSummary.create functionAcquisitions functionEdges functionUnknown)
             |> Map.ofList
 
@@ -433,7 +472,11 @@ module Concurrency =
                         | _ -> true
 
                     findings.Add
-                        { Classification = if dynamic then PotentialDynamicIdentityCycle else ProvenCycle
+                        { Classification =
+                            if dynamic then
+                                PotentialDynamicIdentityCycle
+                            else
+                                ProvenCycle
                           FunctionId = functionId
                           Before = Some(renderPlace edge.Before)
                           After = Some(renderPlace edge.After)

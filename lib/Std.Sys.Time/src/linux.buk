@@ -2,19 +2,19 @@
 module Std.Sys.Time;
 
 @repr(C) struct Timespec { i64 Seconds; i64 Nanoseconds; }
-@callconv(.C) export extern unsafe func clock_gettime(i32 clock, Out[Timespec] time): i32 [noalloc];
+export extern unsafe func clock_gettime(i32 clock, Out[Timespec] time): i32 [noalloc];
 
-func Clock(i32 clock): i64 [noalloc]
+func Clock(i32 clock): i64
 {
     unsafe "clock_gettime initializes timespec after a successful call"
     {
         let time = Out[Timespec].Create();
-        if clock_gettime(clock, time) != 0 { return 0; }
+        if clock_gettime(clock, time) != 0 { panic; }
         let value = time.Take();
         return value.Seconds * 1000000000 + value.Nanoseconds;
     }
 }
 
-export func WallClockTicks(): i64 [noalloc] { return Clock(0); }
-export func MonotonicTicks(): i64 [noalloc] { return Clock(1); }
-export func MonotonicFrequency(): i64 [noalloc] { return 1000000000; }
+export func WallClockTicks(): i64 { return Clock(0); }
+export func MonotonicTicks(): i64 { return Clock(1); }
+export func MonotonicFrequency(): i64 { return 1000000000; }

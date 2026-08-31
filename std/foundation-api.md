@@ -227,7 +227,7 @@ export struct List[T]
     export func AddReserved(change self, take T value);
     export func Reserve(change self, usize additional) fails AllocError;
     export func Remove(change self, usize index): Option[T];
-    export func Drain(change self, scoped no_panic no_trap func take(T) consumer);
+    export func Drain(change self, func take consumer(T) [no_panic, no_trap]);
     @cleanup export func DischargeRemaining(take self);
     export func Iter(self): opaque Iterator;
     export func Mut(change self): opaque Iterator;
@@ -616,7 +616,7 @@ export union BlockingSubmit[R,E]
 }
 export view struct BlockingExecutor[C]
 {
-    export func Run[R,E](self, take func take(): R fails E work,
+    export func Run[R,E](self, func take work(): R fails E,
         using Discharge[Result[R,E]] resultDischarge): BlockingSubmit[R,E];
 }
 
@@ -758,14 +758,14 @@ export struct Receiver[T,C]
     export func Receive(self): Option[T] fails ReceiveError suspends;
     export func ReceiveUntil(self, Deadline[C] deadline): Option[T] fails ReceiveUntilError suspends;
     export func BeginReceive(self): Operation[Result[Option[T],ReceiveError]];
-    export func Drain(change self, change scoped no_panic no_trap func change(take T) consumer);
+    export func Drain(change self, func change consumer(take T) [no_panic, no_trap]);
     export func Finish(take self);
     @cleanup export func Abandon(take self);
 }
 
 export struct Supervisor
 {
-    export func Start[E](change self, take func take() fails E suspends service): ServiceHandle[E];
+    export func Start[E](change self, func take service() fails E suspends): ServiceHandle[E];
 }
 
 @move_only
@@ -835,7 +835,7 @@ export struct ThreadHandle[T,E]
 }
 export struct Thread
 {
-    export func Spawn[T,E](take func take(): T fails E work): ThreadSpawn[T,E] [uses(Thread)];
+    export func Spawn[T,E](func take work(): T fails E): ThreadSpawn[T,E] [uses(Thread)];
     export type ScopeBody[E] = scoped func take(change ThreadScope[E]) fails E;
     export func Scope[E](usize capacity,
         take ScopeBody[E] body, using Discharge[ScopeBody[E]] bodyDischarge,
@@ -844,7 +844,7 @@ export struct Thread
 }
 export view struct ThreadScope[E]
 {
-    export func Spawn(change self, take scoped func take() fails E work): ScopedSpawn[E];
+    export func Spawn(change self, func take work() fails E): ScopedSpawn[E];
 }
 ```
 
@@ -859,10 +859,10 @@ export struct Mutex[T]
 {
     export func Create(take T value): Mutex[T];
     export func WithLock[R,E](self,
-        change scoped nonblocking func change(change T): R fails E action): R fails E [uses(Thread), Blocking];
+        func action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func Lock(self): MutexGuard[T] [uses(Thread), Blocking];
     export func Repair[R,E](self,
-        change scoped nonblocking func change(change T): R fails E action): R fails E [uses(Thread), Blocking];
+        func action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func IntoInner(take self): InnerState[T];
     @cleanup export func Release(take self);
 }
@@ -871,13 +871,13 @@ export struct Mutex[T]
 export struct RwLock[T]
 {
     export func Create(take T value): RwLock[T];
-    export func WithRead[R,E](self, scoped nonblocking func(T): R fails E action): R fails E [uses(Thread), Blocking];
+    export func WithRead[R,E](self, func action(T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func WithWrite[R,E](self,
-        change scoped nonblocking func change(change T): R fails E action): R fails E [uses(Thread), Blocking];
+        func action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func ReadLock(self): ReadGuard[T] [uses(Thread), Blocking];
     export func WriteLock(self): WriteGuard[T] [uses(Thread), Blocking];
     export func Repair[R,E](self,
-        change scoped nonblocking func change(change T): R fails E action): R fails E [uses(Thread), Blocking];
+        func action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func IntoInner(take self): InnerState[T];
     @cleanup export func Release(take self);
 }
@@ -902,7 +902,7 @@ export struct WriteGuard[T] { export func Value(change self): MutView[T]; @clean
 export struct Once[T]
 {
     export func Create(): Once[T];
-    export func GetOrInit[E](self, scoped func(): T fails E init): View[T] fails E [uses(Thread), Blocking];
+    export func GetOrInit[E](self, func init(): T fails E): View[T] fails E [uses(Thread), Blocking];
     @cleanup export func Release(take self);
 }
 
@@ -948,11 +948,11 @@ export struct Mutex[T,C]
 {
     export func Create(take T value, using Runtime[C] runtime): Mutex[T,C];
     export func WithLock[R,E](self,
-        change scoped nonblocking func change(change T): R fails E action): R fails E suspends;
+        func action(change T): R fails E [nonblocking]): R fails E suspends;
     export func WithLockUntil[R,E](self, Deadline[C] deadline,
-        change scoped nonblocking func change(change T): R fails E action): R fails LockUntilError[E] suspends;
+        func action(change T): R fails E [nonblocking]): R fails LockUntilError[E] suspends;
     export func Repair[R,E](self,
-        change scoped nonblocking func change(change T): R fails E action): R fails E suspends;
+        func action(change T): R fails E [nonblocking]): R fails E suspends;
     export func IntoInner(take self): Std.Sync.InnerState[T];
     @cleanup export func Release(take self);
 }
@@ -989,7 +989,7 @@ export struct ParallelExecutor[C]
     export func Create(usize workers, usize capacity, using Runtime[C] runtime,
         in: Allocator storage): ParallelExecutor[C] fails AllocError;
     export func ForEach[I](self, take I iterator,
-        scoped nonblocking no_panic no_trap func(take I.Item) action,
+        func action(take I.Item) [nonblocking, no_panic, no_trap],
         using Discharge[I.Item] itemDischarge) suspends
         requires I: Iterator[Error = Never];
     export func SumOrdered[I,T](self, take I iterator): T suspends
@@ -1011,8 +1011,8 @@ compiler-owned facts.
 Operation is likewise MoveOnly/MustDrop: Await or CancelAndDrain consumes it;
 Abandon transfers terminal completion plus every loan to runtime containment.
 `Operation[Result[T,E]]` permanently represents completion data containing
-outcome data; `try take` is the explicit conversion from Result data to typed
-failure control.
+outcome data; `try` is the explicit conversion from Result data to typed failure
+control and owns any required Result consumption.
 
 `Select` accepts a fixed set of Operation/channel alternatives plus explicit
 storage. `Two` exposes a ready typed source-tagged winner together with a

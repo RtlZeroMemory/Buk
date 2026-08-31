@@ -71,7 +71,6 @@ type UnsafeCategory =
     | OutPointerTake
     | UncheckedIndex
     | ReprCast
-    | DetachHandle
     | CallbackRegistration
     | ExternCallback
     | TrustedIntrinsic
@@ -83,6 +82,26 @@ type UnsafeCategory =
 type UnsafeReason = private UnsafeReason of string
 
 type RawFfiAuthority = private RawFfiAuthority of package: string * modules: Set<string> * receipt: string
+
+type TrustedPrimitive =
+    | TrustedSuspendExecution
+    | TrustedRuntimeHostRun
+    | TrustedMutexAcquire
+    | TrustedMutexScopedAcquire
+    | TrustedRwLockReadAcquire
+    | TrustedRwLockWriteAcquire
+    | TrustedRwLockScopedReadAcquire
+    | TrustedRwLockScopedWriteAcquire
+    | TrustedLockGuardRelease
+    | TrustedNativeThreadSpawn
+    | TrustedNativeThreadJoin
+    | TrustedNativeThreadScope
+    | TrustedNativeThreadScopeSpawn
+    | TrustedNativeThreadStartSupport
+    | TrustedNativeThreadJoinSupport
+
+type TrustedAuthority =
+    private | TrustedAuthority of package: string * primitives: Map<string, TrustedPrimitive> * receipt: string
 
 type InitializationState =
     | UninitializedState
@@ -221,7 +240,6 @@ module Ffi =
         | OutPointerTake -> "out_pointer_take"
         | UncheckedIndex -> "unchecked_index"
         | ReprCast -> "repr_cast"
-        | DetachHandle -> "detach_handle"
         | CallbackRegistration -> "callback_registration"
         | ExternCallback -> "extern_callback"
         | TrustedIntrinsic -> "trusted_intrinsic"
@@ -495,6 +513,30 @@ module Ffi =
 
     let authorizeModule package moduleName (RawFfiAuthority(owner, modules, _)) =
         owner = package && Set.contains moduleName modules
+
+    let trustedFunctionKey package moduleName functionName =
+        $"{package}/{moduleName}/function/{functionName}"
+
+    let trustedMemberKey package moduleName ownerName functionName =
+        $"{package}/{moduleName}/type/{ownerName}/member/{functionName}"
+
+    let grantTrusted authenticated package primitives receipt =
+        if not authenticated || String.IsNullOrWhiteSpace receipt || Map.isEmpty primitives then
+            Error "FFI020 trusted authority requires an authenticated exact-declaration primitive receipt"
+        else
+            Ok(TrustedAuthority(package, primitives, receipt))
+
+    let trustedPrimitive package declaration (TrustedAuthority(owner, primitives, _)) =
+        if owner = package then
+            Map.tryFind declaration primitives
+        else
+            None
+
+    let trustedEvidence package declaration (TrustedAuthority(owner, primitives, receipt)) =
+        if owner = package && Map.containsKey declaration primitives then
+            Some receipt
+        else
+            None
 
     let emptyOut<'value> =
         { State = UninitializedState

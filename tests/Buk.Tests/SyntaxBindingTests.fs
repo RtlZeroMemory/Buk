@@ -140,6 +140,7 @@ type PackageTests() =
         let bytes = File.ReadAllBytes first
         Assert.Equal(first, Loader.writeLock snapshot)
         Assert.Equal<byte>(bytes, File.ReadAllBytes first)
+        Assert.Empty(Directory.GetFiles(tool, "buk.lock.*.tmp"))
         Assert.True(Loader.verifyLock snapshot |> Result.isOk)
 
         File.AppendAllText(Path.Combine(library, "src", "model.buk"), "\n")
@@ -284,6 +285,21 @@ type PackageTests() =
         )
 
     [<Theory; Trait("Category", "NativeSpine")>]
+    [<InlineData("path = \"../model\", path = \"../other\"")>]
+    [<InlineData("path = \"../model\", version = \"1.0.0\", version = \"1.0.1\"")>]
+    member _.``duplicate dependency members are rejected``(members: string) =
+        let root =
+            Helpers.tempManifest (
+                "[package]\nname = \"bad\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nmodel = { "
+                + members
+                + " }\n"
+            )
+
+        match Loader.load (Path.Combine(root, "buk.toml")) Helpers.target "release" "test" with
+        | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = "PRJ004")
+        | Ok _ -> failwith "duplicate dependency member loaded"
+
+    [<Theory; Trait("Category", "NativeSpine")>]
     [<InlineData("name = \"bad\"")>]
     [<InlineData("[package]\nname")>]
     [<InlineData("[package]\nname = \"bad\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\nextra = \"no\"")>]
@@ -369,11 +385,11 @@ type BindingHirTests() =
         let context = Helpers.semanticContext ()
         let bound = Helpers.bind Helpers.canonical |> Helpers.get
 
-        match bound.Main.Body.Statements with
+        match bound.Main.Value.Body.Statements with
         | [ BoundReturn(_, { Kind = BoundInt32Constant 42 }, _) ] -> ()
         | statements -> failwithf "unexpected bound body %A" statements
 
-        Assert.Equal(Helpers.i32 context, bound.Main.ResultType)
+        Assert.Equal(Helpers.i32 context, bound.Main.Value.ResultType)
         let hir = bound |> Hir.lower |> Hir.verify (Helpers.builtins context) |> Helpers.get
         Assert.Contains("return const.i32 42", Hir.dump hir)
 
@@ -473,7 +489,7 @@ type BindingHirTests() =
 
         let main =
             liveHir.Bodies
-            |> List.find (fun body -> body.FunctionId = liveHir.MainFunctionId)
+            |> List.find (fun body -> body.FunctionId = liveHir.MainFunctionId.Value)
 
         let sourceLocal =
             main.Statements
@@ -484,14 +500,14 @@ type BindingHirTests() =
 
         let consume =
             liveHir.Bodies
-            |> List.find (fun body -> body.FunctionId <> liveHir.MainFunctionId)
+            |> List.find (fun body -> body.FunctionId <> liveHir.MainFunctionId.Value)
 
         let forgedRetirement =
             { liveHir with
                 Bodies =
                     liveHir.Bodies
                     |> List.map (fun body ->
-                        if body.FunctionId <> liveHir.MainFunctionId then
+                        if body.FunctionId <> liveHir.MainFunctionId.Value then
                             body
                         else
                             { body with
@@ -572,7 +588,7 @@ type BindingHirTests() =
                 Functions =
                     body.Functions
                     |> List.map (fun function' ->
-                        if function'.FunctionId = body.MainFunctionId then
+                        if function'.FunctionId = body.MainFunctionId.Value then
                             function'
                         else
                             { function' with
@@ -595,10 +611,9 @@ type BindingHirTests() =
                                         else
                                             block) }) }
 
-        Assert.Equal(
-            Error "MIR056 invalid storage transfer placement",
-            Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic
-        )
+        match Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic with
+        | Error "MIR056 invalid storage transfer placement phase=SemanticGeneric retirements=[]" -> ()
+        | result -> failwithf "expected invalid storage transfer rejection, got %A" result
 
     [<Theory; Trait("Category", "HIR")>]
     [<InlineData("module Main; func Main(): i32 { return 42; }")>]
@@ -630,7 +645,7 @@ type BindingHirTests() =
         let invalidType =
             Hir.createUnchecked
                 valid.ModuleName
-                valid.MainFunctionId
+                valid.MainFunctionId.Value
                 valid.Types
                 [ { body with
                       ResultType = TypeId.create 0 } ]
@@ -645,7 +660,7 @@ type BindingHirTests() =
         let invalidCall =
             Hir.createUnchecked
                 valid.ModuleName
-                valid.MainFunctionId
+                valid.MainFunctionId.Value
                 valid.Types
                 [ { body with
                       Statements = [ HirReturn(LocalId.create 999, badCall, TextRange.create 0 1) ] } ]
@@ -668,7 +683,7 @@ type BindingHirTests() =
         let invalidMainParameter =
             Hir.createUnchecked
                 valid.ModuleName
-                valid.MainFunctionId
+                valid.MainFunctionId.Value
                 valid.Types
                 [ { body with
                       Parameters =
@@ -698,7 +713,7 @@ type BindingHirTests() =
               Cases = [] }
 
         let invalidRecursive =
-            Hir.createUnchecked valid.ModuleName valid.MainFunctionId [ recursiveType ] valid.Bodies
+            Hir.createUnchecked valid.ModuleName valid.MainFunctionId.Value [ recursiveType ] valid.Bodies
 
         Assert.True(Hir.verify (Helpers.builtins context) invalidRecursive |> Result.isError)
 
@@ -708,7 +723,7 @@ type BindingHirTests() =
                 Fields = [] }
 
         let invalidBuiltin =
-            Hir.createUnchecked valid.ModuleName valid.MainFunctionId [ builtinType ] valid.Bodies
+            Hir.createUnchecked valid.ModuleName valid.MainFunctionId.Value [ builtinType ] valid.Bodies
 
         Assert.True(Hir.verify (Helpers.builtins context) invalidBuiltin |> Result.isError)
 
@@ -725,7 +740,7 @@ type BindingHirTests() =
                         Fields = [] } ] }
 
         let invalidOpaque =
-            Hir.createUnchecked valid.ModuleName valid.MainFunctionId [ opaqueWithCase ] valid.Bodies
+            Hir.createUnchecked valid.ModuleName valid.MainFunctionId.Value [ opaqueWithCase ] valid.Bodies
 
         Assert.True(Hir.verify (Helpers.builtins context) invalidOpaque |> Result.isError)
 
@@ -766,7 +781,7 @@ type BindingHirTests() =
 
         let inspectBody =
             transportedAllocatorProgram.Bodies
-            |> List.find (fun candidate -> candidate.FunctionId <> transportedAllocatorProgram.MainFunctionId)
+            |> List.find (fun candidate -> candidate.FunctionId <> transportedAllocatorProgram.MainFunctionId.Value)
 
         let replaceInspect replacement =
             { transportedAllocatorProgram with
@@ -813,7 +828,7 @@ type BindingHirTests() =
 
         let invalidApplicationMain =
             { applicationProgram with
-                MainFunctionId = application.FunctionId }
+                MainFunctionId = Some application.FunctionId }
 
         Assert.True(
             Hir.verify (Helpers.builtins applicationContext) invalidApplicationMain
@@ -843,7 +858,8 @@ type BindingHirTests() =
             |> Hir.lower
 
         let inspect =
-            valid.Bodies |> List.find (fun body -> body.FunctionId <> valid.MainFunctionId)
+            valid.Bodies
+            |> List.find (fun body -> body.FunctionId <> valid.MainFunctionId.Value)
 
         let parameter = inspect.Parameters |> List.exactlyOne
         let origin = TextRange.create 0 1
@@ -1034,7 +1050,7 @@ type BindingHirTests() =
                 Bodies =
                     valid.Bodies
                     |> List.map (fun body ->
-                        if body.FunctionId <> valid.MainFunctionId then
+                        if body.FunctionId <> valid.MainFunctionId.Value then
                             body
                         else
                             { body with
@@ -1064,7 +1080,7 @@ type BindingHirTests() =
                 Bodies =
                     valid.Bodies
                     |> List.map (fun body ->
-                        if body.FunctionId <> valid.MainFunctionId then
+                        if body.FunctionId <> valid.MainFunctionId.Value then
                             body
                         else
                             { body with
@@ -1119,7 +1135,8 @@ type BindingHirTests() =
             |> Hir.lower
 
         let main =
-            valid.Bodies |> List.find (fun body -> body.FunctionId = valid.MainFunctionId)
+            valid.Bodies
+            |> List.find (fun body -> body.FunctionId = valid.MainFunctionId.Value)
 
         let retiredLocal =
             main.Statements
@@ -1132,7 +1149,7 @@ type BindingHirTests() =
                 Bodies =
                     valid.Bodies
                     |> List.map (fun body ->
-                        if body.FunctionId <> valid.MainFunctionId then
+                        if body.FunctionId <> valid.MainFunctionId.Value then
                             body
                         else
                             { body with

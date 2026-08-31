@@ -567,6 +567,25 @@ type BorrowRelationTests() =
         |> Helpers.get
         |> ignore
 
+        let forgedSplit =
+            Helpers.parse
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } view struct SplitView { MutView[Cell] Left; MutView[Cell] Right; } func SplitBoth(change Holder holder): SplitView [pure, noalloc, borrows(result.Left, holder), backed_by(result.Left, holder), borrows(result.Right, holder), backed_by(result.Right, holder), disjoint(result.Left, result.Right)] { let left = match holder.Values.GetMutChecked(0) { .None => panic, .Some(value) => value, }; let right = match holder.Values.GetMutChecked(0) { .None => panic, .Some(value) => value, }; return SplitView { Left: left, Right: right }; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        match
+            forgedSplit
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        with
+        | Error problem when problem.StartsWith("MIR061") -> ()
+        | Error problem -> failwith $"wrong forged Disjoint failure: {problem}"
+        | Ok _ -> failwith "declared Disjoint minted overlapping exclusive results"
+
         let dynamicIndices =
             Helpers.parse
                 "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadBoth(change Holder holder, usize leftIndex, usize rightIndex): i32 { let left = holder.Values.GetMutChecked(leftIndex); let right = holder.Values.GetMutChecked(rightIndex); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadBoth(change holder, 0, 1); }"
@@ -1569,7 +1588,7 @@ type BorrowRelationTests() =
                     Bodies =
                         hirProgram.Bodies
                         |> List.map (fun body ->
-                            if body.FunctionId = hirProgram.MainFunctionId then
+                            if body.FunctionId = hirProgram.MainFunctionId.Value then
                                 { body with
                                     Relations = invalidPathRelations }
                             else
@@ -1584,7 +1603,7 @@ type BorrowRelationTests() =
                         Functions =
                             mir.Functions
                             |> List.map (fun function' ->
-                                if function'.FunctionId = mir.MainFunctionId then
+                                if function'.FunctionId = mir.MainFunctionId.Value then
                                     { function' with
                                         Relations = invalidRelations }
                                 else
@@ -1600,7 +1619,7 @@ type BorrowRelationTests() =
                         Functions =
                             mir.Functions
                             |> List.map (fun function' ->
-                                if function'.FunctionId = mir.MainFunctionId then
+                                if function'.FunctionId = mir.MainFunctionId.Value then
                                     { function' with
                                         Relations = invalidPathRelations }
                                 else
@@ -2646,6 +2665,16 @@ type BorrowRelationTests() =
 
         projectedScalarJoin.Replace("Edit(change left)", "Edit(change right)")
         |> assertConflict
+
+        "module Main; view struct TestView { i32 Value; } view struct Pair { i32 Other; } struct Cell { i32 Value; } func Lend(i32 source): TestView [borrows(result, source)] { return TestView { Value: source }; } func Select(Pair alias): TestView { return Lend(alias.Other); } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let alias = Pair { Other: cell.Value }; let selected = Select(alias); Edit(change cell); return selected.Value; }"
+        |> assertConflict
+
+        let ownedScalarSnapshot =
+            "module Main; view struct TestView { i32 Value; } struct Snapshot { i32 Other; } struct Cell { i32 Value; } func Lend(i32 source): TestView [borrows(result, source)] { return TestView { Value: source }; } func Select(Snapshot snapshot): TestView { return Lend(snapshot.Other); } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let snapshot = Snapshot { Other: cell.Value }; let selected = Select(snapshot); Edit(change cell); return selected.Value; }"
+
+        match ownedScalarSnapshot |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
+        | Ok _ -> ()
+        | Error problem -> failwith $"owning scalar snapshot inherited its initializer loan: {problem}"
 
         let fatalGuard =
             "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Select(TestView unreachable, TestView reachable, bool first): TestView { return match first { true if panic => unreachable, true => reachable, false => reachable, }; } func Edit(change Cell source) { source.Value = 42; } export func Main(): i32 { var left = Cell { Value: 0 }; var right = Cell { Value: 1 }; let leftView = Borrow(left); let rightView = Borrow(right); let selected = Select(leftView, rightView, true); Edit(change left); return selected.Value; }"

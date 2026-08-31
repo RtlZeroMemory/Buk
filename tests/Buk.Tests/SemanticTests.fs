@@ -171,6 +171,52 @@ type SemanticFoundationTests() =
             |> Result.isError
         )
 
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "MIR"); Trait("Category", "Native")>]
+    member _.``non-Copy product retirement commits after guards and covers nested fields``() =
+        let source =
+            "module Main; @move_only struct Pair { i32 Left; i32 Right; } @move_only struct Inner { i32 Left; i32 Right; } @move_only struct Outer { Inner Inner; i32 Tail; } @must_drop struct Resource { i32 Left; i32 Right; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return match self { Resource { Left: left, Right: right } => Ignore(left, right), }; } } func Ignore(i32 left, i32 right) [noalloc, no_panic, no_trap] { return; } func Guarded(take Pair pair): i32 { return match pair { Pair { Left: left, Right: right } if left < 0 => 0, Pair { Left: left, Right: right } => left + right, }; } func Nested(take Outer outer): i32 { return match outer { Outer { Inner: Inner { Left: left, Right: right }, Tail: tail } => left + right + tail, }; } export func Main(): i32 { let pair = Pair { Left: 20, Right: 22 }; let outer = Outer { Inner: Inner { Left: 20, Right: 1 }, Tail: 21 }; { use resource = Resource { Left: 1, Right: 1 }; } return Guarded(take pair) + Nested(take outer) - 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "MIR"); Trait("Category", "Native")>]
+    member _.``aggregate retirement omits and wildcards only Copy fields``() =
+        let source =
+            "module Main; @must_drop struct Token { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } struct Envelope { i32 Tag; i32 Count; Token Resource; } func Drain(take Token token): i32 [noalloc, no_panic, no_trap] { let value = token.Value; token.Close(); return value; } func Consume(take Envelope envelope): i32 { return match envelope { Envelope { Tag: _, Resource: token, .. } => Drain(take token), }; } export func Main(): i32 { return Consume(take Envelope { Tag: 1, Count: 2, Resource: Token { Value: 42 } }); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("module Main; @move_only struct R { i32 Value; } @move_only struct Pair { i32 Left; R Right; } func Bad(take Pair pair): i32 { return match pair { Pair { Left: left, .. } => left, }; } export func Main(): i32 { return 42; }",
+                 "SEM207")>]
+    [<InlineData("module Main; @move_only struct Pair { i32 Left; i32 Right; } func Bad(Pair pair): i32 { return match pair { Pair { Left: left, Right: right } => left + right, }; } export func Main(): i32 { return 42; }",
+                 "SEM207")>]
+    [<InlineData("module Main; @move_only struct Pair { i32 Left; i32 Right; } func Bad(change Pair pair): i32 { return match pair { Pair { Left: left, Right: right } => left + right, }; } export func Main(): i32 { return 42; }",
+                 "SEM207")>]
+    [<InlineData("module Main; @must_drop struct Pair { i32 Left; i32 Right; @cleanup func Close(take self) { return; } } func Bad(take Pair pair): i32 { return match pair { Pair { Left: left, Right: right } => left + right, }; } export func Main(): i32 { return 42; }",
+                 "SEM170")>]
+    [<InlineData("module Main; @move_only struct R { i32 Value; } union Choice { Empty, Item(i32, R) } func Bad(take Choice choice): i32 { return match choice { .Empty => 0, .Item(value, _) => value, }; } export func Main(): i32 { return 42; }",
+                 "SEM207")>]
+    [<InlineData("module Main; @must_drop union Choice { Item(i32), @cleanup func Close(take self) { return; } } func Bad(take Choice choice): i32 { return match choice { .Item(value) => value, }; } export func Main(): i32 { return 42; }",
+                 "SEM170")>]
+    member _.``non-Copy aggregate retirement rejects partial borrowed and cleanup-bypassing matches``
+        (source: string, expected: string)
+        =
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+        | Ok _ -> failwith $"expected {expected}"
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``closed sums patterns and guarded match execute natively``() =
         let source =
@@ -1067,7 +1113,7 @@ type MustDropUseTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``generic defer thunk follows its enclosing application``() =
         let source =
-            "module Main; func Identity[T](T input): T { return input; } func Deferred[T](T input): T { var output = input; defer { output = Identity[T](input); } return output; } export func Main(): i32 { let number = Deferred[i32](42); let flag = Deferred[bool](true); if flag { return number; } return 0; }"
+            "module Main; func Identity[T](T input): T { return input; } func Deferred[T](T input): T { var marker = 0; defer { marker = Identity[i32](marker); } return input; } export func Main(): i32 { let number = Deferred[i32](42); let flag = Deferred[bool](true); if flag { return number; } return 0; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -1154,6 +1200,23 @@ type MustDropUseTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
+    member _.``condition Take does not revive a MustDrop owner``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            "module Main; @must_drop struct Resource { @cleanup func Close(take self) { return; } } func Consume(take Resource value): bool { value.Close(); return true; } func Good(take Resource value): i32 { if Consume(take value) { return 42; } return 0; } export func Main(): i32 { return 42; }"
+
+        let bound =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        bound |> Hir.lower |> Hir.verify builtins |> Helpers.get |> ignore
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``Rejected failure payload returns fallible Take owner``() =
@@ -1518,6 +1581,12 @@ type MustDropUseTests() =
                  "SEM164")>]
     [<InlineData("module Main; @must_drop struct R { i32 Value; } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
                  "SEM165")>]
+    [<InlineData("module Main; @must_drop struct R { i32 Value; func Release(take self) { return; } } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
+                 "SEM165")>]
+    [<InlineData("module Main; @must_drop struct R { i32 Value; func Abandon(take self) { return; } } export func Main(): i32 { use value = R { Value: 1 }; return 42; }",
+                 "SEM165")>]
+    [<InlineData("module Main; @must_drop struct R { i32 Value; unsafe func Detach(take self): i32 { return self.Value; } @cleanup func Close(take self) { return; } } export func Main(): i32 { return 42; }",
+                 "SEM170")>]
     [<InlineData("module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { use a = R { Value: 1 }; use b = a; return 42; }",
                  "SEM171")>]
     [<InlineData("module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Escape(): R { use a = R { Value: 1 }; return a; } export func Main(): i32 { return 42; }",
@@ -1861,3 +1930,303 @@ type MustDropUseTests() =
             Pipeline.tryAdmitSemanticGenericUnchecked forgeMirAlias obligationMir
             |> Result.isError
         )
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "SourceErgonomics")>]
+    member _.``generative calls mint private domains through ordinary generic inference``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+        let package = "generative_test"
+
+        let declaration = Ffi.trustedMemberKey package "Main" "Host" "Invoke"
+
+        let park = Ffi.trustedFunctionKey package "Main" "Park"
+
+        let authority =
+            Ffi.grantTrusted
+                true
+                package
+                (Map.ofList [ declaration, TrustedRuntimeHostRun; park, TrustedSuspendExecution ])
+                "test receipt"
+            |> Helpers.get
+
+        let bind source =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule false package None (Some authority) context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+
+        let untrusted =
+            "module Main; opaque Token[C]: i32 { } @generative(C) func Invoke[C,R](func take body(Token[C]): R): R { return body(Token[C] { Value: 0 }); } export func Main(): i32 { return Invoke(|token| 42); }"
+
+        match Helpers.bind untrusted with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM309")
+        | Ok _ -> failwith "untrusted user generativity was admitted"
+
+        let foreignEscape =
+            "module Main; opaque Token[C]: i32 { } export opaque Host: i32 { @trusted(runtime-host-run) @generative(C) export func Invoke[C](func take body(extern(\"c\") unsafe func(Token[C]): i32): i32): i32 { return 42; } } export func Main(): i32 { return 0; }"
+
+        match bind foreignEscape with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM309")
+        | Ok _ -> failwith "a generative marker escaped through a foreign function pointer"
+
+        let source =
+            "module Main; opaque Token[C]: i32 { } export opaque Host: i32 { @trusted(runtime-host-run) @generative(C) export func Invoke[C,R](func take body(Token[C]): R): R { await Park(0); return body(Token[C] { Value: 0 }); } } export trusted func Park(i32 value): i32 { return value; } func Capture[T](T value): i32 { let action: scoped func(): i32 = [value] || 0; return action(); } export func Main(): i32 { let ignored = Capture(0); let left = await Host.Invoke(|token| 20); let right = await Host.Invoke(|token| true); if right { return left + 22; } return ignored; }"
+
+        let bound = bind source |> Helpers.get
+
+        let template =
+            bound.Module.FunctionTemplates
+            |> List.find (fun template -> template.Function.Name = "Invoke")
+
+        let captureTemplate =
+            bound.Module.FunctionTemplates
+            |> List.find (fun template -> template.Function.Name = "Capture")
+
+        let applications =
+            bound.Module.FunctionApplications
+            |> List.filter (fun application -> application.TemplateFunctionId = template.Function.FunctionId)
+
+        let domains = applications |> List.choose _.GenerativeDomain
+        Assert.Equal(2, domains.Length)
+        Assert.Equal(2, domains |> List.distinct |> List.length)
+
+        let uncheckedHir = bound |> Hir.lower
+
+        let hirTemplate =
+            uncheckedHir.FunctionTemplates
+            |> List.find (fun candidate -> candidate.Body.FunctionId = template.Function.FunctionId)
+
+        let marker = hirTemplate.GenerativeParameter |> Option.get
+
+        let markerIndex =
+            hirTemplate.Parameters
+            |> List.findIndex (fun parameter -> parameter.TypeId = marker)
+
+        uncheckedHir.FunctionApplications
+        |> List.filter (fun application -> application.TemplateFunctionId = template.Function.FunctionId)
+        |> List.iter (fun application ->
+            Assert.Equal(hirTemplate.Parameters.Length, application.Arguments.Length)
+            Assert.Equal(Some application.Arguments[markerIndex], application.GenerativeDomain)
+            Assert.True(application.Concrete))
+
+        let hir = uncheckedHir |> Hir.verify builtins |> Helpers.get
+
+        let forgedHir =
+            { uncheckedHir with
+                FunctionApplications =
+                    uncheckedHir.FunctionApplications
+                    |> List.map (fun application ->
+                        if application.TemplateFunctionId = template.Function.FunctionId then
+                            { application with
+                                GenerativeDomain = None }
+                        else
+                            application) }
+
+        Assert.True(Hir.verify builtins forgedHir |> Result.isError)
+
+        let mapHirTemplate rewrite =
+            { uncheckedHir with
+                FunctionTemplates =
+                    uncheckedHir.FunctionTemplates
+                    |> List.map (fun candidate ->
+                        if candidate.Body.FunctionId = template.Function.FunctionId then
+                            rewrite candidate
+                        else
+                            candidate) }
+
+        Assert.True(
+            mapHirTemplate (fun candidate ->
+                { candidate with
+                    GenerativeParameter = None })
+            |> Hir.verify builtins
+            |> Result.isError
+        )
+
+        Assert.True(
+            mapHirTemplate (fun candidate ->
+                { candidate with
+                    Body =
+                        { candidate.Body with
+                            Parameters =
+                                candidate.Body.Parameters
+                                |> List.mapi (fun index parameter ->
+                                    if index = 0 then
+                                        { parameter with Mode = Look }
+                                    else
+                                        parameter) } })
+            |> Hir.verify builtins
+            |> Result.isError
+        )
+
+        let collidingHir =
+            { uncheckedHir with
+                FunctionApplications =
+                    uncheckedHir.FunctionApplications
+                    |> List.map (fun application ->
+                        if application.TemplateFunctionId = template.Function.FunctionId then
+                            { application with
+                                Arguments = application.Arguments |> List.updateAt markerIndex builtins.Bool
+                                GenerativeDomain = Some builtins.Bool }
+                        else
+                            application) }
+
+        Assert.True(Hir.verify builtins collidingHir |> Result.isError)
+
+        let reusedDomain = domains.Head
+
+        let reusedHir =
+            { uncheckedHir with
+                FunctionApplications =
+                    uncheckedHir.FunctionApplications
+                    |> List.map (fun application ->
+                        if application.TemplateFunctionId = template.Function.FunctionId then
+                            { application with
+                                Arguments = application.Arguments |> List.updateAt markerIndex reusedDomain
+                                GenerativeDomain = Some reusedDomain }
+                        else
+                            application) }
+
+        Assert.True(Hir.verify builtins reusedHir |> Result.isError)
+
+        let substitutedCaptureHir =
+            { uncheckedHir with
+                FunctionApplications =
+                    uncheckedHir.FunctionApplications
+                    |> List.map (fun application ->
+                        if application.TemplateFunctionId = captureTemplate.Function.FunctionId then
+                            { application with
+                                Arguments = [ reusedDomain ] }
+                        else
+                            application) }
+
+        Assert.True(Hir.verify builtins substitutedCaptureHir |> Result.isError)
+
+        let foreignPointerType = TypeId.create 999999
+
+        let foreignPointerHir =
+            { uncheckedHir with
+                Types =
+                    { TypeId = foreignPointerType
+                      Name = "<forged-generative-foreign-pointer>"
+                      Kind = HirCFunctionPointer(C, [ reusedDomain ], builtins.I32)
+                      Representation = None
+                      MoveOnlyRoot = false
+                      MustDropRoot = false
+                      NoSendRoot = false
+                      NoSuspendRoot = false
+                      Fields = []
+                      Cases = [] }
+                    :: uncheckedHir.Types }
+
+        Assert.True(Hir.verify builtins foreignPointerHir |> Result.isError)
+
+        let generic = Pipeline.lower builtins hir
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun mir ->
+                    { mir with
+                        FunctionApplications =
+                            mir.FunctionApplications
+                            |> List.map (fun application ->
+                                if application.TemplateFunctionId = template.Function.FunctionId then
+                                    { application with
+                                        GenerativeDomain = None }
+                                else
+                                    application) })
+                generic
+            |> Result.isError
+        )
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun mir ->
+                    { mir with
+                        FunctionApplications =
+                            mir.FunctionApplications
+                            |> List.map (fun application ->
+                                if application.TemplateFunctionId = captureTemplate.Function.FunctionId then
+                                    { application with
+                                        Arguments = [ reusedDomain ] }
+                                else
+                                    application) })
+                generic
+            |> Result.isError
+        )
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun mir ->
+                    { mir with
+                        Types =
+                            { TypeId = foreignPointerType
+                              Name = "<forged-generative-foreign-pointer>"
+                              Kind = MirCFunctionPointer(C, [ reusedDomain ], builtins.I32)
+                              Representation = None
+                              MoveOnlyRoot = false
+                              MustDropRoot = false
+                              NoSendRoot = false
+                              NoSuspendRoot = false
+                              Fields = []
+                              Cases = [] }
+                            :: mir.Types })
+                generic
+            |> Result.isError
+        )
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun mir ->
+                    { mir with
+                        FunctionApplications =
+                            mir.FunctionApplications
+                            |> List.map (fun application ->
+                                if application.TemplateFunctionId = template.Function.FunctionId then
+                                    { application with
+                                        Arguments = application.Arguments |> List.updateAt markerIndex reusedDomain
+                                        GenerativeDomain = Some reusedDomain }
+                                else
+                                    application) })
+                generic
+            |> Result.isError
+        )
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun mir ->
+                    { mir with
+                        FunctionTemplates =
+                            mir.FunctionTemplates
+                            |> List.map (fun candidate ->
+                                if candidate.Function.FunctionId = template.Function.FunctionId then
+                                    { candidate with
+                                        GenerativeParameter = None }
+                                else
+                                    candidate) })
+                generic
+            |> Result.isError
+        )
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun mir ->
+                    { mir with
+                        FunctionApplications =
+                            mir.FunctionApplications
+                            |> List.map (fun application ->
+                                if application.TemplateFunctionId = template.Function.FunctionId then
+                                    { application with
+                                        Arguments = application.Arguments |> List.updateAt markerIndex builtins.Bool
+                                        GenerativeDomain = Some builtins.Bool }
+                                else
+                                    application) })
+                generic
+            |> Result.isError
+        )
+
+        let explicitDomain =
+            "module Main; opaque Token[C]: i32 { } export opaque Host: i32 { @trusted(runtime-host-run) @generative(C) export func Invoke[C,R](func take body(Token[C]): R): R { await Park(0); return body(Token[C] { Value: 0 }); } } export trusted func Park(i32 value): i32 { return value; } export func Main(): i32 { return await Host.Invoke[i32](|token| 42); }"
+
+        match bind explicitDomain with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM105")
+        | Ok _ -> failwith "caller supplied a compiler-created generative domain"

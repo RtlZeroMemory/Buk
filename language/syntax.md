@@ -24,12 +24,23 @@ Functions use `func`, type-first parameters, an optional `: ReturnType`, an
 optional fails clause, an optional execution clause, and one optional trailing
 fact list. Unit success omits the return annotation. A body may omit execution
 and infer its exact public contract, or deliberately publish `suspends` as a
-Selectable ceiling or `suspends always` as a Suspending-only requirement; this
-does not color the body or replace inference of its actual calls.
+Selectable ceiling different from its inferred implementation. Body-bearing
+`suspends always` and redundant `suspends` are rejected. Bodyless declarations
+and first-class callable types spell exact execution contracts explicitly.
 
 Declaration order is `attributes visibility modifiers func name generics
 parameters return fails execution facts requires body`. `meta func` is compile-time-only.
-Callable values use `func`, `func change`, or `func take`.
+Ordinary higher-order parameters are declaration-shaped and scoped,
+nonescaping by default:
+
+    func Visit(func visitor(Node node)) {}
+    func Update(func change visitor(change Node node)) {}
+    func Consume(func take visitor(take Node node)) {}
+
+Use a grouped first-class callable type only when outer parameter disposition
+and invocation kind intentionally differ, such as
+`take (func(Event): Result) handler`. Callable values and grouped callable types
+use `func`, `func change`, or `func take`.
 
 ## Bindings and passing
 

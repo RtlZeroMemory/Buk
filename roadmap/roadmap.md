@@ -183,13 +183,10 @@ There is no `for change` syntax, no free Collect alternate, no generator/yield,
 no general associated-item inference, no hidden allocator, and no loss of
 advanced language power.
 
-Validated: the compiler, projection, Std, Rift, semantic service, diagnostics,
-and future-phase owners now use the final Normal-Buk model. Source-free and
-native behavior, the adversarial review, performance baseline, and the
-`stdlib-core` receipt close Phase 5R without implementing Phase 6.
-
-Phase 6 was admitted only after this receipt and is now validated by the
-Phase-6 Async Core receipt.
+The `stdlib-core` receipt records the published Phase-5R checkpoint. It remains
+historical evidence for that tracked content, not a validation receipt for the
+current inference-first compiler/Std tree. Phase 6 was admitted after that
+checkpoint; its current implementation status is recorded below.
 
 ## Pre-Async compiler hardening gate
 
@@ -208,10 +205,12 @@ separately by Phase 6 after the gate closed.
 
 ## Phase 6 — async core
 
-Validated after Phase 5R: RuntimeHost, Scope/Child,
-Operation/ExternalCompleter, cancellation/drain, IoBuffer, Deadline,
-BlockingExecutor, and Select/DrainSet without colored function or wrapper
-families.
+The Phase-6 receipt records a previously published checkpoint. Current tracked
+content retains Direct/Suspending/Selectable inference and the implemented
+RuntimeHost, Scope/Child, Operation/ExternalCompleter, cancellation/drain,
+IoBuffer, Deadline, BlockingExecutor, and Select/DrainSet work, but Async Core
+is implementation-active and unvalidated until its canonical containment
+surface and reopened inference-first inputs are settled.
 
 All Phase-6 APIs/examples use the final Normal-Buk source model. Ownership
 materialization uses StorageDestination; genuine non-storage lexical
@@ -285,12 +284,20 @@ borrow model rather than accumulating feature-specific alias checkers. Runtime
 paranoid/sanitizer instrumentation is a separate later design question and is
 not part of this zero-runtime-cost static gate.
 
-Validated through the Shared/Weak checkpoint: constructor abstraction, sealed
-nominal specialization, BORROW-FINISH-001, and explicit local reference-counted
-ownership preserve their public contracts through `.bki`, MIR, LLVM, native
-Windows Rift, and Linux Docker platform lanes. The settled evidence and
-nonclaims are recorded in `phase-8-shared-weak-checkpoint-report.md`. Broader
-concurrency and its Send/Share/ThreadLocal crossing admission are not started.
+HKT constructor abstraction and sealed nominal specialization remain validated.
+BORROW-FINISH-001 is implementation-active: public `Disjoint`, inferred and
+source-free AccessSummary, and hostile contract checks exist, while
+edge-conditioned origin state, dynamic bounded partition/range reasoning,
+discriminant partial-place strong updates, stable internal backing, and static
+raw-pointer provenance remain unfinished. Shared/Weak is implemented but cannot
+be validated before that borrow gate closes. Broader concurrency is also
+implementation-active and remains blocked on the canonical Thread contract and
+the missing canonical language path for Channel's capability-bound tuple return.
+The current ADV-CONC-002 Linux Docker compiler build is green, but its test lane
+is 584/608; the remaining 24 portability, ABI, and Windows-assumption failures
+are nonterminal evidence and do not validate the Linux product lane.
+The earlier checkpoint claims and their correction are recorded in
+`phase-8-shared-weak-checkpoint-report.md`.
 
 The meta architecture is frozen in
 [Semantic Metaprogramming Architecture Freeze](meta-architecture-freeze.md).

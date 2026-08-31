@@ -1,68 +1,68 @@
 @link(system)
 module Std.Sys.Threading;
 
-@callconv(.C) export extern unsafe func pthread_create(Out[i64] thread, NullablePtr[C.Void] attributes, extern("c") unsafe func(NullableMutPtr[C.Void]): NullableMutPtr[C.Void] entryPoint, NullableMutPtr[C.Void] context): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func pthread_join(i64 thread, NullableMutPtr[NullableMutPtr[C.Void]] result): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func pthread_self(): i64 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func __errno_location(): MutPtr[i32] [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_create(Out[C.ULong] thread, NullablePtr[C.Void] attributes, extern("c") unsafe func(NullableMutPtr[C.Void]): NullableMutPtr[C.Void] entryPoint, NullableMutPtr[C.Void] context): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_join(C.ULong thread, NullableMutPtr[NullableMutPtr[C.Void]] result): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_self(): C.ULong [noalloc, no_panic, no_trap];
 
-@move_only export struct NativeThreadHandle { i64 Value; }
-export union NativeThreadStart { Started(NativeThreadHandle), Failed }
+struct NativeThreadStorage { C.ULong Value; bool Joined; }
 
-export func CurrentThreadId(): usize [noalloc, no_panic, no_trap]
+@move_only @must_drop export opaque NativeThreadHandle: NativeThreadStorage
+{
+    @cleanup func Close(take self)
+    {
+        if !self.Value.Joined { CompleteNativeThread(change self.Value); }
+    }
+}
+
+export union NativeThreadStart { Started(NativeThreadHandle), Failed(i32) }
+
+func CompleteNativeThread(change NativeThreadStorage storage): bool
+{
+    unsafe "an authenticated joinable pthread_t must remain owned until pthread_join succeeds"
+    {
+        loop
+        {
+            if pthread_join(storage.Value, NullableMutPtr[NullableMutPtr[C.Void]].Null()) == 0
+            {
+                storage.Joined = true;
+                return true;
+            }
+        }
+    }
+}
+
+export func CurrentThreadId(): usize
 {
     unsafe "the admitted x86_64 glibc pthread_t is one machine-word thread identity"
     {
-        return usize.Truncate(pthread_self());
+        let native: [C.ULong; 1] = [pthread_self()];
+        return native.AsSpan().AsPointer().Reinterpret[usize]().Read();
     }
 }
 
-@export(.C) export unsafe func BukThreadStartRaw(extern("c") unsafe func(NullableMutPtr[C.Void]): NullableMutPtr[C.Void] entryPoint, NullableMutPtr[C.Void] context): i64 [noalloc, no_panic, no_trap]
-{
-    unsafe "pthread_create copies the callback and context before returning the raw joinable pthread_t"
-    {
-        let thread = Out[i64].Create();
-        let result = pthread_create(thread, NullablePtr[C.Void].Null(), entryPoint, context);
-        if result != 0
-        {
-            __errno_location().Write(result);
-            return 0;
-        }
-        return thread.Take();
-    }
-}
-
-@export(.C) export unsafe func BukThreadStartErrorRaw(): i32 [noalloc, no_panic, no_trap]
-{
-    unsafe "the failed pthread_create result was preserved in this calling thread's errno slot"
-    {
-        return __errno_location().Read();
-    }
-}
-
-@export(.C) export unsafe func BukThreadJoinRaw(i64 handle): i32 [noalloc, no_panic, no_trap]
-{
-    unsafe "the raw pthread_t names one live joinable POSIX thread"
-    {
-        if pthread_join(handle, NullableMutPtr[NullableMutPtr[C.Void]].Null()) != 0 { return 0; }
-        return 1;
-    }
-}
-
-export func StartThread(extern("c") unsafe func(NullableMutPtr[C.Void]): NullableMutPtr[C.Void] entryPoint, NullableMutPtr[C.Void] context): NativeThreadStart [noalloc, no_panic, no_trap]
+@trusted(native-thread-start-support)
+export func StartThread(extern("c") unsafe func(NullableMutPtr[C.Void]): NullableMutPtr[C.Void] entryPoint, NullableMutPtr[C.Void] context): NativeThreadStart
 {
     unsafe "pthread_create copies the callback and context before returning a joinable pthread_t"
     {
-        let handle = BukThreadStartRaw(entryPoint, context);
-        if handle == 0 { return NativeThreadStart.Failed; }
-        return NativeThreadStart.Started(NativeThreadHandle { Value: handle });
+        let thread = Out[C.ULong].Create();
+        let error = pthread_create(thread, NullablePtr[C.Void].Null(), entryPoint, context);
+        if error != 0
+        {
+            return NativeThreadStart.Failed(error);
+        }
+        return NativeThreadStart.Started(NativeThreadHandle { Value: NativeThreadStorage {
+            Value: thread.Take(),
+            Joined: false
+        } });
     }
 }
 
-export func JoinThread(take NativeThreadHandle handle): bool [noalloc, no_panic, no_trap]
+@trusted(native-thread-join-support)
+export func JoinThread(take NativeThreadHandle handle): bool
 {
-    unsafe "pthread_join consumes the joinable pthread_t and no return value is requested"
-    {
-        return BukThreadJoinRaw(handle.Value) != 0;
-    }
+    let completed = CompleteNativeThread(change handle.Value);
+    handle.Close();
+    return completed;
 }

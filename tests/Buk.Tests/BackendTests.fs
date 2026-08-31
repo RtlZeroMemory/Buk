@@ -325,7 +325,7 @@ type SemanticClosureTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``nonblocking ceiling rejects a blocking callable transitively``() =
         let source =
-            "module Main; func Invoke(scoped func(): i32 action): i32 { return action(); } func Lie(scoped func(): i32 action): i32 [nonblocking] { return Invoke(action); } export func Main(): i32 { return 42; }"
+            "module Main; func Invoke(func action(): i32): i32 { return action(); } func Lie(func action(): i32): i32 [nonblocking] { return Invoke(action); } export func Main(): i32 { return 42; }"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM300")
@@ -406,7 +406,7 @@ type SemanticClosureTests() =
 
         let main =
             program.Bodies
-            |> List.find (fun body -> body.FunctionId = program.MainFunctionId)
+            |> List.find (fun body -> body.FunctionId = program.MainFunctionId.Value)
 
         let pack =
             main.Statements
@@ -599,7 +599,9 @@ type SemanticClosureTests() =
                                         Function =
                                             { template.Function with
                                                 OwnerTypeId = Some firstTypeApplication.TypeId }
-                                        Parameters = [ { TypeId = firstTypeGeneric } ] }
+                                        Parameters =
+                                            [ { TypeId = firstTypeGeneric
+                                                Kind = ConcreteTypeKind } ] }
                                 else
                                     template) })
                 generic
@@ -617,7 +619,9 @@ type SemanticClosureTests() =
                             |> List.mapi (fun index template ->
                                 if index = 1 then
                                     { template with
-                                        Parameters = [ { TypeId = firstTypeGeneric } ] }
+                                        Parameters =
+                                            [ { TypeId = firstTypeGeneric
+                                                Kind = ConcreteTypeKind } ] }
                                 else
                                     template) })
                 generic
@@ -633,7 +637,9 @@ type SemanticClosureTests() =
                             |> List.mapi (fun index template ->
                                 if index = 0 then
                                     { template with
-                                        Parameters = [ { TypeId = firstTypeGeneric } ] }
+                                        Parameters =
+                                            [ { TypeId = firstTypeGeneric
+                                                Kind = ConcreteTypeKind } ] }
                                 else
                                     template) })
                 generic
@@ -684,7 +690,7 @@ type SemanticClosureTests() =
 
             let main =
                 body.Functions
-                |> List.find (fun function' -> function'.FunctionId = body.MainFunctionId)
+                |> List.find (fun function' -> function'.FunctionId = body.MainFunctionId.Value)
 
             let pack =
                 main.Blocks
@@ -876,7 +882,7 @@ type SemanticClosureTests() =
 
         let main =
             program.Bodies
-            |> List.find (fun body -> body.FunctionId = program.MainFunctionId)
+            |> List.find (fun body -> body.FunctionId = program.MainFunctionId.Value)
 
         let forgedConstructor =
             { program with

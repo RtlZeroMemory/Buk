@@ -85,6 +85,17 @@ type ResolvedRuntimePayload =
       Loader: string
       Identity: ContentHash }
 
+type ResolvedNativeResourceKind =
+    | NativeHeader
+    | NativeIncludeRoot
+    | NativeTreaty
+
+type ResolvedNativeResource =
+    { Dependency: string
+      Kind: ResolvedNativeResourceKind
+      Path: string
+      Identity: ContentHash }
+
 type ManifestDependency =
     { Alias: string
       Path: string
@@ -115,6 +126,7 @@ type CodegenTarget =
 
 type WorkspaceSnapshot =
     { ManifestPath: string
+      ManifestContent: ReadOnlyMemory<byte>
       Manifest: PackageManifest
       EntryPath: string
       EntrySource: SourceText
@@ -122,6 +134,7 @@ type WorkspaceSnapshot =
       NativeInputs: ResolvedNativeInput list
       NativeOrder: ResolvedNativeOrder list
       RuntimePayloads: ResolvedRuntimePayload list
+      NativeResources: ResolvedNativeResource list
       Target: TargetIdentity
       Profile: string
       ToolchainIdentity: string
@@ -173,6 +186,122 @@ module Loader =
         { Id = id
           Kind = kind
           Message = message }
+
+    let private pathComparer =
+        if OperatingSystem.IsWindows() then
+            StringComparer.OrdinalIgnoreCase
+        else
+            StringComparer.Ordinal
+
+    let private confinedPath root candidate =
+        let root = Path.GetFullPath root
+        let candidate = Path.GetFullPath candidate
+        let relative = Path.GetRelativePath(root, candidate)
+
+        not (Path.IsPathRooted relative)
+        && relative <> ".."
+        && not (relative.StartsWith(".." + string Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        && not (relative.StartsWith(".." + string Path.AltDirectorySeparatorChar, StringComparison.Ordinal))
+
+    let private hasReparsePointBelow root candidate =
+        let relative =
+            Path.GetRelativePath(Path.GetFullPath root, Path.GetFullPath candidate)
+
+        relative.Split(
+            [| Path.DirectorySeparatorChar; Path.AltDirectorySeparatorChar |],
+            StringSplitOptions.RemoveEmptyEntries
+        )
+        |> Array.scan (fun current segment -> Path.Combine(current, segment)) (Path.GetFullPath root)
+        |> Array.skip 1
+        |> Array.exists (fun path ->
+            (File.Exists path || Directory.Exists path)
+            && (File.GetAttributes(path) &&& FileAttributes.ReparsePoint) <> enum 0)
+
+    let private admittedPackagePath root candidate =
+        confinedPath root candidate && not (hasReparsePointBelow root candidate)
+
+    let private windowsReservedLeaf (name: string) =
+        let stem =
+            name.Split('.', StringSplitOptions.None)
+            |> Array.head
+            |> fun part -> part.ToUpperInvariant()
+
+        stem = "CON"
+        || stem = "PRN"
+        || stem = "AUX"
+        || stem = "NUL"
+        || (stem.Length = 4
+            && (stem.StartsWith("COM", StringComparison.Ordinal)
+                || stem.StartsWith("LPT", StringComparison.Ordinal))
+            && stem[3] >= '1'
+            && stem[3] <= '9')
+
+    let isValidSdkName (name: string) =
+        not (String.IsNullOrWhiteSpace name)
+        && name <> "."
+        && name <> ".."
+        && not (name.StartsWith("-", StringComparison.Ordinal))
+        && not (name.EndsWith(' ') || name.EndsWith('.'))
+        && not (windowsReservedLeaf name)
+        && (name
+            |> Seq.forall (fun character -> Char.IsAsciiLetterOrDigit character || ".+-_".Contains character))
+
+    let normalizeRuntimeDestination destination =
+        if String.IsNullOrWhiteSpace destination then
+            Error "runtime destination must be a non-empty relative package path"
+        else
+            let normalized = destination.Replace('\\', '/')
+
+            let invalidPart (part: string) =
+                part = ""
+                || part = "."
+                || part = ".."
+                || part.EndsWith(' ')
+                || part.EndsWith('.')
+                || windowsReservedLeaf part
+                || part
+                   |> Seq.exists (fun character -> Char.IsControl character || "<>:\"|?*".Contains character)
+
+            let parts = normalized.Split('/', StringSplitOptions.None)
+
+            if normalized.StartsWith('/') || parts |> Array.exists invalidPart then
+                Error "runtime destination must be a portable relative package path"
+            else
+                Ok(String.concat "/" parts)
+
+    let private nativeResourceIdentity kind path =
+        match kind with
+        | NativeHeader
+        | NativeTreaty ->
+            if File.Exists path then
+                Ok(File.ReadAllBytes path |> ContentHash.ofBytes)
+            else
+                Error [ error "PRJ026" Input $"native resource is not a file: {path}" ]
+        | NativeIncludeRoot ->
+            if not (Directory.Exists path) then
+                Error [ error "PRJ026" Input $"native include root is not a directory: {path}" ]
+            else
+                let rec collect (root: string) (directory: string) (state: Result<string list, ProjectError list>) =
+                    Directory.EnumerateFileSystemEntries directory
+                    |> Seq.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
+                    |> Seq.fold
+                        (fun current entry ->
+                            current
+                            |> Result.bind (fun values ->
+                                let attributes = File.GetAttributes entry
+
+                                if (attributes &&& FileAttributes.ReparsePoint) <> enum 0 then
+                                    Error [ error "PRJ011" Manifest $"native resource traverses a link: {entry}" ]
+                                elif (attributes &&& FileAttributes.Directory) <> enum 0 then
+                                    collect root entry (Ok values)
+                                else
+                                    let relative = Path.GetRelativePath(root, entry).Replace('\\', '/')
+                                    let identity = File.ReadAllBytes entry |> ContentHash.ofBytes |> ContentHash.value
+                                    Ok($"{relative.Length}:{relative}:{identity}" :: values)))
+                        state
+
+                collect path path (Ok [])
+                |> Result.map (List.rev >> String.concat "\n" >> ContentHash.ofString)
 
     let private parseQuoted lineNumber (value: string) =
         let trimmed = value.Trim()
@@ -275,8 +404,8 @@ module Loader =
                     elif table = "dependencies" then
                         let alias = line.Substring(0, separator).Trim()
                         let value = line.Substring(separator + 1).Trim()
-                        let path = Regex.Match(value, "(?:^|[,\\s])path\\s*=\\s*\"([^\"]+)\"")
-                        let version = Regex.Match(value, "(?:^|[,\\s])version\\s*=\\s*\"([^\"]+)\"")
+                        let paths = Regex.Matches(value, "(?:^|[,\\s])path\\s*=\\s*\"([^\"]+)\"")
+                        let versions = Regex.Matches(value, "(?:^|[,\\s])version\\s*=\\s*\"([^\"]+)\"")
 
                         let residue =
                             Regex
@@ -286,9 +415,15 @@ module Loader =
                                 .Replace(",", "")
                                 .Trim()
 
-                        if
+                        if paths.Count > 1 then
+                            errors.Add(error "PRJ004" Manifest $"line {lineNumber}: duplicate dependency member 'path'")
+                        elif versions.Count > 1 then
+                            errors.Add(
+                                error "PRJ004" Manifest $"line {lineNumber}: duplicate dependency member 'version'"
+                            )
+                        elif
                             not (Regex.IsMatch(alias, "^[A-Za-z][A-Za-z0-9_-]*$"))
-                            || not path.Success
+                            || paths.Count <> 1
                             || residue <> ""
                         then
                             errors.Add(
@@ -297,7 +432,7 @@ module Loader =
                                     Manifest
                                     $"line {lineNumber}: dependency must be 'name = {{ path = \"...\", version = \"x.y.z\" }}'"
                             )
-                        elif version.Success && not (isExactSemVer version.Groups[1].Value) then
+                        elif versions.Count = 1 && not (isExactSemVer versions[0].Groups[1].Value) then
                             errors.Add(
                                 error "PRJ003" Manifest $"line {lineNumber}: dependency version must be exact SemVer"
                             )
@@ -306,9 +441,9 @@ module Loader =
                         else
                             dependencies.Add(
                                 alias,
-                                (path.Groups[1].Value,
-                                 if version.Success then
-                                     Some version.Groups[1].Value
+                                (paths[0].Groups[1].Value,
+                                 if versions.Count = 1 then
+                                     Some versions[0].Groups[1].Value
                                  else
                                      None)
                             )
@@ -707,6 +842,18 @@ module Loader =
                                             |> Option.exists (fun input -> input.Kind <> ManifestStaticArchive)
                                         | ManifestInput _ -> false)
 
+                                let runtimeReferences =
+                                    inputs
+                                    |> List.choose (fun input ->
+                                        match input.Deployment, input.Runtime with
+                                        | Some "packaged", Some runtimeId -> Some runtimeId
+                                        | _ -> None)
+
+                                let invalidRuntime =
+                                    runtime
+                                    |> List.tryFind (fun payload ->
+                                        runtimeReferences |> List.filter ((=) payload.Id) |> List.length <> 1)
+
                                 if orderedIds |> List.exists (ids.Contains >> not) then
                                     Error(
                                         error
@@ -716,6 +863,13 @@ module Loader =
                                     )
                                 elif runtime |> List.map _.Id |> List.distinct |> List.length <> runtime.Length then
                                     Error(error "PRJ004" Manifest $"native runtime for '{name}' has duplicate ids")
+                                elif invalidRuntime.IsSome then
+                                    Error(
+                                        error
+                                            "PRJ003"
+                                            Manifest
+                                            $"native runtime '{invalidRuntime.Value.Id}' for '{name}' requires exactly one packaged input"
+                                    )
                                 elif invalidInput.IsSome then
                                     Error(
                                         error
@@ -838,17 +992,10 @@ module Loader =
         =
         let packageRoot = Path.GetDirectoryName packagePath
 
-        let prefix =
-            packageRoot.TrimEnd(Path.DirectorySeparatorChar)
-            + string Path.DirectorySeparatorChar
-
         let confined relative =
             let path = Path.GetFullPath(relative, packageRoot)
 
-            if
-                Path.IsPathRooted relative
-                || not (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            then
+            if Path.IsPathRooted relative || not (admittedPackagePath packageRoot path) then
                 Error [ error "PRJ011" Manifest $"native path '{relative}' escapes the package root" ]
             else
                 Ok path
@@ -858,7 +1005,7 @@ module Loader =
         |> List.fold
             (fun state (dependency: ManifestNativeDependency) ->
                 state
-                |> Result.bind (fun (inputs, order, runtime) ->
+                |> Result.bind (fun (inputs, order, runtime, resources) ->
                     match
                         dependency.Targets
                         |> List.tryFind (fun selected -> selected.Triple = target.Triple)
@@ -889,7 +1036,8 @@ module Loader =
                                               SdkName = None
                                               Identity = File.ReadAllBytes path |> ContentHash.ofBytes })
                             | None, Some name when
-                                input.Kind = ManifestSystemLibrary || input.Kind = ManifestAppleFramework
+                                (input.Kind = ManifestSystemLibrary || input.Kind = ManifestAppleFramework)
+                                && isValidSdkName name
                                 ->
                                 Ok
                                     { Dependency = dependencyId
@@ -906,17 +1054,38 @@ module Loader =
                                           $"native input '{input.Id}' has an invalid kind/source pairing" ]
 
                         let resolveRuntime (payload: ManifestRuntimePayload) =
-                            confined payload.Path
+                            if not (isValidSdkName payload.Id && isValidSdkName payload.Loader) then
+                                Error [ error "PRJ029" Manifest "runtime id and loader must be portable leaf names" ]
+                            else
+                                normalizeRuntimeDestination payload.Destination
+                                |> Result.mapError (fun problem -> [ error "PRJ029" Manifest problem ])
+                                |> Result.bind (fun destination ->
+                                    confined payload.Path
+                                    |> Result.bind (fun path ->
+                                        if not (File.Exists path) then
+                                            Error [ error "PRJ028" Input $"runtime payload does not exist: {path}" ]
+                                        else
+                                            Ok
+                                                { Id = qualify payload.Id
+                                                  SourcePath = path
+                                                  Destination = destination
+                                                  Loader = payload.Loader
+                                                  Identity = File.ReadAllBytes path |> ContentHash.ofBytes }))
+
+                        let resolveResource kind relative =
+                            confined relative
                             |> Result.bind (fun path ->
-                                if not (File.Exists path) then
-                                    Error [ error "PRJ028" Input $"runtime payload does not exist: {path}" ]
-                                else
-                                    Ok
-                                        { Id = qualify payload.Id
-                                          SourcePath = path
-                                          Destination = payload.Destination
-                                          Loader = payload.Loader
-                                          Identity = File.ReadAllBytes path |> ContentHash.ofBytes })
+                                nativeResourceIdentity kind path
+                                |> Result.map (fun identity ->
+                                    { Dependency = dependencyId
+                                      Kind = kind
+                                      Path = path
+                                      Identity = identity }))
+
+                        let declaredResources =
+                            [ yield! dependency.Headers |> List.map (fun path -> NativeHeader, path)
+                              yield! dependency.IncludeRoots |> List.map (fun path -> NativeIncludeRoot, path)
+                              yield! dependency.Treaties |> List.map (fun path -> NativeTreaty, path) ]
 
                         selected.Inputs
                         |> List.map resolveInput
@@ -935,29 +1104,36 @@ module Loader =
                                     |> Result.bind (fun values ->
                                         value |> Result.map (fun resolved -> resolved :: values)))
                                 (Ok [])
-                            |> Result.map (fun selectedRuntime ->
-                                List.rev selectedInputs @ inputs,
-                                order
-                                @ (selected.Order
-                                   |> List.map (function
-                                       | ManifestInput id -> ResolvedInput(qualify id)
-                                       | ManifestGroup ids -> ResolvedGroup(List.map qualify ids)
-                                       | ManifestWholeArchive id -> ResolvedWholeArchive(qualify id))),
-                                List.rev selectedRuntime @ runtime))))
-            (Ok([], [], []))
+                            |> Result.bind (fun selectedRuntime ->
+                                declaredResources
+                                |> List.map (fun (kind, path) -> resolveResource kind path)
+                                |> List.fold
+                                    (fun current value ->
+                                        current
+                                        |> Result.bind (fun values ->
+                                            value |> Result.map (fun resolved -> resolved :: values)))
+                                    (Ok [])
+                                |> Result.map (fun selectedResources ->
+                                    List.rev selectedInputs @ inputs,
+                                    order
+                                    @ (selected.Order
+                                       |> List.map (function
+                                           | ManifestInput id -> ResolvedInput(qualify id)
+                                           | ManifestGroup ids -> ResolvedGroup(List.map qualify ids)
+                                           | ManifestWholeArchive id -> ResolvedWholeArchive(qualify id))),
+                                    List.rev selectedRuntime @ runtime,
+                                    List.rev selectedResources @ resources)))))
+            (Ok([], [], [], []))
 
     let load manifestPath target profile toolchainIdentity =
         try
             let snapshots =
-                Collections.Generic.Dictionary<string, WorkspaceSnapshot>(StringComparer.OrdinalIgnoreCase)
+                Collections.Generic.Dictionary<string, WorkspaceSnapshot>(pathComparer)
 
             let rec loadManifest visiting manifestPath =
                 let fullManifestPath = Path.GetFullPath manifestPath
 
-                if
-                    visiting
-                    |> Set.exists (fun path -> StringComparer.OrdinalIgnoreCase.Equals(path, fullManifestPath))
-                then
+                if visiting |> Set.exists (fun path -> pathComparer.Equals(path, fullManifestPath)) then
                     Error [ error "PRJ016" Manifest $"dependency cycle reaches: {fullManifestPath}" ]
                 elif snapshots.ContainsKey fullManifestPath then
                     Ok snapshots[fullManifestPath]
@@ -972,15 +1148,11 @@ module Loader =
                         (let packageDirectory = Path.GetDirectoryName fullManifestPath
                          let rootPath = Path.GetFullPath(manifest.Root, packageDirectory)
 
-                         let packagePrefix =
-                             packageDirectory.TrimEnd(Path.DirectorySeparatorChar)
-                             + string Path.DirectorySeparatorChar
-
                          if
                              Path.IsPathRooted manifest.Root
                              || manifest.Entry |> Option.exists Path.IsPathRooted
                              || manifest.TargetSources |> List.exists (snd >> Path.IsPathRooted)
-                             || not (rootPath.StartsWith(packagePrefix, StringComparison.OrdinalIgnoreCase))
+                             || not (admittedPackagePath packageDirectory rootPath)
                          then
                              Error [ error "PRJ011" Manifest "package.root or package.entry escapes the package root" ]
                          else
@@ -990,15 +1162,22 @@ module Loader =
                                      (fun state requirement ->
                                          state
                                          |> Result.bind (fun values ->
-                                             if Path.IsPathRooted requirement.Path then
-                                                 Error [ error "PRJ011" Manifest "dependency.path must be relative" ]
+                                             let dependencyDirectory =
+                                                 Path.GetFullPath(requirement.Path, packageDirectory)
+
+                                             if
+                                                 Path.IsPathRooted requirement.Path
+                                                 || hasReparsePointBelow packageDirectory dependencyDirectory
+                                             then
+                                                 Error
+                                                     [ error
+                                                           "PRJ011"
+                                                           Manifest
+                                                           "dependency.path must be relative and link-free" ]
                                              else
                                                  loadManifest
                                                      (Set.add fullManifestPath visiting)
-                                                     (Path.Combine(
-                                                         Path.GetFullPath(requirement.Path, packageDirectory),
-                                                         "buk.toml"
-                                                     ))
+                                                     (Path.Combine(dependencyDirectory, "buk.toml"))
                                                  |> Result.bind (fun dependency ->
                                                      if dependency.Manifest.Kind <> "library" then
                                                          Error
@@ -1062,15 +1241,7 @@ module Loader =
 
                                  sourcePath
                                  |> Result.bind (fun entryPath ->
-                                     let confinedPrefix =
-                                         rootPath.TrimEnd(Path.DirectorySeparatorChar)
-                                         + string Path.DirectorySeparatorChar
-
-                                     if
-                                         not (
-                                             entryPath.StartsWith(confinedPrefix, StringComparison.OrdinalIgnoreCase)
-                                         )
-                                     then
+                                     if not (admittedPackagePath rootPath entryPath) then
                                          Error [ error "PRJ011" Manifest "package.entry escapes package.root" ]
                                      elif not (File.Exists entryPath) then
                                          Error [ error "PRJ012" Input $"entry source does not exist: {entryPath}" ]
@@ -1088,49 +1259,56 @@ module Loader =
                                                  target
                                                  toolchainIdentity
                                                  manifest.NativeDependencies
-                                             |> Result.map (fun (nativeInputs, nativeOrder, runtimePayloads) ->
-                                                 let nativeIdentity =
-                                                     [ nativeInputs
-                                                       |> List.map (fun (input: ResolvedNativeInput) ->
-                                                           $"{input.Id}={ContentHash.value input.Identity}")
-                                                       |> String.concat ","
-                                                       nativeOrder |> sprintf "%A"
-                                                       runtimePayloads
-                                                       |> List.map (fun (payload: ResolvedRuntimePayload) ->
-                                                           $"{payload.Id}:{payload.Destination}:{payload.Loader}={ContentHash.value payload.Identity}")
-                                                       |> String.concat "," ]
-                                                     |> String.concat "|"
-
-                                                 let identityText =
-                                                     String.concat
-                                                         "|"
-                                                         [ ContentHash.value manifest.Hash
-                                                           ContentHash.value (Text.hash source)
-                                                           dependencies
-                                                           |> List.map (fun (alias, dependency) ->
-                                                               $"{alias}={ContentHash.value dependency.Identity}")
+                                             |> Result.map
+                                                 (fun (nativeInputs, nativeOrder, runtimePayloads, nativeResources) ->
+                                                     let nativeIdentity =
+                                                         [ nativeInputs
+                                                           |> List.map (fun (input: ResolvedNativeInput) ->
+                                                               $"{input.Id}={ContentHash.value input.Identity}")
                                                            |> String.concat ","
-                                                           nativeIdentity
-                                                           target.Triple
-                                                           profile
-                                                           toolchainIdentity ]
+                                                           nativeOrder |> sprintf "%A"
+                                                           runtimePayloads
+                                                           |> List.map (fun (payload: ResolvedRuntimePayload) ->
+                                                               $"{payload.Id}:{payload.Destination}:{payload.Loader}={ContentHash.value payload.Identity}")
+                                                           |> String.concat ","
+                                                           nativeResources
+                                                           |> List.map (fun (resource: ResolvedNativeResource) ->
+                                                               $"{resource.Dependency}:{resource.Kind}={ContentHash.value resource.Identity}")
+                                                           |> String.concat "," ]
+                                                         |> String.concat "|"
 
-                                                 let snapshot =
-                                                     { ManifestPath = fullManifestPath
-                                                       Manifest = manifest
-                                                       EntryPath = entryPath
-                                                       EntrySource = source
-                                                       Dependencies = dependencies
-                                                       NativeInputs = nativeInputs
-                                                       NativeOrder = nativeOrder
-                                                       RuntimePayloads = runtimePayloads
-                                                       Target = target
-                                                       Profile = profile
-                                                       ToolchainIdentity = toolchainIdentity
-                                                       Identity = ContentHash.ofString identityText }
+                                                     let identityText =
+                                                         String.concat
+                                                             "|"
+                                                             [ ContentHash.value manifest.Hash
+                                                               ContentHash.value (Text.hash source)
+                                                               dependencies
+                                                               |> List.map (fun (alias, dependency) ->
+                                                                   $"{alias}={ContentHash.value dependency.Identity}")
+                                                               |> String.concat ","
+                                                               nativeIdentity
+                                                               target.Triple
+                                                               profile
+                                                               toolchainIdentity ]
 
-                                                 snapshots.Add(fullManifestPath, snapshot)
-                                                 snapshot))))
+                                                     let snapshot =
+                                                         { ManifestPath = fullManifestPath
+                                                           ManifestContent = ReadOnlyMemory manifestBytes
+                                                           Manifest = manifest
+                                                           EntryPath = entryPath
+                                                           EntrySource = source
+                                                           Dependencies = dependencies
+                                                           NativeInputs = nativeInputs
+                                                           NativeOrder = nativeOrder
+                                                           RuntimePayloads = runtimePayloads
+                                                           NativeResources = nativeResources
+                                                           Target = target
+                                                           Profile = profile
+                                                           ToolchainIdentity = toolchainIdentity
+                                                           Identity = ContentHash.ofString identityText }
+
+                                                     snapshots.Add(fullManifestPath, snapshot)
+                                                     snapshot))))
 
             loadManifest Set.empty manifestPath
             |> Result.bind (fun root ->
@@ -1142,7 +1320,9 @@ module Loader =
                     packages root
                     |> List.groupBy fst
                     |> List.tryPick (fun (name, values) ->
-                        let paths = values |> List.map snd |> List.distinctBy Path.GetFullPath
+                        let seen = Collections.Generic.HashSet<string>(pathComparer)
+
+                        let paths = values |> List.map (snd >> Path.GetFullPath) |> List.filter seen.Add
                         if paths.Length > 1 then Some name else None)
                 with
                 | Some name -> Error [ error "PRJ017" Manifest $"package '{name}' resolves from multiple paths" ]
@@ -1157,7 +1337,27 @@ module Loader =
         | :? NotSupportedException as problem ->
             Error [ error "PRJ011" Manifest $"invalid package path: {problem.Message}" ]
 
-    let private lockBytes (root: WorkspaceSnapshot) =
+    let nativeResources (snapshot: WorkspaceSnapshot) dependency kind =
+        let dependencyId = snapshot.Manifest.Name + "/" + dependency
+
+        snapshot.NativeResources
+        |> List.filter (fun resource -> resource.Dependency = dependencyId && resource.Kind = kind)
+
+    let verifyNativeResources (snapshot: WorkspaceSnapshot) =
+        snapshot.NativeResources
+        |> List.fold
+            (fun state resource ->
+                state
+                |> Result.bind (fun () ->
+                    nativeResourceIdentity resource.Kind resource.Path
+                    |> Result.bind (fun identity ->
+                        if identity = resource.Identity then
+                            Ok()
+                        else
+                            Error [ error "PRJ030" Input $"native resource identity changed: {resource.Path}" ])))
+            (Ok())
+
+    let lockBytes (root: WorkspaceSnapshot) =
         let rootDirectory = Path.GetDirectoryName root.ManifestPath
 
         let rec collect snapshot =
@@ -1230,6 +1430,25 @@ module Loader =
                 writer.WriteEndObject()
 
             writer.WriteEndArray()
+            writer.WriteStartArray("nativeResources")
+
+            for resource in snapshot.NativeResources do
+                writer.WriteStartObject()
+                writer.WriteString("dependency", resource.Dependency)
+
+                writer.WriteString(
+                    "kind",
+                    match resource.Kind with
+                    | NativeHeader -> "header"
+                    | NativeIncludeRoot -> "include-root"
+                    | NativeTreaty -> "treaty"
+                )
+
+                writer.WriteString("path", Path.GetRelativePath(rootDirectory, resource.Path).Replace('\\', '/'))
+                writer.WriteString("identity", ContentHash.value resource.Identity)
+                writer.WriteEndObject()
+
+            writer.WriteEndArray()
             writer.WriteStartArray("nativeOrder")
 
             for item in snapshot.NativeOrder do
@@ -1277,8 +1496,30 @@ module Loader =
 
     let writeLock snapshot =
         let path = lockPath snapshot
-        File.WriteAllBytes(path, lockBytes snapshot)
-        path
+        let temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp"
+
+        try
+            let bytes = lockBytes snapshot
+
+            do
+                use stream =
+                    new FileStream(
+                        temporary,
+                        FileMode.CreateNew,
+                        FileAccess.Write,
+                        FileShare.None,
+                        4096,
+                        FileOptions.WriteThrough
+                    )
+
+                stream.Write(bytes)
+                stream.Flush(true)
+
+            File.Move(temporary, path, true)
+            path
+        finally
+            if File.Exists temporary then
+                File.Delete temporary
 
     let verifyLock snapshot =
         let path = lockPath snapshot

@@ -6,6 +6,402 @@ open Buk.Semantics
 open Xunit
 
 type MirTests() =
+    [<Fact; Trait("Category", "HIR"); Trait("Category", "MIR"); Trait("Category", "Async")>]
+    member _.``compiler suspension primitive authority cannot be forged``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse "module Main; export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let forgedHir =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            CompilerPrimitive = Some SuspendExecution }) }
+
+        Assert.Equal(Error "HIR055 compiler primitive authority mismatch", Hir.verify builtins forgedHir)
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        match
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        Functions =
+                            body.Functions
+                            |> List.map (fun function' ->
+                                { function' with
+                                    CompilerPrimitive = Some SuspendExecution }) })
+                generic
+        with
+        | Error message -> Assert.Contains("MIR063", message)
+        | Ok _ -> failwith "forged compiler primitive reached specialization"
+
+        let package = "trusted_runtime"
+        let declaration = Ffi.trustedFunctionKey package "Trusted.Runtime" "Park"
+
+        let authority =
+            Ffi.grantTrusted true package (Map.ofList [ declaration, TrustedSuspendExecution ]) "test receipt"
+            |> Helpers.get
+
+        let trustedHir =
+            Helpers.parse "module Trusted.Runtime; export trusted func Park(i32 value): i32 { return value; }"
+            |> Binding.bindPackageModule false package None (Some authority) context
+            |> Helpers.get
+            |> fun bound -> Hir.lower { Module = bound; Main = None }
+
+        let trustedBody = trustedHir.Bodies |> List.exactlyOne
+
+        Assert.Equal(
+            Error "HIR055 compiler primitive authority mismatch",
+            Hir.verifyLibrary
+                builtins
+                { trustedHir with
+                    Bodies =
+                        [ { trustedBody with
+                              OwnerTypeId = Some builtins.I32 } ] }
+        )
+
+        Assert.Equal(
+            Error "HIR055 compiler primitive authority mismatch",
+            Hir.verifyLibrary
+                builtins
+                { trustedHir with
+                    CExports = [ trustedBody.FunctionId, "park" ] }
+        )
+
+        let trustedGeneric =
+            trustedHir
+            |> Hir.verifyLibrary builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let rejected transform =
+            match Pipeline.tryAdmitSemanticGenericUnchecked transform trustedGeneric with
+            | Error message -> Assert.Contains("MIR063", message)
+            | Ok _ -> failwith "invalid compiler primitive shape reached specialization"
+
+        rejected (fun body ->
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            OwnerTypeId = Some builtins.I32 }) })
+
+        rejected (fun body ->
+            { body with
+                CExports = [ trustedBody.FunctionId, "park" ] })
+
+    [<Fact; Trait("Category", "Callable")>]
+    member _.``callable widening cannot invent noalloc``() =
+        match
+            Helpers.bind
+                "module Main; func Value(): i32 { return 42; } func Apply(func action(): i32 [noalloc]): i32 { return action(); } export func Main(): i32 { let broad: scoped func(): i32 = Value; return Apply(broad); }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM019")
+        | Ok _ -> failwith "broad callable was strengthened to noalloc"
+
+    [<Fact; Trait("Category", "Callable")>]
+    member _.``unsafe callable identity and invocation remain explicit``() =
+        let source body =
+            "module Main; unsafe func Value(): i32 { return 42; } export func Main(): i32 { "
+            + body
+            + " }"
+
+        match Helpers.bind (source "let action: scoped func(): i32 = Value; return 0;") with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM299")
+        | Ok _ -> failwith "unsafe target became a safe callable"
+
+        match Helpers.bind (source "let action: unsafe scoped func(): i32 = Value; return action();") with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM240")
+        | Ok _ -> failwith "unsafe callable invoked without a reason"
+
+        Helpers.bind (
+            source
+                "let action: unsafe scoped func(): i32 = Value; unsafe \"the target contract is accepted by this test\" { return action(); }"
+        )
+        |> Helpers.get
+        |> ignore
+
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``callable address effects are authenticated by HIR and MIR``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; func Value(): i32 { if false { panic; } return 42; } export func Main(): i32 { let action: scoped func(): i32 = Value; return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let strengthenHir (program: HirProgram) =
+            let mutable changed = false
+
+            let types =
+                program.Types
+                |> List.map (fun (definition: HirTypeDefinition) ->
+                    match definition.Kind with
+                    | HirCallable contract ->
+                        changed <- true
+
+                        { definition with
+                            Kind = HirCallable { contract with NoPanic = true } }
+                    | _ -> definition)
+
+            Assert.True(changed)
+            { program with Types = types }
+
+        Assert.Equal(Error "HIR060 invalid function-pointer address", Hir.verify builtins (strengthenHir hir))
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let strengthenMir (body: UncheckedMir) =
+            let mutable changed = false
+
+            let types =
+                body.Types
+                |> List.map (fun (definition: MirTypeDefinition) ->
+                    match definition.Kind with
+                    | MirCallable contract ->
+                        changed <- true
+
+                        { definition with
+                            Kind = MirCallable { contract with NoPanic = true } }
+                    | _ -> definition)
+
+            Assert.True(changed)
+            { body with Types = types }
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked strengthenMir generic with
+        | Error problem -> Assert.Contains("MIR078", problem)
+        | Ok _ -> failwith "MIR callable address exceeded its no_panic contract"
+
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``unsafe callable addresses are authenticated by HIR and MIR``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; unsafe func Value(): i32 { return 42; } export func Main(): i32 { let action: unsafe scoped func(): i32 = Value; return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let eraseUnsafe (types: HirTypeDefinition list) =
+            types
+            |> List.map (fun definition ->
+                match definition.Kind with
+                | HirCallable contract when contract.UnsafeCallerObligation ->
+                    { definition with
+                        Kind =
+                            HirCallable
+                                { contract with
+                                    UnsafeCallerObligation = false } }
+                | _ -> definition)
+
+        Assert.Equal(
+            Error "HIR060 invalid function-pointer address",
+            Hir.verify
+                builtins
+                { hir with
+                    Types = eraseUnsafe hir.Types }
+        )
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let eraseMirUnsafe (body: UncheckedMir) =
+            { body with
+                Types =
+                    body.Types
+                    |> List.map (fun definition ->
+                        match definition.Kind with
+                        | MirCallable contract when contract.UnsafeCallerObligation ->
+                            { definition with
+                                Kind =
+                                    MirCallable
+                                        { contract with
+                                            UnsafeCallerObligation = false } }
+                        | _ -> definition) }
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked eraseMirUnsafe generic with
+        | Error problem -> Assert.Contains("MIR078", problem)
+        | Ok _ -> failwith "MIR callable address lost its unsafe caller obligation"
+
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``callable ownership and closed thunk capture modes are authenticated``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; export func Main(): i32 { let answer = 42; let action: scoped func(): i32 = [answer] || answer; return action(); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Assert.True(
+            Hir.verify
+                builtins
+                { hir with
+                    Types =
+                        hir.Types
+                        |> List.map (fun definition ->
+                            match definition.Kind with
+                            | HirCallable _ -> { definition with MoveOnlyRoot = true }
+                            | _ -> definition) }
+            |> Result.isError
+        )
+
+        let mutable hirChanged = false
+
+        let forgeHirCapture (expression: HirExpression) =
+            match expression.Kind with
+            | HirClosedThunk(target, captures, resultType, failureType) ->
+                let captures =
+                    captures
+                    |> List.map (fun (field, capture) ->
+                        match capture.Kind with
+                        | HirPass(index, _, _, cleanup, nested) ->
+                            hirChanged <- true
+
+                            field,
+                            { capture with
+                                Kind = HirPass(index, Take, true, cleanup, nested) }
+                        | _ -> field, capture)
+
+                { expression with
+                    Kind = HirClosedThunk(target, captures, resultType, failureType) }
+            | _ -> expression
+
+        let forgedHir =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirLocalDeclaration(local, mutable', value, origin) ->
+                                        HirLocalDeclaration(local, mutable', forgeHirCapture value, origin)
+                                    | statement -> statement) }) }
+
+        Assert.True(hirChanged)
+        Assert.True(Hir.verify builtins forgedHir |> Result.isError)
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        Types =
+                            body.Types
+                            |> List.map (fun definition ->
+                                match definition.Kind with
+                                | MirCallable _ -> { definition with MoveOnlyRoot = true }
+                                | _ -> definition) })
+                generic
+            |> Result.isError
+        )
+
+        let mutable mirChanged = false
+
+        let forgeMirCapture (value: MirValue) =
+            match value.Kind with
+            | MirClosedThunk(target, captures, resultType, failureType) ->
+                let captures =
+                    captures
+                    |> List.map (fun (field, capture) ->
+                        match capture.Kind with
+                        | MirPass(index, _, _, cleanup, nested) ->
+                            mirChanged <- true
+
+                            field,
+                            { capture with
+                                Kind = MirPass(index, Take, true, cleanup, nested) }
+                        | _ -> field, capture)
+
+                { value with
+                    Kind = MirClosedThunk(target, captures, resultType, failureType) }
+            | _ -> value
+
+        let forgeMir (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirStoreLocal(local, value) ->
+                                                    MirStoreLocal(local, forgeMirCapture value)
+                                                | instruction -> instruction) }) }) }
+
+        Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic |> Result.isError)
+        Assert.True(mirChanged)
+
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``noalloc bodies cannot hide indirect allocation``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; func Value(): i32 { return 42; } func Apply(func action(): i32): i32 { return action(); } export func Main(): i32 { return Apply(Value); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let claimHirNoAlloc =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = hir.MainFunctionId.Value then
+                            body
+                        else
+                            { body with NoAlloc = true }) }
+
+        Assert.True(Hir.verify builtins claimHirNoAlloc |> Result.isError)
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        match
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        Functions =
+                            body.Functions
+                            |> List.map (fun function' ->
+                                if function'.FunctionId = body.MainFunctionId.Value then
+                                    function'
+                                else
+                                    { function' with NoAlloc = true }) })
+                generic
+        with
+        | Error problem -> Assert.Contains("MIR059", problem)
+        | Ok _ -> failwith "MIR noalloc body invoked an allocating callable"
+
     [<Fact; Trait("Category", "MIR")>]
     member _.``MIR verifier rejects forged passing modes``() =
         let builtins = Helpers.semanticContext () |> Helpers.builtins
@@ -83,7 +479,7 @@ type MirTests() =
                 Functions =
                     moved.Functions
                     |> List.map (fun function' ->
-                        if function'.FunctionId <> moved.MainFunctionId then
+                        if function'.FunctionId <> moved.MainFunctionId.Value then
                             function'
                         else
                             { function' with
@@ -122,6 +518,419 @@ type MirTests() =
                                                 | instruction -> instruction) }) }) }
 
         Assert.True(Pipeline.tryAdmitUnchecked builtins immutableChange |> Result.isError)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR authenticates complete product retirement until CodegenReady``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.parse
+                "module Main; @move_only struct Pair[T] { T Left; T Right; } func Add(i32 left, i32 right): i32 { return left + right; } func Consume(take Pair[i32] pair): i32 { return match pair { Pair { Left: left, Right: right } => Add(left, right), }; } export func Main(): i32 { return Consume(take Pair[i32] { Left: 20, Right: 22 }); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mapRetirement (change: MirInstruction list -> int -> MirInstruction list) (body: UncheckedMir) =
+            let mutable changed = false
+
+            let functions =
+                body.Functions
+                |> List.map (fun function' ->
+                    { function' with
+                        Blocks =
+                            function'.Blocks
+                            |> List.map (fun block ->
+                                if changed then
+                                    block
+                                else
+                                    match
+                                        block.Instructions
+                                        |> List.tryFindIndex (function
+                                            | MirRetireLocal _ -> true
+                                            | _ -> false)
+                                    with
+                                    | Some index ->
+                                        changed <- true
+
+                                        { block with
+                                            Instructions = change block.Instructions index }
+                                    | None -> block) })
+
+            Assert.True(changed)
+            { body with Functions = functions }
+
+        let retirement (instructions: MirInstruction list) index =
+            match instructions[index] with
+            | MirRetireLocal(local, typeId) -> local, typeId
+            | _ -> failwith "expected product retirement"
+
+        let invalid changes =
+            changes
+            |> List.iteri (fun index change ->
+                let actual =
+                    Pipeline.tryAdmitSemanticGenericUnchecked (mapRetirement change) generic
+
+                Assert.True(
+                    Result.isError actual,
+                    sprintf "hostile product-retirement mutation %d returned %A" index actual
+                ))
+
+        invalid
+            [ fun instructions index ->
+                  instructions
+                  |> List.mapi (fun current instruction -> current, instruction)
+                  |> List.choose (fun (current, instruction) ->
+                      if current = index - 2 || current = index - 1 then
+                          None
+                      else
+                          Some instruction)
+              fun instructions index ->
+                  let duplicate =
+                      match instructions[index - 1] with
+                      | MirStoreLocal(_, value) -> value
+                      | _ -> failwith "expected field move"
+
+                  instructions
+                  |> List.mapi (fun current instruction ->
+                      if current = index - 3 then
+                          match instruction with
+                          | MirStoreLocal(local, _) -> MirStoreLocal(local, duplicate)
+                          | _ -> failwith "expected field move"
+                      else
+                          instruction)
+              fun instructions index -> instructions |> List.insertAt (index - 4) instructions[index - 1]
+              fun instructions index ->
+                  let local, _ = retirement instructions index
+                  instructions |> List.updateAt index (MirRetireLocal(local, builtins.I32))
+              fun instructions index ->
+                  let marker = instructions[index]
+                  marker :: (instructions |> List.removeAt index) ]
+
+        let postRetirementUse (instructions: MirInstruction list) index =
+            let local, typeId = retirement instructions index
+
+            instructions
+            |> List.insertAt
+                (index + 1)
+                (MirEvaluate
+                    { Kind = MirLoadLocal local
+                      Type = typeId })
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked (mapRetirement postRetirementUse) generic
+            |> Result.isError
+        )
+
+        let ready =
+            generic
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+            |> Pipeline.value
+
+        Assert.DoesNotContain(
+            ready.Functions |> List.collect _.Blocks |> List.collect _.Instructions,
+            function
+            | MirRetireLocal _ -> true
+            | _ -> false
+        )
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR rejects overlapping aggregate retirement projections``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.parse
+                "module Main; @must_drop struct Token { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } struct Inner { Token Value; } struct Outer { Inner Nested; i32 Count; } func DrainToken(take Token token): i32 [noalloc, no_panic, no_trap] { let value = token.Value; token.Close(); return value; } func DrainInner(take Inner inner): i32 [noalloc, no_panic, no_trap] { return match inner { Inner { Value: token } => DrainToken(take token), }; } func Consume(take Outer outer): i32 { return match outer { Outer { Nested: Inner { Value: token }, Count: count } => DrainToken(take token) + count, }; } export func Main(): i32 { return Consume(take Outer { Nested: Inner { Value: Token { Value: 20 } }, Count: 22 }); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let forge (body: UncheckedMir) =
+            let outer = body.Types |> List.find (fun type' -> type'.Name = "Outer")
+            let inner = body.Types |> List.find (fun type' -> type'.Name = "Inner")
+            let nested = outer.Fields |> List.find (fun field -> field.Name = "Nested")
+
+            let consume =
+                body.Functions
+                |> List.find (fun function' ->
+                    function'.ResultType = builtins.I32
+                    && (match function'.Parameters with
+                        | [ { Mode = Take; Type = typeId } ] -> typeId = outer.TypeId
+                        | _ -> false))
+
+            let drainInner =
+                body.Functions
+                |> List.find (fun function' ->
+                    function'.ResultType = builtins.I32
+                    && (match function'.Parameters with
+                        | [ { Mode = Take; Type = typeId } ] -> typeId = inner.TypeId
+                        | _ -> false))
+
+            let alias =
+                [ yield!
+                      body.Functions
+                      |> List.collect (fun function' -> function'.Parameters |> List.map _.LocalId)
+                  yield!
+                      body.Functions
+                      |> List.collect (fun function' -> function'.Blocks)
+                      |> List.collect _.Instructions
+                      |> List.choose (function
+                          | MirDeclareLocal(local, _, _) -> Some local
+                          | _ -> None) ]
+                |> List.map LocalId.value
+                |> List.max
+                |> (+) 1
+                |> LocalId.create
+
+            let mutable changed = false
+
+            let functions =
+                body.Functions
+                |> List.map (fun function' ->
+                    if function'.FunctionId <> consume.FunctionId then
+                        function'
+                    else
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    if changed then
+                                        block
+                                    else
+                                        match
+                                            block.Instructions
+                                            |> List.tryFindIndex (function
+                                                | MirRetireLocal(_, typeId) -> typeId = outer.TypeId
+                                                | _ -> false)
+                                        with
+                                        | None -> block
+                                        | Some index ->
+                                            changed <- true
+
+                                            let owner =
+                                                match block.Instructions[index] with
+                                                | MirRetireLocal(local, _) -> local
+                                                | _ -> failwith "expected retirement"
+
+                                            let aliasValue =
+                                                { Kind =
+                                                    MirField(
+                                                        { Kind = MirLoadLocal owner
+                                                          Type = outer.TypeId },
+                                                        nested.FieldId
+                                                    )
+                                                  Type = inner.TypeId }
+
+                                            let consumeAlias =
+                                                MirEvaluate
+                                                    { Kind =
+                                                        MirCall(
+                                                            drainInner.FunctionId,
+                                                            [ { Kind =
+                                                                  MirPass(
+                                                                      0,
+                                                                      Take,
+                                                                      true,
+                                                                      None,
+                                                                      { Kind = MirLoadLocal alias
+                                                                        Type = inner.TypeId }
+                                                                  )
+                                                                Type = inner.TypeId } ]
+                                                        )
+                                                      Type = builtins.I32 }
+
+                                            { block with
+                                                Instructions =
+                                                    (block.Instructions |> List.take index)
+                                                    @ [ MirDeclareLocal(alias, false, inner.TypeId)
+                                                        MirStoreLocal(alias, aliasValue)
+                                                        block.Instructions[index]
+                                                        consumeAlias ]
+                                                    @ (block.Instructions |> List.skip (index + 1)) }) })
+
+            Assert.True(changed)
+            { body with Functions = functions }
+
+        Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forge generic |> Result.isError)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR authenticates complete sum retirement until CodegenReady``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.parse
+                "module Main; @must_drop struct Token { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } union Packet { Pair(i32, Token), Other(i32, Token) } func Drain(take Token token): i32 [noalloc, no_panic, no_trap] { let value = token.Value; token.Close(); return value; } func Add(i32 left, i32 right): i32 { return left + right; } func Touch(change Packet packet) [noalloc, no_panic, no_trap] { return; } func Make(): Packet { return Packet.Pair(20, Token { Value: 22 }); } func Consume(take Packet packet): i32 { return match packet { .Pair(left, right) => Add(left, Drain(take right)), .Other(left, right) => Add(left, Drain(take right)), }; } export func Main(): i32 { return Consume(take Make()); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let rec hasCasePayload (value: MirValue) =
+            match value.Kind with
+            | MirCasePayload _ -> true
+            | MirTransfer(_, _, nested) -> hasCasePayload nested
+            | _ -> false
+
+        let mapRetirement
+            (change: UncheckedMir -> MirInstruction list -> int -> MirInstruction list)
+            (body: UncheckedMir)
+            =
+            let mutable changed = false
+
+            let functions =
+                body.Functions
+                |> List.map (fun function' ->
+                    { function' with
+                        Blocks =
+                            function'.Blocks
+                            |> List.map (fun block ->
+                                if changed then
+                                    block
+                                else
+                                    match
+                                        block.Instructions
+                                        |> List.tryFindIndexBack (function
+                                            | MirRetireLocal _ -> true
+                                            | _ -> false)
+                                    with
+                                    | Some index when
+                                        index > 0
+                                        && (match block.Instructions[index - 1] with
+                                            | MirStoreLocal(_, value) -> hasCasePayload value
+                                            | _ -> false)
+                                        ->
+                                        changed <- true
+
+                                        { block with
+                                            Instructions = change body block.Instructions index }
+                                    | _ -> block) })
+
+            Assert.True(changed)
+            { body with Functions = functions }
+
+        let invalid changes =
+            changes
+            |> List.iter (fun change ->
+                Assert.True(
+                    Pipeline.tryAdmitSemanticGenericUnchecked (mapRetirement change) generic
+                    |> Result.isError
+                ))
+
+        invalid
+            [ fun _ instructions index -> instructions |> List.removeAt (index - 1) |> List.removeAt (index - 2)
+              fun _ instructions index ->
+                  let duplicate =
+                      match instructions[index - 1] with
+                      | MirStoreLocal(_, value) -> value
+                      | _ -> failwith "expected case payload move"
+
+                  instructions
+                  |> List.mapi (fun current instruction ->
+                      if current = index - 3 then
+                          match instruction with
+                          | MirStoreLocal(local, _) -> MirStoreLocal(local, duplicate)
+                          | _ -> failwith "expected case payload move"
+                      else
+                          instruction)
+              fun _ instructions index ->
+                  instructions
+                  |> List.updateAt
+                      (index - 1)
+                      (match instructions[index - 1] with
+                       | MirStoreLocal(local,
+                                       { Kind = MirCasePayload(receiver, caseId, fieldId)
+                                         Type = typeId }) ->
+                           MirStoreLocal(
+                               local,
+                               { Kind = MirCasePayload(receiver, CaseId.create (CaseId.value caseId + 1000000), fieldId)
+                                 Type = typeId }
+                           )
+                       | _ -> failwith "expected case payload move")
+              fun _ instructions index ->
+                  let marker = instructions[index]
+                  marker :: (instructions |> List.removeAt index)
+              fun body instructions index ->
+                  match instructions[index] with
+                  | MirRetireLocal(local, typeId) ->
+                      let touch =
+                          body.Functions
+                          |> List.find (fun (function': MirFunction) ->
+                              function'.ResultType = builtins.Unit
+                              && (match function'.Parameters with
+                                  | [ { Role = Ordinary
+                                        Mode = Change
+                                        Type = parameterType } ] -> parameterType = typeId
+                                  | _ -> false))
+
+                      instructions
+                      |> List.insertAt
+                          index
+                          (MirEvaluate
+                              { Kind =
+                                  MirCall(
+                                      touch.FunctionId,
+                                      [ { Kind =
+                                            MirPass(
+                                                0,
+                                                Change,
+                                                false,
+                                                None,
+                                                { Kind = MirLoadLocal local
+                                                  Type = typeId }
+                                            )
+                                          Type = typeId } ]
+                                  )
+                                Type = builtins.Unit })
+                  | _ -> failwith "expected sum retirement" ]
+
+        let postRetirementUse _ (instructions: MirInstruction list) index =
+            match instructions[index] with
+            | MirRetireLocal(local, typeId) ->
+                instructions
+                |> List.insertAt
+                    (index + 1)
+                    (MirEvaluate
+                        { Kind = MirLoadLocal local
+                          Type = typeId })
+            | _ -> failwith "expected sum retirement"
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked (mapRetirement postRetirementUse) generic
+            |> Result.isError
+        )
+
+        let ready =
+            generic
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+            |> Pipeline.value
+
+        Assert.DoesNotContain(
+            ready.Functions |> List.collect _.Blocks |> List.collect _.Instructions,
+            function
+            | MirRetireLocal _ -> true
+            | _ -> false
+        )
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``MIR verifier requires case proof before payload projection``() =
@@ -178,7 +987,7 @@ type MirTests() =
 
         let main =
             valid.Functions
-            |> List.find (fun function' -> function'.FunctionId = valid.MainFunctionId)
+            |> List.find (fun function' -> function'.FunctionId = valid.MainFunctionId.Value)
 
         let invokeBlock, target, success, failure =
             main.Blocks
@@ -192,7 +1001,7 @@ type MirTests() =
                 Functions =
                     valid.Functions
                     |> List.map (fun function' ->
-                        if function'.FunctionId <> valid.MainFunctionId then
+                        if function'.FunctionId <> valid.MainFunctionId.Value then
                             function'
                         else
                             { function' with
@@ -217,7 +1026,7 @@ type MirTests() =
                 Functions =
                     valid.Functions
                     |> List.map (fun function' ->
-                        if function'.FunctionId <> valid.MainFunctionId then
+                        if function'.FunctionId <> valid.MainFunctionId.Value then
                             function'
                         else
                             { function' with
@@ -248,7 +1057,7 @@ type MirTests() =
                 Functions =
                     valid.Functions
                     |> List.map (fun function' ->
-                        if function'.FunctionId <> valid.MainFunctionId then
+                        if function'.FunctionId <> valid.MainFunctionId.Value then
                             function'
                         else
                             { function' with
@@ -332,7 +1141,7 @@ type MirTests() =
 
         let main =
             panicking.Functions
-            |> List.find (fun function' -> function'.FunctionId = panicking.MainFunctionId)
+            |> List.find (fun function' -> function'.FunctionId = panicking.MainFunctionId.Value)
 
         let missingEdge =
             { panicking with
@@ -405,7 +1214,7 @@ type MirTests() =
                 Functions =
                     nestedCall.Functions
                     |> List.map (fun function' ->
-                        if function'.FunctionId <> nestedCall.MainFunctionId then
+                        if function'.FunctionId <> nestedCall.MainFunctionId.Value then
                             function'
                         else
                             { function' with
@@ -440,14 +1249,14 @@ type MirTests() =
 
         let target =
             nonPanicking.Functions
-            |> List.find (fun function' -> function'.FunctionId <> nonPanicking.MainFunctionId)
+            |> List.find (fun function' -> function'.FunctionId <> nonPanicking.MainFunctionId.Value)
 
         let forgedEdge =
             { nonPanicking with
                 Functions =
                     nonPanicking.Functions
                     |> List.map (fun function' ->
-                        if function'.FunctionId <> nonPanicking.MainFunctionId then
+                        if function'.FunctionId <> nonPanicking.MainFunctionId.Value then
                             function'
                         else
                             { function' with
@@ -574,7 +1383,7 @@ type MirTests() =
                                                 | MirRegisterCleanup(cleanupId, MirDeferredThunk(_, captures)) ->
                                                     MirRegisterCleanup(
                                                         cleanupId,
-                                                        MirDeferredThunk(body.MainFunctionId, captures)
+                                                        MirDeferredThunk(body.MainFunctionId.Value, captures)
                                                     )
                                                 | instruction -> instruction) }) }) }
 
@@ -583,7 +1392,7 @@ type MirTests() =
         let unreachable (body: UncheckedMir) =
             let function' =
                 body.Functions
-                |> List.find (fun function' -> function'.FunctionId = body.MainFunctionId)
+                |> List.find (fun function' -> function'.FunctionId = body.MainFunctionId.Value)
 
             let action =
                 function'.Blocks
@@ -622,13 +1431,13 @@ type MirTests() =
         let retireDeferredLocal (body: UncheckedMir) =
             let consume =
                 body.Functions
-                |> List.find (fun function' -> function'.FunctionId <> body.MainFunctionId)
+                |> List.find (fun function' -> function'.FunctionId <> body.MainFunctionId.Value)
 
             { body with
                 Functions =
                     body.Functions
                     |> List.map (fun function' ->
-                        if function'.FunctionId <> body.MainFunctionId then
+                        if function'.FunctionId <> body.MainFunctionId.Value then
                             function'
                         else
                             { function' with
@@ -869,7 +1678,7 @@ type MirTests() =
                                                 | _ -> [ instruction ]) }) }) }
 
         match Pipeline.tryAdmitUnchecked builtins aliased with
-        | Error message -> Assert.Contains("MIR045", message)
+        | Error message -> Assert.Contains("MIR056", message)
         | Ok _ -> failwith "forged Box alias reached code generation"
 
         let forgedFailure =
@@ -1173,7 +1982,7 @@ type MirTests() =
 
         let inspectFunction =
             transportedAllocatorReady.Functions
-            |> List.find (fun candidate -> candidate.FunctionId <> transportedAllocatorReady.MainFunctionId)
+            |> List.find (fun candidate -> candidate.FunctionId <> transportedAllocatorReady.MainFunctionId.Value)
 
         let replaceInspect replacement =
             { transportedAllocatorReady with

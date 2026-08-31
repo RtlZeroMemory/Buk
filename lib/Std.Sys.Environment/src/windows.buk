@@ -2,8 +2,8 @@
 module Std.Sys.Environment;
 
 @callconv(.WinApi) export extern unsafe func GetEnvironmentVariableW(Ptr[u16] name, NullableMutPtr[u16] buffer, u32 count): u32;
-@callconv(.WinApi) export extern unsafe func GetLastError(): i32;
-@callconv(.WinApi) export extern unsafe func SetLastError(i32 error): C.Void;
+@callconv(.WinApi) export extern unsafe func GetLastError(): u32;
+@callconv(.WinApi) export extern unsafe func SetLastError(u32 error): C.Void;
 
 export func EnvironmentVariableExists(Ptr[u16] name): bool
 {

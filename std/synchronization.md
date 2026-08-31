@@ -25,9 +25,10 @@ lock.WithRead(|State state| Observe(state));
 lock.WithWrite(|change State state| Update(change state));
 ```
 
-The signature-level `scoped nonblocking` callable ceiling makes callbacks
-Direct, nonblocking, and nonescaping. Success, typed failure, and controlled
-exit release normally; typed failure does not poison. Panic during exclusive
+The declaration-shaped callback parameter is scoped and nonescaping by default;
+its `[nonblocking]` ceiling also requires Direct execution. Success, typed
+failure, and controlled exit release normally; typed failure does not poison.
+Panic during exclusive
 mutation runs the guard's static release cleanup and poisons before the
 containment outcome is published. Read-only RwLock Panic does not poison solely
 for observation. Trap is fatal to its declared domain and has no release or

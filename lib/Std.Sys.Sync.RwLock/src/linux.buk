@@ -1,13 +1,13 @@
 @link(system)
 module Std.Sys.Sync.RwLock;
 
-@callconv(.C) export extern unsafe func pthread_rwlock_init(MutPtr[u8] lock, NullablePtr[C.Void] attributes): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func pthread_rwlock_rdlock(MutPtr[u8] lock): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func pthread_rwlock_wrlock(MutPtr[u8] lock): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func pthread_rwlock_unlock(MutPtr[u8] lock): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func pthread_rwlock_destroy(MutPtr[u8] lock): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func malloc(C.Size size): NullableMutPtr[C.Void];
-@callconv(.C) export extern unsafe func free(MutPtr[C.Void] memory): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_rwlock_init(MutPtr[u8] lock, NullablePtr[C.Void] attributes): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_rwlock_rdlock(MutPtr[u8] lock): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_rwlock_wrlock(MutPtr[u8] lock): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_rwlock_unlock(MutPtr[u8] lock): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_rwlock_destroy(MutPtr[u8] lock): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func malloc(C.Size size): NullableMutPtr[C.Void];
+export extern unsafe func free(MutPtr[C.Void] memory): C.Void [noalloc, no_panic, no_trap];
 
 // x86_64 glibc pthread_rwlock_t is 56 bytes. This package admits only that
 // exact target; other libc/ABI families must provide their own module.
@@ -34,7 +34,7 @@ export opaque NativeRwLock: NativeRwLockStorage
         }
     }
 
-    export func ReadLock(change self): bool [noalloc, no_panic, no_trap]
+    export func ReadLock(change self): bool
     {
         unsafe "the live pthread rwlock remains owned by self while read acquisition blocks"
         {
@@ -42,7 +42,7 @@ export opaque NativeRwLock: NativeRwLockStorage
         }
     }
 
-    export func ReadUnlock(change self) [noalloc, no_panic, no_trap]
+    export func ReadUnlock(change self)
     {
         unsafe "the calling thread owns one read acquisition"
         {
@@ -50,7 +50,7 @@ export opaque NativeRwLock: NativeRwLockStorage
         }
     }
 
-    export func WriteLock(change self): bool [noalloc, no_panic, no_trap]
+    export func WriteLock(change self): bool
     {
         unsafe "the live pthread rwlock remains owned by self while write acquisition blocks"
         {
@@ -58,7 +58,7 @@ export opaque NativeRwLock: NativeRwLockStorage
         }
     }
 
-    export func WriteUnlock(change self) [noalloc, no_panic, no_trap]
+    export func WriteUnlock(change self)
     {
         unsafe "the calling thread owns the write acquisition"
         {
@@ -66,17 +66,18 @@ export opaque NativeRwLock: NativeRwLockStorage
         }
     }
 
-    export unsafe func CloseInPlace(change self) [noalloc, no_panic, no_trap]
+    export unsafe func CloseInPlace(change self): bool
     {
         if self.Value.Live
         {
             unsafe "pthread_rwlock_destroy consumes the initialized rwlock state exactly once"
             {
-                pthread_rwlock_destroy(self.Value.Address);
+                if pthread_rwlock_destroy(self.Value.Address) != 0 { return false; }
                 free(self.Value.Address.Reinterpret[C.Void]());
                 self.Value.Live = false;
             }
         }
+        return true;
     }
 
 }

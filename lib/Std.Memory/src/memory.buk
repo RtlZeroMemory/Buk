@@ -24,11 +24,12 @@ export interface Discharge[T]
     func Discharge(take T value) [noalloc, no_panic, no_trap];
 }
 
-// The backend authenticates this private representation bridge for Std.Memory.
-// Callers only reach it through builders that preserve valid UTF-8.
 func TrustedUtf8View(Span[u8] bytes): StringView
 {
-    return "";
+    unsafe "the caller only supplies storage assembled from valid UTF-8 text"
+    {
+        return StringView.FromTrustedUtf8(bytes);
+    }
 }
 
 func AppendText(change List[u8] bytes, StringView text) fails AllocError

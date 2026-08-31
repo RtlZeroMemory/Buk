@@ -129,6 +129,7 @@ type InterfaceContract =
 
 type FunctionContract =
     { GenericParameters: (string * StableKey) list
+      GenerativeParameter: StableKey option
       Constraints: ConstraintContract list
       IsCleanup: bool
       HasReceiver: bool
@@ -145,6 +146,9 @@ type FunctionContract =
       CExported: bool
       Ffi: ImportedFfiBoundary option
       UnsafeCallerObligation: bool
+      CompilerPrimitive: CompilerPrimitive option
+      ConcurrencyPrimitive: ConcurrencyPrimitive option
+      RuntimeLinkRole: RuntimeLinkRole option
       Accesses: BoundaryAccess list
       LockOrder: LockOrderSummary
       TakeFailureDispositions: (int * TakeFailureDispositionContract list) list }
@@ -213,16 +217,20 @@ type GenericHirNode =
 type GenericDefinition =
     { DefinitionKey: StableKey
       GenericParameters: StableKey list
+      GenerativeParameter: StableKey option
       Constraints: ConstraintContract list
       Parameters: ParameterContract list
       ResultType: StableKey
       FailureType: StableKey option
       IsCleanup: bool
+      UnsafeCallerObligation: bool
+      ConcurrencyPrimitive: ConcurrencyPrimitive option
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
       MayPanic: bool
       MayTrap: bool
+      ActualExecution: ExecutionContract
       Execution: ExecutionContract
       Relations: ContentHash list
       LockOrder: LockOrderSummary
@@ -233,6 +241,7 @@ type GenericFunctionApplication =
     { ApplicationKey: StableKey
       TemplateKey: StableKey
       ArgumentKeys: StableKey list
+      GenerativeDomain: StableKey option
       Concrete: bool }
 
 type GenericCapsule =
@@ -318,15 +327,20 @@ type ProjectionTrust =
 
 [<RequireQualifiedAccess>]
 module ProjectionAuthority =
-    let createEphemeral () =
-        use authority = RSA.Create(2048)
+    let private fromPrivateKey (privateKey: byte array) =
+        use authority = RSA.Create()
+        authority.ImportPkcs8PrivateKey(ReadOnlySpan<byte> privateKey) |> ignore
         let publicKey = authority.ExportSubjectPublicKeyInfo()
         let identity = ContentHash.ofBytes publicKey
 
-        { PrivateKey = authority.ExportPkcs8PrivateKey()
+        { PrivateKey = privateKey
           Authority = identity },
         { PublicKey = publicKey
           Authority = identity }
+
+    let createEphemeral () =
+        use authority = RSA.Create(2048)
+        fromPrivateKey (authority.ExportPkcs8PrivateKey())
 
 type ParsedBundle =
     private

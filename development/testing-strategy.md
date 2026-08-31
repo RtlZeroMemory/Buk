@@ -26,7 +26,8 @@ Ownership fixtures cover `take original with { ... }`, reject product update
 without `take`, prove unchanged-field transfer/replacement obligations, cover
 `take` patterns and receiver calls without a call-site receiver marker, and
 preserve independent outer/callable/parameter modes such as
-`take func take(...)` and `change scoped func change(change T)`.
+`take (func(...)) handler`, alongside declaration-shaped `func change
+callback(change T)` normalization.
 
 Control tests reject standalone `guard`, prove if/CFG refinement
 after every Never-producing branch, and keep match-arm conditions scoped and

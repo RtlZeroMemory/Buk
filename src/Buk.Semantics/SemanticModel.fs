@@ -65,8 +65,8 @@ type BoundUnaryOperator =
     | BoundSmallListIntoIter
     | BoundSmallListAsSpan
     | BoundSmallListAsMutableSpan
-    | BoundThreadSpawn
-    | BoundThreadJoin
+    | BoundThreadSpawn of FunctionId
+    | BoundThreadJoin of FunctionId
 
 type BoundFailureConversion =
     | BoundFailureIdentity
@@ -119,9 +119,8 @@ type BoundBinaryOperator =
     | BoundListAddReserved
     | BoundSmallListRemove
     | BoundSmallListDrain
-    | BoundRuntimeRun
     | BoundScopeSpawn
-    | BoundThreadScopeSpawn
+    | BoundThreadScopeSpawn of FunctionId
 
 type BoundPattern =
     | BoundWildcard
@@ -226,6 +225,7 @@ type BoundBody =
       Statements: BoundStatement list }
 
 type ConcurrencyPrimitive =
+    | RuntimeHostRun
     | MutexAcquire
     | MutexScopedAcquire
     | RwLockReadAcquire
@@ -233,6 +233,22 @@ type ConcurrencyPrimitive =
     | RwLockScopedReadAcquire
     | RwLockScopedWriteAcquire
     | LockGuardRelease
+    | NativeThreadSpawn
+    | NativeThreadJoin
+    | NativeThreadScope
+    | NativeThreadScopeSpawn
+
+type RuntimeLinkRole =
+    | NativeThreadStartSupport
+    | NativeThreadJoinSupport
+
+type CompilerPrimitive = | SuspendExecution
+
+[<RequireQualifiedAccess>]
+module CompilerPrimitive =
+    let execution =
+        function
+        | SuspendExecution -> Suspending
 
 type BoundFunction =
     { FunctionId: FunctionId
@@ -242,6 +258,7 @@ type BoundFunction =
       CExported: bool
       UnsafeCallerObligation: bool
       ConcurrencyPrimitive: ConcurrencyPrimitive option
+      RuntimeLinkRole: RuntimeLinkRole option
       OwnerTypeId: TypeId option
       ConformanceId: ConformanceId option
       IsCleanup: bool
@@ -249,7 +266,7 @@ type BoundFunction =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
-      IntrinsicExecution: ExecutionKind
+      CompilerPrimitive: CompilerPrimitive option
       ActualExecution: ExecutionKind
       PublishedExecution: ExecutionKind
       Relations: RelationDescriptor
@@ -285,6 +302,7 @@ type ImportedFunction =
       UnsafeCallerObligation: bool
       OwnerTypeId: TypeId option
       ConcurrencyPrimitive: ConcurrencyPrimitive option
+      RuntimeLinkRole: RuntimeLinkRole option
       IsCleanup: bool
       HasReceiver: bool
       ParameterNames: string list
@@ -294,6 +312,7 @@ type ImportedFunction =
       TakeFailureDispositions: (int * TakeFailureDisposition list) list
       ResultType: TypeId
       FailureType: TypeId option
+      Pure: bool
       NoAlloc: bool
       NonBlocking: bool
       MayPanic: bool
@@ -416,6 +435,7 @@ type SemanticConstraint =
 type ImportedGenericFunction =
     { Function: ImportedFunction
       GenericParameters: SemanticGenericParameter list
+      GenerativeParameter: TypeId option
       Constraints: SemanticConstraint list
       Pure: bool
       NoAlloc: bool
@@ -424,6 +444,7 @@ type ImportedGenericFunction =
 type SemanticFunctionTemplate =
     { Function: BoundFunction
       Parameters: SemanticGenericParameter list
+      GenerativeParameter: TypeId option
       Constraints: SemanticConstraint list }
 
 type SemanticFunctionApplication =
@@ -431,6 +452,7 @@ type SemanticFunctionApplication =
       BodyId: BodyId
       TemplateFunctionId: FunctionId
       Arguments: TypeId list
+      GenerativeDomain: TypeId option
       LocalIds: (LocalId * LocalId) list
       Concrete: bool }
 
@@ -523,4 +545,4 @@ type BoundModule =
 
 type ExecutableProgram =
     { Module: BoundModule
-      Main: BoundFunction }
+      Main: BoundFunction option }

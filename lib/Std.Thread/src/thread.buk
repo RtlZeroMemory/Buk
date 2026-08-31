@@ -1,5 +1,7 @@
 module Std.Thread;
 
+import Std.Sys.Threading.{JoinThread, NativeThreadHandle, NativeThreadStart, StartThread};
+
 export enum ScopePolicy { CollectAll }
 
 export union ThreadOutcome[T,E]
@@ -11,21 +13,17 @@ export union ThreadOutcome[T,E]
 
 struct ThreadStorage
 {
-    i64 Native;
+    NativeThreadHandle Native;
     NullableMutPtr[C.Void] State;
 }
 
 @move_only @must_drop export opaque ThreadHandle[T,E]: ThreadStorage
 {
-    export func Join(take self): ThreadOutcome[T,E] [noalloc, no_panic, no_trap]
-    {
-        trap;
-    }
+    @trusted(thread-join)
+    export func Join(take self): ThreadOutcome[T,E] [noalloc, no_panic, no_trap];
 
-    @cleanup export func Abandon(take self)
-    {
-        return;
-    }
+    @cleanup @trusted(thread-join)
+    func Abandon(take self);
 }
 
 export struct ThreadStartFailure[W]
@@ -42,10 +40,8 @@ export union ThreadSpawn[T,E,W]
 
 export opaque Thread: i32
 {
-    export func Spawn[T,E,W](take W work): ThreadSpawn[T,E,W]
-    {
-        return trap;
-    }
+    @trusted(thread-spawn)
+    export func Spawn[T,E,W](take W work): ThreadSpawn[T,E,W];
 }
 
 export union ScopeSpawn[T,E,W]
@@ -58,14 +54,13 @@ export union ScopeSpawn[T,E,W]
 {
     usize Joined;
 
-    export func Count(self): usize [noalloc]
+    export func Count(self): usize
     {
         return self.Joined;
     }
 
     @cleanup export func Abandon(take self)
     {
-        return;
     }
 }
 
@@ -80,10 +75,8 @@ export union ScopeSpawn[T,E,W]
         return Scope[E] { Policy: ScopePolicy.CollectAll, Capacity: capacity, Accepted: 0 };
     }
 
-    export func Spawn[T,W](change self, take W work): ScopeSpawn[T,E,W]
-    {
-        return trap;
-    }
+    @trusted(thread-scope-spawn)
+    export func Spawn[T,W](change self, take W work): ScopeSpawn[T,E,W];
 
     export func Finish(take self): ScopeOutcome
     {
@@ -94,6 +87,5 @@ export union ScopeSpawn[T,E,W]
 
     @cleanup export func Abandon(take self)
     {
-        return;
     }
 }

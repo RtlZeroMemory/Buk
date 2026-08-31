@@ -159,7 +159,13 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             (fun () ->
                 this.ModuleHeader()
                 |> Result.map (fun tree ->
-                    Binding.bindPackageModule false false (FfiBindgen.authenticate snapshot) semantics tree))
+                    Binding.bindPackageModule
+                        false
+                        snapshot.Manifest.Name
+                        (FfiBindgen.authenticate snapshot)
+                        (FfiBindgen.authenticateTrusted snapshot)
+                        semantics
+                        tree))
             (function
              | Ok program -> ContentHash.ofString (sprintf "ok|%A" program)
              | Error diagnostics ->
@@ -262,7 +268,7 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             (fun () ->
                 this.PrimitiveMir()
                 |> Result.bind (Pipeline.codegenReady >> Result.mapError InfrastructureFailure))
-            (Pipeline.dump >> ContentHash.ofString)
+            Pipeline.verifiedFingerprint
 
     member this.CodegenUnit() =
         query
@@ -270,7 +276,12 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             (fun () ->
                 this.Mir()
                 |> Result.bind (Abi.plan snapshot.Target >> Result.mapError InfrastructureFailure))
-            (fun unit -> ContentHash.ofString (Pipeline.dump unit.Mir + unit.Abi.Target.Triple + unit.Abi.Symbol))
+            (fun unit ->
+                ContentHash.ofString (
+                    ContentHash.value (Pipeline.verifiedFingerprint unit.Mir)
+                    + unit.Abi.Target.Triple
+                    + unit.Abi.Symbol
+                ))
 
     member this.ObjectFile() =
         query

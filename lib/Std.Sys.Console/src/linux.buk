@@ -1,8 +1,17 @@
 @link(system)
 module Std.Sys.Console;
 
-@callconv(.C) export extern unsafe func write(i32 descriptor, Ptr[u8] bytes, C.Size count): i64;
-@callconv(.C) export extern unsafe func __errno_location(): Ptr[i32];
+export extern unsafe func write(i32 descriptor, Ptr[u8] bytes, C.Size count): C.SSize [noalloc, no_panic, no_trap];
+export extern unsafe func __errno_location(): MutPtr[i32] [noalloc, no_panic, no_trap];
+
+func SignedCount(C.SSize value): i64
+{
+    unsafe "the admitted Linux x64 target represents ssize_t as one signed 64-bit scalar"
+    {
+        let storage: [C.SSize; 1] = [value];
+        return storage.AsSpan().AsPointer().Reinterpret[i64]().Read();
+    }
+}
 
 func WriteDescriptor(i32 descriptor, Span[u8] bytes): bool
 {
@@ -16,13 +25,14 @@ func WriteDescriptor(i32 descriptor, Span[u8] bytes): bool
         while offset < bytes.Count()
         {
             let written = write(descriptor, bytes.AsPointer().Offset(offset), C.Size.From(bytes.Count() - offset));
-            if written < 0
+            let count = SignedCount(written);
+            if count < 0
             {
                 if __errno_location().Read() == 4 { continue; }
                 return false;
             }
-            if written == 0 { return false; }
-            offset = offset + usize.Truncate(written);
+            if count == 0 { return false; }
+            offset = offset + usize.Truncate(count);
         }
         return true;
     }

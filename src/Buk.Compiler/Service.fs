@@ -17,19 +17,402 @@ open Buk.SourceSyntax
 
 [<RequireQualifiedAccess>]
 module Service =
-    // Alpha source-free artifacts are admitted only inside this compiler process.
-    // Persisted package-authority trust is a publication concern, not public toolchain metadata.
     let private localProjectionSigner, private localProjectionTrust =
         ProjectionAuthority.createEphemeral ()
 
-    let private projectionCohort = "buk-0.1|projection-6|generic-ir-1|relation-1"
+    let private projectionCohort = "buk-0.1|projection-7|generic-ir-4|relation-1"
 
     let private sourceFreeFailure =
         function
         | ConsumerDiagnostics diagnostics -> UserDiagnostics diagnostics
         | problem -> InfrastructureFailure $"{problem}"
 
-    open TrustedStd
+    let private nestedIdentityKey owner category name =
+        StableKey.create $"{StableKey.value owner}/{category}/{name}" |> Result.toOption
+
+    let private productIdentityKeys owner (type': TypeDeclarationContract) =
+        [ for field in type'.Fields do
+              yield! nestedIdentityKey owner "field" field.Name |> Option.toList
+
+          for case' in type'.Cases do
+              match nestedIdentityKey owner "case" case'.Name with
+              | None -> ()
+              | Some caseKey ->
+                  yield caseKey
+
+                  for field in case'.Fields do
+                      yield! nestedIdentityKey caseKey "field" field.Name |> Option.toList ]
+
+    let private declarationIdentityKeys (declaration: DeclarationContract) =
+        declaration.DeclarationKey
+        :: (match declaration.Shape with
+            | TypeDeclaration type' ->
+                (type'.GenericParameters |> List.map snd)
+                @ productIdentityKeys declaration.DeclarationKey type'
+            | TypeAliasDeclaration alias -> alias.GenericParameters |> List.map snd
+            | FunctionDeclaration function' -> function'.GenericParameters |> List.map snd
+            | InterfaceDeclaration interface' ->
+                interface'.SelfTypeKey
+                :: ((interface'.GenericParameters |> List.map snd)
+                    @ (interface'.AssociatedTypes |> List.map (fun (_, key, _) -> key))
+                    @ (interface'.AssociatedConstructors |> List.map (fun (_, key, _, _) -> key))
+                    @ (interface'.Methods
+                       |> List.collect (fun method' -> method'.MemberKey :: (method'.GenericParameters |> List.map snd)))))
+
+    let private conformanceIdentityKeys (conformance: ConformanceContract) =
+        conformance.ConformanceKey :: conformance.GenericParameters
+
+    type private SourceFreeIdentityClaim =
+        | BuiltinIdentity
+        | DeclarationIdentity of DeclarationContract
+        | TypeApplicationIdentity of TypeApplicationContract
+        | FixedArrayIdentity of FixedArrayContract
+        | ConformanceIdentity of ConformanceContract
+        | GenericDefinitionIdentity of GenericDefinition
+        | GenericApplicationIdentity of GenericFunctionApplication
+        | InterfaceMethodIdentity of StableKey * InterfaceMethodContract
+        | SymbolicTypeIdentity of StableKey
+        | ProductMemberIdentity of StableKey
+        | GenerativeDomainIdentity of StableKey
+
+    let private productIdentityClaims owner (type': TypeDeclarationContract) =
+        [ for field in type'.Fields do
+              match nestedIdentityKey owner "field" field.Name with
+              | Some key -> yield key, ProductMemberIdentity owner
+              | None -> ()
+
+          for case' in type'.Cases do
+              match nestedIdentityKey owner "case" case'.Name with
+              | None -> ()
+              | Some caseKey ->
+                  yield caseKey, ProductMemberIdentity owner
+
+                  for field in case'.Fields do
+                      match nestedIdentityKey caseKey "field" field.Name with
+                      | Some key -> yield key, ProductMemberIdentity caseKey
+                      | None -> () ]
+
+    let private symbolicIdentityOwner fallback key =
+        let value = StableKey.value key
+
+        [ "/parameter/"; "/associated/"; "/generic/" ]
+        |> List.tryPick (fun marker ->
+            let index = value.LastIndexOf(marker, StringComparison.Ordinal)
+
+            if index > 0 then
+                StableKey.create (value.Substring(0, index)) |> Result.toOption
+            else
+                None)
+        |> Option.orElseWith (fun () ->
+            if value.EndsWith("/Self", StringComparison.Ordinal) then
+                StableKey.create (value.Substring(0, value.Length - 5)) |> Result.toOption
+            else
+                None)
+        |> Option.defaultValue fallback
+
+    let private declarationIdentityClaims (declaration: DeclarationContract) =
+        let symbolic owner keys =
+            keys
+            |> List.map (fun key -> key, SymbolicTypeIdentity(symbolicIdentityOwner owner key))
+
+        [ yield declaration.DeclarationKey, DeclarationIdentity declaration
+
+          match declaration.Shape with
+          | TypeDeclaration type' ->
+              yield! type'.GenericParameters |> List.map snd |> symbolic declaration.DeclarationKey
+              yield! productIdentityClaims declaration.DeclarationKey type'
+          | TypeAliasDeclaration alias ->
+              yield! alias.GenericParameters |> List.map snd |> symbolic declaration.DeclarationKey
+          | FunctionDeclaration function' ->
+              yield!
+                  function'.GenericParameters
+                  |> List.map snd
+                  |> symbolic declaration.DeclarationKey
+          | InterfaceDeclaration interface' ->
+              yield!
+                  interface'.SelfTypeKey
+                  :: ((interface'.GenericParameters |> List.map snd)
+                      @ (interface'.AssociatedTypes |> List.map (fun (_, key, _) -> key))
+                      @ (interface'.AssociatedConstructors |> List.map (fun (_, key, _, _) -> key)))
+                  |> symbolic declaration.DeclarationKey
+
+              for method' in interface'.Methods do
+                  yield method'.MemberKey, InterfaceMethodIdentity(declaration.DeclarationKey, method')
+                  yield! method'.GenericParameters |> List.map snd |> symbolic method'.MemberKey ]
+
+    let private typeApplicationIdentityClaims
+        (contracts: DeclarationContract list)
+        (application: TypeApplicationContract)
+        =
+        [ yield application.TypeKey, TypeApplicationIdentity application
+
+          match
+              contracts
+              |> List.tryFind (fun declaration -> declaration.DeclarationKey = application.TemplateKey)
+          with
+          | Some { Shape = TypeDeclaration type' } -> yield! productIdentityClaims application.TypeKey type'
+          | _ -> () ]
+
+    let private sourceFreeIdentityAdmission
+        (contracts: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        (fixedArrays: FixedArrayContract list)
+        (conformances: ConformanceContract list)
+        (relations: RelationSummary list)
+        (generics: GenericCapsule list)
+        (applications: GenericFunctionApplication list)
+        =
+        let definitions = generics |> List.collect _.Definitions |> List.distinct
+        let domains = applications |> List.choose _.GenerativeDomain
+
+        let builtinKeys =
+            BuiltinTypeIdentity.all
+            |> List.choose (fun (identity, _) ->
+                BuiltinTypeIdentity.stableKey identity |> StableKey.create |> Result.toOption)
+
+        let descriptors =
+            relations
+            |> List.map (fun relation -> relation.Hash, relation.Descriptor)
+            |> Map.ofList
+
+        let definitionMap =
+            definitions
+            |> List.map (fun definition -> definition.DefinitionKey, definition)
+            |> Map.ofList
+
+        let conformanceProblem =
+            conformances
+            |> List.tryPick (fun conformance ->
+                Projection.verifyConformanceSemantics
+                    (fun hash -> Map.tryFind hash descriptors)
+                    contracts
+                    typeApplications
+                    definitionMap
+                    conformance
+                |> function
+                    | Ok() -> None
+                    | Error problem -> Some problem)
+
+        let claims =
+            [ for key in builtinKeys do
+                  yield key, BuiltinIdentity
+
+              for declaration in contracts do
+                  yield! declarationIdentityClaims declaration
+
+              for application in typeApplications do
+                  yield! typeApplicationIdentityClaims contracts application
+
+              for array in fixedArrays do
+                  yield array.TypeKey, FixedArrayIdentity array
+
+              for conformance in conformances do
+                  yield conformance.ConformanceKey, ConformanceIdentity conformance
+
+                  for parameter in conformance.GenericParameters do
+                      yield parameter, SymbolicTypeIdentity(symbolicIdentityOwner conformance.ConformanceKey parameter)
+
+              for definition in definitions do
+                  yield definition.DefinitionKey, GenericDefinitionIdentity definition
+
+                  for parameter in definition.GenericParameters do
+                      yield parameter, SymbolicTypeIdentity(symbolicIdentityOwner definition.DefinitionKey parameter)
+
+              for application in applications do
+                  yield application.ApplicationKey, GenericApplicationIdentity application
+
+                  match application.GenerativeDomain with
+                  | Some domain -> yield domain, GenerativeDomainIdentity application.ApplicationKey
+                  | None -> () ]
+
+        let validDefinitionAlias (declaration: DeclarationContract) (definition: GenericDefinition) =
+            generics
+            |> List.exists (fun capsule ->
+                capsule.Definitions |> List.contains definition
+                && Projection.genericDefinitionMatchesDeclaration
+                    capsule.Hash
+                    capsule.DefinitionKey
+                    definition
+                    declaration)
+
+        let validMethodAlias boundKey (interfaceKey: StableKey) (method': InterfaceMethodContract) =
+            conformances
+            |> List.exists (fun conformance ->
+                conformance.InterfaceKey = interfaceKey
+                && conformance.MemberBindings |> List.contains (method'.MemberKey, boundKey))
+
+        let validClaims ((_, values): StableKey * SourceFreeIdentityClaim list) =
+            match values |> List.distinct with
+            | [ _ ] -> true
+            | values ->
+                let declarations =
+                    values
+                    |> List.choose (function
+                        | DeclarationIdentity declaration -> Some declaration
+                        | _ -> None)
+
+                let definitions =
+                    values
+                    |> List.choose (function
+                        | GenericDefinitionIdentity definition -> Some definition
+                        | _ -> None)
+
+                let methods =
+                    values
+                    |> List.choose (function
+                        | InterfaceMethodIdentity(interfaceKey, method') -> Some(interfaceKey, method')
+                        | _ -> None)
+
+                match declarations, definitions, methods with
+                | [ declaration ], [ definition ], [] when values.Length = 2 ->
+                    validDefinitionAlias declaration definition
+                | [ declaration ], [], [ interfaceKey, method' ] when values.Length = 2 ->
+                    validMethodAlias declaration.DeclarationKey interfaceKey method'
+                | [], [ definition ], [ interfaceKey, method' ] when values.Length = 2 ->
+                    validMethodAlias definition.DefinitionKey interfaceKey method'
+                | [ declaration ], [ definition ], [ interfaceKey, method' ] when values.Length = 3 ->
+                    validDefinitionAlias declaration definition
+                    && validMethodAlias declaration.DeclarationKey interfaceKey method'
+                | _ -> false
+
+        let invalidClaim =
+            claims
+            |> List.groupBy (fun (key, _) -> key)
+            |> List.map (fun (key, entries) -> key, entries |> List.map snd)
+            |> List.tryFind (validClaims >> not)
+
+        if (domains |> List.distinct |> List.length) <> domains.Length then
+            Error(VerificationFailed "BKI229 source-free dependencies reuse a generative domain")
+        else
+            match conformanceProblem with
+            | Some problem -> Error problem
+            | None when invalidClaim.IsSome ->
+                Error(VerificationFailed "BKI217 source-free dependency semantic identities disagree")
+            | None -> Ok()
+
+    let combineSourceFreeCompilations (compilations: SourceFreeCompilation list) =
+        let canonical key values =
+            values
+            |> List.groupBy key
+            |> List.map (fun (_, copies) ->
+                if copies |> List.forall ((=) copies.Head) then
+                    Ok copies.Head
+                else
+                    Error(VerificationFailed "BKI217 dependencies disagree on a shared semantic identity"))
+            |> List.fold
+                (fun state value ->
+                    state
+                    |> Result.bind (fun accumulated -> value |> Result.map (fun item -> item :: accumulated)))
+                (Ok [])
+            |> Result.map (List.sortBy key)
+
+        canonical (fun (value: DeclarationContract) -> value.DeclarationKey) (compilations |> List.collect _.Contracts)
+        |> Result.bind (fun contracts ->
+            canonical
+                (fun (value: TypeApplicationContract) -> value.TypeKey)
+                (compilations |> List.collect _.TypeApplications)
+            |> Result.bind (fun typeApplications ->
+                canonical
+                    (fun (value: FixedArrayContract) -> value.TypeKey)
+                    (compilations |> List.collect _.FixedArrays)
+                |> Result.bind (fun fixedArrays ->
+                    canonical
+                        (fun (value: ConformanceContract) -> value.ConformanceKey)
+                        (compilations |> List.collect _.Conformances)
+                    |> Result.bind (fun conformances ->
+                        canonical
+                            (fun (value: RelationSummary) -> value.Hash)
+                            (compilations |> List.collect _.Relations)
+                        |> Result.bind (fun relations ->
+                            canonical
+                                (fun (value: GenericCapsule) -> value.Hash)
+                                (compilations |> List.collect _.Generics)
+                            |> Result.bind (fun generics ->
+                                canonical (fun (value: GenericCapsule) -> value.DefinitionKey) generics
+                                |> Result.bind (fun _ ->
+                                    canonical
+                                        (fun (value: GenericDefinition) -> value.DefinitionKey)
+                                        (generics |> List.collect _.Definitions)
+                                    |> Result.bind (fun _ ->
+                                        canonical
+                                            (fun (value: GenericFunctionApplication) -> value.ApplicationKey)
+                                            (generics |> List.collect _.Applications)
+                                        |> Result.bind (fun applications ->
+                                            canonical
+                                                (fun (value: GenericFunctionApplication) ->
+                                                    value.TemplateKey, value.ArgumentKeys)
+                                                applications
+                                            |> Result.bind (fun _ ->
+                                                canonical
+                                                    (fun (value: DeclarationContract) -> value.DeclarationKey)
+                                                    (contracts
+                                                     @ (generics |> List.collect _.PrivateDeclarations))
+                                                |> Result.bind (fun allContracts ->
+                                                    canonical
+                                                        (fun (value: TypeApplicationContract) ->
+                                                            value.TypeKey)
+                                                        (typeApplications
+                                                         @ (generics
+                                                            |> List.collect _.PrivateTypeApplications))
+                                                    |> Result.bind (fun allTypeApplications ->
+                                                        canonical
+                                                            (fun (value: TypeApplicationContract) ->
+                                                                value.TemplateKey,
+                                                                value.ArgumentKeys,
+                                                                value.HoleIndexes)
+                                                            allTypeApplications
+                                                        |> Result.bind (fun _ ->
+                                                            canonical
+                                                                (fun (value: FixedArrayContract) ->
+                                                                    value.TypeKey)
+                                                                (fixedArrays
+                                                                 @ (generics
+                                                                    |> List.collect _.PrivateFixedArrays))
+                                                            |> Result.bind (fun allFixedArrays ->
+                                                                canonical
+                                                                    (fun (value: FixedArrayContract) ->
+                                                                        value.ElementTypeKey,
+                                                                        value.Length)
+                                                                    allFixedArrays
+                                                                |> Result.bind (fun _ ->
+                                                                    canonical
+                                                                        (fun (value: ConformanceContract) ->
+                                                                            value.ConformanceKey)
+                                                                        (conformances
+                                                                         @ (generics
+                                                                            |> List.collect
+                                                                                _.PrivateConformances))
+                                                                    |> Result.bind
+                                                                        (fun allConformances ->
+                                                                            (sourceFreeIdentityAdmission
+                                                                                allContracts
+                                                                                allTypeApplications
+                                                                                allFixedArrays
+                                                                                allConformances
+                                                                                relations
+                                                                                generics
+                                                                                applications)
+                                                                            |> Result.map (fun () ->
+                                                                                { Contracts = contracts
+                                                                                  TypeApplications =
+                                                                                    typeApplications
+                                                                                  FixedArrays =
+                                                                                    fixedArrays
+                                                                                  Conformances =
+                                                                                    conformances
+                                                                                  Relations = relations
+                                                                                  Generics = generics
+                                                                                  PublicContract =
+                                                                                    compilations
+                                                                                    |> List.map (
+                                                                                        _.PublicContract
+                                                                                        >> ContentHash.value
+                                                                                    )
+                                                                                    |> List.distinct
+                                                                                    |> List.sort
+                                                                                    |> String.concat
+                                                                                        "|"
+                                                                                    |> ContentHash.ofString })))))))))))))))))
 
     let private usesSystemLibrary body =
         let mir = Pipeline.value body
@@ -81,35 +464,30 @@ module Service =
 
         $"dotnet-10.0.303|llvm-20.1.2|linker:{linkerHash}"
 
-    let authorizeRawFfi manifestPath =
+    let grantResolvedAuthority manifestPath packages =
         Target.admittedHost ()
         |> Result.mapError (fun problem -> InfrastructureFailure problem.Message)
         |> Result.bind (fun target ->
             match findLinker () with
             | None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
             | Some linker ->
-                Loader.load manifestPath target "authority" (toolchainIdentity linker)
+                Loader.load manifestPath target "release" (toolchainIdentity linker)
                 |> Result.mapError (fun problems ->
                     problems
                     |> List.map _.Message
                     |> String.concat Environment.NewLine
                     |> InfrastructureFailure)
-                |> Result.bind (FfiBindgen.grant >> Result.mapError InfrastructureFailure))
+                |> Result.bind (
+                    FfiBindgen.grantResolvedAuthority (Set.ofList packages)
+                    >> Result.mapError InfrastructureFailure
+                ))
 
     let projectPackageInterface package cohort builtins (boundModule: BoundModule) targets tooling native =
-        let projectionEntry =
-            boundModule.Functions
-            |> List.tryHead
-            |> Option.orElseWith (fun () -> boundModule.FunctionTemplates |> List.tryHead |> Option.map _.Function)
-
-        match projectionEntry with
-        | None -> Error(VerificationFailed "BKI222 projection requires a verified semantic body")
-        | Some entry ->
-            Hir.lower { Module = boundModule; Main = entry }
-            |> Hir.verifyLibrary builtins
-            |> Result.mapError VerificationFailed
-            |> Result.bind (fun verified ->
-                Projection.projectModule package cohort builtins boundModule verified targets tooling native)
+        Hir.lower { Module = boundModule; Main = None }
+        |> Hir.verifyLibrary builtins
+        |> Result.mapError VerificationFailed
+        |> Result.bind (fun verified ->
+            Projection.projectModule package cohort builtins boundModule verified targets tooling native)
 
     let emitPackageInterface trustKey path package cohort builtins boundModule targets tooling native =
         projectPackageInterface package cohort builtins boundModule targets tooling native
@@ -483,6 +861,70 @@ module Service =
                                 Projection.fixedArrays dependency.Bundle
                                 @ (generics |> List.collect _.PrivateFixedArrays)
 
+                            let canonical key values =
+                                values
+                                |> List.groupBy key
+                                |> List.map (fun (_, copies) ->
+                                    if copies |> List.forall ((=) copies.Head) then
+                                        Ok copies.Head
+                                    else
+                                        Error(
+                                            VerificationFailed
+                                                "BKI217 generic capsules disagree on a shared semantic identity"
+                                        ))
+                                |> List.fold
+                                    (fun state value ->
+                                        state
+                                        |> Result.bind (fun accumulated ->
+                                            value |> Result.map (fun item -> item :: accumulated)))
+                                    (Ok [])
+                                |> Result.map List.rev
+
+                            let canonicalApplications =
+                                canonical
+                                    (fun (value: GenericFunctionApplication) -> value.ApplicationKey)
+                                    (generics |> List.collect _.Applications)
+
+                            let aggregateOccupiedIdentities =
+                                Set.unionMany
+                                    [ (Projection.declarations dependency.Bundle @ privateContracts)
+                                      |> List.collect declarationIdentityKeys
+                                      |> Set.ofList
+                                      allTypeApplications |> List.map _.TypeKey |> Set.ofList
+                                      allFixedArrays |> List.map _.TypeKey |> Set.ofList
+                                      (Projection.conformances dependency.Bundle
+                                       @ (generics |> List.collect _.PrivateConformances))
+                                      |> List.collect conformanceIdentityKeys
+                                      |> Set.ofList
+                                      generics
+                                      |> List.collect (fun capsule ->
+                                          (capsule.Definitions |> List.map _.DefinitionKey)
+                                          @ (capsule.Definitions |> List.collect _.GenericParameters)
+                                          @ (capsule.Applications |> List.map _.ApplicationKey))
+                                      |> Set.ofList ]
+
+                            let generativeAdmission =
+                                canonicalApplications
+                                |> Result.bind (fun applications ->
+                                    let domains = applications |> List.choose _.GenerativeDomain
+
+                                    if (domains |> List.distinct |> List.length) <> domains.Length then
+                                        Error(
+                                            VerificationFailed
+                                                "BKI229 source-free generic capsules reuse a generative domain"
+                                        )
+                                    elif
+                                        not
+                                            (Set.intersect (domains |> Set.ofList) aggregateOccupiedIdentities)
+                                                .IsEmpty
+                                    then
+                                        Error(
+                                            VerificationFailed
+                                                "BKI217 source-free generative domain collides with a semantic identity"
+                                        )
+                                    else
+                                        Ok())
+
                             let genericPublicTypeKeys = HashSet<StableKey>(genericPublicKeys)
                             let mutable genericTypesChanged = true
 
@@ -508,32 +950,11 @@ module Service =
                                 |> List.filter (fun contract ->
                                     genericPublicTypeKeys.Contains contract.DeclarationKey)
 
-                            let canonical key values =
-                                values
-                                |> List.groupBy key
-                                |> List.map (fun (_, copies) ->
-                                    if copies |> List.forall ((=) copies.Head) then
-                                        Ok copies.Head
-                                    else
-                                        Error(
-                                            VerificationFailed
-                                                "BKI217 generic capsules disagree on a shared semantic identity"
-                                        ))
-                                |> List.fold
-                                    (fun state value ->
-                                        state
-                                        |> Result.bind (fun accumulated ->
-                                            value |> Result.map (fun item -> item :: accumulated)))
-                                    (Ok [])
-                                |> Result.map List.rev
-
-                            canonical
-                                (fun (value: GenericDefinition) -> value.DefinitionKey)
-                                (generics |> List.collect _.Definitions)
-                            |> Result.bind (fun _ ->
+                            generativeAdmission
+                            |> Result.bind (fun () ->
                                 canonical
-                                    (fun (value: GenericFunctionApplication) -> value.ApplicationKey)
-                                    (generics |> List.collect _.Applications))
+                                    (fun (value: GenericDefinition) -> value.DefinitionKey)
+                                    (generics |> List.collect _.Definitions))
                             |> Result.bind (fun _ ->
                                 canonical
                                     (fun (value: DeclarationContract) -> value.DeclarationKey)
@@ -757,7 +1178,9 @@ module Service =
 
     let private compileSourceFreeModules
         borrowDiagnostics
-        rawFfiAuthorized
+        rawFfiPackage
+        rawFfiAuthority
+        trustedAuthority
         requireExecutable
         package
         target
@@ -766,12 +1189,6 @@ module Service =
         dependencies
         =
         let packageName = package |> Option.map StableKey.value |> Option.defaultValue ""
-
-        let trustedPackageName =
-            if trustedStdPackage packageName source then
-                packageName
-            else
-                ""
 
         let mutable librarySymbols = Map.empty
         let mutable compiledBound = None
@@ -815,7 +1232,13 @@ module Service =
                     overlays
                     |> List.collect _.Layouts
                     |> List.groupBy fst
-                    |> List.map (fun (key, values) -> key, values |> List.map snd |> List.distinct)
+                    |> List.map (fun (key, values) ->
+                        let values = values |> List.map snd |> List.distinct
+
+                        let concrete =
+                            values |> List.filter (fun layout -> layout.Size <> 0 || layout.Alignment <> 1)
+
+                        key, if concrete.IsEmpty then values else concrete)
 
                 match layouts |> List.tryFind (snd >> List.length >> (<>) 1) with
                 | Some(key, _) ->
@@ -840,20 +1263,8 @@ module Service =
                         value |> Result.map (fun compilation -> compilation :: accumulated)))
                 (Ok [])
             |> Result.mapError DependencyFailure
-            |> Result.bind (fun compilations ->
-                let compilation =
-                    { Contracts = compilations |> List.collect _.Contracts |> List.distinctBy _.DeclarationKey
-                      TypeApplications = compilations |> List.collect _.TypeApplications |> List.distinctBy _.TypeKey
-                      FixedArrays = compilations |> List.collect _.FixedArrays |> List.distinctBy _.TypeKey
-                      Conformances = compilations |> List.collect _.Conformances |> List.distinctBy _.ConformanceKey
-                      Relations = compilations |> List.collect _.Relations |> List.distinctBy _.Hash
-                      Generics = compilations |> List.collect _.Generics |> List.distinctBy _.Hash
-                      PublicContract =
-                        compilations
-                        |> List.map (_.PublicContract >> ContentHash.value)
-                        |> String.concat "|"
-                        |> ContentHash.ofString }
-
+            |> Result.bind (combineSourceFreeCompilations >> Result.mapError DependencyFailure)
+            |> Result.bind (fun compilation ->
                 let mutable context =
                     dependencies
                     |> List.tryLast
@@ -1041,7 +1452,11 @@ module Service =
                             else
                                 Some
                                     { TypeId = typeId
-                                      Name = contract.Name
+                                      Name =
+                                        match shape.Kind with
+                                        | CFunctionPointerContract _ -> "<extern-function>"
+                                        | CallableTypeContract _ -> "<callable>"
+                                        | _ -> contract.Name
                                       Exported = true
                                       Representation = shape.Representation
                                       Kind =
@@ -1797,6 +2212,7 @@ module Service =
                         context <- next
                         let bodyId, next = SemanticContext.addBody context
                         context <- next
+
                         localDeclarations <-
                             Map.add
                                 definition.DefinitionKey
@@ -1889,6 +2305,11 @@ module Service =
                 let importedTemplates =
                     genericDefinitions
                     |> fun definitions ->
+                        let applications =
+                            compilation.Generics
+                            |> List.collect _.Applications
+                            |> List.distinctBy _.ApplicationKey
+
                         let rootParameters =
                             compilation.Generics
                             |> List.collect (fun capsule ->
@@ -1904,6 +2325,12 @@ module Service =
 
                         for KeyValue(key, typeId) in rootTypeIds do
                             genericTypeIds.Add(key, typeId)
+
+                        for domain in applications |> List.choose _.GenerativeDomain |> List.distinct do
+                            if not (genericTypeIds.ContainsKey domain) then
+                                let typeId, next = SemanticContext.addType context
+                                context <- next
+                                genericTypeIds.Add(domain, typeId)
 
                         let genericType (_definition: GenericDefinition) index key =
                             match genericTypeIds.TryGetValue key with
@@ -1943,11 +2370,6 @@ module Service =
                                     context <- next
                                     definition.DefinitionKey, (functionId, bodyId))
                             |> Map.ofList
-
-                        let applications =
-                            compilation.Generics
-                            |> List.collect _.Applications
-                            |> List.distinctBy _.ApplicationKey
 
                         let applicationIds =
                             applications
@@ -2019,17 +2441,6 @@ module Service =
                             | _, _, None, _ -> Error "BKI232 generic failure type is unavailable"
                             | _, _, _, None -> Error "BKI237 generic constraint is unavailable"
                             | Some parameterTypes, Some resultType, Some failureType, Some constraints ->
-                                let definitionKey = StableKey.value definition.DefinitionKey
-                                let memberMarker = "/member/"
-                                let memberIndex = definitionKey.LastIndexOf(memberMarker, StringComparison.Ordinal)
-                                let ownerKey = if memberIndex < 0 then "" else definitionKey.Substring(0, memberIndex)
-                                let primitiveOwner =
-                                    StableKey.create ownerKey
-                                    |> Result.toOption
-                                    |> Option.bind (fun key -> Map.tryFind key importedApplicationsByKey)
-                                    |> Option.map (_.TemplateKey >> StableKey.value)
-                                    |> Option.defaultValue ownerKey
-
                                 Ok
                                     { Function =
                                         { FunctionId = functionId
@@ -2038,11 +2449,9 @@ module Service =
                                           DeclarationKey = StableKey.value definition.DefinitionKey
                                           LinkName = StableKey.value definition.DefinitionKey
                                           Ffi = None
-                                          UnsafeCallerObligation = false
-                                          ConcurrencyPrimitive =
-                                            TrustedStd.concurrencyPrimitive
-                                                primitiveOwner
-                                                ((StableKey.value definition.DefinitionKey).Split('/') |> Array.last)
+                                          UnsafeCallerObligation = definition.UnsafeCallerObligation
+                                          ConcurrencyPrimitive = definition.ConcurrencyPrimitive
+                                          RuntimeLinkRole = None
                                           OwnerTypeId =
                                             types
                                             |> Map.toSeq
@@ -2072,12 +2481,13 @@ module Service =
                                           TakeFailureDispositions = []
                                           ResultType = resultType
                                           FailureType = failureType
+                                          Pure = definition.Pure
                                           NoAlloc = definition.NoAlloc
                                           NonBlocking = definition.NonBlocking
                                           MayPanic = definition.MayPanic
                                           MayTrap = definition.MayTrap
                                           ActualExecution =
-                                            match definition.Execution with
+                                            match definition.ActualExecution with
                                             | DirectContract -> Direct
                                             | SelectableContract -> Selectable
                                             | SuspendingContract -> Suspending
@@ -2095,6 +2505,12 @@ module Service =
                                             { TypeId = genericType definition index key
                                               Name = (StableKey.value key).Split('/') |> Array.last
                                               Kind = genericKind key })
+                                      GenerativeParameter =
+                                        definition.GenerativeParameter
+                                        |> Option.bind (fun key ->
+                                            definition.GenericParameters
+                                            |> List.tryFindIndex ((=) key)
+                                            |> Option.map (fun index -> genericType definition index key))
                                       Constraints = constraints
                                       Pure = definition.Pure
                                       NoAlloc = definition.NoAlloc
@@ -2111,7 +2527,9 @@ module Service =
                                 [ yield! importedTypeDefinitions |> List.map _.TypeId
                                   yield! importedTypeApplications |> List.map _.TypeId
                                   yield! importedTypeConstructors |> List.map _.TypeId
-                                  yield! headers |> List.collect (fun header -> header.GenericParameters |> List.map _.TypeId) ]
+                                  yield!
+                                      headers
+                                      |> List.collect (fun header -> header.GenericParameters |> List.map _.TypeId) ]
                                 |> Set.ofList
 
                             match
@@ -2124,190 +2542,206 @@ module Service =
                                 Error
                                     $"BKI239 imported generic owner is unavailable: {header.Function.DeclarationKey} owner={header.Function.OwnerTypeId |> Option.map TypeId.value}"
                             | None ->
-                              definitions
-                            |> List.map (fun definition ->
-                                let functionId, bodyId = definitionIds[definition.DefinitionKey]
+                                definitions
+                                |> List.map (fun definition ->
+                                    let functionId, bodyId = definitionIds[definition.DefinitionKey]
 
-                                let header =
-                                    headers |> List.find (fun header -> header.Function.FunctionId = functionId)
+                                    let header =
+                                        headers |> List.find (fun header -> header.Function.FunctionId = functionId)
 
-                                let parameters =
-                                    header.Function.ParameterTypes
-                                    |> List.mapi (fun index typeId ->
-                                        let localId, next = SemanticContext.addLocal context
+                                    let parameters =
+                                        header.Function.ParameterTypes
+                                        |> List.mapi (fun index typeId ->
+                                            let localId, next = SemanticContext.addLocal context
+                                            context <- next
+
+                                            { LocalId = localId
+                                              Role = header.Function.ParameterRoles[index]
+                                              Mode = header.Function.ParameterModes[index]
+                                              Type = typeId
+                                              Origin = TextRange.create 0 0 })
+
+                                    let allocateLocal () =
+                                        let value, next = SemanticContext.addLocal context
                                         context <- next
+                                        value
 
-                                        { LocalId = localId
-                                          Role = header.Function.ParameterRoles[index]
-                                          Mode = header.Function.ParameterModes[index]
-                                          Type = typeId
-                                          Origin = TextRange.create 0 0 })
+                                    let allocateCleanup () =
+                                        let value, next = SemanticContext.addCleanup context
+                                        context <- next
+                                        value
 
-                                let allocateLocal () =
-                                    let value, next = SemanticContext.addLocal context
-                                    context <- next
-                                    value
-
-                                let allocateCleanup () =
-                                    let value, next = SemanticContext.addCleanup context
-                                    context <- next
-                                    value
-
-                                let resolveFunction key =
-                                    Map.tryFind key definitionIds
-                                    |> Option.map fst
-                                    |> Option.orElseWith (fun () ->
-                                        Map.tryFind key applicationIds |> Option.map fst)
-                                    |> Option.orElseWith (fun () ->
-                                        match Map.tryFind key localDeclarations with
-                                        | Some(RehydratedFunction(functionId, _)) -> Some functionId
-                                        | _ -> None)
-
-                                let resolveInterface key =
-                                    match Map.tryFind key localDeclarations with
-                                    | Some(RehydratedInterface interfaceId) -> Some interfaceId
-                                    | _ -> None
-
-                                let takeFailureDispositions =
-                                    let sequence values =
-                                        values
-                                        |> List.fold
-                                            (fun state value ->
-                                                state
-                                                |> Result.bind (fun accumulated ->
-                                                    value |> Result.map (fun item -> item :: accumulated)))
-                                            (Ok [])
-                                        |> Result.map List.rev
-
-                                    definition.TakeFailureDispositions
-                                    |> List.map (fun (index, dispositions) ->
-                                        dispositions
-                                        |> List.map (function
-                                            | ReturnedContract -> Ok Returned
-                                            | TransferredContract key ->
-                                                resolveDefinitionType definition key
-                                                |> Option.map (Transferred >> Ok)
-                                                |> Option.defaultValue (
-                                                    Error
-                                                        "BKI229 generic take-failure type identity is unavailable"
-                                                )
-                                            | DischargedContract key ->
-                                                resolveFunction key
-                                                |> Option.map (Discharged >> Ok)
-                                                |> Option.defaultValue (
-                                                    Error
-                                                        "BKI229 generic take-failure discharge identity is unavailable"
-                                                )
-                                            | CommittedContract key ->
-                                                resolveFunction key
-                                                |> Option.map (Committed >> Ok)
-                                                |> Option.defaultValue (
-                                                    Error
-                                                        "BKI229 generic take-failure commit identity is unavailable"
-                                                ))
-                                        |> sequence
-                                        |> Result.map (fun dispositions -> index, dispositions))
-                                    |> sequence
-
-                                takeFailureDispositions
-                                |> Result.bind (fun takeFailureDispositions ->
-                                    Projection.rehydrateGenericBody
-                                        (resolveDefinitionType definition)
-                                        resolveFunction
-                                        resolveInterface
-                                        (fun key ->
-                                            match fieldsByKey.TryGetValue key with
-                                            | true, fieldId -> Some fieldId
-                                            | _ -> None)
-                                        (fun key ->
-                                            match casesByKey.TryGetValue key with
-                                            | true, caseId -> Some caseId
-                                            | _ -> None)
-                                        allocateLocal
-                                        allocateCleanup
-                                        parameters
-                                        definition.Body
-                                    |> Result.mapError (fun problem -> $"{problem}")
-                                    |> Result.map (fun statements ->
-                                        let body: HirBody =
-                                            { BodyId = bodyId
-                                              FunctionId = functionId
-                                              OwnerTypeId = header.Function.OwnerTypeId
-                                              IsCleanup = definition.IsCleanup
-                                              HasReceiver = header.Function.HasReceiver
-                                              Pure = header.Pure
-                                              NoAlloc = header.NoAlloc
-                                              NonBlocking = header.NonBlocking
-                                              IntrinsicExecution =
-                                                if header.Function.Execution = Suspending then
-                                                    Suspending
-                                                else
-                                                    Direct
-                                              ActualExecution = header.Function.Execution
-                                              PublishedExecution = header.Function.Execution
-                                              Relations = header.Function.Relations
-                                              AccessSummary = header.Function.AccessSummary
-                                              Parameters = parameters
-                                              TakeFailureDispositions = takeFailureDispositions
-                                              ResultType = header.Function.ResultType
-                                              FailureType = header.Function.FailureType
-                                              Statements = statements
-                                              Origin = TextRange.create 0 0 }
-
-                                        { Body = body
-                                          Parameters =
-                                            header.GenericParameters
-                                            |> List.map (fun parameter ->
-                                                { TypeId = parameter.TypeId
-                                                  Kind = parameter.Kind })
-                                          Constraints = header.Constraints })))
-                            |> List.fold
-                                (fun state value ->
-                                    state
-                                    |> Result.bind (fun accumulated ->
-                                        value |> Result.map (fun template -> template :: accumulated)))
-                                (Ok [])
-                            |> Result.bind (fun templates ->
-                                applications
-                                |> List.map (fun application ->
-                                    let templateFunctionId =
-                                        Map.tryFind application.TemplateKey definitionIds
+                                    let resolveFunction key =
+                                        Map.tryFind key definitionIds
                                         |> Option.map fst
                                         |> Option.orElseWith (fun () ->
-                                            match Map.tryFind application.TemplateKey localDeclarations with
+                                            Map.tryFind key applicationIds |> Option.map fst)
+                                        |> Option.orElseWith (fun () ->
+                                            match Map.tryFind key localDeclarations with
                                             | Some(RehydratedFunction(functionId, _)) -> Some functionId
                                             | _ -> None)
 
-                                    match
-                                        templateFunctionId,
-                                        application.ArgumentKeys
-                                        |> List.map (fun key ->
-                                            match genericTypeIds.TryGetValue key with
-                                            | true, typeId -> Some typeId
-                                            | _ -> Map.tryFind key types)
-                                        |> resolveAll
-                                    with
-                                    | Some templateFunctionId, Some arguments ->
-                                        let functionId, bodyId = applicationIds[application.ApplicationKey]
+                                    let resolveInterface key =
+                                        match Map.tryFind key localDeclarations with
+                                        | Some(RehydratedInterface interfaceId) -> Some interfaceId
+                                        | _ -> None
 
-                                        Ok(
-                                            { FunctionId = functionId
-                                              BodyId = bodyId
-                                              TemplateFunctionId = templateFunctionId
-                                              Arguments = arguments
-                                              LocalIds = []
-                                              Concrete = application.Concrete }
-                                            : HirFunctionApplication
-                                        )
-                                    | _ -> Error "BKI238 generic application identity is unavailable")
+                                    let takeFailureDispositions =
+                                        let sequence values =
+                                            values
+                                            |> List.fold
+                                                (fun state value ->
+                                                    state
+                                                    |> Result.bind (fun accumulated ->
+                                                        value |> Result.map (fun item -> item :: accumulated)))
+                                                (Ok [])
+                                            |> Result.map List.rev
+
+                                        definition.TakeFailureDispositions
+                                        |> List.map (fun (index, dispositions) ->
+                                            dispositions
+                                            |> List.map (function
+                                                | ReturnedContract -> Ok Returned
+                                                | TransferredContract key ->
+                                                    resolveDefinitionType definition key
+                                                    |> Option.map (Transferred >> Ok)
+                                                    |> Option.defaultValue (
+                                                        Error
+                                                            "BKI229 generic take-failure type identity is unavailable"
+                                                    )
+                                                | DischargedContract key ->
+                                                    resolveFunction key
+                                                    |> Option.map (Discharged >> Ok)
+                                                    |> Option.defaultValue (
+                                                        Error
+                                                            "BKI229 generic take-failure discharge identity is unavailable"
+                                                    )
+                                                | CommittedContract key ->
+                                                    resolveFunction key
+                                                    |> Option.map (Committed >> Ok)
+                                                    |> Option.defaultValue (
+                                                        Error
+                                                            "BKI229 generic take-failure commit identity is unavailable"
+                                                    ))
+                                            |> sequence
+                                            |> Result.map (fun dispositions -> index, dispositions))
+                                        |> sequence
+
+                                    takeFailureDispositions
+                                    |> Result.bind (fun takeFailureDispositions ->
+                                        Projection.rehydrateGenericBody
+                                            (resolveDefinitionType definition)
+                                            resolveFunction
+                                            resolveInterface
+                                            (fun key ->
+                                                match fieldsByKey.TryGetValue key with
+                                                | true, fieldId -> Some fieldId
+                                                | _ -> None)
+                                            (fun key ->
+                                                match casesByKey.TryGetValue key with
+                                                | true, caseId -> Some caseId
+                                                | _ -> None)
+                                            allocateLocal
+                                            allocateCleanup
+                                            parameters
+                                            definition.Body
+                                        |> Result.mapError (fun problem -> $"{problem}")
+                                        |> Result.map (fun statements ->
+                                            let body: HirBody =
+                                                { BodyId = bodyId
+                                                  FunctionId = functionId
+                                                  OwnerTypeId = header.Function.OwnerTypeId
+                                                  IsCleanup = definition.IsCleanup
+                                                  HasReceiver = header.Function.HasReceiver
+                                                  UnsafeCallerObligation = definition.UnsafeCallerObligation
+                                                  Pure = header.Pure
+                                                  NoAlloc = header.NoAlloc
+                                                  NonBlocking = header.NonBlocking
+                                                  CompilerPrimitive = None
+                                                  ConcurrencyPrimitive = definition.ConcurrencyPrimitive
+                                                  RuntimeLinkRole = None
+                                                  ActualExecution = header.Function.Execution
+                                                  PublishedExecution = header.Function.Execution
+                                                  Relations = header.Function.Relations
+                                                  AccessSummary = header.Function.AccessSummary
+                                                  Parameters = parameters
+                                                  TakeFailureDispositions = takeFailureDispositions
+                                                  ResultType = header.Function.ResultType
+                                                  FailureType = header.Function.FailureType
+                                                  Statements = statements
+                                                  Origin = TextRange.create 0 0 }
+
+                                            { Body = body
+                                              Parameters =
+                                                header.GenericParameters
+                                                |> List.map (fun parameter ->
+                                                    { TypeId = parameter.TypeId
+                                                      Kind = parameter.Kind })
+                                              GenerativeParameter = header.GenerativeParameter
+                                              Constraints = header.Constraints })))
                                 |> List.fold
                                     (fun state value ->
                                         state
                                         |> Result.bind (fun accumulated ->
-                                            value |> Result.map (fun application -> application :: accumulated)))
+                                            value |> Result.map (fun template -> template :: accumulated)))
                                     (Ok [])
-                                |> Result.map (fun applications ->
-                                    headers, List.rev templates, List.rev applications)))
+                                |> Result.bind (fun templates ->
+                                    let templatePrimitives =
+                                        templates
+                                        |> List.map (fun template ->
+                                            template.Body.FunctionId, template.Body.ConcurrencyPrimitive)
+                                        |> Map.ofList
+
+                                    applications
+                                    |> List.map (fun application ->
+                                        let templateFunctionId =
+                                            Map.tryFind application.TemplateKey definitionIds
+                                            |> Option.map fst
+                                            |> Option.orElseWith (fun () ->
+                                                match Map.tryFind application.TemplateKey localDeclarations with
+                                                | Some(RehydratedFunction(functionId, _)) -> Some functionId
+                                                | _ -> None)
+
+                                        match
+                                            templateFunctionId,
+                                            application.ArgumentKeys
+                                            |> List.map (fun key ->
+                                                match genericTypeIds.TryGetValue key with
+                                                | true, typeId -> Some typeId
+                                                | _ -> Map.tryFind key types)
+                                            |> resolveAll
+                                        with
+                                        | Some templateFunctionId, Some arguments ->
+                                            let functionId, bodyId = applicationIds[application.ApplicationKey]
+
+                                            Ok(
+                                                { FunctionId = functionId
+                                                  BodyId = bodyId
+                                                  TemplateFunctionId = templateFunctionId
+                                                  ConcurrencyPrimitive =
+                                                    Map.tryFind templateFunctionId templatePrimitives
+                                                    |> Option.defaultValue None
+                                                  Arguments = arguments
+                                                  GenerativeDomain =
+                                                    application.GenerativeDomain
+                                                    |> Option.bind (fun key ->
+                                                        match genericTypeIds.TryGetValue key with
+                                                        | true, typeId -> Some typeId
+                                                        | _ -> Map.tryFind key types)
+                                                  LocalIds = []
+                                                  Concrete = application.Concrete }
+                                                : HirFunctionApplication
+                                            )
+                                        | _ -> Error "BKI238 generic application identity is unavailable")
+                                    |> List.fold
+                                        (fun state value ->
+                                            state
+                                            |> Result.bind (fun accumulated ->
+                                                value
+                                                |> Result.map (fun application -> application :: accumulated)))
+                                        (Ok [])
+                                    |> Result.map (fun applications ->
+                                        headers, List.rev templates, List.rev applications)))
 
                 let importedOwner (declarationKey: StableKey) =
                     types
@@ -2322,17 +2756,6 @@ module Service =
                             None)
                     |> Seq.sortByDescending (fst >> StableKey.value >> String.length)
                     |> Seq.tryHead
-
-                let concurrencyPrimitive ownerKey name =
-                    let owner =
-                        ownerKey
-                        |> Option.map (fun key ->
-                            Map.tryFind key importedApplicationsByKey
-                            |> Option.map _.TemplateKey
-                            |> Option.defaultValue key)
-                        |> Option.map StableKey.value
-
-                    owner |> Option.bind (fun owner -> TrustedStd.concurrencyPrimitive owner name)
 
                 let importedFunctions =
                     compilation.Contracts
@@ -2385,8 +2808,8 @@ module Service =
                                           UnsafeCallerObligation = callable.UnsafeCallerObligation
                                           IsCleanup = callable.IsCleanup
                                           OwnerTypeId = owner |> Option.map snd
-                                          ConcurrencyPrimitive =
-                                            concurrencyPrimitive (owner |> Option.map fst) contract.Name
+                                          ConcurrencyPrimitive = callable.ConcurrencyPrimitive
+                                          RuntimeLinkRole = callable.RuntimeLinkRole
                                           HasReceiver = callable.HasReceiver
                                           ParameterNames = callable.Parameters |> List.map _.Name
                                           ParameterRoles = callable.Parameters |> List.map _.Role
@@ -2396,6 +2819,7 @@ module Service =
                                           TakeFailureDispositions = dispositions |> List.choose id
                                           ResultType = resolveType callable.ResultType
                                           FailureType = callable.FailureType |> Option.map resolveType
+                                          Pure = callable.Pure
                                           NoAlloc = callable.NoAlloc
                                           NonBlocking = callable.NonBlocking
                                           MayPanic = callable.MayPanic
@@ -2440,15 +2864,13 @@ module Service =
                             importedInterfaces
                             importedConformances
                             canonicalDischargeInterfaces
-                            (trustedPackageName = "Buk.Std.Memory")
-                            (trustedPackageName = "Buk.Std.Runtime")
-                            (rawFfiAuthorized || trustedRawFfiPackage trustedPackageName)
+                            (packageName = "Buk.Std.Memory")
+                            rawFfiPackage
+                            rawFfiAuthority
+                            trustedAuthority
                             context
                             tree
                         |> Result.mapError ConsumerDiagnostics
-                        |> Result.bind (fun bound ->
-                            authenticateStdPrimitives trustedPackageName bound
-                            |> Result.mapError ConsumerVerification)
                         |> Result.bind (fun bound ->
                             let diagnostics =
                                 (Concurrency.analyze bound).Findings
@@ -2460,14 +2882,18 @@ module Service =
                                               Stage = "concurrency"
                                               FileId = Some bound.FileId
                                               Range = Some finding.Origin
-                                              Message = "definite recursive acquisition of the same non-reentrant lock"
+                                              Message =
+                                                "definite recursive acquisition of the same non-reentrant lock"
                                               Related = []
                                               Notes = [] }
                                     else
                                         None)
                                 |> List.distinct
 
-                            if diagnostics.IsEmpty then Ok bound else Error(ConsumerDiagnostics diagnostics))
+                            if diagnostics.IsEmpty then
+                                Ok bound
+                            else
+                                Error(ConsumerDiagnostics diagnostics))
                         |> Result.map (fun bound -> bound, importedHirTemplates, importedHirApplications)))
                 |> Result.bind (fun (bound, importedHirTemplates, importedHirApplications) ->
                     compiledBound <- Some bound
@@ -2483,14 +2909,7 @@ module Service =
                              |> Result.bind (fun symbols ->
                                  librarySymbols <- symbols
 
-                                 bound.Functions
-                                 |> List.tryHead
-                                 |> Option.orElseWith (fun () ->
-                                     bound.FunctionTemplates |> List.tryHead |> Option.map _.Function)
-                                 |> Option.map (fun entry -> { Module = bound; Main = entry })
-                                 |> function
-                                     | Some program -> Ok program
-                                     | None -> Error []))
+                                 Ok { Module = bound; Main = None }))
                     |> Result.mapError ConsumerDiagnostics
                     |> Result.map (fun program -> program, importedHirTemplates, importedHirApplications))
                 |> Result.map (fun (program, importedHirTemplates, importedHirApplications) ->
@@ -2620,10 +3039,12 @@ module Service =
 
                                     match Map.tryFind replacement callableTypesByContract with
                                     | Some typeId -> resolved[definition.TypeId] <- typeId
-                                    | None when replacement = contract -> resolved[definition.TypeId] <- definition.TypeId
+                                    | None when replacement = contract ->
+                                        resolved[definition.TypeId] <- definition.TypeId
                                     | None ->
                                         let typeId, next = SemanticContext.addType applicationContext
                                         applicationContext <- next
+
                                         let generated =
                                             { definition with
                                                 TypeId = typeId
@@ -3045,7 +3466,19 @@ module Service =
                                     { FunctionId = functionId
                                       BodyId = bodyId
                                       TemplateFunctionId = template
+                                      ConcurrencyPrimitive =
+                                        Map.tryFind template templatesById
+                                        |> Option.bind (fun template -> template.Body.ConcurrencyPrimitive)
                                       Arguments = arguments
+                                      GenerativeDomain =
+                                        Map.tryFind template templatesById
+                                        |> Option.bind (fun template ->
+                                            template.GenerativeParameter
+                                            |> Option.bind (fun parameter ->
+                                                template.Parameters
+                                                |> List.tryFindIndex (fun candidate ->
+                                                    candidate.TypeId = parameter)
+                                                |> Option.map (fun index -> arguments[index])))
                                       LocalIds = []
                                       Concrete = concrete }
 
@@ -3178,7 +3611,18 @@ module Service =
                                                 { FunctionId = functionId
                                                   BodyId = bodyId
                                                   TemplateFunctionId = target
+                                                  ConcurrencyPrimitive =
+                                                    Map.tryFind target templatesById
+                                                    |> Option.bind (fun template ->
+                                                        template.Body.ConcurrencyPrimitive)
                                                   Arguments = arguments
+                                                  GenerativeDomain =
+                                                    nestedTemplate.GenerativeParameter
+                                                    |> Option.bind (fun parameter ->
+                                                        nestedTemplate.Parameters
+                                                        |> List.tryFindIndex (fun candidate ->
+                                                            candidate.TypeId = parameter)
+                                                        |> Option.map (fun index -> arguments[index]))
                                                   LocalIds = []
                                                   Concrete = concrete }
 
@@ -3256,7 +3700,8 @@ module Service =
                         TypeApplications = hir.TypeApplications @ (generatedTypeApplications |> Seq.toList)
                         FunctionTemplates = importedHirTemplates @ hir.FunctionTemplates
                         FunctionApplications = applications
-                        FixedArrays = hir.FixedArrays @ (generatedFixedArrays |> Seq.toList) })
+                        FixedArrays = hir.FixedArrays @ (generatedFixedArrays |> Seq.toList) }
+                    |> Hir.sealPrimitiveAuthority)
                 |> Result.bind (
                     (if requireExecutable then
                          Hir.verify builtins
@@ -3272,76 +3717,7 @@ module Service =
                          match borrowDiagnostics |> Option.map (fun diagnostics -> diagnostics generic) with
                          | Some(_ :: _ as diagnostics) -> Error(ConsumerDiagnostics diagnostics)
                          | _ -> Error(ConsumerVerification problem)
-                     | Error problem ->
-                         let nearby =
-                             localDeclarations
-                             |> Map.toList
-                             |> List.choose (fun (key, declaration) ->
-                                 match declaration with
-                                 | RehydratedFunction(functionId, _) when FunctionId.value functionId = 134
-                                     ->
-                                     Some(FunctionId.value functionId, StableKey.value key)
-                                 | _ -> None)
-
-                         let application =
-                             (Hir.value hir).FunctionApplications
-                             |> List.tryFind (fun application -> FunctionId.value application.FunctionId = 134)
-
-                         let template =
-                             application
-                             |> Option.bind (fun application ->
-                                 (Hir.value hir).FunctionTemplates
-                                 |> List.tryFind (fun template ->
-                                     template.Body.FunctionId = application.TemplateFunctionId))
-
-                         let outerApplication =
-                             (Hir.value hir).FunctionApplications
-                             |> List.tryFind (fun application -> FunctionId.value application.FunctionId = 184)
-
-                         let outerTemplate =
-                             outerApplication
-                             |> Option.bind (fun application ->
-                                 (Hir.value hir).FunctionTemplates
-                                 |> List.tryFind (fun template ->
-                                     template.Body.FunctionId = application.TemplateFunctionId))
-                             |> Option.map (fun template ->
-                                 template.Parameters |> List.map _.TypeId,
-                                 Hir.bodyCallTargets template.Body)
-
-                         let relatedApplications =
-                             (Hir.value hir).FunctionApplications
-                             |> List.filter (fun application -> FunctionId.value application.TemplateFunctionId = 120)
-
-                         let failingApplication =
-                             (Hir.value hir).FunctionApplications
-                             |> List.tryFind (fun application -> FunctionId.value application.FunctionId = 208)
-
-                         let failingTemplate =
-                             failingApplication
-                             |> Option.bind (fun application ->
-                                 (Hir.value hir).FunctionTemplates
-                                 |> List.tryFind (fun template ->
-                                     template.Body.FunctionId = application.TemplateFunctionId))
-                             |> Option.map (fun template ->
-                                 template.Parameters |> List.map _.TypeId,
-                                 Hir.bodyTypes template.Body)
-
-                         let callable125 =
-                             (Hir.value hir).Types
-                             |> List.tryFind (fun definition -> TypeId.value definition.TypeId = 125)
-
-                         let concreteCallables =
-                             (Hir.value hir).Types
-                             |> List.choose (fun definition ->
-                                 match definition.Kind with
-                                 | HirCallable contract when
-                                     contract.ParameterTypes = [ builtins.I32 ]
-                                     || (contract.ParameterTypes |> List.map TypeId.value) = [ 212 ]
-                                     ->
-                                     Some(TypeId.value definition.TypeId, contract)
-                                 | _ -> None)
-
-                         Error(ConsumerVerification $"{problem}; nearby={nearby}; hirApplication={application}; hirTemplate={template}; outer={outerApplication}; outerTemplate={outerTemplate}; related={relatedApplications}; failing={failingApplication}; failingTemplate={failingTemplate}; callable125={callable125}; callables={concreteCallables}")
+                     | Error problem -> Error(ConsumerVerification problem)
                      | Ok instantiated -> Ok instantiated)
                     |> Result.bind (Pipeline.specialize >> Result.mapError ConsumerVerification)
                     |> Result.bind (Pipeline.primitive >> Result.mapError ConsumerVerification)
@@ -3401,8 +3777,7 @@ module Service =
                                     FixedArrays =
                                         (importedFixedArrays @ compiledBound.Value.FixedArrays)
                                         |> List.distinctBy _.TypeId
-                                    ImportedFunctions =
-                                        importedFunctions |> List.distinctBy _.FunctionId
+                                    ImportedFunctions = importedFunctions |> List.distinctBy _.FunctionId
                                     ImportedFunctionTemplates =
                                         projectionImportedFunctions
                                         |> List.map _.Function
@@ -3424,7 +3799,9 @@ module Service =
     let private compileSourceFreeModule requireExecutable package target fileId source requiredDeclarations dependency =
         compileSourceFreeModules
             None
-            false
+            ""
+            None
+            None
             requireExecutable
             package
             target
@@ -3454,7 +3831,7 @@ module Service =
                         load dependency.Context ((required, dependency) :: dependencies) rest)
 
             load (SemanticContext.create ()) [] packages
-            |> Result.bind (compileSourceFreeModules None false true None target fileId source)
+            |> Result.bind (compileSourceFreeModules None "" None None true None target fileId source)
 
     let dependencyTarget target hash dependency =
         if not (Target.isAdmitted target) then
@@ -3680,7 +4057,9 @@ module Service =
             let analysis = Concurrency.analyze bound
 
             let names =
-                bound.Functions |> List.map (fun function' -> function'.FunctionId, function'.Name) |> Map.ofList
+                bound.Functions
+                |> List.map (fun function' -> function'.FunctionId, function'.Name)
+                |> Map.ofList
 
             let classification =
                 function
@@ -3695,13 +4074,18 @@ module Service =
                 [ "edge-count", string analysis.EdgeCount
                   "primitive-count",
                   string (
-                      (bound.Functions |> List.filter (fun function' -> function'.ConcurrencyPrimitive.IsSome)).Length
-                       + (bound.ImportedFunctions
-                          |> List.filter (fun function' -> function'.ConcurrencyPrimitive.IsSome)).Length
-                       + (bound.ImportedFunctionTemplates
-                          |> List.filter (fun function' -> function'.ConcurrencyPrimitive.IsSome)).Length
-                       + (bound.FunctionTemplates
-                          |> List.filter (fun template -> template.Function.ConcurrencyPrimitive.IsSome)).Length
+                      (bound.Functions
+                       |> List.filter (fun function' -> function'.ConcurrencyPrimitive.IsSome))
+                          .Length
+                      + (bound.ImportedFunctions
+                         |> List.filter (fun function' -> function'.ConcurrencyPrimitive.IsSome))
+                          .Length
+                      + (bound.ImportedFunctionTemplates
+                         |> List.filter (fun function' -> function'.ConcurrencyPrimitive.IsSome))
+                          .Length
+                      + (bound.FunctionTemplates
+                         |> List.filter (fun template -> template.Function.ConcurrencyPrimitive.IsSome))
+                          .Length
                   ) ] }
             :: (analysis.Findings
                 |> List.map (fun finding ->
@@ -3720,7 +4104,15 @@ module Service =
 
     let private semanticReportSingle operation manifestPath =
         let admitted =
-            set [ "check"; "allocation"; "borrow"; "iterator"; "ownership"; "failure"; "concurrency"; "test" ]
+            set
+                [ "check"
+                  "allocation"
+                  "borrow"
+                  "iterator"
+                  "ownership"
+                  "failure"
+                  "concurrency"
+                  "test" ]
 
         if not (admitted.Contains operation) then
             Error(InfrastructureFailure $"SVC001 unknown semantic report operation '{operation}'")
@@ -3892,56 +4284,49 @@ module Service =
         |> Result.bind (fun (session, _) ->
             let snapshot = session.Snapshot
 
-            match
-                snapshot.Manifest.NativeDependencies
-                |> List.filter (fun (item: ManifestNativeDependency) -> item.Name = dependencyName)
-            with
-            | [ (dependency: ManifestNativeDependency) ] when
-                dependency.Language = "c" && dependency.Headers.Length = 1
-                ->
-                let root = Path.GetDirectoryName snapshot.ManifestPath
+            Loader.verifyNativeResources snapshot
+            |> Result.mapError (List.map (projectDiagnostic Project) >> UserDiagnostics)
+            |> Result.bind (fun () ->
+                match
+                    snapshot.Manifest.NativeDependencies
+                    |> List.filter (fun (item: ManifestNativeDependency) -> item.Name = dependencyName)
+                with
+                | [ (dependency: ManifestNativeDependency) ] when
+                    dependency.Language = "c" && dependency.Headers.Length = 1
+                    ->
+                    let configuration: BindgenConfiguration =
+                        { Target = snapshot.Target.Triple
+                          ClangPath =
+                            if dependency.Clang = "sdk-default" then
+                                "clang"
+                            else
+                                dependency.Clang
+                          IncludeRoots =
+                            Loader.nativeResources snapshot dependency.Name NativeIncludeRoot
+                            |> List.map _.Path
+                          Defines = dependency.Defines
+                          ClangOptions = dependency.ClangOptions }
 
-                let configuration: BindgenConfiguration =
-                    { Target = snapshot.Target.Triple
-                      ClangPath =
-                        if dependency.Clang = "sdk-default" then
-                            "clang"
-                        else
-                            dependency.Clang
-                      IncludeRoots =
-                        dependency.IncludeRoots
-                        |> List.map (fun path -> Path.GetFullPath(Path.Combine(root, path)))
-                      Defines = dependency.Defines
-                      ClangOptions = dependency.ClangOptions }
+                    let header =
+                        Loader.nativeResources snapshot dependency.Name NativeHeader |> List.exactlyOne
 
-                FfiBindgen.generateConfigured
-                    configuration
-                    (Path.GetFullPath(Path.Combine(root, dependency.Headers.Head)))
-                    moduleName
-                    dependencyName
-                    outputPath
-                |> Result.mapError InfrastructureFailure
-            | [ dependency ] when dependency.Language <> "c" ->
-                Error(InfrastructureFailure $"native dependency '{dependencyName}' is not C")
-            | [ _ ] ->
-                Error(InfrastructureFailure $"native dependency '{dependencyName}' must name exactly one header")
-            | [] -> Error(InfrastructureFailure $"unknown native dependency '{dependencyName}'")
-            | _ -> Error(InfrastructureFailure $"duplicate native dependency '{dependencyName}'"))
+                    FfiBindgen.generateConfigured configuration header.Path moduleName dependencyName outputPath
+                    |> Result.mapError InfrastructureFailure
+                | [ dependency ] when dependency.Language <> "c" ->
+                    Error(InfrastructureFailure $"native dependency '{dependencyName}' is not C")
+                | [ _ ] ->
+                    Error(InfrastructureFailure $"native dependency '{dependencyName}' must name exactly one header")
+                | [] -> Error(InfrastructureFailure $"unknown native dependency '{dependencyName}'")
+                | _ -> Error(InfrastructureFailure $"duplicate native dependency '{dependencyName}'")))
 
     let verifyFfiTreaties manifestPath =
-        let inside root path =
-            let relative = Path.GetRelativePath(root, path)
-
-            relative <> ".."
-            && not (relative.StartsWith(".." + string Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            && not (Path.IsPathRooted relative)
-
         createSession manifestPath
         |> Result.bind (fun (session, _) ->
-            session.BindModule()
+            Loader.verifyNativeResources session.Snapshot
+            |> Result.mapError (List.map (projectDiagnostic Project) >> UserDiagnostics)
+            |> Result.bind (fun () -> session.BindModule())
             |> Result.bind (fun boundModule ->
                 let snapshot = session.Snapshot
-                let root = Path.GetDirectoryName snapshot.ManifestPath |> Path.GetFullPath
 
                 let definitions =
                     boundModule.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
@@ -3980,75 +4365,61 @@ module Service =
                                 None))
 
                 snapshot.Manifest.NativeDependencies
-                |> List.collect (fun dependency -> dependency.Treaties |> List.map (fun treaty -> dependency, treaty))
+                |> List.collect (fun dependency ->
+                    Loader.nativeResources snapshot dependency.Name NativeTreaty
+                    |> List.map (fun treaty -> dependency, treaty))
                 |> List.map (fun (dependency, treaty) ->
-                    let treatyPath = Path.Combine(root, treaty) |> Path.GetFullPath
+                    TreatyVerifier.parse (File.ReadAllText treaty.Path)
+                    |> Result.mapError List.singleton
+                    |> Result.bind (fun parsed ->
+                        match
+                            boundModule.ImportedFunctions
+                            |> List.filter (fun function' ->
+                                function'.LinkName = parsed.Symbol
+                                && (function'.Ffi
+                                    |> Option.exists (fun ffi ->
+                                        ffi.NativeDependency = dependency.Name && ffi.RawFfiAuthenticated)))
+                        with
+                        | [ function' ] ->
+                            let headerIdentities =
+                                Loader.nativeResources snapshot dependency.Name NativeHeader
+                                |> List.map (fun header -> $"sha256:{ContentHash.value header.Identity}")
+                                |> Set.ofList
 
-                    if not (inside root treatyPath) then
-                        Error [ $"treaty path '{treaty}' escapes the package root" ]
-                    elif not (File.Exists treatyPath) then
-                        Error [ $"treaty file '{treaty}' does not exist" ]
-                    else
-                        TreatyVerifier.parse (File.ReadAllText treatyPath)
-                        |> Result.mapError List.singleton
-                        |> Result.bind (fun parsed ->
-                            match
-                                boundModule.ImportedFunctions
-                                |> List.filter (fun function' ->
-                                    function'.LinkName = parsed.Symbol
-                                    && (function'.Ffi
-                                        |> Option.exists (fun ffi ->
-                                            ffi.NativeDependency = dependency.Name && ffi.RawFfiAuthenticated)))
-                            with
-                            | [ function' ] ->
-                                let headerIdentities =
-                                    dependency.Headers
-                                    |> List.choose (fun header ->
-                                        let path = Path.Combine(root, header) |> Path.GetFullPath
+                            let pointerParameters =
+                                function'.ParameterTypes
+                                |> List.mapi (fun index typeId -> index, pointerKind typeId)
+                                |> List.choose (fun (index, kind) -> kind |> Option.map (fun _ -> index))
+                                |> Set.ofList
 
-                                        if inside root path && File.Exists path then
-                                            File.ReadAllBytes path
-                                            |> ContentHash.ofBytes
-                                            |> ContentHash.value
-                                            |> fun hash -> Some $"sha256:{hash}"
-                                        else
-                                            None)
-                                    |> Set.ofList
+                            let outParameters =
+                                function'.ParameterTypes
+                                |> List.mapi (fun index typeId -> index, pointerKind typeId)
+                                |> List.choose (fun (index, kind) ->
+                                    match kind with
+                                    | Some OutValue
+                                    | Some OutPointer -> Some index
+                                    | _ -> None)
+                                |> Set.ofList
 
-                                let pointerParameters =
-                                    function'.ParameterTypes
-                                    |> List.mapi (fun index typeId -> index, pointerKind typeId)
-                                    |> List.choose (fun (index, kind) -> kind |> Option.map (fun _ -> index))
-                                    |> Set.ofList
-
-                                let outParameters =
-                                    function'.ParameterTypes
-                                    |> List.mapi (fun index typeId -> index, pointerKind typeId)
-                                    |> List.choose (fun (index, kind) ->
-                                        match kind with
-                                        | Some OutValue
-                                        | Some OutPointer -> Some index
-                                        | _ -> None)
-                                    |> Set.ofList
-
-                                TreatyVerifier.planSafeAdapter
-                                    { Symbol = parsed.Symbol
-                                      Target = snapshot.Target.Triple
-                                      NativeDependency = dependency.Name
-                                      ParameterCount = function'.ParameterTypes.Length
-                                      PointerParameters = pointerParameters
-                                      OutParameters = outParameters
-                                      CallbackParameters = Set.empty
-                                      ReturnsPointer = pointerKind function'.ResultType |> Option.isSome
-                                      RawFfiAuthenticated = true
-                                      EvidenceIdentities = headerIdentities }
-                                    parsed
-                                |> Result.map (fun plan ->
-                                    $"{plan.Symbol}\t{plan.NativeDependency}\t{plan.Blocking}\t{Path.GetFileName treatyPath}")
-                            | [] ->
-                                Error
-                                    [ $"treaty symbol '{parsed.Symbol}' has no authenticated RawFfi declaration in '{dependency.Name}'" ]
-                            | _ -> Error [ $"treaty symbol '{parsed.Symbol}' is ambiguous in '{dependency.Name}'" ]))
+                            TreatyVerifier.planSafeAdapter
+                                { Symbol = parsed.Symbol
+                                  Target = snapshot.Target.Triple
+                                  NativeDependency = dependency.Name
+                                  ParameterCount = function'.ParameterTypes.Length
+                                  PointerParameters = pointerParameters
+                                  OutParameters = outParameters
+                                  CallbackParameters = Set.empty
+                                  ReturnsPointer = pointerKind function'.ResultType |> Option.isSome
+                                  RawFfiAuthenticated = true
+                                  EvidenceIdentities = headerIdentities }
+                                parsed
+                            |> Result.map (fun plan ->
+                                $"{plan.Symbol}\t{plan.NativeDependency}\t{plan.Blocking}\t{Path.GetFileName treaty.Path}")
+                        | [] ->
+                            Error
+                                [ $"treaty symbol '{parsed.Symbol}' has no authenticated RawFfi declaration in '{dependency.Name}'" ]
+                        | _ -> Error [ $"treaty symbol '{parsed.Symbol}' is ambiguous in '{dependency.Name}'" ]))
                 |> List.fold
                     (fun state value ->
                         state
@@ -4288,18 +4659,6 @@ module Service =
                                { Size = layout.Size
                                  Alignment = layout.Alignment }))
                    | _ -> None))
-            @ (bound.Types
-               |> List.choose (fun definition ->
-                   required
-                   |> Seq.tryFind (fun key ->
-                       (StableKey.value key).EndsWith("/type/" + definition.Name, StringComparison.Ordinal))
-                   |> Option.bind (fun key ->
-                       unit.Layout.Types
-                       |> List.tryFind (fun layout -> layout.TypeId = definition.TypeId)
-                       |> Option.map (fun layout ->
-                           key,
-                           { Size = layout.Size
-                             Alignment = layout.Alignment }))))
             |> List.distinctBy fst
 
         let concreteKeys = concreteLayouts |> List.map fst |> Set.ofList
@@ -4350,16 +4709,9 @@ module Service =
         else
             Ok(Projection.targetOverlay snapshot.Target.Triple 64 layouts)
 
-    let private compileLeafLibrary signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) =
+    let private compileLeafLibrary root signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) =
         let context = SemanticContext.create ()
         let builtins = SemanticContext.builtins context
-        let source = Text.bytes snapshot.EntrySource
-
-        let trustedPackageName =
-            if trustedStdPackage snapshot.Manifest.Name source then
-                snapshot.Manifest.Name
-            else
-                ""
 
         let package =
             StableKey.create snapshot.Manifest.Name |> Result.mapError InfrastructureFailure
@@ -4368,88 +4720,75 @@ module Service =
         |> Result.bind (fun package ->
             Parser.parse snapshot.EntrySource
             |> Binding.bindPackageModule
-                (trustedPackageName = "Buk.Std.Memory")
-                (trustedPackageName = "Buk.Std.Runtime")
-                (FfiBindgen.authenticate snapshot || trustedRawFfiPackage trustedPackageName)
+                (snapshot.Manifest.Name = "Buk.Std.Memory")
+                snapshot.Manifest.Name
+                (FfiBindgen.authenticateIn root snapshot)
+                (FfiBindgen.authenticateTrustedIn root snapshot)
                 context
             |> Result.mapError (Diagnostics.order >> UserDiagnostics)
             |> Result.bind (fun bound ->
-                authenticateStdPrimitives trustedPackageName bound
-                |> Result.mapError InfrastructureFailure)
-            |> Result.bind (fun bound ->
-                let entry =
-                    bound.Functions
-                    |> List.tryHead
-                    |> Option.orElseWith (fun () -> bound.FunctionTemplates |> List.tryHead |> Option.map _.Function)
+                let program = { Module = bound; Main = None }
 
-                match entry with
-                | None -> Error(InfrastructureFailure "BKI222 projection requires a verified semantic body")
-                | Some entry ->
-                    let program = { Module = bound; Main = entry }
-
-                    Hir.lower program
-                    |> Hir.verifyLibrary builtins
+                Hir.lower program
+                |> Hir.verifyLibrary builtins
+                |> Result.mapError InfrastructureFailure
+                |> Result.bind (fun hir ->
+                    Pipeline.lower builtins hir
+                    |> Pipeline.instantiate
+                    |> Result.bind Pipeline.specialize
+                    |> Result.bind Pipeline.primitive
+                    |> Result.bind Pipeline.codegenReady
                     |> Result.mapError InfrastructureFailure
-                    |> Result.bind (fun hir ->
-                        Pipeline.lower builtins hir
-                        |> Pipeline.instantiate
-                        |> Result.bind Pipeline.specialize
-                        |> Result.bind Pipeline.primitive
-                        |> Result.bind Pipeline.codegenReady
+                    |> Result.bind (fun mir ->
+                        Abi.plan snapshot.Target mir
                         |> Result.mapError InfrastructureFailure
-                        |> Result.bind (fun mir ->
-                            Abi.plan snapshot.Target mir
-                            |> Result.mapError InfrastructureFailure
-                            |> Result.bind (fun unit ->
-                                Projection.packageFunctionSymbols package bound
-                                |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
-                                |> Result.bind (fun symbols ->
-                                    Backend.emitLibraryObject symbols unit
-                                    |> Result.mapError InfrastructureFailure
-                                    |> Result.bind (fun artifact ->
-                                        let native = ffiNativeCompanion package bound
+                        |> Result.bind (fun unit ->
+                            Projection.packageFunctionSymbols package bound
+                            |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                            |> Result.bind (fun symbols ->
+                                Backend.emitLibraryObject symbols unit
+                                |> Result.mapError InfrastructureFailure
+                                |> Result.bind (fun artifact ->
+                                    let native = ffiNativeCompanion package bound
 
-                                        let preliminary =
-                                            projectPackageInterface package cohort builtins bound [] None native
+                                    let preliminary =
+                                        projectPackageInterface package cohort builtins bound [] None native
+                                        |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+
+                                    preliminary
+                                    |> Result.bind (fun preliminary ->
+                                        projectionTarget snapshot builtins bound unit preliminary
+                                        |> Result.bind (fun target ->
+                                            let bundlePath =
+                                                Path.Combine(outputRoot, snapshot.Manifest.Name + ".bki")
+
+                                            let objectPath =
+                                                Path.Combine(
+                                                    outputRoot,
+                                                    snapshot.Manifest.Name
+                                                    + if snapshot.Target.Triple = "x86_64-pc-windows-msvc" then
+                                                          ".obj"
+                                                      else
+                                                          ".o"
+                                                )
+
+                                            emitPackageInterface
+                                                signer
+                                                bundlePath
+                                                package
+                                                cohort
+                                                builtins
+                                                bound
+                                                [ target ]
+                                                None
+                                                native
                                             |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                                            |> Result.bind (fun _ ->
+                                                File.WriteAllBytes(objectPath, artifact.ObjectBytes)
 
-                                        preliminary
-                                        |> Result.bind (fun preliminary ->
-                                            projectionTarget snapshot builtins bound unit preliminary
-                                            |> Result.bind (fun target ->
-                                                let bundlePath =
-                                                    Path.Combine(outputRoot, snapshot.Manifest.Name + ".bki")
-
-                                                let objectPath =
-                                                    Path.Combine(
-                                                        outputRoot,
-                                                        snapshot.Manifest.Name
-                                                        + if
-                                                              snapshot.Target.Triple = "x86_64-pc-windows-msvc"
-                                                          then
-                                                              ".obj"
-                                                          else
-                                                              ".o"
-                                                    )
-
-                                                emitPackageInterface
-                                                    signer
-                                                    bundlePath
-                                                    package
-                                                    cohort
-                                                    builtins
-                                                    bound
-                                                    [ target ]
-                                                    None
-                                                    native
+                                                loadSourceFreeDependency trust package cohort bundlePath
                                                 |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
-                                                |> Result.bind (fun _ ->
-                                                    File.WriteAllBytes(objectPath, artifact.ObjectBytes)
-
-                                                    loadSourceFreeDependency trust package cohort bundlePath
-                                                    |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
-                                                    |> Result.map (fun dependency ->
-                                                        dependency, objectPath, mir)))))))))))
+                                                |> Result.map (fun dependency -> dependency, objectPath, mir)))))))))))
 
     let private importedDeclarations (snapshot: WorkspaceSnapshot) (dependencySnapshot: WorkspaceSnapshot) dependency =
         let imports = Parser.parse snapshot.EntrySource |> _.Imports
@@ -4546,11 +4885,13 @@ module Service =
     let private resolveNativePlan (snapshot: WorkspaceSnapshot) =
         let snapshots =
             let rec flatten (value: WorkspaceSnapshot) =
-                value :: (value.Dependencies |> List.collect (fun (_, child) -> flatten child))
+                value
+                :: (value.Dependencies
+                    |> List.map snd
+                    |> List.sortBy (fun dependency -> ContentHash.value dependency.Identity)
+                    |> List.collect flatten)
 
             flatten snapshot
-            |> List.distinctBy _.ManifestPath
-            |> List.sortBy _.Manifest.Name
 
         let kind =
             function
@@ -4593,7 +4934,7 @@ module Service =
                         : RuntimePayload))) }
         )
 
-    let private compileDependentLibrary signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) dependencies =
+    let private compileDependentLibrary root signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) dependencies =
         StableKey.create snapshot.Manifest.Name
         |> Result.mapError InfrastructureFailure
         |> Result.bind (fun package ->
@@ -4601,7 +4942,9 @@ module Service =
             |> Result.bind (fun imports ->
                 compileSourceFreeModules
                     None
-                    (FfiBindgen.authenticate snapshot)
+                    snapshot.Manifest.Name
+                    (FfiBindgen.authenticateIn root snapshot)
+                    (FfiBindgen.authenticateTrustedIn root snapshot)
                     false
                     (Some package)
                     snapshot.Target
@@ -4675,11 +5018,17 @@ module Service =
                                     |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
                                     |> Result.map (fun projected -> projected, objectPath, compilation.Mir))))))))
 
-    let build manifestPath outputDirectory =
-        createSession manifestPath
+    let private buildWithSession
+        (session: Result<CompilerSession * string, CompilerFailure>)
+        refreshLock
+        outputDirectory
+        =
+        session
         |> Result.bind (fun (session, linker) ->
             try
-                Loader.writeLock session.Snapshot |> ignore
+                if refreshLock && Loader.verifyLock session.Snapshot |> Result.isError then
+                    Loader.writeLock session.Snapshot |> ignore
+
                 let outputRoot = Path.GetFullPath outputDirectory
 
                 let staging =
@@ -4701,7 +5050,10 @@ module Service =
 
                 let compiled =
                     Collections.Generic.Dictionary<string, string * string * VerifiedCodegenReady>(
-                        StringComparer.OrdinalIgnoreCase
+                        if OperatingSystem.IsWindows() then
+                            StringComparer.OrdinalIgnoreCase
+                        else
+                            StringComparer.Ordinal
                     )
 
                 let loadDirectDependencies dependencies =
@@ -4738,10 +5090,12 @@ module Service =
                             (Ok())
                         |> Result.bind (fun () ->
                             match snapshot.Dependencies with
-                            | [] -> compileLeafLibrary signer trust cohort staging snapshot
+                            | [] -> compileLeafLibrary session.Snapshot signer trust cohort staging snapshot
                             | dependencies ->
                                 loadDirectDependencies dependencies
-                                |> Result.bind (compileDependentLibrary signer trust cohort staging snapshot))
+                                |> Result.bind (
+                                    compileDependentLibrary session.Snapshot signer trust cohort staging snapshot
+                                ))
                         |> Result.map (fun (_, objectPath, mir) ->
                             let artifact = Path.ChangeExtension(objectPath, ".bki"), objectPath, mir
                             compiled.Add(snapshot.ManifestPath, artifact)
@@ -4755,7 +5109,9 @@ module Service =
                 |> Result.bind (fun imports ->
                     compileSourceFreeModules
                         (Some session.BorrowDiagnostics)
+                        session.Snapshot.Manifest.Name
                         (FfiBindgen.authenticate session.Snapshot)
+                        (FfiBindgen.authenticateTrusted session.Snapshot)
                         true
                         None
                         session.Snapshot.Target
@@ -4853,18 +5209,22 @@ module Service =
             with problem ->
                 Error(InfrastructureFailure $"CMP001 {problem}"))
 
+    let build manifestPath outputDirectory =
+        buildWithSession (createSession manifestPath) true outputDirectory
+
     let semanticReport operation manifestPath =
         createSession manifestPath
-        |> Result.bind (fun (session, _) ->
+        |> Result.bind (fun ((session, _) as resolved) ->
             if session.Snapshot.Dependencies.IsEmpty then
                 semanticReportSingle operation manifestPath
             elif operation <> "concurrency" then
                 semanticReportSingle operation manifestPath
             else
-                let output = Path.Combine(Path.GetTempPath(), "buk-concurrency-" + Guid.NewGuid().ToString("N"))
+                let output =
+                    Path.Combine(Path.GetTempPath(), "buk-concurrency-" + Guid.NewGuid().ToString("N"))
 
                 try
-                    build manifestPath output
+                    buildWithSession (Ok resolved) false output
                     |> Result.map (fun artifact ->
                         { SchemaVersion = 1
                           Operation = operation
@@ -4879,7 +5239,7 @@ module Service =
 
     let private emitResolved manifestPath single select =
         createSession manifestPath
-        |> Result.bind (fun (session, _) ->
+        |> Result.bind (fun ((session, _) as resolved) ->
             if session.Snapshot.Dependencies.IsEmpty then
                 single manifestPath
             else
@@ -4887,7 +5247,7 @@ module Service =
                     Path.Combine(Path.GetTempPath(), "buk-emit-" + Guid.NewGuid().ToString("N"))
 
                 try
-                    build manifestPath output |> Result.map select
+                    buildWithSession (Ok resolved) false output |> Result.map select
                 finally
                     if Directory.Exists output then
                         Directory.Delete(output, true))
@@ -4907,14 +5267,14 @@ module Service =
 
     let buildLocked manifestPath outputDirectory =
         createSession manifestPath
-        |> Result.bind (fun (session, _) ->
+        |> Result.bind (fun ((session, _) as resolved) ->
             Loader.verifyLock session.Snapshot
-            |> Result.mapError (List.map (projectDiagnostic Project) >> UserDiagnostics))
-        |> Result.bind (fun _ -> build manifestPath outputDirectory)
+            |> Result.mapError (List.map (projectDiagnostic Project) >> UserDiagnostics)
+            |> Result.bind (fun _ -> buildWithSession (Ok resolved) false outputDirectory))
 
     let package manifestPath archivePath =
         createSession manifestPath
-        |> Result.bind (fun (session, _) ->
+        |> Result.bind (fun ((session, _) as resolved) ->
             if session.Snapshot.Manifest.Kind <> "executable" then
                 Error(InfrastructureFailure "PKG001 only executable products can be packaged")
             else
@@ -4923,7 +5283,7 @@ module Service =
 
                 try
                     try
-                        build manifestPath staging
+                        buildWithSession (Ok resolved) true staging
                         |> Result.bind (fun artifact ->
                             let output = Path.GetFullPath archivePath
                             let directory = Path.GetDirectoryName output
@@ -4940,35 +5300,55 @@ module Service =
                                             temporary,
                                             FileMode.CreateNew,
                                             FileAccess.Write,
-                                            FileShare.None
+                                            FileShare.None,
+                                            4096,
+                                            FileOptions.WriteThrough
                                         )
 
-                                    use archive = new ZipArchive(stream, ZipArchiveMode.Create)
-                                    let timestamp = DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero)
+                                    do
+                                        use archive = new ZipArchive(stream, ZipArchiveMode.Create, true)
+                                        let timestamp = DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero)
 
-                                    let addFile executable (name: string) (path: string) =
-                                        let entry =
-                                            archive.CreateEntry(name.Replace('\\', '/'), CompressionLevel.Optimal)
+                                        let entry executable (name: string) =
+                                            let entry =
+                                                archive.CreateEntry(name.Replace('\\', '/'), CompressionLevel.Optimal)
 
-                                        entry.LastWriteTime <- timestamp
-                                        entry.ExternalAttributes <- (if executable then 0o100755 else 0o100644) <<< 16
-                                        use destination = entry.Open()
-                                        use source = File.OpenRead path
-                                        source.CopyTo destination
+                                            entry.LastWriteTime <- timestamp
 
-                                    addFile false "buk.toml" session.Snapshot.ManifestPath
-                                    addFile false "buk.lock" (Loader.lockPath session.Snapshot)
+                                            entry.ExternalAttributes <-
+                                                (if executable then 0o100755 else 0o100644) <<< 16
 
-                                    Directory.GetFiles(staging, "*", SearchOption.AllDirectories)
-                                    |> Array.filter (fun path ->
-                                        let extension = Path.GetExtension path
-                                        extension <> ".obj" && extension <> ".o" && extension <> ".bki")
-                                    |> Array.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
-                                    |> Array.iter (fun path ->
-                                        addFile
-                                            (Path.GetFullPath path = Path.GetFullPath artifact.ExecutablePath)
-                                            ("bin/" + Path.GetRelativePath(staging, path))
-                                            path)
+                                            entry
+
+                                        let addContent executable name (content: ReadOnlyMemory<byte>) =
+                                            use destination = (entry executable name).Open()
+                                            destination.Write(content.Span)
+
+                                        let addFile executable name path =
+                                            use destination = (entry executable name).Open()
+                                            use source = File.OpenRead path
+                                            source.CopyTo destination
+
+                                        addContent false "buk.toml" session.Snapshot.ManifestContent
+
+                                        addContent
+                                            false
+                                            "buk.lock"
+                                            (ReadOnlyMemory<byte>(Loader.lockBytes session.Snapshot))
+
+                                        Directory.GetFiles(staging, "*", SearchOption.AllDirectories)
+                                        |> Array.filter (fun path ->
+                                            let extension = Path.GetExtension path
+                                            extension <> ".obj" && extension <> ".o" && extension <> ".bki")
+                                        |> Array.sortWith (fun left right ->
+                                            StringComparer.Ordinal.Compare(left, right))
+                                        |> Array.iter (fun path ->
+                                            addFile
+                                                (Path.GetFullPath path = Path.GetFullPath artifact.ExecutablePath)
+                                                ("bin/" + Path.GetRelativePath(staging, path))
+                                                path)
+
+                                    stream.Flush(true)
 
                                 writeArchive ()
                                 File.Move(temporary, output, true)

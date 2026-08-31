@@ -17,9 +17,11 @@ trivia, missing/recovered tokens, structural kinds, and formatting/refactoring
 structure. Syntax nodes contain no symbol, type, effect, ownership, allocation,
 backing, or execution truth.
 Binding infers actual Direct, Selectable, or Suspending behavior for every
-body-bearing function. The dedicated `suspends` and `suspends always` clauses
-may publish a ceiling on body-bearing, bodyless, or callable declarations;
-execution never enters generic or `requires` syntax.
+body-bearing function. A body-bearing declaration may use `suspends` only to
+publish a deliberate Selectable ceiling different from its inferred actual
+implementation; redundant `suspends` and every body-bearing `suspends always`
+are rejected. Bodyless and callable declarations retain explicit execution
+contracts. Execution never enters generic or `requires` syntax.
 
     ParseFile(SourceFileId)
       -> SyntaxTree + SyntaxDiagnostic array

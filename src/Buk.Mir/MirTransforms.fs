@@ -7,16 +7,6 @@ open MirCore
 
 [<RequireQualifiedAccess>]
 module internal MirTransforms =
-    let private transition expected next (MirBody(builtins, authority, body)) =
-        verifyEventEffectAuthority authority body
-        |> Result.bind (verifyUnchecked expected builtins)
-        |> Result.bind (fun _ ->
-            let nextBody = { body with Phase = next } in
-
-            verifyEventEffectAuthority authority nextBody
-            |> Result.bind (verifyUnchecked next builtins)
-            |> Result.map (fun verified -> MirBody(builtins, authority, verified)))
-
     let private resolveInterfaceCalls (body: UncheckedMir) =
         let selections = ResizeArray<MirSpecializationSelection>()
 
@@ -581,7 +571,9 @@ module internal MirTransforms =
         let (MirBody(builtins, authority, generic)) = body
 
         verifyEventEffectAuthority authority generic
-        |> Result.bind (verifyUnchecked SemanticGeneric builtins)
+        |> Result.bind (
+            verifyUnchecked SemanticGeneric builtins authority.ConcurrencyPrimitives authority.ConcurrencySignatures
+        )
         |> Result.bind (fun _ ->
             let types = generic.Types @ materializeApplications builtins true generic
 
@@ -599,7 +591,9 @@ module internal MirTransforms =
                   yield!
                       generic.TypeTemplates
                       |> List.collect (fun template -> template.Parameters |> List.map _.TypeId)
-                  yield! generic.Conformances |> List.collect (fun conformance -> conformance.Parameters |> List.map _.TypeId)
+                  yield!
+                      generic.Conformances
+                      |> List.collect (fun conformance -> conformance.Parameters |> List.map _.TypeId)
                   yield!
                       generic.Interfaces
                       |> List.collect (fun interface' ->
@@ -654,7 +648,8 @@ module internal MirTransforms =
                      @ (definition.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.Type)))
                     |> List.forall (functionDependent Set.empty >> not)
 
-                let concreteId typeId = not (functionDependent Set.empty typeId)
+                let concreteId typeId =
+                    not (functionDependent Set.empty typeId)
 
                 let rec concreteValue (value: MirValue) =
                     let many values = values |> List.forall concreteValue
@@ -692,8 +687,7 @@ module internal MirTransforms =
                     | MirStorageReclaim(_, typeId) -> concreteId typeId
                     | MirStoreLocal(_, value)
                     | MirEvaluate value -> concreteValue value
-                    | MirStoreField(_, path, value) ->
-                        (path |> List.forall (fst >> concreteId)) && concreteValue value
+                    | MirStoreField(_, path, value) -> (path |> List.forall (fst >> concreteId)) && concreteValue value
                     | MirRegisterCleanup(_, MirDeferredThunk(_, captures)) ->
                         captures |> List.forall (fun (_, _, typeId, _) -> concreteId typeId)
                     | MirRegisterCleanup(_, MirStaticCleanup(_, ownerType, _)) -> concreteId ownerType
@@ -724,8 +718,7 @@ module internal MirTransforms =
                     | Some(MirSmallListAdd(left, right, _, _)) -> many [ left; right ]
                     | Some(MirSmallListSet(receiver, index, value, _, _)) -> many [ receiver; index; value ]
                     | Some(MirCheckedBinary(left, _, right, _, _)) -> many [ left; right ]
-                    | Some(MirCheckedRefCount(_, operand, result, _, _)) ->
-                        concreteValue operand && concreteId result
+                    | Some(MirCheckedRefCount(_, operand, result, _, _)) -> concreteValue operand && concreteId result
                     | Some(MirTryResult(value, _, _, _, _)) -> concreteValue value
                     | Some(MirCallableInvoke(callable, values, _, _, _)) -> concreteValue callable && many values
                     | _ -> true
@@ -744,6 +737,36 @@ module internal MirTransforms =
                 let functions = (generic.Functions |> List.filter concreteFunction) @ functions
                 let noCode = functions.IsEmpty
 
+                let typeDefinitions =
+                    types
+                    |> List.map (fun definition -> definition.TypeId, definition)
+                    |> Map.ofList
+
+                let importedCleanupTargets =
+                    generic.ImportedFunctions
+                    |> List.choose (fun function' ->
+                        if function'.IsCleanup then
+                            function'.OwnerTypeId |> Option.map (fun owner -> owner, function'.FunctionId)
+                        else
+                            None)
+                    |> List.groupBy fst
+                    |> List.map (fun (owner, targets) -> owner, (targets |> List.map snd))
+                    |> Map.ofList
+
+                let cleanupTargets owner =
+                    Map.tryFind owner importedCleanupTargets |> Option.defaultValue []
+
+                let sharedCleanupTargets owner =
+                    match Map.tryFind owner typeDefinitions with
+                    | Some { Kind = MirShared payload } -> cleanupTargets payload
+                    | _ -> []
+
+                let storageCleanupTargets payload owner =
+                    match Map.tryFind owner typeDefinitions with
+                    | Some { Kind = MirBox owned }
+                    | Some { Kind = MirShared owned } when owned = payload -> cleanupTargets payload
+                    | _ -> []
+
                 let rec valueTargets (value: MirValue) =
                     let many values = values |> List.collect valueTargets
 
@@ -754,6 +777,7 @@ module internal MirTransforms =
                     | MirClosedThunk(target, captures, _, _) ->
                         target :: (captures |> List.collect (snd >> valueTargets))
                     | MirCallableCall(callable, values) -> many (callable :: values)
+                    | MirUnary(MirSharedRelease, nested) -> sharedCleanupTargets nested.Type @ valueTargets nested
                     | MirTransfer(_, _, nested)
                     | MirPass(_, _, _, _, nested)
                     | MirOpaquePack(_, nested)
@@ -771,6 +795,34 @@ module internal MirTransforms =
                     | MirProduct(_, fields) -> fields |> List.collect (snd >> valueTargets)
                     | _ -> []
 
+                let rec valueUsesNativeThread (value: MirValue) =
+                    let many values =
+                        values |> List.exists valueUsesNativeThread
+
+                    match value.Kind with
+                    | MirUnary((MirThreadSpawn _ | MirThreadJoin _), _) -> true
+                    | MirBinary(_, MirThreadScopeSpawn _, _) -> true
+                    | MirCall(_, values)
+                    | MirInterfaceCall(_, _, _, values)
+                    | MirAtomicOperation(_, values)
+                    | MirFixedArrayValue values
+                    | MirSumCase(_, _, values) -> many values
+                    | MirCallableCall(callable, values) -> many (callable :: values)
+                    | MirClosedThunk(_, captures, _, _)
+                    | MirProduct(_, captures) -> captures |> List.map snd |> many
+                    | MirTransfer(_, _, nested)
+                    | MirPass(_, _, _, _, nested)
+                    | MirOpaquePack(_, nested)
+                    | MirErasedPack(_, _, nested)
+                    | MirUnary(_, nested)
+                    | MirField(nested, _)
+                    | MirCaseTest(nested, _)
+                    | MirCasePayload(nested, _, _)
+                    | MirAwait nested
+                    | MirFixedArrayRepeat(nested, _) -> valueUsesNativeThread nested
+                    | MirBinary(left, _, right) -> many [ left; right ]
+                    | _ -> false
+
                 let instructionTargets =
                     function
                     | MirStoreLocal(_, value)
@@ -778,6 +830,8 @@ module internal MirTransforms =
                     | MirEvaluate value -> valueTargets value
                     | MirRegisterCleanup(_, MirDeferredThunk(target, _))
                     | MirRegisterCleanup(_, MirStaticCleanup(_, _, target)) -> [ target ]
+                    | MirRegisterCleanup(_, MirIntrinsicCleanup(_, owner, MirSharedRelease)) ->
+                        sharedCleanupTargets owner
                     | _ -> []
 
                 let terminatorTargets =
@@ -796,8 +850,9 @@ module internal MirTransforms =
                     | Some(MirFail value)
                     | Some(MirBranch(value, _, _))
                     | Some(MirTryResult(value, _, _, _, _)) -> valueTargets value
-                    | Some(MirBoxCreate(_, _, values, _, _))
-                    | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values |> List.collect valueTargets
+                    | Some(MirBoxCreate(payload, owner, values, _, _))
+                    | Some(MirSystemBoxAllocate(payload, owner, values, _, _)) ->
+                        storageCleanupTargets payload owner @ (values |> List.collect valueTargets)
                     | Some(MirListReserve(left, right, _, _))
                     | Some(MirSystemListReserve(left, right, _, _))
                     | Some(MirSmallListAdd(left, right, _, _))
@@ -807,8 +862,94 @@ module internal MirTransforms =
                     | Some(MirCheckedRefCount(_, value, _, _, _)) -> valueTargets value
                     | _ -> []
 
+                let instructionUsesNativeThread =
+                    function
+                    | MirStoreLocal(_, value)
+                    | MirStoreField(_, _, value)
+                    | MirEvaluate value -> valueUsesNativeThread value
+                    | _ -> false
+
+                let valuesUseNativeThread values =
+                    values |> List.exists valueUsesNativeThread
+
+                let terminatorUsesNativeThread =
+                    function
+                    | Some(MirReturn value)
+                    | Some(MirFail value)
+                    | Some(MirBranch(value, _, _))
+                    | Some(MirTryResult(value, _, _, _, _)) -> valueUsesNativeThread value
+                    | Some(MirInvoke(_, values, _, _))
+                    | Some(MirInvokeNoPanic(_, values, _))
+                    | Some(MirInvokePanic(_, values, _, _))
+                    | Some(MirInvokeFailurePanic(_, values, _, _, _))
+                    | Some(MirInterfaceInvoke(_, _, _, values, _, _))
+                    | Some(MirInterfaceInvokePanic(_, _, _, values, _, _))
+                    | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _))
+                    | Some(MirBoxCreate(_, _, values, _, _))
+                    | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> valuesUseNativeThread values
+                    | Some(MirCallableInvoke(callable, values, _, _, _)) -> valuesUseNativeThread (callable :: values)
+                    | Some(MirListReserve(left, right, _, _))
+                    | Some(MirSystemListReserve(left, right, _, _))
+                    | Some(MirSmallListAdd(left, right, _, _))
+                    | Some(MirCheckedBinary(left, _, right, _, _)) -> valuesUseNativeThread [ left; right ]
+                    | Some(MirSmallListSet(receiver, index, value, _, _)) ->
+                        valuesUseNativeThread [ receiver; index; value ]
+                    | Some(MirCheckedRefCount(_, value, _, _, _)) -> valueUsesNativeThread value
+                    | _ -> false
+
+                let selectedConformanceIds =
+                    resolveInterfaceCalls
+                        { generic with
+                            Types = types
+                            Functions = functions }
+                    |> Result.toOption
+                    |> Option.map (snd >> List.map _.ConformanceId >> Set.ofList)
+                    |> Option.defaultValue Set.empty
+
                 let conformances =
-                    if noCode then [] else generic.Conformances |> List.filter _.Parameters.IsEmpty
+                    if noCode then
+                        []
+                    else
+                        generic.Conformances
+                        |> List.filter (fun conformance ->
+                            conformance.Parameters.IsEmpty
+                            || selectedConformanceIds.Contains conformance.ConformanceId)
+
+                let retainedMetadataParameters =
+                    [ yield!
+                          generic.TypeTemplates
+                          |> List.collect (fun template -> template.Parameters |> List.map _.TypeId)
+                      yield!
+                          conformances
+                          |> List.collect (fun conformance -> conformance.Parameters |> List.map _.TypeId)
+                      yield!
+                          generic.Interfaces
+                          |> List.collect (fun interface' ->
+                              interface'.SelfTypeId
+                              :: ((interface'.Parameters |> List.map _.TypeId)
+                                  @ (interface'.AssociatedTypes |> List.map fst)
+                                  @ (interface'.AssociatedConsts |> List.map fst)
+                                  @ (interface'.Methods
+                                     |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId)))) ]
+                    |> Set.ofList
+
+                let rec retainedMetadataDependent visiting typeId =
+                    retainedMetadataParameters.Contains typeId
+                    || (not (Set.contains typeId visiting)
+                        && (Map.tryFind typeId applicationsById
+                            |> Option.exists (fun application ->
+                                retainedMetadataParameters.Contains application.TemplateTypeId
+                                || (application.Arguments
+                                    |> List.exists (retainedMetadataDependent (Set.add typeId visiting))))))
+
+                let dispositionTargets dispositions =
+                    dispositions
+                    |> List.collect snd
+                    |> List.choose (function
+                        | Discharged target
+                        | Committed target -> Some target
+                        | Returned
+                        | Transferred _ -> None)
 
                 let referencedFunctions =
                     [ yield!
@@ -819,7 +960,56 @@ module internal MirTransforms =
                                   (block.Instructions |> List.collect instructionTargets)
                                   @ terminatorTargets block.Terminator))
                       yield! conformances |> List.collect _.MethodBindings |> List.map snd ]
-                    |> Set.ofList
+                    |> HashSet
+
+                let semanticThreadCarrier (function': MirFunction) =
+                    match function'.ConcurrencyPrimitive with
+                    | Some NativeThreadSpawn
+                    | Some NativeThreadJoin
+                    | Some NativeThreadScope
+                    | Some NativeThreadScopeSpawn -> true
+                    | _ -> false
+
+                let functions =
+                    functions
+                    |> List.filter (fun function' ->
+                        not (semanticThreadCarrier function')
+                        || referencedFunctions.Contains function'.FunctionId)
+
+                if
+                    functions
+                    |> List.exists (fun function' ->
+                        function'.Blocks
+                        |> List.exists (fun block ->
+                            List.exists instructionUsesNativeThread block.Instructions
+                            || terminatorUsesNativeThread block.Terminator))
+                then
+                    generic.ImportedFunctions
+                    |> List.choose (fun function' ->
+                        function'.RuntimeLinkRole |> Option.map (fun _ -> function'.FunctionId))
+                    |> List.iter (referencedFunctions.Add >> ignore)
+
+                let pending = Queue<FunctionId>(referencedFunctions)
+
+                functions
+                |> List.collect (_.TakeFailureDispositions >> dispositionTargets)
+                |> List.iter (fun target ->
+                    if referencedFunctions.Add target then
+                        pending.Enqueue target)
+
+                let importedById =
+                    generic.ImportedFunctions
+                    |> List.map (fun function' -> function'.FunctionId, function')
+                    |> Map.ofList
+
+                while pending.Count > 0 do
+                    Map.tryFind (pending.Dequeue()) importedById
+                    |> Option.iter (fun function' ->
+                        function'.TakeFailureDispositions
+                        |> dispositionTargets
+                        |> List.iter (fun target ->
+                            if referencedFunctions.Add target then
+                                pending.Enqueue target))
 
                 { generic with
                     Phase = Instantiated
@@ -839,7 +1029,11 @@ module internal MirTransforms =
                             []
                         else
                             generic.TypeApplications
-                            |> List.filter (fun application -> not (functionDependent Set.empty application.TypeId))
+                            |> List.filter (fun application ->
+                                if application.Concrete then
+                                    not (functionDependent Set.empty application.TypeId)
+                                else
+                                    retainedMetadataDependent Set.empty application.TypeId)
                     FunctionTemplates = []
                     FunctionApplications =
                         generic.FunctionApplications
@@ -848,31 +1042,46 @@ module internal MirTransforms =
                             && dispatchApplicationTemplates.Contains application.TemplateFunctionId) }
 
             verifyEventEffectAuthority authority instantiated
-            |> Result.bind (verifyUnchecked Instantiated builtins)
+            |> Result.bind (
+                verifyUnchecked Instantiated builtins authority.ConcurrencyPrimitives authority.ConcurrencySignatures
+            )
             |> Result.map (fun verified -> MirBody(builtins, authority, verified)))
 
     let specialize body : Result<MirBody<SpecializedState>, string> =
         let (MirBody(builtins, authority, instantiated)) = body
 
         verifyEventEffectAuthority authority instantiated
-        |> Result.bind (verifyUnchecked Instantiated builtins)
+        |> Result.bind (
+            verifyUnchecked Instantiated builtins authority.ConcurrencyPrimitives authority.ConcurrencySignatures
+        )
         |> Result.bind (fun _ ->
             resolveInterfaceCalls instantiated
             |> Result.bind (fun (functions, selections) ->
-                MirAsync.specialize instantiated.Types instantiated.ImportedFunctions functions
+                MirAsync.specialize
+                    instantiated.Types
+                    instantiated.ImportedFunctions
+                    instantiated.Interfaces
+                    functions
                 |> Result.bind (fun functions ->
                     let erasedInterfaceIds =
                         instantiated.ErasedInterfaces |> List.map _.InterfaceId |> Set.ofList
 
                     let compileTimeInterfaceTypes =
-                        instantiated.Interfaces
-                        |> List.filter (fun interface' -> not (erasedInterfaceIds.Contains interface'.InterfaceId))
-                        |> List.collect (fun interface' ->
-                            interface'.SelfTypeId
-                            :: ((interface'.Parameters |> List.map _.TypeId)
-                                @ (interface'.AssociatedTypes |> List.map fst)
-                                @ (interface'.Methods
-                                   |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId))))
+                        [ yield!
+                              instantiated.Interfaces
+                              |> List.filter (fun interface' ->
+                                  not (erasedInterfaceIds.Contains interface'.InterfaceId))
+                              |> List.collect (fun interface' ->
+                                  interface'.SelfTypeId
+                                  :: ((interface'.Parameters |> List.map _.TypeId)
+                                      @ (interface'.AssociatedTypes |> List.map fst)
+                                      @ (interface'.Methods
+                                         |> List.collect (fun method' -> method'.Parameters |> List.map _.TypeId))))
+                          yield!
+                              instantiated.Conformances
+                              |> List.filter (fun conformance ->
+                                  not (erasedInterfaceIds.Contains conformance.InterfaceId))
+                              |> List.collect (fun conformance -> conformance.Parameters |> List.map _.TypeId) ]
                         |> Set.ofList
 
                     let applicationsById =
@@ -913,12 +1122,20 @@ module internal MirTransforms =
                             Functions = functions }
 
                     verifyEventEffectAuthority authority specialized
-                    |> Result.bind (verifyUnchecked Specialized builtins)
+                    |> Result.bind (
+                        verifyUnchecked
+                            Specialized
+                            builtins
+                            authority.ConcurrencyPrimitives
+                            authority.ConcurrencySignatures
+                    )
                     |> Result.map (fun verified -> MirBody(builtins, authority, verified)))))
 
     let primitive (MirBody(builtins, authority, body)) : Result<MirBody<PrimitiveState>, string> =
         verifyEventEffectAuthority authority body
-        |> Result.bind (verifyUnchecked Specialized builtins)
+        |> Result.bind (
+            verifyUnchecked Specialized builtins authority.ConcurrencyPrimitives authority.ConcurrencySignatures
+        )
         |> Result.bind (fun _ ->
             let definitions =
                 body.Types
@@ -981,19 +1198,6 @@ module internal MirTransforms =
 
             let retireArguments available arguments =
                 arguments |> List.fold retirements available
-
-            let rec storageOwners (value: MirValue) =
-                match value.Kind with
-                | MirLoadLocal local when ownsStorage Set.empty value.Type -> [ local ]
-                | MirTransfer(_, _, nested)
-                | MirOpaquePack(_, nested)
-                | MirErasedPack(_, _, nested) -> storageOwners nested
-                | MirProduct(_, fields) -> fields |> List.collect (snd >> storageOwners)
-                | MirFixedArrayValue values -> values |> List.collect storageOwners
-                | MirFixedArrayRepeat(value, _) -> storageOwners value
-                | MirSumCase(_, _, values) -> values |> List.collect storageOwners
-                | MirClosedThunk(_, captures, _, _) -> captures |> List.collect (snd >> storageOwners)
-                | _ -> []
 
             let expandDefers (function': MirFunction) =
                 let blocks =
@@ -1293,11 +1497,6 @@ module internal MirTransforms =
                     while queue.Count > 0 && problem.IsNone do
                         let block = blocks[queue.Dequeue()]
 
-                        let failurePayloadLocal =
-                            match block.Terminator with
-                            | Some(MirFail { Kind = MirLoadLocal local }) -> Some local
-                            | _ -> None
-
                         let mutable stack = incoming[block.Id]
                         let instructions = ResizeArray<MirInstruction>()
                         let mutable cleanupDisarmed = Set.empty<CleanupId>
@@ -1381,15 +1580,7 @@ module internal MirTransforms =
                                         $"MIR049 cleanup run exceeds active stack in bb{BlockId.value block.Id}: requested {cleanupIds}, active {stack}, terminator {block.Terminator}"
                                     )
                             | MirStoreLocal(local, value) ->
-                                let preserveTransfer =
-                                    failurePayloadLocal = Some local
-                                    || match value.Kind with
-                                       | MirTransfer(true, None, { Kind = MirCasePayload _ }) -> true
-                                       | MirTransfer(true, _, { Kind = MirField({ Kind = MirLoadLocal _ }, _) }) ->
-                                           true
-                                       | _ -> false
-
-                                let next, value = rewriteValue preserveTransfer stack value
+                                let next, value = rewriteValue true stack value
                                 stack <- next
                                 instructions.Add(MirStoreLocal(local, value))
                             | MirStoreField(local, path, value) ->
@@ -1405,7 +1596,7 @@ module internal MirTransforms =
                                 let next, value = rewriteValue preserveTransfer stack value
                                 stack <- next
                                 instructions.Add(MirEvaluate value)
-                            | MirRetireLocal _ -> ()
+                            | MirRetireLocal _ as retirement -> instructions.Add retirement
                             | other -> instructions.Add other
 
                         let nextStack, terminator = rewriteTerminator stack block.Terminator
@@ -1525,10 +1716,6 @@ module internal MirTransforms =
                         | MirDeclareLocal(local, _, _) -> available <- Set.remove local available
                         | MirStoreLocal(local, value) ->
                             available <- retirements available value
-
-                            available <-
-                                storageOwners value
-                                |> List.fold (fun state owner -> Set.remove owner state) available
 
                             if Map.tryFind local localTypes |> Option.exists boxTypes.Contains then
                                 available <- Set.add local available
@@ -1698,18 +1885,58 @@ module internal MirTransforms =
                         Functions = functions |> List.rev |> List.map addReclaims |> MirAsync.primitive }
 
                 verifyEventEffectAuthority authority primitive
-                |> Result.bind (verifyUnchecked Primitive builtins)
+                |> Result.bind (
+                    verifyUnchecked Primitive builtins authority.ConcurrencyPrimitives authority.ConcurrencySignatures
+                )
                 |> Result.map (fun verified -> MirBody(builtins, authority, verified))))
 
-    let codegenReady body =
-        transition Primitive CodegenReady body
-        |> Result.map (fun verified -> VerifiedCodegenReady verified)
+    let codegenReady (MirBody(builtins, authority, body)) =
+        verifyEventEffectAuthority authority body
+        |> Result.bind (
+            verifyUnchecked Primitive builtins authority.ConcurrencyPrimitives authority.ConcurrencySignatures
+        )
+        |> Result.bind (fun _ ->
+            let ready =
+                { body with
+                    Phase = CodegenReady
+                    Functions =
+                        body.Functions
+                        |> List.map (fun function' ->
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.map (function
+                                                    | MirRetireLocal(local, typeId) ->
+                                                        MirEvaluate
+                                                            { Kind =
+                                                                MirTransfer(
+                                                                    true,
+                                                                    None,
+                                                                    { Kind = MirLoadLocal local
+                                                                      Type = typeId }
+                                                                )
+                                                              Type = typeId }
+                                                    | instruction -> instruction) }) }) }
+
+            verifyEventEffectAuthority authority ready
+            |> Result.bind (
+                verifyUnchecked CodegenReady builtins authority.ConcurrencyPrimitives authority.ConcurrencySignatures
+            )
+            |> Result.map (fun verified -> VerifiedCodegenReady(MirBody(builtins, authority, verified))))
 
     let value (VerifiedCodegenReady(MirBody(_, _, body))) = body
     let builtins (VerifiedCodegenReady(MirBody(builtins, _, _))) = builtins
+    let nativeThreadTemplates (VerifiedCodegenReady(MirBody(_, authority, _))) = authority.NativeThreadTemplates
 
-    let fingerprint (MirBody(_, _, body)) =
-        ContentHash.ofString (sprintf "%A" body)
+    let fingerprint (MirBody(_, authority, body)) =
+        ContentHash.ofString (sprintf "%A\n%A" authority body)
+
+    let verifiedFingerprint (VerifiedCodegenReady(MirBody(_, authority, body))) =
+        ContentHash.ofString (sprintf "%A\n%A" authority body)
 
     let dump (VerifiedCodegenReady(MirBody(_, _, body))) =
         let value (value: MirValue) = sprintf "%A" value.Kind

@@ -8,6 +8,7 @@ open System.Text
 open System.Text.Json
 open Buk.Base
 open Buk.Project
+open Buk.Semantics
 open Buk.SourceSyntax
 
 type BindgenReceipt =
@@ -28,12 +29,23 @@ type BindgenConfiguration =
       Defines: string list
       ClangOptions: string list }
 
-type RawFfiGrant =
-    { Schema: string
+type ResolvedAuthorityPackage =
+    { Package: string
       ManifestSha256: string
-      Package: string
+      Identity: string
+      RawFfiModules: string list
+      TrustedPrimitives: ResolvedTrustedPrimitive list }
+
+and ResolvedTrustedPrimitive =
+    { Declaration: string
+      Primitive: string }
+
+type ResolvedAuthorityGrant =
+    { Schema: string
+      Root: string
+      RootIdentity: string
       Target: string
-      Modules: string list
+      Packages: ResolvedAuthorityPackage list
       Signature: string }
 
 [<RequireQualifiedAccess>]
@@ -79,16 +91,23 @@ module FfiBindgen =
         |> Convert.ToHexString
         |> fun value -> value.ToLowerInvariant()
 
-    let private grantPayload (grant: RawFfiGrant) =
-        String.concat
-            "\n"
-            [ grant.Schema
-              grant.ManifestSha256
-              grant.Package
-              grant.Target
-              String.concat "," grant.Modules ]
+    let private grantPayload (grant: ResolvedAuthorityGrant) =
+        let packages =
+            grant.Packages
+            |> List.map (fun package ->
+                String.concat
+                    "|"
+                    [ package.Package
+                      package.ManifestSha256
+                      package.Identity
+                      String.concat "," package.RawFfiModules
+                      (package.TrustedPrimitives
+                       |> List.map (fun primitive -> $"{primitive.Declaration}={primitive.Primitive}")
+                       |> String.concat ",") ])
 
-    let private signGrant (grant: RawFfiGrant) =
+        String.concat "\n" [ grant.Schema; grant.Root; grant.RootIdentity; grant.Target; yield! packages ]
+
+    let private signGrant (grant: ResolvedAuthorityGrant) =
         use hmac = new HMACSHA256(authorityKey ())
 
         grantPayload grant
@@ -97,51 +116,270 @@ module FfiBindgen =
         |> Convert.ToHexString
         |> fun value -> value.ToLowerInvariant()
 
-    let private grantPath (snapshot: WorkspaceSnapshot) =
-        Path.Combine(Path.GetDirectoryName snapshot.ManifestPath, ".buk", "raw-ffi.grant.json")
+    let private grantIdentity grant =
+        grantPayload grant
+        |> Encoding.UTF8.GetBytes
+        |> SHA256.HashData
+        |> Convert.ToHexString
+        |> fun value -> "sha256:" + value.ToLowerInvariant()
 
-    let grant (snapshot: WorkspaceSnapshot) =
-        if not snapshot.Manifest.RawFfiRequested || snapshot.Manifest.RawFfiModules.IsEmpty then
-            Error "manifest must request audited exact RawFfi modules"
+    let private grantPath (root: WorkspaceSnapshot) =
+        Path.Combine(Path.GetDirectoryName root.ManifestPath, ".buk", "resolved-authority.grant.json")
+
+    let private trustedPrimitives (snapshot: WorkspaceSnapshot) =
+        let tree = Parser.parse snapshot.EntrySource
+        let moduleName = tree.ModulePath |> List.map _.Text |> String.concat "."
+
+        let primitive =
+            function
+            | "trusted" -> Some "suspend-execution"
+            | "trusted(runtime-host-run)" -> Some "runtime-host-run"
+            | "trusted(mutex-acquire)" -> Some "mutex-acquire"
+            | "trusted(mutex-scoped-acquire)" -> Some "mutex-scoped-acquire"
+            | "trusted(rwlock-read-acquire)" -> Some "rwlock-read-acquire"
+            | "trusted(rwlock-write-acquire)" -> Some "rwlock-write-acquire"
+            | "trusted(rwlock-scoped-read-acquire)" -> Some "rwlock-scoped-read-acquire"
+            | "trusted(rwlock-scoped-write-acquire)" -> Some "rwlock-scoped-write-acquire"
+            | "trusted(lock-guard-release)" -> Some "lock-guard-release"
+            | "trusted(thread-spawn)" -> Some "thread-spawn"
+            | "trusted(thread-join)" -> Some "thread-join"
+            | "trusted(thread-scope)" -> Some "thread-scope"
+            | "trusted(thread-scope-spawn)" -> Some "thread-scope-spawn"
+            | "trusted(native-thread-start-support)" -> Some "native-thread-start-support"
+            | "trusted(native-thread-join-support)" -> Some "native-thread-join-support"
+            | _ -> None
+
+        [ yield! tree.Functions |> List.map (fun function' -> None, function')
+          yield!
+              tree.Types
+              |> List.collect (fun owner ->
+                  owner.Methods
+                  |> List.map (fun function' -> owner.Name |> Option.map _.Text, function')) ]
+        |> List.choose (fun (owner, function') ->
+            function'.Attributes
+            |> List.tryPick (_.Text >> primitive)
+            |> Option.bind (fun primitive ->
+                function'.Name
+                |> Option.map (fun name ->
+                    { Declaration =
+                        match owner with
+                        | Some owner -> Ffi.trustedMemberKey snapshot.Manifest.Name moduleName owner name.Text
+                        | None -> Ffi.trustedFunctionKey snapshot.Manifest.Name moduleName name.Text
+                      Primitive = primitive })))
+        |> List.distinct
+        |> List.sort
+
+    let rec private flatten (snapshot: WorkspaceSnapshot) =
+        snapshot
+        :: (snapshot.Dependencies
+            |> List.collect (fun (_, dependency) -> flatten dependency))
+
+    let private grantPackages (root: WorkspaceSnapshot) =
+        flatten root
+        |> List.distinctBy (fun (snapshot: WorkspaceSnapshot) -> snapshot.ManifestPath)
+        |> List.choose (fun (snapshot: WorkspaceSnapshot) ->
+            let rawFfiModules =
+                if snapshot.Manifest.RawFfiRequested then
+                    snapshot.Manifest.RawFfiModules |> List.distinct |> List.sort
+                else
+                    []
+
+            let trustedPrimitives = trustedPrimitives snapshot
+
+            if rawFfiModules.IsEmpty && trustedPrimitives.IsEmpty then
+                None
+            else
+                Some
+                    { Package = snapshot.Manifest.Name
+                      ManifestSha256 = ContentHash.value snapshot.Manifest.Hash
+                      Identity = ContentHash.value snapshot.Identity
+                      RawFfiModules = rawFfiModules
+                      TrustedPrimitives = trustedPrimitives })
+        |> List.sortBy _.Package
+
+    let private compilerOwnedStdRoot =
+        lazy
+            let rec locate (directory: DirectoryInfo) =
+                let candidate = Path.Combine(directory.FullName, "lib")
+
+                if File.Exists(Path.Combine(candidate, "Std.Kernel", "buk.toml")) then
+                    Some candidate
+                elif isNull directory.Parent then
+                    None
+                else
+                    locate directory.Parent
+
+            let assemblyPath = typeof<ResolvedAuthorityGrant>.Assembly.Location
+
+            let start =
+                if String.IsNullOrWhiteSpace assemblyPath then
+                    DirectoryInfo AppContext.BaseDirectory
+                else
+                    DirectoryInfo(Path.GetDirectoryName assemblyPath)
+
+            locate start
+
+    let private compilerOwnedStd (snapshot: WorkspaceSnapshot) =
+        if not (snapshot.Manifest.Name.StartsWith("Buk.Std.", StringComparison.Ordinal)) then
+            false
         else
-            let modules = snapshot.Manifest.RawFfiModules |> List.distinct |> List.sort
+            compilerOwnedStdRoot.Value
+            |> Option.exists (fun root ->
+                let expected =
+                    Path.Combine(root, snapshot.Manifest.Name.Substring("Buk.".Length), "buk.toml")
+                    |> Path.GetFullPath
 
+                let comparison =
+                    if OperatingSystem.IsWindows() then
+                        StringComparison.OrdinalIgnoreCase
+                    else
+                        StringComparison.Ordinal
+
+                File.Exists expected
+                && String.Equals(expected, Path.GetFullPath snapshot.ManifestPath, comparison))
+
+    let private authenticateCompilerOwnedGrant (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) =
+        let identities =
+            flatten root
+            |> List.filter compilerOwnedStd
+            |> List.map (fun value -> value.Manifest.Name, ContentHash.value value.Identity)
+            |> Set.ofList
+
+        let packages =
+            grantPackages root
+            |> List.filter (fun package -> Set.contains (package.Package, package.Identity) identities)
+
+        if
+            packages.IsEmpty
+            || not (Set.contains (snapshot.Manifest.Name, ContentHash.value snapshot.Identity) identities)
+        then
+            None
+        else
             let grant =
-                { Schema = "buk.raw-ffi-grant.v1"
-                  ManifestSha256 = ContentHash.value snapshot.Manifest.Hash
-                  Package = snapshot.Manifest.Name
-                  Target = snapshot.Target.Triple
-                  Modules = modules
+                { Schema = "buk.resolved-authority.v2"
+                  Root = root.Manifest.Name
+                  RootIdentity = ContentHash.value root.Identity
+                  Target = root.Target.Triple
+                  Packages = packages
                   Signature = "" }
 
             let grant =
                 { grant with
                     Signature = signGrant grant }
 
-            let path = grantPath snapshot
+            packages
+            |> List.tryFind (fun package ->
+                package.Package = snapshot.Manifest.Name
+                && package.Identity = ContentHash.value snapshot.Identity)
+            |> Option.map (fun package -> package, grantIdentity grant)
+
+    let private writeGrant path value =
+        let temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp"
+
+        try
+            use stream =
+                new FileStream(
+                    temporary,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None,
+                    4096,
+                    FileOptions.WriteThrough
+                )
+
+            let bytes =
+                JsonSerializer.Serialize(value, JsonSerializerOptions(WriteIndented = true))
+                |> Encoding.UTF8.GetBytes
+
+            stream.Write bytes
+            stream.Flush true
+            stream.Close()
+            File.Move(temporary, path, true)
+        finally
+            if File.Exists temporary then
+                File.Delete temporary
+
+    let grantResolvedAuthority (selected: Set<string>) (root: WorkspaceSnapshot) =
+        let requested = grantPackages root
+        let available = requested |> List.map _.Package |> Set.ofList
+        let unknown = Set.difference selected available
+
+        let packages =
+            requested |> List.filter (fun package -> Set.contains package.Package selected)
+
+        if selected.IsEmpty then
+            Error "resolved authority grant requires at least one explicit package"
+        elif not unknown.IsEmpty then
+            let names = unknown |> Set.toList |> String.concat ", "
+            Error $"resolved authority package was not requested: {names}"
+        elif packages.IsEmpty then
+            Error "resolved graph does not request RawFfi or trusted authority"
+        else
+            let grant =
+                { Schema = "buk.resolved-authority.v2"
+                  Root = root.Manifest.Name
+                  RootIdentity = ContentHash.value root.Identity
+                  Target = root.Target.Triple
+                  Packages = packages
+                  Signature = "" }
+
+            let grant =
+                { grant with
+                    Signature = signGrant grant }
+
+            let path = grantPath root
             Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
-            File.WriteAllText(path, JsonSerializer.Serialize(grant, JsonSerializerOptions(WriteIndented = true)))
+            writeGrant path grant
             Ok path
 
-    let private authenticateGrant (snapshot: WorkspaceSnapshot) =
+    let private authenticateGrant (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) =
         try
-            let path = grantPath snapshot
+            let path = grantPath root
 
             if not (File.Exists path) then
-                false
+                None
             else
-                let grant = JsonSerializer.Deserialize<RawFfiGrant>(File.ReadAllText path)
+                let grant =
+                    JsonSerializer.Deserialize<ResolvedAuthorityGrant>(File.ReadAllText path)
+
                 let expected = signGrant { grant with Signature = "" } |> Convert.FromHexString
                 let actual = Convert.FromHexString grant.Signature
+                let requested = grantPackages root
 
-                grant.Schema = "buk.raw-ffi-grant.v1"
-                && grant.ManifestSha256 = ContentHash.value snapshot.Manifest.Hash
-                && grant.Package = snapshot.Manifest.Name
-                && grant.Target = snapshot.Target.Triple
-                && grant.Modules = (snapshot.Manifest.RawFfiModules |> List.distinct |> List.sort)
-                && CryptographicOperations.FixedTimeEquals(expected.AsSpan(), actual.AsSpan())
+                let canonicalGranted =
+                    grant.Packages
+                    |> List.distinct
+                    |> List.sortBy (fun package -> package.Package, package.Identity)
+
+                let rowsAreCurrent =
+                    grant.Packages = canonicalGranted
+                    && not grant.Packages.IsEmpty
+                    && (grant.Packages
+                        |> List.forall (fun granted ->
+                            requested
+                            |> List.exists (fun current -> current.Identity = granted.Identity && current = granted)))
+
+                if
+                    grant.Schema = "buk.resolved-authority.v2"
+                    && grant.Root = root.Manifest.Name
+                    && grant.RootIdentity = ContentHash.value root.Identity
+                    && grant.Target = root.Target.Triple
+                    && rowsAreCurrent
+                    && CryptographicOperations.FixedTimeEquals(expected.AsSpan(), actual.AsSpan())
+                then
+                    grant.Packages
+                    |> List.tryFind (fun package ->
+                        package.Package = snapshot.Manifest.Name
+                        && package.Identity = ContentHash.value snapshot.Identity)
+                    |> Option.map (fun package -> package, grantIdentity grant)
+                else
+                    None
         with _ ->
-            false
+            None
+
+    let private authenticateResolvedGrant root snapshot =
+        authenticateGrant root snapshot
+        |> Option.orElseWith (fun () -> authenticateCompilerOwnedGrant root snapshot)
 
     let private semanticArguments (configuration: BindgenConfiguration) headerPath =
         [ $"--target={configuration.Target}"
@@ -164,7 +402,7 @@ module FfiBindgen =
         |> Convert.ToHexString
         |> fun value -> value.ToLowerInvariant()
 
-    let authenticate (snapshot: WorkspaceSnapshot) =
+    let authenticateIn (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) =
         let moduleName =
             Parser.parse snapshot.EntrySource
             |> _.ModulePath
@@ -174,68 +412,116 @@ module FfiBindgen =
         if
             not snapshot.Manifest.RawFfiRequested
             || not (snapshot.Manifest.RawFfiModules |> List.contains moduleName)
+            || Loader.verifyNativeResources snapshot |> Result.isError
         then
-            false
-        elif authenticateGrant snapshot then
-            true
+            None
         else
-            let receiptPath = snapshot.EntryPath + ".receipt.json"
+            match authenticateResolvedGrant root snapshot with
+            | Some(package, receipt) when package.RawFfiModules |> List.contains moduleName ->
+                Ffi.grantRawFfi true snapshot.Manifest.Name (Set.ofList package.RawFfiModules) receipt
+                |> Result.toOption
+            | _ ->
+                let receiptPath = snapshot.EntryPath + ".receipt.json"
 
-            try
-                if not (File.Exists receiptPath) then
-                    false
-                else
-                    let receipt =
-                        JsonSerializer.Deserialize<BindgenReceipt>(File.ReadAllText receiptPath)
+                try
+                    if not (File.Exists receiptPath) then
+                        None
+                    else
+                        let receipt =
+                            JsonSerializer.Deserialize<BindgenReceipt>(File.ReadAllText receiptPath)
 
-                    let sourceHash =
-                        File.ReadAllBytes snapshot.EntryPath
-                        |> SHA256.HashData
-                        |> Convert.ToHexString
-                        |> fun value -> value.ToLowerInvariant()
+                        let sourceHash =
+                            File.ReadAllBytes snapshot.EntryPath
+                            |> SHA256.HashData
+                            |> Convert.ToHexString
+                            |> fun value -> value.ToLowerInvariant()
 
-                    let expected = sign { receipt with Signature = "" }
-                    let expectedBytes = Convert.FromHexString expected
-                    let signatureBytes = Convert.FromHexString receipt.Signature
+                        let expected = sign { receipt with Signature = "" }
+                        let expectedBytes = Convert.FromHexString expected
+                        let signatureBytes = Convert.FromHexString receipt.Signature
 
-                    let configurationMatches =
-                        snapshot.Manifest.NativeDependencies
-                        |> List.filter (fun dependency -> dependency.Name = receipt.NativeDependency)
-                        |> List.exists (fun dependency ->
-                            let root = Path.GetDirectoryName snapshot.ManifestPath
+                        let configurationMatches =
+                            snapshot.Manifest.NativeDependencies
+                            |> List.filter (fun dependency -> dependency.Name = receipt.NativeDependency)
+                            |> List.exists (fun dependency ->
+                                let configuration: BindgenConfiguration =
+                                    { Target = snapshot.Target.Triple
+                                      ClangPath =
+                                        if dependency.Clang = "sdk-default" then
+                                            "clang"
+                                        else
+                                            dependency.Clang
+                                      IncludeRoots =
+                                        Loader.nativeResources snapshot dependency.Name NativeIncludeRoot
+                                        |> List.map _.Path
+                                      Defines = dependency.Defines
+                                      ClangOptions = dependency.ClangOptions }
 
-                            let configuration: BindgenConfiguration =
-                                { Target = snapshot.Target.Triple
-                                  ClangPath =
-                                    if dependency.Clang = "sdk-default" then
-                                        "clang"
-                                    else
-                                        dependency.Clang
-                                  IncludeRoots =
-                                    dependency.IncludeRoots
-                                    |> List.map (fun path -> Path.GetFullPath(Path.Combine(root, path)))
-                                  Defines = dependency.Defines
-                                  ClangOptions = dependency.ClangOptions }
+                                Loader.nativeResources snapshot dependency.Name NativeHeader
+                                |> List.exists (fun header ->
+                                    (File.ReadAllBytes header.Path
+                                     |> SHA256.HashData
+                                     |> Convert.ToHexString
+                                     |> fun value -> value.ToLowerInvariant()) = receipt.HeaderSha256
+                                    && configurationHash configuration header.Path = receipt.ConfigurationSha256))
 
-                            dependency.Headers
-                            |> List.exists (fun header ->
-                                let path = Path.GetFullPath(Path.Combine(root, header))
+                        if
+                            receipt.Schema = "buk.bindgen-receipt.v1"
+                            && receipt.Target = snapshot.Target.Triple
+                            && receipt.ModuleName = moduleName
+                            && sourceHash = receipt.OutputSha256
+                            && configurationMatches
+                            && CryptographicOperations.FixedTimeEquals(expectedBytes.AsSpan(), signatureBytes.AsSpan())
+                        then
+                            Ffi.grantRawFfi true snapshot.Manifest.Name (Set.singleton moduleName) receiptPath
+                            |> Result.toOption
+                        else
+                            None
+                with _ ->
+                    None
 
-                                File.Exists path
-                                && (File.ReadAllBytes path
-                                    |> SHA256.HashData
-                                    |> Convert.ToHexString
-                                    |> fun value -> value.ToLowerInvariant()) = receipt.HeaderSha256
-                                && configurationHash configuration path = receipt.ConfigurationSha256))
+    let authenticate snapshot = authenticateIn snapshot snapshot
 
-                    receipt.Schema = "buk.bindgen-receipt.v1"
-                    && receipt.Target = snapshot.Target.Triple
-                    && snapshot.Manifest.RawFfiModules |> List.contains receipt.ModuleName
-                    && sourceHash = receipt.OutputSha256
-                    && configurationMatches
-                    && CryptographicOperations.FixedTimeEquals(expectedBytes.AsSpan(), signatureBytes.AsSpan())
-            with _ ->
-                false
+    let private trustedPrimitive =
+        function
+        | "suspend-execution" -> Some TrustedSuspendExecution
+        | "runtime-host-run" -> Some TrustedRuntimeHostRun
+        | "mutex-acquire" -> Some TrustedMutexAcquire
+        | "mutex-scoped-acquire" -> Some TrustedMutexScopedAcquire
+        | "rwlock-read-acquire" -> Some TrustedRwLockReadAcquire
+        | "rwlock-write-acquire" -> Some TrustedRwLockWriteAcquire
+        | "rwlock-scoped-read-acquire" -> Some TrustedRwLockScopedReadAcquire
+        | "rwlock-scoped-write-acquire" -> Some TrustedRwLockScopedWriteAcquire
+        | "lock-guard-release" -> Some TrustedLockGuardRelease
+        | "thread-spawn" -> Some TrustedNativeThreadSpawn
+        | "thread-join" -> Some TrustedNativeThreadJoin
+        | "thread-scope" -> Some TrustedNativeThreadScope
+        | "thread-scope-spawn" -> Some TrustedNativeThreadScopeSpawn
+        | "native-thread-start-support" -> Some TrustedNativeThreadStartSupport
+        | "native-thread-join-support" -> Some TrustedNativeThreadJoinSupport
+        | _ -> None
+
+    let authenticateTrustedIn (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) =
+        match authenticateResolvedGrant root snapshot with
+        | Some(package, receipt) when not package.TrustedPrimitives.IsEmpty ->
+            let primitives =
+                package.TrustedPrimitives
+                |> List.choose (fun primitive ->
+                    trustedPrimitive primitive.Primitive
+                    |> Option.map (fun role -> primitive.Declaration, role))
+
+            if
+                primitives.Length <> package.TrustedPrimitives.Length
+                || (primitives |> List.map fst |> List.distinct |> List.length)
+                   <> primitives.Length
+            then
+                None
+            else
+                Ffi.grantTrusted true snapshot.Manifest.Name (Map.ofList primitives) receipt
+                |> Result.toOption
+        | _ -> None
+
+    let authenticateTrusted snapshot = authenticateTrustedIn snapshot snapshot
 
     let private text (element: JsonElement) (name: string) =
         match element.TryGetProperty name with

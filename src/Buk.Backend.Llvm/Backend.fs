@@ -105,6 +105,14 @@ module internal LlvmLowering =
                         |> List.map (fun layout -> layout.TypeId, layout)
                         |> Map.ofList
 
+                    let cIntegerType scalar =
+                        match Buk.Semantics.Ffi.scalarLayout unit.Abi.Target scalar with
+                        | Ok { CSize = 2 } -> context.Int16Type
+                        | Ok { CSize = 4 } -> context.Int32Type
+                        | Ok { CSize = 8 } -> context.Int64Type
+                        | Ok layout -> invalidOp $"unsupported C integer width {layout.CSize}"
+                        | Error error -> invalidOp error
+
                     let rec llvmType type' =
                         if type' = unit.Builtins.I32 then
                             context.Int32Type
@@ -145,19 +153,16 @@ module internal LlvmLowering =
                             || type' = unit.Builtins.CBool
                         then
                             context.Int8Type
-                        elif
-                            type' = unit.Builtins.CShort
-                            || type' = unit.Builtins.CUShort
-                            || type' = unit.Builtins.CWChar
-                        then
+                        elif type' = unit.Builtins.CShort || type' = unit.Builtins.CUShort then
                             context.Int16Type
-                        elif
-                            type' = unit.Builtins.CInt
-                            || type' = unit.Builtins.CUInt
-                            || type' = unit.Builtins.CLong
-                            || type' = unit.Builtins.CULong
-                        then
+                        elif type' = unit.Builtins.CInt || type' = unit.Builtins.CUInt then
                             context.Int32Type
+                        elif type' = unit.Builtins.CLong then
+                            cIntegerType Buk.Semantics.CScalar.CLong
+                        elif type' = unit.Builtins.CULong then
+                            cIntegerType Buk.Semantics.CScalar.CULong
+                        elif type' = unit.Builtins.CWChar then
+                            cIntegerType Buk.Semantics.CScalar.CWChar
                         elif
                             type' = unit.Builtins.CLongLong
                             || type' = unit.Builtins.CULongLong
@@ -323,7 +328,8 @@ module internal LlvmLowering =
                                 targetData.ABISizeOfType llvmDefinition <> uint64 definition.Size
                                 || targetData.ABIAlignmentOfType llvmDefinition <> uint32 definition.Alignment
                             then
-                                invalidOp "LLVM physical type layout differs from the verified LayoutPlan"
+                                invalidOp
+                                    $"LLVM physical type layout differs from the verified LayoutPlan for type #{TypeId.value definition.TypeId}: LLVM={targetData.ABISizeOfType llvmDefinition}/{targetData.ABIAlignmentOfType llvmDefinition}; plan={definition.Size}/{definition.Alignment}"
 
                             let verifyField field =
                                 if
@@ -498,6 +504,7 @@ module internal LlvmLowering =
 
 
                     let zero32 = LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
+                    let zero1 = LLVMValueRef.CreateConstInt(context.Int1Type, 0UL, false)
 
                     let rec ownsStorage visiting typeId =
                         if Set.contains typeId visiting then
@@ -518,7 +525,42 @@ module internal LlvmLowering =
                                 |> Option.exists (fun array ->
                                     ownsStorage (Set.add typeId visiting) array.ElementTypeId)
 
-                    let rec reclaimValue typeId (value: LLVMValueRef) =
+                    let cleanupTarget typeId =
+                        Seq.append
+                            (mir.Functions
+                             |> Seq.map (fun function' ->
+                                 function'.FunctionId, function'.OwnerTypeId, function'.IsCleanup))
+                            (mir.ImportedFunctions
+                             |> Seq.map (fun function' ->
+                                 function'.FunctionId, function'.OwnerTypeId, function'.IsCleanup))
+                        |> Seq.tryPick (fun (target, owner, isCleanup) ->
+                            if isCleanup && owner = Some typeId then
+                                Some target
+                            else
+                                None)
+
+                    let rec needsDischarge visiting typeId =
+                        if Set.contains typeId visiting then
+                            false
+                        elif cleanupTarget typeId |> Option.isSome then
+                            true
+                        else
+                            let visiting = Set.add typeId visiting
+
+                            match Map.tryFind typeId mirTypes with
+                            | Some { Kind = MirBox _ }
+                            | Some { Kind = MirList _ }
+                            | Some { Kind = MirOwnedArray _ } -> true
+                            | Some { Kind = MirSmallList(payload, _, _) } -> needsDischarge visiting payload
+                            | Some definition ->
+                                (definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                                |> List.exists (fun field -> needsDischarge visiting field.Type)
+                            | None ->
+                                fixedArrays
+                                |> Map.tryFind typeId
+                                |> Option.exists (fun array -> needsDischarge visiting array.ElementTypeId)
+
+                    let reclaimValueWith requiresChild dischargeChild typeId (value: LLVMValueRef) =
                         let reclaimOwner payload isList =
                             let backing = builder.BuildExtractValue(value, 0u, "reclaim_backing")
 
@@ -539,7 +581,7 @@ module internal LlvmLowering =
                             builder.BuildCondBr(hasBacking, allocated, complete) |> ignore
                             builder.PositionAtEnd allocated
 
-                            if ownsStorage Set.empty payload then
+                            if requiresChild payload then
                                 if isList then
                                     let count = builder.BuildExtractValue(value, 1u, "reclaim_element_count")
                                     let indexAddress = builder.BuildAlloca(context.Int64Type, "reclaim_index")
@@ -614,7 +656,7 @@ module internal LlvmLowering =
                                             "reclaim_element_address"
                                         )
 
-                                    reclaimValue
+                                    dischargeChild
                                         payload
                                         (builder.BuildLoad2(llvmType payload, address, "reclaim_element_value"))
 
@@ -646,7 +688,7 @@ module internal LlvmLowering =
                                     let typedBacking =
                                         builder.BuildPointerCast(backing, payloadPointer, "reclaim_payload")
 
-                                    reclaimValue
+                                    dischargeChild
                                         payload
                                         (builder.BuildLoad2(llvmType payload, typedBacking, "reclaim_payload_value"))
 
@@ -736,7 +778,7 @@ module internal LlvmLowering =
                                         "reclaim_inline_element_value"
                                     )
 
-                                reclaimValue payload element
+                                dischargeChild payload element
                                 let loopTail = builder.InsertBlock
                                 let next = builder.BuildAdd(index, one, "reclaim_inline_next")
 
@@ -754,9 +796,7 @@ module internal LlvmLowering =
                         | Some { Kind = MirBox payload } -> reclaimOwner payload false
                         | Some { Kind = MirList payload }
                         | Some { Kind = MirOwnedArray payload } -> reclaimOwner payload true
-                        | Some { Kind = MirSmallList(payload, storageType, capacity) } when
-                            ownsStorage Set.empty payload
-                            ->
+                        | Some { Kind = MirSmallList(payload, storageType, capacity) } when requiresChild payload ->
                             reclaimInline
                                 payload
                                 storageType
@@ -767,15 +807,15 @@ module internal LlvmLowering =
                         | Some { Kind = MirOpaque _; Fields = fields } ->
                             fields
                             |> List.iter (fun field ->
-                                if ownsStorage Set.empty field.Type then
-                                    reclaimValue
+                                if requiresChild field.Type then
+                                    dischargeChild
                                         field.Type
                                         (builder.BuildExtractValue(value, fieldIndexes[field.FieldId], "reclaim_field")))
                         | Some { Kind = MirUnion; Cases = unionCases } ->
                             let relevant =
                                 unionCases
                                 |> List.filter (fun case ->
-                                    case.Fields |> List.exists (fun field -> ownsStorage Set.empty field.Type))
+                                    case.Fields |> List.exists (fun field -> requiresChild field.Type))
 
                             if not relevant.IsEmpty then
                                 let continuation =
@@ -813,8 +853,8 @@ module internal LlvmLowering =
 
                                     case.Fields
                                     |> List.iter (fun field ->
-                                        if ownsStorage Set.empty field.Type then
-                                            reclaimValue
+                                        if requiresChild field.Type then
+                                            dischargeChild
                                                 field.Type
                                                 (builder.BuildExtractValue(
                                                     value,
@@ -828,7 +868,7 @@ module internal LlvmLowering =
                                 builder.PositionAtEnd continuation
                         | _ ->
                             match Map.tryFind typeId fixedArrays with
-                            | Some array when ownsStorage Set.empty array.ElementTypeId ->
+                            | Some array when requiresChild array.ElementTypeId ->
                                 reclaimInline
                                     array.ElementTypeId
                                     typeId
@@ -836,6 +876,18 @@ module internal LlvmLowering =
                                     (LLVMValueRef.CreateConstInt(context.Int64Type, array.Length, false))
                                     value
                             | _ -> ()
+
+                    let rec reclaimValue typeId value =
+                        reclaimValueWith (ownsStorage Set.empty) reclaimValue typeId value
+
+                    let rec dischargeOwnedValue typeId value =
+                        match cleanupTarget typeId with
+                        | Some target ->
+                            let targetFunction, targetType = functions[target]
+                            builder.BuildCall2(targetType, targetFunction, [| value |], "") |> ignore
+                        | None when needsDischarge Set.empty typeId ->
+                            reclaimValueWith (needsDischarge Set.empty) dischargeOwnedValue typeId value
+                        | None -> ()
 
                     let zero64 = LLVMValueRef.CreateConstInt(context.Int64Type, 0UL, false)
 
@@ -1173,6 +1225,93 @@ module internal LlvmLowering =
 
                     let mirFunctions =
                         mir.Functions |> List.map (fun value -> value.FunctionId, value) |> Map.ofList
+
+                    let nativeThreadPlan () =
+                        unit.Abi.NativeThread
+                        |> Option.defaultWith (fun () ->
+                            invalidOp "verified native Thread lowering lacks its runtime plan")
+
+                    let nativeThreadHandlePlan typeId =
+                        (nativeThreadPlan ()).Handles
+                        |> Map.tryFind typeId
+                        |> Option.defaultWith (fun () -> invalidOp "verified native Thread handle lacks its ABI plan")
+
+                    let nativeThreadSpawnPlan typeId =
+                        (nativeThreadPlan ()).Spawns
+                        |> Map.tryFind typeId
+                        |> Option.defaultWith (fun () -> invalidOp "verified native Thread spawn lacks its ABI plan")
+
+                    let nativeThreadScopeSpawnPlan typeId =
+                        (nativeThreadPlan ()).ScopeSpawns
+                        |> Map.tryFind typeId
+                        |> Option.defaultWith (fun () ->
+                            invalidOp "verified native Thread scope spawn lacks its ABI plan")
+
+                    let nativeThreadSumCase typeId caseId fields payload name =
+                        let tagged =
+                            builder.BuildInsertValue(
+                                (llvmType typeId).Undef,
+                                LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 caseTags[caseId]), false),
+                                tagIndexes[typeId],
+                                name + "_tag"
+                            )
+
+                        List.zip fields payload
+                        |> List.fold
+                            (fun aggregate (field, item) ->
+                                builder.BuildInsertValue(aggregate, item, fieldIndexes[field], name + "_payload"))
+                            tagged
+
+                    let startNativeThread callback environment name =
+                        let plan = nativeThreadPlan ()
+                        let functionValue, functionType = functions[plan.StartFunctionId]
+
+                        let result =
+                            builder.BuildCall2(functionType, functionValue, [| callback; environment |], name)
+
+                        let tag =
+                            builder.BuildExtractValue(result, tagIndexes[plan.StartResultType], name + "_tag")
+
+                        let started =
+                            builder.BuildICmp(
+                                LLVMIntPredicate.LLVMIntEQ,
+                                tag,
+                                LLVMValueRef.CreateConstInt(
+                                    context.Int32Type,
+                                    uint64 (uint32 caseTags[plan.StartedCase]),
+                                    false
+                                ),
+                                name + "_succeeded"
+                            )
+
+                        let handle =
+                            builder.BuildExtractValue(result, fieldIndexes[plan.StartedHandleField], name + "_handle")
+
+                        let error =
+                            builder.BuildExtractValue(result, fieldIndexes[plan.FailedErrorField], name + "_error")
+
+                        started, handle, error
+
+                    let joinNativeThread handle name =
+                        let plan = nativeThreadPlan ()
+                        let functionValue, functionType = functions[plan.JoinFunctionId]
+
+                        let joined =
+                            context.AppendBasicBlock(builder.InsertBlock.Parent, name + "_succeeded")
+
+                        let failed = context.AppendBasicBlock(builder.InsertBlock.Parent, name + "_failed")
+
+                        builder.BuildCondBr(
+                            builder.BuildCall2(functionType, functionValue, [| handle |], name),
+                            joined,
+                            failed
+                        )
+                        |> ignore
+
+                        builder.PositionAtEnd failed
+                        builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+                        builder.BuildUnreachable() |> ignore
+                        builder.PositionAtEnd joined
 
                     let mutable invokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
                     let mutable nativeThreadThunkIndex = 0
@@ -1703,10 +1842,14 @@ module internal LlvmLowering =
                                 | _ -> invalidOp "verified atomic receiver lacks an Atomic payload"
 
                             let atomicStorageType payload =
-                                if payload = unit.Builtins.Bool then context.Int8Type else llvmType payload
+                                if payload = unit.Builtins.Bool then
+                                    context.Int8Type
+                                else
+                                    llvmType payload
 
                             let toAtomic payload value =
                                 let emitted = emitValue locals value
+
                                 if payload = unit.Builtins.Bool then
                                     builder.BuildZExt(emitted, context.Int8Type, "atomic_bool_store")
                                 else
@@ -1720,9 +1863,9 @@ module internal LlvmLowering =
 
                             let taggedPayload name payload =
                                 let definition = mirTypes[value.Type]
+
                                 let case: MirCaseDefinition =
-                                    definition.Cases
-                                    |> List.find (fun candidate -> candidate.Name = name)
+                                    definition.Cases |> List.find (fun candidate -> candidate.Name = name)
 
                                 builder.BuildInsertValue(
                                     builder.BuildInsertValue(
@@ -1745,6 +1888,7 @@ module internal LlvmLowering =
                                 LLVMValueRef.CreateConstInt(context.Int1Type, 1UL, false)
                             | Buk.Semantics.AtomicCreate, [ initial ] ->
                                 let payload = atomicPayload value.Type
+
                                 builder.BuildInsertValue(
                                     (llvmType value.Type).Undef,
                                     toAtomic payload initial,
@@ -1753,6 +1897,7 @@ module internal LlvmLowering =
                                 )
                             | Buk.Semantics.AtomicLoad, [ receiver; order ] ->
                                 let payload = atomicPayload receiver.Type
+
                                 let loaded =
                                     builder.BuildLoad2(atomicStorageType payload, atomicAddress receiver, "atomic_load")
 
@@ -1765,6 +1910,7 @@ module internal LlvmLowering =
                                 unitType.Undef
                             | Buk.Semantics.AtomicExchange, [ receiver; desired; order ] ->
                                 let payload = atomicPayload receiver.Type
+
                                 builder.BuildAtomicRMW(
                                     LLVMAtomicRMWBinOp.LLVMAtomicRMWBinOpXchg,
                                     atomicAddress receiver,
@@ -1785,6 +1931,7 @@ module internal LlvmLowering =
                               [ receiver; expected; desired; successOrder; failureOrder ] ->
                                 let payload = atomicPayload receiver.Type
                                 let expectedPhysical = toAtomic payload expected
+
                                 let exchanged: LLVMValueRef =
                                     LLVM.BuildAtomicCmpXchg(
                                         LLVMBuilderRef.op_Implicit builder,
@@ -2048,22 +2195,7 @@ module internal LlvmLowering =
                                     "shared_release_payload_value"
                                 )
 
-                            let cleanup =
-                                Seq.append
-                                    (mir.Functions
-                                     |> Seq.map (fun function' ->
-                                         function'.FunctionId, function'.OwnerTypeId, function'.IsCleanup))
-                                    (mir.ImportedFunctions
-                                     |> Seq.map (fun function' ->
-                                         function'.FunctionId, function'.OwnerTypeId, function'.IsCleanup))
-                                |> Seq.tryFind (fun (_, owner, isCleanup) -> isCleanup && owner = Some payload)
-
-                            match cleanup with
-                            | Some(target, _, _) ->
-                                let targetFunction, targetType = functions[target]
-                                builder.BuildCall2(targetType, targetFunction, [| payloadValue |], "") |> ignore
-                            | None when ownsStorage Set.empty payload -> reclaimValue payload payloadValue
-                            | None -> ()
+                            dischargeOwnedValue payload payloadValue
 
                             releaseWeak "shared_release_implicit_weak" payload controlType control
                             builder.BuildBr(complete) |> ignore
@@ -2931,65 +3063,13 @@ module internal LlvmLowering =
                             result.AddIncoming([| selected; empty |], [| hasItemBlock; emptyBlock |], 2u)
                             result
                         | MirUnary(MirListNext, _) -> invalidOp "verified consuming iterator Next has no mutable local"
-                        | MirUnary(MirThreadSpawn, ({ Kind = MirClosedThunk(target, captures, _, _) } as work)) ->
-                            let sumCase typeId name payload =
-                                let case = mirTypes[typeId].Cases |> List.find (fun case -> case.Name = name)
-
-                                let tagged =
-                                    builder.BuildInsertValue(
-                                        (llvmType typeId).Undef,
-                                        LLVMValueRef.CreateConstInt(
-                                            context.Int32Type,
-                                            uint64 (uint32 caseTags[case.CaseId]),
-                                            false
-                                        ),
-                                        tagIndexes[typeId],
-                                        $"thread_{name}_tag"
-                                    )
-
-                                List.zip case.Fields payload
-                                |> List.fold
-                                    (fun aggregate (field, item) ->
-                                        builder.BuildInsertValue(
-                                            aggregate,
-                                            item,
-                                            fieldIndexes[field.FieldId],
-                                            $"thread_{name}_payload"
-                                        ))
-                                    tagged
-
-                            let spawnDefinition = mirTypes[value.Type]
-
-                            let startedCase =
-                                spawnDefinition.Cases |> List.find (fun case -> case.Name = "Started")
-
-                            let notStartedCase =
-                                spawnDefinition.Cases |> List.find (fun case -> case.Name = "NotStarted")
-
-                            let handleType = startedCase.Fields.Head.Type
-                            let handleDefinition = mirTypes[handleType]
-
-                            let storageType =
-                                match handleDefinition.Kind with
-                                | MirOpaque representation -> representation
-                                | _ -> invalidOp "verified ThreadHandle is not opaque"
-
-                            let storageDefinition = mirTypes[storageType]
-
-                            let handleArguments =
-                                mir.TypeApplications
-                                |> List.find (fun application -> application.TypeId = handleType)
-                                |> _.Arguments
-
-                            let outcomeType =
-                                mir.TypeApplications
-                                |> List.find (fun application ->
-                                    application.Arguments = handleArguments
-                                    && mirTypes[application.TypeId].Name = "ThreadOutcome")
-                                |> _.TypeId
-
-                            let startFailureType = notStartedCase.Fields.Head.Type
-                            let startFailureDefinition = mirTypes[startFailureType]
+                        | MirUnary(MirThreadSpawn _, ({ Kind = MirClosedThunk(target, captures, _, _) } as work)) ->
+                            let spawn = nativeThreadSpawnPlan value.Type
+                            let handle = nativeThreadHandlePlan spawn.HandleType
+                            let outcome = handle.Outcome
+                            let handleType = handle.HandleType
+                            let storageType = handle.StorageType
+                            let startFailureType = spawn.FailureType
 
                             let captureArgument (_, capture: MirValue) =
                                 match capture.Kind with
@@ -3001,7 +3081,7 @@ module internal LlvmLowering =
 
                             let environmentType =
                                 context.GetStructType(
-                                    [| yield llvmType outcomeType; yield! arguments |> List.map _.TypeOf |],
+                                    [| yield llvmType outcome.OutcomeType; yield! arguments |> List.map _.TypeOf |],
                                     false
                                 )
 
@@ -3028,24 +3108,24 @@ module internal LlvmLowering =
 
                             let notStarted error =
                                 let failure =
-                                    startFailureDefinition.Fields
-                                    |> List.fold
-                                        (fun aggregate field ->
-                                            let fieldValue =
-                                                match field.Name with
-                                                | "Work" -> emitValue locals work
-                                                | "Error" -> error
-                                                | _ -> invalidOp "verified ThreadStartFailure has an unknown field"
+                                    builder.BuildInsertValue(
+                                        builder.BuildInsertValue(
+                                            (llvmType startFailureType).Undef,
+                                            emitValue locals work,
+                                            fieldIndexes[spawn.FailureWorkField],
+                                            "thread_start_failure_work"
+                                        ),
+                                        error,
+                                        fieldIndexes[spawn.FailureErrorField],
+                                        "thread_start_failure_error"
+                                    )
 
-                                            builder.BuildInsertValue(
-                                                aggregate,
-                                                fieldValue,
-                                                fieldIndexes[field.FieldId],
-                                                "thread_start_failure"
-                                            ))
-                                        (llvmType startFailureType).Undef
-
-                                sumCase value.Type "NotStarted" [ failure ]
+                                nativeThreadSumCase
+                                    value.Type
+                                    spawn.NotStartedCase
+                                    [ spawn.NotStartedFailureField ]
+                                    [ failure ]
+                                    "thread_not_started"
 
                             builder.BuildCondBr(
                                 builder.BuildICmp(
@@ -3087,7 +3167,7 @@ module internal LlvmLowering =
                                 )
 
                             let callback =
-                                llvmModule.AddFunction($"buk_thread_{nativeThreadThunkIndex}", callbackType)
+                                llvmModule.AddFunction("buk_thread_" + string nativeThreadThunkIndex, callbackType)
 
                             let parentBlock = builder.InsertBlock
                             let callbackEntry = context.AppendBasicBlock(callback, "entry")
@@ -3143,32 +3223,48 @@ module internal LlvmLowering =
 
                                     completed, failure, panic
 
-                            let mutable outcome = sumCase outcomeType "Completed" [ completedValue ]
+                            let mutable threadOutcome =
+                                nativeThreadSumCase
+                                    outcome.OutcomeType
+                                    outcome.CompletedCase
+                                    [ outcome.CompletedValueField ]
+                                    [ completedValue ]
+                                    "thread_completed"
 
                             match failureValue with
                             | Some(condition, failed) ->
-                                outcome <-
+                                threadOutcome <-
                                     builder.BuildSelect(
                                         condition,
-                                        sumCase outcomeType "Failed" [ failed ],
-                                        outcome,
+                                        nativeThreadSumCase
+                                            outcome.OutcomeType
+                                            outcome.FailedCase
+                                            [ outcome.FailedErrorField ]
+                                            [ failed ]
+                                            "thread_failed",
+                                        threadOutcome,
                                         "thread_terminal_failure"
                                     )
                             | None -> ()
 
                             match panicked with
                             | Some condition ->
-                                outcome <-
+                                threadOutcome <-
                                     builder.BuildSelect(
                                         condition,
-                                        sumCase outcomeType "Panicked" [ zero32 ],
-                                        outcome,
+                                        nativeThreadSumCase
+                                            outcome.OutcomeType
+                                            outcome.PanickedCase
+                                            [ outcome.PanickedReportField ]
+                                            [ zero32 ]
+                                            "thread_panicked",
+                                        threadOutcome,
                                         "thread_terminal_panic"
                                     )
                             | None -> ()
 
                             builder.BuildStore(
-                                outcome,
+                                threadOutcome,
                                 builder.BuildStructGEP2(
                                     environmentType,
                                     callback.GetParam(0u),
@@ -3185,168 +3281,79 @@ module internal LlvmLowering =
 
                             builder.PositionAtEnd parentBlock
 
-                            let nativeThreadStartType =
-                                LLVMTypeRef.CreateFunction(context.Int64Type, [| pointerType; pointerType |], false)
-
-                            let nativeThreadStart =
-                                let existing = llvmModule.GetNamedFunction("BukThreadStartRaw")
-
-                                if existing.Handle = IntPtr.Zero then
-                                    llvmModule.AddFunction("BukThreadStartRaw", nativeThreadStartType)
-                                else
-                                    existing
-
-                            let native =
-                                builder.BuildCall2(
-                                    nativeThreadStartType,
-                                    nativeThreadStart,
-                                    [| callback; environment |],
-                                    "thread_start"
-                                )
+                            let didStart, native, startError =
+                                startNativeThread callback environment "thread_start"
 
                             let started = context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_started")
 
                             let startFailed =
                                 context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_start_failed")
 
-                            builder.BuildCondBr(
-                                builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, native, zero64, "thread_did_start"),
-                                started,
-                                startFailed
-                            )
-                            |> ignore
+                            builder.BuildCondBr(didStart, started, startFailed) |> ignore
 
                             builder.PositionAtEnd startFailed
                             freeHeap heap environment
+                            builder.BuildStore(notStarted startError, resultAddress) |> ignore
+                            builder.BuildBr continuation |> ignore
+                            builder.PositionAtEnd started
 
-                            let nativeThreadStartErrorType =
-                                LLVMTypeRef.CreateFunction(context.Int32Type, [||], false)
+                            let storage =
+                                builder.BuildInsertValue(
+                                    builder.BuildInsertValue(
+                                        (llvmType storageType).Undef,
+                                        native,
+                                        fieldIndexes[handle.NativeField],
+                                        "thread_storage_native"
+                                    ),
+                                    environment,
+                                    fieldIndexes[handle.StateField],
+                                    "thread_storage_state"
+                                )
 
-                            let nativeThreadStartError =
-                                let existing = llvmModule.GetNamedFunction("BukThreadStartErrorRaw")
-
-                                if existing.Handle = IntPtr.Zero then
-                                    llvmModule.AddFunction("BukThreadStartErrorRaw", nativeThreadStartErrorType)
-                                else
-                                    existing
+                            let threadHandle =
+                                builder.BuildInsertValue(
+                                    (llvmType handleType).Undef,
+                                    storage,
+                                    fieldIndexes[handle.HandleStorageField],
+                                    "thread_handle"
+                                )
 
                             builder.BuildStore(
-                                notStarted (
-                                    builder.BuildCall2(
-                                        nativeThreadStartErrorType,
-                                        nativeThreadStartError,
-                                        [||],
-                                        "thread_start_error"
-                                    )
-                                ),
+                                nativeThreadSumCase
+                                    value.Type
+                                    spawn.StartedCase
+                                    [ spawn.StartedHandleField ]
+                                    [ threadHandle ]
+                                    "thread_started",
                                 resultAddress
                             )
                             |> ignore
 
                             builder.BuildBr continuation |> ignore
-                            builder.PositionAtEnd started
-
-                            let storage =
-                                storageDefinition.Fields
-                                |> List.fold
-                                    (fun aggregate field ->
-                                        let fieldValue =
-                                            match field.Name with
-                                            | "Native" -> native
-                                            | "State" -> environment
-                                            | _ -> invalidOp "verified ThreadStorage has an unknown field"
-
-                                        builder.BuildInsertValue(
-                                            aggregate,
-                                            fieldValue,
-                                            fieldIndexes[field.FieldId],
-                                            "thread_storage"
-                                        ))
-                                    (llvmType storageType).Undef
-
-                            let handle =
-                                builder.BuildInsertValue(
-                                    (llvmType handleType).Undef,
-                                    storage,
-                                    fieldIndexes[handleDefinition.Fields.Head.FieldId],
-                                    "thread_handle"
-                                )
-
-                            builder.BuildStore(sumCase value.Type "Started" [ handle ], resultAddress)
-                            |> ignore
-
-                            builder.BuildBr continuation |> ignore
                             builder.PositionAtEnd continuation
                             builder.BuildLoad2(llvmType value.Type, resultAddress, "thread_spawn")
-                        | MirUnary(MirThreadSpawn, _) -> invalidOp "verified Thread.Spawn lacks closed work"
-                        | MirUnary(MirThreadJoin, operand) ->
-                            let handleDefinition = mirTypes[operand.Type]
-
-                            let storageType =
-                                match handleDefinition.Kind with
-                                | MirOpaque storage -> storage
-                                | _ -> invalidOp "verified ThreadHandle.Join receiver is not opaque"
-
-                            let storageDefinition = mirTypes[storageType]
-
-                            let nativeField =
-                                storageDefinition.Fields |> List.find (fun field -> field.Name = "Native")
-
-                            let stateField =
-                                storageDefinition.Fields |> List.find (fun field -> field.Name = "State")
-
-                            let handle = emitValue locals operand
+                        | MirUnary(MirThreadSpawn _, _) -> invalidOp "verified Thread.Spawn lacks closed work"
+                        | MirUnary(MirThreadJoin _, operand) ->
+                            let handle = nativeThreadHandlePlan operand.Type
+                            let outcomeType = handle.Outcome.OutcomeType
+                            let valueHandle = emitValue locals operand
 
                             let storage =
                                 builder.BuildExtractValue(
-                                    handle,
-                                    fieldIndexes[handleDefinition.Fields.Head.FieldId],
+                                    valueHandle,
+                                    fieldIndexes[handle.HandleStorageField],
                                     "thread_storage"
                                 )
 
                             let native =
-                                builder.BuildExtractValue(storage, fieldIndexes[nativeField.FieldId], "thread_native")
+                                builder.BuildExtractValue(storage, fieldIndexes[handle.NativeField], "thread_native")
 
                             let state =
-                                builder.BuildExtractValue(storage, fieldIndexes[stateField.FieldId], "thread_state")
+                                builder.BuildExtractValue(storage, fieldIndexes[handle.StateField], "thread_state")
 
-                            let alreadyJoined =
-                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_already_joined")
+                            joinNativeThread native "thread_join"
 
-                            let joinNative =
-                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_join_native")
-
-                            let joined = context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_joined")
-
-                            builder.BuildCondBr(
-                                builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, native, zero64, "thread_needs_join"),
-                                alreadyJoined,
-                                joinNative
-                            )
-                            |> ignore
-
-                            builder.PositionAtEnd joinNative
-
-                            let nativeThreadJoinType =
-                                LLVMTypeRef.CreateFunction(context.Int32Type, [| context.Int64Type |], false)
-
-                            let nativeThreadJoin =
-                                let existing = llvmModule.GetNamedFunction("BukThreadJoinRaw")
-
-                                if existing.Handle = IntPtr.Zero then
-                                    llvmModule.AddFunction("BukThreadJoinRaw", nativeThreadJoinType)
-                                else
-                                    existing
-
-                            builder.BuildCall2(nativeThreadJoinType, nativeThreadJoin, [| native |], "thread_join")
-                            |> ignore
-
-                            builder.BuildBr joined |> ignore
-                            builder.PositionAtEnd alreadyJoined
-                            builder.BuildBr joined |> ignore
-                            builder.PositionAtEnd joined
-
-                            let outcome = builder.BuildLoad2(llvmType value.Type, state, "thread_outcome")
+                            let outcome = builder.BuildLoad2(llvmType outcomeType, state, "thread_outcome")
 
                             let heap =
                                 if windowsTarget then
@@ -3363,7 +3370,12 @@ module internal LlvmLowering =
                                     )
 
                             freeHeap heap state
-                            outcome
+
+                            if value.Type = unit.Builtins.Unit then
+                                dischargeOwnedValue outcomeType outcome
+                                (llvmType value.Type).Undef
+                            else
+                                outcome
                         | MirBinary(text, MirStringGetByteChecked, index) ->
                             let text = emitValue locals text
                             let index = emitValue locals index
@@ -3545,56 +3557,27 @@ module internal LlvmLowering =
                             | true, { Kind = MirView viewed } when viewed = payload -> address
                             | _ -> builder.BuildLoad2(llvmType payload, address, "array_element")
                         | MirBinary(scope,
-                                    MirThreadScopeSpawn,
+                                    MirThreadScopeSpawn _,
                                     ({ Kind = MirClosedThunk(target, captures, _, _) } as work)) ->
-                            let sumCase typeId name payload =
-                                let case = mirTypes[typeId].Cases |> List.find (fun case -> case.Name = name)
-
-                                let tagged =
-                                    builder.BuildInsertValue(
-                                        (llvmType typeId).Undef,
-                                        LLVMValueRef.CreateConstInt(
-                                            context.Int32Type,
-                                            uint64 (uint32 caseTags[case.CaseId]),
-                                            false
-                                        ),
-                                        tagIndexes[typeId],
-                                        $"thread_scope_{name}_tag"
-                                    )
-
-                                List.zip case.Fields payload
-                                |> List.fold
-                                    (fun aggregate (field, item) ->
-                                        builder.BuildInsertValue(
-                                            aggregate,
-                                            item,
-                                            fieldIndexes[field.FieldId],
-                                            $"thread_scope_{name}_payload"
-                                        ))
-                                    tagged
-
-                            let scopeDefinition = mirTypes[scope.Type]
+                            let scopeSpawn = nativeThreadScopeSpawnPlan value.Type
+                            let handle = nativeThreadHandlePlan scopeSpawn.HandleType
+                            let outcome = handle.Outcome
                             let scopeAddress = addressOf locals scope
 
                             let scopeValue =
                                 builder.BuildLoad2(llvmType scope.Type, scopeAddress, "thread_scope")
 
-                            let field name =
-                                scopeDefinition.Fields |> List.find (fun field -> field.Name = name)
-
-                            let capacityField, acceptedField = field "Capacity", field "Accepted"
-
                             let capacity =
                                 builder.BuildExtractValue(
                                     scopeValue,
-                                    fieldIndexes[capacityField.FieldId],
+                                    fieldIndexes[scopeSpawn.ScopeCapacityField],
                                     "thread_scope_capacity"
                                 )
 
                             let accepted =
                                 builder.BuildExtractValue(
                                     scopeValue,
-                                    fieldIndexes[acceptedField.FieldId],
+                                    fieldIndexes[scopeSpawn.ScopeAcceptedField],
                                     "thread_scope_accepted"
                                 )
 
@@ -3609,6 +3592,14 @@ module internal LlvmLowering =
 
                             let resultAddress = builder.BuildAlloca(llvmType value.Type, "thread_scope_result")
 
+                            let capacityResult () =
+                                nativeThreadSumCase
+                                    value.Type
+                                    scopeSpawn.CapacityCase
+                                    [ scopeSpawn.CapacityWorkField ]
+                                    [ emitValue locals work ]
+                                    "thread_scope_capacity"
+
                             builder.BuildCondBr(
                                 builder.BuildICmp(
                                     LLVMIntPredicate.LLVMIntULT,
@@ -3622,10 +3613,7 @@ module internal LlvmLowering =
                             |> ignore
 
                             builder.PositionAtEnd capacityBlock
-
-                            builder.BuildStore(sumCase value.Type "Capacity" [ emitValue locals work ], resultAddress)
-                            |> ignore
-
+                            builder.BuildStore(capacityResult (), resultAddress) |> ignore
                             builder.BuildBr continuation |> ignore
                             builder.PositionAtEnd acceptedBlock
 
@@ -3637,37 +3625,12 @@ module internal LlvmLowering =
                                         LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
                                         "thread_scope_next"
                                     ),
-                                    fieldIndexes[acceptedField.FieldId],
+                                    fieldIndexes[scopeSpawn.ScopeAcceptedField],
                                     "thread_scope_updated"
                                 ),
                                 scopeAddress
                             )
                             |> ignore
-
-                            let startedCase =
-                                mirTypes[value.Type].Cases |> List.find (fun case -> case.Name = "Started")
-
-                            let handleType = startedCase.Fields.Head.Type
-                            let handleDefinition = mirTypes[handleType]
-
-                            let storageType =
-                                match handleDefinition.Kind with
-                                | MirOpaque representation -> representation
-                                | _ -> invalidOp "verified scoped ThreadHandle is not opaque"
-
-                            let storageDefinition = mirTypes[storageType]
-
-                            let handleArguments =
-                                mir.TypeApplications
-                                |> List.find (fun application -> application.TypeId = handleType)
-                                |> _.Arguments
-
-                            let outcomeType =
-                                mir.TypeApplications
-                                |> List.find (fun application ->
-                                    application.Arguments = handleArguments
-                                    && mirTypes[application.TypeId].Name = "ThreadOutcome")
-                                |> _.TypeId
 
                             let captureArgument (_, capture: MirValue) =
                                 match capture.Kind with
@@ -3680,7 +3643,7 @@ module internal LlvmLowering =
 
                             let environmentType =
                                 context.GetStructType(
-                                    [| yield llvmType outcomeType; yield! arguments |> List.map _.TypeOf |],
+                                    [| yield llvmType outcome.OutcomeType; yield! arguments |> List.map _.TypeOf |],
                                     false
                                 )
 
@@ -3721,10 +3684,7 @@ module internal LlvmLowering =
 
                             builder.PositionAtEnd allocationFailed
                             builder.BuildStore(scopeValue, scopeAddress) |> ignore
-
-                            builder.BuildStore(sumCase value.Type "Capacity" [ emitValue locals work ], resultAddress)
-                            |> ignore
-
+                            builder.BuildStore(capacityResult (), resultAddress) |> ignore
                             builder.BuildBr continuation |> ignore
                             builder.PositionAtEnd allocationReady
 
@@ -3751,7 +3711,10 @@ module internal LlvmLowering =
                                 )
 
                             let callback =
-                                llvmModule.AddFunction($"buk_thread_scope_{nativeThreadThunkIndex}", callbackType)
+                                llvmModule.AddFunction(
+                                    "buk_thread_scope_" + string nativeThreadThunkIndex,
+                                    callbackType
+                                )
 
                             let parentBlock = builder.InsertBlock
                             let callbackEntry = context.AppendBasicBlock(callback, "entry")
@@ -3807,32 +3770,48 @@ module internal LlvmLowering =
 
                                     completed, failure, panic
 
-                            let mutable outcome = sumCase outcomeType "Completed" [ completedValue ]
+                            let mutable threadOutcome =
+                                nativeThreadSumCase
+                                    outcome.OutcomeType
+                                    outcome.CompletedCase
+                                    [ outcome.CompletedValueField ]
+                                    [ completedValue ]
+                                    "thread_scope_completed"
 
                             match failureValue with
                             | Some(condition, failed) ->
-                                outcome <-
+                                threadOutcome <-
                                     builder.BuildSelect(
                                         condition,
-                                        sumCase outcomeType "Failed" [ failed ],
-                                        outcome,
+                                        nativeThreadSumCase
+                                            outcome.OutcomeType
+                                            outcome.FailedCase
+                                            [ outcome.FailedErrorField ]
+                                            [ failed ]
+                                            "thread_scope_failed",
+                                        threadOutcome,
                                         "thread_scope_terminal_failure"
                                     )
                             | None -> ()
 
                             match panicked with
                             | Some condition ->
-                                outcome <-
+                                threadOutcome <-
                                     builder.BuildSelect(
                                         condition,
-                                        sumCase outcomeType "Panicked" [ zero32 ],
-                                        outcome,
+                                        nativeThreadSumCase
+                                            outcome.OutcomeType
+                                            outcome.PanickedCase
+                                            [ outcome.PanickedReportField ]
+                                            [ zero32 ]
+                                            "thread_scope_panicked",
+                                        threadOutcome,
                                         "thread_scope_terminal_panic"
                                     )
                             | None -> ()
 
                             builder.BuildStore(
-                                outcome,
+                                threadOutcome,
                                 builder.BuildStructGEP2(
                                     environmentType,
                                     callback.GetParam(0u),
@@ -3849,24 +3828,8 @@ module internal LlvmLowering =
 
                             builder.PositionAtEnd parentBlock
 
-                            let nativeThreadStartType =
-                                LLVMTypeRef.CreateFunction(context.Int64Type, [| pointerType; pointerType |], false)
-
-                            let nativeThreadStart =
-                                let existing = llvmModule.GetNamedFunction("BukThreadStartRaw")
-
-                                if existing.Handle = IntPtr.Zero then
-                                    llvmModule.AddFunction("BukThreadStartRaw", nativeThreadStartType)
-                                else
-                                    existing
-
-                            let native =
-                                builder.BuildCall2(
-                                    nativeThreadStartType,
-                                    nativeThreadStart,
-                                    [| callback; environment |],
-                                    "thread_scope_start"
-                                )
+                            let didStart, native, _ =
+                                startNativeThread callback environment "thread_scope_start"
 
                             let started =
                                 context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_scope_started")
@@ -3874,58 +3837,51 @@ module internal LlvmLowering =
                             let startFailed =
                                 context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_scope_start_failed")
 
-                            builder.BuildCondBr(
-                                builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, native, zero64, "thread_scope_did_start"),
-                                started,
-                                startFailed
-                            )
-                            |> ignore
+                            builder.BuildCondBr(didStart, started, startFailed) |> ignore
 
                             builder.PositionAtEnd startFailed
                             freeHeap heap environment
                             builder.BuildStore(scopeValue, scopeAddress) |> ignore
-
-                            builder.BuildStore(sumCase value.Type "Capacity" [ emitValue locals work ], resultAddress)
-                            |> ignore
-
+                            builder.BuildStore(capacityResult (), resultAddress) |> ignore
                             builder.BuildBr continuation |> ignore
                             builder.PositionAtEnd started
 
                             let storage =
-                                storageDefinition.Fields
-                                |> List.fold
-                                    (fun aggregate field ->
-                                        let fieldValue =
-                                            match field.Name with
-                                            | "Native" -> native
-                                            | "State" -> environment
-                                            | _ -> invalidOp "verified ThreadStorage has an unknown field"
-
-                                        builder.BuildInsertValue(
-                                            aggregate,
-                                            fieldValue,
-                                            fieldIndexes[field.FieldId],
-                                            "thread_scope_storage"
-                                        ))
-                                    (llvmType storageType).Undef
-
-                            let handle =
                                 builder.BuildInsertValue(
-                                    (llvmType handleType).Undef,
+                                    builder.BuildInsertValue(
+                                        (llvmType handle.StorageType).Undef,
+                                        native,
+                                        fieldIndexes[handle.NativeField],
+                                        "thread_scope_storage_native"
+                                    ),
+                                    environment,
+                                    fieldIndexes[handle.StateField],
+                                    "thread_scope_storage_state"
+                                )
+
+                            let threadHandle =
+                                builder.BuildInsertValue(
+                                    (llvmType handle.HandleType).Undef,
                                     storage,
-                                    fieldIndexes[handleDefinition.Fields.Head.FieldId],
+                                    fieldIndexes[handle.HandleStorageField],
                                     "thread_scope_handle"
                                 )
 
-                            builder.BuildStore(sumCase value.Type "Started" [ handle ], resultAddress)
+                            builder.BuildStore(
+                                nativeThreadSumCase
+                                    value.Type
+                                    scopeSpawn.StartedCase
+                                    [ scopeSpawn.StartedHandleField ]
+                                    [ threadHandle ]
+                                    "thread_scope_started",
+                                resultAddress
+                            )
                             |> ignore
 
                             builder.BuildBr continuation |> ignore
                             builder.PositionAtEnd continuation
                             builder.BuildLoad2(llvmType value.Type, resultAddress, "thread_scope_spawn")
-                        | MirBinary(scope,
-                                    MirScopeSpawn,
-                                    ({ Kind = MirClosedThunk(target, captures, resultType, _) } as work)) ->
+                        | MirBinary(scope, MirScopeSpawn, ({ Kind = MirClosedThunk(target, captures, _, _) } as work)) ->
                             let sumCase typeId name payload =
                                 let case = mirTypes[typeId].Cases |> List.find (fun case -> case.Name = name)
 
@@ -4027,157 +3983,11 @@ module internal LlvmLowering =
                                 | MirPass(_, _, _, _, passed) -> emitValue locals passed
                                 | _ -> emitValue locals capture
 
-                            let arguments = captures |> List.map captureArgument
-
-                            let resultType =
-                                if exitTypes.ContainsKey target then
-                                    exitTypes[target]
-                                else
-                                    llvmType resultType
-
-                            let environmentType =
-                                context.GetStructType(
-                                    [| yield! arguments |> List.map _.TypeOf; yield resultType |],
-                                    false
-                                )
-
-                            let environment = builder.BuildAlloca(environmentType, "scope_thread_environment")
-
-                            arguments
-                            |> List.iteri (fun index argument ->
-                                builder.BuildStore(
-                                    argument,
-                                    builder.BuildStructGEP2(
-                                        environmentType,
-                                        environment,
-                                        uint32 index,
-                                        "scope_thread_capture"
-                                    )
-                                )
-                                |> ignore)
-
-                            nativeThreadThunkIndex <- nativeThreadThunkIndex + 1
-
-                            let callbackType =
-                                LLVMTypeRef.CreateFunction(
-                                    (if windowsTarget then context.Int32Type else pointerType),
-                                    [| pointerType |],
-                                    false
-                                )
-
-                            let callback =
-                                llvmModule.AddFunction($"buk_scope_thread_{nativeThreadThunkIndex}", callbackType)
-
-                            let parentBlock = builder.InsertBlock
-                            let callbackEntry = context.AppendBasicBlock(callback, "entry")
-                            builder.PositionAtEnd callbackEntry
-
-                            let callbackArguments =
-                                arguments
-                                |> List.mapi (fun index argument ->
-                                    builder.BuildLoad2(
-                                        argument.TypeOf,
-                                        builder.BuildStructGEP2(
-                                            environmentType,
-                                            callback.GetParam(0u),
-                                            uint32 index,
-                                            "scope_thread_capture_address"
-                                        ),
-                                        "scope_thread_capture_value"
-                                    ))
-                                |> List.toArray
-
-                            let callbackResult =
-                                builder.BuildCall2(targetType, targetValue, callbackArguments, "scope_thread_work")
-
-                            builder.BuildStore(
-                                callbackResult,
-                                builder.BuildStructGEP2(
-                                    environmentType,
-                                    callback.GetParam(0u),
-                                    uint32 arguments.Length,
-                                    "scope_thread_result_address"
-                                )
-                            )
-                            |> ignore
-
-                            if windowsTarget then
-                                builder.BuildRet(zero32) |> ignore
-                            else
-                                builder.BuildRet(LLVMValueRef.CreateConstNull(pointerType)) |> ignore
-
-                            builder.PositionAtEnd parentBlock
-
-                            let nativeThreadStartType =
-                                LLVMTypeRef.CreateFunction(context.Int64Type, [| pointerType; pointerType |], false)
-
-                            let nativeThreadStart =
-                                let existing = llvmModule.GetNamedFunction("BukThreadStartRaw")
-
-                                if existing.Handle = IntPtr.Zero then
-                                    llvmModule.AddFunction("BukThreadStartRaw", nativeThreadStartType)
-                                else
-                                    existing
-
-                            let nativeThreadJoinType =
-                                LLVMTypeRef.CreateFunction(context.Int32Type, [| context.Int64Type |], false)
-
-                            let nativeThreadJoin =
-                                let existing = llvmModule.GetNamedFunction("BukThreadJoinRaw")
-
-                                if existing.Handle = IntPtr.Zero then
-                                    llvmModule.AddFunction("BukThreadJoinRaw", nativeThreadJoinType)
-                                else
-                                    existing
-
-                            let handle =
-                                builder.BuildCall2(
-                                    nativeThreadStartType,
-                                    nativeThreadStart,
-                                    [| callback; environment |],
-                                    "scope_thread_start"
-                                )
-
-                            let nativeStartedBlock =
-                                context.AppendBasicBlock(builder.InsertBlock.Parent, "scope_thread_started")
-
-                            let nativeFailedBlock =
-                                context.AppendBasicBlock(builder.InsertBlock.Parent, "scope_thread_not_started")
-
-                            builder.BuildCondBr(
-                                builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, handle, zero64, "scope_thread_did_start"),
-                                nativeStartedBlock,
-                                nativeFailedBlock
-                            )
-                            |> ignore
-
-                            builder.PositionAtEnd nativeFailedBlock
-                            builder.BuildStore(scopeValue, scopeAddress) |> ignore
-
-                            builder.BuildStore(sumCase value.Type "Capacity" [ emitValue locals work ], resultAddress)
-                            |> ignore
-
-                            builder.BuildBr continuation |> ignore
-
-                            builder.PositionAtEnd nativeStartedBlock
-
-                            builder.BuildCall2(
-                                nativeThreadJoinType,
-                                nativeThreadJoin,
-                                [| handle |],
-                                "scope_thread_join"
-                            )
-                            |> ignore
-
                             let called =
-                                builder.BuildLoad2(
-                                    resultType,
-                                    builder.BuildStructGEP2(
-                                        environmentType,
-                                        environment,
-                                        uint32 arguments.Length,
-                                        "scope_thread_joined_result"
-                                    ),
+                                builder.BuildCall2(
+                                    targetType,
+                                    targetValue,
+                                    captures |> List.map captureArgument |> List.toArray,
                                     "scope_work"
                                 )
 
@@ -4219,27 +4029,9 @@ module internal LlvmLowering =
                             let childType = startedCase.Fields.Head.Type
                             let childDefinition = mirTypes[childType]
 
-                            let outcomeType, threadStorage =
+                            let outcomeType =
                                 match childDefinition.Kind with
-                                | MirOpaque representation ->
-                                    let represented = mirTypes[representation]
-
-                                    if represented.Name = "ThreadStorage" then
-                                        let arguments =
-                                            mir.TypeApplications
-                                            |> List.find (fun application -> application.TypeId = childType)
-                                            |> _.Arguments
-
-                                        let outcomeType =
-                                            mir.TypeApplications
-                                            |> List.find (fun application ->
-                                                application.Arguments = arguments
-                                                && mirTypes[application.TypeId].Name = "ThreadOutcome")
-                                            |> _.TypeId
-
-                                        outcomeType, Some represented
-                                    else
-                                        representation, None
+                                | MirOpaque representation -> representation
                                 | _ -> invalidOp "verified Scope.Spawn child is not opaque"
 
                             let mutable outcome = sumCase outcomeType "Completed" [ completedValue ]
@@ -4266,78 +4058,10 @@ module internal LlvmLowering =
                                     )
                             | None -> ()
 
-                            let representation =
-                                match threadStorage with
-                                | None -> outcome
-                                | Some storage ->
-                                    let heap =
-                                        if windowsTarget then
-                                            builder.BuildCall2(
-                                                getProcessHeapType,
-                                                getProcessHeap,
-                                                Array.empty,
-                                                "scope_thread_state_heap"
-                                            )
-                                        else
-                                            LLVMValueRef.CreateConstIntToPtr(
-                                                LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
-                                                pointerType
-                                            )
-
-                                    let state =
-                                        allocateHeap
-                                            heap
-                                            (LLVMValueRef.CreateConstInt(context.Int64Type, sizeOf outcomeType, false))
-                                            "scope_thread_state"
-
-                                    let allocated =
-                                        context.AppendBasicBlock(builder.InsertBlock.Parent, "scope_thread_state_ready")
-
-                                    let allocationFailed =
-                                        context.AppendBasicBlock(
-                                            builder.InsertBlock.Parent,
-                                            "scope_thread_state_failed"
-                                        )
-
-                                    builder.BuildCondBr(
-                                        builder.BuildICmp(
-                                            LLVMIntPredicate.LLVMIntNE,
-                                            state,
-                                            LLVMValueRef.CreateConstNull(pointerType),
-                                            "scope_thread_state_allocated"
-                                        ),
-                                        allocated,
-                                        allocationFailed
-                                    )
-                                    |> ignore
-
-                                    builder.PositionAtEnd allocationFailed
-                                    builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
-                                    builder.BuildUnreachable() |> ignore
-                                    builder.PositionAtEnd allocated
-                                    builder.BuildStore(outcome, state) |> ignore
-
-                                    storage.Fields
-                                    |> List.fold
-                                        (fun aggregate field ->
-                                            let fieldValue =
-                                                match field.Name with
-                                                | "Native" -> zero64
-                                                | "State" -> state
-                                                | _ -> invalidOp "verified ThreadStorage has an unknown field"
-
-                                            builder.BuildInsertValue(
-                                                aggregate,
-                                                fieldValue,
-                                                fieldIndexes[field.FieldId],
-                                                "scope_thread_storage"
-                                            ))
-                                        (llvmType storage.TypeId).Undef
-
                             let child =
                                 builder.BuildInsertValue(
                                     (llvmType childType).Undef,
-                                    representation,
+                                    outcome,
                                     fieldIndexes[childDefinition.Fields.Head.FieldId],
                                     "scope_child"
                                 )
@@ -4348,59 +4072,6 @@ module internal LlvmLowering =
                             builder.BuildBr continuation |> ignore
                             builder.PositionAtEnd continuation
                             builder.BuildLoad2(llvmType value.Type, resultAddress, "scope_spawn")
-                        | MirBinary(config, MirRuntimeRun, { Kind = MirCall(target, captures) }) ->
-                            emitValue locals config |> ignore
-
-                            let body, bodyType = functions[target]
-
-                            let captureArgument (capture: MirValue) =
-                                match capture.Kind with
-                                | MirPass(_, Change, _, _, passed) -> addressOf locals passed
-                                | MirPass(_, _, _, _, passed) -> emitValue locals passed
-                                | _ -> invalidOp "verified RuntimeHost.Run capture has no passing mode"
-
-                            let outcome =
-                                let runtimeType =
-                                    mirFunctions[target].Parameters
-                                    |> List.last
-                                    |> fun parameter -> parameter.Type
-
-                                let runtime =
-                                    builder.BuildInsertValue(
-                                        (llvmType runtimeType).Undef,
-                                        emitValue locals config,
-                                        0u,
-                                        "runtime_domain"
-                                    )
-
-                                builder.BuildCall2(
-                                    bodyType,
-                                    body,
-                                    [| yield! captures |> List.map captureArgument; yield runtime |],
-                                    "runtime_body"
-                                )
-
-                            let exit = exits[target]
-
-                            if exit.MayPanic then
-                                let tag = builder.BuildExtractValue(outcome, 0u, "runtime_body_tag")
-
-                                let succeeded =
-                                    builder.BuildICmp(
-                                        LLVMIntPredicate.LLVMIntEQ,
-                                        tag,
-                                        tagValue exit exit.SuccessTag,
-                                        "runtime_body_succeeded"
-                                    )
-
-                                builder.BuildSelect(
-                                    succeeded,
-                                    builder.BuildExtractValue(outcome, 1u, "runtime_body_result"),
-                                    zero32,
-                                    "runtime_body_contained"
-                                )
-                            else
-                                outcome
                         | MirBinary(operand, MirSmallListDrain, { Kind = MirCall(target, captures) }) ->
                             let payload, storageType, capacity =
                                 match mirTypes[operand.Type].Kind with
@@ -4926,9 +4597,8 @@ module internal LlvmLowering =
                             | MirListAddReserved -> invalidOp "verified List.AddReserved missed intrinsic lowering"
                             | MirSmallListRemove -> invalidOp "verified SmallList.Remove missed intrinsic lowering"
                             | MirSmallListDrain -> invalidOp "verified SmallList.Drain missed intrinsic lowering"
-                            | MirRuntimeRun -> invalidOp "verified RuntimeHost.Run missed intrinsic lowering"
                             | MirScopeSpawn -> invalidOp "verified Scope.Spawn missed intrinsic lowering"
-                            | MirThreadScopeSpawn -> invalidOp "verified Thread.Scope.Spawn missed native lowering"
+                            | MirThreadScopeSpawn _ -> invalidOp "verified Thread.Scope.Spawn missed native lowering"
                         | MirProduct(typeId, fields) ->
                             fields
                             |> List.fold
@@ -4999,7 +4669,8 @@ module internal LlvmLowering =
                                 match Map.tryFind value.Type mirTypes |> Option.map _.Kind with
                                 | Some(MirView _)
                                 | Some(MirMutView _) -> addressOf locals value
-                                | _ -> builder.BuildExtractValue(emitValue locals receiver, fieldIndexes[field], "field")
+                                | _ ->
+                                    builder.BuildExtractValue(emitValue locals receiver, fieldIndexes[field], "field")
                         | MirSumCase(typeId, caseId, payload) ->
                             let tagged =
                                 builder.BuildInsertValue(
@@ -5066,8 +4737,7 @@ module internal LlvmLowering =
                                 | Some(MirView _)
                                 | Some(MirMutView _) -> address
                                 | _ -> builder.BuildLoad2(llvmType value.Type, address, "view_payload")
-                            | _ ->
-                                builder.BuildExtractValue(emitValue locals receiver, fieldIndexes[field], "payload")
+                            | _ -> builder.BuildExtractValue(emitValue locals receiver, fieldIndexes[field], "payload")
                         | MirInvokeSuccess predecessor ->
                             builder.BuildLoad2(llvmType value.Type, fst invokeSlots[predecessor], "invoke_success")
                         | MirInvokeFailure predecessor ->
@@ -5375,208 +5045,6 @@ module internal LlvmLowering =
 
                             match block.Terminator with
                             | Some(MirReturn value) ->
-                                let threadHandleCleanup =
-                                    function'.IsCleanup
-                                    && (function'.OwnerTypeId
-                                        |> Option.bind (fun owner -> Map.tryFind owner mirTypes)
-                                        |> Option.exists (fun owner -> owner.Name = "ThreadHandle"))
-
-                                if threadHandleCleanup then
-                                    let owner = function'.OwnerTypeId.Value
-                                    let parameter = function'.Parameters.Head
-
-                                    let handleDefinition = mirTypes[owner]
-
-                                    let storageType =
-                                        match handleDefinition.Kind with
-                                        | MirOpaque storage -> storage
-                                        | _ -> invalidOp "verified ThreadHandle cleanup receiver is not opaque"
-
-                                    let storageDefinition = mirTypes[storageType]
-
-                                    let handleArguments =
-                                        mir.TypeApplications
-                                        |> List.tryFind (fun application -> application.TypeId = owner)
-                                        |> Option.defaultWith (fun () ->
-                                            invalidOp "verified ThreadHandle cleanup lacks its type application")
-                                        |> _.Arguments
-
-                                    let outcomeType =
-                                        mir.TypeApplications
-                                        |> List.tryFind (fun application ->
-                                            application.Arguments = handleArguments
-                                            && mirTypes[application.TypeId].Name = "ThreadOutcome")
-                                        |> Option.defaultWith (fun () ->
-                                            invalidOp
-                                                "verified ThreadHandle cleanup lacks its ThreadOutcome application")
-                                        |> _.TypeId
-
-                                    let handle =
-                                        builder.BuildLoad2(
-                                            llvmType parameter.Type,
-                                            locals[parameter.LocalId],
-                                            "thread_cleanup_handle"
-                                        )
-
-                                    let storage =
-                                        builder.BuildExtractValue(
-                                            handle,
-                                            fieldIndexes[(handleDefinition.Fields
-                                                          |> List.tryHead
-                                                          |> Option.defaultWith (fun () ->
-                                                              invalidOp
-                                                                  "verified ThreadHandle cleanup lacks opaque storage field"))
-                                                             .FieldId],
-                                            "thread_cleanup_storage"
-                                        )
-
-                                    let nativeField =
-                                        storageDefinition.Fields
-                                        |> List.tryFind (fun field -> field.Name = "Native")
-                                        |> Option.defaultWith (fun () ->
-                                            invalidOp "verified ThreadHandle cleanup lacks native storage field")
-
-                                    let stateField =
-                                        storageDefinition.Fields
-                                        |> List.tryFind (fun field -> field.Name = "State")
-                                        |> Option.defaultWith (fun () ->
-                                            invalidOp "verified ThreadHandle cleanup lacks state storage field")
-
-                                    let native =
-                                        builder.BuildExtractValue(
-                                            storage,
-                                            fieldIndexes[nativeField.FieldId],
-                                            "thread_cleanup_native"
-                                        )
-
-                                    let state =
-                                        builder.BuildExtractValue(
-                                            storage,
-                                            fieldIndexes[stateField.FieldId],
-                                            "thread_cleanup_state"
-                                        )
-
-                                    let nativeThreadJoinType =
-                                        LLVMTypeRef.CreateFunction(context.Int32Type, [| context.Int64Type |], false)
-
-                                    let nativeThreadJoin =
-                                        let existing = llvmModule.GetNamedFunction("BukThreadJoinRaw")
-
-                                        if existing.Handle = IntPtr.Zero then
-                                            llvmModule.AddFunction("BukThreadJoinRaw", nativeThreadJoinType)
-                                        else
-                                            existing
-
-                                    builder.BuildCall2(
-                                        nativeThreadJoinType,
-                                        nativeThreadJoin,
-                                        [| native |],
-                                        "thread_cleanup_join"
-                                    )
-                                    |> ignore
-
-                                    let outcome =
-                                        builder.BuildLoad2(llvmType outcomeType, state, "thread_cleanup_outcome")
-
-                                    let heap =
-                                        if windowsTarget then
-                                            builder.BuildCall2(
-                                                getProcessHeapType,
-                                                getProcessHeap,
-                                                Array.empty,
-                                                "thread_cleanup_heap"
-                                            )
-                                        else
-                                            LLVMValueRef.CreateConstIntToPtr(
-                                                LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
-                                                pointerType
-                                            )
-
-                                    freeHeap heap state
-
-                                    let outcomeDefinition = mirTypes[outcomeType]
-
-                                    let cleanupTarget typeId =
-                                        Seq.append
-                                            (mir.Functions
-                                             |> Seq.map (fun candidate ->
-                                                 candidate.FunctionId, candidate.OwnerTypeId, candidate.IsCleanup))
-                                            (mir.ImportedFunctions
-                                             |> Seq.map (fun candidate ->
-                                                 candidate.FunctionId, candidate.OwnerTypeId, candidate.IsCleanup))
-                                        |> Seq.tryFind (fun (_, candidateOwner, cleanup) ->
-                                            cleanup && candidateOwner = Some typeId)
-
-                                    let relevant =
-                                        outcomeDefinition.Cases
-                                        |> List.filter (fun case ->
-                                            case.Fields
-                                            |> List.exists (fun field ->
-                                                cleanupTarget field.Type |> Option.isSome
-                                                || ownsStorage Set.empty field.Type))
-
-                                    if not relevant.IsEmpty then
-                                        let disposed =
-                                            context.AppendBasicBlock(functionValue, "thread_cleanup_disposed")
-
-                                        let tag =
-                                            builder.BuildExtractValue(
-                                                outcome,
-                                                tagIndexes[outcomeType],
-                                                "thread_cleanup_tag"
-                                            )
-
-                                        for index, case in relevant |> List.indexed do
-                                            let selected =
-                                                context.AppendBasicBlock(functionValue, "thread_cleanup_case")
-
-                                            let next =
-                                                if index = relevant.Length - 1 then
-                                                    disposed
-                                                else
-                                                    context.AppendBasicBlock(functionValue, "thread_cleanup_next")
-
-                                            builder.BuildCondBr(
-                                                builder.BuildICmp(
-                                                    LLVMIntPredicate.LLVMIntEQ,
-                                                    tag,
-                                                    LLVMValueRef.CreateConstInt(
-                                                        context.Int32Type,
-                                                        uint64 (uint32 caseTags[case.CaseId]),
-                                                        false
-                                                    ),
-                                                    "thread_cleanup_matches"
-                                                ),
-                                                selected,
-                                                next
-                                            )
-                                            |> ignore
-
-                                            builder.PositionAtEnd selected
-
-                                            for field in case.Fields do
-                                                let payload =
-                                                    builder.BuildExtractValue(
-                                                        outcome,
-                                                        fieldIndexes[field.FieldId],
-                                                        "thread_cleanup_payload"
-                                                    )
-
-                                                match cleanupTarget field.Type with
-                                                | Some(target, _, _) ->
-                                                    let cleanupFunction, cleanupType = functions[target]
-
-                                                    builder.BuildCall2(cleanupType, cleanupFunction, [| payload |], "")
-                                                    |> ignore
-                                                | None when ownsStorage Set.empty field.Type ->
-                                                    reclaimValue field.Type payload
-                                                | None -> ()
-
-                                            builder.BuildBr disposed |> ignore
-                                            builder.PositionAtEnd next
-
-                                        builder.PositionAtEnd disposed
-
                                 let returned = emitValue locals value
 
                                 match exportedPlan, function'.FailureType, exits[function'.FunctionId].MayPanic with
@@ -5648,124 +5116,8 @@ module internal LlvmLowering =
 
                                 builder.BuildRet tagged |> ignore
                             | Some MirTrap ->
-                                let threadJoin =
-                                    function'.OwnerTypeId
-                                    |> Option.bind (fun owner -> Map.tryFind owner mirTypes)
-                                    |> Option.exists (fun owner ->
-                                        owner.Name = "ThreadHandle"
-                                        && function'.Parameters.Length = 1
-                                        && mirTypes[function'.ResultType].Name = "ThreadOutcome")
-
-                                if threadJoin then
-                                    let parameter = function'.Parameters.Head
-                                    let handleDefinition = mirTypes[parameter.Type]
-
-                                    let storageType =
-                                        match handleDefinition.Kind with
-                                        | MirOpaque storage -> storage
-                                        | _ -> invalidOp "verified ThreadHandle.Join receiver is not opaque"
-
-                                    let storageDefinition = mirTypes[storageType]
-
-                                    let nativeField =
-                                        storageDefinition.Fields |> List.find (fun field -> field.Name = "Native")
-
-                                    let stateField =
-                                        storageDefinition.Fields |> List.find (fun field -> field.Name = "State")
-
-                                    let handle =
-                                        builder.BuildLoad2(
-                                            llvmType parameter.Type,
-                                            locals[parameter.LocalId],
-                                            "thread_handle"
-                                        )
-
-                                    let storage =
-                                        builder.BuildExtractValue(
-                                            handle,
-                                            fieldIndexes[handleDefinition.Fields.Head.FieldId],
-                                            "thread_storage"
-                                        )
-
-                                    let native =
-                                        builder.BuildExtractValue(
-                                            storage,
-                                            fieldIndexes[nativeField.FieldId],
-                                            "thread_native"
-                                        )
-
-                                    let state =
-                                        builder.BuildExtractValue(
-                                            storage,
-                                            fieldIndexes[stateField.FieldId],
-                                            "thread_state"
-                                        )
-
-                                    let alreadyJoined = context.AppendBasicBlock(functionValue, "thread_already_joined")
-
-                                    let joinNative = context.AppendBasicBlock(functionValue, "thread_join_native")
-                                    let joined = context.AppendBasicBlock(functionValue, "thread_joined")
-
-                                    builder.BuildCondBr(
-                                        builder.BuildICmp(
-                                            LLVMIntPredicate.LLVMIntEQ,
-                                            native,
-                                            zero64,
-                                            "thread_needs_join"
-                                        ),
-                                        alreadyJoined,
-                                        joinNative
-                                    )
-                                    |> ignore
-
-                                    builder.PositionAtEnd joinNative
-
-                                    let nativeThreadJoinType =
-                                        LLVMTypeRef.CreateFunction(context.Int32Type, [| context.Int64Type |], false)
-
-                                    let nativeThreadJoin =
-                                        let existing = llvmModule.GetNamedFunction("BukThreadJoinRaw")
-
-                                        if existing.Handle = IntPtr.Zero then
-                                            llvmModule.AddFunction("BukThreadJoinRaw", nativeThreadJoinType)
-                                        else
-                                            existing
-
-                                    builder.BuildCall2(
-                                        nativeThreadJoinType,
-                                        nativeThreadJoin,
-                                        [| native |],
-                                        "thread_join"
-                                    )
-                                    |> ignore
-
-                                    builder.BuildBr joined |> ignore
-                                    builder.PositionAtEnd alreadyJoined
-                                    builder.BuildBr joined |> ignore
-                                    builder.PositionAtEnd joined
-
-                                    let outcome =
-                                        builder.BuildLoad2(llvmType function'.ResultType, state, "thread_outcome")
-
-                                    let heap =
-                                        if windowsTarget then
-                                            builder.BuildCall2(
-                                                getProcessHeapType,
-                                                getProcessHeap,
-                                                Array.empty,
-                                                "thread_state_heap"
-                                            )
-                                        else
-                                            LLVMValueRef.CreateConstIntToPtr(
-                                                LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
-                                                pointerType
-                                            )
-
-                                    freeHeap heap state
-                                    builder.BuildRet outcome |> ignore
-                                else
-                                    builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
-                                    builder.BuildUnreachable() |> ignore
+                                builder.BuildCall2(trapType, trapFunction, Array.empty, "") |> ignore
+                                builder.BuildUnreachable() |> ignore
                             | Some(MirInvoke(target, arguments, success, failure)) ->
                                 let functionValue, functionType = functions[target]
 
@@ -6580,6 +5932,11 @@ module internal LlvmLowering =
 
                                 builder.PositionAtEnd exhausted
 
+                                match mirTypes[boxType].Kind with
+                                | MirBox payload
+                                | MirShared payload when payload = payloadType -> dischargeOwnedValue payloadType first
+                                | _ -> ()
+
                                 builder.BuildStore(
                                     LLVMValueRef.CreateConstInt(context.Int32Type, 1UL, false),
                                     failureSlot
@@ -7084,25 +6441,16 @@ module internal LlvmLowering =
                             | Some MirUnreachable -> builder.BuildUnreachable() |> ignore
                             | None -> invalidOp "verified CodegenReady MIR block has no terminator"
 
-                    if not emitStartup && not (functions.ContainsKey mir.MainFunctionId) then
-                        let emptyType = LLVMTypeRef.CreateFunction(context.Int32Type, Array.empty, false)
-
-                        let empty =
-                            llvmModule.AddFunction($"buk_empty_module_{FunctionId.value mir.MainFunctionId}", emptyType)
-
-                        let emptyEntry = context.AppendBasicBlock(empty, "entry")
-                        builder.PositionAtEnd emptyEntry
-
-                        builder.BuildRet(LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false))
-                        |> ignore
-
-                        functions.Add(mir.MainFunctionId, (empty, emptyType))
-
                     let startupType = LLVMTypeRef.CreateFunction(context.Int32Type, Array.empty, false)
                     let startup = llvmModule.AddFunction(unit.Abi.Symbol, startupType)
                     let startupEntry = context.AppendBasicBlock(startup, "entry")
                     builder.PositionAtEnd startupEntry
-                    let mainFunction, mainType = functions[mir.MainFunctionId]
+
+                    let main =
+                        match mir.MainFunctionId with
+                        | Some main -> Some(main, functions[main])
+                        | None when not emitStartup -> None
+                        | None -> invalidOp "verified executable has no Main function"
 
                     let allocatorContext, outstandingAddress =
                         if usesSystemAllocator then
@@ -7158,7 +6506,11 @@ module internal LlvmLowering =
                             None, None
 
                     let startupArguments =
-                        match Map.tryFind mir.MainFunctionId mirFunctions |> Option.map _.Parameters with
+                        match
+                            main
+                            |> Option.bind (fun (main, _) -> Map.tryFind main mirFunctions)
+                            |> Option.map _.Parameters
+                        with
                         | Some [] -> Array.empty
                         | Some [ parameter ] when
                             parameter.Role = StorageDestination
@@ -7193,7 +6545,11 @@ module internal LlvmLowering =
                         | None -> invalidOp "verified executable has no Main function"
                         | _ -> invalidOp "verified Main has an unsupported startup signature"
 
-                    let result = builder.BuildCall2(mainType, mainFunction, startupArguments, "main")
+                    let result =
+                        match main with
+                        | Some(_, (mainFunction, mainType)) ->
+                            builder.BuildCall2(mainType, mainFunction, startupArguments, "main")
+                        | None -> LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
 
                     outstandingAddress
                     |> Option.iter (fun outstandingAddress ->
@@ -7217,8 +6573,9 @@ module internal LlvmLowering =
                         builder.BuildUnreachable() |> ignore
                         builder.PositionAtEnd balanced)
 
-                    if emitStartup && exits[mir.MainFunctionId].MayPanic then
-                        let mainExit = exits[mir.MainFunctionId]
+                    match main with
+                    | Some(mainFunctionId, _) when emitStartup && exits[mainFunctionId].MayPanic ->
+                        let mainExit = exits[mainFunctionId]
                         let success = context.AppendBasicBlock(startup, "success")
                         let panicked = context.AppendBasicBlock(startup, "panicked")
                         let tag = builder.BuildExtractValue(result, 0u, "main_tag")
@@ -7247,8 +6604,7 @@ module internal LlvmLowering =
                             )
                         )
                         |> ignore
-                    else
-                        builder.BuildRet result |> ignore
+                    | _ -> builder.BuildRet result |> ignore
 
                     if not emitStartup then
                         startup.DeleteFunction()

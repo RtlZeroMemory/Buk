@@ -10,6 +10,7 @@ open Buk.Mir
 open Buk.Codegen
 open Buk.Backend.Llvm
 open Buk.Compiler
+open Buk.SourceSyntax
 open Xunit
 
 type FfiTests() =
@@ -18,6 +19,15 @@ type FfiTests() =
           DataLayout = ""
           LinkerKind = "lld-link" }
 
+    let bindFfiModule (context: SemanticContext) (tree: SyntaxTree) =
+        let moduleName = tree.ModulePath |> List.map _.Text |> String.concat "."
+
+        let authority =
+            Ffi.grantRawFfi true "Buk.Tests" (Set.singleton moduleName) "Buk.Tests exact-module fixture"
+            |> Helpers.get
+
+        Binding.bindFfiModule "Buk.Tests" authority context tree
+
     [<Fact>]
     member _.``C scalar identity and pointer family bind as compiler-owned types``() =
         let context = Helpers.semanticContext ()
@@ -25,8 +35,7 @@ type FfiTests() =
         let source =
             "@link(kernel32) module Main; export extern unsafe func Beep(C.UInt frequency, C.UInt duration): C.Bool; export func Main(): i32 { return 0; }"
 
-        let program =
-            source |> Helpers.parse |> Binding.bindFfiModule context |> Helpers.get
+        let program = source |> Helpers.parse |> bindFfiModule context |> Helpers.get
 
         let external = Assert.Single program.ImportedFunctions
         let builtins = SemanticContext.builtins context
@@ -56,7 +65,7 @@ type FfiTests() =
         let program =
             source
             |> Helpers.parse
-            |> Binding.bindFfiModule context
+            |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
 
@@ -125,11 +134,41 @@ type FfiTests() =
         Assert.Equal(CAbiDirect [ "integer" ], (Ffi.classify windowsTarget C callback |> Helpers.get).Passing)
 
     [<Fact>]
+    member _.``Codegen C aggregate layout follows the selected target``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; @repr(C) struct NativeScalars { C.ULong Long; C.WChar Wide; } export func Main(): i32 { return 42; }"
+
+        let definition =
+            (Pipeline.value ready).Types
+            |> List.find (fun type' -> type'.Name = "NativeScalars")
+
+        let planned target =
+            (Abi.plan target ready |> Helpers.get).Layout.Types
+            |> List.find (fun type' -> type'.TypeId = definition.TypeId)
+
+        let windows =
+            planned
+                { windowsTarget with
+                    DataLayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128" }
+
+        let linux =
+            planned
+                { Triple = "x86_64-unknown-linux-gnu"
+                  DataLayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+                  LinkerKind = "clang" }
+
+        Assert.Equal((8, 4), (windows.Size, windows.Alignment))
+        Assert.Equal<int list>([ 0; 4 ], windows.Fields |> List.map _.Offset)
+        Assert.Equal((16, 8), (linux.Size, linux.Alignment))
+        Assert.Equal<int list>([ 0; 8 ], linux.Fields |> List.map _.Offset)
+
+    [<Fact>]
     member _.``Calling conventions are closed and WinApi survives binding``() =
         let accepted =
             "@link(kernel32) module Raw; @callconv(.WinApi) export extern unsafe func GetCurrentProcessId(): C.UInt;"
             |> Helpers.parse
-            |> Binding.bindFfiModule (Helpers.semanticContext ())
+            |> bindFfiModule (Helpers.semanticContext ())
             |> Helpers.get
 
         Assert.Equal(WinApi, accepted.ImportedFunctions.Head.Ffi.Value.Convention)
@@ -137,7 +176,7 @@ type FfiTests() =
         let rejected =
             "@link(test) module Raw; @callconv(.invented) export extern unsafe func call(): C.Int;"
             |> Helpers.parse
-            |> Binding.bindFfiModule (Helpers.semanticContext ())
+            |> bindFfiModule (Helpers.semanticContext ())
 
         match rejected with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM249")
@@ -311,14 +350,14 @@ type FfiTests() =
         let accepted =
             "@link(test) module Raw; @repr(C) export struct Point { C.Int X; C.Int Y; } export extern unsafe func use_point(Point value): C.Int;"
             |> Helpers.parse
-            |> Binding.bindFfiModule context
+            |> bindFfiModule context
 
         Assert.True(Result.isOk accepted)
 
         let rejected =
             "@link(test) module Raw; export struct Point { C.Int X; } export extern unsafe func use_point(Point value): C.Int;"
             |> Helpers.parse
-            |> Binding.bindFfiModule (Helpers.semanticContext ())
+            |> bindFfiModule (Helpers.semanticContext ())
 
         match rejected with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM247")
@@ -353,7 +392,7 @@ type FfiTests() =
         let program =
             source
             |> Helpers.parse
-            |> Binding.bindFfiModule (Helpers.semanticContext ())
+            |> bindFfiModule (Helpers.semanticContext ())
             |> Helpers.get
 
         Assert.Equal(
@@ -403,7 +442,7 @@ type FfiTests() =
 
         source
         |> Helpers.parse
-        |> Binding.bindFfiModule (Helpers.semanticContext ())
+        |> bindFfiModule (Helpers.semanticContext ())
         |> Helpers.get
         |> ignore
 
@@ -444,30 +483,34 @@ type FfiTests() =
         let panicBuiltins = SemanticContext.builtins panicContext
 
         let panicking =
-            "module Main; @export(.C) export func Add(i32 left, i32 right): i32 [noalloc, no_panic, no_trap] { return left + right; } export func Main(): i32 { return 0; }"
+            "module Main; @export(.C) export func Identity(i32 value): i32 [noalloc, no_panic, no_trap] { return value; } func Add(i32 left, i32 right): i32 { return left + right; } export func Main(): i32 { return 0; }"
             |> Helpers.parse
             |> Binding.bindModule panicContext
             |> Result.bind (EntryPoint.validateExecutable panicBuiltins)
+            |> Helpers.get
 
-        match panicking with
-        | Error diagnostics -> Assert.Fail($"unexpected binding rejection: {diagnostics}")
-        | Ok program ->
-            let builtins = SemanticContext.builtins program.Module.Context
+        let add =
+            panicking.Module.Functions
+            |> List.find (fun function' -> function'.Name = "Add")
+            |> _.FunctionId
 
-            let result =
-                program
-                |> Hir.lower
-                |> Hir.verify builtins
-                |> Result.map (Pipeline.lower builtins)
-                |> Result.bind Pipeline.instantiate
-                |> Result.bind Pipeline.specialize
-                |> Result.bind Pipeline.primitive
-                |> Result.bind Pipeline.codegenReady
-                |> Result.bind (Abi.plan (Target.admittedHost () |> Helpers.get))
+        let result =
+            { panicking with
+                Module =
+                    { panicking.Module with
+                        CExports = [ add, "Add" ] } }
+            |> Hir.lower
+            |> Hir.verify panicBuiltins
+            |> Result.map (Pipeline.lower panicBuiltins)
+            |> Result.bind Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Result.bind (Abi.plan (Target.admittedHost () |> Helpers.get))
 
-            match result with
-            | Error message -> Assert.Contains("ABI015", message)
-            | Ok _ -> Assert.Fail("expected panicking C export rejection")
+        match result with
+        | Error message -> Assert.Contains("ABI015", message)
+        | Ok _ -> Assert.Fail("expected panicking C export rejection")
 
     [<Fact>]
     member _.``Treaty parser verifies raw shape target authority and evidence``() =
@@ -619,8 +662,10 @@ type FfiTests() =
         Directory.CreateDirectory root |> ignore
         let objectPath = Path.Combine(root, "main.obj")
         let archivePath = Path.Combine(root, "basic.lib")
+        let runtimePath = Path.Combine(root, "basic.dll")
         File.WriteAllBytes(objectPath, [| 0uy |])
         File.WriteAllBytes(archivePath, [| 1uy; 2uy; 3uy |])
+        File.WriteAllBytes(runtimePath, [| 4uy; 5uy |])
 
         let input =
             { Dependency = "basic"
@@ -639,15 +684,43 @@ type FfiTests() =
                 false
                 [ input ]
                 [ NativeInput input.Id ]
-                { Payloads = [] }
+                { Payloads =
+                    [ { Id = "basic-runtime"
+                        SourcePath = runtimePath
+                        Destination = "lib\\basic.dll"
+                        Loader = "basic.dll"
+                        Identity = File.ReadAllBytes runtimePath |> ContentHash.ofBytes } ] }
             |> Helpers.get
 
+        Assert.Equal("lib/basic.dll", plan.Runtime.Payloads.Head.Destination)
         Assert.True(LinkPlan.verify plan |> Result.isOk)
 
         Assert.True(
             LinkPlan.verify
                 { plan with
                     NativeOrder = [ NativeInput "forged" ] }
+            |> Result.isError
+        )
+
+        Assert.True(
+            LinkPlan.verify
+                { plan with
+                    Runtime =
+                        { Payloads =
+                            [ plan.Runtime.Payloads.Head
+                              { plan.Runtime.Payloads.Head with
+                                  Id = "collision"
+                                  Destination = "lib" } ] } }
+            |> Result.isError
+        )
+
+        Assert.True(
+            LinkPlan.verify
+                { plan with
+                    Runtime =
+                        { Payloads =
+                            [ { plan.Runtime.Payloads.Head with
+                                  Destination = Path.GetFileName plan.OutputPath } ] } }
             |> Result.isError
         )
 
@@ -720,6 +793,65 @@ runtime = "basic-runtime"
 
         Assert.True(Loader.verifyLock changed |> Result.isError)
 
+    [<Fact; Trait("Category", "Package")>]
+    member _.``Native headers include trees and treaties participate in the lock``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-native-resources-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        Directory.CreateDirectory(Path.Combine(root, "vendor", "include", "nested"))
+        |> ignore
+
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), "module Main; export func Main(): i32 { return 0; }")
+        let header = Path.Combine(root, "vendor", "api.h")
+        let nested = Path.Combine(root, "vendor", "include", "nested", "detail.h")
+        let treaty = Path.Combine(root, "vendor", "api.treaty")
+        File.WriteAllText(header, "int answer(void);")
+        File.WriteAllText(nested, "#define ANSWER 42")
+        File.WriteAllText(treaty, "{}")
+        let target = Target.admittedHost () |> Helpers.get
+        let sdkName = if OperatingSystem.IsWindows() then "Kernel32.lib" else "m"
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            """[package]
+name = "native_resources"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+
+[native.api]
+headers = ["vendor/api.h"]
+include_roots = ["vendor/include"]
+treaties = ["vendor/api.treaty"]
+
+[native.api.targets."$TARGET"]
+order = [{ input = "system" }]
+
+[native.api.targets."$TARGET".inputs.system]
+kind = "system-library"
+name = "$SDK"
+"""
+                .Replace("$TARGET", target.Triple)
+                .Replace("$SDK", sdkName)
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let load () =
+            Loader.load manifest target "debug" "test" |> Helpers.get
+
+        let assertStale (path: string) (text: string) =
+            let snapshot = load ()
+            Loader.writeLock snapshot |> ignore
+            File.AppendAllText(path, text)
+            Assert.True(Loader.verifyLock (load ()) |> Result.isError)
+
+        assertStale header "\nint changed(void);"
+        assertStale nested "\n#define CHANGED 1"
+        assertStale treaty "\n"
+
     [<Fact>]
     member _.``RawFfi authority requires a compiler-signed matching generation receipt``() =
         let root =
@@ -760,12 +892,15 @@ name = "Kernel32.lib"
             Loader.load (Path.Combine(root, "buk.toml")) (Target.admittedHost () |> Helpers.get) "debug" "test"
             |> Helpers.get
 
-        Assert.True(FfiBindgen.authenticate snapshot)
+        Assert.True((FfiBindgen.authenticate snapshot).IsSome)
         File.AppendAllText(output, "// tampered")
-        Assert.False(FfiBindgen.authenticate snapshot)
+        Assert.True((FfiBindgen.authenticate snapshot).IsNone)
 
-        FfiBindgen.grant snapshot |> Helpers.get |> ignore
-        Assert.True(FfiBindgen.authenticate snapshot)
+        FfiBindgen.grantResolvedAuthority (Set.singleton "basic_raw") snapshot
+        |> Helpers.get
+        |> ignore
+
+        Assert.True((FfiBindgen.authenticate snapshot).IsSome)
 
         File.AppendAllText(Path.Combine(root, "buk.toml"), "\n# manifest identity changed\n")
 
@@ -773,7 +908,370 @@ name = "Kernel32.lib"
             Loader.load (Path.Combine(root, "buk.toml")) (Target.admittedHost () |> Helpers.get) "debug" "test"
             |> Helpers.get
 
-        Assert.False(FfiBindgen.authenticate changed)
+        Assert.True((FfiBindgen.authenticate changed).IsNone)
+
+    [<Fact; Trait("Category", "FFI")>]
+    member _.``resolved authority approves only explicitly selected package identities``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-authority-subset-" + Guid.NewGuid().ToString("N"))
+
+        let dependency directory packageName moduleName =
+            let path = Path.Combine(root, directory)
+            Directory.CreateDirectory(Path.Combine(path, "src")) |> ignore
+
+            File.WriteAllText(
+                Path.Combine(path, "src", "main.buk"),
+                $"module {moduleName}; export trusted func Park(i32 value): i32 {{ return value; }}"
+            )
+
+            File.WriteAllText(
+                Path.Combine(path, "buk.toml"),
+                $"[package]\nname = \"{packageName}\"\nkind = \"library\"\nroot = \"src\"\n"
+            )
+
+        dependency "allowed" "authority_allowed" "Authority.Allowed"
+        dependency "denied" "authority_denied" "Authority.Denied"
+        Directory.CreateDirectory(Path.Combine(root, "app", "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "app", "src", "main.buk"),
+            "module Main; export func Main(): i32 { return 42; }"
+        )
+
+        let manifest = Path.Combine(root, "app", "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"authority_app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nallowed = { path = \"../allowed\" }\ndenied = { path = \"../denied\" }\n"
+        )
+
+        let snapshot =
+            Loader.load manifest (Target.admittedHost () |> Helpers.get) "debug" "test"
+            |> Helpers.get
+
+        let dependencySnapshot name =
+            snapshot.Dependencies |> List.find (fst >> (=) name) |> snd
+
+        Assert.True(FfiBindgen.grantResolvedAuthority Set.empty snapshot |> Result.isError)
+
+        FfiBindgen.grantResolvedAuthority (Set.singleton "authority_allowed") snapshot
+        |> Helpers.get
+        |> ignore
+
+        Assert.True((FfiBindgen.authenticateTrustedIn snapshot (dependencySnapshot "allowed")).IsSome)
+        Assert.True((FfiBindgen.authenticateTrustedIn snapshot (dependencySnapshot "denied")).IsNone)
+
+        let grantPath = Path.Combine(root, "app", ".buk", "resolved-authority.grant.json")
+
+        let grant =
+            System.Text.Json.JsonSerializer.Deserialize<ResolvedAuthorityGrant>(File.ReadAllText grantPath)
+
+        Assert.Equal("buk.resolved-authority.v2", grant.Schema)
+
+        { grant with
+            Schema = "buk.resolved-authority.v1" }
+        |> System.Text.Json.JsonSerializer.Serialize
+        |> fun value -> File.WriteAllText(grantPath, value)
+
+        Assert.True((FfiBindgen.authenticateTrustedIn snapshot (dependencySnapshot "allowed")).IsNone)
+
+    [<Fact; Trait("Category", "FFI")>]
+    member _.``compiler-owned Std authority requires the canonical package path``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let canonical = Path.Combine(repository, "lib", "Std.Sys.Console")
+        let target = Target.admittedHost () |> Helpers.get
+
+        let trusted =
+            Loader.load (Path.Combine(canonical, "buk.toml")) target "debug" "test"
+            |> Helpers.get
+
+        Assert.True((FfiBindgen.authenticate trusted).IsSome)
+
+        let copied =
+            Path.Combine(Path.GetTempPath(), "buk-counterfeit-std-authority-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory(Path.Combine(copied, "src")) |> ignore
+        File.Copy(Path.Combine(canonical, "buk.toml"), Path.Combine(copied, "buk.toml"))
+
+        let source =
+            if OperatingSystem.IsWindows() then
+                "windows.buk"
+            else
+                "linux.buk"
+
+        File.Copy(Path.Combine(canonical, "src", source), Path.Combine(copied, "src", source))
+
+        let counterfeit =
+            Loader.load (Path.Combine(copied, "buk.toml")) target "debug" "test"
+            |> Helpers.get
+
+        Assert.True((FfiBindgen.authenticate counterfeit).IsNone)
+
+    [<Fact; Trait("Category", "Async"); Trait("Category", "FFI")>]
+    member _.``trusted suspension authority is exact and stale grants fail closed``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-trusted-authority-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        let manifest = Path.Combine(root, "buk.toml")
+        let source = Path.Combine(root, "src", "runtime.buk")
+
+        File.WriteAllText(
+            manifest,
+            """[package]
+name = "trusted_runtime"
+version = "0.1.0"
+kind = "library"
+root = "src"
+"""
+        )
+
+        File.WriteAllText(source, "module Trusted.Runtime; export trusted func Park(i32 value): i32 { return value; }")
+
+        let load () =
+            Loader.load manifest (Target.admittedHost () |> Helpers.get) "debug" "test"
+            |> Helpers.get
+
+        let snapshot = load ()
+
+        FfiBindgen.grantResolvedAuthority (Set.singleton "trusted_runtime") snapshot
+        |> Helpers.get
+        |> ignore
+
+        let authority = FfiBindgen.authenticateTrusted snapshot |> Option.get
+        let park = Ffi.trustedFunctionKey "trusted_runtime" "Trusted.Runtime" "Park"
+        let renamed = Ffi.trustedFunctionKey "trusted_runtime" "Trusted.Runtime" "Renamed"
+        Assert.Equal(Some TrustedSuspendExecution, Ffi.trustedPrimitive "trusted_runtime" park authority)
+        Assert.True((Ffi.trustedPrimitive "trusted_runtime" renamed authority).IsNone)
+
+        File.WriteAllText(
+            source,
+            "module Trusted.Runtime; export trusted func Renamed(i32 value): i32 { return value; }"
+        )
+
+        let changed = load ()
+        Assert.True((FfiBindgen.authenticateTrusted changed).IsNone)
+
+        FfiBindgen.grantResolvedAuthority (Set.singleton "trusted_runtime") changed
+        |> Helpers.get
+        |> ignore
+
+        let changedAuthority = FfiBindgen.authenticateTrusted changed |> Option.get
+        Assert.Equal(Some TrustedSuspendExecution, Ffi.trustedPrimitive "trusted_runtime" renamed changedAuthority)
+        Assert.True((Ffi.trustedPrimitive "trusted_runtime" park changedAuthority).IsNone)
+
+    [<Fact; Trait("Category", "Async"); Trait("Category", "Semantics")>]
+    member _.``trusted suspension declaration requires exact resolved authority``() =
+        let package = "trusted_runtime"
+
+        let source =
+            "module Trusted.Runtime; export trusted func Park(i32 value): i32 { return value; }"
+
+        match
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule false package None None (Helpers.semanticContext ())
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM306")
+        | Ok _ -> failwith "ungranted trusted declaration was admitted"
+
+        let declaration = Ffi.trustedFunctionKey package "Trusted.Runtime" "Park"
+
+        let authority =
+            Ffi.grantTrusted true package (Map.ofList [ declaration, TrustedSuspendExecution ]) "test receipt"
+            |> Helpers.get
+
+        let bound =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule false package None (Some authority) (Helpers.semanticContext ())
+            |> Helpers.get
+
+        Assert.Equal(Some SuspendExecution, bound.Functions |> List.exactlyOne |> _.CompilerPrimitive)
+
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Semantics")>]
+    member _.``trusted member authority is exact and same-spelling methods stay ordinary``() =
+        let package = "trusted_sync"
+
+        let source =
+            "module Trusted.Sync; export struct Mutex { i32 Value; @trusted(mutex-acquire) export func Lock(change self): i32 { return self.Value; } } export opaque Thread: i32 { export func Spawn(i32 work): i32 { return work; } } export struct ThreadHandle { i32 Value; export func Join(take self): i32 { return self.Value; } } export func Main(): i32 { let handle = ThreadHandle { Value: 22 }; return Thread.Spawn(20) + handle.Join(); }"
+
+        let declaration = Ffi.trustedMemberKey package "Trusted.Sync" "Mutex" "Lock"
+
+        let authority =
+            Ffi.grantTrusted true package (Map.ofList [ declaration, TrustedMutexAcquire ]) "test receipt"
+            |> Helpers.get
+
+        let bound =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule false package None (Some authority) (Helpers.semanticContext ())
+            |> Helpers.get
+
+        let primitive name =
+            bound.Functions |> List.find (_.Name >> (=) name) |> _.ConcurrencyPrimitive
+
+        Assert.Equal(Some MutexAcquire, primitive "Lock")
+        Assert.True((primitive "Spawn").IsNone)
+        Assert.True((primitive "Join").IsNone)
+
+        match (bound.Functions |> List.find (_.Name >> (=) "Main")).Body.Statements with
+        | [ BoundLocalDeclaration _; BoundReturn(_, expression, _) ] ->
+            match expression.Kind with
+            | BoundBinary(left, BoundAdd, right) ->
+                match left.Kind, right.Kind with
+                | BoundCall _, BoundCall _ -> ()
+                | _ -> failwithf "same-spelling calls gained a compiler primitive: %A" expression
+            | _ -> failwithf "same-spelling calls did not remain ordinary: %A" expression
+        | statements -> failwithf "same-spelling calls gained a compiler primitive: %A" statements
+
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``forged thread intrinsic requires authenticated function authority``() =
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+        let package = "counterfeit"
+
+        let source =
+            "module Counterfeit; @move_only export opaque ThreadHandle: i32 { export func Create(): ThreadHandle { return ThreadHandle { Value: 42 }; } @trusted(thread-join) export func Join(take self): i32; export func Ordinary(take self): i32 { return self.Value; } } export func Main(): i32 { let handle = ThreadHandle.Create(); handle.Ordinary(); return 42; }"
+
+        let authority =
+            Ffi.grantTrusted
+                true
+                package
+                (Map.ofList
+                    [ Ffi.trustedMemberKey package "Counterfeit" "ThreadHandle" "Join", TrustedNativeThreadJoin ])
+                "test receipt"
+            |> Helpers.get
+
+        let bound =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule false package None (Some authority) context
+            |> Helpers.get
+
+        let main = bound.Functions |> List.find (_.Name >> (=) "Main")
+        let hir = Hir.lower { Module = bound; Main = Some main }
+        let verifiedHir = Hir.verify builtins hir |> Helpers.get
+
+        let forge statement =
+            match statement with
+            | HirExpressionStatement(({ Kind = HirCall(target, _, _, [ operand ]) } as call), origin) ->
+                HirExpressionStatement(
+                    { call with
+                        Kind = HirUnary(HirThreadJoin target, operand) },
+                    origin
+                )
+            | value -> value
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = main.FunctionId then
+                            { body with
+                                Statements = body.Statements |> List.map forge }
+                        else
+                            body) }
+
+        Assert.True(Hir.verify builtins forged |> Result.isError)
+
+        let generic = Pipeline.lower builtins verifiedHir
+        let mutable forgedCall = false
+
+        let forgeMir (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId = main.FunctionId then
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.map (function
+                                                    | MirEvaluate(({ Kind = MirCall(target, [ operand ]) } as call)) ->
+                                                        forgedCall <- true
+
+                                                        MirEvaluate
+                                                            { call with
+                                                                Kind = MirUnary(MirThreadJoin target, operand) }
+                                                    | instruction -> instruction) }) }
+                        else
+                            function') }
+
+        Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic |> Result.isError)
+        Assert.True(forgedCall)
+
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``thread boundary Send proofs are reauthenticated at HIR and MIR``() =
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+        let package = "thread_outcome_send"
+
+        let authority =
+            Ffi.grantTrusted
+                true
+                package
+                (Map.ofList
+                    [ Ffi.trustedMemberKey package "Trusted.Thread" "Thread" "Spawn", TrustedNativeThreadSpawn
+                      Ffi.trustedMemberKey package "Trusted.Thread" "Scope" "Spawn", TrustedNativeThreadScopeSpawn ])
+                "test receipt"
+            |> Helpers.get
+
+        let source =
+            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export struct ThreadHandle[T,E] { i32 Value; } export struct ThreadStartFailure[W] { W Work; i32 Error; } export union ThreadSpawn[T,E,W] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[W]), } export opaque Thread: i32 { @trusted(thread-spawn) export func Spawn[T,E,W](take W work): ThreadSpawn[T,E,W]; } export opaque Child[T,E]: ThreadOutcome[T,E] { } export union ScopeSpawn[T,E,W] { Started(Child[T,E]), Capacity(W), } export struct Scope[E] { i32 State; @trusted(thread-scope-spawn) export func Spawn[T,W](change self, take W work): ScopeSpawn[T,E,W]; } struct ThreadPayload { i32 Value; } struct ThreadFailure { i32 Code; } struct ScopePayload { i32 Value; } struct ScopeFailure { i32 Code; } func ThreadWork(): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: 7 }; } func ThreadExercise(): i32 fails ThreadFailure { Thread.Spawn(|| ThreadWork()); return 20; } func ScopeWork(): ScopePayload fails ScopeFailure { fail ScopeFailure { Code: 9 }; } func ScopeExercise(): i32 fails ScopeFailure { var scope = Scope[ScopeFailure] { State: 0 }; scope.Spawn(|| ScopeWork()); return 22; } export func Main(): i32 { return 42; }"
+
+        let bound =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule false package None (Some authority) context
+            |> Helpers.get
+
+        let main = bound.Functions |> List.find (_.Name >> (=) "Main")
+        let uncheckedHir = Hir.lower { Module = bound; Main = Some main }
+        let hir = Hir.verify builtins uncheckedHir |> Helpers.get
+        let generic = Pipeline.lower builtins hir
+
+        for name in [ "ThreadPayload"; "ThreadFailure"; "ScopePayload"; "ScopeFailure" ] do
+            let mutable changedHir = false
+
+            let forgedHir =
+                { uncheckedHir with
+                    Types =
+                        uncheckedHir.Types
+                        |> List.map (fun definition ->
+                            if definition.Name = name then
+                                changedHir <- true
+                                { definition with NoSendRoot = true }
+                            else
+                                definition) }
+
+            Assert.True(changedHir)
+            Assert.True(Hir.verify builtins forgedHir |> Result.isError)
+
+            let mutable changedMir = false
+
+            Assert.True(
+                Pipeline.tryAdmitSemanticGenericUnchecked
+                    (fun mir ->
+                        { mir with
+                            Types =
+                                mir.Types
+                                |> List.map (fun definition ->
+                                    if definition.Name = name then
+                                        changedMir <- true
+                                        { definition with NoSendRoot = true }
+                                    else
+                                        definition) })
+                    generic
+                |> Result.isError
+            )
+
+            Assert.True(changedMir)
 
     [<Fact>]
     member _.``Manifest treaty verification authenticates declaration shape and header evidence``() =
@@ -826,11 +1324,7 @@ name = "Kernel32.lib"
 """
         )
 
-        Loader.load manifest (Target.admittedHost () |> Helpers.get) "debug" "test"
-        |> Helpers.get
-        |> FfiBindgen.grant
-        |> Helpers.get
-        |> ignore
+        Service.grantResolvedAuthority manifest [ "basic_raw" ] |> Helpers.get |> ignore
 
         let verified = Service.verifyFfiTreaties manifest |> Helpers.get
         Assert.Contains("add_point\tbasic\tNonBlocking\tbasic.treaty.json", verified)
@@ -838,6 +1332,7 @@ name = "Kernel32.lib"
         File.AppendAllText(header, "\n/* evidence changed */\n")
 
         match Service.verifyFfiTreaties manifest with
+        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM236")
         | Error(InfrastructureFailure message) -> Assert.Contains("not authenticated", message)
         | value -> Assert.Fail($"expected forged evidence rejection, got {value}")
 
@@ -849,13 +1344,11 @@ name = "Kernel32.lib"
         let bound =
             "@link(test) module Raw; export extern unsafe func answer(extern(\"c\") unsafe func(C.Int): C.Int callback): C.Int; export func Marker(): i32 { return 0; }"
             |> Helpers.parse
-            |> Binding.bindFfiModule context
+            |> bindFfiModule context
             |> Helpers.get
 
         let hir =
-            Hir.lower
-                { Module = bound
-                  Main = bound.Functions.Head }
+            Hir.lower { Module = bound; Main = None }
             |> Hir.verifyLibrary builtins
             |> Helpers.get
 
@@ -923,7 +1416,7 @@ name = "Kernel32.lib"
         let program =
             "@link(test) module Main; export extern unsafe func call_identity(): i32; @export(.C) export func Identity(C.Int value): C.Int [noalloc, no_panic, no_trap] { return value; } export func Main(): i32 { unsafe \"C caller uses the generated header and linked Identity symbol\" { return call_identity(); } }"
             |> Helpers.parse
-            |> Binding.bindFfiModule context
+            |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
 
@@ -987,15 +1480,92 @@ name = "Kernel32.lib"
         childProcess.WaitForExit()
         Assert.Equal(42, childProcess.ExitCode)
 
+    [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "Native")>]
+    member _.``failed Shared allocation discharges its taken payload exactly once``() =
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+
+        let program =
+            "@link(test) module Main; export extern unsafe func mark_cleanup(): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap]; export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap]; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { unsafe \"the native counter observes this exact cleanup\" { mark_cleanup(); } return; } } func Run(in: Allocator storage): i32 fails AllocError { use resource = Resource { Value: 42 }; use owner = Shared[Resource].Create(take resource); owner.Release(); return 0; } export func Main(in: Allocator storage): i32 { let failed = Run() catch { _ => 1, }; unsafe \"the linked failure injector and counters are this test's native boundary\" { if failed == 1 { if allocation_count() == 1 { if cleanup_count() == 1 { return 42; } } } return 0; } }"
+            |> Helpers.parse
+            |> bindFfiModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let artifact =
+            program
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+            |> Abi.plan (Target.admittedHost () |> Helpers.get)
+            |> Helpers.get
+            |> Backend.emitObject
+            |> Helpers.get
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-shared-failure-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        try
+            let bukObject = Path.Combine(root, "buk.obj")
+            let cSource = Path.Combine(root, "failure.c")
+            let cObject = Path.Combine(root, "failure.obj")
+            let executable = Path.Combine(root, "failure.exe")
+            File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+
+            File.WriteAllText(
+                cSource,
+                "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static int allocations; static int cleanups; void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; (void)bytes; allocations += 1; return (void*)0; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; } void mark_cleanup(void) { cleanups += 1; } int cleanup_count(void) { return cleanups; } int allocation_count(void) { return allocations; }"
+            )
+
+            let run tool arguments =
+                let start =
+                    ProcessStartInfo(tool, UseShellExecute = false, RedirectStandardError = true)
+
+                arguments |> List.iter start.ArgumentList.Add
+                use child = Process.Start start
+                let error = child.StandardError.ReadToEnd()
+                child.WaitForExit()
+                Assert.True(child.ExitCode = 0, error)
+
+            run
+                (Helpers.executableOnPath "clang.exe")
+                [ "--target=x86_64-pc-windows-msvc"; "-c"; cSource; "-o"; cObject ]
+
+            let plan =
+                LinkPlan.createMany
+                    (Target.admittedHost () |> Helpers.get)
+                    (Helpers.executableOnPath "lld-link.exe")
+                    [ bukObject; cObject ]
+                    executable
+                    false
+                |> LinkPlan.verify
+                |> Helpers.get
+                |> LinkPlan.value
+
+            run plan.LinkerPath plan.Arguments
+            use child = Process.Start(ProcessStartInfo(executable, UseShellExecute = false))
+            child.WaitForExit()
+            Assert.Equal(42, child.ExitCode)
+        finally
+            Directory.Delete(root, true)
+
     [<Fact>]
     member _.``Native C aggregate return parameter and out storage share the verified ABI plan``() =
         let context = Helpers.semanticContext ()
         let builtins = SemanticContext.builtins context
 
         let program =
-            "@link(test) module Main; @repr(C) struct Pair { i32 Left; i32 Right; } @repr(C) struct Triple { i32 First; i32 Second; i32 Third; } @repr(C) unsafe union Number { Integer(i64), Real(C.Double) } @repr(C, packed: 1) struct PackedValue { C.Char Tag; i32 Value; } @repr(C) struct Nested { Pair Inner; C.Long Tail; } export extern unsafe func make_pair(): Pair; export extern unsafe func sum_pair(Pair value): i32; export extern unsafe func make_triple(): Triple; export extern unsafe func sum_triple(Triple value): i32; export extern unsafe func fill_value(Out[i32] output): i32; export extern unsafe func check_scalars(C.Long long_value, C.Size size_value, C.Float float_value, C.Double double_value): i32; export extern unsafe func long_value(): C.Long; export extern unsafe func size_value(): C.Size; export extern unsafe func float_value(): C.Float; export extern unsafe func double_value(): C.Double; export extern unsafe func null_value(): NullableMutPtr[i32]; export extern unsafe func check_null(NullableMutPtr[i32] value): i32; export extern unsafe func make_number(): Number; export extern unsafe func check_number(Number value): i32; export extern unsafe func make_packed(): PackedValue; export extern unsafe func check_packed(PackedValue value): i32; export extern unsafe func make_nested(): Nested; export extern unsafe func check_nested(Nested value): i32; export extern unsafe func owner_open(): C.Size; export extern unsafe func owner_close(C.Size value): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func owner_close_count(): i32; @move_only @must_drop opaque ForeignOwner: C.Size { func Open(): ForeignOwner { unsafe \"the native function returns one owned test handle\" { return ForeignOwner { Value: owner_open() }; } } unsafe func Detach(take self): C.Size [noalloc, no_panic, no_trap] { return self.Value; } @cleanup func Close(take self) { unsafe \"the owner uniquely holds the native test handle\" { owner_close(self.Value); } } } func ExerciseOwner() { use owner = ForeignOwner.Open(); } func ExerciseDetach(): C.Size { use owner = ForeignOwner.Open(); return unsafe \"ownership transfers permanently to the foreign test library\" { take owner.Detach() }; } export func Main(): i32 { ExerciseOwner(); let detached = ExerciseDetach(); unsafe \"compiled C definitions match the authenticated declarations and initialize output\" { let pair = make_pair(); let triple = make_triple(); let output = Out[i32].Create(); fill_value(output); let scalars = check_scalars(long_value(), size_value(), float_value(), double_value()); let nullable = check_null(null_value()); let number = check_number(make_number()); let packed = check_packed(make_packed()); let nested = check_nested(make_nested()); return sum_pair(pair) + sum_triple(triple) + output.Take() - 22 + scalars + nullable + number + packed + nested + owner_close_count() - 43; } }"
+            "@link(test) module Main; @repr(C) struct Pair { i32 Left; i32 Right; } @repr(C) struct Triple { i32 First; i32 Second; i32 Third; } @repr(C) unsafe union Number { Integer(i64), Real(C.Double) } @repr(C, packed: 1) struct PackedValue { C.Char Tag; i32 Value; } @repr(C) struct Nested { Pair Inner; C.Long Tail; } export extern unsafe func make_pair(): Pair; export extern unsafe func sum_pair(Pair value): i32; export extern unsafe func make_triple(): Triple; export extern unsafe func sum_triple(Triple value): i32; export extern unsafe func fill_value(Out[i32] output): i32; export extern unsafe func check_scalars(C.Long long_value, C.Size size_value, C.Float float_value, C.Double double_value): i32; export extern unsafe func long_value(): C.Long; export extern unsafe func size_value(): C.Size; export extern unsafe func float_value(): C.Float; export extern unsafe func double_value(): C.Double; export extern unsafe func null_value(): NullableMutPtr[i32]; export extern unsafe func check_null(NullableMutPtr[i32] value): i32; export extern unsafe func make_number(): Number; export extern unsafe func check_number(Number value): i32; export extern unsafe func make_packed(): PackedValue; export extern unsafe func check_packed(PackedValue value): i32; export extern unsafe func make_nested(): Nested; export extern unsafe func check_nested(Nested value): i32; export extern unsafe func owner_open(): C.Size; export extern unsafe func owner_close(C.Size value): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func owner_close_count(): i32; @move_only @must_drop opaque ForeignOwner: C.Size { func Open(): ForeignOwner { unsafe \"the native function returns one owned test handle\" { return ForeignOwner { Value: owner_open() }; } } @cleanup func Close(take self) { unsafe \"the owner uniquely holds the native test handle\" { owner_close(self.Value); } } } func ExerciseOwner() { use owner = ForeignOwner.Open(); } export func Main(): i32 { ExerciseOwner(); unsafe \"compiled C definitions match the authenticated declarations and initialize output\" { let pair = make_pair(); let triple = make_triple(); let output = Out[i32].Create(); fill_value(output); let scalars = check_scalars(long_value(), size_value(), float_value(), double_value()); let nullable = check_null(null_value()); let number = check_number(make_number()); let packed = check_packed(make_packed()); let nested = check_nested(make_nested()); return sum_pair(pair) + sum_triple(triple) + output.Take() - 22 + scalars + nullable + number + packed + nested + owner_close_count() - 43; } }"
             |> Helpers.parse
-            |> Binding.bindFfiModule context
+            |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
 
@@ -1067,7 +1637,7 @@ name = "Kernel32.lib"
         let program =
             "@link(test) module Main; @repr(C) export struct Pair { i32 Left; i32 Right; } @repr(C) export struct Triple { i32 First; i32 Second; i32 Third; } export extern unsafe func call_exports(): i32; @export(.C) export func MakePair(): Pair [noalloc, no_panic, no_trap] { return Pair { Left: 10, Right: 12 }; } @export(.C) export func MakeTriple(): Triple [noalloc, no_panic, no_trap] { return Triple { First: 5, Second: 7, Third: 10 }; } @export(.C) export func FirstOfTriple(Triple value): i32 [noalloc, no_panic, no_trap] { return value.First; } export func Main(): i32 { unsafe \"the generated header fixes both aggregate export signatures\" { return call_exports(); } }"
             |> Helpers.parse
-            |> Binding.bindFfiModule context
+            |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
 
@@ -1141,7 +1711,7 @@ name = "Kernel32.lib"
         let program =
             "@link(test) module Main; export extern unsafe func invoke_callback(extern(\"c\") unsafe func(i32): i32 callback, i32 value): i32; @export(.C) export func Identity(i32 value): i32 [noalloc, no_panic, no_trap] { return value; } export func Main(): i32 { unsafe \"the callback is capture-free and C invokes it synchronously\" { let callback: extern(\"c\") unsafe func(i32): i32 = Identity; return invoke_callback(callback, 42); } }"
             |> Helpers.parse
-            |> Binding.bindFfiModule context
+            |> bindFfiModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
 
@@ -1206,7 +1776,7 @@ name = "Kernel32.lib"
         let outside =
             "@link(test) module Main; export extern unsafe func Accept(extern(\"c\") unsafe func(i32): i32 callback): i32; @export(.C) export func Identity(i32 value): i32 [noalloc, no_panic, no_trap] { return value; } export func Main(): i32 { let callback: extern(\"c\") unsafe func(i32): i32 = Identity; return 0; }"
             |> Helpers.parse
-            |> Binding.bindFfiModule (Helpers.semanticContext ())
+            |> bindFfiModule (Helpers.semanticContext ())
 
         match outside with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM257")
@@ -1215,7 +1785,7 @@ name = "Kernel32.lib"
         let mismatch =
             "@link(test) module Main; export extern unsafe func Accept(extern(\"c\") unsafe func(i32): i32 callback): i32; export func Identity(i32 value): i32 [noalloc, no_panic, no_trap] { return value; } export func Main(): i32 { unsafe \"the callback target is deliberately checked against the exact C signature\" { let callback: extern(\"c\") unsafe func(i32): i32 = Identity; return 0; } }"
             |> Helpers.parse
-            |> Binding.bindFfiModule (Helpers.semanticContext ())
+            |> bindFfiModule (Helpers.semanticContext ())
 
         match mismatch with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM261")
@@ -1299,14 +1869,9 @@ safe = {{ path = "../safe" }}
 """
         )
 
-        let target = Target.admittedHost () |> Helpers.get
-
-        for manifest in [ Path.Combine(rawRoot, "buk.toml"); Path.Combine(safeRoot, "buk.toml") ] do
-            Loader.load manifest target "debug" "test"
-            |> Helpers.get
-            |> FfiBindgen.grant
-            |> Helpers.get
-            |> ignore
+        Service.grantResolvedAuthority (Path.Combine(appRoot, "buk.toml")) [ "raw_pkg"; "safe_pkg" ]
+        |> Helpers.get
+        |> ignore
 
         let artifact =
             Service.build (Path.Combine(appRoot, "buk.toml")) (Path.Combine(root, "out"))

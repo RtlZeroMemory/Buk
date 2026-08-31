@@ -1,11 +1,11 @@
 @link(system)
 module Std.Sys.Arguments;
 
-@callconv(.C) export extern unsafe func open(Ptr[C.Char] path, i32 options): i32;
-@callconv(.C) export extern unsafe func read(i32 descriptor, MutPtr[u8] bytes, C.Size count): i64;
-@callconv(.C) export extern unsafe func close(i32 descriptor): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func __errno_location(): Ptr[i32];
-@callconv(.C) export extern unsafe func sysconf(i32 name): i64;
+export extern unsafe func open(Ptr[C.Char] path, i32 options): i32;
+export extern unsafe func read(i32 descriptor, MutPtr[u8] bytes, C.Size count): i64;
+export extern unsafe func close(i32 descriptor): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func __errno_location(): Ptr[i32];
+export extern unsafe func sysconf(i32 name): i64;
 
 export struct NativeArgumentReadResult
 {

@@ -329,7 +329,12 @@ module internal MirAsync =
         | MirBranch(condition, first, second) -> MirBranch(value condition, first, second)
         | other -> other
 
-    let specialize (types: MirTypeDefinition list) (imports: MirImportedFunction list) (functions: MirFunction list) =
+    let specialize
+        (types: MirTypeDefinition list)
+        (imports: MirImportedFunction list)
+        (interfaces: MirInterface list)
+        (functions: MirFunction list)
+        =
         let typesById =
             types
             |> List.map (fun definition -> definition.TypeId, definition)
@@ -355,6 +360,10 @@ module internal MirAsync =
         imports
         |> List.iter (fun function' -> external[function'.FunctionId] <- function'.Execution)
 
+        interfaces
+        |> List.collect _.Methods
+        |> List.iter (fun method' -> external[method'.FunctionId] <- method'.Execution)
+
         let calls (function': MirFunction) =
             function'.Blocks
             |> List.collect (fun block ->
@@ -367,7 +376,10 @@ module internal MirAsync =
                     | Some(MirInvoke(target, _, _, _))
                     | Some(MirInvokeNoPanic(target, _, _))
                     | Some(MirInvokePanic(target, _, _, _))
-                    | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> [ target ]
+                    | Some(MirInvokeFailurePanic(target, _, _, _, _))
+                    | Some(MirInterfaceInvoke(_, _, target, _, _, _))
+                    | Some(MirInterfaceInvokePanic(_, _, target, _, _, _))
+                    | Some(MirInterfaceInvokeFailurePanic(_, _, target, _, _, _, _)) -> [ target ]
                     | _ -> []
 
                 terminalTargets @ (values |> List.collect callTargets))
@@ -380,10 +392,9 @@ module internal MirAsync =
                   Ceiling = Inferred
                   Calls = calls function'
                   Intrinsic =
-                    if function'.Execution = Suspending && function'.PublishedExecution = Suspending then
-                        Suspending
-                    else
-                        Direct })
+                    function'.CompilerPrimitive
+                    |> Option.map CompilerPrimitive.execution
+                    |> Option.defaultValue Direct })
             |> Execution.infer external
             |> List.map (fun (functionId, execution, _) -> functionId, execution)
             |> Map.ofList

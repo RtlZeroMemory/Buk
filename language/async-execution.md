@@ -6,10 +6,12 @@ selection, crossing, and asynchronous resource semantics.
 Every body-bearing function has inferred actual Direct, Suspending, or
 Selectable execution. These are semantic facts, not function colors or type
 parameters. With no clause the inferred actual class is also public; a body may
-deliberately publish `suspends` as a Selectable ceiling or `suspends always` as
-a Suspending-only requirement without changing colorless inference. Bodyless
-declarations use no marker for Direct, `suspends` for Selectable, or `suspends
-always` for Suspending.
+deliberately publish `suspends` as a Selectable ceiling only when that ceiling
+differs from its uniquely inferred actual implementation. A body-bearing
+`suspends always`, or a `suspends` clause that merely repeats inferred
+Selectable execution, is rejected as redundant. Bodyless declarations and
+first-class callable types use no marker for Direct, `suspends` for Selectable,
+or `suspends always` for Suspending.
 
 Await is explicit at every possible suspension site. It does not unwrap a
 Future or Result. A Direct specialization erases await and all frame/scheduler
@@ -30,7 +32,7 @@ Operation[T] is completion data:
     let op: Operation[Result[usize, SocketError]] =
         socket.BeginReceive(buffer);
     let completion = await op;
-    let count = try take completion;
+    let count = try completion;
 
 Foreign/domain failure is explicit Result data; an adapter may re-enter typed
 failure with try. `Operation[Result[T,E]]` is permanent public semantics, not a

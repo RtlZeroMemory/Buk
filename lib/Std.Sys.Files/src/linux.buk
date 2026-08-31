@@ -1,15 +1,15 @@
 @link(system)
 module Std.Sys.Files;
 
-@callconv(.C) export extern unsafe func open(Ptr[C.Char] path, i32 options): i32;
-@callconv(.C) export extern unsafe func read(i32 descriptor, MutPtr[u8] bytes, C.Size count): i64;
-@callconv(.C) export extern unsafe func close(i32 descriptor): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func opendir(Ptr[C.Char] path): NullableMutPtr[C.Void];
-@callconv(.C) export extern unsafe func readdir(MutPtr[C.Void] directory): NullableMutPtr[NativeDirent];
-@callconv(.C) export extern unsafe func closedir(MutPtr[C.Void] directory): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func dirfd(MutPtr[C.Void] directory): i32;
-@callconv(.C) export extern unsafe func fstatat(i32 directory, Ptr[C.Char] path, Out[NativeStat] status, i32 options): i32;
-@callconv(.C) export extern unsafe func __errno_location(): MutPtr[i32];
+export extern unsafe func open(Ptr[C.Char] path, i32 options): i32;
+export extern unsafe func read(i32 descriptor, MutPtr[u8] bytes, C.Size count): i64;
+export extern unsafe func close(i32 descriptor): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func opendir(Ptr[C.Char] path): NullableMutPtr[C.Void];
+export extern unsafe func readdir(MutPtr[C.Void] directory): NullableMutPtr[NativeDirent];
+export extern unsafe func closedir(MutPtr[C.Void] directory): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func dirfd(MutPtr[C.Void] directory): i32;
+export extern unsafe func fstatat(i32 directory, Ptr[C.Char] path, Out[NativeStat] status, i32 options): i32;
+export extern unsafe func __errno_location(): MutPtr[i32];
 
 @move_only export opaque NativeFileHandle: i32;
 @move_only export opaque NativeFindHandle: NullableMutPtr[C.Void];
@@ -106,7 +106,7 @@ export func ReadFileChunk(NativeFileHandle handle, change MutableSpan[u8] buffer
     }
 }
 
-export func CloseFile(NativeFileHandle handle): bool [noalloc, no_panic, no_trap]
+export func CloseFile(NativeFileHandle handle): bool
 {
     unsafe "the descriptor is a live file owner" { return close(handle.Value) == 0; }
 }
@@ -145,7 +145,7 @@ export func FindNextFile(NativeFindHandle handle): NativeNextResult
     }
 }
 
-export func CloseFind(NativeFindHandle handle): bool [noalloc, no_panic, no_trap]
+export func CloseFind(NativeFindHandle handle): bool
 {
     unsafe "the directory pointer is a live DIR owner" { return closedir(handle.Value.AssumeNonNull()) == 0; }
 }

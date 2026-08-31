@@ -1,7 +1,7 @@
 @link(system)
 module Std.Sys.Environment;
 
-@callconv(.C) export extern unsafe func getenv(Ptr[C.Char] name): NullableMutPtr[C.Char];
+export extern unsafe func getenv(Ptr[C.Char] name): NullableMutPtr[C.Char];
 
 export func EnvironmentVariableExists(Ptr[u8] name): bool
 {

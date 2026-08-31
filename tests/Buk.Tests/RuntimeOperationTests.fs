@@ -24,17 +24,22 @@ type RuntimeOperationTests() =
         )
 
         File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.runtimeAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
         Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
 
     let buildAndRun name source =
         build name source |> Helpers.get |> _.ExecutablePath |> Helpers.run
 
     [<Fact>]
-    member _.``Operation completion and cancellation drain are distinct terminal outcomes``() =
+    member _.``Runtime producer completion drains to the terminal value``() =
         let result =
             buildAndRun
                 "operation-terminal"
-                "module Main; import Std.Runtime.{CancellationOutcome, Operation}; export func Main(): i32 suspends always { use ready = Operation[i32].Completed(40); let value = await ready.Await(); use pending = Operation[i32].Pending(2); let cancelled = await pending.CancelAndDrain(); return value + match cancelled { .Cancelled(_) => 2, .Completed(completion) => completion, }; }"
+                "module Main; import Std.Runtime.{ExternalCompleter}; export func Main(): i32 { use producer = ExternalCompleter[i32].Create(); use operation = producer.Complete(42); return match await operation.CancelAndDrain() { .Completed(value) => value, .Cancelled(_) => 0, }; }"
 
         Assert.Equal(42, result)
 
@@ -43,7 +48,7 @@ type RuntimeOperationTests() =
         let result =
             buildAndRun
                 "operation-result-data"
-                "module Main; import Std.Runtime.{Operation}; union E { Bad } union Stored[T,E] { Ok(T), Err(E) } export func Main(): i32 suspends always { use operation = Operation[Stored[i32,E]].Completed(Stored[i32,E].Err(E.Bad)); let completion = await operation.Await(); return match completion { .Ok(value) => value, .Err(_) => 42, }; }"
+                "module Main; import Std.Runtime.{ExternalCompleter}; union E { Bad } union Stored[T,E] { Ok(T), Err(E) } export func Main(): i32 { use producer = ExternalCompleter[Stored[i32,E]].Create(); use operation = producer.Complete(Stored[i32,E].Err(E.Bad)); let completion = await operation.Await(); return match completion { .Ok(value) => value, .Err(_) => 42, }; }"
 
         Assert.Equal(42, result)
 
@@ -52,7 +57,7 @@ type RuntimeOperationTests() =
         let result =
             buildAndRun
                 "external-completer"
-                "module Main; import Std.Runtime.{ExternalCompleter}; export func Main(): i32 suspends always { use producer = ExternalCompleter[i32].Create(); use operation = producer.Complete(42); return await operation.Await(); }"
+                "module Main; import Std.Runtime.{ExternalCompleter}; export func Main(): i32 { use producer = ExternalCompleter[i32].Create(); use operation = producer.Complete(42); return await operation.Await(); }"
 
         Assert.Equal(42, result)
 
@@ -61,16 +66,7 @@ type RuntimeOperationTests() =
         let result =
             buildAndRun
                 "select-source-order"
-                "module Main; import Std.Runtime.{Operation, Select}; export func Main(): i32 suspends always { use first = Operation[i32].Completed(42); use second = Operation[i32].Completed(7); use selected = await Select.Two(take first, take second); let outcome = selected.Outcome; selected.Abandon(); return match outcome { .First(value) => value, .Second(value) => value, .DeadlineElapsed => 0, }; }"
-
-        Assert.Equal(42, result)
-
-    [<Fact>]
-    member _.``Select Two observes a ready second operation``() =
-        let result =
-            buildAndRun
-                "select-second-ready"
-                "module Main; import Std.Runtime.{Operation, Select}; export func Main(): i32 suspends always { use first = Operation[i32].Pending(1); use second = Operation[i32].Completed(42); use selected = await Select.Two(take first, take second); let outcome = selected.Outcome; selected.Abandon(); return match outcome { .First(value) => value, .Second(value) => value, .DeadlineElapsed => 0, }; }"
+                "module Main; import Std.Runtime.{ExternalCompleter, Select}; export func Main(): i32 { use firstProducer = ExternalCompleter[i32].Create(); use secondProducer = ExternalCompleter[i32].Create(); use first = firstProducer.Complete(42); use second = secondProducer.Complete(7); use selected = await Select.Two(take first, take second); let outcome = selected.Outcome; selected.Abandon(); return match outcome { .First(value) => value, .Second(value) => value, .DeadlineElapsed => 0, }; }"
 
         Assert.Equal(42, result)
 
@@ -79,9 +75,24 @@ type RuntimeOperationTests() =
         let result =
             buildAndRun
                 "io-buffer-retained"
-                "module Main; import Std.Runtime.{IoBuffer, RuntimeSuspendOnce}; func Run(in: Allocator storage): i32 fails AllocError suspends always { use buffer = IoBuffer.Register(42, in: storage); let capacity = buffer.Capacity(); let ignored = await RuntimeSuspendOnce(0); if capacity == 42 { return 42; } return 0; } export func Main(in: Allocator storage): i32 suspends always { return (await Run(in: storage)) catch { error => 0, }; }"
+                "module Main; import Std.Runtime.{IoBuffer, RuntimeConfig, RuntimeConfigError, RuntimeHost}; func Suspend(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 4); return await RuntimeHost.Run(config, |runtime| 0); } func Run(in: Allocator storage): i32 fails AllocError { use buffer = IoBuffer.Register(42, in: storage); let capacity = buffer.Capacity(); let marker = (await Suspend()) catch { _ => 1, }; if marker == 0 { if capacity == 42 { return 42; } } return 0; } export func Main(in: Allocator storage): i32 { return (await Run(in: storage)) catch { error => 0, }; }"
 
         Assert.Equal(42, result)
+
+    [<Fact>]
+    member _.``Runtime construction and suspension shims stay producer-private``() =
+        let sources =
+            [ "operation-private-constructor",
+              "module Main; import Std.Runtime.{Operation}; export func Main(): i32 { use operation = Operation[i32].Completed(42); return await operation.Await(); }"
+              "child-private-constructor",
+              "module Main; import Std.Runtime.{Child}; export func Main(): i32 { use child = Child[i32,i32].Completed(42); return 0; }"
+              "runtime-private-suspension",
+              "module Main; import Std.Runtime.{RuntimeSuspendOnce}; export func Main(): i32 { return await RuntimeSuspendOnce(42); }" ]
+
+        for name, source in sources do
+            match build name source with
+            | Error _ -> ()
+            | Ok _ -> failwith $"private Runtime construction surface '{name}' was exported"
 
     [<Fact>]
     member _.``Deadline domain mismatch is rejected statically``() =

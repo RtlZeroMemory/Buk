@@ -199,9 +199,7 @@ type HktTests() =
         let bound = source |> Helpers.parse |> Binding.bindModule context |> Helpers.get
 
         let hir =
-            Hir.lower
-                { Module = bound
-                  Main = bound.Functions.Head }
+            Hir.lower { Module = bound; Main = None }
             |> Hir.verifyLibrary builtins
             |> Helpers.get
 

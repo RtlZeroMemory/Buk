@@ -5,7 +5,7 @@ module Std.Sys.Time;
 @callconv(.WinApi) export extern unsafe func QueryPerformanceCounter(Out[i64] ticks): i32 [noalloc];
 @callconv(.WinApi) export extern unsafe func QueryPerformanceFrequency(Out[i64] ticks): i32 [noalloc];
 
-export func WallClockTicks(): i64 [noalloc]
+export func WallClockTicks(): i64
 {
     unsafe "FILETIME is exactly one little-endian 64-bit tick value on Windows x64"
     {
@@ -15,22 +15,22 @@ export func WallClockTicks(): i64 [noalloc]
     }
 }
 
-export func MonotonicTicks(): i64 [noalloc]
+export func MonotonicTicks(): i64
 {
     unsafe "QueryPerformanceCounter initializes the out value on Windows x64"
     {
         let ticks = Out[i64].Create();
-        if QueryPerformanceCounter(ticks) == 0 { return 0; }
+        if QueryPerformanceCounter(ticks) == 0 { panic; }
         return ticks.Take();
     }
 }
 
-export func MonotonicFrequency(): i64 [noalloc]
+export func MonotonicFrequency(): i64
 {
     unsafe "QueryPerformanceFrequency initializes the out value on Windows x64"
     {
         let ticks = Out[i64].Create();
-        if QueryPerformanceFrequency(ticks) == 0 { return 0; }
+        if QueryPerformanceFrequency(ticks) == 0 { panic; }
         return ticks.Take();
     }
 }

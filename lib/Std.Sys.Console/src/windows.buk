@@ -1,10 +1,13 @@
 @link(system)
 module Std.Sys.Console;
 
-@callconv(.WinApi) export extern unsafe func GetStdHandle(i32 kind): i64;
-@callconv(.WinApi) export extern unsafe func WriteFile(i64 handle, Ptr[u8] bytes, u32 count, Out[u32] written, NullableMutPtr[C.Void] overlapped): i32;
+@callconv(.WinApi) export extern unsafe func GetStdHandle(u32 kind): NullableMutPtr[C.Void] [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func GetConsoleMode(NullableMutPtr[C.Void] handle, Out[u32] mode): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func MultiByteToWideChar(u32 codePage, u32 options, Ptr[u8] bytes, i32 byteCount, MutPtr[u16] text, i32 textCount): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func WriteConsoleW(NullableMutPtr[C.Void] handle, Ptr[u16] text, u32 count, Out[u32] written, NullableMutPtr[C.Void] reserved): i32 [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func WriteFile(NullableMutPtr[C.Void] handle, Ptr[u8] bytes, u32 count, Out[u32] written, NullableMutPtr[C.Void] overlapped): i32 [noalloc, no_panic, no_trap];
 
-func WriteHandle(i32 kind, Span[u8] bytes): bool
+func WriteFileHandle(NullableMutPtr[C.Void] handle, Span[u8] bytes): bool
 {
     if bytes.Count() == 0
     {
@@ -12,7 +15,6 @@ func WriteHandle(i32 kind, Span[u8] bytes): bool
     }
     unsafe "the byte span stays live for every synchronous Windows write"
     {
-        let handle = GetStdHandle(kind);
         var offset: usize = 0;
         while offset < bytes.Count()
         {
@@ -32,17 +34,84 @@ func WriteHandle(i32 kind, Span[u8] bytes): bool
     }
 }
 
+func WriteTextHandle(u32 kind, StringView text): bool
+{
+    let bytes = text.AsBytes();
+    if bytes.Count() == 0 { return true; }
+    unsafe "StringView is valid UTF-8 and each bounded conversion and console write completes synchronously"
+    {
+        let handle = GetStdHandle(kind);
+        let mode = Out[u32].Create();
+        if GetConsoleMode(handle, mode) == 0 { return WriteFileHandle(handle, bytes); }
+        var offset: usize = 0;
+        while offset < bytes.Count()
+        {
+            var end = offset + 4096;
+            if end > bytes.Count() { end = bytes.Count(); }
+            if end < bytes.Count()
+            {
+                var next = bytes.AsPointer().Offset(end).Read();
+                var split = true;
+                while split
+                {
+                    if end == offset
+                    {
+                        split = false;
+                    }
+                    else if next < 128
+                    {
+                        split = false;
+                    }
+                    else if next >= 192
+                    {
+                        split = false;
+                    }
+                    else
+                    {
+                        end = end - 1;
+                        next = bytes.AsPointer().Offset(end).Read();
+                    }
+                }
+            }
+            if end == offset { return false; }
+            let byteCount = end - offset;
+            var wide: [u16; 4096] = [0; 4096];
+            let converted = MultiByteToWideChar(65001, 8, bytes.AsPointer().Offset(offset), i32.Truncate(u32.Truncate(byteCount)), wide.AsMutableSpan().AsPointer(), 4096);
+            if converted <= 0 { return false; }
+            let convertedStorage: [i32; 1] = [converted];
+            let convertedCount = convertedStorage.AsSpan().AsPointer().Reinterpret[u32]().Read();
+            var writtenCount: u32 = 0;
+            while writtenCount < convertedCount
+            {
+                let written = Out[u32].Create();
+                if WriteConsoleW(handle, wide.AsSpan().AsPointer().Offset(usize.From(writtenCount)), convertedCount - writtenCount, written, NullableMutPtr[C.Void].Null()) == 0
+                {
+                    return false;
+                }
+                let count = written.Take();
+                if count == 0 { return false; }
+                writtenCount = writtenCount + count;
+            }
+            offset = end;
+        }
+        return true;
+    }
+}
+
 export func WriteStandardError(StringView text): bool
 {
-    return WriteHandle(-12, text.AsBytes());
+    return WriteTextHandle(4294967284, text);
 }
 
 export func WriteStandardOutput(StringView text): bool
 {
-    return WriteHandle(-11, text.AsBytes());
+    return WriteTextHandle(4294967285, text);
 }
 
 export func WriteStandardOutputBytes(Span[u8] bytes): bool
 {
-    return WriteHandle(-11, bytes);
+    unsafe "GetStdHandle returns the borrowed process standard-output handle"
+    {
+        return WriteFileHandle(GetStdHandle(4294967285), bytes);
+    }
 }

@@ -235,25 +235,39 @@ func AppendQuoted(change List[u16] units, NativeTextView text)
         {
             fail ProcessError.Native(spawned.Error);
         }
-        return ChildProcess { Value: spawned.Handle };
+        return ChildProcess { Value: ChildProcessState {
+            Handle: take spawned.Handle,
+            Completed: false,
+            ExitCode: 0
+        } };
     }
 }
 
-@move_only @must_drop export opaque ChildProcess: NativeProcessHandle
+struct ChildProcessState
 {
-    export func Wait(self): i32 fails ProcessError
+    NativeProcessHandle Handle;
+    bool Completed;
+    i32 ExitCode;
+}
+
+@move_only @must_drop export opaque ChildProcess: ChildProcessState
+{
+    export func Wait(change self): i32 fails ProcessError
     {
-        let waited = WaitProcess(self.Value);
+        if self.Value.Completed { return self.Value.ExitCode; }
+        let waited = WaitProcess(self.Value.Handle);
         if waited.Error != 0
         {
             fail ProcessError.Native(waited.Error);
         }
-        return waited.ExitCode;
+        self.Value.ExitCode = waited.ExitCode;
+        self.Value.Completed = true;
+        return self.Value.ExitCode;
     }
 
     @cleanup export func Close(take self)
     {
-        CloseProcess(self.Value);
+        if !self.Value.Completed { CloseProcess(self.Value.Handle); }
     }
 }
 
@@ -263,7 +277,7 @@ export view struct CStr
 {
     Span[u8] Bytes;
 
-    export unsafe func AsPointer(self): Ptr[C.Char] [noalloc, no_panic, no_trap]
+    export unsafe func AsPointer(self): Ptr[C.Char]
     {
         unsafe "CString storage remains live and the terminator is included"
         {
@@ -313,7 +327,7 @@ conform CStringError to From[AllocError]
         return NativePathArg { Value: take units };
     }
 
-    export unsafe func AsPointer(self): Ptr[C.Void] [noalloc, no_panic, no_trap]
+    export unsafe func AsPointer(self): Ptr[C.Void]
     {
         unsafe "NativePathArg owns terminated target-native storage for this call"
         {
@@ -511,9 +525,10 @@ export opaque DirectoryEntry: DirectoryEntryValue
         {
             fail FileError.Native(opened.Error);
         }
+        let data = opened.Data;
         return Directory
         {
-            Value: DirectoryState { Handle: opened.Handle, Data: opened.Data, Pending: true },
+            Value: DirectoryState { Data: data, Pending: true, Handle: take opened.Handle },
         };
     }
 

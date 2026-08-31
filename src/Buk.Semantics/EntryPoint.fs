@@ -48,4 +48,4 @@ module EntryPoint =
                           module'
                           main.Origin
                           "Main typed failure requires the later Startup failure policy" ]
-            | [ main ] -> Ok { Module = module'; Main = main }
+            | [ main ] -> Ok { Module = module'; Main = Some main }

@@ -16,6 +16,28 @@ module internal Helpers =
         | Ok value -> value
         | Error problem -> failwithf "expected success, got %A" problem
 
+    let syncAuthorityPackages =
+        [ "Buk.Std.Sync"
+          "Buk.Std.Sys.Sync.Mutex"
+          "Buk.Std.Sys.Sync.RwLock"
+          "Buk.Std.Sys.Threading" ]
+
+    let runtimeAuthorityPackages =
+        [ yield! syncAuthorityPackages
+          "Buk.Std.Runtime"
+          "Buk.Std.Sys.Scheduling"
+          "Buk.Std.Sys.Time" ]
+
+    let platformAuthorityPackages =
+        [ "Buk.Std.Sys.Arguments"
+          "Buk.Std.Sys.Console"
+          "Buk.Std.Sys.Environment"
+          "Buk.Std.Sys.Files"
+          "Buk.Std.Sys.Process"
+          "Buk.Std.Sys.Time" ]
+
+    let threadAuthorityPackages = "Buk.Std.Thread" :: runtimeAuthorityPackages
+
     let source (text: string) =
         Text.admit (SourceFileId.create 1) (Encoding.UTF8.GetBytes text) |> get
 

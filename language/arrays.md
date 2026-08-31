@@ -233,7 +233,7 @@ export opaque SmallList[T, const N: usize]
     export func Remove(change self, usize index): Option[T];
     export func Clear(change self);
     export func Drain(change self,
-        scoped no_panic no_trap func take(T) consumer);
+        func take consumer(T) [no_panic, no_trap]);
     export func AsSpan(self): Span[T];
     export func AsMutableSpan(change self): MutableSpan[T];
     export func Iter(self): opaque Iterator;
@@ -272,7 +272,7 @@ export opaque OwnedArray[T]
 {
     export func Create(
         usize count,
-        scoped func(usize): T initialize,
+        func initialize(usize): T,
         in: Allocator storage,
         using Discharge[T] discharge,
     ): OwnedArray[T] fails AllocError;

@@ -68,8 +68,11 @@ module Program =
                 Console.WriteLine path
                 0
             | Error failure -> printFailure failure
-        | [| "ffi"; "authorize"; manifest |] ->
-            match Service.authorizeRawFfi manifest with
+        | values when values.Length >= 4 && values[0] = "authority" && values[1] = "grant" ->
+            let manifest = values[2]
+            let packages = values[3..] |> Array.toList
+
+            match Service.grantResolvedAuthority manifest packages with
             | Ok path ->
                 Console.WriteLine path
                 0
@@ -91,7 +94,7 @@ module Program =
             |> printResult
         | _ ->
             Console.Error.WriteLine(
-                "usage: bukc build [--locked] <buk.toml> --out <directory> | bukc resolve <buk.toml> | bukc package <buk.toml> --out <archive.zip> | bukc emit <hir|mir|llvm|c-header> <buk.toml> | bukc ffi bindgen <header> --module <name> --link <dependency> --out <file> | bukc ffi authorize <buk.toml> | bukc ffi verify <buk.toml> | bukc unsafe-map [--json] <buk.toml> | bukc explain <borrow|ffi|concurrency> <buk.toml> | bukc concurrency-map <buk.toml> | bukc facts <check|allocation|borrow|iterator|ownership|failure|concurrency|test> <buk.toml>"
+                "usage: bukc build [--locked] <buk.toml> --out <directory> | bukc resolve <buk.toml> | bukc package <buk.toml> --out <archive.zip> | bukc emit <hir|mir|llvm|c-header> <buk.toml> | bukc ffi bindgen <header> --module <name> --link <dependency> --out <file> | bukc authority grant <buk.toml> <package>... | bukc ffi verify <buk.toml> | bukc unsafe-map [--json] <buk.toml> | bukc explain <borrow|ffi|concurrency> <buk.toml> | bukc concurrency-map <buk.toml> | bukc facts <check|allocation|borrow|iterator|ownership|failure|concurrency|test> <buk.toml>"
             )
 
             2

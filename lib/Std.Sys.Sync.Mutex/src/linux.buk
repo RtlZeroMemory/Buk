@@ -1,17 +1,25 @@
 @link(system)
 module Std.Sys.Sync.Mutex;
 
-@callconv(.C) export extern unsafe func pthread_mutex_init(MutPtr[u8] mutex, NullablePtr[C.Void] attributes): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func pthread_mutex_lock(MutPtr[u8] mutex): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func pthread_mutex_trylock(MutPtr[u8] mutex): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func pthread_mutex_unlock(MutPtr[u8] mutex): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func pthread_mutex_destroy(MutPtr[u8] mutex): i32 [noalloc, no_panic, no_trap];
-@callconv(.C) export extern unsafe func malloc(C.Size size): NullableMutPtr[C.Void];
-@callconv(.C) export extern unsafe func free(MutPtr[C.Void] memory): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_mutex_init(MutPtr[u8] mutex, NullablePtr[C.Void] attributes): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_mutex_lock(MutPtr[u8] mutex): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_mutex_trylock(MutPtr[u8] mutex): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_mutex_unlock(MutPtr[u8] mutex): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func pthread_mutex_destroy(MutPtr[u8] mutex): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func malloc(C.Size size): NullableMutPtr[C.Void];
+export extern unsafe func free(MutPtr[C.Void] memory): C.Void [noalloc, no_panic, no_trap];
 
 // x86_64 glibc pthread_mutex_t is 40 bytes. This module is selected only for
 // the exact x86_64-unknown-linux-gnu target declared by its package manifest.
 struct NativeMutexStorage { MutPtr[u8] Address; bool Live; }
+
+export union NativeMutexAcquire
+{
+    Acquired,
+    Abandoned,
+    Busy,
+    Failed(i32),
+}
 
 export opaque NativeMutex: NativeMutexStorage
 {
@@ -34,23 +42,28 @@ export opaque NativeMutex: NativeMutexStorage
         }
     }
 
-    export func Lock(self): bool [noalloc, no_panic, no_trap]
+    export func Lock(self): NativeMutexAcquire
     {
         unsafe "the live pthread mutex remains owned by self while pthread_mutex_lock blocks"
         {
-            return pthread_mutex_lock(self.Value.Address) == 0;
+            let result = pthread_mutex_lock(self.Value.Address);
+            if result == 0 { return NativeMutexAcquire.Acquired; }
+            return NativeMutexAcquire.Failed(result);
         }
     }
 
-    export func TryLock(self): bool [noalloc, no_panic, no_trap]
+    export func TryLock(self): NativeMutexAcquire
     {
         unsafe "pthread_mutex_trylock probes the live mutex without blocking"
         {
-            return pthread_mutex_trylock(self.Value.Address) == 0;
+            let result = pthread_mutex_trylock(self.Value.Address);
+            if result == 0 { return NativeMutexAcquire.Acquired; }
+            if result == 16 { return NativeMutexAcquire.Busy; }
+            return NativeMutexAcquire.Failed(result);
         }
     }
 
-    export func Unlock(self): bool [noalloc, no_panic, no_trap]
+    export func Unlock(self): bool
     {
         unsafe "the calling thread owns the live pthread mutex"
         {
@@ -58,18 +71,18 @@ export opaque NativeMutex: NativeMutexStorage
         }
     }
 
-    export unsafe func CloseInPlace(change self) [noalloc, no_panic, no_trap]
+    export unsafe func CloseInPlace(change self): bool
     {
         if self.Value.Live
         {
             unsafe "pthread_mutex_destroy consumes the initialized mutex state exactly once"
             {
-                pthread_mutex_destroy(self.Value.Address);
+                if pthread_mutex_destroy(self.Value.Address) != 0 { return false; }
                 free(self.Value.Address.Reinterpret[C.Void]());
                 self.Value.Live = false;
             }
         }
-        return;
+        return true;
     }
 
 }

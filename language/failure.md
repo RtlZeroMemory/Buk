@@ -39,7 +39,10 @@ Attempt materializes a native edge:
 
 Try re-enters control from Result data and obeys Copy/Take:
 
-    let config = try take stored;
+    let config = try stored;
+
+`try` itself consumes a non-Copy Result container; a Copy Result remains
+available. The obsolete `try take` spelling is rejected.
 
 Result is data for fields, messages, batches, child outcomes, and delayed
 handling. Option is presence/absence and never joins failure propagation.

@@ -117,6 +117,113 @@ type SharedWeakTests() =
         | Ok _ -> failwith "final Shared release overlapped a live View"
 
     [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "MIR")>]
+    member _.``MIR pairs Shared and Weak release with their exact owner``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            "module Main; struct Cell { i32 Value; } func ReleaseShared(take Shared[Cell] value) { value.Release(); return; } func ReleaseWeak(take Weak[Cell] value) { value.Release(); return; } export func Main(): i32 { return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let forge fromOperation toOperation (body: UncheckedMir) =
+            let mutable changed = false
+
+            let functions =
+                body.Functions
+                |> List.map (fun function' ->
+                    { function' with
+                        Blocks =
+                            function'.Blocks
+                            |> List.map (fun block ->
+                                { block with
+                                    Instructions =
+                                        block.Instructions
+                                        |> List.map (function
+                                            | MirEvaluate({ Kind = MirUnary(operation, operand) } as value) when
+                                                operation = fromOperation
+                                                ->
+                                                changed <- true
+
+                                                MirEvaluate
+                                                    { value with
+                                                        Kind = MirUnary(toOperation, operand) }
+                                            | instruction -> instruction) }) })
+
+            Assert.True(changed)
+            { body with Functions = functions }
+
+        for fromOperation, toOperation in [ MirSharedRelease, MirWeakRelease; MirWeakRelease, MirSharedRelease ] do
+            match Pipeline.tryAdmitSemanticGenericUnchecked (forge fromOperation toOperation) generic with
+            | Error problem -> Assert.Contains("MIR081", problem)
+            | Ok _ -> failwith "forged Shared/Weak release owner was admitted"
+
+    [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "Semantics"); Trait("Category", "MIR")>]
+    member _.``owner release is noalloc but neither pure nor nonblocking``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let bound =
+            "module Main; struct Cell { i32 Value; } func Release(take Shared[Cell] value) { value.Release(); return; } export func Main(): i32 { return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let release =
+            bound.Functions |> List.find (fun function' -> function'.Name = "Release")
+
+        Assert.True(release.NoAlloc)
+        Assert.False(release.Pure)
+        Assert.False(release.NonBlocking)
+
+        let hir =
+            bound |> EntryPoint.validateExecutable builtins |> Helpers.get |> Hir.lower
+
+        let forgedHir =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = release.FunctionId then
+                            { body with
+                                Pure = true
+                                NoAlloc = true
+                                NonBlocking = true }
+                        else
+                            body) }
+
+        match Hir.verify builtins forgedHir with
+        | Error problem -> Assert.Contains("HIR051", problem)
+        | Ok _ -> failwith "HIR admitted false release effect ceilings"
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        match
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        Functions =
+                            body.Functions
+                            |> List.map (fun function' ->
+                                if function'.FunctionId = release.FunctionId then
+                                    { function' with
+                                        Pure = true
+                                        NoAlloc = true
+                                        NonBlocking = true }
+                                else
+                                    function') })
+                generic
+        with
+        | Error problem -> Assert.Contains("MIR059", problem)
+        | Ok _ -> failwith "MIR admitted false release effect ceilings"
+
+    [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "MIR")>]
     member _.``refcount acquisition uses a checked Panic edge with armed cleanup``() =
         let checkedOperations ready =
             let body = Pipeline.value ready
@@ -138,6 +245,9 @@ type SharedWeakTests() =
                         (block.Instructions
                          |> List.exists (function
                              | MirEvaluate { Kind = MirCall(target, _) } -> Set.contains target cleanups
+                             | MirEvaluate { Kind = MirUnary((MirSharedRelease | MirWeakRelease),
+                                                             { Kind = MirTransfer(true, None, { Kind = MirLoadLocal _ }) }) } ->
+                                 true
                              | _ -> false))
                         || (match block.Terminator with
                             | Some(MirGoto next) -> callsCleanup (Set.add blockId visiting) next
@@ -240,7 +350,7 @@ type SharedWeakTests() =
 
         try
             let bound =
-                "module SharedApi; export struct Cell { i32 Value; } export func Read(Shared[Cell] value): i32 { return value.Get().Value; } export func Downgrade(Shared[Cell] value): Weak[Cell] { return value.Downgrade(); }"
+                "module SharedApi; export struct Cell { i32 Value; } @must_drop export struct Payload { i32 Value; @cleanup export func Close(take self) [noalloc, no_panic, no_trap] { return; } } export func Read(Shared[Cell] value): i32 { return value.Get().Value; } export func Downgrade(Shared[Cell] value): Weak[Cell] { return value.Downgrade(); }"
                 |> Helpers.parse
                 |> Binding.bindModule context
                 |> Helpers.get
@@ -252,6 +362,11 @@ type SharedWeakTests() =
             let cellKey =
                 preliminary.Declarations |> List.find (_.Name >> (=) "Cell") |> _.DeclarationKey
 
+            let payloadKey =
+                preliminary.Declarations
+                |> List.find (_.Name >> (=) "Payload")
+                |> _.DeclarationKey
+
             let overlay =
                 Projection.publicAbiTypeKeys
                     preliminary.Declarations
@@ -260,7 +375,7 @@ type SharedWeakTests() =
                 |> Set.toList
                 |> List.map (fun key ->
                     key,
-                    if key = cellKey then
+                    if key = cellKey || key = payloadKey then
                         { Size = 4; Alignment = 4 }
                     else
                         { Size = 8; Alignment = 8 })
@@ -299,5 +414,27 @@ type SharedWeakTests() =
                     | MirShared _ -> true
                     | _ -> false
             )
+
+            for sourceFile, source in
+                [ 93,
+                  "module Main; func Drop(take Shared[Payload] value) { value.Release(); return; } export func Main(): i32 { return 42; }"
+                  94,
+                  "module Main; func Make(in: Allocator storage): Box[Payload] fails AllocError { let value = Box[Payload].Create(Payload { Value: 42 }); return value; } export func Main(in: Allocator storage): i32 { return 42; }" ] do
+                let payloadConsumer =
+                    Service.compileSourceFreeConsumer
+                        target
+                        (SourceFileId.create sourceFile)
+                        (Encoding.UTF8.GetBytes source)
+                        [ payloadKey ]
+                        dependency
+                    |> Helpers.get
+
+                let body = Pipeline.value payloadConsumer.Mir
+                let payload = body.Types |> List.find (_.Name >> (=) "Payload")
+
+                Assert.Contains(
+                    body.ImportedFunctions,
+                    fun function' -> function'.IsCleanup && function'.OwnerTypeId = Some payload.TypeId
+                )
         finally
             Directory.Delete(root, true)

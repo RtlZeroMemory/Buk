@@ -13,6 +13,8 @@ param(
 
     [string] $Manifest,
 
+    [string[]] $Package,
+
     [string] $Output,
 
     [ValidateSet('S0', 'S1')]
@@ -250,7 +252,7 @@ function Get-TruthErrors([string] $Root = $script:RepositoryRoot) {
 
     $activeFeatures = @($project.features.PSObject.Properties | Where-Object Value -EQ 'implementation-active')
     if ($null -eq $project.activeGoal -and $activeFeatures.Count -gt 0) { $errors.Add('active feature exists while activeGoal is null') }
-    if ($null -ne $project.activeGoal -and $activeFeatures.Count -ne 1) { $errors.Add('activeGoal requires exactly one implementation-active feature') }
+    if ($null -ne $project.activeGoal -and $activeFeatures.Count -eq 0) { $errors.Add('activeGoal requires at least one implementation-active feature') }
     foreach ($feature in $activeFeatures) {
         $matchingCapabilityIds = @("lang.$($feature.Name)", "std.$($feature.Name)")
         if (@($matchingCapabilityIds | Where-Object { $_ -in $capabilityIds }).Count -eq 0) {
@@ -399,7 +401,8 @@ function Test-Harness {
     Assert-SelfTestDetection 'duplicate vocabulary state' 'vocabulary is not canonical' { param($r) $p=Join-Path $r 'status/project-state.json'; $j=Read-Json $p; $j.statusVocabulary[1]=$j.statusVocabulary[0]; Write-TestJson $p $j }
     Assert-SelfTestDetection 'ready blocker' 'has blockers' { param($r) $p=Join-Path $r 'status/language-capabilities.json'; $j=Read-Json $p; $j.capabilities[0].state='ready'; $j.capabilities[0].blockers=@('blocked'); Write-TestJson $p $j }
     Assert-SelfTestDetection 'validated evidence' 'has no evidence' { param($r) $p=Join-Path $r 'status/language-capabilities.json'; $j=Read-Json $p; $j.capabilities[0].state='validated'; $j.capabilities[0].evidence=@(); Write-TestJson $p $j }
-    Assert-SelfTestDetection 'missing active feature capability' 'has no corresponding capability row' { param($r) $p=Join-Path $r 'status/language-capabilities.json'; $j=Read-Json $p; $j.capabilities=@($j.capabilities | Where-Object id -NE 'lang.advanced-concurrency'); Write-TestJson $p $j }
+    Assert-SelfTestDetection 'active goal without active feature' 'requires at least one implementation-active feature' { param($r) $p=Join-Path $r 'status/project-state.json'; $j=Read-Json $p; $j.features.PSObject.Properties | Where-Object Value -EQ 'implementation-active' | ForEach-Object { $_.Value='implemented' }; Write-TestJson $p $j }
+    Assert-SelfTestDetection 'missing active feature capability' 'has no corresponding capability row' { param($r) $p=Join-Path $r 'status/language-capabilities.json'; $j=Read-Json $p; $j.capabilities=@($j.capabilities | Where-Object id -NE 'lang.borrow-finish'); Write-TestJson $p $j }
     Assert-SelfTestDetection 'stale project path' 'stale path' { param($r) Set-Content -LiteralPath (Join-Path $r 'stale.md') -Value ('roadmap/' + 'project-state.json') }
     Assert-SelfTestDetection 'stale docs path' 'stale path' { param($r) Set-Content -LiteralPath (Join-Path $r 'stale.md') -Value ('docs/' + 'status/project-state.json') }
     Assert-SelfTestDetection 'missing global' 'missing global.json' { param($r) Remove-Item -LiteralPath (Join-Path $r 'global.json') } -Doctor
@@ -751,8 +754,10 @@ try {
             Invoke-BukCompiler @('package', $Manifest, '--out', $Output)
         }
         'ffi-authorize' {
-            if (-not $Manifest) { throw 'ffi-authorize requires -Manifest <buk.toml>' }
-            Invoke-BukCompiler @('ffi', 'authorize', $Manifest)
+            if (-not $Manifest -or -not $Package) {
+                throw 'ffi-authorize requires -Manifest <buk.toml> -Package <name>[,<name>...]'
+            }
+            Invoke-BukCompiler (@('authority', 'grant', $Manifest) + $Package)
         }
         'concurrency-map' {
             if (-not $Manifest) { throw 'concurrency-map requires -Manifest <buk.toml>' }

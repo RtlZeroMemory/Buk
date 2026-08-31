@@ -1,8 +1,11 @@
 # Phase 6 Async Core closure
 
-Phase 6 is validated for `x86_64-pc-windows-msvc` on the Windows native host.
-The publication profile remains `stdlib-core`; its ignored receipt is written to
-`.buk/receipts/stdlib-core/<tracked-content-digest>.json`.
+The Phase-6 receipt validated its published tracked-content checkpoint for
+`x86_64-pc-windows-msvc`; it does not validate the current tree. The
+inference-first compiler and Std inputs have since reopened this capability, so
+Async Core is implementation-active until its canonical containment surface is
+settled and new terminal evidence exists. The sections below describe the
+historical checkpoint and must not be read as current machine truth.
 
 ## Delivered surface
 

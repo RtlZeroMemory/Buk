@@ -70,7 +70,7 @@ module private ProjectionFixture =
         Buffer.BlockCopy(Encoding.ASCII.GetBytes newText, 0, bytes, index, newText.Length)
         bytes
 
-    let cohort = "buk-0.1|projection-6|generic-ir-1|relation-1"
+    let cohort = "buk-0.1|projection-7|generic-ir-4|relation-1"
     let package = key "model"
     let moduleKey = key "model.core"
     let cell = key "model.core/cell"
@@ -123,16 +123,20 @@ module private ProjectionFixture =
             cohort
             [ { DefinitionKey = map
                 GenericParameters = []
+                GenerativeParameter = None
                 Constraints = []
                 Parameters = []
                 ResultType = key "buk.builtin/i32"
                 FailureType = None
                 IsCleanup = false
+                UnsafeCallerObligation = false
+                ConcurrencyPrimitive = None
                 Pure = false
                 NoAlloc = false
                 NonBlocking = false
                 MayPanic = false
                 MayTrap = false
+                ActualExecution = DirectContract
                 Execution = DirectContract
                 Relations = []
                 LockOrder = LockOrderSummary.empty
@@ -140,16 +144,20 @@ module private ProjectionFixture =
                 Body = genericCallReturn privateMap }
               { DefinitionKey = privateMap
                 GenericParameters = []
+                GenerativeParameter = None
                 Constraints = []
                 Parameters = []
                 ResultType = key "buk.builtin/i32"
                 FailureType = None
                 IsCleanup = false
+                UnsafeCallerObligation = false
+                ConcurrencyPrimitive = None
                 Pure = false
                 NoAlloc = false
                 NonBlocking = false
                 MayPanic = false
                 MayTrap = false
+                ActualExecution = DirectContract
                 Execution = DirectContract
                 Relations = []
                 LockOrder = LockOrderSummary.empty
@@ -233,6 +241,7 @@ module private ProjectionFixture =
             Shape =
               FunctionDeclaration
                   { GenericParameters = []
+                    GenerativeParameter = None
                     Constraints = []
                     IsCleanup = false
                     HasReceiver = true
@@ -253,6 +262,9 @@ module private ProjectionFixture =
                     CExported = false
                     Ffi = None
                     UnsafeCallerObligation = false
+                    CompilerPrimitive = None
+                    ConcurrencyPrimitive = None
+                    RuntimeLinkRole = None
                     Accesses = []
                     LockOrder = LockOrderSummary.empty
                     TakeFailureDispositions = [] }
@@ -266,6 +278,7 @@ module private ProjectionFixture =
             Shape =
               FunctionDeclaration
                   { GenericParameters = []
+                    GenerativeParameter = None
                     Constraints = []
                     IsCleanup = false
                     HasReceiver = false
@@ -282,6 +295,9 @@ module private ProjectionFixture =
                     CExported = false
                     Ffi = None
                     UnsafeCallerObligation = false
+                    CompilerPrimitive = None
+                    ConcurrencyPrimitive = None
+                    RuntimeLinkRole = None
                     Accesses = []
                     LockOrder = LockOrderSummary.empty
                     TakeFailureDispositions = [] }
@@ -327,6 +343,1057 @@ module private ProjectionFixture =
             Directory.Delete(root, true)
 
 type ProjectionCoreTests() =
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Callable")>]
+    member _.``callable stable identity includes noalloc``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            Text.admit
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes
+                    "module Model.Callables; export func Broad(func action(): i32): i32 { return 0; } export func Tight(func action(): i32 [noalloc]): i32 { return 0; } export func Foreign(extern(\"c\") unsafe func(i32): i32 action): i32 { return 0; }")
+            |> ProjectionFixture.get
+            |> Parser.parse
+            |> Binding.bindModule context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let parameterType name =
+            projected.Declarations
+            |> List.find (fun declaration -> declaration.Name = name)
+            |> _.Shape
+            |> function
+                | FunctionDeclaration function' -> function'.Parameters.Head.TypeKey
+                | _ -> failwith "expected function declaration"
+
+        let broad = parameterType "Broad"
+        let tight = parameterType "Tight"
+        let foreign = parameterType "Foreign"
+        Assert.NotEqual(broad, tight)
+
+        for key in [ broad; tight ] do
+            let declaration = projected.Declarations |> List.find (_.DeclarationKey >> (=) key)
+            Assert.Equal("buk.structural", StableKey.value declaration.ModuleKey)
+            Assert.StartsWith("buk.structural/type/callable/", StableKey.value key)
+
+        Assert.StartsWith("buk.structural/type/c-function/", StableKey.value foreign)
+
+        let forgedDeclarations =
+            projected.Declarations
+            |> List.map (fun declaration ->
+                if declaration.DeclarationKey = tight then
+                    match declaration.Shape with
+                    | TypeDeclaration type' ->
+                        match type'.Kind with
+                        | CallableTypeContract(unsafeCallerObligation,
+                                               scoped,
+                                               escaping,
+                                               noAlloc,
+                                               nonBlocking,
+                                               noPanic,
+                                               noTrap,
+                                               invocation,
+                                               modes,
+                                               parameters,
+                                               result,
+                                               failure,
+                                               execution) ->
+                            { declaration with
+                                Shape =
+                                    TypeDeclaration
+                                        { type' with
+                                            Kind =
+                                                CallableTypeContract(
+                                                    unsafeCallerObligation,
+                                                    scoped,
+                                                    escaping,
+                                                    noAlloc,
+                                                    not nonBlocking,
+                                                    noPanic,
+                                                    noTrap,
+                                                    invocation,
+                                                    modes,
+                                                    parameters,
+                                                    result,
+                                                    failure,
+                                                    execution
+                                                ) } }
+                        | _ -> failwith "expected callable type"
+                    | _ -> failwith "expected callable declaration"
+                else
+                    declaration)
+
+        let reject name declarations =
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-{name}-identity-{Guid.NewGuid():N}.bki")
+
+            try
+                match
+                    Projection.emit
+                        ProjectionFixture.trust
+                        path
+                        { projected with
+                            Declarations = declarations }
+                with
+                | Error(VerificationFailed message) -> Assert.Contains("BKI201", message)
+                | result -> failwithf "expected forged structural identity rejection, got %A" result
+            finally
+                if File.Exists path then
+                    File.Delete path
+
+        reject "callable" forgedDeclarations
+
+        let forgedForeignDeclarations =
+            projected.Declarations
+            |> List.map (fun declaration ->
+                if declaration.DeclarationKey = foreign then
+                    match declaration.Shape with
+                    | TypeDeclaration({ Kind = CFunctionPointerContract(convention, _, result) } as type') ->
+                        { declaration with
+                            Shape =
+                                TypeDeclaration
+                                    { type' with
+                                        Kind =
+                                            CFunctionPointerContract(
+                                                convention,
+                                                [ ProjectionFixture.key "buk.builtin/u32" ],
+                                                result
+                                            ) } }
+                    | _ -> failwith "expected C function pointer declaration"
+                else
+                    declaration)
+
+        reject "c-function" forgedForeignDeclarations
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "AdvancedConcurrency")>]
+    member _.``authenticated primitive contracts round-trip and generic mismatches fail closed``() =
+        let input = ProjectionFixture.input ()
+
+        let nextContract =
+            input.Declarations
+            |> List.find (_.DeclarationKey >> (=) ProjectionFixture.next)
+            |> _.Shape
+            |> function
+                | FunctionDeclaration contract -> contract
+                | _ -> failwith "expected callable contract"
+
+        let parkKey = ProjectionFixture.key "model.core/park"
+        let acquireKey = ProjectionFixture.key "model.core/cell/member/Acquire"
+
+        let park =
+            { DeclarationKey = parkKey
+              ConstructorParameters = []
+              ModuleKey = ProjectionFixture.moduleKey
+              Name = "Park"
+              Shape =
+                FunctionDeclaration
+                    { nextContract with
+                        HasReceiver = false
+                        Parameters = []
+                        ActualExecution = SuspendingContract
+                        Execution = SuspendingContract
+                        CompilerPrimitive = Some SuspendExecution
+                        ConcurrencyPrimitive = None }
+              Relations = []
+              GenericCapsule = None
+              CodeSymbol = Some(Projection.codeSymbol parkKey) }
+
+        let lockKey = ProjectionFixture.key "model.core/cell/member/GenericLock"
+
+        let acquire =
+            { DeclarationKey = acquireKey
+              ConstructorParameters = []
+              ModuleKey = ProjectionFixture.moduleKey
+              Name = "Acquire"
+              Shape =
+                FunctionDeclaration
+                    { nextContract with
+                        CompilerPrimitive = None
+                        ConcurrencyPrimitive = Some MutexAcquire }
+              Relations = []
+              GenericCapsule = None
+              CodeSymbol = Some(Projection.codeSymbol acquireKey) }
+
+        let lockDefinition primitive =
+            { DefinitionKey = lockKey
+              GenericParameters = []
+              GenerativeParameter = None
+              Constraints = []
+              Parameters = nextContract.Parameters
+              ResultType = nextContract.ResultType
+              FailureType = None
+              IsCleanup = false
+              UnsafeCallerObligation = false
+              ConcurrencyPrimitive = Some primitive
+              Pure = false
+              NoAlloc = false
+              NonBlocking = false
+              MayPanic = false
+              MayTrap = false
+              ActualExecution = DirectContract
+              Execution = DirectContract
+              Relations = []
+              LockOrder = LockOrderSummary.empty
+              TakeFailureDispositions = []
+              Body = ProjectionFixture.genericReturn 0 }
+
+        let lockCapsule primitive =
+            Projection.executableGenericCapsule
+                lockKey
+                (ProjectionFixture.key "model.core/cell/member/GenericLock.body")
+                []
+                []
+                ProjectionFixture.cohort
+                [ lockDefinition primitive ]
+                []
+
+        let capsule = lockCapsule MutexAcquire
+
+        let lock =
+            { DeclarationKey = lockKey
+              ConstructorParameters = []
+              ModuleKey = ProjectionFixture.moduleKey
+              Name = "GenericLock"
+              Shape =
+                FunctionDeclaration
+                    { nextContract with
+                        CompilerPrimitive = None
+                        ConcurrencyPrimitive = Some MutexAcquire }
+              Relations = []
+              GenericCapsule = Some capsule.Hash
+              CodeSymbol = None }
+
+        let declarations = input.Declarations @ [ park; acquire; lock ]
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-primitive-projection-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        try
+            let path = Path.Combine(root, "primitive.bki")
+
+            Projection.emit
+                ProjectionFixture.trust
+                path
+                { input with
+                    Declarations = declarations
+                    Generics = input.Generics @ [ capsule ] }
+            |> ProjectionFixture.get
+            |> ignore
+
+            let compilation =
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    path
+                |> ProjectionFixture.get
+                |> Service.compileSourceFree [ parkKey; acquireKey; lockKey ]
+                |> ProjectionFixture.get
+
+            let functionContract key =
+                compilation.Contracts
+                |> List.find (_.DeclarationKey >> (=) key)
+                |> _.Shape
+                |> function
+                    | FunctionDeclaration contract -> contract
+                    | _ -> failwith "expected callable contract"
+
+            Assert.Equal(Some SuspendExecution, (functionContract parkKey).CompilerPrimitive)
+            Assert.Equal(Some MutexAcquire, (functionContract acquireKey).ConcurrencyPrimitive)
+
+            Assert.Equal(
+                Some MutexAcquire,
+                compilation.Generics
+                |> List.find (_.DefinitionKey >> (=) lockKey)
+                |> _.Definitions
+                |> List.exactlyOne
+                |> _.ConcurrencyPrimitive
+            )
+
+            let mismatched = lockCapsule RwLockWriteAcquire
+
+            let mismatchedDeclarations =
+                declarations
+                |> List.map (fun declaration ->
+                    if declaration.DeclarationKey = lockKey then
+                        { declaration with
+                            GenericCapsule = Some mismatched.Hash }
+                    else
+                        declaration)
+
+            let mismatchedPath = Path.Combine(root, "mismatched.bki")
+
+            Projection.emit
+                ProjectionFixture.trust
+                mismatchedPath
+                { input with
+                    Declarations = mismatchedDeclarations
+                    Generics = input.Generics @ [ mismatched ] }
+            |> ProjectionFixture.get
+            |> ignore
+
+            match
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    mismatchedPath
+                |> Result.bind (Service.compileSourceFree [ lockKey ])
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI229", message)
+            | other -> failwithf "expected primitive mismatch rejection, got %A" other
+        finally
+            Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "AdvancedConcurrency")>]
+    member _.``generative contracts reject forged public scope metadata``() =
+        let context = SemanticContext.create ()
+        let builtins = SemanticContext.builtins context
+        let package = "model"
+        let invokeAuthority = Ffi.trustedMemberKey package "Main" "Host" "Invoke"
+        let parkAuthority = Ffi.trustedFunctionKey package "Main" "Park"
+
+        let authority =
+            Ffi.grantTrusted
+                true
+                package
+                (Map.ofList
+                    [ invokeAuthority, TrustedRuntimeHostRun
+                      parkAuthority, TrustedSuspendExecution ])
+                "projection generativity receipt"
+            |> ProjectionFixture.get
+
+        let source =
+            "module Main; export opaque Token[C]: i32 { } export opaque Host: i32 { @trusted(runtime-host-run) @generative(C) export func Invoke[C,R](func take body(Token[C]): R): R { await Park(0); return body(Token[C] { Value: 0 }); } } export trusted func Park(i32 value): i32 { return value; } export func Exercise[R](): i32 { return await Host.Invoke(|token| 42); } export func Exercise2[R](): bool { return await Host.Invoke(|token| true); }"
+
+        let bound =
+            Text.admit (SourceFileId.create 702) (Encoding.UTF8.GetBytes source)
+            |> ProjectionFixture.get
+            |> Parser.parse
+            |> Binding.bindPackageModule false package None (Some authority) context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                builtins
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let invoke = projected.Declarations |> List.find (_.Name >> (=) "Invoke")
+        let exercise = projected.Declarations |> List.find (_.Name >> (=) "Exercise")
+        let exercise2 = projected.Declarations |> List.find (_.Name >> (=) "Exercise2")
+
+        let invokeContract =
+            match invoke.Shape with
+            | FunctionDeclaration contract -> contract
+            | _ -> failwith "expected Invoke function contract"
+
+        let marker = invokeContract.GenerativeParameter |> Option.get
+        let carrier = invokeContract.Parameters |> List.exactlyOne
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-generative-projection-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+
+        try
+            let validPath = Path.Combine(root, "valid.bki")
+
+            Projection.emit ProjectionFixture.trust validPath projected
+            |> ProjectionFixture.get
+            |> ignore
+
+            Service.loadSourceFreeDependency
+                ProjectionFixture.verifier
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                validPath
+            |> ProjectionFixture.get
+            |> Service.compileSourceFree [ invoke.DeclarationKey; exercise.DeclarationKey; exercise2.DeclarationKey ]
+            |> ProjectionFixture.get
+            |> ignore
+
+            let exerciseCapsule =
+                projected.Generics
+                |> List.find (_.Hash >> (=) (exercise.GenericCapsule |> Option.get))
+
+            let generativeApplication =
+                Assert.Single(exerciseCapsule.Applications |> List.filter _.GenerativeDomain.IsSome)
+
+            let exercise2Capsule =
+                projected.Generics
+                |> List.find (_.Hash >> (=) (exercise2.GenericCapsule |> Option.get))
+
+            let exercise2Application =
+                Assert.Single(exercise2Capsule.Applications |> List.filter _.GenerativeDomain.IsSome)
+
+            let domain = generativeApplication.GenerativeDomain |> Option.get
+
+            Assert.Empty exerciseCapsule.PrivateDeclarations
+
+            Assert.Contains(domain, Assert.Single(exerciseCapsule.PrivateTypeApplications).ArgumentKeys)
+
+            Assert.Empty exerciseCapsule.PrivateFixedArrays
+            Assert.Empty exerciseCapsule.PrivateConformances
+
+            let sharedApplicationCapsule =
+                { exercise2Capsule with
+                    Applications = generativeApplication :: exercise2Capsule.Applications }
+                |> Projection.rehashGenericCapsule
+
+            let sharedApplicationInput =
+                { projected with
+                    Declarations =
+                        projected.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.DeclarationKey = exercise2.DeclarationKey then
+                                { declaration with
+                                    GenericCapsule = Some sharedApplicationCapsule.Hash }
+                            else
+                                declaration)
+                    Generics =
+                        projected.Generics
+                        |> List.map (fun capsule ->
+                            if capsule.Hash = exercise2Capsule.Hash then
+                                sharedApplicationCapsule
+                            else
+                                capsule) }
+
+            let sharedApplicationPath = Path.Combine(root, "shared-generative-application.bki")
+
+            Projection.emit ProjectionFixture.trust sharedApplicationPath sharedApplicationInput
+            |> ProjectionFixture.get
+            |> ignore
+
+            Service.loadSourceFreeDependency
+                ProjectionFixture.verifier
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                sharedApplicationPath
+            |> Result.bind (Service.compileSourceFree [ exercise.DeclarationKey; exercise2.DeclarationKey ])
+            |> ProjectionFixture.get
+            |> ignore
+
+            let markerIndex =
+                invokeContract.GenericParameters |> List.map snd |> List.findIndex ((=) marker)
+
+            let withDomain replacement application =
+                let arguments =
+                    application.ArgumentKeys
+                    |> List.mapi (fun index argument -> if index = markerIndex then replacement else argument)
+
+                { application with
+                    ApplicationKey = Projection.genericFunctionApplicationKey application.TemplateKey arguments
+                    ArgumentKeys = arguments
+                    GenerativeDomain = Some replacement }
+
+            let withExerciseCapsule capsule =
+                let forged = Projection.rehashGenericCapsule capsule
+
+                { projected with
+                    Declarations =
+                        projected.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.DeclarationKey = exercise.DeclarationKey then
+                                { declaration with
+                                    GenericCapsule = Some forged.Hash }
+                            else
+                                declaration)
+                    Generics =
+                        projected.Generics
+                        |> List.map (fun capsule ->
+                            if capsule.Hash = exerciseCapsule.Hash then
+                                forged
+                            else
+                                capsule) }
+
+            let rejectCapsule name expected rewrite =
+                let path = Path.Combine(root, name + ".bki")
+
+                rewrite exerciseCapsule
+                |> withExerciseCapsule
+                |> Projection.emit ProjectionFixture.trust path
+                |> ProjectionFixture.get
+                |> ignore
+
+                match
+                    Service.loadSourceFreeDependency
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                        path
+                    |> Result.bind (Service.compileSourceFree [ exercise.DeclarationKey ])
+                with
+                | Error(VerificationFailed message) -> Assert.Contains(expected, message)
+                | other -> failwithf "expected forged generative capsule rejection, got %A" other
+
+            let mapGenerativeApplication rewrite capsule =
+                let application = rewrite generativeApplication
+
+                let replace key =
+                    if key = generativeApplication.ApplicationKey then
+                        application.ApplicationKey
+                    else
+                        key
+
+                let rec rewriteNode node =
+                    { node with
+                        Keys = node.Keys |> List.map replace
+                        Children = node.Children |> List.map rewriteNode }
+
+                { capsule with
+                    PrivateClosure = capsule.PrivateClosure |> List.map replace
+                    Definitions =
+                        capsule.Definitions
+                        |> List.map (fun definition ->
+                            { definition with
+                                Body = definition.Body |> List.map rewriteNode })
+                    Applications =
+                        capsule.Applications
+                        |> List.map (fun application ->
+                            if application.ApplicationKey = generativeApplication.ApplicationKey then
+                                rewrite application
+                            else
+                                application) }
+
+            rejectCapsule "forged-application-key" "BKI229" (fun capsule ->
+                let forged = ProjectionFixture.key "model/Main/forged/application/identity"
+
+                let replace key =
+                    if key = generativeApplication.ApplicationKey then
+                        forged
+                    else
+                        key
+
+                let rec rewriteNode node =
+                    { node with
+                        Keys = node.Keys |> List.map replace
+                        Children = node.Children |> List.map rewriteNode }
+
+                { capsule with
+                    PrivateClosure = capsule.PrivateClosure |> List.map replace
+                    Definitions =
+                        capsule.Definitions
+                        |> List.map (fun definition ->
+                            { definition with
+                                Body = definition.Body |> List.map rewriteNode })
+                    Applications =
+                        capsule.Applications
+                        |> List.map (fun application ->
+                            if application.ApplicationKey = generativeApplication.ApplicationKey then
+                                { application with
+                                    ApplicationKey = forged }
+                            else
+                                application) })
+
+            rejectCapsule
+                "missing-application-domain"
+                "BKI229"
+                (mapGenerativeApplication (fun application ->
+                    { application with
+                        GenerativeDomain = None }))
+
+            rejectCapsule
+                "mismatched-application-domain"
+                "BKI229"
+                (mapGenerativeApplication (fun application ->
+                    { application with
+                        GenerativeDomain = Some(ProjectionFixture.key "model/Main/generative/99") }))
+
+            for name, replacement in
+                [ "external-application-domain", ProjectionFixture.key "other/Type"
+                  "builtin-application-domain", ProjectionFixture.key "buk.builtin/Unit"
+                  "colliding-application-domain", generativeApplication.ApplicationKey ] do
+                rejectCapsule name "BKI217" (mapGenerativeApplication (withDomain replacement))
+
+            rejectCapsule "reused-application-domain" "BKI229" (fun capsule ->
+                { capsule with
+                    Applications =
+                        capsule.Applications
+                        @ [ { generativeApplication with
+                                ApplicationKey =
+                                    ProjectionFixture.key "model/Main/function/Exercise/application/reused" } ] })
+
+            rejectCapsule "captured-application-domain" "BKI229" (fun capsule ->
+                let capture =
+                    { Kind = "closed-thunk.capture"
+                      NodeTypeKey = ProjectionFixture.key "buk.builtin/Unit"
+                      Keys = []
+                      Numbers = []
+                      Flags = []
+                      Texts = []
+                      Children =
+                        [ { Kind = "i32"
+                            NodeTypeKey = domain
+                            Keys = []
+                            Numbers = [ 0L ]
+                            Flags = []
+                            Texts = []
+                            Children = [] } ] }
+
+                { capsule with
+                    Definitions =
+                        capsule.Definitions
+                        |> List.map (fun definition ->
+                            if definition.DefinitionKey = exercise.DeclarationKey then
+                                { definition with
+                                    Body = capture :: definition.Body }
+                            else
+                                definition) })
+
+            rejectCapsule "substituted-captured-application-domain" "BKI229" (fun capsule ->
+                let definition =
+                    capsule.Definitions
+                    |> List.find (_.DefinitionKey >> (=) exercise.DeclarationKey)
+
+                let parameter = Assert.Single definition.GenericParameters
+
+                let capture =
+                    { Kind = "closed-thunk.capture"
+                      NodeTypeKey = ProjectionFixture.key "buk.builtin/Unit"
+                      Keys = []
+                      Numbers = []
+                      Flags = []
+                      Texts = []
+                      Children =
+                        [ { Kind = "i32"
+                            NodeTypeKey = parameter
+                            Keys = []
+                            Numbers = [ 0L ]
+                            Flags = []
+                            Texts = []
+                            Children = [] } ] }
+
+                { capsule with
+                    Definitions =
+                        capsule.Definitions
+                        |> List.map (fun candidate ->
+                            if candidate.DefinitionKey = definition.DefinitionKey then
+                                { candidate with
+                                    Body = capture :: candidate.Body }
+                            else
+                                candidate)
+                    Applications =
+                        capsule.Applications
+                        @ [ { ApplicationKey =
+                                ProjectionFixture.key "model/Main/function/Exercise/application/substituted-capture"
+                              TemplateKey = definition.DefinitionKey
+                              ArgumentKeys = [ domain ]
+                              GenerativeDomain = None
+                              Concrete = true } ] })
+
+            rejectCapsule "foreign-pointer-application-domain" "BKI229" (fun capsule ->
+                let pointer =
+                    { DeclarationKey = ProjectionFixture.key "model/Main/type/forged-generative-foreign-pointer"
+                      ConstructorParameters = []
+                      ModuleKey = invoke.ModuleKey
+                      Name = "<forged-generative-foreign-pointer>"
+                      Shape =
+                        TypeDeclaration
+                            { Kind = CFunctionPointerContract(C, [ domain ], ProjectionFixture.key "buk.builtin/i32")
+                              GenericParameters = []
+                              Representation = None
+                              MoveOnlyRoot = false
+                              MustDropRoot = false
+                              NoSendRoot = false
+                              NoSuspendRoot = false
+                              Fields = []
+                              Cases = [] }
+                      Relations = []
+                      GenericCapsule = None
+                      CodeSymbol = None }
+
+                { capsule with
+                    PrivateDeclarations = pointer :: capsule.PrivateDeclarations })
+
+            let reject name input =
+                match Projection.emit ProjectionFixture.trust (Path.Combine(root, name + ".bki")) input with
+                | Error(VerificationFailed message) -> Assert.Contains("BKI201", message)
+                | other -> failwithf "expected forged generative contract rejection, got %A" other
+
+            let withInvoke rewrite =
+                { projected with
+                    Declarations =
+                        projected.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.DeclarationKey = invoke.DeclarationKey then
+                                { declaration with
+                                    Shape = FunctionDeclaration(rewrite invokeContract) }
+                            else
+                                declaration) }
+
+            reject
+                "missing-marker"
+                (withInvoke (fun contract ->
+                    { contract with
+                        GenerativeParameter = None }))
+
+            reject
+                "missing-role"
+                (withInvoke (fun contract ->
+                    { contract with
+                        ConcurrencyPrimitive = None }))
+
+            reject
+                "look-carrier"
+                (withInvoke (fun contract ->
+                    { contract with
+                        Parameters = [ { carrier with Mode = Look } ] }))
+
+            reject
+                "capability-carrier"
+                (withInvoke (fun contract ->
+                    { contract with
+                        Parameters = [ { carrier with Role = UsingCapability } ] }))
+
+            reject
+                "second-carrier"
+                (withInvoke (fun contract ->
+                    { contract with
+                        Parameters = carrier :: [ { carrier with Name = "other" } ] }))
+
+            reject "result-escape" (withInvoke (fun contract -> { contract with ResultType = marker }))
+
+            reject
+                "returned-carrier-on-failure"
+                (withInvoke (fun contract ->
+                    { contract with
+                        FailureType = Some(ProjectionFixture.key "buk.builtin/i32")
+                        TakeFailureDispositions = [ 0, [ ReturnedContract ] ] }))
+
+            reject
+                "orphan-owner"
+                { projected with
+                    Declarations =
+                        projected.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.DeclarationKey = invoke.DeclarationKey then
+                                { declaration with
+                                    DeclarationKey = ProjectionFixture.key "model/Main/orphan/member/Invoke" }
+                            else
+                                declaration) }
+
+            let exercise2Domain = exercise2Application.GenerativeDomain |> Option.get
+
+            let exercise2TypeApplication =
+                Assert.Single exercise2Capsule.PrivateTypeApplications
+
+            Assert.Contains(exercise2Domain, exercise2TypeApplication.ArgumentKeys)
+            Assert.Empty exercise2Capsule.PrivateDeclarations
+            Assert.Empty exercise2Capsule.PrivateFixedArrays
+            Assert.Empty exercise2Capsule.PrivateConformances
+
+            let reusedTypeArguments =
+                exercise2TypeApplication.ArgumentKeys
+                |> List.map (fun key -> if key = exercise2Domain then domain else key)
+
+            let reusedTypeKey =
+                Projection.typeApplicationKey exercise2TypeApplication.TemplateKey reusedTypeArguments
+
+            let reusedApplication = withDomain domain exercise2Application
+
+            let rewriteReusedKey key =
+                if key = exercise2Domain then
+                    domain
+                elif key = exercise2TypeApplication.TypeKey then
+                    reusedTypeKey
+                elif key = exercise2Application.ApplicationKey then
+                    reusedApplication.ApplicationKey
+                else
+                    key
+
+            let rec rewriteReusedNode node =
+                { node with
+                    NodeTypeKey = rewriteReusedKey node.NodeTypeKey
+                    Keys = node.Keys |> List.map rewriteReusedKey
+                    Children = node.Children |> List.map rewriteReusedNode }
+
+            let reusedCapsule =
+                { exercise2Capsule with
+                    PrivateClosure = exercise2Capsule.PrivateClosure |> List.map rewriteReusedKey
+                    Definitions =
+                        exercise2Capsule.Definitions
+                        |> List.map (fun definition ->
+                            { definition with
+                                GenericParameters = definition.GenericParameters |> List.map rewriteReusedKey
+                                GenerativeParameter = definition.GenerativeParameter |> Option.map rewriteReusedKey
+                                Constraints =
+                                    definition.Constraints
+                                    |> List.map (fun constraint' ->
+                                        { constraint' with
+                                            SubjectTypeKey = rewriteReusedKey constraint'.SubjectTypeKey
+                                            InterfaceKey = rewriteReusedKey constraint'.InterfaceKey
+                                            ArgumentTypeKeys =
+                                                constraint'.ArgumentTypeKeys |> List.map rewriteReusedKey })
+                                Parameters =
+                                    definition.Parameters
+                                    |> List.map (fun parameter ->
+                                        { parameter with
+                                            TypeKey = rewriteReusedKey parameter.TypeKey })
+                                ResultType = rewriteReusedKey definition.ResultType
+                                FailureType = definition.FailureType |> Option.map rewriteReusedKey
+                                TakeFailureDispositions =
+                                    definition.TakeFailureDispositions
+                                    |> List.map (fun (index, dispositions) ->
+                                        index,
+                                        dispositions
+                                        |> List.map (function
+                                            | TransferredContract key -> TransferredContract(rewriteReusedKey key)
+                                            | DischargedContract key -> DischargedContract(rewriteReusedKey key)
+                                            | CommittedContract key -> CommittedContract(rewriteReusedKey key)
+                                            | ReturnedContract -> ReturnedContract))
+                                Body = definition.Body |> List.map rewriteReusedNode })
+                    Applications =
+                        exercise2Capsule.Applications
+                        |> List.map (fun application ->
+                            if application.ApplicationKey = exercise2Application.ApplicationKey then
+                                reusedApplication
+                            else
+                                application)
+                    PrivateTypeApplications =
+                        [ { exercise2TypeApplication with
+                              TypeKey = reusedTypeKey
+                              ArgumentKeys = reusedTypeArguments } ] }
+                |> Projection.rehashGenericCapsule
+
+            let reusedInput =
+                { projected with
+                    Declarations =
+                        projected.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.DeclarationKey = exercise2.DeclarationKey then
+                                { declaration with
+                                    GenericCapsule = Some reusedCapsule.Hash }
+                            else
+                                declaration)
+                    Generics =
+                        projected.Generics
+                        |> List.map (fun capsule ->
+                            if capsule.Hash = exercise2Capsule.Hash then
+                                reusedCapsule
+                            else
+                                capsule) }
+
+            let reusedPath = Path.Combine(root, "reused-cross-capsule-domain.bki")
+
+            Projection.emit ProjectionFixture.trust reusedPath reusedInput
+            |> ProjectionFixture.get
+            |> ignore
+
+            let reusedDependency =
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    reusedPath
+                |> ProjectionFixture.get
+
+            let first =
+                Service.compileSourceFree [ exercise.DeclarationKey ] reusedDependency
+                |> ProjectionFixture.get
+
+            let second =
+                Service.compileSourceFree [ exercise2.DeclarationKey ] reusedDependency
+                |> ProjectionFixture.get
+
+            match Service.combineSourceFreeCompilations [ first; second ] with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI229", message)
+            | other -> failwithf "expected cross-capsule generative-domain rejection, got %A" other
+        finally
+            Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "AdvancedConcurrency")>]
+    member _.``source-free dependency aggregate rejects cross-bundle identity aliases``() =
+        let compilation label : SourceFreeCompilation =
+            { Contracts = []
+              TypeApplications = []
+              FixedArrays = []
+              Conformances = []
+              Relations = []
+              Generics = []
+              PublicContract = ContentHash.ofString label }
+
+        let reject name inputs =
+            match Service.combineSourceFreeCompilations inputs with
+            | Error(VerificationFailed message) -> Assert.Contains("BKI217", message)
+            | other -> failwithf "expected %s identity rejection, got %A" name other
+
+        let input = ProjectionFixture.input ()
+
+        let cell =
+            input.Declarations |> List.find (_.DeclarationKey >> (=) ProjectionFixture.cell)
+
+        let iterator =
+            input.Declarations
+            |> List.find (_.DeclarationKey >> (=) ProjectionFixture.iterator)
+
+        let argument = ProjectionFixture.key "buk.builtin/i32"
+        let template = ProjectionFixture.key "aggregate/Box"
+
+        let typeApplication =
+            { TypeKey = Projection.typeApplicationKey template [ argument ]
+              TemplateKey = template
+              ArgumentKeys = [ argument ]
+              HoleIndexes = [] }
+
+        reject
+            "declaration/type-application"
+            [ { compilation "declaration" with
+                  Contracts =
+                      [ { cell with
+                            DeclarationKey = typeApplication.TypeKey
+                            ModuleKey = ProjectionFixture.key "aggregate" } ] }
+              { compilation "application" with
+                  TypeApplications = [ typeApplication ] } ]
+
+        let divergent =
+            { ProjectionFixture.generic with
+                Definitions =
+                    ProjectionFixture.generic.Definitions
+                    |> List.map (fun definition ->
+                        if definition.DefinitionKey = ProjectionFixture.privateMap then
+                            { definition with
+                                Body = ProjectionFixture.genericReturn 1 }
+                        else
+                            definition) }
+            |> Projection.rehashGenericCapsule
+
+        reject
+            "generic-definition"
+            [ { compilation "generic-a" with
+                  Generics = [ ProjectionFixture.generic ] }
+              { compilation "generic-b" with
+                  Generics = [ divergent ] } ]
+
+        let generativeApplication =
+            { ApplicationKey = Projection.genericFunctionApplicationKey ProjectionFixture.map [ ProjectionFixture.cell ]
+              TemplateKey = ProjectionFixture.map
+              ArgumentKeys = [ ProjectionFixture.cell ]
+              GenerativeDomain = Some ProjectionFixture.iteratorSelf
+              Concrete = true }
+
+        let generativeCapsule =
+            { ProjectionFixture.generic with
+                Applications = [ generativeApplication ] }
+            |> Projection.rehashGenericCapsule
+
+        reject
+            "domain/nested-interface-identity"
+            [ { compilation "nested" with
+                  Contracts = [ iterator ] }
+              { compilation "domain" with
+                  Generics = [ generativeCapsule ] } ]
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "AdvancedConcurrency")>]
+    member _.``source-free dependency aggregate preserves authenticated callable aliases``() =
+        let compilation label : SourceFreeCompilation =
+            { Contracts = []
+              TypeApplications = []
+              FixedArrays = []
+              Conformances = []
+              Relations = []
+              Generics = []
+              PublicContract = ContentHash.ofString label }
+
+        let input = ProjectionFixture.input ()
+
+        let byKey key =
+            input.Declarations |> List.find (_.DeclarationKey >> (=) key)
+
+        let genericDeclaration =
+            { compilation "generic-declaration" with
+                Contracts = [ byKey ProjectionFixture.map ] }
+
+        let genericDefinition =
+            { compilation "generic-definition" with
+                Generics = [ ProjectionFixture.generic ] }
+
+        let forward =
+            Service.combineSourceFreeCompilations [ genericDeclaration; genericDefinition ]
+            |> ProjectionFixture.get
+
+        let reverse =
+            Service.combineSourceFreeCompilations [ genericDefinition; genericDeclaration ]
+            |> ProjectionFixture.get
+
+        Assert.Equal(forward, reverse)
+
+        Service.combineSourceFreeCompilations
+            [ { compilation "interface" with
+                  Contracts = [ byKey ProjectionFixture.iterator ]
+                  Relations = [ ProjectionFixture.relation ] }
+              { compilation "implementation" with
+                  Contracts = [ byKey ProjectionFixture.cell; byKey ProjectionFixture.next ]
+                  Conformances = input.Conformances } ]
+        |> ProjectionFixture.get
+        |> ignore
+
+        let nextDeclaration = byKey ProjectionFixture.next
+
+        let nextDefinition =
+            match nextDeclaration.Shape with
+            | FunctionDeclaration function' ->
+                { DefinitionKey = nextDeclaration.DeclarationKey
+                  GenericParameters = function'.GenericParameters |> List.map snd
+                  GenerativeParameter = function'.GenerativeParameter
+                  Constraints = function'.Constraints
+                  Parameters = function'.Parameters
+                  ResultType = function'.ResultType
+                  FailureType = function'.FailureType
+                  IsCleanup = function'.IsCleanup
+                  UnsafeCallerObligation = function'.UnsafeCallerObligation
+                  ConcurrencyPrimitive = function'.ConcurrencyPrimitive
+                  Pure = function'.Pure
+                  NoAlloc = function'.NoAlloc
+                  NonBlocking = function'.NonBlocking
+                  MayPanic = function'.MayPanic
+                  MayTrap = function'.MayTrap
+                  ActualExecution = function'.ActualExecution
+                  Execution = function'.Execution
+                  Relations = nextDeclaration.Relations
+                  LockOrder = function'.LockOrder
+                  TakeFailureDispositions = function'.TakeFailureDispositions
+                  Body = ProjectionFixture.genericReturn 0 }
+            | _ -> failwith "expected function declaration"
+
+        let nextCapsule =
+            { ProjectionFixture.generic with
+                PrivateClosure = ProjectionFixture.next :: ProjectionFixture.generic.PrivateClosure
+                Definitions = nextDefinition :: ProjectionFixture.generic.Definitions
+                PrivateConformances = input.Conformances }
+            |> Projection.rehashGenericCapsule
+
+        let mapDeclaration =
+            { byKey ProjectionFixture.map with
+                GenericCapsule = Some nextCapsule.Hash }
+
+        Service.combineSourceFreeCompilations
+            [ { compilation "interface-definition" with
+                  Contracts = [ byKey ProjectionFixture.iterator ]
+                  Relations = [ ProjectionFixture.relation ] }
+              { compilation "generic-implementation" with
+                  Contracts = [ byKey ProjectionFixture.cell; mapDeclaration ]
+                  Generics = [ nextCapsule ] } ]
+        |> ProjectionFixture.get
+        |> ignore
+
     [<Fact; Trait("Category", "Projection"); Trait("Category", "AdvancedConcurrency")>]
     member _.``projection rejects forged lock-order boundary roots``() =
         ProjectionFixture.withBundle (fun root _ ->
@@ -342,15 +1409,15 @@ type ProjectionCoreTests() =
                             Shape =
                                 FunctionDeclaration
                                     { function' with
-                                        LockOrder =
-                                            LockOrderSummary.create [ forgedPlace ] [] false } }
+                                        LockOrder = LockOrderSummary.create [ forgedPlace ] [] false } }
                     | _ -> declaration)
 
             match
                 Projection.emit
                     ProjectionFixture.trust
                     (Path.Combine(root, "forged-lock-order.bki"))
-                    { input with Declarations = declarations }
+                    { input with
+                        Declarations = declarations }
             with
             | Error(VerificationFailed message) -> Assert.Contains("callable contract", message)
             | other -> failwithf "expected forged lock-order rejection, got %A" other)
@@ -359,7 +1426,10 @@ type ProjectionCoreTests() =
     member _.``projection rejects forged lock-order field paths``() =
         ProjectionFixture.withBundle (fun root _ ->
             let input = ProjectionFixture.input ()
-            let forgedPlace = { Root = ReceiverRoot; Path = [ "Missing" ] }
+
+            let forgedPlace =
+                { Root = ReceiverRoot
+                  Path = [ "Missing" ] }
 
             let declarations =
                 input.Declarations
@@ -377,10 +1447,42 @@ type ProjectionCoreTests() =
                 Projection.emit
                     ProjectionFixture.trust
                     (Path.Combine(root, "forged-lock-field.bki"))
-                    { input with Declarations = declarations }
+                    { input with
+                        Declarations = declarations }
             with
             | Error(VerificationFailed message) -> Assert.Contains("callable contract", message)
             | other -> failwithf "expected forged lock path rejection, got %A" other)
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``projection rejects forged access-summary field paths``() =
+        ProjectionFixture.withBundle (fun root _ ->
+            let input = ProjectionFixture.input ()
+
+            let declarations =
+                input.Declarations
+                |> List.map (fun declaration ->
+                    match declaration.Shape with
+                    | FunctionDeclaration function' when declaration.Name = "Next" ->
+                        { declaration with
+                            Shape =
+                                FunctionDeclaration
+                                    { function' with
+                                        Accesses =
+                                            [ { AccessKind = AccessChange
+                                                Target =
+                                                  { Root = ReceiverRoot
+                                                    Path = [ "Missing" ] } } ] } }
+                    | _ -> declaration)
+
+            match
+                Projection.emit
+                    ProjectionFixture.trust
+                    (Path.Combine(root, "forged-access-field.bki"))
+                    { input with
+                        Declarations = declarations }
+            with
+            | Error(VerificationFailed message) -> Assert.Contains("callable contract", message)
+            | other -> failwithf "expected forged access path rejection, got %A" other)
 
     [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
     member _.``generic StorageDestination proof survives source-free projection``() =
@@ -833,7 +1935,7 @@ export func Main(in: Allocator storage): i32
         let context = SemanticContext.create ()
 
         let modelSource =
-            "module Model.Core; export union E { Bad } @must_drop export struct Resource { i32 Value; @cleanup export func Close(take self) [noalloc, no_panic, no_trap] { return; } func Dispose(take self): i32 fails E { self.Close(); fail E.Bad; } } export interface Disposer { func Dispose(take self): i32 fails E; } export interface Counter { func Bump(change self) [access change self]; } conform Resource to Disposer { } export struct Cell { i32 Value; func Value(self): i32 { return self.Value; } } export struct Pair[T,U] { T Left; U Right; } export struct GenericCell[T] { T Value; } export struct Wrapper[T] { GenericCell[T] Inner; } struct Wrapped { i32 Value; } interface Marker { func Value(self): i32; } conform Cell to Marker { } export func Identity(i32 value): i32 { return value; } export func PairSeed(Pair[i32,bool] value): i32 { if value.Right { return value.Left; } return 0; } export func WrapperSeed(Wrapper[i32] value): i32 { return value.Inner.Value; } export func Unwrap[T](Wrapper[T] value): T { return value.Inner.Value; } export func Empty[T](): GenericCell[T] { panic; } export func DisposeThenFail(take Resource value): i32 fails E { value.Close(); fail E.Bad; } export func Read(i32 value): i32 fails E { if value == 0 { fail E.Bad; } if value == 1 { panic; } return value; } export func Divide(i32 value): i32 { return 42 / value; } export func AddReserved(change List[i32] values) { values.AddReserved(42); } export func Map[T](T value): i32 requires T: Marker { let wrapped = Wrapped { Value: T.Value(value) }; if wrapped.Value == 0 { return 0; } return wrapped.Value; } export func Guard[T](T value, i32 flag): i32 fails E requires T: Marker { if flag == 0 { fail E.Bad; } if flag == 1 { panic; } return T.Value(value); } export func Forward[T](take Resource value, T ignored): i32 fails E { value.Close(); fail E.Bad; } export func Borrow(View[Cell] value): View[Cell] [borrows(result, value), backed_by(result, value)] { return value; } export func BorrowFallible(View[Cell] value, i32 flag): View[Cell] [borrows(result, value), backed_by(result, value)] { if flag == 0 { panic; } return value; } export func Shared(View[Cell] value): i32 { return value.Value; } export func Exclusive(MutView[Cell] value): i32 { return value.Value; } export func Slice(Span[Cell] value): i32 { if value.Count() == 1 { return 42; } return 0; } export func Mutable(MutableSpan[Cell] value): i32 { if value.Count() == 1 { return 42; } return 0; } export interface Valued { type Item; func Value(self): i32; } conform Cell to Valued { type Item = i32; } export view struct TestView { i32 Value; } export struct State { Cell Config; i32 Counter; } export func BumpState(change State value) { value.Counter = value.Counter + 1; } export interface StatePartition { func Separate(change State value) [disjoint(value.Config, value.Counter)]; } export interface Iterator { relation ItemRelation = .Independent; func Next(change self): TestView [applies(Self.ItemRelation, result, self)]; } export struct Cursor { TestView Current; func Next(change self): TestView [borrows(result, self), backed_by(result, self), invalidated_by(result, next_change(self))] { return self.Current; } } conform Cursor to Iterator { relation ItemRelation = .ExclusiveLend; }"
+            "module Model.Core; export union E { Bad } @must_drop export struct Resource { i32 Value; @cleanup export func Close(take self) [noalloc, no_panic, no_trap] { return; } func Dispose(take self): i32 fails E { self.Close(); fail E.Bad; } } export interface Disposer { func Dispose(take self): i32 fails E; } export interface Counter { func Bump(change self) [access change self]; } conform Resource to Disposer { } export struct Cell { i32 Value; func Value(self): i32 { return self.Value; } } export struct Pair[T,U] { T Left; U Right; } export struct GenericCell[T] { T Value; } export struct Wrapper[T] { GenericCell[T] Inner; } struct Wrapped { i32 Value; } interface Marker { func Value(self): i32; } conform Cell to Marker { } export func Identity(i32 value): i32 { return value; } export func PairSeed(Pair[i32,bool] value): i32 { if value.Right { return value.Left; } return 0; } export func WrapperSeed(Wrapper[i32] value): i32 { return value.Inner.Value; } export func Unwrap[T](Wrapper[T] value): T { return value.Inner.Value; } export func Empty[T](): GenericCell[T] { panic; } export func DisposeThenFail(take Resource value): i32 fails E { value.Close(); fail E.Bad; } export func Read(i32 value): i32 fails E { if value == 0 { fail E.Bad; } if value == 1 { panic; } return value; } export func Divide(i32 value): i32 { return 42 / value; } export func AddReserved(change List[i32] values) { values.AddReserved(42); } export func Map[T](T value): i32 requires T: Marker { let wrapped = Wrapped { Value: T.Value(value) }; if wrapped.Value == 0 { return 0; } return wrapped.Value; } export func Guard[T](T value, i32 flag): i32 fails E requires T: Marker { if flag == 0 { fail E.Bad; } if flag == 1 { panic; } return T.Value(value); } export func Forward[T](take Resource value, T ignored): i32 fails E { value.Close(); fail E.Bad; } export func Borrow(View[Cell] value): View[Cell] [borrows(result, value), backed_by(result, value)] { return value; } export func BorrowFallible(View[Cell] value, i32 flag): View[Cell] [borrows(result, value), backed_by(result, value)] { if flag == 0 { panic; } return value; } export func Shared(View[Cell] value): i32 { return value.Value; } export func Exclusive(MutView[Cell] value): i32 { return value.Value; } export func Slice(Span[Cell] value): i32 { if value.Count() == 1 { return 42; } return 0; } export func Mutable(MutableSpan[Cell] value): i32 { if value.Count() == 1 { return 42; } return 0; } export interface Valued { type Item; func Value(self): i32; } conform Cell to Valued { type Item = i32; } export view struct TestView { i32 Value; } export struct State { Cell Config; i32 Counter; export func Primitive(change self, take i32 work) { return; } } export func BumpState(change State value) { value.Counter = value.Counter + 1; } export func NoopState(change State value) { return; } export interface StatePartition { func Separate(change State value) [disjoint(value.Config, value.Counter)]; } export interface Iterator { relation ItemRelation = .Independent; func Next(change self): TestView [applies(Self.ItemRelation, result, self)]; } export struct Cursor { TestView Current; func Next(change self): TestView [borrows(result, self), backed_by(result, self), invalidated_by(result, next_change(self))] { return self.Current; } } conform Cursor to Iterator { relation ItemRelation = .ExclusiveLend; }"
 
         let bound =
             Text.admit (SourceFileId.create 1) (Encoding.UTF8.GetBytes modelSource)
@@ -885,9 +1987,11 @@ export func Main(in: Allocator storage): i32
 
                 application.TypeKey, layout)
 
+        let host = Buk.Project.Target.admittedHost () |> ProjectionFixture.get
+
         let target =
             Projection.targetOverlay
-                "x86_64-pc-windows-msvc"
+                host.Triple
                 64
                 ([ ProjectionFixture.key "model/Model.Core/type/Cell", { Size = 4; Alignment = 4 }
                    ProjectionFixture.key "model/Model.Core/type/E", { Size = 4; Alignment = 4 }
@@ -1014,11 +2118,23 @@ export func Main(in: Allocator storage): i32
             input.Declarations
             |> List.find (fun declaration -> declaration.Name = "Mutable")
 
-        match
-            (input.Declarations
-             |> List.find (fun declaration -> declaration.Name = "BumpState"))
-                .Shape
-        with
+        let bumpContract =
+            input.Declarations
+            |> List.find (fun declaration -> declaration.Name = "BumpState")
+
+        let noopContract =
+            input.Declarations
+            |> List.find (fun declaration -> declaration.Name = "NoopState")
+
+        match noopContract.Shape with
+        | FunctionDeclaration noop -> Assert.Empty noop.Accesses
+        | _ -> failwith "expected projected NoopState function"
+
+        let primitiveContract =
+            input.Declarations
+            |> List.find (fun declaration -> declaration.Name = "Primitive")
+
+        match bumpContract.Shape with
         | FunctionDeclaration bump ->
             Assert.Equal<BoundaryAccess list>(
                 [ { AccessKind = AccessChange
@@ -1101,6 +2217,52 @@ export func Main(in: Allocator storage): i32
                     bundlePath
                 |> ProjectionFixture.get
 
+            let primitivePath = Path.Combine(root, "primitive.bki")
+
+            let primitiveInput =
+                { input with
+                    Declarations =
+                        input.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.DeclarationKey = primitiveContract.DeclarationKey then
+                                match declaration.Shape with
+                                | FunctionDeclaration function' ->
+                                    { declaration with
+                                        Shape =
+                                            FunctionDeclaration
+                                                { function' with
+                                                    ConcurrencyPrimitive = Some NativeThreadScopeSpawn
+                                                    Accesses = [] } }
+                                | _ -> failwith "expected Primitive function contract"
+                            else
+                                declaration) }
+
+            Projection.emit ProjectionFixture.trust primitivePath primitiveInput
+            |> ProjectionFixture.get
+            |> ignore
+
+            let primitiveDependency =
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    primitivePath
+                |> ProjectionFixture.get
+
+            match
+                Service.compileSourceFreeConsumer
+                    (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
+                    (SourceFileId.create 22)
+                    (Encoding.UTF8.GetBytes
+                        "module Main; export func Main(): i32 { var state = State { Config: Cell { Value: 42 }, Counter: 0 }; let borrowed = Borrow(state.Config); var work = 0; state.Primitive(take work); return Shared(borrowed); }")
+                    [ primitiveContract.DeclarationKey
+                      borrowContract.DeclarationKey
+                      sharedContract.DeclarationKey ]
+                    primitiveDependency
+            with
+            | Error(ConsumerVerification message) -> Assert.Contains("MIR061", message)
+            | result -> failwithf "expected conservative primitive access rejection, got %A" result
+
             let compiled =
                 Service.compileSourceFree
                     [ cellContract.DeclarationKey
@@ -1126,6 +2288,62 @@ export func Main(in: Allocator storage): i32
                 |> ProjectionFixture.get
 
             Assert.NotEmpty pairConsumer.Artifact.ObjectBytes
+
+            let bumpConsumer =
+                Service.compileSourceFreeConsumer
+                    (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
+                    (SourceFileId.create 20)
+                    (Encoding.UTF8.GetBytes
+                        "module Main; export func Main(): i32 { var state = State { Config: Cell { Value: 0 }, Counter: 0 }; BumpState(change state); return state.Counter; }")
+                    [ bumpContract.DeclarationKey ]
+                    dependency
+                |> ProjectionFixture.get
+
+            Assert.NotEmpty bumpConsumer.Artifact.ObjectBytes
+
+            let noopConsumer =
+                Service.compileSourceFreeConsumer
+                    (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
+                    (SourceFileId.create 21)
+                    (Encoding.UTF8.GetBytes
+                        "module Main; export func Main(): i32 { var state = State { Config: Cell { Value: 42 }, Counter: 0 }; let borrowed = Borrow(state.Config); NoopState(change state); return Shared(borrowed); }")
+                    [ noopContract.DeclarationKey
+                      borrowContract.DeclarationKey
+                      sharedContract.DeclarationKey ]
+                    dependency
+                |> ProjectionFixture.get
+
+            Assert.NotEmpty noopConsumer.Artifact.ObjectBytes
+
+            let bumpId =
+                bumpConsumer.ProjectionBound.ImportedFunctions
+                |> List.find (_.Name >> (=) "BumpState")
+                |> _.FunctionId
+
+            let generic =
+                Pipeline.lower (SemanticContext.builtins bumpConsumer.Bound.Context) bumpConsumer.Hir
+
+            match
+                Pipeline.tryAdmitSemanticGenericUnchecked
+                    (fun mir ->
+                        { mir with
+                            ImportedFunctions =
+                                mir.ImportedFunctions
+                                |> List.map (fun function' ->
+                                    if function'.FunctionId = bumpId then
+                                        { function' with
+                                            AccessSummary =
+                                                AccessSummary.create
+                                                    [ { AccessKind = AccessChange
+                                                        Target =
+                                                          { Root = ParameterRoot 0
+                                                            Path = [ "Missing" ] } } ] }
+                                    else
+                                        function') })
+                    generic
+            with
+            | Error "MIR061 invalid access summary path" -> ()
+            | result -> failwithf "expected forged imported access path rejection, got %A" result
 
             let wrapperConsumer =
                 Service.compileSourceFreeConsumer
@@ -1214,7 +2432,7 @@ export func Main(in: Allocator storage): i32
 
             Assert.Contains(
                 (Hir.value consumer.Hir).Bodies,
-                fun body -> body.FunctionId = (Hir.value consumer.Hir).MainFunctionId
+                fun body -> body.FunctionId = (Hir.value consumer.Hir).MainFunctionId.Value
             )
 
             Assert.NotEmpty consumer.Artifact.ObjectBytes
@@ -1319,13 +2537,8 @@ export func Main(in: Allocator storage): i32
                 |> Binding.bindModule producerContext
                 |> ProjectionFixture.get
 
-            let producerEntry =
-                producerBound.Functions |> List.find (fun function' -> function'.Name = "Main")
-
             let producerMir =
-                Hir.lower
-                    { Module = producerBound
-                      Main = producerEntry }
+                Hir.lower { Module = producerBound; Main = None }
                 |> Hir.verifyLibrary (SemanticContext.builtins producerContext)
                 |> ProjectionFixture.get
                 |> Pipeline.lower (SemanticContext.builtins producerContext)
@@ -2131,6 +3344,40 @@ export func Main(in: Allocator storage): i32
             Assert.Equal<string list>([ "signature"; "ownership"; "failure"; "execution"; "relation" ], channels)
         | changes -> failwithf "unexpected API diff: %A" changes
 
+        let changeNext update =
+            before
+            |> List.map (fun declaration ->
+                if declaration.DeclarationKey = ProjectionFixture.next then
+                    match declaration.Shape with
+                    | FunctionDeclaration callable ->
+                        { declaration with
+                            Shape = FunctionDeclaration(update callable) }
+                    | _ -> declaration
+                else
+                    declaration)
+
+        for changed in
+            [ changeNext (fun callable ->
+                  { callable with
+                      NonBlocking = not callable.NonBlocking })
+              changeNext (fun callable ->
+                  { callable with
+                      UnsafeCallerObligation = not callable.UnsafeCallerObligation }) ] do
+            match Projection.semanticDiff before changed with
+            | [ Changed(key, [ "signature" ]) ] -> Assert.Equal(ProjectionFixture.next, key)
+            | changes -> failwithf "unexpected callable-signature API diff: %A" changes
+
+        let accessChanged =
+            changeNext (fun callable ->
+                { callable with
+                    Accesses =
+                        [ { AccessKind = AccessLook
+                            Target = { Root = ReceiverRoot; Path = [] } } ] })
+
+        match Projection.semanticDiff before accessChanged with
+        | [ Changed(key, [ "access" ]) ] -> Assert.Equal(ProjectionFixture.next, key)
+        | changes -> failwithf "unexpected access API diff: %A" changes
+
         let dispositionChanged =
             after
             |> List.map (fun declaration ->
@@ -2161,10 +3408,7 @@ export func Main(in: Allocator storage): i32
                                 FunctionDeclaration
                                     { callable with
                                         LockOrder =
-                                            LockOrderSummary.create
-                                                [ { Root = ReceiverRoot; Path = [] } ]
-                                                []
-                                                false } }
+                                            LockOrderSummary.create [ { Root = ReceiverRoot; Path = [] } ] [] false } }
                     | _ -> declaration
                 else
                     declaration)
@@ -2172,6 +3416,26 @@ export func Main(in: Allocator storage): i32
         match Projection.semanticDiff before lockOrderChanged with
         | [ Changed(key, [ "concurrency" ]) ] -> Assert.Equal(ProjectionFixture.next, key)
         | changes -> failwithf "unexpected lock-order API diff: %A" changes
+
+        match
+            Projection.semanticDiff
+                before
+                (changeNext (fun callable ->
+                    { callable with
+                        CompilerPrimitive = Some SuspendExecution }))
+        with
+        | [ Changed(key, [ "execution" ]) ] -> Assert.Equal(ProjectionFixture.next, key)
+        | changes -> failwithf "unexpected compiler-primitive API diff: %A" changes
+
+        match
+            Projection.semanticDiff
+                before
+                (changeNext (fun callable ->
+                    { callable with
+                        ConcurrencyPrimitive = Some MutexAcquire }))
+        with
+        | [ Changed(key, [ "concurrency" ]) ] -> Assert.Equal(ProjectionFixture.next, key)
+        | changes -> failwithf "unexpected concurrency-primitive API diff: %A" changes
 
         let beforeConformance = (ProjectionFixture.input ()).Conformances
 

@@ -58,6 +58,7 @@ type TokenKind =
     | ChangeKeyword
     | TakeKeyword
     | UsingKeyword
+    | TrustedKeyword
     | UnsafeKeyword
     | ExternKeyword
     | At
@@ -430,6 +431,7 @@ module Lexer =
         | "change" -> ChangeKeyword
         | "take" -> TakeKeyword
         | "using" -> UsingKeyword
+        | "trusted" -> TrustedKeyword
         | "unsafe" -> UnsafeKeyword
         | "extern" -> ExternKeyword
         | _ -> Identifier
@@ -727,21 +729,101 @@ module Parser =
             expect "SYN052" RightBracket "expected ']' after bracket items" |> ignore
             items |> Seq.toList
 
+        let identifier text =
+            at Identifier && (current ()).Text = text
+
+        let callableStart () =
+            at FuncKeyword
+            || at UnsafeKeyword
+            || identifier "scoped"
+            || identifier "escaping"
+            || identifier "noalloc"
+            || identifier "nonblocking"
+            || identifier "no_panic"
+            || identifier "no_trap"
+
+        let parseInvocation () =
+            if at ChangeKeyword then
+                advance () |> ignore
+                Change
+            elif at TakeKeyword then
+                advance () |> ignore
+                Take
+            else
+                Look
+
+        let parseCallableSignature parseType =
+            expect "SYN180" LeftParen "expected '(' before callable parameters" |> ignore
+            let parameters = ResizeArray<CallableParameterSyntax>()
+            let mutable more = not (at RightParen)
+
+            while more && not (at EndOfFile) do
+                let parameterStart = (current ()).Range.Start
+                let mode = parseInvocation ()
+                let type' = parseType ()
+                let name = if at Identifier then Some(advance ()) else None
+
+                parameters.Add
+                    { Mode = mode
+                      Type = type'
+                      Name = name
+                      Range = rangeFrom parameterStart }
+
+                if at Comma then
+                    advance () |> ignore
+                    more <- not (at RightParen)
+                else
+                    more <- false
+
+            expect "SYN181" RightParen "expected ')' after callable parameters" |> ignore
+
+            let result =
+                if at Colon then
+                    advance () |> ignore
+                    Some(parseType ())
+                else
+                    None
+
+            let failure =
+                if at FailsKeyword then
+                    advance () |> ignore
+                    Some(parseType ())
+                else
+                    None
+
+            let execution =
+                if at SuspendsKeyword then
+                    advance () |> ignore
+
+                    if at AlwaysKeyword then
+                        advance () |> ignore
+                        Some SuspendingExecutionSyntax
+                    else
+                        Some SelectableExecutionSyntax
+                else
+                    None
+
+            parameters |> Seq.toList, result, failure, execution
+
+        let splitCallableEffects parsed =
+            match parsed with
+            | Some type' when
+                not type'.Arguments.IsEmpty
+                && (type'.Arguments
+                    |> List.forall (fun item ->
+                        match item.Tokens with
+                        | [ token ] ->
+                            token.Text = "noalloc"
+                            || token.Text = "nonblocking"
+                            || token.Text = "no_panic"
+                            || token.Text = "no_trap"
+                        | _ -> false))
+                ->
+                Some { type' with Arguments = [] }, type'.Arguments
+            | value -> value, []
+
         let rec parseType () =
             let start = (current ()).Range.Start
-
-            let identifier text =
-                at Identifier && (current ()).Text = text
-
-            let callableStart () =
-                at FuncKeyword
-                || at UnsafeKeyword
-                || identifier "scoped"
-                || identifier "escaping"
-                || identifier "noalloc"
-                || identifier "nonblocking"
-                || identifier "no_panic"
-                || identifier "no_trap"
 
             if at LeftBracket then
                 advance () |> ignore
@@ -759,6 +841,11 @@ module Parser =
                   Associated = None
                   FixedArray = Some(element, length)
                   Range = rangeFrom start }
+            elif at LeftParen then
+                advance () |> ignore
+                let grouped = parseType ()
+                expect "SYN182" RightParen "expected ')' after grouped type" |> ignore
+                { grouped with Range = rangeFrom start }
             elif callableStart () then
                 let unsafe =
                     if at UnsafeKeyword then
@@ -782,76 +869,8 @@ module Parser =
                 let noTrap = takeFlag "no_trap"
 
                 expect "SYN179" FuncKeyword "expected 'func' in callable type" |> ignore
-
-                let invocation =
-                    if at ChangeKeyword then
-                        advance () |> ignore
-                        Change
-                    elif at TakeKeyword then
-                        advance () |> ignore
-                        Take
-                    else
-                        Look
-
-                expect "SYN180" LeftParen "expected '(' before callable parameters" |> ignore
-                let parameters = ResizeArray<CallableParameterSyntax>()
-                let mutable more = not (at RightParen)
-
-                while more && not (at EndOfFile) do
-                    let parameterStart = (current ()).Range.Start
-
-                    let mode =
-                        if at ChangeKeyword then
-                            advance () |> ignore
-                            Change
-                        elif at TakeKeyword then
-                            advance () |> ignore
-                            Take
-                        else
-                            Look
-
-                    let type' = parseType ()
-                    let name = if at Identifier then Some(advance ()) else None
-
-                    parameters.Add
-                        { Mode = mode
-                          Type = type'
-                          Name = name
-                          Range = rangeFrom parameterStart }
-
-                    if at Comma then
-                        advance () |> ignore
-                        more <- not (at RightParen)
-                    else
-                        more <- false
-
-                expect "SYN181" RightParen "expected ')' after callable parameters" |> ignore
-
-                let result =
-                    if at Colon then
-                        advance () |> ignore
-                        Some(parseType ())
-                    else
-                        None
-
-                let failure =
-                    if at FailsKeyword then
-                        advance () |> ignore
-                        Some(parseType ())
-                    else
-                        None
-
-                let execution =
-                    if at SuspendsKeyword then
-                        advance () |> ignore
-
-                        if at AlwaysKeyword then
-                            advance () |> ignore
-                            Some SuspendingExecutionSyntax
-                        else
-                            Some SelectableExecutionSyntax
-                    else
-                        None
+                let invocation = parseInvocation ()
+                let parameters, result, failure, execution = parseCallableSignature parseType
 
                 { Boundary =
                     CallableSyntax
@@ -863,7 +882,7 @@ module Parser =
                           NoPanic = noPanic
                           NoTrap = noTrap
                           Invocation = invocation
-                          Parameters = parameters |> Seq.toList
+                          Parameters = parameters
                           Result = result
                           Failure = failure
                           Execution = execution }
@@ -1118,6 +1137,13 @@ module Parser =
         and parseUnary () =
             if at FailKeyword || at AttemptKeyword || at TryKeyword || at AwaitKeyword then
                 let token = advance ()
+
+                if token.Kind = TryKeyword && at TakeKeyword then
+                    diagnostics.Add
+                        { Id = "SYN185"
+                          Range = (current ()).Range
+                          Message = "try consumes Result data; remove 'take'" }
+
                 let operand = parseUnary ()
 
                 match token.Kind with
@@ -1627,7 +1653,7 @@ module Parser =
                 advance () |> ignore
 
                 let attributeName =
-                    if at Identifier || at ExportKeyword || at UnsafeKeyword then
+                    if at Identifier || at ExportKeyword || at UnsafeKeyword || at TrustedKeyword then
                         Some(advance ())
                     else
                         diagnostics.Add(
@@ -1674,6 +1700,24 @@ module Parser =
             expect "SYN006" LeftParen "expected '('" |> ignore
             let parameters = ResizeArray<ParameterSyntax>()
 
+            let declarationCallableStart () =
+                if not (at FuncKeyword) then
+                    false
+                else
+                    let nameOffset =
+                        if
+                            position + 1 < tokens.Length
+                            && (tokens[position + 1].Kind = ChangeKeyword
+                                || tokens[position + 1].Kind = TakeKeyword)
+                        then
+                            2
+                        else
+                            1
+
+                    position + nameOffset + 1 < tokens.Length
+                    && tokens[position + nameOffset].Kind = Identifier
+                    && tokens[position + nameOffset + 1].Kind = LeftParen
+
             let receiver =
                 let explicitMode = at ChangeKeyword || at TakeKeyword
                 let selfOffset = if explicitMode then 1 else 0
@@ -1708,36 +1752,99 @@ module Parser =
                 while more && not (at EndOfFile) do
                     let parameterStart = (current ()).Range.Start
 
-                    let role =
-                        if at UsingKeyword then
-                            advance () |> ignore
-                            UsingCapability
-                        elif at InKeyword then
-                            advance () |> ignore
-                            expect "SYN174" Colon "expected ':' after storage destination 'in'" |> ignore
-                            StorageDestination
-                        else
-                            Ordinary
+                    if declarationCallableStart () then
+                        advance () |> ignore
+                        let invocation = parseInvocation ()
+                        let parameterName = expect "SYN016" Identifier "expected callback parameter name"
 
-                    let mode =
-                        if at ChangeKeyword then
-                            advance () |> ignore
-                            Change
-                        elif at TakeKeyword then
-                            advance () |> ignore
-                            Take
-                        else
-                            Look
+                        let callableParameters, parsedResult, parsedFailure, execution =
+                            parseCallableSignature parseType
 
-                    let parameterType = parseType ()
-                    let parameterName = expect "SYN016" Identifier "expected parameter name"
+                        let result, resultEffects = splitCallableEffects parsedResult
+                        let failure, failureEffects = splitCallableEffects parsedFailure
 
-                    parameters.Add
-                        { Role = role
-                          Mode = mode
-                          Type = parameterType
-                          Name = parameterName
-                          Range = rangeFrom parameterStart }
+                        let effects =
+                            resultEffects
+                            @ failureEffects
+                            @ (if at LeftBracket then parseBracketItems () else [])
+
+                        let effectNames =
+                            effects
+                            |> List.choose (fun item ->
+                                match item.Tokens with
+                                | [ token ] when
+                                    token.Text = "noalloc"
+                                    || token.Text = "nonblocking"
+                                    || token.Text = "no_panic"
+                                    || token.Text = "no_trap"
+                                    ->
+                                    Some token.Text
+                                | _ ->
+                                    diagnostics.Add
+                                        { Id = "SYN183"
+                                          Range = item.Range
+                                          Message = "unsupported callback contract fact" }
+
+                                    None)
+                            |> Set.ofList
+
+                        let parameterType =
+                            { Boundary =
+                                CallableSyntax
+                                    { Unsafe = false
+                                      Scoped = true
+                                      Escaping = false
+                                      NoAlloc = effectNames.Contains "noalloc"
+                                      NonBlocking = effectNames.Contains "nonblocking"
+                                      NoPanic = effectNames.Contains "no_panic"
+                                      NoTrap = effectNames.Contains "no_trap"
+                                      Invocation = invocation
+                                      Parameters = callableParameters
+                                      Result = result
+                                      Failure = failure
+                                      Execution = execution }
+                              Name = None
+                              Arguments = []
+                              Associated = None
+                              FixedArray = None
+                              Range = rangeFrom parameterStart }
+
+                        parameters.Add
+                            { Role = Ordinary
+                              Mode = invocation
+                              Type = parameterType
+                              Name = parameterName
+                              Range = rangeFrom parameterStart }
+                    else
+                        let role =
+                            if at UsingKeyword then
+                                advance () |> ignore
+                                UsingCapability
+                            elif at InKeyword then
+                                advance () |> ignore
+                                expect "SYN174" Colon "expected ':' after storage destination 'in'" |> ignore
+                                StorageDestination
+                            else
+                                Ordinary
+
+                        let mode = parseInvocation ()
+
+                        if callableStart () then
+                            diagnostics.Add
+                                { Id = "SYN184"
+                                  Range = (current ()).Range
+                                  Message =
+                                    "ordinary callbacks use declaration-shaped parameters; group a first-class callable type" }
+
+                        let parameterType = parseType ()
+                        let parameterName = expect "SYN016" Identifier "expected parameter name"
+
+                        parameters.Add
+                            { Role = role
+                              Mode = mode
+                              Type = parameterType
+                              Name = parameterName
+                              Range = rangeFrom parameterStart }
 
                     if at Comma then
                         advance () |> ignore
@@ -1841,7 +1948,7 @@ module Parser =
         let parseFunctionModifiers attributes =
             let modifiers = ResizeArray<Token>()
 
-            while at ExternKeyword || at UnsafeKeyword do
+            while at TrustedKeyword || at ExternKeyword || at UnsafeKeyword do
                 modifiers.Add(advance ())
 
             attributes @ (modifiers |> Seq.toList)
@@ -2010,7 +2117,7 @@ module Parser =
             let exportKeyword = if at ExportKeyword then Some(advance ()) else None
             let modifiers = ResizeArray<Token>()
 
-            while at ExternKeyword || at UnsafeKeyword do
+            while at TrustedKeyword || at ExternKeyword || at UnsafeKeyword do
                 modifiers.Add(advance ())
 
             let attributes = parsedAttributes @ (modifiers |> Seq.toList)
