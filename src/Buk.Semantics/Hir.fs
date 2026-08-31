@@ -103,7 +103,7 @@ type HirBinaryOperator =
     | HirListAddReserved
     | HirSmallListRemove
     | HirSmallListDrain
-    | HirScopeSpawn
+    | HirScopeSpawn of FunctionId
     | HirThreadScopeSpawn of FunctionId
 
 type HirPattern =
@@ -656,7 +656,7 @@ module Hir =
                     | BoundListAddReserved -> HirListAddReserved
                     | BoundSmallListRemove -> HirSmallListRemove
                     | BoundSmallListDrain -> HirSmallListDrain
-                    | BoundScopeSpawn -> HirScopeSpawn
+                    | BoundScopeSpawn target -> HirScopeSpawn target
                     | BoundThreadScopeSpawn target -> HirThreadScopeSpawn target
 
                 HirBinary(lowerExpression left, operation, lowerExpression right)
@@ -1107,6 +1107,13 @@ module Hir =
                     && body.ActualExecution = Suspending
                     && body.PublishedExecution = Suspending
                     && not (cExports.ContainsKey body.FunctionId)
+                | Some RuntimeScopeSpawn ->
+                    direct
+                    && primitiveTemplateIds.Contains body.FunctionId
+                    && body.OwnerTypeId.IsSome
+                    && body.HasReceiver
+                    && not body.IsCleanup
+                    && (body.Parameters |> List.map _.Mode) = [ Change; Take ]
                 | Some MutexAcquire
                 | Some MutexScopedAcquire
                 | Some RwLockReadAcquire
@@ -5823,7 +5830,7 @@ module Hir =
             | HirBinary(left, HirFixedArrayIntoIter, right) ->
                 validTransferExpression cleanupOwner true left
                 && validTransferExpression cleanupOwner false right
-            | HirBinary(left, (HirScopeSpawn | HirThreadScopeSpawn _), right) ->
+            | HirBinary(left, (HirScopeSpawn _ | HirThreadScopeSpawn _), right) ->
                 validTransferExpression cleanupOwner false left
                 && validTransferExpression cleanupOwner true right
             | HirTransfer(_, _, value)
@@ -7118,7 +7125,19 @@ module Hir =
                         verifyExpression locals operand
                     else
                         Error "HIR078 invalid ThreadHandle.Join"
-                | HirBinary(left, (HirScopeSpawn | HirThreadScopeSpawn _ as operation), right) ->
+                | HirBinary(left, (HirScopeSpawn _ | HirThreadScopeSpawn _ as operation), right) ->
+                    let validRuntimeScope =
+                        match operation with
+                        | HirScopeSpawn primitiveTarget ->
+                            hasConcurrencySignature
+                                primitiveTarget
+                                RuntimeScopeSpawn
+                                [ Change; Take ]
+                                [ left.Type; right.Type ]
+                                expression.Type
+                                None
+                        | _ -> false
+
                     let validThreadScope =
                         match operation with
                         | HirThreadScopeSpawn primitiveTarget ->
@@ -7145,11 +7164,7 @@ module Hir =
                         && spawn.Arguments = [ resultType; scope.Arguments.Head; right.Type ]
                         && sendable Set.empty resultType
                         && (failureType |> Option.forall (sendable Set.empty))
-                        && (Map.tryFind scope.TemplateTypeId templates
-                            |> Option.exists (fun template -> template.Definition.Name = "Scope"))
-                        && (Map.tryFind spawn.TemplateTypeId templates
-                            |> Option.exists (fun template -> template.Definition.Name = "ScopeSpawn"))
-                        && (operation = HirScopeSpawn || validThreadScope)
+                        && (validRuntimeScope || validThreadScope)
                         && mutablePlace left
                         && (failureType.IsNone || failureType = Some scope.Arguments.Head)
                         && (Map.tryFind right.Type typeDefinitions
@@ -9746,11 +9761,14 @@ module Hir =
             | HirPass(_, _, _, _, nested)
             | HirOpaquePack(_, nested)
             | HirErasedPack(_, _, nested)
-            | HirUnary(_, nested)
             | HirField(nested, _)
             | HirIs(nested, _, _, _)
             | HirAttempt(nested, _, _, _, _)
             | HirAwait nested -> expression nested
+            | HirUnary((HirThreadSpawn target | HirThreadJoin target), nested) -> target :: expression nested
+            | HirUnary(_, nested) -> expression nested
+            | HirBinary(left, (HirScopeSpawn target | HirThreadScopeSpawn target), right) ->
+                target :: many [ left; right ]
             | HirBinary(left, _, right)
             | HirCatch(left, _, right, _) -> many [ left; right ]
             | HirProduct(_, fields) -> fields |> List.map snd |> many

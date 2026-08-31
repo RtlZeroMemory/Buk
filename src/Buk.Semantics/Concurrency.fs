@@ -56,6 +56,7 @@ module Concurrency =
         | RwLockScopedReadAcquire
         | RwLockScopedWriteAcquire -> true
         | RuntimeHostRun
+        | RuntimeScopeSpawn
         | LockGuardRelease
         | NativeThreadSpawn
         | NativeThreadJoin

@@ -1704,18 +1704,22 @@ module Service =
                         let kind =
                             match application.ArgumentKeys with
                             | [ argument ] ->
-                                match StableKey.value application.TemplateKey with
-                                | "buk.builtin/Box" -> Some(BoxType(resolveType argument))
-                                | "buk.builtin/View" -> Some(ViewType(resolveType argument))
-                                | "buk.builtin/MutView" -> Some(MutViewType(resolveType argument))
-                                | "buk.builtin/Span" -> Some(SpanType(resolveType argument))
-                                | "buk.builtin/MutableSpan" -> Some(MutableSpanType(resolveType argument))
-                                | "buk.builtin/List" -> Some(ListType(resolveType argument))
-                                | "buk.builtin/SmallListIterator" -> Some(OpaqueType(resolveType argument))
-                                | "buk.builtin/OwnedArray" -> Some(OwnedArrayType(resolveType argument))
+                                match
+                                    BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey)
+                                with
+                                | Some BuiltinTypeIdentity.Box -> Some(BoxType(resolveType argument))
+                                | Some BuiltinTypeIdentity.View -> Some(ViewType(resolveType argument))
+                                | Some BuiltinTypeIdentity.MutView -> Some(MutViewType(resolveType argument))
+                                | Some BuiltinTypeIdentity.Span -> Some(SpanType(resolveType argument))
+                                | Some BuiltinTypeIdentity.MutableSpan -> Some(MutableSpanType(resolveType argument))
+                                | Some BuiltinTypeIdentity.List -> Some(ListType(resolveType argument))
+                                | Some BuiltinTypeIdentity.SmallListIterator ->
+                                    Some(OpaqueType(resolveType argument))
+                                | Some BuiltinTypeIdentity.OwnedArray -> Some(OwnedArrayType(resolveType argument))
                                 | _ -> None
                             | [ element; storage ] when
-                                StableKey.value application.TemplateKey = "buk.builtin/SmallList"
+                                BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey) = Some
+                                    BuiltinTypeIdentity.SmallList
                                 ->
                                 fixedArraysByKey
                                 |> Map.tryFind storage
@@ -2187,19 +2191,6 @@ module Service =
                                     |> List.map (fun (name, hash) -> name, ExactRelation relations[hash])
                                   Methods = methods }
                         | _ -> None)
-
-                let canonicalDischargeInterfaces =
-                    compilation.Contracts
-                    |> List.choose (fun contract ->
-                        if
-                            StableKey.value contract.DeclarationKey = "Buk.Std.Memory/Std.Memory/interface/Discharge"
-                        then
-                            match Map.tryFind contract.DeclarationKey localDeclarations with
-                            | Some(RehydratedInterface interfaceId) -> Some interfaceId
-                            | _ -> None
-                        else
-                            None)
-                    |> Set.ofList
 
                 let genericDefinitions =
                     compilation.Generics
@@ -2863,8 +2854,6 @@ module Service =
                             importedTemplates
                             importedInterfaces
                             importedConformances
-                            canonicalDischargeInterfaces
-                            (packageName = "Buk.Std.Memory")
                             rawFfiPackage
                             rawFfiAuthority
                             trustedAuthority
@@ -4720,7 +4709,6 @@ module Service =
         |> Result.bind (fun package ->
             Parser.parse snapshot.EntrySource
             |> Binding.bindPackageModule
-                (snapshot.Manifest.Name = "Buk.Std.Memory")
                 snapshot.Manifest.Name
                 (FfiBindgen.authenticateIn root snapshot)
                 (FfiBindgen.authenticateTrustedIn root snapshot)
@@ -4819,18 +4807,11 @@ module Service =
                     )))
 
         let compilerOwned =
-            if
-                expectedPath = [ "Std"; "Kernel" ]
-                && dependencySnapshot.Manifest.Name = "Buk.Std.Kernel"
-            then
-                contracts
-                |> List.tryFind (fun contract ->
-                    contract.Name = "Option"
-                    && StableKey.value contract.DeclarationKey = "Buk.Std.Kernel/Std.Kernel/type/Option")
-                |> Option.map (_.DeclarationKey >> Ok >> List.singleton)
-                |> Option.defaultValue []
-            else
-                []
+            contracts
+            |> List.map (fun contract -> contract.Name, contract.DeclarationKey)
+            |> FfiBindgen.authenticateBuiltinProtocolIn dependencySnapshot BuiltinProtocolIdentity.Option
+            |> Option.map (Ok >> List.singleton)
+            |> Option.defaultValue []
 
         explicit @ compilerOwned
         |> List.distinct

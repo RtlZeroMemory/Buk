@@ -3881,10 +3881,8 @@ module internal LlvmLowering =
                             builder.BuildBr continuation |> ignore
                             builder.PositionAtEnd continuation
                             builder.BuildLoad2(llvmType value.Type, resultAddress, "thread_scope_spawn")
-                        | MirBinary(scope, MirScopeSpawn, ({ Kind = MirClosedThunk(target, captures, _, _) } as work)) ->
-                            let sumCase typeId name payload =
-                                let case = mirTypes[typeId].Cases |> List.find (fun case -> case.Name = name)
-
+                        | MirBinary(scope, MirScopeSpawn _, ({ Kind = MirClosedThunk(target, captures, _, _) } as work)) ->
+                            let sumCase typeId case payload label =
                                 let tagged =
                                     builder.BuildInsertValue(
                                         (llvmType typeId).Undef,
@@ -3894,7 +3892,7 @@ module internal LlvmLowering =
                                             false
                                         ),
                                         tagIndexes[typeId],
-                                        $"scope_{name}_tag"
+                                        $"scope_{label}_tag"
                                     )
 
                                 List.zip case.Fields payload
@@ -3904,7 +3902,7 @@ module internal LlvmLowering =
                                             aggregate,
                                             item,
                                             fieldIndexes[field.FieldId],
-                                            $"scope_{name}_payload"
+                                            $"scope_{label}_payload"
                                         ))
                                     tagged
 
@@ -3914,10 +3912,15 @@ module internal LlvmLowering =
                             let scopeValue =
                                 builder.BuildLoad2(llvmType scope.Type, scopeAddress, "scope_owner")
 
-                            let field name =
-                                scopeDefinition.Fields |> List.find (fun field -> field.Name = name)
+                            let capacityField, acceptedField =
+                                match scopeDefinition.Fields with
+                                | [ _; capacity; accepted ] -> capacity, accepted
+                                | _ -> invalidOp "verified runtime scope has invalid storage"
 
-                            let capacityField, acceptedField = field "Capacity", field "Accepted"
+                            let startedCase, capacityCase =
+                                match mirTypes[value.Type].Cases with
+                                | [ started; capacity ] -> started, capacity
+                                | _ -> invalidOp "verified runtime scope spawn has invalid cases"
 
                             let capacity =
                                 builder.BuildExtractValue(
@@ -3953,7 +3956,10 @@ module internal LlvmLowering =
 
                             builder.PositionAtEnd capacityBlock
 
-                            builder.BuildStore(sumCase value.Type "Capacity" [ emitValue locals work ], resultAddress)
+                            builder.BuildStore(
+                                sumCase value.Type capacityCase [ emitValue locals work ] "capacity",
+                                resultAddress
+                            )
                             |> ignore
 
                             builder.BuildBr continuation |> ignore
@@ -4023,9 +4029,6 @@ module internal LlvmLowering =
 
                                     completed, failure, panic
 
-                            let startedCase =
-                                mirTypes[value.Type].Cases |> List.find (fun case -> case.Name = "Started")
-
                             let childType = startedCase.Fields.Head.Type
                             let childDefinition = mirTypes[childType]
 
@@ -4034,14 +4037,20 @@ module internal LlvmLowering =
                                 | MirOpaque representation -> representation
                                 | _ -> invalidOp "verified Scope.Spawn child is not opaque"
 
-                            let mutable outcome = sumCase outcomeType "Completed" [ completedValue ]
+                            let completedCase, failedCase, panickedCase =
+                                match mirTypes[outcomeType].Cases with
+                                | completed :: failed :: _ :: panicked :: _ -> completed, failed, panicked
+                                | _ -> invalidOp "verified runtime child outcome has invalid cases"
+
+                            let mutable outcome =
+                                sumCase outcomeType completedCase [ completedValue ] "completed"
 
                             match failureValue with
                             | Some(condition, failed) ->
                                 outcome <-
                                     builder.BuildSelect(
                                         condition,
-                                        sumCase outcomeType "Failed" [ failed ],
+                                        sumCase outcomeType failedCase [ failed ] "failed",
                                         outcome,
                                         "scope_terminal_failure"
                                     )
@@ -4052,7 +4061,7 @@ module internal LlvmLowering =
                                 outcome <-
                                     builder.BuildSelect(
                                         condition,
-                                        sumCase outcomeType "Panicked" [ zero32 ],
+                                        sumCase outcomeType panickedCase [ zero32 ] "panicked",
                                         outcome,
                                         "scope_terminal_panic"
                                     )
@@ -4066,7 +4075,7 @@ module internal LlvmLowering =
                                     "scope_child"
                                 )
 
-                            builder.BuildStore(sumCase value.Type "Started" [ child ], resultAddress)
+                            builder.BuildStore(sumCase value.Type startedCase [ child ] "started", resultAddress)
                             |> ignore
 
                             builder.BuildBr continuation |> ignore
@@ -4597,7 +4606,7 @@ module internal LlvmLowering =
                             | MirListAddReserved -> invalidOp "verified List.AddReserved missed intrinsic lowering"
                             | MirSmallListRemove -> invalidOp "verified SmallList.Remove missed intrinsic lowering"
                             | MirSmallListDrain -> invalidOp "verified SmallList.Drain missed intrinsic lowering"
-                            | MirScopeSpawn -> invalidOp "verified Scope.Spawn missed intrinsic lowering"
+                            | MirScopeSpawn _ -> invalidOp "verified Scope.Spawn missed intrinsic lowering"
                             | MirThreadScopeSpawn _ -> invalidOp "verified Thread.Scope.Spawn missed native lowering"
                         | MirProduct(typeId, fields) ->
                             fields

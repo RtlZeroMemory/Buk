@@ -86,6 +86,7 @@ type RawFfiAuthority = private RawFfiAuthority of package: string * modules: Set
 type TrustedPrimitive =
     | TrustedSuspendExecution
     | TrustedRuntimeHostRun
+    | TrustedRuntimeScopeSpawn
     | TrustedMutexAcquire
     | TrustedMutexScopedAcquire
     | TrustedRwLockReadAcquire
@@ -99,6 +100,35 @@ type TrustedPrimitive =
     | TrustedNativeThreadScopeSpawn
     | TrustedNativeThreadStartSupport
     | TrustedNativeThreadJoinSupport
+
+[<RequireQualifiedAccess>]
+module TrustedPrimitive =
+    let all =
+        [ TrustedSuspendExecution, "suspend-execution"
+          TrustedRuntimeHostRun, "runtime-host-run"
+          TrustedRuntimeScopeSpawn, "runtime-scope-spawn"
+          TrustedMutexAcquire, "mutex-acquire"
+          TrustedMutexScopedAcquire, "mutex-scoped-acquire"
+          TrustedRwLockReadAcquire, "rwlock-read-acquire"
+          TrustedRwLockWriteAcquire, "rwlock-write-acquire"
+          TrustedRwLockScopedReadAcquire, "rwlock-scoped-read-acquire"
+          TrustedRwLockScopedWriteAcquire, "rwlock-scoped-write-acquire"
+          TrustedLockGuardRelease, "lock-guard-release"
+          TrustedNativeThreadSpawn, "thread-spawn"
+          TrustedNativeThreadJoin, "thread-join"
+          TrustedNativeThreadScope, "thread-scope"
+          TrustedNativeThreadScopeSpawn, "thread-scope-spawn"
+          TrustedNativeThreadStartSupport, "native-thread-start-support"
+          TrustedNativeThreadJoinSupport, "native-thread-join-support" ]
+
+    let tryParse name =
+        all
+        |> List.tryPick (fun (identity, spelling) -> if spelling = name then Some identity else None)
+
+    let name identity =
+        all |> List.find (fst >> (=) identity) |> snd
+
+    let stableKey identity = "buk.trusted/" + name identity
 
 type TrustedAuthority =
     private | TrustedAuthority of package: string * primitives: Map<string, TrustedPrimitive> * receipt: string

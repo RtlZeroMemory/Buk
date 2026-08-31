@@ -116,7 +116,7 @@ type MirBinaryOperator =
     | MirListAddReserved
     | MirSmallListRemove
     | MirSmallListDrain
-    | MirScopeSpawn
+    | MirScopeSpawn of FunctionId
     | MirThreadScopeSpawn of FunctionId
 
 type MirValueKind =

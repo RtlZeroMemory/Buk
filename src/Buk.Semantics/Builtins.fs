@@ -113,13 +113,16 @@ module BuiltinTypeIdentity =
 
     let stableKey identity = "buk.builtin/" + name identity
 
+    let tryParseStableKey key =
+        all
+        |> List.tryPick (fun (identity, _) -> if stableKey identity = key then Some identity else None)
+
 type BuiltinProtocolIdentity =
     | Allocator
     | Iterator
     | From
     | Result
     | Never
-    | Discharge
     | Rejected
     | Option
 
@@ -131,7 +134,6 @@ module BuiltinProtocolIdentity =
           From, "From"
           Result, "Result"
           Never, "Never"
-          Discharge, "Discharge"
           Rejected, "Rejected"
           Option, "Option" ]
 
@@ -141,6 +143,8 @@ module BuiltinProtocolIdentity =
 
     let name identity =
         all |> List.find (fst >> (=) identity) |> snd
+
+    let stableKey identity = "buk.protocol/" + name identity
 
     let is identity spelling = tryParse spelling = Some identity
     let allocatorInterfaceId = InterfaceId.create 0

@@ -298,7 +298,7 @@ module internal MirCore =
             | MirUnary(MirThreadJoin target, operand) ->
                 (target, ([ Take ], [ operand.Type ], value.Type, None))
                 :: concurrencySignatures operand
-            | MirBinary(left, MirThreadScopeSpawn target, right) ->
+            | MirBinary(left, (MirScopeSpawn target | MirThreadScopeSpawn target), right) ->
                 (target, ([ Change; Take ], [ left.Type; right.Type ], value.Type, None))
                 :: nested [ left; right ]
             | MirCall(_, values)
@@ -4899,14 +4899,31 @@ module internal MirCore =
                         ->
                         verify left |> Result.bind (fun () -> verify passed)
                     | _ -> Error "MIR072 invalid List.AddReserved"
-                | MirBinary(left, (MirScopeSpawn | MirThreadScopeSpawn _ as operation), right) ->
-                    let primitiveTarget =
+                | MirBinary(left, (MirScopeSpawn _ | MirThreadScopeSpawn _ as operation), right) ->
+                    let runtimePrimitiveTarget =
+                        match operation with
+                        | MirScopeSpawn target -> Some target
+                        | _ -> None
+
+                    let threadPrimitiveTarget =
                         match operation with
                         | MirThreadScopeSpawn target -> Some target
                         | _ -> None
 
+                    let validRuntimeScope =
+                        match runtimePrimitiveTarget with
+                        | Some primitiveTarget ->
+                            hasConcurrencySignature
+                                primitiveTarget
+                                RuntimeScopeSpawn
+                                [ Change; Take ]
+                                [ left.Type; right.Type ]
+                                value.Type
+                                None
+                        | _ -> false
+
                     let validThreadScope =
-                        match primitiveTarget with
+                        match threadPrimitiveTarget with
                         | Some primitiveTarget ->
                             hasConcurrencySignature
                                 primitiveTarget
@@ -4917,41 +4934,20 @@ module internal MirCore =
                                 None
                         | _ -> false
 
-                    let validOutcome (resultType: TypeId) (failureType: TypeId option) childType =
-                        let opaqueOutcome =
-                            Map.tryFind childType typeDefinitions
-                            |> Option.bind (fun child ->
-                                match child.Kind with
-                                | MirOpaque representation ->
-                                    Map.tryFind representation typeDefinitions
-                                    |> Option.bind (fun represented ->
-                                        if represented.Name = "ThreadStorage" then
-                                            None
-                                        else
-                                            Some represented)
-                                | _ -> None)
-                            |> Option.exists (fun outcome ->
-                                let payload name =
-                                    outcome.Cases
-                                    |> List.tryFind (fun case -> case.Name = name)
-                                    |> Option.bind (fun case -> case.Fields |> List.tryExactlyOne)
-                                    |> Option.map _.Type
-
-                                (outcome.Name = "ChildOutcome" || outcome.Name = "ThreadOutcome")
-                                && payload "Completed" = Some resultType
-                                && (failureType.IsNone || payload "Failed" = failureType))
-
-                        opaqueOutcome
-                        || (Map.tryFind childType typeDefinitions
-                            |> Option.exists (fun child ->
-                                child.Name = "ThreadHandle"
-                                && (match child.Kind with
-                                    | MirOpaque storage ->
-                                        Map.tryFind storage typeDefinitions
-                                        |> Option.exists (fun represented ->
-                                            represented.Name = "ThreadStorage"
-                                            && represented.Fields |> List.map _.Name = [ "Native"; "State" ])
-                                    | _ -> false)))
+                    let runtimeOutcome resultType failureType childType =
+                        Map.tryFind childType typeDefinitions
+                        |> Option.bind (fun child ->
+                            match child.Kind, child.Fields with
+                            | MirOpaque representation, [ field ] when field.Type = representation ->
+                                Map.tryFind representation typeDefinitions
+                            | _ -> None)
+                        |> Option.exists (fun outcome ->
+                            match outcome.Cases with
+                            | completed :: failed :: _ ->
+                                completed.Fields |> List.map _.Type = [ resultType ]
+                                && (failureType
+                                    |> Option.forall (fun expected -> failed.Fields |> List.map _.Type = [ expected ]))
+                            | _ -> false)
 
                     match Map.tryFind left.Type typeDefinitions, Map.tryFind value.Type typeDefinitions, right.Kind with
                     | Some _, Some _, MirTransfer(true, _, { Kind = MirLoadLocal _ }) when
@@ -4959,9 +4955,7 @@ module internal MirCore =
                         ->
                         verify left |> Result.bind (fun () -> verify right)
                     | Some scope, Some spawn, MirClosedThunk(target, captures, resultType, failureType) when
-                        scope.Name = "Scope"
-                        && spawn.Name = "ScopeSpawn"
-                        && sendable resultType
+                        sendable resultType
                         && (failureType |> Option.forall sendable)
                         && mutablePlace left
                         && (Map.tryFind right.Type typeDefinitions
@@ -4979,18 +4973,32 @@ module internal MirCore =
                                 && types = (captures |> List.map (fun (_, capture) -> capture.Type))
                                 && result = resultType
                                 && failure = failureType))
-                        && (match
-                                spawn.Cases |> List.tryFind (fun case -> case.Name = "Started"),
-                                spawn.Cases |> List.tryFind (fun case -> case.Name = "Capacity")
-                            with
-                            | Some started, Some capacity when
-                                started.Fields.Length = 1
-                                && capacity.Fields.Length = 1
-                                && capacity.Fields.Head.Type = right.Type
-                                && (operation = MirScopeSpawn || validThreadScope)
-                                ->
-                                validOutcome resultType failureType started.Fields.Head.Type
-                            | _ -> false)
+                        && (if validThreadScope then
+                                true
+                            elif validRuntimeScope then
+                                match
+                                    Map.tryFind left.Type typeApplications,
+                                    Map.tryFind value.Type typeApplications,
+                                    scope.Fields,
+                                    spawn.Cases
+                                with
+                                | Some scopeApplication,
+                                  Some spawnApplication,
+                                  [ _; capacityField; acceptedField ],
+                                  [ started; capacity ] when
+                                    scopeApplication.Arguments.Length = 1
+                                    && spawnApplication.Arguments = [ resultType
+                                                                      scopeApplication.Arguments.Head
+                                                                      right.Type ]
+                                    && capacityField.Type = builtins.USize
+                                    && acceptedField.Type = builtins.USize
+                                    && started.Fields.Length = 1
+                                    && capacity.Fields |> List.map _.Type = [ right.Type ]
+                                    ->
+                                    runtimeOutcome resultType failureType started.Fields.Head.Type
+                                | _ -> false
+                            else
+                                false)
                         ->
                         verify left
                         |> Result.bind (fun () ->
@@ -5867,6 +5875,12 @@ module internal MirCore =
                             | MirUnary(MirThreadJoin target, operand) ->
                                 MirUnary(MirThreadJoin(substituteFunction substitution target), value operand)
                             | MirUnary(operation, operand) -> MirUnary(operation, value operand)
+                            | MirBinary(left, MirScopeSpawn target, right) ->
+                                MirBinary(
+                                    value left,
+                                    MirScopeSpawn(substituteFunction substitution target),
+                                    value right
+                                )
                             | MirBinary(left, MirThreadScopeSpawn target, right) ->
                                 MirBinary(
                                     value left,
@@ -6874,7 +6888,7 @@ module internal MirCore =
                            nested) -> validTransferValue true nested
                 | MirBinary(left, MirFixedArrayIntoIter, right) ->
                     validTransferValue true left && validTransferValue false right
-                | MirBinary(left, MirThreadScopeSpawn _, right) ->
+                | MirBinary(left, (MirScopeSpawn _ | MirThreadScopeSpawn _), right) ->
                     validTransferValue false left && validTransferValue true right
                 | MirPass(_, Take, _, _, nested) -> validTransferValue true nested
                 | MirPass(_, _, _, _, nested)
@@ -11646,7 +11660,7 @@ module internal MirCore =
                                     ownership available left
                                     |> Result.bind (fun available -> ownershipArguments ownership available [ right ])
                                 | MirBinary(left,
-                                            (MirScopeSpawn | MirThreadScopeSpawn _),
+                                            (MirScopeSpawn _ | MirThreadScopeSpawn _),
                                             { Kind = MirClosedThunk(_, captures, _, _) }) ->
                                     ownership available left
                                     |> Result.bind (fun available ->
@@ -14365,7 +14379,7 @@ module internal MirCore =
                     | HirListAddReserved -> MirListAddReserved
                     | HirSmallListRemove -> MirSmallListRemove
                     | HirSmallListDrain -> MirSmallListDrain
-                    | HirScopeSpawn -> MirScopeSpawn
+                    | HirScopeSpawn target -> MirScopeSpawn target
                     | HirThreadScopeSpawn target -> MirThreadScopeSpawn target
 
                 if block.Terminator.IsSome || not (isCheckedArithmetic operation) then

@@ -9,6 +9,7 @@ The machine truth plane stays small:
     status/language-capabilities.json
     status/stdlib-capabilities.json
     status/compiler-architecture.json
+    status/compiler-primitives.json
     roadmap/roadmap.md
     development/agent-workflow-profiles.json
 

@@ -1070,7 +1070,7 @@ root = "src"
         match
             source
             |> Helpers.parse
-            |> Binding.bindPackageModule false package None None (Helpers.semanticContext ())
+            |> Binding.bindPackageModule package None None (Helpers.semanticContext ())
         with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM306")
         | Ok _ -> failwith "ungranted trusted declaration was admitted"
@@ -1084,7 +1084,7 @@ root = "src"
         let bound =
             source
             |> Helpers.parse
-            |> Binding.bindPackageModule false package None (Some authority) (Helpers.semanticContext ())
+            |> Binding.bindPackageModule package None (Some authority) (Helpers.semanticContext ())
             |> Helpers.get
 
         Assert.Equal(Some SuspendExecution, bound.Functions |> List.exactlyOne |> _.CompilerPrimitive)
@@ -1105,7 +1105,7 @@ root = "src"
         let bound =
             source
             |> Helpers.parse
-            |> Binding.bindPackageModule false package None (Some authority) (Helpers.semanticContext ())
+            |> Binding.bindPackageModule package None (Some authority) (Helpers.semanticContext ())
             |> Helpers.get
 
         let primitive name =
@@ -1146,7 +1146,7 @@ root = "src"
         let bound =
             source
             |> Helpers.parse
-            |> Binding.bindPackageModule false package None (Some authority) context
+            |> Binding.bindPackageModule package None (Some authority) context
             |> Helpers.get
 
         let main = bound.Functions |> List.find (_.Name >> (=) "Main")
@@ -1218,17 +1218,18 @@ root = "src"
                 package
                 (Map.ofList
                     [ Ffi.trustedMemberKey package "Trusted.Thread" "Thread" "Spawn", TrustedNativeThreadSpawn
+                      Ffi.trustedMemberKey package "Trusted.Thread" "ThreadHandle" "Join", TrustedNativeThreadJoin
                       Ffi.trustedMemberKey package "Trusted.Thread" "Scope" "Spawn", TrustedNativeThreadScopeSpawn ])
                 "test receipt"
             |> Helpers.get
 
         let source =
-            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export struct ThreadHandle[T,E] { i32 Value; } export struct ThreadStartFailure[W] { W Work; i32 Error; } export union ThreadSpawn[T,E,W] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[W]), } export opaque Thread: i32 { @trusted(thread-spawn) export func Spawn[T,E,W](take W work): ThreadSpawn[T,E,W]; } export opaque Child[T,E]: ThreadOutcome[T,E] { } export union ScopeSpawn[T,E,W] { Started(Child[T,E]), Capacity(W), } export struct Scope[E] { i32 State; @trusted(thread-scope-spawn) export func Spawn[T,W](change self, take W work): ScopeSpawn[T,E,W]; } struct ThreadPayload { i32 Value; } struct ThreadFailure { i32 Code; } struct ScopePayload { i32 Value; } struct ScopeFailure { i32 Code; } func ThreadWork(): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: 7 }; } func ThreadExercise(): i32 fails ThreadFailure { Thread.Spawn(|| ThreadWork()); return 20; } func ScopeWork(): ScopePayload fails ScopeFailure { fail ScopeFailure { Code: 9 }; } func ScopeExercise(): i32 fails ScopeFailure { var scope = Scope[ScopeFailure] { State: 0 }; scope.Spawn(|| ScopeWork()); return 22; } export func Main(): i32 { return 42; }"
+            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(thread-join) export func Join(take self): ThreadOutcome[T,E]; } export struct ThreadStartFailure[W] { W Work; i32 Error; } export union ThreadSpawn[T,E,W] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[W]), } export opaque Thread: i32 { @trusted(thread-spawn) export func Spawn[T,E,W](take W work): ThreadSpawn[T,E,W]; } export opaque Child[T,E]: ThreadOutcome[T,E] { } export union ScopeSpawn[T,E,W] { Started(Child[T,E]), Capacity(W), } export struct Scope[E] { i32 State; @trusted(thread-scope-spawn) export func Spawn[T,W](change self, take W work): ScopeSpawn[T,E,W]; } struct ThreadPayload { i32 Value; } struct ThreadFailure { i32 Code; } struct ScopePayload { i32 Value; } struct ScopeFailure { i32 Code; } func ThreadWork(): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: 7 }; } func ThreadExercise(): i32 fails ThreadFailure { Thread.Spawn(|| ThreadWork()); return 20; } func ScopeWork(): ScopePayload fails ScopeFailure { fail ScopeFailure { Code: 9 }; } func ScopeExercise(): i32 fails ScopeFailure { var scope = Scope[ScopeFailure] { State: 0 }; scope.Spawn(|| ScopeWork()); return 22; } export func Main(): i32 { return 42; }"
 
         let bound =
             source
             |> Helpers.parse
-            |> Binding.bindPackageModule false package None (Some authority) context
+            |> Binding.bindPackageModule package None (Some authority) context
             |> Helpers.get
 
         let main = bound.Functions |> List.find (_.Name >> (=) "Main")

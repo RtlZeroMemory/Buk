@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "buk.compiler-primitives.v1",
+  "primitiveFamilies": [
+    {
+      "identities": ["buk.builtin/i32", "buk.builtin/i64", "buk.builtin/u8", "buk.builtin/u16", "buk.builtin/u32", "buk.builtin/usize", "buk.builtin/bool", "buk.builtin/Unit"],
+      "canonicalOwner": "Buk.Semantics.Builtins",
+      "reason": "These are irreducible language scalar and unit identities used by typing, constant admission, ABI planning, and primitive lowering.",
+      "admittedPhases": ["syntax", "binding", "HIR", "MIR", "ABI", "LLVM", "projection"],
+      "verifierRules": ["identity comes only from SemanticContext builtins", "layout and operations match the selected target"],
+      "hostileTests": ["SemanticTests compiler-owned scalar identity", "ProjectionTests hostile builtin identity"],
+      "projectionConsequences": "Projects the canonical buk.builtin identity and target-bound layout where required.",
+      "removalTrigger": null
+    },
+    {
+      "identities": ["buk.builtin/StringView", "buk.builtin/Allocator", "buk.builtin/AllocError", "buk.builtin/Box", "buk.builtin/View", "buk.builtin/MutView", "buk.builtin/Span", "buk.builtin/MutableSpan", "buk.builtin/List", "buk.builtin/SmallList", "buk.builtin/SmallListIterator", "buk.builtin/OwnedArray", "buk.builtin/Shared", "buk.builtin/Weak", "buk.builtin/Atomic"],
+      "canonicalOwner": "Buk.Semantics.Builtins",
+      "reason": "The current bootstrap compiler owns exact storage, backing, cleanup, crossing, or atomic semantics that ordinary Buk cannot yet fully define.",
+      "admittedPhases": ["binding", "HIR", "MIR", "ABI", "LLVM", "projection"],
+      "verifierRules": ["identity comes only from SemanticContext builtins", "semantic operations retain exact owner and payload identities", "hostile HIR, MIR, and projection cannot mint a builtin"],
+      "hostileTests": ["MirVerifierTests builtin owner forgery", "ProjectionTests hostile compiler-known type", "SharedWeakTests hostile control plan"],
+      "projectionConsequences": "Projects canonical structural applications and the exact public storage, backing, cleanup, and crossing contract.",
+      "removalTrigger": "Remove each identity when the same semantics are expressible and verifiable as ordinary Buk plus admitted FFI, with its compiler operation family deleted atomically."
+    },
+    {
+      "identities": ["buk.builtin/C.Void", "buk.builtin/C.Char", "buk.builtin/C.SChar", "buk.builtin/C.UChar", "buk.builtin/C.Short", "buk.builtin/C.UShort", "buk.builtin/C.Int", "buk.builtin/C.UInt", "buk.builtin/C.Long", "buk.builtin/C.ULong", "buk.builtin/C.LongLong", "buk.builtin/C.ULongLong", "buk.builtin/C.Size", "buk.builtin/C.SSize", "buk.builtin/C.Float", "buk.builtin/C.Double", "buk.builtin/C.WChar", "buk.builtin/C.Bool", "buk.builtin/Ptr", "buk.builtin/MutPtr", "buk.builtin/NullablePtr", "buk.builtin/NullableMutPtr", "buk.builtin/Out", "buk.builtin/OutPtr", "buk.builtin/Uninit"],
+      "canonicalOwner": "Buk.Semantics.Ffi",
+      "reason": "Exact C scalar, pointer, out, and initialization identities are irreducible compiler and target-ABI semantics.",
+      "admittedPhases": ["binding", "HIR", "MIR", "FFI treaty", "ABI", "LLVM", "projection"],
+      "verifierRules": ["raw use requires authenticated FFI authority and unsafe reason", "C ABI classification matches the selected target", "initialization and ownership transitions are phase verified"],
+      "hostileTests": ["FfiTests hostile raw authority", "FfiTests exact C identities", "ProjectionTests hostile FFI projection"],
+      "projectionConsequences": "Projects exact symbolic C identity and target overlay without inferring safety from spelling or shape.",
+      "removalTrigger": null
+    },
+    {
+      "identities": ["buk.protocol/Allocator", "buk.protocol/Iterator", "buk.protocol/From", "buk.protocol/Result", "buk.protocol/Never", "buk.protocol/Rejected", "buk.protocol/Option"],
+      "canonicalOwner": "Buk.Semantics.Builtins",
+      "reason": "These compiler-prelude protocols currently participate in language-owned allocation, iteration, conversion, failure, disposition, and optional-value semantics.",
+      "admittedPhases": ["binding", "HIR", "MIR", "projection"],
+      "verifierRules": ["BuiltinProtocolIdentity is the sole compiler identity owner", "ordinary declarations cannot mint a protocol identity by numeric ID", "imported contracts are structurally verified before use"],
+      "hostileTests": ["SemanticTests compiler protocol lookalikes", "ProjectionTests hostile protocol contracts", "SourceErgonomicsPolicyTests canonical protocol paths"],
+      "projectionConsequences": "Projects the normalized public contract selected by the owning language operation; source spelling is diagnostic-only after binding.",
+      "removalTrigger": "Replace a protocol identity when ordinary nominal language semantics can express the operation without compiler participation, then delete its BuiltinProtocolIdentity case and inventory entry together."
+    },
+    {
+      "identities": ["buk.trusted/suspend-execution", "buk.trusted/runtime-host-run", "buk.trusted/runtime-scope-spawn", "buk.trusted/mutex-acquire", "buk.trusted/mutex-scoped-acquire", "buk.trusted/rwlock-read-acquire", "buk.trusted/rwlock-write-acquire", "buk.trusted/rwlock-scoped-read-acquire", "buk.trusted/rwlock-scoped-write-acquire", "buk.trusted/lock-guard-release", "buk.trusted/thread-spawn", "buk.trusted/thread-join", "buk.trusted/thread-scope", "buk.trusted/thread-scope-spawn", "buk.trusted/native-thread-start-support", "buk.trusted/native-thread-join-support"],
+      "canonicalOwner": "Buk.Semantics.Ffi.TrustedPrimitive",
+      "reason": "These bootstrap-only authenticated declarations currently bridge irreducible execution, containment, crossing, or native ABI transitions not yet expressible by ordinary Buk plus FFI.",
+      "admittedPhases": ["authority grant", "binding", "HIR", "MIR", "CodegenReady", "LLVM", "projection"],
+      "verifierRules": ["the resolved compiler-owned package identity and declaration key must authenticate", "the declaration signature must match its exact primitive role", "no untrusted spelling selects a primitive", "only the role's admitted HIR and MIR operation reaches lowering"],
+      "hostileTests": ["FfiTests ungranted trusted declaration", "FfiTests trusted primitive signature", "MirVerifierTests forged primitive", "ProjectionTests hostile trusted fact"],
+      "projectionConsequences": "Projects only verified semantic consequences; process-local authority and grants are never persisted as consumer trust.",
+      "removalTrigger": "Delete each trusted role when its final ordinary Buk plus FFI implementation lands; no compatibility declaration or alternate compiler path remains."
+    }
+  ]
+}

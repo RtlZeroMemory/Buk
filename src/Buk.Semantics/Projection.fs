@@ -852,7 +852,7 @@ module Projection =
                         && (cleanupOwner
                             |> Option.exists (fun owner ->
                                 owner = function'.Parameters.Head.TypeKey || declaration.GenericCapsule.IsSome))
-                        && StableKey.value function'.ResultType = "buk.builtin/Unit"
+                        && StableKey.value function'.ResultType = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Unit
                         && function'.FailureType.IsNone
                         && function'.NoAlloc
                         && not function'.MayPanic
@@ -920,7 +920,8 @@ module Projection =
                         && receiver Take
                         && function'.Parameters.Length = 1
                         && (not function'.IsCleanup
-                            || (StableKey.value function'.ResultType = "buk.builtin/Unit"
+                            || (StableKey.value function'.ResultType = BuiltinTypeIdentity.stableKey
+                                    BuiltinTypeIdentity.Unit
                                 && function'.FailureType.IsNone))
                     | Some NativeThreadSpawn
                     | Some NativeThreadScope ->
@@ -928,6 +929,7 @@ module Projection =
                         && memberDeclaration
                         && not function'.HasReceiver
                         && not function'.IsCleanup
+                    | Some RuntimeScopeSpawn
                     | Some NativeThreadScopeSpawn -> common && receiver Change && not function'.IsCleanup
 
                 let generativeValid =
@@ -975,7 +977,7 @@ module Projection =
                     | Some NativeThreadJoinSupport ->
                         common
                         && (function'.Parameters |> List.map _.Mode) = [ Take ]
-                        && StableKey.value function'.ResultType = "buk.builtin/bool"
+                        && StableKey.value function'.ResultType = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Bool
 
                 if
                     not (validType declaration function'.ResultType)
@@ -2864,6 +2866,9 @@ module Projection =
                                 types.Add resultType |> ignore
                                 failureType |> Option.iter (fun typeId -> types.Add typeId |> ignore)
                                 captures |> List.iter (fun (_, value) -> nested value)
+                            | BoundUnary((BoundThreadSpawn target | BoundThreadJoin target), value) ->
+                                functions.Add target |> ignore
+                                nested value
                             | BoundTransfer(_, _, value)
                             | BoundPass(_, _, _, _, value)
                             | BoundOpaquePack(_, value)
@@ -2898,6 +2903,10 @@ module Projection =
                             | BoundInterfaceCall(_, _, functionId, _, _, arguments) ->
                                 functions.Add functionId |> ignore
                                 arguments |> List.iter nested
+                            | BoundBinary(left, (BoundScopeSpawn target | BoundThreadScopeSpawn target), right) ->
+                                functions.Add target |> ignore
+                                nested left
+                                nested right
                             | BoundBinary(left, _, right)
                             | BoundCatch(left, _, right, _) ->
                                 nested left
@@ -3238,7 +3247,7 @@ module Projection =
                                 | HirListAddReserved -> "list-add-reserved"
                                 | HirSmallListRemove -> "small-list-remove"
                                 | HirSmallListDrain -> "small-list-drain"
-                                | HirScopeSpawn -> "scope-spawn"
+                                | HirScopeSpawn _ -> "scope-spawn"
                                 | HirThreadScopeSpawn _ -> "thread-scope-spawn"
 
                             let failure =
@@ -3536,6 +3545,11 @@ module Projection =
                                     expression child
                                     |> Result.bind (fun child ->
                                         typed' ("unary." + unary operation) [] [] [] [] [ child ])
+                                | HirBinary(left, HirScopeSpawn target, right) ->
+                                    functionKey target
+                                    |> Result.bind (fun target ->
+                                        expressions [ left; right ]
+                                        |> Result.bind (typed' "binary.runtime-scope-spawn" [ target ] [] [] []))
                                 | HirBinary(left, HirThreadScopeSpawn target, right) ->
                                     functionKey target
                                     |> Result.bind (fun target ->
@@ -5896,10 +5910,33 @@ module Projection =
                                                                 GenericCapsule = Some hash }
                                                         | None -> declaration)
 
-                                                let requiredGenericCapsules =
-                                                    publicDeclarations
+                                                let requiredGenericCapsules = HashSet<ContentHash>()
+
+                                                let requireCapsules declarations =
+                                                    declarations
                                                     |> List.choose _.GenericCapsule
-                                                    |> Set.ofList
+                                                    |> List.iter (requiredGenericCapsules.Add >> ignore)
+
+                                                requireCapsules publicDeclarations
+
+                                                generics
+                                                |> List.collect _.PrivateDeclarations
+                                                |> requireCapsules
+
+                                                let mutable closureChanged = true
+
+                                                while closureChanged do
+                                                    closureChanged <- false
+
+                                                    externalGenerics
+                                                    |> List.filter (fun capsule ->
+                                                        requiredGenericCapsules.Contains capsule.Hash)
+                                                    |> List.collect _.PrivateDeclarations
+                                                    |> List.choose _.GenericCapsule
+                                                    |> List.iter (fun hash ->
+                                                        closureChanged <-
+                                                            requiredGenericCapsules.Add hash
+                                                            || closureChanged)
 
                                                 let generics =
                                                     generics
@@ -7206,7 +7243,6 @@ module Projection =
             | "list-add-reserved" -> Some HirListAddReserved
             | "small-list-remove" -> Some HirSmallListRemove
             | "small-list-drain" -> Some HirSmallListDrain
-            | "scope-spawn" -> Some HirScopeSpawn
             | _ -> None
 
         let rec pattern node =
@@ -7529,6 +7565,13 @@ module Projection =
                         expression child
                         |> Result.bind (fun child -> finish (HirUnary(operation, child)))
                     | None -> Error(VerificationFailed "BKI229 malformed generic HIR unary operation")
+                | "binary.runtime-scope-spawn", [ targetKey ], [], [], [], [ left; right ] ->
+                    required resolveFunction "runtime primitive" targetKey
+                    |> Result.bind (fun target ->
+                        expression left
+                        |> Result.bind (fun left ->
+                            expression right
+                            |> Result.bind (fun right -> finish (HirBinary(left, HirScopeSpawn target, right)))))
                 | "binary.thread-scope-spawn", [ targetKey ], [], [], [], [ left; right ] ->
                     required resolveFunction "thread primitive" targetKey
                     |> Result.bind (fun target ->

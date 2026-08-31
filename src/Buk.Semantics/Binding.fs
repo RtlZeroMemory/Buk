@@ -298,6 +298,7 @@ module Binding =
                             trusted
                             |> Option.bind (function
                                 | TrustedRuntimeHostRun -> Some RuntimeHostRun
+                                | TrustedRuntimeScopeSpawn -> Some RuntimeScopeSpawn
                                 | TrustedMutexAcquire -> Some MutexAcquire
                                 | TrustedMutexScopedAcquire -> Some MutexScopedAcquire
                                 | TrustedRwLockReadAcquire -> Some RwLockReadAcquire
@@ -405,7 +406,7 @@ module Binding =
         (resolvePartialFunctionExpression: ExpressionSyntax -> Result<FunctionHeader * TypeId option list, Diagnostic>)
         (specializeFunction: FunctionHeader -> TypeId list -> Result<FunctionHeader, Diagnostic>)
         (specializePartialFunction: FunctionHeader -> (TypeId * TypeId) list -> FunctionHeader)
-        (isDischargeConformance: ConformanceId -> TypeId -> bool)
+        (nominalDischargeMethods: unit -> (ConformanceId * string) list)
         (resolveInferredFunction:
             FunctionHeader -> TypeId option list -> TypeId list -> TypeId option -> Result<FunctionHeader, Diagnostic>)
         (containsInferenceType: Set<TypeId> -> TypeId -> bool)
@@ -596,6 +597,23 @@ module Binding =
                 Error(diagnostic "SEM297" tree range $"{operation} failure does not prove Send")
             else
                 Ok()
+
+        let ensureNativeThreadOutcome range resultType failureType =
+            methods
+            |> Map.values
+            |> Seq.filter (fun target ->
+                target.ConcurrencyPrimitive = Some NativeThreadJoin
+                && not target.IsCleanup
+                && target.GenericParameters.Length = 2)
+            |> Seq.choose (fun target ->
+                specializeFunction target [ resultType; failureType |> Option.defaultValue builtins.Unit ]
+                |> Result.toOption
+                |> Option.map _.ResultType)
+            |> Seq.distinct
+            |> Seq.toList
+            |> function
+                | [ outcome ] -> Ok outcome
+                | _ -> Error(diagnostic "SEM039" tree range "missing authenticated Thread outcome surface")
 
         let rec isAllocatorType visiting typeId =
             typeId = builtins.Allocator
@@ -3027,39 +3045,49 @@ module Binding =
                 | NameExpression name when locals.ContainsKey name.Text ->
                     bindWithoutExpected bindExpression providerSyntax
                     |> Result.bind (fun provider ->
-                        let methodName =
-                            { Kind = Identifier
-                              Text = BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Discharge
-                              Range = expressionRange providerSyntax }
+                        let methods = nominalDischargeMethods ()
 
-                        resolveOwned staticMethods false provider.Type methodName
-                        |> Result.bind (function
-                            | Some target when
-                                (target.ConformanceId
-                                 |> Option.exists (fun conformance -> isDischargeConformance conformance payloadType))
-                                && target.GenericParameters.IsEmpty
-                                && target.ParameterRoles = [ Ordinary ]
-                                && target.ParameterModes = [ Take ]
-                                && target.ParameterTypes = [ payloadType ]
-                                && target.ResultType = builtins.Unit
-                                && target.FailureType.IsNone
-                                && (tryDefinition provider.Type
-                                    |> Option.exists (fun definition ->
-                                        definition.Fields.IsEmpty
-                                        && (definition.Cases |> List.forall (fun case -> case.Fields.IsEmpty))))
-                                ->
-                                Ok
-                                    { Kind = BoundFunctionAddress target.FunctionId
-                                      Type = builtins.USize
-                                      Origin = range }
-                            | _ ->
-                                Error(
-                                    diagnostic
-                                        "SEM227"
-                                        tree
-                                        range
-                                        $"{owner} discharge provider must be a stateless Discharge[T] capability"
-                                )))
+                        let targets =
+                            methods
+                            |> List.choose (fun (conformanceId, methodName) ->
+                                let token =
+                                    { Kind = Identifier
+                                      Text = methodName
+                                      Range = expressionRange providerSyntax }
+
+                                match resolveOwned staticMethods false provider.Type token with
+                                | Ok(Some target) when
+                                    target.ConformanceId = Some conformanceId
+                                    && target.GenericParameters.IsEmpty
+                                    && target.ParameterRoles = [ Ordinary ]
+                                    && target.ParameterModes = [ Take ]
+                                    && target.ParameterTypes = [ payloadType ]
+                                    && target.ResultType = builtins.Unit
+                                    && target.FailureType.IsNone
+                                    ->
+                                    Some target
+                                | _ -> None)
+                            |> List.distinctBy _.FunctionId
+
+                        match targets with
+                        | [ target ] when
+                            (tryDefinition provider.Type
+                             |> Option.exists (fun definition ->
+                                 definition.Fields.IsEmpty
+                                 && (definition.Cases |> List.forall (fun case -> case.Fields.IsEmpty))))
+                            ->
+                            Ok
+                                { Kind = BoundFunctionAddress target.FunctionId
+                                  Type = builtins.USize
+                                  Origin = range }
+                        | _ ->
+                            Error(
+                                diagnostic
+                                    "SEM227"
+                                    tree
+                                    range
+                                    $"{owner} discharge provider must have one stateless nominal noalloc/no_panic/no_trap consuming capability method"
+                            ))
                 | _ ->
                     Error(
                         diagnostic
@@ -4886,9 +4914,24 @@ module Binding =
 
                             bindCall methodName target [ receiver ]
                         | None -> Error(diagnostic "SEM039" tree range "missing trusted ThreadHandle.Join surface"))
-                | Some { Name = "Scope" }, "Spawn", _ when not locals[receiverName.Text].Mutable ->
+                | Some _, "Spawn", _ when
+                    (resolveOwnedFunction true receiverType methodName
+                     |> Result.toOption
+                     |> Option.flatten
+                     |> Option.exists (fun target ->
+                         target.ConcurrencyPrimitive = Some RuntimeScopeSpawn
+                         || target.ConcurrencyPrimitive = Some NativeThreadScopeSpawn))
+                    && not locals[receiverName.Text].Mutable
+                    ->
                     Error(diagnostic "SEM202" tree range "Scope.Spawn requires a mutable scope")
-                | Some { Name = "Scope" }, "Spawn", _ ->
+                | Some _, "Spawn", _ when
+                    resolveOwnedFunction true receiverType methodName
+                    |> Result.toOption
+                    |> Option.flatten
+                    |> Option.exists (fun target ->
+                        target.ConcurrencyPrimitive = Some RuntimeScopeSpawn
+                        || target.ConcurrencyPrimitive = Some NativeThreadScopeSpawn)
+                    ->
                     bindExpression receiverSyntax
                     |> Result.bind (fun receiver ->
                         bindRepeatedCallback
@@ -4913,19 +4956,17 @@ module Binding =
                             |> Result.bind (fun () ->
                                 resolveOwnedGenericApplication receiverType methodName [ resultType; work.Type ])
                             |> Result.bind (function
-                                | Some target ->
+                                | Some target when target.ConcurrencyPrimitive = Some NativeThreadScopeSpawn ->
                                     Ok
-                                        { Kind =
-                                            BoundBinary(
-                                                receiver,
-                                                (if target.ConcurrencyPrimitive = Some NativeThreadScopeSpawn then
-                                                     BoundThreadScopeSpawn target.FunctionId
-                                                 else
-                                                     BoundScopeSpawn),
-                                                work
-                                            )
+                                        { Kind = BoundBinary(receiver, BoundThreadScopeSpawn target.FunctionId, work)
                                           Type = target.ResultType
                                           Origin = range }
+                                | Some target when target.ConcurrencyPrimitive = Some RuntimeScopeSpawn ->
+                                    Ok
+                                        { Kind = BoundBinary(receiver, BoundScopeSpawn target.FunctionId, work)
+                                          Type = target.ResultType
+                                          Origin = range }
+                                | Some _
                                 | None -> Error(diagnostic "SEM039" tree range "missing trusted Scope.Spawn surface"))))
                 | _ ->
                     match resolveOwned methods true receiverType methodName with
@@ -5022,20 +5063,17 @@ module Binding =
                                 ->
                                 requireThreadOutcomeSend "Thread.Spawn" range resultType failureType
                                 |> Result.bind (fun () ->
-                                    requestNamedGenericApplication
-                                        "ThreadOutcome"
-                                        [ resultType; failureType |> Option.defaultValue builtins.Unit ]
-                                    |> Option.defaultWith (fun () ->
-                                        invalidOp "trusted ThreadOutcome type is unavailable")
-                                    |> ignore
-
-                                    specializeFunction
-                                        target
-                                        [ resultType; failureType |> Option.defaultValue builtins.Unit; work.Type ]
-                                    |> Result.map (fun specialized ->
-                                        { Kind = BoundUnary(BoundThreadSpawn specialized.FunctionId, work)
-                                          Type = specialized.ResultType
-                                          Origin = range }))
+                                    ensureNativeThreadOutcome range resultType failureType
+                                    |> Result.bind (fun _ ->
+                                        specializeFunction
+                                            target
+                                            [ resultType
+                                              failureType |> Option.defaultValue builtins.Unit
+                                              work.Type ]
+                                        |> Result.map (fun specialized ->
+                                            { Kind = BoundUnary(BoundThreadSpawn specialized.FunctionId, work)
+                                              Type = specialized.ResultType
+                                              Origin = range })))
                             | BoundClosedThunk(_, captures, _, _) when
                                 captures
                                 |> List.exists (fun (_, capture) ->
@@ -5927,9 +5965,24 @@ module Binding =
                                     bindCall methodName target (receiverSyntax :: arguments)
                                 | None ->
                                     Error(diagnostic "SEM039" tree range "missing trusted ThreadHandle.Join surface"))
-                    | Some { Name = "Scope" }, "Spawn" when not (mutablePlace receiverSyntax) ->
+                    | Some _, "Spawn" when
+                        (resolveOwnedFunction true receiver.Type methodName
+                         |> Result.toOption
+                         |> Option.flatten
+                         |> Option.exists (fun target ->
+                             target.ConcurrencyPrimitive = Some RuntimeScopeSpawn
+                             || target.ConcurrencyPrimitive = Some NativeThreadScopeSpawn))
+                        && not (mutablePlace receiverSyntax)
+                        ->
                         Error(diagnostic "SEM202" tree range "Scope.Spawn requires a mutable scope")
-                    | Some { Name = "Scope" }, "Spawn" ->
+                    | Some _, "Spawn" when
+                        resolveOwnedFunction true receiver.Type methodName
+                        |> Result.toOption
+                        |> Option.flatten
+                        |> Option.exists (fun target ->
+                            target.ConcurrencyPrimitive = Some RuntimeScopeSpawn
+                            || target.ConcurrencyPrimitive = Some NativeThreadScopeSpawn)
+                        ->
                         bindRepeatedCallback
                             range
                             "Scope.Spawn"
@@ -5952,19 +6005,17 @@ module Binding =
                             |> Result.bind (fun () ->
                                 resolveOwnedGenericApplication receiver.Type methodName [ resultType; work.Type ])
                             |> Result.bind (function
-                                | Some target ->
+                                | Some target when target.ConcurrencyPrimitive = Some NativeThreadScopeSpawn ->
                                     Ok
-                                        { Kind =
-                                            BoundBinary(
-                                                receiver,
-                                                (if target.ConcurrencyPrimitive = Some NativeThreadScopeSpawn then
-                                                     BoundThreadScopeSpawn target.FunctionId
-                                                 else
-                                                     BoundScopeSpawn),
-                                                work
-                                            )
+                                        { Kind = BoundBinary(receiver, BoundThreadScopeSpawn target.FunctionId, work)
                                           Type = target.ResultType
                                           Origin = range }
+                                | Some target when target.ConcurrencyPrimitive = Some RuntimeScopeSpawn ->
+                                    Ok
+                                        { Kind = BoundBinary(receiver, BoundScopeSpawn target.FunctionId, work)
+                                          Type = target.ResultType
+                                          Origin = range }
+                                | Some _
                                 | None -> Error(diagnostic "SEM039" tree range "missing trusted Scope.Spawn surface")))
                     | _ when tryFixedArray receiver.Type |> Option.isSome && methodName.Text = "Count" ->
                         unary BoundFixedArrayCount builtins.USize
@@ -8268,8 +8319,6 @@ module Binding =
         (importedTemplates: ImportedGenericFunction list)
         (importedInterfaces: SemanticInterface list)
         (importedConformances: SemanticConformance list)
-        (canonicalDischargeInterfaces: Set<InterfaceId>)
-        (canonicalLocalDischarge: bool)
         (rawFfiPackage: string)
         (rawFfiAuthority: RawFfiAuthority option)
         (trustedAuthority: TrustedAuthority option)
@@ -10353,23 +10402,23 @@ module Binding =
 
                 let semanticInterfaces = ResizeArray<SemanticInterface>(importedInterfaces)
 
-                for header in uniqueInterfaceHeaders do
-                    if
-                        not header.Parameters.IsEmpty
-                        && not (
-                            (BuiltinProtocolIdentity.is BuiltinProtocolIdentity.From header.Name
-                             || BuiltinProtocolIdentity.is BuiltinProtocolIdentity.Discharge header.Name)
-                            && header.Parameters.Length = 1
-                        )
-                    then
-                        errors.Add(
-                            diagnostic
-                                "SEM108"
-                                tree
-                                header.Syntax.Range
-                                "generic interfaces are not admitted by the named-static checkpoint"
-                        )
+                let nominalConsumingMethod (interface': SemanticInterface) =
+                    interface'.Methods
+                    |> List.filter (fun method' ->
+                        not method'.HasReceiver
+                        && method'.GenericParameters.IsEmpty
+                        && method'.ParameterRoles = [ Ordinary ]
+                        && method'.ParameterModes = [ Take ]
+                        && method'.ParameterTypes.Length = 1
+                        && method'.ResultType = builtins.Unit
+                        && method'.FailureType.IsNone)
+                    |> List.tryExactlyOne
 
+                let nominalDischargeMethod interface' =
+                    nominalConsumingMethod interface'
+                    |> Option.filter (fun method' -> method'.NoAlloc && method'.NoPanic && method'.NoTrap)
+
+                for header in uniqueInterfaceHeaders do
                     let baseSubstitution =
                         ("Self", header.SelfTypeId)
                         :: (header.Parameters
@@ -10759,7 +10808,7 @@ module Binding =
                     match resolveConstraints interfaceSubstitution header.Syntax.Constraints with
                     | Error problem -> errors.Add problem
                     | Ok constraints ->
-                        semanticInterfaces.Add
+                        let interface' =
                             { InterfaceId = header.InterfaceId
                               SelfTypeId = header.SelfTypeId
                               SelfKind = header.SelfKind
@@ -10772,6 +10821,24 @@ module Binding =
                               AssociatedConsts = associatedConsts |> Seq.toList
                               AssociatedRelations = associatedRelations |> Seq.toList
                               Methods = methods |> Seq.toList }
+
+                        if
+                            not interface'.Parameters.IsEmpty
+                            && not (
+                                BuiltinProtocolIdentity.is BuiltinProtocolIdentity.From interface'.Name
+                                && interface'.Parameters.Length = 1
+                            )
+                            && not (interface'.Parameters.Length = 1 && (nominalConsumingMethod interface').IsSome)
+                        then
+                            errors.Add(
+                                diagnostic
+                                    "SEM108"
+                                    tree
+                                    header.Syntax.Range
+                                    "generic interface is outside the admitted named-static capability subset"
+                            )
+
+                        semanticInterfaces.Add interface'
 
                 let semanticInterfacesById =
                     semanticInterfaces
@@ -12953,6 +13020,12 @@ module Binding =
                                     && not header.HasReceiver
                                     && not header.IsCleanup
                                     && header.GenerativeParameter.IsSome
+                                | RuntimeScopeSpawn ->
+                                    common true
+                                    && header.OwnerTypeId.IsSome
+                                    && header.HasReceiver
+                                    && not header.IsCleanup
+                                    && List.tryHead header.ParameterModes = Some Change
                                 | MutexAcquire
                                 | MutexScopedAcquire
                                 | RwLockReadAcquire
@@ -14246,42 +14319,22 @@ module Binding =
                                         ResultType = substituteType substitution Set.empty template.ResultType
                                         FailureType =
                                             template.FailureType |> Option.map (substituteType substitution Set.empty) })
-                                (fun conformanceId payloadType ->
-                                    let safeInterface interfaceId =
+                                (fun () ->
+                                    Seq.append
+                                        (conformanceDrafts
+                                         |> Seq.map (fun conformance ->
+                                             conformance.ConformanceId, conformance.Interface.InterfaceId))
+                                        (importedConformances
+                                         |> Seq.map (fun conformance ->
+                                             conformance.ConformanceId, conformance.InterfaceId))
+                                    |> Seq.choose (fun (id, interfaceId) ->
                                         Seq.append semanticInterfaces importedInterfaces
                                         |> Seq.tryFind (fun interface' -> interface'.InterfaceId = interfaceId)
-                                        |> Option.exists (fun interface' ->
-                                            interface'.Methods
-                                            |> List.exists (fun method' ->
-                                                BuiltinProtocolIdentity.is
-                                                    BuiltinProtocolIdentity.Discharge
-                                                    method'.Name
-                                                && not method'.HasReceiver
-                                                && method'.GenericParameters.IsEmpty
-                                                && method'.ParameterRoles = [ Ordinary ]
-                                                && method'.ParameterModes = [ Take ]
-                                                && method'.ResultType = builtins.Unit
-                                                && method'.FailureType.IsNone
-                                                && method'.NoAlloc
-                                                && method'.NoPanic
-                                                && method'.NoTrap))
-
-                                    (conformanceDrafts
-                                     |> Seq.exists (fun conformance ->
-                                         conformance.ConformanceId = conformanceId
-                                         && ((canonicalLocalDischarge
-                                              && moduleName = "Std.Memory"
-                                              && BuiltinProtocolIdentity.is
-                                                  BuiltinProtocolIdentity.Discharge
-                                                  conformance.Interface.Name)
-                                             || canonicalDischargeInterfaces.Contains
-                                                 conformance.Interface.InterfaceId)
-                                         && safeInterface conformance.Interface.InterfaceId))
-                                    || (importedConformances
-                                        |> List.exists (fun conformance ->
-                                            conformance.ConformanceId = conformanceId
-                                            && canonicalDischargeInterfaces.Contains conformance.InterfaceId
-                                            && safeInterface conformance.InterfaceId)))
+                                        |> Option.bind (fun interface' ->
+                                            nominalDischargeMethod interface'
+                                            |> Option.map (fun method' -> id, method'.Name)))
+                                    |> Seq.distinct
+                                    |> Seq.toList)
                                 (fun template explicitArguments actualTypes expectedResult ->
                                     let genericIds = template.GenericParameters |> List.map _.TypeId |> Set.ofList
 
@@ -14815,8 +14868,11 @@ module Binding =
 
                         let bound =
                             match header.ConcurrencyPrimitive, header.Syntax.DeclarationOnly with
-                            | Some(NativeThreadSpawn | NativeThreadJoin | NativeThreadScope | NativeThreadScopeSpawn),
-                              true -> bindConcurrencyPrimitiveBody tree currentContext header
+                            | Some NativeThreadSpawn, true
+                            | Some NativeThreadJoin, true
+                            | Some NativeThreadScope, true
+                            | Some NativeThreadScopeSpawn, true ->
+                                bindConcurrencyPrimitiveBody tree currentContext header
                             | _ -> bindOrdinaryBody ()
 
                         match bound with
@@ -17461,30 +17517,13 @@ module Binding =
                             Error recursionDiagnostics
 
     let bindModule context tree =
-        bindModuleCore [] [] [] [] [] [] [] [] [] [] Set.empty false "" None None context tree
+        bindModuleCore [] [] [] [] [] [] [] [] [] [] "" None None context tree
 
     let bindFfiModule package authority context tree =
-        bindModuleCore [] [] [] [] [] [] [] [] [] [] Set.empty false package (Some authority) None context tree
+        bindModuleCore [] [] [] [] [] [] [] [] [] [] package (Some authority) None context tree
 
-    let bindPackageModule canonicalLocalDischarge rawFfiPackage rawFfiAuthority trustedAuthority context tree =
-        bindModuleCore
-            []
-            []
-            []
-            []
-            []
-            []
-            []
-            []
-            []
-            []
-            Set.empty
-            canonicalLocalDischarge
-            rawFfiPackage
-            rawFfiAuthority
-            trustedAuthority
-            context
-            tree
+    let bindPackageModule rawFfiPackage rawFfiAuthority trustedAuthority context tree =
+        bindModuleCore [] [] [] [] [] [] [] [] [] [] rawFfiPackage rawFfiAuthority trustedAuthority context tree
 
     let bindModuleWithImports
         importedTypes
@@ -17497,8 +17536,6 @@ module Binding =
         importedTemplates
         importedInterfaces
         importedConformances
-        canonicalDischargeInterfaces
-        canonicalLocalDischarge
         rawFfiPackage
         rawFfiAuthority
         trustedAuthority
@@ -17516,8 +17553,6 @@ module Binding =
             importedTemplates
             importedInterfaces
             importedConformances
-            canonicalDischargeInterfaces
-            canonicalLocalDischarge
             rawFfiPackage
             rawFfiAuthority
             trustedAuthority

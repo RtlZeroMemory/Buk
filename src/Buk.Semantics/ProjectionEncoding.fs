@@ -434,6 +434,7 @@ module internal ProjectionCodec =
         function
         | None -> "-"
         | Some RuntimeHostRun -> "runtime-host-run"
+        | Some RuntimeScopeSpawn -> "runtime-scope-spawn"
         | Some MutexAcquire -> "mutex-acquire"
         | Some MutexScopedAcquire -> "mutex-scoped-acquire"
         | Some RwLockReadAcquire -> "rwlock-read-acquire"
@@ -450,6 +451,7 @@ module internal ProjectionCodec =
         function
         | "-" -> Ok None
         | "runtime-host-run" -> Ok(Some RuntimeHostRun)
+        | "runtime-scope-spawn" -> Ok(Some RuntimeScopeSpawn)
         | "mutex-acquire" -> Ok(Some MutexAcquire)
         | "mutex-scoped-acquire" -> Ok(Some MutexScopedAcquire)
         | "rwlock-read-acquire" -> Ok(Some RwLockReadAcquire)

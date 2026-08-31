@@ -53,7 +53,7 @@ type MirTests() =
 
         let trustedHir =
             Helpers.parse "module Trusted.Runtime; export trusted func Park(i32 value): i32 { return value; }"
-            |> Binding.bindPackageModule false package None (Some authority) context
+            |> Binding.bindPackageModule package None (Some authority) context
             |> Helpers.get
             |> fun bound -> Hir.lower { Module = bound; Main = None }
 

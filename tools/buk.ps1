@@ -140,6 +140,7 @@ function Get-DoctorErrors([string] $Root = $script:RepositoryRoot, [switch] $Pol
         'status/language-capabilities.json',
         'status/stdlib-capabilities.json',
         'status/compiler-architecture.json',
+        'status/compiler-primitives.json',
         'development/agent-workflow-profiles.json'
     )) {
         if (-not (Test-Path -LiteralPath (Join-Path $Root $relative))) { $errors.Add("missing canonical truth file: $relative") }

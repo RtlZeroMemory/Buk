@@ -160,7 +160,6 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                 this.ModuleHeader()
                 |> Result.map (fun tree ->
                     Binding.bindPackageModule
-                        false
                         snapshot.Manifest.Name
                         (FfiBindgen.authenticate snapshot)
                         (FfiBindgen.authenticateTrusted snapshot)

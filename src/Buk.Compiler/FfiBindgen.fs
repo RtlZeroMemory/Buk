@@ -133,20 +133,10 @@ module FfiBindgen =
         let primitive =
             function
             | "trusted" -> Some "suspend-execution"
-            | "trusted(runtime-host-run)" -> Some "runtime-host-run"
-            | "trusted(mutex-acquire)" -> Some "mutex-acquire"
-            | "trusted(mutex-scoped-acquire)" -> Some "mutex-scoped-acquire"
-            | "trusted(rwlock-read-acquire)" -> Some "rwlock-read-acquire"
-            | "trusted(rwlock-write-acquire)" -> Some "rwlock-write-acquire"
-            | "trusted(rwlock-scoped-read-acquire)" -> Some "rwlock-scoped-read-acquire"
-            | "trusted(rwlock-scoped-write-acquire)" -> Some "rwlock-scoped-write-acquire"
-            | "trusted(lock-guard-release)" -> Some "lock-guard-release"
-            | "trusted(thread-spawn)" -> Some "thread-spawn"
-            | "trusted(thread-join)" -> Some "thread-join"
-            | "trusted(thread-scope)" -> Some "thread-scope"
-            | "trusted(thread-scope-spawn)" -> Some "thread-scope-spawn"
-            | "trusted(native-thread-start-support)" -> Some "native-thread-start-support"
-            | "trusted(native-thread-join-support)" -> Some "native-thread-join-support"
+            | value when value.StartsWith("trusted(", StringComparison.Ordinal) && value.EndsWith(')') ->
+                value.Substring("trusted(".Length, value.Length - "trusted(".Length - 1)
+                |> TrustedPrimitive.tryParse
+                |> Option.map TrustedPrimitive.name
             | _ -> None
 
         [ yield! tree.Functions |> List.map (fun function' -> None, function')
@@ -237,6 +227,28 @@ module FfiBindgen =
 
                 File.Exists expected
                 && String.Equals(expected, Path.GetFullPath snapshot.ManifestPath, comparison))
+
+    let private compilerOwnedStdContent (snapshot: WorkspaceSnapshot) =
+        if not (snapshot.Manifest.Name.StartsWith("Buk.Std.", StringComparison.Ordinal)) then
+            false
+        else
+            compilerOwnedStdRoot.Value
+            |> Option.exists (fun root ->
+                let packageRoot =
+                    Path.Combine(root, snapshot.Manifest.Name.Substring("Buk.".Length))
+
+                let manifestPath = Path.Combine(packageRoot, "buk.toml")
+
+                let entryPath =
+                    Path.Combine(
+                        packageRoot,
+                        Path.GetRelativePath(Path.GetDirectoryName snapshot.ManifestPath, snapshot.EntryPath)
+                    )
+
+                File.Exists manifestPath
+                && File.Exists entryPath
+                && ContentHash.ofBytes (File.ReadAllBytes manifestPath) = snapshot.Manifest.Hash
+                && File.ReadAllText entryPath = Buk.SourceSyntax.Text.content snapshot.EntrySource)
 
     let private authenticateCompilerOwnedGrant (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) =
         let identities =
@@ -482,32 +494,13 @@ module FfiBindgen =
 
     let authenticate snapshot = authenticateIn snapshot snapshot
 
-    let private trustedPrimitive =
-        function
-        | "suspend-execution" -> Some TrustedSuspendExecution
-        | "runtime-host-run" -> Some TrustedRuntimeHostRun
-        | "mutex-acquire" -> Some TrustedMutexAcquire
-        | "mutex-scoped-acquire" -> Some TrustedMutexScopedAcquire
-        | "rwlock-read-acquire" -> Some TrustedRwLockReadAcquire
-        | "rwlock-write-acquire" -> Some TrustedRwLockWriteAcquire
-        | "rwlock-scoped-read-acquire" -> Some TrustedRwLockScopedReadAcquire
-        | "rwlock-scoped-write-acquire" -> Some TrustedRwLockScopedWriteAcquire
-        | "lock-guard-release" -> Some TrustedLockGuardRelease
-        | "thread-spawn" -> Some TrustedNativeThreadSpawn
-        | "thread-join" -> Some TrustedNativeThreadJoin
-        | "thread-scope" -> Some TrustedNativeThreadScope
-        | "thread-scope-spawn" -> Some TrustedNativeThreadScopeSpawn
-        | "native-thread-start-support" -> Some TrustedNativeThreadStartSupport
-        | "native-thread-join-support" -> Some TrustedNativeThreadJoinSupport
-        | _ -> None
-
     let authenticateTrustedIn (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) =
         match authenticateResolvedGrant root snapshot with
         | Some(package, receipt) when not package.TrustedPrimitives.IsEmpty ->
             let primitives =
                 package.TrustedPrimitives
                 |> List.choose (fun primitive ->
-                    trustedPrimitive primitive.Primitive
+                    TrustedPrimitive.tryParse primitive.Primitive
                     |> Option.map (fun role -> primitive.Declaration, role))
 
             if
@@ -522,6 +515,18 @@ module FfiBindgen =
         | _ -> None
 
     let authenticateTrusted snapshot = authenticateTrustedIn snapshot snapshot
+
+    let authenticateBuiltinProtocolIn (snapshot: WorkspaceSnapshot) identity (declarations: (string * StableKey) list) =
+        if compilerOwnedStdContent snapshot then
+            declarations
+            |> List.filter (fst >> (=) (BuiltinProtocolIdentity.name identity))
+            |> List.map snd
+            |> List.distinct
+            |> function
+                | [ declaration ] -> Some declaration
+                | _ -> None
+        else
+            None
 
     let private text (element: JsonElement) (name: string) =
         match element.TryGetProperty name with

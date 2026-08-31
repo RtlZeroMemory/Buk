@@ -119,7 +119,7 @@ type BoundBinaryOperator =
     | BoundListAddReserved
     | BoundSmallListRemove
     | BoundSmallListDrain
-    | BoundScopeSpawn
+    | BoundScopeSpawn of FunctionId
     | BoundThreadScopeSpawn of FunctionId
 
 type BoundPattern =
@@ -226,6 +226,7 @@ type BoundBody =
 
 type ConcurrencyPrimitive =
     | RuntimeHostRun
+    | RuntimeScopeSpawn
     | MutexAcquire
     | MutexScopedAcquire
     | RwLockReadAcquire

@@ -19,6 +19,7 @@
   <ItemGroup>
     <Compile Include="FormatFixture.fs" />
     <Compile Include="TestHelpers.fs" />
+    <Compile Include="CompilerPrimitiveInventoryTests.fs" />
     <Compile Include="SourceErgonomicsPolicyTests.fs" />
     <Compile Include="SyntaxBindingTests.fs" />
     <Compile Include="HktTests.fs" />

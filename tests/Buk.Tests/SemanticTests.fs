@@ -1952,7 +1952,7 @@ type MustDropUseTests() =
         let bind source =
             source
             |> Helpers.parse
-            |> Binding.bindPackageModule false package None (Some authority) context
+            |> Binding.bindPackageModule package None (Some authority) context
             |> Result.bind (EntryPoint.validateExecutable builtins)
 
         let untrusted =

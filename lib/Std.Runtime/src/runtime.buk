@@ -291,6 +291,7 @@ export union ScopeSpawn[T,E,W]
         return Scope[E] { Policy: policy, Capacity: capacity, Accepted: 0 };
     }
 
+    @trusted(runtime-scope-spawn)
     export func Spawn[T,W](change self, take W work): ScopeSpawn[T,E,W]
     {
         trap;

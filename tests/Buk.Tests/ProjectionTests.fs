@@ -682,7 +682,7 @@ type ProjectionCoreTests() =
             Text.admit (SourceFileId.create 702) (Encoding.UTF8.GetBytes source)
             |> ProjectionFixture.get
             |> Parser.parse
-            |> Binding.bindPackageModule false package None (Some authority) context
+            |> Binding.bindPackageModule package None (Some authority) context
             |> ProjectionFixture.get
 
         let projected =

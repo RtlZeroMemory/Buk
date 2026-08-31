@@ -1659,6 +1659,16 @@ export func Main(): i32
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM227")
             | result -> failwithf "expected SEM227 diagnostic, got %A" result
 
+        let renamed =
+            Helpers.tempSourcePackage
+                "module Main; interface Dispose[T] { func Release(take T value) [noalloc, no_panic, no_trap]; } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } enum Policy { Value } conform Policy to Dispose[Resource] { func Release(take Resource value) [noalloc, no_panic, no_trap] { value.Close(); return; } } func Run(using Policy policy): i32 { use items = SmallList[Resource, 1].Create(); return 42; } export func Main(): i32 { let policy = Policy.Value; return Run(policy: policy); }"
+
+        let artifact =
+            Service.build (Path.Combine(renamed, "buk.toml")) (Path.Combine(renamed, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "StdCore")>]
     member _.``SmallList Drain requires explicit mutable capture``() =
         let root =
