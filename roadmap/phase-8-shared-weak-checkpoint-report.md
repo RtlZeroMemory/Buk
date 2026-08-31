@@ -61,8 +61,8 @@ long-lived multiple ownership and weak cycle breaking.
 Windows evidence includes native Shared/Weak lifecycle cases and native Rift.
 The checkpoint's Linux Docker evidence exercised platform-neutral semantics
 plus the Linux libc LLVM allocation branch, but did not prove the omitted
-BORROW-FINISH acceptance classes. In current ADV-CONC-002 work the Linux Docker
-compiler build is green, while the test lane is 584/608; the remaining 24
+BORROW-FINISH acceptance classes. At the ADV-CONC-003 starting checkpoint the
+Linux Docker compiler build is green, while the test lane is 584/608; the remaining 24
 portability, ABI, and Windows-assumption failures are nonterminal evidence and
 do not validate the Linux product lane or native Linux Rift.
 

@@ -1,6 +1,6 @@
 # Inference-First Source Validation Gate
 
-**Status:** active validation requirement for `ADV-CONC-002`.
+**Status:** active validation requirement for `ADV-CONC-003`.
 
 The source migration is a correctness gate, not a documentation cleanup.
 `Category=SourceErgonomics` is the focused harness category. The ordinary `tests`
@@ -54,7 +54,7 @@ ergonomics-only failure.
 
 ## Settlement
 
-Before the final `ADV-CONC-002` S3 receipt:
+Before the final `ADV-CONC-003` S3 receipt:
 
 1. run focused `Category=SourceErgonomics`;
 2. run Async, SourceSyntax, SemanticCore, Projection, HIR, MIR, Runtime,

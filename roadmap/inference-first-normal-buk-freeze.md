@@ -2,7 +2,7 @@
 
 **Status:** design-frozen amendment
 
-**Applies immediately to:** `ADV-CONC-002`, all first-party Buk, Std/Runtime,
+**Applies immediately to:** `ADV-CONC-003`, all first-party Buk, Std/Runtime,
 dogfood, examples, tests, generated Buk, projection, and source-free callers.
 
 This freeze is an authoritative amendment to the current wording in
@@ -245,7 +245,7 @@ effect/borrow/callable solver.
 
 ## 7. Migration law
 
-`ADV-CONC-002` must perform one atomic source migration before adding more
+`ADV-CONC-003` must preserve the completed atomic source migration while adding
 concurrency breadth:
 
 - grammar/parser;

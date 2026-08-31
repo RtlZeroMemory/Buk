@@ -293,9 +293,16 @@ raw-pointer provenance remain unfinished. Shared/Weak is implemented but cannot
 be validated before that borrow gate closes. Broader concurrency is also
 implementation-active and remains blocked on the canonical Thread contract and
 the missing canonical language path for Channel's capability-bound tuple return.
-The current ADV-CONC-002 Linux Docker compiler build is green, but its test lane
-is 584/608; the remaining 24 portability, ABI, and Windows-assumption failures
-are nonterminal evidence and do not validate the Linux product lane.
+ADV-CONC-003 supersedes the blocked execution tail of ADV-CONC-002. Its starting
+checkpoint is production-hardening work, not a validated milestone. Suspending
+state-machine lowering and Runtime scheduling, general finite effects/Blocking,
+structural tuples, interface-typed lexical capabilities, scoped Runtime domain
+truth, BORROW-FINISH provenance reconstruction, the canonical Thread and Channel
+surfaces, production Runtime containment, and source-free library artifacts all
+remain incomplete. Channel is not on its frozen public surface and Beacon is
+absent. The Linux Docker compiler build is green, but its test lane is 584/608;
+the remaining 24 portability, ABI, and Windows-assumption failures are
+nonterminal evidence and do not validate the Linux product lane.
 The earlier checkpoint claims and their correction are recorded in
 `phase-8-shared-weak-checkpoint-report.md`.
 
