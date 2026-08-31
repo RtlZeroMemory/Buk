@@ -81,6 +81,7 @@ module ProjectionApiDiff =
                             value.Pure,
                             value.NoAlloc,
                             value.NonBlocking,
+                            value.Effects,
                             value.UnsafeCallerObligation,
                             value.MayPanic,
                             value.MayTrap

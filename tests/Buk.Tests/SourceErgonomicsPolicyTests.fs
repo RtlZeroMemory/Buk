@@ -87,6 +87,41 @@ type SourceErgonomicsPolicyTests() =
         Helpers.codegenReadySource source |> ignore
 
     [<Fact>]
+    member _.``finite effects and Blocking infer through calls and callables``() =
+        let source =
+            "module Main; func Leaf(): i32 [uses(Thread), Blocking] { return 42; } func Caller(): i32 { return Leaf(); } func Apply(func callback(): i32 [uses(Thread), Blocking]): i32 { return callback(); } func Generic[T](T value): T [uses(Thread), Blocking] { return value; } func GenericCaller(): i32 { return Generic[i32](42); } export func Main(): i32 { return Caller() + Apply(Leaf) + GenericCaller() - 84; }"
+
+        let program = Helpers.bind source |> Helpers.get
+
+        let function' name =
+            program.Module.Functions |> List.find (_.Name >> (=) name)
+
+        for name in [ "Leaf"; "Caller"; "Apply"; "GenericCaller"; "Main" ] do
+            let actual = function' name
+            Assert.Equal<Set<EffectDomain>>(Set.singleton EffectDomain.Thread, actual.Effects)
+            Assert.Equal(BlockingPolicy.Blocking, actual.Blocking)
+
+    [<Theory>]
+    [<InlineData("uses(Io), Blocking")>]
+    [<InlineData("uses(Thread), nonblocking")>]
+    member _.``finite effect ceilings reject transitive excess``(ceiling: string) =
+        let source =
+            $"module Main; func Leaf(): i32 [uses(Thread), Blocking] {{ return 42; }} func Bad(): i32 [{ceiling}] {{ return Leaf(); }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM310")
+        | Ok _ -> failwith "transitive effect ceiling excess was accepted"
+
+    [<Fact>]
+    member _.``callable effect contracts reject stronger callbacks``() =
+        let source =
+            "module Main; func Other(): i32 [uses(Io), Blocking] { return 42; } func Apply(func callback(): i32 [uses(Thread), Blocking]): i32 { return callback(); } export func Main(): i32 { return Apply(Other); }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM299")
+        | Ok _ -> failwith "callable accepted an effect domain outside its contract"
+
+    [<Fact>]
     member _.``callback power road is grouped and mutable capture stays explicit``() =
         let old =
             Helpers.parse

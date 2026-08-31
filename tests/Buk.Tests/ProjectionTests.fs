@@ -134,6 +134,9 @@ module private ProjectionFixture =
                 Pure = false
                 NoAlloc = false
                 NonBlocking = false
+                Effects =
+                  { Domains = []
+                    Blocking = BlockingUnknown }
                 MayPanic = false
                 MayTrap = false
                 ActualExecution = DirectContract
@@ -155,6 +158,9 @@ module private ProjectionFixture =
                 Pure = false
                 NoAlloc = false
                 NonBlocking = false
+                Effects =
+                  { Domains = []
+                    Blocking = BlockingUnknown }
                 MayPanic = false
                 MayTrap = false
                 ActualExecution = DirectContract
@@ -225,6 +231,9 @@ module private ProjectionFixture =
                           Pure = false
                           NoAlloc = false
                           NonBlocking = false
+                          Effects =
+                            { Domains = []
+                              Blocking = BlockingUnknown }
                           NoPanic = false
                           NoTrap = false
                           Execution = DirectContract
@@ -255,6 +264,9 @@ module private ProjectionFixture =
                     Pure = false
                     NoAlloc = false
                     NonBlocking = false
+                    Effects =
+                      { Domains = []
+                        Blocking = BlockingUnknown }
                     MayPanic = false
                     MayTrap = false
                     ActualExecution = DirectContract
@@ -288,6 +300,9 @@ module private ProjectionFixture =
                     Pure = false
                     NoAlloc = false
                     NonBlocking = false
+                    Effects =
+                      { Domains = []
+                        Blocking = BlockingUnknown }
                     MayPanic = false
                     MayTrap = false
                     ActualExecution = DirectContract
@@ -344,14 +359,14 @@ module private ProjectionFixture =
 
 type ProjectionCoreTests() =
     [<Fact; Trait("Category", "Projection"); Trait("Category", "Callable")>]
-    member _.``callable stable identity includes noalloc``() =
+    member _.``callable stable identity includes finite effects and noalloc``() =
         let context = SemanticContext.create ()
 
         let bound =
             Text.admit
                 (SourceFileId.create 1)
                 (Encoding.UTF8.GetBytes
-                    "module Model.Callables; export func Broad(func action(): i32): i32 { return 0; } export func Tight(func action(): i32 [noalloc]): i32 { return 0; } export func Foreign(extern(\"c\") unsafe func(i32): i32 action): i32 { return 0; }")
+                    "module Model.Callables; export func Broad(func action(): i32): i32 { return 0; } export func Tight(func action(): i32 [noalloc]): i32 { return 0; } export func Effectful(func action(): i32 [uses(Thread), Blocking]): i32 { return 0; } export func Foreign(extern(\"c\") unsafe func(i32): i32 action): i32 { return 0; }")
             |> ProjectionFixture.get
             |> Parser.parse
             |> Binding.bindModule context
@@ -378,13 +393,46 @@ type ProjectionCoreTests() =
 
         let broad = parameterType "Broad"
         let tight = parameterType "Tight"
+        let effectful = parameterType "Effectful"
         let foreign = parameterType "Foreign"
         Assert.NotEqual(broad, tight)
+        Assert.NotEqual(broad, effectful)
 
-        for key in [ broad; tight ] do
+        for key in [ broad; tight; effectful ] do
             let declaration = projected.Declarations |> List.find (_.DeclarationKey >> (=) key)
             Assert.Equal("buk.structural", StableKey.value declaration.ModuleKey)
             Assert.StartsWith("buk.structural/type/callable/", StableKey.value key)
+
+        let effectfulContract =
+            projected.Declarations
+            |> List.find (_.DeclarationKey >> (=) effectful)
+            |> _.Shape
+            |> function
+                | TypeDeclaration { Kind = CallableTypeContract(_, _, _, _, _, _, _, _, _, _, _, _, _, effects) } ->
+                    effects
+                | _ -> failwith "expected effectful callable"
+
+        Assert.Equal<EffectDomain list>([ EffectDomain.Thread ], effectfulContract.Domains)
+        Assert.Equal(BlockingPolicy.Blocking, effectfulContract.Blocking)
+
+        let roundTripPath =
+            Path.Combine(Path.GetTempPath(), $"buk-callable-effects-{Guid.NewGuid():N}.bki")
+
+        try
+            Projection.emit ProjectionFixture.trust roundTripPath projected
+            |> ProjectionFixture.get
+            |> ignore
+
+            Service.loadSourceFreeDependency
+                ProjectionFixture.verifier
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                roundTripPath
+            |> ProjectionFixture.get
+            |> ignore
+        finally
+            if File.Exists roundTripPath then
+                File.Delete roundTripPath
 
         Assert.StartsWith("buk.structural/type/c-function/", StableKey.value foreign)
 
@@ -407,7 +455,8 @@ type ProjectionCoreTests() =
                                                parameters,
                                                result,
                                                failure,
-                                               execution) ->
+                                               execution,
+                                               effects) ->
                             { declaration with
                                 Shape =
                                     TypeDeclaration
@@ -426,7 +475,8 @@ type ProjectionCoreTests() =
                                                     parameters,
                                                     result,
                                                     failure,
-                                                    execution
+                                                    execution,
+                                                    effects
                                                 ) } }
                         | _ -> failwith "expected callable type"
                     | _ -> failwith "expected callable declaration"
@@ -452,6 +502,53 @@ type ProjectionCoreTests() =
                     File.Delete path
 
         reject "callable" forgedDeclarations
+
+        let duplicatedEffects =
+            projected.Declarations
+            |> List.map (fun declaration ->
+                if declaration.DeclarationKey = effectful then
+                    match declaration.Shape with
+                    | TypeDeclaration({ Kind = CallableTypeContract(unsafe',
+                                                                    scoped,
+                                                                    escaping,
+                                                                    noAlloc,
+                                                                    nonBlocking,
+                                                                    noPanic,
+                                                                    noTrap,
+                                                                    invocation,
+                                                                    modes,
+                                                                    parameters,
+                                                                    result,
+                                                                    failure,
+                                                                    execution,
+                                                                    effects) } as type') ->
+                        { declaration with
+                            Shape =
+                                TypeDeclaration
+                                    { type' with
+                                        Kind =
+                                            CallableTypeContract(
+                                                unsafe',
+                                                scoped,
+                                                escaping,
+                                                noAlloc,
+                                                nonBlocking,
+                                                noPanic,
+                                                noTrap,
+                                                invocation,
+                                                modes,
+                                                parameters,
+                                                result,
+                                                failure,
+                                                execution,
+                                                { effects with
+                                                    Domains = [ EffectDomain.Thread; EffectDomain.Thread ] }
+                                            ) } }
+                    | _ -> failwith "expected effectful callable declaration"
+                else
+                    declaration)
+
+        reject "effects" duplicatedEffects
 
         let forgedForeignDeclarations =
             projected.Declarations
@@ -538,6 +635,9 @@ type ProjectionCoreTests() =
               Pure = false
               NoAlloc = false
               NonBlocking = false
+              Effects =
+                { Domains = []
+                  Blocking = BlockingUnknown }
               MayPanic = false
               MayTrap = false
               ActualExecution = DirectContract
@@ -1363,6 +1463,7 @@ type ProjectionCoreTests() =
                   Pure = function'.Pure
                   NoAlloc = function'.NoAlloc
                   NonBlocking = function'.NonBlocking
+                  Effects = function'.Effects
                   MayPanic = function'.MayPanic
                   MayTrap = function'.MayTrap
                   ActualExecution = function'.ActualExecution
@@ -1576,6 +1677,209 @@ type ProjectionCoreTests() =
         finally
             if Directory.Exists root then
                 Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``structural tuples survive public source-free projection``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-tuple-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "library")
+        let tool = Path.Combine(root, "tool")
+
+        try
+            for directory in [ library; tool ] do
+                Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+            File.WriteAllText(
+                Path.Combine(library, "src", "tuple.buk"),
+                "module Tuple.Api; export func Pair(i32 left, i32 right): (i32, i32) { return (left, right); }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(library, "buk.toml"),
+                "[package]\nname = \"tuple-api\"\nkind = \"library\"\nroot = \"src\"\n"
+            )
+
+            File.WriteAllText(
+                Path.Combine(tool, "src", "main.buk"),
+                "module Main; import Tuple.Api.{Pair}; export func Main(): i32 { let pair = Pair(40, 2); return pair.0 + pair.1; }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(tool, "buk.toml"),
+                "[package]\nname = \"tuple-tool\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\ntuple-api = { path = \"../library\" }\n"
+            )
+
+            let artifact =
+                Service.build (Path.Combine(tool, "buk.toml")) (Path.Combine(root, "out"))
+                |> ProjectionFixture.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        finally
+            if Directory.Exists root then
+                Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
+    member _.``interface typed lexical using preserves state source free``() =
+        let contractSource =
+            "module Capability.Api; export interface Reader { func Read(self): i32; } export struct Stateful { i32 Value; export func Read(self): i32 { return self.Value; } } conform Stateful to Reader; export func Through(using Reader reader): i32 { return reader.Read(); } export func Echo[T](T value, using Reader reader): T { return value; }"
+
+        let context = SemanticContext.create ()
+
+        let projected =
+            contractSource
+            |> Encoding.UTF8.GetBytes
+            |> Text.admit (SourceFileId.create 903)
+            |> ProjectionFixture.get
+            |> Parser.parse
+            |> Binding.bindModule context
+            |> ProjectionFixture.get
+            |> fun bound ->
+                Service.projectPackageInterface
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    (SemanticContext.builtins context)
+                    bound
+                    []
+                    None
+                    None
+            |> ProjectionFixture.get
+
+        let reader = projected.Declarations |> List.find (_.Name >> (=) "Reader")
+
+        let through =
+            projected.Declarations
+            |> List.find (_.Name >> (=) "Through")
+            |> _.Shape
+            |> function
+                | FunctionDeclaration function' -> function'
+                | _ -> failwith "expected Through function"
+
+        let requirement = Assert.Single through.Constraints
+        Assert.Equal(reader.DeclarationKey, requirement.InterfaceKey)
+        Assert.Equal(through.Parameters.Head.TypeKey, requirement.SubjectTypeKey)
+        Assert.Contains(through.GenericParameters, snd >> (=) requirement.SubjectTypeKey)
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-using-interface-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "library")
+        let tool = Path.Combine(root, "tool")
+
+        try
+            for directory in [ library; tool ] do
+                Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+            File.WriteAllText(Path.Combine(library, "src", "capability.buk"), contractSource)
+
+            File.WriteAllText(
+                Path.Combine(library, "buk.toml"),
+                "[package]\nname = \"capability-api\"\nkind = \"library\"\nroot = \"src\"\n"
+            )
+
+            File.WriteAllText(
+                Path.Combine(tool, "src", "main.buk"),
+                "module Main; import Capability.Api.{Echo, Stateful, Through}; func Forward(using Stateful provider): i32 { return Through() + Echo[i32](0); } export func Main(): i32 { let provider = Stateful { Value: 42 }; return Forward(provider: provider); }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(tool, "buk.toml"),
+                "[package]\nname = \"capability-tool\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\ncapability-api = { path = \"../library\" }\n"
+            )
+
+            let artifact =
+                Service.build (Path.Combine(tool, "buk.toml")) (Path.Combine(root, "out"))
+                |> ProjectionFixture.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        finally
+            if Directory.Exists root then
+                Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``projection rejects forged structural tuple identity``() =
+        let context = SemanticContext.create ()
+
+        let bound =
+            Text.admit
+                (SourceFileId.create 902)
+                (Encoding.UTF8.GetBytes
+                    "module Tuple.Api; export func Pair(i32 left, i32 right): (i32, i32) { return (left, right); }")
+            |> ProjectionFixture.get
+            |> Parser.parse
+            |> Binding.bindModule context
+            |> ProjectionFixture.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                (Some ProjectionFixture.tooling)
+                None
+            |> ProjectionFixture.get
+
+        let tuple =
+            projected.Declarations
+            |> List.find (fun declaration ->
+                match declaration.Shape with
+                | TypeDeclaration { Kind = TupleContract _ } -> true
+                | _ -> false)
+
+        let forgedKey =
+            ProjectionFixture.key
+                "buk.structural/type/tuple/0000000000000000000000000000000000000000000000000000000000000000"
+
+        let declarations =
+            projected.Declarations
+            |> List.map (fun declaration ->
+                if declaration.DeclarationKey = tuple.DeclarationKey then
+                    { declaration with
+                        DeclarationKey = forgedKey }
+                else
+                    match declaration.Shape with
+                    | FunctionDeclaration function' when function'.ResultType = tuple.DeclarationKey ->
+                        { declaration with
+                            Shape =
+                                FunctionDeclaration
+                                    { function' with
+                                        ResultType = forgedKey } }
+                    | _ -> declaration)
+
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-projection-forged-tuple-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory root |> ignore
+        let path = Path.Combine(root, "tuple.bki")
+
+        try
+            match
+                Projection.emit
+                    ProjectionFixture.trust
+                    path
+                    { projected with
+                        Declarations = declarations }
+            with
+            | Error(VerificationFailed _) -> ()
+            | Error problem -> failwithf "expected forged tuple identity rejection, got %A" problem
+            | Ok _ ->
+                let result =
+                    Projection.openBundle path
+                    |> Result.bind (
+                        Projection.authenticate
+                            ProjectionFixture.verifier
+                            ProjectionFixture.package
+                            ProjectionFixture.cohort
+                    )
+                    |> Result.bind Projection.verify
+
+                match result with
+                | Error(VerificationFailed _) -> ()
+                | value -> failwithf "expected forged tuple identity rejection, got %A" value
+        finally
+            Directory.Delete(root, true)
 
     [<Fact; Trait("Category", "Projection"); Trait("Category", "StdCore")>]
     member _.``fixed and owned collection operations execute through public source-free projection``() =

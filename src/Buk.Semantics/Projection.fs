@@ -42,6 +42,15 @@ module Projection =
         StableKey.create $"buk.structural/type/c-function/{identity}"
         |> Result.defaultWith invalidOp
 
+    let private tupleTypeKey elements =
+        elements
+        |> List.map StableKey.value
+        |> String.concat ","
+        |> ContentHash.ofString
+        |> ContentHash.value
+        |> fun identity -> StableKey.create $"buk.structural/type/tuple/{identity}"
+        |> Result.defaultWith invalidOp
+
     let private validBoundaryPlacePaths
         (declarations: DeclarationContract list)
         (typeApplications: TypeApplicationContract list)
@@ -104,7 +113,13 @@ module Projection =
             | [] -> true
             | name :: rest ->
                 match definition typeKey with
-                | Some(type', substitutions) when type'.Kind = StructContract || type'.Kind = ViewStructContract ->
+                | Some(type', substitutions) when
+                    type'.Kind = StructContract
+                    || type'.Kind = ViewStructContract
+                    || (match type'.Kind with
+                        | TupleContract _ -> true
+                        | _ -> false)
+                    ->
                     type'.Fields
                     |> List.tryFind (fun field -> field.Name = name)
                     |> Option.exists (fun field ->
@@ -154,6 +169,24 @@ module Projection =
         | Selectable -> SelectableContract
         | Suspending -> SuspendingContract
 
+    let private effectContract domains blocking =
+        { Domains =
+            EffectDomain.all
+            |> List.choose (fun (domain, _) -> if Set.contains domain domains then Some domain else None)
+          Blocking = blocking }
+
+    let private validEffectContract nonBlocking (effects: EffectContract) =
+        let canonical =
+            EffectDomain.all
+            |> List.choose (fun (domain, _) ->
+                if List.contains domain effects.Domains then
+                    Some domain
+                else
+                    None)
+
+        (effects.Domains = canonical)
+        && nonBlocking = (effects.Blocking = BlockingPolicy.NonBlocking)
+
     let private callableTypeIdentity
         unsafeCallerObligation
         scoped
@@ -166,6 +199,7 @@ module Projection =
         parameterModes
         referencedTypes
         execution
+        effects
         =
         String.concat
             "|"
@@ -179,7 +213,8 @@ module Projection =
               string invocation
               String.concat "," (parameterModes |> List.map string)
               String.concat "," (referencedTypes |> List.map StableKey.value)
-              execution ]
+              execution
+              ProjectionCodec.encodeEffectContract effects ]
         |> ContentHash.ofString
         |> ContentHash.value
 
@@ -203,7 +238,8 @@ module Projection =
                                parameters,
                                result,
                                failure,
-                               execution) ->
+                               execution,
+                               effects) ->
             let identity =
                 callableTypeIdentity
                     unsafeCallerObligation
@@ -217,10 +253,12 @@ module Projection =
                     parameterModes
                     (parameters @ [ result ] @ (failure |> Option.toList))
                     (callableExecutionIdentity execution)
+                    effects
 
             StableKey.value declarationKey = "buk.structural/type/callable/" + identity
         | CFunctionPointerContract(convention, parameters, result) ->
             declarationKey = cFunctionPointerTypeKey convention parameters result
+        | TupleContract elements -> declarationKey = tupleTypeKey elements
         | _ -> true
 
     let publicAbiTypeKeys declarations typeApplications fixedArrays =
@@ -319,9 +357,10 @@ module Projection =
                             let kindContains =
                                 match type'.Kind with
                                 | OpaqueContract payload -> nested payload
+                                | TupleContract elements -> elements |> List.exists nested
                                 | CFunctionPointerContract(_, parameters, result) ->
                                     nested result || (parameters |> List.exists nested)
-                                | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _) ->
+                                | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _) ->
                                     nested result
                                     || (failure |> Option.exists nested)
                                     || (parameters |> List.exists nested)
@@ -397,7 +436,7 @@ module Projection =
                     match declaration.Shape with
                     | TypeDeclaration type' ->
                         match type'.Kind with
-                        | CallableTypeContract(_, _, true, _, _, _, _, _, _, _, _, _, _) ->
+                        | CallableTypeContract(_, _, true, _, _, _, _, _, _, _, _, _, _, _) ->
                             contains declaration.DeclarationKey
                         | CFunctionPointerContract _ -> contains declaration.DeclarationKey
                         | _ -> false
@@ -429,7 +468,7 @@ module Projection =
                                                scoped,
                                                escaping,
                                                _,
-                                               _,
+                                               nonBlocking,
                                                _,
                                                _,
                                                invocation,
@@ -437,6 +476,7 @@ module Projection =
                                                callableParameters,
                                                callableResult,
                                                callableFailure,
+                                               _,
                                                _) ->
                             parameter.Role = Ordinary
                             && parameter.Mode = Take
@@ -740,7 +780,11 @@ module Projection =
                 if
                     type'.Fields
                     |> List.exists (fun field ->
-                        not (validName field.Name) || not (validType declaration field.TypeKey))
+                        (not (validName field.Name)
+                         && (match type'.Kind with
+                             | TupleContract _ -> false
+                             | _ -> true))
+                        || not (validType declaration field.TypeKey))
                     || type'.Cases
                        |> List.exists (fun case ->
                            not (validName case.Name)
@@ -752,6 +796,16 @@ module Projection =
                            not (validName name) || not (genericParameter declaration key))
                     || (match type'.Kind with
                         | OpaqueContract payload -> not (validType declaration payload)
+                        | TupleContract elements ->
+                            not (validCallableTypeIdentity declaration.DeclarationKey type'.Kind)
+                            || type'.Representation.IsSome
+                            || not type'.Cases.IsEmpty
+                            || elements.Length <> type'.Fields.Length
+                            || (elements |> List.exists (validType declaration >> not))
+                            || (List.zip elements type'.Fields
+                                |> List.mapi (fun index (element, field) ->
+                                    field.Name <> string index || field.TypeKey <> element)
+                                |> List.contains true)
                         | CFunctionPointerContract(_, parameters, result) ->
                             not (validCallableTypeIdentity declaration.DeclarationKey type'.Kind)
                             || not (validType declaration result)
@@ -760,7 +814,7 @@ module Projection =
                                                scoped,
                                                escaping,
                                                _,
-                                               _,
+                                               nonBlocking,
                                                _,
                                                _,
                                                invocation,
@@ -768,11 +822,13 @@ module Projection =
                                                parameters,
                                                result,
                                                failure,
-                                               _) ->
+                                               _,
+                                               effects) ->
                             let callableType key =
                                 declaredType key || declaration.GenericCapsule.IsSome
 
                             not (validCallableTypeIdentity declaration.DeclarationKey type'.Kind)
+                            || not (validEffectContract nonBlocking effects)
                             || scoped && escaping
                             || type'.MoveOnlyRoot <> (invocation = Take)
                             || modes.Length <> parameters.Length
@@ -783,7 +839,20 @@ module Projection =
                 then
                     Some(
                         match type'.Kind with
-                        | CallableTypeContract(_, scoped, escaping, _, _, _, _, _, modes, parameters, result, failure, _) ->
+                        | CallableTypeContract(_,
+                                               scoped,
+                                               escaping,
+                                               _,
+                                               _,
+                                               _,
+                                               _,
+                                               _,
+                                               modes,
+                                               parameters,
+                                               result,
+                                               failure,
+                                               _,
+                                               _) ->
                             $"invalid typed declaration shape callable={declaration.Name} scoped={scoped} escaping={escaping} modes={modes.Length}/{parameters.Length} result={StableKey.value result}:{declaredType result} failure={failure |> Option.map (fun key -> StableKey.value key, declaredType key)} parameters={parameters
                                                                                                                                                                                                                                                                                                                             |> List.map (fun key -> StableKey.value key, declaredType key, additionalTypes.Contains key)}"
                         | _ ->
@@ -993,6 +1062,7 @@ module Projection =
                     || (function'.Constraints |> List.exists (validConstraint declaration >> not))
                     || (function'.HasReceiver
                         && (function'.Parameters.IsEmpty || function'.Parameters.Head.Name <> "self"))
+                    || not (validEffectContract function'.NonBlocking function'.Effects)
                     || not (validAccessSummary function'.HasReceiver function'.Parameters function'.Accesses)
                     || not (
                         validLockOrderPaths
@@ -1085,6 +1155,7 @@ module Projection =
                               |> List.exists (fun parameter -> not (validParameter declaration parameter))
                            || not (validType declaration method'.ResultType)
                            || method'.FailureType |> Option.exists (validType declaration >> not)
+                           || not (validEffectContract method'.NonBlocking method'.Effects)
                            || method'.GenericParameters
                               |> List.exists (fun (name, key) ->
                                   not (validName name) || not (genericParameter declaration key))
@@ -1105,6 +1176,13 @@ module Projection =
         let declarationProblem =
             declarations
             |> List.tryPick (fun declaration ->
+                let structuralType =
+                    match declaration.Shape with
+                    | TypeDeclaration { Kind = TupleContract _ }
+                    | TypeDeclaration { Kind = CallableTypeContract _ }
+                    | TypeDeclaration { Kind = CFunctionPointerContract _ } -> true
+                    | _ -> false
+
                 let genericKeys =
                     match declaration.Shape with
                     | TypeDeclaration shape -> shape.GenericParameters |> List.map snd
@@ -1123,10 +1201,11 @@ module Projection =
                        |> List.exists (fun (key, arity) -> arity <= 0 || not (List.contains key genericKeys))
                 then
                     Some "invalid constructor parameter contract"
-                elif not (validName declaration.Name) then
+                elif not structuralType && not (validName declaration.Name) then
                     Some "invalid declaration name"
                 elif
-                    not (
+                    not structuralType
+                    && not (
                         (StableKey.value declaration.DeclarationKey)
                             .StartsWith(StableKey.value declaration.ModuleKey + "/", StringComparison.Ordinal)
                     )
@@ -1639,6 +1718,7 @@ module Projection =
             && contract.Pure = definition.Pure
             && contract.NoAlloc = definition.NoAlloc
             && contract.NonBlocking = definition.NonBlocking
+            && contract.Effects = definition.Effects
             && contract.MayPanic = definition.MayPanic
             && contract.MayTrap = definition.MayTrap
             && contract.ActualExecution = definition.ActualExecution
@@ -1783,6 +1863,7 @@ module Projection =
                                        Pure = definition.Pure
                                        NoAlloc = definition.NoAlloc
                                        NonBlocking = definition.NonBlocking
+                                       Effects = definition.Effects
                                        MayPanic = definition.MayPanic
                                        MayTrap = definition.MayTrap
                                        ActualExecution = definition.ActualExecution
@@ -2107,6 +2188,14 @@ module Projection =
                 | _ -> None)
             |> Map.ofList
 
+        let tupleTypes =
+            boundModule.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | TupleType elements -> Some(definition.TypeId, elements)
+                | _ -> None)
+            |> Map.ofList
+
         let builtinTypes =
             BuiltinTypeIdentity.all
             |> List.map (fun (identity, _) -> BuiltinTypes.id builtins identity, BuiltinTypeIdentity.stableKey identity)
@@ -2120,6 +2209,7 @@ module Projection =
                       not (
                           foreignFunctionTypes.ContainsKey definition.TypeId
                           || callableTypes.ContainsKey definition.TypeId
+                          || tupleTypes.ContainsKey definition.TypeId
                       )
                   then
                       match Map.tryFind definition.Name externalTypes with
@@ -2240,36 +2330,47 @@ module Projection =
                                         typeKeys[typeId] <- value
                                         value))
                             | None ->
-                                match Map.tryFind typeId callableTypes with
-                                | Some contract ->
-                                    let referenced =
-                                        contract.ParameterTypes
-                                        @ [ contract.ResultType ]
-                                        @ (contract.FailureType |> Option.toList)
-
-                                    referenced
+                                match Map.tryFind typeId tupleTypes with
+                                | Some elements ->
+                                    elements
                                     |> List.map resolveType
                                     |> collect
-                                    |> Result.bind (fun keys ->
-                                        let identity =
-                                            callableTypeIdentity
-                                                contract.UnsafeCallerObligation
-                                                contract.Scoped
-                                                contract.Escaping
-                                                contract.NoAlloc
-                                                contract.NonBlocking
-                                                contract.NoPanic
-                                                contract.NoTrap
-                                                contract.Invocation
-                                                contract.ParameterModes
-                                                keys
-                                                (string contract.Execution)
+                                    |> Result.map (fun elements ->
+                                        let value = tupleTypeKey elements
+                                        typeKeys[typeId] <- value
+                                        value)
+                                | None ->
+                                    match Map.tryFind typeId callableTypes with
+                                    | Some contract ->
+                                        let referenced =
+                                            contract.ParameterTypes
+                                            @ [ contract.ResultType ]
+                                            @ (contract.FailureType |> Option.toList)
 
-                                        stable $"buk.structural/type/callable/{identity}"
-                                        |> Result.map (fun value ->
-                                            typeKeys[typeId] <- value
-                                            value))
-                                | None -> Error(VerificationFailed "BKI211 semantic type has no stable owner")
+                                        referenced
+                                        |> List.map resolveType
+                                        |> collect
+                                        |> Result.bind (fun keys ->
+                                            let identity =
+                                                callableTypeIdentity
+                                                    contract.UnsafeCallerObligation
+                                                    contract.Scoped
+                                                    contract.Escaping
+                                                    contract.NoAlloc
+                                                    contract.NonBlocking
+                                                    contract.NoPanic
+                                                    contract.NoTrap
+                                                    contract.Invocation
+                                                    contract.ParameterModes
+                                                    keys
+                                                    (string contract.Execution)
+                                                    (effectContract contract.Effects contract.Blocking)
+
+                                            stable $"buk.structural/type/callable/{identity}"
+                                            |> Result.map (fun value ->
+                                                typeKeys[typeId] <- value
+                                                value))
+                                    | None -> Error(VerificationFailed "BKI211 semantic type has no stable owner")
                         | None, Some array, _ ->
                             resolveType array.ElementTypeId
                             |> Result.map (fun element ->
@@ -2416,36 +2517,43 @@ module Projection =
                                                             let parameterTypes = String.concat "," parameterTypes
                                                             $"c-function({convention};{parameterTypes};{resultType})"))
                                                 | None ->
-                                                    match Map.tryFind typeId callableTypes with
-                                                    | Some contract ->
-                                                        (contract.ParameterTypes
-                                                         @ [ contract.ResultType ]
-                                                         @ (contract.FailureType |> Option.toList))
+                                                    match Map.tryFind typeId tupleTypes with
+                                                    | Some elements ->
+                                                        elements
                                                         |> List.map (typeShape visiting)
                                                         |> collect
-                                                        |> Result.map (fun referenced ->
-                                                            let identity =
-                                                                [ string contract.UnsafeCallerObligation
-                                                                  string contract.Scoped
-                                                                  string contract.Escaping
-                                                                  string contract.NoAlloc
-                                                                  string contract.NonBlocking
-                                                                  string contract.NoPanic
-                                                                  string contract.NoTrap
-                                                                  string contract.Invocation
-                                                                  String.concat
-                                                                      ","
-                                                                      (contract.ParameterModes |> List.map string)
-                                                                  String.concat "," referenced
-                                                                  string contract.Execution ]
-                                                                |> String.concat "|"
-
-                                                            $"callable({identity})")
+                                                        |> Result.map (String.concat "," >> sprintf "tuple(%s)")
                                                     | None ->
-                                                        Error(
-                                                            VerificationFailed
-                                                                "BKI211 semantic type has no stable owner"
-                                                        )
+                                                        match Map.tryFind typeId callableTypes with
+                                                        | Some contract ->
+                                                            (contract.ParameterTypes
+                                                             @ [ contract.ResultType ]
+                                                             @ (contract.FailureType |> Option.toList))
+                                                            |> List.map (typeShape visiting)
+                                                            |> collect
+                                                            |> Result.map (fun referenced ->
+                                                                let identity =
+                                                                    [ string contract.UnsafeCallerObligation
+                                                                      string contract.Scoped
+                                                                      string contract.Escaping
+                                                                      string contract.NoAlloc
+                                                                      string contract.NonBlocking
+                                                                      string contract.NoPanic
+                                                                      string contract.NoTrap
+                                                                      string contract.Invocation
+                                                                      String.concat
+                                                                          ","
+                                                                          (contract.ParameterModes |> List.map string)
+                                                                      String.concat "," referenced
+                                                                      string contract.Execution ]
+                                                                    |> String.concat "|"
+
+                                                                $"callable({identity})")
+                                                        | None ->
+                                                            Error(
+                                                                VerificationFailed
+                                                                    "BKI211 semantic type has no stable owner"
+                                                            )
 
                                 typeShape Set.empty conformance.TargetTypeId
                                 |> Result.bind (fun target ->
@@ -2722,6 +2830,11 @@ module Projection =
                                          | EnumType -> Ok EnumContract
                                          | FlagsEnumType -> Ok FlagsEnumContract
                                          | UnionType -> Ok UnionContract
+                                         | TupleType elements ->
+                                             elements
+                                             |> List.map resolveType
+                                             |> collect
+                                             |> Result.map TupleContract
                                          | CFunctionPointerType(convention, parameters, result) ->
                                              parameters
                                              |> List.map resolveType
@@ -2754,7 +2867,8 @@ module Projection =
                                                              parameters,
                                                              result,
                                                              failure,
-                                                             executionContract contract.Execution
+                                                             executionContract contract.Execution,
+                                                             effectContract contract.Effects contract.Blocking
                                                          ))))
                                          | _ ->
                                              Error(VerificationFailed "BKI211 unsupported projected type kind"))
@@ -2793,6 +2907,7 @@ module Projection =
                                                                            parameters,
                                                                            result,
                                                                            failure,
+                                                                           _,
                                                                            _) ->
                                                         result :: (failure |> Option.toList) @ parameters
                                                         |> List.choose (fun key ->
@@ -3022,7 +3137,10 @@ module Projection =
                                     || callableTypes.ContainsKey definition.TypeId
                                 )
                             then
-                                let owner = typeKeys[definition.TypeId]
+                                let owner =
+                                    resolveType definition.TypeId
+                                    |> Result.defaultWith (fun _ ->
+                                        invalidOp "projected type has no stable identity")
 
                                 match definition.Kind with
                                 | HirOpaque _ -> ()
@@ -3859,6 +3977,10 @@ module Projection =
                                                           Pure = template.Function.Pure
                                                           NoAlloc = template.Function.NoAlloc
                                                           NonBlocking = template.Function.NonBlocking
+                                                          Effects =
+                                                            effectContract
+                                                                template.Function.Effects
+                                                                template.Function.Blocking
                                                           MayPanic =
                                                             panicFunctions.Contains
                                                                 template.Function.FunctionId
@@ -4149,6 +4271,10 @@ module Projection =
                                                                       Pure = function'.Pure
                                                                       NoAlloc = function'.NoAlloc
                                                                       NonBlocking = function'.NonBlocking
+                                                                      Effects =
+                                                                        effectContract
+                                                                            function'.Effects
+                                                                            function'.Blocking
                                                                       MayPanic =
                                                                         panicFunctions.Contains
                                                                             function'.FunctionId
@@ -4331,6 +4457,10 @@ module Projection =
                                                                           Pure = method'.Pure
                                                                           NoAlloc = method'.NoAlloc
                                                                           NonBlocking = method'.NonBlocking
+                                                                          Effects =
+                                                                            effectContract
+                                                                                method'.Effects
+                                                                                method'.Blocking
                                                                           NoPanic = method'.NoPanic
                                                                           NoTrap = method'.NoTrap
                                                                           Execution =
@@ -4940,6 +5070,10 @@ module Projection =
                                                                           NoAlloc = function'.NoAlloc
                                                                           NonBlocking =
                                                                             function'.NonBlocking
+                                                                          Effects =
+                                                                            effectContract
+                                                                                function'.Effects
+                                                                                function'.Blocking
                                                                           MayPanic = false
                                                                           MayTrap = false
                                                                           ActualExecution = DirectContract
@@ -5053,6 +5187,7 @@ module Projection =
                                                                                 parameters,
                                                                                 result,
                                                                                 failure,
+                                                                                _,
                                                                                 _) ->
                                                              result :: (failure |> Option.toList) @ parameters
                                                          | _ -> [])
@@ -5890,6 +6025,7 @@ module Projection =
                                                                                            parameters,
                                                                                            result,
                                                                                            failure,
+                                                                                           _,
                                                                                            _) ->
                                                                         result :: (failure |> Option.toList)
                                                                         @ parameters
@@ -6547,7 +6683,7 @@ module Projection =
                     (match shape.Kind with
                      | OpaqueContract key -> [ key ]
                      | CFunctionPointerContract(_, parameters, result) -> result :: parameters
-                     | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _) ->
+                     | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _) ->
                          result :: (failure |> Option.toList) @ parameters
                      | _ -> [])
                     @ (shape.Fields |> List.map _.TypeKey)
@@ -6641,7 +6777,7 @@ module Projection =
                     match declaration.Shape with
                     | TypeDeclaration type' ->
                         match type'.Kind with
-                        | CallableTypeContract(_, _, true, _, _, _, _, _, _, _, _, _, _) ->
+                        | CallableTypeContract(_, _, true, _, _, _, _, _, _, _, _, _, _, _) ->
                             generativeDomains
                             |> List.exists (fun domain ->
                                 projectedTypeContains
@@ -6899,7 +7035,7 @@ module Projection =
 
             let invalidGenerativeApplications =
                 invalidEscapingGenerativeCallable
-                || (generativeDomains |> List.distinct |> List.length) <> generativeDomains.Length
+                || not (ScopedRuntimeDomain.areFresh generativeDomains)
                 || (capsule.Applications
                     |> List.exists (fun application ->
                         let marker =
@@ -8014,19 +8150,28 @@ module Projection =
             | BooleanConstantContract value -> if value then "true" else "false"
             | UnitConstantContract -> "()"
 
-        let effects isPure noAlloc nonBlocking mayPanic mayTrap =
+        let effects isPure noAlloc effectContract mayPanic mayTrap =
+            let blocking =
+                match effectContract.Blocking with
+                | BlockingPolicy.NonBlocking -> "NonBlocking"
+                | BlockingPolicy.Blocking -> "Blocking"
+                | BlockingPolicy.BlockingUnknown -> "BlockingUnknown"
+
             " effects["
             + String.concat
                 ", "
                 [ if isPure then "Pure" else "Impure"
                   if noAlloc then "NoAlloc" else "MayAlloc"
-                  if nonBlocking then "NonBlocking" else "MayBlock"
+                  "Uses("
+                  + (effectContract.Domains |> List.map EffectDomain.name |> String.concat ",")
+                  + ")"
+                  blocking
                   if mayPanic then "MayPanic" else "NoPanic"
                   if mayTrap then "MayTrap" else "NoTrap" ]
             + "]"
 
-        let interfaceEffects isPure noAlloc nonBlocking noPanic noTrap =
-            effects isPure noAlloc nonBlocking (not noPanic) (not noTrap)
+        let interfaceEffects isPure noAlloc effectContract noPanic noTrap =
+            effects isPure noAlloc effectContract (not noPanic) (not noTrap)
 
         let dispositions values =
             values
@@ -8060,6 +8205,7 @@ module Projection =
                 | EnumContract -> "enum"
                 | FlagsEnumContract -> "flags enum"
                 | UnionContract -> "union"
+                | TupleContract _ -> "tuple"
                 | OpaqueContract _ -> "opaque"
                 | CFunctionPointerContract _ -> "extern function pointer"
                 | CallableTypeContract _ -> "callable"
@@ -8097,7 +8243,7 @@ module Projection =
             $"type {declaration.Name}{generics value.GenericParameters} = {typeName value.TargetTypeKey}"
         | FunctionDeclaration value ->
             let cleanup = if value.IsCleanup then "@cleanup " else ""
-            $"{cleanup}func {declaration.Name}{generics value.GenericParameters}({parameters value.Parameters}): {typeName value.ResultType}{failure value.FailureType}{constraints value.Constraints} // {execution value.Execution}{effects value.Pure value.NoAlloc value.NonBlocking value.MayPanic value.MayTrap}{dispositions value.TakeFailureDispositions}{relations declaration.Relations}"
+            $"{cleanup}func {declaration.Name}{generics value.GenericParameters}({parameters value.Parameters}): {typeName value.ResultType}{failure value.FailureType}{constraints value.Constraints} // {execution value.Execution}{effects value.Pure value.NoAlloc value.Effects value.MayPanic value.MayTrap}{dispositions value.TakeFailureDispositions}{relations declaration.Relations}"
         | InterfaceDeclaration value ->
             let associated =
                 [ yield!
@@ -8138,7 +8284,7 @@ module Projection =
                             | [] -> ""
                             | values -> " applies[" + String.concat ", " values + "]"
 
-                    $"func {method'.Name}{generics method'.GenericParameters}({parameters method'.Parameters}): {typeName method'.ResultType}{failure method'.FailureType} // {execution method'.Execution}{interfaceEffects method'.Pure method'.NoAlloc method'.NonBlocking method'.NoPanic method'.NoTrap}{dispositions method'.TakeFailureDispositions}{applications}{relations method'.Relations}")
+                    $"func {method'.Name}{generics method'.GenericParameters}({parameters method'.Parameters}): {typeName method'.ResultType}{failure method'.FailureType} // {execution method'.Execution}{interfaceEffects method'.Pure method'.NoAlloc method'.Effects method'.NoPanic method'.NoTrap}{dispositions method'.TakeFailureDispositions}{applications}{relations method'.Relations}")
                 |> fun members -> associated @ members
                 |> String.concat "; "
 

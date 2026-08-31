@@ -42,6 +42,27 @@ type FfiTests() =
         Assert.Equal("Beep", external.LinkName)
         Assert.True([ builtins.CUInt; builtins.CUInt ] = external.ParameterTypes)
         Assert.Equal(builtins.CBool, external.ResultType)
+        Assert.Equal<Set<EffectDomain>>(Set.singleton EffectDomain.Ffi, external.Effects)
+        Assert.Equal(BlockingUnknown, external.Blocking)
+
+    [<Fact>]
+    member _.``C declarations carry exact Ffi and Blocking classifications``() =
+        let context = Helpers.semanticContext ()
+
+        let program =
+            "@link(test) module Main; export extern unsafe func Wait(): C.Int [Blocking]; export extern unsafe func Poll(): C.Int [nonblocking]; export func Main(): i32 { return 0; }"
+            |> Helpers.parse
+            |> bindFfiModule context
+            |> Helpers.get
+
+        let function' name =
+            program.ImportedFunctions |> List.find (_.Name >> (=) name)
+
+        for name, blocking in [ "Wait", BlockingPolicy.Blocking; "Poll", BlockingPolicy.NonBlocking ] do
+            let actual = function' name
+            Assert.Equal<Set<EffectDomain>>(Set.singleton EffectDomain.Ffi, actual.Effects)
+            Assert.Equal(blocking, actual.Blocking)
+            Assert.Equal(blocking, actual.Ffi.Value.Blocking)
 
     [<Fact>]
     member _.``Raw FFI cannot be self-granted by source``() =
@@ -588,7 +609,7 @@ type FfiTests() =
               Target = Some raw.Target
               Facts = facts |> List.map (fun fact -> { Fact = fact; Evidence = evidence }) }
 
-        match TreatyVerifier.planSafeAdapter raw (treaty [ Blocking NonBlocking ]) with
+        match TreatyVerifier.planSafeAdapter raw (treaty [ TreatyFact.Blocking NonBlocking ]) with
         | Error errors ->
             Assert.Contains("NeedsCallbackPolicy", errors)
             Assert.Contains("NeedsCallbackPanicContainment", errors)
@@ -596,7 +617,7 @@ type FfiTests() =
 
         let retained =
             treaty
-                [ Blocking NonBlocking
+                [ TreatyFact.Blocking NonBlocking
                   CallbackPolicy(Many, Serialized, NonReentrant, RegisteringContext)
                   CallbackPanic(MapPanicTo -1L)
                   TreatyRetainedUntil "registration" ]
@@ -641,7 +662,7 @@ type FfiTests() =
               Symbol = raw.Symbol
               Target = Some raw.Target
               Facts =
-                [ { Fact = Blocking NonBlocking
+                [ { Fact = TreatyFact.Blocking NonBlocking
                     Evidence = evidence }
                   { Fact = ErrorConvention convention
                     Evidence = evidence } ] }

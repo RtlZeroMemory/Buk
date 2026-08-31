@@ -35,6 +35,7 @@ type private FunctionHeader =
       NonBlocking: bool
       NoPanic: bool
       NoTrap: bool
+      DeclaredEffects: DeclaredEffects
       ExecutionCeiling: ExecutionCeiling
       Relations: RelationDescriptor
       AccessSummary: AccessSummary }
@@ -138,6 +139,17 @@ type private LocalBinding =
 
 [<RequireQualifiedAccess>]
 module Binding =
+    let private capabilityWitnessPrefix = "__buk_using_"
+
+    let private reservedCapabilityWitnessName (name: string) =
+        name.StartsWith(capabilityWitnessPrefix, StringComparison.Ordinal)
+
+    let private sourceGenericParameters (header: FunctionHeader) =
+        header.GenericParameters
+        |> List.indexed
+        |> List.filter (fun (_, parameter) ->
+            not (parameter.Name.StartsWith(capabilityWitnessPrefix, StringComparison.Ordinal)))
+
     open SignatureBinding
 
     let private reservedTypeName name =
@@ -189,6 +201,7 @@ module Binding =
         | BracketExpression(_, _, range)
         | CallExpression(_, _, range)
         | MemberExpression(_, _, range)
+        | TupleExpression(_, range)
         | ProductExpression(_, _, range)
         | FixedArrayExpression(_, range)
         | FixedArrayRepeatExpression(_, _, range)
@@ -282,106 +295,110 @@ module Binding =
 
                         typeId |> Option.exists (fun typeId -> validateBoundaryPath typeId path)
 
-                    bindFunctionRelations syntax.Receiver syntax.Parameters validatePath (fun _ -> None) syntax.Effects
-                    |> Result.mapError (fun message -> diagnostic "SEM201" tree syntax.Range message)
-                    |> Result.map (fun (relations, _, accessSummary) ->
-                        { Syntax = syntax
-                          FunctionId = functionId
-                          BodyId = bodyId
-                          Name = name.Text
-                          Exported = syntax.ExportKeyword.IsSome
-                          CExported =
-                            syntax.Attributes
-                            |> List.exists (fun attribute ->
-                                attribute.Text = "export(.C)" || attribute.Text = "export(C)")
-                          ConcurrencyPrimitive =
-                            trusted
-                            |> Option.bind (function
-                                | TrustedRuntimeHostRun -> Some RuntimeHostRun
-                                | TrustedRuntimeScopeSpawn -> Some RuntimeScopeSpawn
-                                | TrustedMutexAcquire -> Some MutexAcquire
-                                | TrustedMutexScopedAcquire -> Some MutexScopedAcquire
-                                | TrustedRwLockReadAcquire -> Some RwLockReadAcquire
-                                | TrustedRwLockWriteAcquire -> Some RwLockWriteAcquire
-                                | TrustedRwLockScopedReadAcquire -> Some RwLockScopedReadAcquire
-                                | TrustedRwLockScopedWriteAcquire -> Some RwLockScopedWriteAcquire
-                                | TrustedLockGuardRelease -> Some LockGuardRelease
-                                | TrustedNativeThreadSpawn -> Some NativeThreadSpawn
-                                | TrustedNativeThreadJoin -> Some NativeThreadJoin
-                                | TrustedNativeThreadScope -> Some NativeThreadScope
-                                | TrustedNativeThreadScopeSpawn -> Some NativeThreadScopeSpawn
-                                | TrustedSuspendExecution
-                                | TrustedNativeThreadStartSupport
-                                | TrustedNativeThreadJoinSupport -> None)
-                          RuntimeLinkRole =
-                            trusted
-                            |> Option.bind (function
-                                | TrustedNativeThreadStartSupport -> Some NativeThreadStartSupport
-                                | TrustedNativeThreadJoinSupport -> Some NativeThreadJoinSupport
-                                | _ -> None)
-                          CompilerPrimitive =
-                            trusted
-                            |> Option.bind (function
-                                | TrustedSuspendExecution -> Some SuspendExecution
-                                | _ -> None)
-                          OwnerTypeId = ownerTypeId
-                          ConformanceId = conformanceId
-                          HasReceiver = syntax.Receiver.IsSome
-                          IsCleanup = syntax.Attributes |> List.exists (fun attribute -> attribute.Text = "cleanup")
-                          GenericParameters = genericParameters
-                          GenerativeParameter =
-                            syntax.Attributes
-                            |> List.tryPick (fun attribute ->
-                                let prefix = "generative("
+                    bindDeclaredEffects syntax.Effects
+                    |> Result.mapError (fun message -> diagnostic "SEM310" tree syntax.Range message)
+                    |> Result.bind (fun declaredEffects ->
+                        if pureEffect && not (Set.isEmpty declaredEffects.Domains) then
+                            Error(diagnostic "SEM310" tree syntax.Range "pure cannot declare effect domains")
+                        else
+                            let declaredEffects =
+                                { declaredEffects with
+                                    DomainsSpecified = declaredEffects.DomainsSpecified || pureEffect }
 
-                                if
-                                    attribute.Text.StartsWith(prefix, StringComparison.Ordinal)
-                                    && attribute.Text.EndsWith(')')
-                                then
-                                    Some(
-                                        attribute.Text.Substring(
-                                            prefix.Length,
-                                            attribute.Text.Length - prefix.Length - 1
-                                        )
-                                    )
-                                else
-                                    None)
-                            |> Option.bind (fun name ->
-                                genericParameters
-                                |> List.tryFind (fun parameter -> parameter.Name = name)
-                                |> Option.map _.TypeId)
-                          Constraints = constraints
-                          ParameterNames =
-                            (syntax.Receiver |> Option.map (fun _ -> [ "self" ]) |> Option.defaultValue [])
-                            @ (syntax.Parameters
-                               |> List.map (fun parameter ->
-                                   parameter.Name |> Option.map _.Text |> Option.defaultValue ""))
-                          ParameterRoles =
-                            (syntax.Receiver |> Option.map (fun _ -> [ Ordinary ]) |> Option.defaultValue [])
-                            @ (syntax.Parameters |> List.map _.Role)
-                          ParameterModes =
-                            (syntax.Receiver |> Option.map List.singleton |> Option.defaultValue [])
-                            @ (syntax.Parameters |> List.map _.Mode)
-                          ParameterTypes =
-                            receiverTypes
-                            @ (parameterTypes
-                               |> List.choose (function
-                                   | Ok value -> Some value
-                                   | Error _ -> None))
-                          ResultType = resultType
-                          FailureType = failureType |> Option.bind Result.toOption
-                          Pure = pureEffect
-                          NoAlloc = noAlloc
-                          NonBlocking = effects.Contains "nonblocking"
-                          NoPanic = noPanic
-                          NoTrap = noTrap
-                          ExecutionCeiling =
-                            match syntax.Execution with
-                            | None -> Inferred
-                            | Some SelectableExecutionSyntax -> AdmitsSelectable
-                            | Some SuspendingExecutionSyntax -> RequiresSuspending
-                          Relations = relations
-                          AccessSummary = accessSummary })
+                            bindFunctionRelations
+                                syntax.Receiver
+                                syntax.Parameters
+                                validatePath
+                                (fun _ -> None)
+                                syntax.Effects
+                            |> Result.mapError (fun message -> diagnostic "SEM201" tree syntax.Range message)
+                            |> Result.map (fun (relations, _, accessSummary) ->
+                                { Syntax = syntax
+                                  FunctionId = functionId
+                                  BodyId = bodyId
+                                  Name = name.Text
+                                  Exported = syntax.ExportKeyword.IsSome
+                                  CExported =
+                                    syntax.Attributes
+                                    |> List.exists (fun attribute ->
+                                        attribute.Text = "export(.C)" || attribute.Text = "export(C)")
+                                  ConcurrencyPrimitive =
+                                    trusted
+                                    |> Option.bind (function
+                                        | TrustedRuntimeHostRun -> Some RuntimeHostRun
+                                        | TrustedRuntimeScopeSpawn -> Some RuntimeScopeSpawn
+                                        | TrustedMutexAcquire -> Some MutexAcquire
+                                        | TrustedMutexScopedAcquire -> Some MutexScopedAcquire
+                                        | TrustedRwLockReadAcquire -> Some RwLockReadAcquire
+                                        | TrustedRwLockWriteAcquire -> Some RwLockWriteAcquire
+                                        | TrustedRwLockScopedReadAcquire -> Some RwLockScopedReadAcquire
+                                        | TrustedRwLockScopedWriteAcquire -> Some RwLockScopedWriteAcquire
+                                        | TrustedLockGuardRelease -> Some LockGuardRelease
+                                        | TrustedNativeThreadSpawn -> Some NativeThreadSpawn
+                                        | TrustedNativeThreadJoin -> Some NativeThreadJoin
+                                        | TrustedNativeThreadScope -> Some NativeThreadScope
+                                        | TrustedNativeThreadScopeSpawn -> Some NativeThreadScopeSpawn
+                                        | TrustedSuspendExecution
+                                        | TrustedNativeThreadStartSupport
+                                        | TrustedNativeThreadJoinSupport -> None)
+                                  RuntimeLinkRole =
+                                    trusted
+                                    |> Option.bind (function
+                                        | TrustedNativeThreadStartSupport -> Some NativeThreadStartSupport
+                                        | TrustedNativeThreadJoinSupport -> Some NativeThreadJoinSupport
+                                        | _ -> None)
+                                  CompilerPrimitive =
+                                    trusted
+                                    |> Option.bind (function
+                                        | TrustedSuspendExecution -> Some SuspendExecution
+                                        | _ -> None)
+                                  OwnerTypeId = ownerTypeId
+                                  ConformanceId = conformanceId
+                                  HasReceiver = syntax.Receiver.IsSome
+                                  IsCleanup =
+                                    syntax.Attributes |> List.exists (fun attribute -> attribute.Text = "cleanup")
+                                  GenericParameters = genericParameters
+                                  GenerativeParameter =
+                                    syntax.Attributes
+                                    |> List.tryPick (fun attribute ->
+                                        ScopedRuntimeDomain.tryMarkerName attribute.Text)
+                                    |> Option.bind (fun name ->
+                                        genericParameters
+                                        |> List.tryFind (fun parameter -> parameter.Name = name)
+                                        |> Option.map _.TypeId)
+                                  Constraints = constraints
+                                  ParameterNames =
+                                    (syntax.Receiver |> Option.map (fun _ -> [ "self" ]) |> Option.defaultValue [])
+                                    @ (syntax.Parameters
+                                       |> List.map (fun parameter ->
+                                           parameter.Name |> Option.map _.Text |> Option.defaultValue ""))
+                                  ParameterRoles =
+                                    (syntax.Receiver |> Option.map (fun _ -> [ Ordinary ]) |> Option.defaultValue [])
+                                    @ (syntax.Parameters |> List.map _.Role)
+                                  ParameterModes =
+                                    (syntax.Receiver |> Option.map List.singleton |> Option.defaultValue [])
+                                    @ (syntax.Parameters |> List.map _.Mode)
+                                  ParameterTypes =
+                                    receiverTypes
+                                    @ (parameterTypes
+                                       |> List.choose (function
+                                           | Ok value -> Some value
+                                           | Error _ -> None))
+                                  ResultType = resultType
+                                  FailureType = failureType |> Option.bind Result.toOption
+                                  Pure = pureEffect
+                                  NoAlloc = noAlloc
+                                  NonBlocking = effects.Contains "nonblocking"
+                                  NoPanic = noPanic
+                                  NoTrap = noTrap
+                                  DeclaredEffects = declaredEffects
+                                  ExecutionCeiling =
+                                    match syntax.Execution with
+                                    | None -> Inferred
+                                    | Some SelectableExecutionSyntax -> AdmitsSelectable
+                                    | Some SuspendingExecutionSyntax -> RequiresSuspending
+                                  Relations = relations
+                                  AccessSummary = accessSummary }))
 
     let private bindBody
         (tree: SyntaxTree)
@@ -393,6 +410,8 @@ module Binding =
         (isLocalType: TypeId -> bool)
         (resolveDeclaredApplication: TypeId -> SemanticTypeDefinition option)
         (requestCallableType: CallableContract -> TypeId)
+        (requestTupleType: TypeId list -> TypeId)
+        (resolveTupleDefinition: TypeId -> SemanticTypeDefinition option)
         (resolveCallableDefinition: TypeId -> SemanticTypeDefinition option)
         (headers: Map<string, FunctionHeader>)
         (methods: Map<TypeId * string, FunctionHeader>)
@@ -407,6 +426,7 @@ module Binding =
         (specializeFunction: FunctionHeader -> TypeId list -> Result<FunctionHeader, Diagnostic>)
         (specializePartialFunction: FunctionHeader -> (TypeId * TypeId) list -> FunctionHeader)
         (nominalDischargeMethods: unit -> (ConformanceId * string) list)
+        (directlyConforms: TypeId -> InterfaceId -> TypeId list -> bool)
         (resolveInferredFunction:
             FunctionHeader -> TypeId option list -> TypeId list -> TypeId option -> Result<FunctionHeader, Diagnostic>)
         (containsInferenceType: Set<TypeId> -> TypeId -> bool)
@@ -495,6 +515,7 @@ module Binding =
         let tryDefinition typeId =
             Map.tryFind typeId typeDefinitions
             |> Option.orElseWith (fun () -> resolveDeclaredApplication typeId)
+            |> Option.orElseWith (fun () -> resolveTupleDefinition typeId)
             |> Option.orElseWith (fun () -> resolveCallableDefinition typeId)
             |> Option.orElseWith (fun () ->
                 resolveBuiltinApplication typeId
@@ -556,6 +577,7 @@ module Binding =
                         | RawPointerType _
                         | CFunctionPointerType _ -> Set.empty
                         | StructType
+                        | TupleType _
                         | EnumType
                         | FlagsEnumType
                         | UnionType
@@ -708,6 +730,11 @@ module Binding =
             && (not required.Escaping || actual.Escaping)
             && (not required.NoAlloc || actual.NoAlloc)
             && (not required.NonBlocking || actual.NonBlocking)
+            && EffectFacts.within
+                { Domains = required.Effects
+                  Blocking = required.Blocking }
+                { Domains = actual.Effects
+                  Blocking = actual.Blocking }
             && (not required.NoPanic || actual.NoPanic)
             && (not required.NoTrap || actual.NoTrap)
             && callableInvocationSatisfies required.Invocation actual.Invocation
@@ -963,6 +990,43 @@ module Binding =
             | IntegerPattern token
             | BooleanPattern(token, _) ->
                 Error(diagnostic "SEM049" tree token.Range "pattern literal has the wrong type")
+            | TuplePattern(syntaxElements, range) ->
+                match tryDefinition patternSubjectType with
+                | Some { Kind = TupleType elementTypes
+                         Fields = fields } when elementTypes.Length = syntaxElements.Length ->
+                    let values =
+                        List.zip3 fields elementTypes syntaxElements
+                        |> List.map (fun (field, elementType, pattern) ->
+                            field, bindPattern (lendField elementType) allowBindings pattern)
+
+                    match
+                        values
+                        |> List.tryPick (fun (_, value) ->
+                            match value with
+                            | Error problem -> Some problem
+                            | Ok _ -> None)
+                    with
+                    | Some problem -> Error problem
+                    | None ->
+                        Ok(
+                            BoundProductPattern(
+                                patternSubjectType,
+                                values
+                                |> List.choose (fun (field, value) ->
+                                    match value with
+                                    | Ok pattern -> Some(field.FieldId, pattern)
+                                    | Error _ -> None)
+                            )
+                        )
+                | Some { Kind = TupleType elementTypes } ->
+                    Error(
+                        diagnostic
+                            "SEM069"
+                            tree
+                            range
+                            $"tuple pattern expects {elementTypes.Length} elements, found {syntaxElements.Length}"
+                    )
+                | _ -> Error(diagnostic "SEM069" tree range "tuple pattern requires a tuple type")
             | ProductPattern(typeName, syntaxFields, hasRest, range) ->
                 match tryDefinition patternSubjectType with
                 | None -> Error(diagnostic "SEM069" tree range "product pattern requires a product type")
@@ -1135,7 +1199,14 @@ module Binding =
             | BoundBooleanPattern _ -> isCopy Set.empty subjectType
             | BoundProductPattern(_, fields) ->
                 match tryDefinition subjectType with
-                | Some definition when definition.Kind = StructType && not definition.Fields.IsEmpty && cleanupSafe ->
+                | Some definition when
+                    (definition.Kind = StructType
+                     || (match definition.Kind with
+                         | TupleType _ -> true
+                         | _ -> false))
+                    && not definition.Fields.IsEmpty
+                    && cleanupSafe
+                    ->
                     let byField = fields |> Map.ofList
 
                     byField.Count = fields.Length
@@ -1355,6 +1426,7 @@ module Binding =
             (repeatable: bool)
             (allowedChangeCapture: bool)
             (requireNonBlocking: bool)
+            (requiredEffects: EffectFacts option)
             (requireSafe: bool)
             (arguments: ExpressionSyntax list)
             =
@@ -1819,7 +1891,19 @@ module Binding =
                                   IsCleanup = false
                                   Pure = false
                                   NoAlloc = false
-                                  NonBlocking = requireNonBlocking
+                                  NonBlocking =
+                                    requiredEffects
+                                    |> Option.map (fun facts -> facts.Blocking = BlockingPolicy.NonBlocking)
+                                    |> Option.defaultValue requireNonBlocking
+                                  Effects = requiredEffects |> Option.map _.Domains |> Option.defaultValue Set.empty
+                                  Blocking =
+                                    requiredEffects
+                                    |> Option.map _.Blocking
+                                    |> Option.defaultWith (fun () ->
+                                        if requireNonBlocking then
+                                            BlockingPolicy.NonBlocking
+                                        else
+                                            BlockingUnknown)
                                   ActualExecution = Direct
                                   PublishedExecution = Direct
                                   Relations = RelationDescriptor.independent
@@ -1851,6 +1935,18 @@ module Binding =
                                     ParameterTypes = parameters |> List.map _.Type
                                     ResultType = resultType
                                     FailureType = expectedFailureType
+                                    DeclaredEffects =
+                                        { Domains =
+                                            requiredEffects |> Option.map _.Domains |> Option.defaultValue Set.empty
+                                          DomainsSpecified = requiredEffects.IsSome
+                                          Blocking =
+                                            requiredEffects
+                                            |> Option.map _.Blocking
+                                            |> Option.orElseWith (fun () ->
+                                                if requireNonBlocking then
+                                                    Some BlockingPolicy.NonBlocking
+                                                else
+                                                    None) }
                                     ExecutionCeiling = Inferred }
 
                             deferredThunks.Add(thunk, header.GenericParameters, thunkHeader)
@@ -1901,6 +1997,10 @@ module Binding =
                 |> Result.bind (fun target ->
                     let effects = bindEffectNames target.Syntax.Effects
 
+                    let targetEffects =
+                        { Domains = target.DeclaredEffects.Domains
+                          Blocking = target.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown }
+
                     match expectedResultType with
                     | Some resultType when
                         target.OwnerTypeId.IsNone
@@ -1911,6 +2011,8 @@ module Binding =
                         && target.ResultType = resultType
                         && target.FailureType = expectedFailureType
                         && (not requireNonBlocking || effects.Contains "nonblocking")
+                        && (requiredEffects
+                            |> Option.forall (fun required -> EffectFacts.within required targetEffects))
                         && (not requireSafe || (effects.Contains "no_panic" && effects.Contains "no_trap"))
                         ->
                         Ok
@@ -1932,6 +2034,7 @@ module Binding =
                 true
                 true
                 false
+                None
                 true
                 arguments
             |> Result.map (fun callback ->
@@ -2516,6 +2619,21 @@ module Binding =
                                 |> List.filter (fun parameter ->
                                     parameter.Role = role
                                     && (parameter.Type = parameterTypes[index]
+                                        || (role = UsingCapability
+                                            && (Seq.append (Seq.singleton header) (headers |> Map.values)
+                                                |> Seq.collect _.Constraints
+                                                |> Seq.filter (fun constraint' ->
+                                                    constraint'.Subject = parameterTypes[index])
+                                                |> Seq.toList)
+                                               |> function
+                                                   | [] -> false
+                                                   | requirements ->
+                                                       requirements
+                                                       |> List.forall (fun requirement ->
+                                                           directlyConforms
+                                                               parameter.Type
+                                                               requirement.InterfaceId
+                                                               requirement.Arguments))
                                         || (role = StorageDestination
                                             && isAllocatorType Set.empty parameter.Type
                                             && isAllocatorType Set.empty parameterTypes[index])))
@@ -2822,7 +2940,9 @@ module Binding =
                     | Some parameter ->
                         let index =
                             target.GenericParameters
-                            |> List.findIndex (fun candidate -> candidate.TypeId = parameter)
+                            |> List.map _.TypeId
+                            |> ScopedRuntimeDomain.tryMarkerIndex parameter
+                            |> Option.get
 
                         if explicitArguments[index].IsSome then
                             Error(
@@ -3209,6 +3329,7 @@ module Binding =
                                 true
                                 true
                                 false
+                                None
                                 false
                                 [ initializer ]
                             |> Result.map (fun initialize ->
@@ -3325,6 +3446,9 @@ module Binding =
                         (contract.Invocation <> Take)
                         (contract.Invocation <> Look)
                         contract.NonBlocking
+                        (Some
+                            { Domains = contract.Effects
+                              Blocking = contract.Blocking })
                         (contract.NoPanic || contract.NoTrap)
                         [ syntax ]
                     |> Result.bind (fun callable ->
@@ -3383,6 +3507,14 @@ module Binding =
                         && (not contract.NonBlocking
                             || target.NonBlocking
                             || not target.Syntax.DeclarationOnly)
+                        && ((not target.Syntax.DeclarationOnly
+                             && not target.DeclaredEffects.DomainsSpecified
+                             && target.DeclaredEffects.Blocking.IsNone)
+                            || EffectFacts.within
+                                { Domains = contract.Effects
+                                  Blocking = contract.Blocking }
+                                { Domains = target.DeclaredEffects.Domains
+                                  Blocking = target.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown })
                         && (not contract.NoPanic || target.NoPanic || not target.Syntax.DeclarationOnly)
                         && (not contract.NoTrap || target.NoTrap || not target.Syntax.DeclarationOnly)
                         && (match contract.Execution, target.ExecutionCeiling with
@@ -4944,6 +5076,7 @@ module Binding =
                             false
                             true
                             false
+                            None
                             false
                             arguments
                         |> Result.bind (fun work ->
@@ -5049,6 +5182,7 @@ module Binding =
                             false
                             true
                             false
+                            None
                             false
                             arguments
                         |> Result.bind (fun work ->
@@ -5993,6 +6127,7 @@ module Binding =
                             false
                             true
                             false
+                            None
                             false
                             arguments
                         |> Result.bind (fun work ->
@@ -6169,6 +6304,51 @@ module Binding =
                                       Origin = range }
                             else
                                 Error(diagnostic "SEM217" tree range "fixed-array repeat requires a Copy element")))
+            | TupleExpression(values, tupleRange) ->
+                let expectedElements =
+                    expectedType
+                    |> Option.bind tryDefinition
+                    |> Option.bind (fun definition ->
+                        match definition.Kind with
+                        | TupleType elements when elements.Length = values.Length -> Some elements
+                        | _ -> None)
+
+                let bound =
+                    values
+                    |> List.mapi (fun index value ->
+                        expectedElements
+                        |> Option.bind (List.tryItem index)
+                        |> Option.map (fun expected -> bindTransfer expected value)
+                        |> Option.defaultWith (fun () -> bindWithoutExpected bindExpression value))
+
+                match
+                    bound
+                    |> List.tryPick (function
+                        | Error problem -> Some problem
+                        | Ok _ -> None)
+                with
+                | Some problem -> Error problem
+                | None ->
+                    let values: BoundExpression list = bound |> List.choose Result.toOption
+                    let typeId = requestTupleType (values |> List.map _.Type)
+
+                    match tryDefinition typeId with
+                    | None -> Error(diagnostic "SEM311" tree tupleRange "tuple type identity is unavailable")
+                    | Some definition when List.contains builtins.Allocator (values |> List.map _.Type) ->
+                        Error(diagnostic "SEM148" tree tupleRange "Allocator cannot be stored in a tuple")
+                    | Some _ when transferPrecedesExit values ->
+                        Error(
+                            diagnostic
+                                "SEM173"
+                                tree
+                                tupleRange
+                                "owning tuple transfer must follow every operation that can exit"
+                        )
+                    | Some definition ->
+                        Ok
+                            { Kind = BoundProduct(typeId, List.zip (definition.Fields |> List.map _.FieldId) values)
+                              Type = typeId
+                              Origin = tupleRange }
             | ProductExpression(typeExpression, fields, _) ->
                 match resolveTypeExpression typeExpression with
                 | Error problem -> Error problem
@@ -6692,7 +6872,11 @@ module Binding =
                                     | Some definition when not definition.Cases.IsEmpty ->
                                         definition.Cases |> List.forall (fun case -> coveredCases.Contains case.CaseId)
                                     | Some definition when
-                                        definition.Kind = StructType || definition.Kind = ViewStructType
+                                        definition.Kind = StructType
+                                        || definition.Kind = ViewStructType
+                                        || (match definition.Kind with
+                                            | TupleType _ -> true
+                                            | _ -> false)
                                         ->
                                         productCovered
                                     | _ -> false
@@ -6706,7 +6890,11 @@ module Binding =
                                     not (isCopy Set.empty subject.Type)
                                     && (tryDefinition subject.Type
                                         |> Option.exists (fun definition ->
-                                            definition.Kind = StructType || definition.Kind = UnionType))
+                                            definition.Kind = StructType
+                                            || definition.Kind = UnionType
+                                            || (match definition.Kind with
+                                                | TupleType _ -> true
+                                                | _ -> false)))
 
                                 let completeOwner =
                                     aggregateOwner
@@ -8073,6 +8261,8 @@ module Binding =
                           Pure = false
                           NoAlloc = true
                           NonBlocking = false
+                          Effects = Set.empty
+                          Blocking = BlockingUnknown
                           ActualExecution = Direct
                           PublishedExecution = Direct
                           Relations = RelationDescriptor.independent
@@ -8104,6 +8294,10 @@ module Binding =
                             ParameterTypes = parameters |> List.map _.Type
                             ResultType = builtins.Unit
                             FailureType = None
+                            DeclaredEffects =
+                                { Domains = Set.empty
+                                  DomainsSpecified = false
+                                  Blocking = None }
                             ExecutionCeiling = Inferred }
 
                     deferredThunks.Add(thunk, header.GenericParameters, thunkHeader)
@@ -8186,6 +8380,8 @@ module Binding =
                   Pure = header.Pure
                   NoAlloc = header.NoAlloc
                   NonBlocking = (bindEffectNames header.Syntax.Effects).Contains "nonblocking"
+                  Effects = header.DeclaredEffects.Domains
+                  Blocking = header.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown
                   ActualExecution = Direct
                   PublishedExecution = Direct
                   Relations = header.Relations
@@ -8290,6 +8486,8 @@ module Binding =
               Pure = header.Pure
               NoAlloc = header.NoAlloc
               NonBlocking = header.NonBlocking
+              Effects = header.DeclaredEffects.Domains
+              Blocking = header.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown
               ActualExecution = Direct
               PublishedExecution = Direct
               Relations = header.Relations
@@ -8402,7 +8600,9 @@ module Binding =
                                         "const generic parameters require the admitted usize const domain"
                                 )
                             | ConstructorParameterSyntax(token, arity) when
-                                reservedTypeName token.Text || not (parameterNames.Add token.Text)
+                                reservedTypeName token.Text
+                                || reservedCapabilityWitnessName token.Text
+                                || not (parameterNames.Add token.Text)
                                 ->
                                 errors.Add(
                                     diagnostic
@@ -8420,7 +8620,9 @@ module Binding =
                                       Name = token.Text
                                       Kind = ConstructorKind arity }
                             | TypeParameterSyntax token when
-                                reservedTypeName token.Text || not (parameterNames.Add token.Text)
+                                reservedTypeName token.Text
+                                || reservedCapabilityWitnessName token.Text
+                                || not (parameterNames.Add token.Text)
                                 ->
                                 errors.Add(
                                     diagnostic
@@ -8467,7 +8669,9 @@ module Binding =
                                         "const generic parameters require the admitted usize const domain"
                                 )
                             | ConstructorParameterSyntax(token, arity) when
-                                reservedTypeName token.Text || not (parameterNames.Add token.Text)
+                                reservedTypeName token.Text
+                                || reservedCapabilityWitnessName token.Text
+                                || not (parameterNames.Add token.Text)
                                 ->
                                 errors.Add(
                                     diagnostic
@@ -8485,7 +8689,9 @@ module Binding =
                                       Name = token.Text
                                       Kind = ConstructorKind arity }
                             | TypeParameterSyntax token when
-                                reservedTypeName token.Text || not (parameterNames.Add token.Text)
+                                reservedTypeName token.Text
+                                || reservedCapabilityWitnessName token.Text
+                                || not (parameterNames.Add token.Text)
                                 ->
                                 errors.Add(
                                     diagnostic
@@ -8563,7 +8769,10 @@ module Binding =
                                         "const generic parameters require the admitted usize const domain"
                                 )
                             | ConstructorParameterSyntax(token, arity) when
-                                token.Text = "Self" || reservedTypeName token.Text || not (names.Add token.Text)
+                                token.Text = "Self"
+                                || reservedTypeName token.Text
+                                || reservedCapabilityWitnessName token.Text
+                                || not (names.Add token.Text)
                                 ->
                                 errors.Add(
                                     diagnostic
@@ -8581,7 +8790,10 @@ module Binding =
                                       Name = token.Text
                                       Kind = ConstructorKind arity }
                             | TypeParameterSyntax token when
-                                token.Text = "Self" || reservedTypeName token.Text || not (names.Add token.Text)
+                                token.Text = "Self"
+                                || reservedTypeName token.Text
+                                || reservedCapabilityWitnessName token.Text
+                                || not (names.Add token.Text)
                                 ->
                                 errors.Add(
                                     diagnostic
@@ -8792,6 +9004,7 @@ module Binding =
                 let fixedArrays = ResizeArray<SemanticFixedArray>(importedFixedArrays)
                 let foreignFunctionTypes = ResizeArray<SemanticTypeDefinition>()
                 let callableTypes = ResizeArray<SemanticTypeDefinition>()
+                let tupleTypes = ResizeArray<SemanticTypeDefinition>()
 
                 let foreignFunctionTypesByShape =
                     Dictionary<CCallingConvention * TypeId list * TypeId, SemanticTypeDefinition>(
@@ -8860,6 +9073,51 @@ module Binding =
 
                         callableTypes.Add definition
                         callableTypesByShape.Add(contract, definition)
+                        typeId
+
+                let tupleTypesByShape =
+                    Dictionary<TypeId list, SemanticTypeDefinition>(
+                        importedTypes
+                        |> Seq.choose (fun definition ->
+                            match definition.Kind with
+                            | TupleType elements -> Some(KeyValuePair(elements, definition))
+                            | _ -> None)
+                    )
+
+                let requestTupleType elements =
+                    match tupleTypesByShape.TryGetValue elements with
+                    | true, definition -> definition.TypeId
+                    | _ ->
+                        let typeId, next = SemanticContext.addType currentContext
+                        currentContext <- next
+
+                        let fields =
+                            elements
+                            |> List.mapi (fun index element ->
+                                let fieldId, next = SemanticContext.addField currentContext
+                                currentContext <- next
+
+                                { FieldId = fieldId
+                                  Name = string index
+                                  Type = element
+                                  Origin = TextRange.create 0 0 })
+
+                        let definition =
+                            { TypeId = typeId
+                              Name = "<tuple>"
+                              Exported = true
+                              Kind = TupleType elements
+                              Representation = None
+                              MoveOnlyRoot = false
+                              MustDropRoot = false
+                              NoSendRoot = false
+                              NoSuspendRoot = false
+                              Fields = fields
+                              Cases = []
+                              Origin = TextRange.create 0 0 }
+
+                        tupleTypes.Add definition
+                        tupleTypesByShape.Add(elements, definition)
                         typeId
 
                 let fixedArraysByShape =
@@ -9773,6 +10031,21 @@ module Binding =
                         | Some(_, None) -> Error(diagnostic "SEM207" tree syntax.Range "fixed-array length is missing")
                         | None ->
                             match syntax.Boundary, syntax.Name, syntax.Associated with
+                            | TupleSyntax elements, _, _ ->
+                                elements
+                                |> List.map (Some >> resolveType substitution)
+                                |> collectResults
+                                |> Result.bind (fun elements ->
+                                    if List.contains builtins.Allocator elements then
+                                        Error(
+                                            diagnostic
+                                                "SEM148"
+                                                tree
+                                                syntax.Range
+                                                "Allocator cannot be stored in a tuple"
+                                        )
+                                    else
+                                        Ok(requestTupleType elements))
                             | ForeignFunctionSyntax(convention, parameters, result), _, _ ->
                                 let convention =
                                     match convention |> Option.map (fun token -> token.Text.Trim('"')) with
@@ -9805,6 +10078,8 @@ module Binding =
                                 | _, Error problem, _
                                 | _, _, Error problem -> Error problem
                             | CallableSyntax callable, _, _ ->
+                                let declaredEffects = bindDeclaredEffects callable.Effects
+
                                 let parameterTypes =
                                     callable.Parameters
                                     |> List.map (fun parameter -> resolveType substitution (Some parameter.Type))
@@ -9816,17 +10091,28 @@ module Binding =
                                     | Some failure -> resolveType substitution (Some failure) |> Result.map Some
                                     | None -> Ok None
 
-                                match collectResults parameterTypes, resultType, failureType with
-                                | Ok parameterTypes, Ok resultType, Ok failureType when
+                                match collectResults parameterTypes, resultType, failureType, declaredEffects with
+                                | Ok parameterTypes, Ok resultType, Ok failureType, Ok declaredEffects when
                                     not (callable.Scoped && callable.Escaping)
+                                    && not (
+                                        callable.NonBlocking && declaredEffects.Blocking = Some BlockingPolicy.Blocking
+                                    )
                                     ->
+                                    let blocking =
+                                        if callable.NonBlocking then
+                                            BlockingPolicy.NonBlocking
+                                        else
+                                            declaredEffects.Blocking |> Option.defaultValue BlockingUnknown
+
                                     Ok(
                                         requestCallableType
                                             { UnsafeCallerObligation = callable.Unsafe
                                               Scoped = callable.Scoped
                                               Escaping = callable.Escaping
                                               NoAlloc = callable.NoAlloc
-                                              NonBlocking = callable.NonBlocking
+                                              NonBlocking = blocking = BlockingPolicy.NonBlocking
+                                              Effects = DeclaredEffects.ceilingDomains declaredEffects
+                                              Blocking = blocking
                                               NoPanic = callable.NoPanic
                                               NoTrap = callable.NoTrap
                                               Invocation = callable.Invocation
@@ -9840,7 +10126,9 @@ module Binding =
                                                 | Some SelectableExecutionSyntax -> Selectable
                                                 | Some SuspendingExecutionSyntax -> Suspending }
                                     )
-                                | Ok _, Ok _, Ok _ ->
+                                | Ok _, Ok _, Ok _, Error message ->
+                                    Error(diagnostic "SEM310" tree syntax.Range message)
+                                | Ok _, Ok _, Ok _, Ok _ ->
                                     Error(
                                         diagnostic
                                             "SEM298"
@@ -9848,9 +10136,9 @@ module Binding =
                                             syntax.Range
                                             "callable type cannot be both scoped and escaping"
                                     )
-                                | Error problem, _, _
-                                | _, Error problem, _
-                                | _, _, Error problem -> Error problem
+                                | Error problem, _, _, _
+                                | _, Error problem, _, _
+                                | _, _, Error problem, _ -> Error problem
                             | OpaqueInterfaceSyntax, _, _ ->
                                 Error(
                                     diagnostic
@@ -10149,7 +10437,8 @@ module Binding =
                     (importedTypes
                      @ (allDefinitions |> List.map snd)
                      @ (foreignFunctionTypes |> Seq.toList)
-                     @ (callableTypes |> Seq.toList))
+                     @ (callableTypes |> Seq.toList)
+                     @ (tupleTypes |> Seq.toList))
                     |> List.map (fun definition -> definition.TypeId, definition)
                     |> Map.ofList
 
@@ -10231,6 +10520,8 @@ module Binding =
 
                 let resolveInterfaceType substitution (syntax: TypeSyntax) =
                     match syntax.Boundary, syntax.Name with
+                    | TupleSyntax _, _ ->
+                        Error(diagnostic "SEM181" tree syntax.Range "a tuple type is not an interface")
                     | OpaqueInterfaceSyntax, _
                     | ErasedInterfaceSyntax, _ ->
                         Error(
@@ -10563,7 +10854,9 @@ module Binding =
                                             "const generic parameters require the admitted usize const domain"
                                     )
                                 | ConstructorParameterSyntax(token, arity) when
-                                    not (names.Add token.Text) || interfaceSubstitution.ContainsKey token.Text
+                                    reservedCapabilityWitnessName token.Text
+                                    || not (names.Add token.Text)
+                                    || interfaceSubstitution.ContainsKey token.Text
                                     ->
                                     errors.Add(
                                         diagnostic
@@ -10581,7 +10874,9 @@ module Binding =
                                           Name = token.Text
                                           Kind = ConstructorKind arity }
                                 | TypeParameterSyntax token when
-                                    not (names.Add token.Text) || interfaceSubstitution.ContainsKey token.Text
+                                    reservedCapabilityWitnessName token.Text
+                                    || not (names.Add token.Text)
+                                    || interfaceSubstitution.ContainsKey token.Text
                                     ->
                                     errors.Add(
                                         diagnostic
@@ -10730,8 +11025,27 @@ module Binding =
 
                                 let effects = bindEffectNames syntax.Effects
 
+                                let declaredEffects =
+                                    match bindDeclaredEffects syntax.Effects with
+                                    | Ok declared -> declared
+                                    | Error message ->
+                                        errors.Add(diagnostic "SEM310" tree syntax.Range message)
+
+                                        { Domains = Set.empty
+                                          DomainsSpecified = false
+                                          Blocking = None }
+
                                 let pureEffect, noAlloc = effects.Contains "pure", effects.Contains "noalloc"
                                 let noPanic, noTrap = effects.Contains "no_panic", effects.Contains "no_trap"
+
+                                let declaredEffects =
+                                    { declaredEffects with
+                                        DomainsSpecified = declaredEffects.DomainsSpecified || pureEffect }
+
+                                if pureEffect && not (Set.isEmpty declaredEffects.Domains) then
+                                    errors.Add(
+                                        diagnostic "SEM310" tree syntax.Range "pure cannot declare effect domains"
+                                    )
 
                                 let validatePath root path =
                                     let typeId =
@@ -10793,6 +11107,8 @@ module Binding =
                                       Pure = effects.Contains "pure"
                                       NoAlloc = effects.Contains "noalloc"
                                       NonBlocking = effects.Contains "nonblocking"
+                                      Effects = DeclaredEffects.ceilingDomains declaredEffects
+                                      Blocking = declaredEffects.Blocking |> Option.defaultValue BlockingUnknown
                                       NoPanic = effects.Contains "no_panic"
                                       NoTrap = effects.Contains "no_trap"
                                       Execution =
@@ -10892,7 +11208,9 @@ module Binding =
                                     "const generic parameters require the admitted usize const domain"
                             )
                         | ConstructorParameterSyntax(token, arity) when
-                            reservedTypeName token.Text || not (names.Add token.Text)
+                            reservedTypeName token.Text
+                            || reservedCapabilityWitnessName token.Text
+                            || not (names.Add token.Text)
                             ->
                             errors.Add(
                                 diagnostic
@@ -10909,7 +11227,11 @@ module Binding =
                                 { TypeId = typeId
                                   Name = token.Text
                                   Kind = ConstructorKind arity }
-                        | TypeParameterSyntax token when reservedTypeName token.Text || not (names.Add token.Text) ->
+                        | TypeParameterSyntax token when
+                            reservedTypeName token.Text
+                            || reservedCapabilityWitnessName token.Text
+                            || not (names.Add token.Text)
+                            ->
                             errors.Add(
                                 diagnostic
                                     "SEM077"
@@ -10926,11 +11248,11 @@ module Binding =
                                   Name = token.Text
                                   Kind = ConcreteTypeKind }
 
-                    let parameters =
+                    let explicitParameters =
                         (owner |> Option.map _.Parameters |> Option.defaultValue [])
                         @ (parameters |> Seq.toList)
 
-                    parameters
+                    explicitParameters
                     |> List.iter (fun parameter -> genericParametersById[parameter.TypeId] <- parameter)
 
                     let ownerTypeId =
@@ -10941,16 +11263,59 @@ module Binding =
                             else
                                 requestApplicationCore (DeclaredTemplate owner) (owner.Parameters |> List.map _.TypeId))
 
-                    let substitution =
-                        parameters
+                    let explicitSubstitution =
+                        explicitParameters
                         |> List.map (fun parameter -> parameter.Name, parameter.TypeId)
                         |> Map.ofList
 
-                    let substitution =
+                    let explicitSubstitution =
                         owner
                         |> Option.bind (fun _ -> ownerTypeId)
-                        |> Option.map (fun ownerType -> Map.add "Self" ownerType substitution)
-                        |> Option.defaultValue substitution
+                        |> Option.map (fun ownerType -> Map.add "Self" ownerType explicitSubstitution)
+                        |> Option.defaultValue explicitSubstitution
+
+                    let capabilityWitnesses =
+                        ResizeArray<int * SemanticGenericParameter * SemanticConstraint>()
+
+                    for index, (parameter: ParameterSyntax) in syntax.Parameters |> List.indexed do
+                        if
+                            parameter.Role = UsingCapability
+                            && parameter.Type.Boundary = NamedTypeSyntax
+                            && (parameter.Type.Name
+                                |> Option.exists (fun name -> interfacesByName.ContainsKey name.Text))
+                        then
+                            match resolveInterfaceType explicitSubstitution parameter.Type with
+                            | Error problem -> errors.Add problem
+                            | Ok(interface', arguments) ->
+                                let typeId, next = SemanticContext.addType currentContext
+                                currentContext <- next
+
+                                let witness =
+                                    { TypeId = typeId
+                                      Name = $"{capabilityWitnessPrefix}{index}"
+                                      Kind = ConcreteTypeKind }
+
+                                genericParametersById[typeId] <- witness
+
+                                capabilityWitnesses.Add(
+                                    index,
+                                    witness,
+                                    { Subject = typeId
+                                      InterfaceId = interface'.InterfaceId
+                                      Arguments = arguments }
+                                )
+
+                    let parameters =
+                        explicitParameters
+                        @ (capabilityWitnesses |> Seq.map (fun (_, witness, _) -> witness) |> Seq.toList)
+
+                    let substitution = explicitSubstitution
+
+                    let capabilityTypes =
+                        capabilityWitnesses
+                        |> Seq.map (fun (index, witness, _) ->
+                            syntax.Parameters[index].Type.Range.Start, witness.TypeId)
+                        |> Map.ofSeq
 
                     let allocate () =
                         let functionId, next = SemanticContext.addFunction currentContext
@@ -11064,8 +11429,10 @@ module Binding =
                             )
                         | _ -> resolveType substitution syntax
 
-                    let resolveParameterType syntax =
+                    let resolveParameterType (syntax: TypeSyntax option) =
                         match syntax with
+                        | Some syntax when capabilityTypes.ContainsKey syntax.Range.Start ->
+                            Ok capabilityTypes[syntax.Range.Start]
                         | Some { Boundary = ErasedInterfaceSyntax } as boundary ->
                             if not parameters.IsEmpty then
                                 Error(
@@ -11146,6 +11513,12 @@ module Binding =
                     match resolveConstraints substitution syntax.Constraints with
                     | Error problem -> errors.Add problem
                     | Ok constraints ->
+                        let constraints =
+                            constraints
+                            @ (capabilityWitnesses
+                               |> Seq.map (fun (_, _, constraint') -> constraint')
+                               |> Seq.toList)
+
                         match
                             bindHeader
                                 tree
@@ -11249,13 +11622,22 @@ module Binding =
                 let rec substituteType substitution visiting typeId =
                     match Map.tryFind typeId substitution with
                     | Some replacement -> replacement
+                    | None when Set.contains typeId visiting -> typeId
                     | None ->
+                        let visiting = Set.add typeId visiting
+
+                        let tuple =
+                            tupleTypesByShape.Values
+                            |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
+
                         let callable =
                             callableTypesByShape.Values
                             |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
 
-                        match callable, applicationsById.TryGetValue typeId with
-                        | Some { Kind = CallableType contract }, _ ->
+                        match tuple, callable, applicationsById.TryGetValue typeId with
+                        | Some { Kind = TupleType elements }, _, _ ->
+                            elements |> List.map (substituteType substitution visiting) |> requestTupleType
+                        | _, Some { Kind = CallableType contract }, _ ->
                             requestCallableType
                                 { contract with
                                     ParameterTypes =
@@ -11263,8 +11645,8 @@ module Binding =
                                     ResultType = substituteType substitution visiting contract.ResultType
                                     FailureType =
                                         contract.FailureType |> Option.map (substituteType substitution visiting) }
-                        | Some _, _ -> typeId
-                        | None, (false, _) ->
+                        | _, Some _, _ -> typeId
+                        | _, None, (false, _) ->
                             fixedArrays
                             |> Seq.tryFind (fun array -> array.TypeId = typeId)
                             |> Option.map (fun array ->
@@ -11272,7 +11654,7 @@ module Binding =
                                     (substituteType substitution (Set.add typeId visiting) array.ElementTypeId)
                                     array.Length)
                             |> Option.defaultValue typeId
-                        | None, (true, symbolic) ->
+                        | _, None, (true, symbolic) ->
                             let arguments =
                                 symbolic.Arguments |> List.map (substituteType substitution visiting)
 
@@ -11394,6 +11776,10 @@ module Binding =
                            NonBlocking = imported.NonBlocking
                            NoPanic = not imported.MayPanic
                            NoTrap = not imported.MayTrap
+                           DeclaredEffects =
+                             { Domains = imported.Effects
+                               DomainsSpecified = true
+                               Blocking = Some imported.Blocking }
                            ExecutionCeiling =
                              match imported.Execution with
                              | Direct -> Inferred
@@ -11453,6 +11839,10 @@ module Binding =
                            NonBlocking = template.NonBlocking
                            NoPanic = not function'.MayPanic
                            NoTrap = not function'.MayTrap
+                           DeclaredEffects =
+                             { Domains = template.Effects
+                               DomainsSpecified = true
+                               Blocking = Some template.Blocking }
                            ExecutionCeiling =
                              match function'.Execution with
                              | Direct -> Inferred
@@ -11898,19 +12288,42 @@ module Binding =
                                     name.Range
                                     $"generative function '{name.Text}' cannot be constructed as a function address"
                             )
-                        | Some header when header.GenericParameters.Length <> arguments.Length ->
+                        | Some header when (sourceGenericParameters header |> List.length) <> arguments.Length ->
                             Error(
                                 diagnostic
                                     "SEM076"
                                     tree
                                     name.Range
-                                    $"function '{name.Text}' expects {header.GenericParameters.Length} arguments, found {arguments.Length}"
+                                    $"function '{name.Text}' expects {sourceGenericParameters header |> List.length} arguments, found {arguments.Length}"
                             )
                         | Some header ->
+                            let sourceParameters = sourceGenericParameters header
+
                             arguments
                             |> List.map (_.Tokens >> resolveTokens substitution)
                             |> collectResults
-                            |> Result.bind (requestFunctionApplication header)
+                            |> Result.bind (fun arguments ->
+                                let supplied =
+                                    List.zip sourceParameters arguments
+                                    |> List.map (fun ((_, parameter), argument) -> parameter.TypeId, argument)
+
+                                if sourceParameters.Length = header.GenericParameters.Length then
+                                    requestFunctionApplication header arguments
+                                else
+                                    let substitution = supplied |> Map.ofList
+
+                                    Ok
+                                        { header with
+                                            OwnerTypeId =
+                                                header.OwnerTypeId
+                                                |> Option.map (substituteType substitution Set.empty)
+                                            ParameterTypes =
+                                                header.ParameterTypes
+                                                |> List.map (substituteType substitution Set.empty)
+                                            ResultType = substituteType substitution Set.empty header.ResultType
+                                            FailureType =
+                                                header.FailureType
+                                                |> Option.map (substituteType substitution Set.empty) })
                     | _ ->
                         Error(
                             diagnostic "SEM031" tree (expressionRange expression) "call target must be a function name"
@@ -11924,6 +12337,8 @@ module Binding =
                         | Some header when header.GenericParameters.IsEmpty ->
                             Error(diagnostic "SEM075" tree name.Range $"function '{name.Text}' is not generic")
                         | Some header ->
+                            let sourceParameters = sourceGenericParameters header
+
                             let rec bind remaining nextPosition labeled assigned =
                                 match remaining with
                                 | [] ->
@@ -11938,8 +12353,8 @@ module Binding =
                                         label.Kind = Identifier && colon.Kind = Colon && not value.IsEmpty
                                         ->
                                         match
-                                            header.GenericParameters
-                                            |> List.tryFindIndex (fun parameter -> parameter.Name = label.Text)
+                                            sourceParameters
+                                            |> List.tryFind (fun (_, parameter) -> parameter.Name = label.Text)
                                         with
                                         | None ->
                                             Error(
@@ -11949,7 +12364,7 @@ module Binding =
                                                     label.Range
                                                     $"unknown generic parameter '{label.Text}' on function '{name.Text}'"
                                             )
-                                        | Some index when Map.containsKey index assigned ->
+                                        | Some(index, _) when Map.containsKey index assigned ->
                                             Error(
                                                 diagnostic
                                                     "SEM230"
@@ -11957,7 +12372,7 @@ module Binding =
                                                     label.Range
                                                     $"generic parameter '{label.Text}' is supplied more than once"
                                             )
-                                        | Some index ->
+                                        | Some(index, _) ->
                                             resolveTokens substitution value
                                             |> Result.bind (fun argument ->
                                                 bind rest nextPosition true (Map.add index argument assigned))
@@ -11969,18 +12384,19 @@ module Binding =
                                                 item.Range
                                                 "positional generic arguments must precede labeled arguments"
                                         )
-                                    | _ when nextPosition >= header.GenericParameters.Length ->
+                                    | _ when nextPosition >= sourceParameters.Length ->
                                         Error(
                                             diagnostic
                                                 "SEM076"
                                                 tree
                                                 item.Range
-                                                $"function '{name.Text}' expects {header.GenericParameters.Length} generic arguments"
+                                                $"function '{name.Text}' expects {sourceParameters.Length} generic arguments"
                                         )
                                     | _ ->
                                         resolveTokens substitution item.Tokens
                                         |> Result.bind (fun argument ->
-                                            bind rest (nextPosition + 1) false (Map.add nextPosition argument assigned))
+                                            let index, _ = sourceParameters[nextPosition]
+                                            bind rest (nextPosition + 1) false (Map.add index argument assigned))
 
                             bind arguments 0 false Map.empty
                     | _ ->
@@ -12011,7 +12427,9 @@ module Binding =
                                     token.Range
                                     "const generic parameters require the admitted usize const domain"
                             )
-                        | ConstructorParameterSyntax(token, arity) when not (names.Add token.Text) ->
+                        | ConstructorParameterSyntax(token, arity) when
+                            reservedCapabilityWitnessName token.Text || not (names.Add token.Text)
+                            ->
                             errors.Add(
                                 diagnostic
                                     "SEM077"
@@ -12027,7 +12445,9 @@ module Binding =
                                 { TypeId = typeId
                                   Name = token.Text
                                   Kind = ConstructorKind arity }
-                        | TypeParameterSyntax token when not (names.Add token.Text) ->
+                        | TypeParameterSyntax token when
+                            reservedCapabilityWitnessName token.Text || not (names.Add token.Text)
+                            ->
                             errors.Add(
                                 diagnostic
                                     "SEM077"
@@ -12102,7 +12522,9 @@ module Binding =
                                             token.Range
                                             "const generic parameters require the admitted usize const domain"
                                     )
-                                | ConstructorParameterSyntax(token, arity) when not (methodNames.Add token.Text) ->
+                                | ConstructorParameterSyntax(token, arity) when
+                                    reservedCapabilityWitnessName token.Text || not (methodNames.Add token.Text)
+                                    ->
                                     errors.Add(
                                         diagnostic
                                             "SEM077"
@@ -12118,7 +12540,9 @@ module Binding =
                                         { TypeId = typeId
                                           Name = token.Text
                                           Kind = ConstructorKind arity }
-                                | TypeParameterSyntax token when not (methodNames.Add token.Text) ->
+                                | TypeParameterSyntax token when
+                                    reservedCapabilityWitnessName token.Text || not (methodNames.Add token.Text)
+                                    ->
                                     errors.Add(
                                         diagnostic
                                             "SEM077"
@@ -12588,14 +13012,16 @@ module Binding =
                         [ ordinaryTypes :> seq<_>
                           erasedDefinitions
                           templateDefinitions.Values
-                          applicationDefinitions.Values ]
+                          applicationDefinitions.Values
+                          tupleTypes ]
                     |> Seq.map (fun definition -> definition.TypeId, definition)
                     |> Map.ofSeq
 
                 let tryGenerativeDefinition typeId =
                     Map.tryFind typeId definitionsById
                     |> Option.orElseWith (fun () ->
-                        callableTypes |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
+                        Seq.append callableTypes tupleTypes
+                        |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
 
                 let rec containsSemanticType needle visiting typeId =
                     if typeId = needle then
@@ -12651,7 +13077,8 @@ module Binding =
                 let validGenerativeShape (header: FunctionHeader) marker =
                     let escapingCallableContainsMarker =
                         [ yield! definitionsById |> Map.values |> Seq.toList
-                          yield! callableTypes |> Seq.toList ]
+                          yield! callableTypes |> Seq.toList
+                          yield! tupleTypes |> Seq.toList ]
                         |> List.distinctBy _.TypeId
                         |> List.exists (fun definition ->
                             match definition.Kind with
@@ -12834,6 +13261,10 @@ module Binding =
                               NonBlocking = false
                               NoPanic = true
                               NoTrap = true
+                              DeclaredEffects =
+                                { Domains = Set.empty
+                                  DomainsSpecified = false
+                                  Blocking = None }
                               ExecutionCeiling = Inferred
                               Relations = RelationDescriptor.independent
                               AccessSummary = AccessSummary.independent }
@@ -12876,6 +13307,8 @@ module Binding =
                               Pure = false
                               NoAlloc = true
                               NonBlocking = false
+                              Effects = Set.empty
+                              Blocking = BlockingUnknown
                               ActualExecution = Direct
                               PublishedExecution = Direct
                               Relations = RelationDescriptor.independent
@@ -13439,10 +13872,14 @@ module Binding =
                         true
                     else
                         match
+                            tupleTypesByShape.Values
+                            |> Seq.tryFind (fun definition -> definition.TypeId = typeId),
                             callableTypesByShape.Values
                             |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
                         with
-                        | Some { Kind = CallableType contract } ->
+                        | Some { Kind = TupleType elements }, _ ->
+                            elements |> List.forall (isConcrete (Set.add typeId visiting))
+                        | _, Some { Kind = CallableType contract } ->
                             [ yield! contract.ParameterTypes
                               yield contract.ResultType
                               yield! contract.FailureType |> Option.toList ]
@@ -13461,10 +13898,14 @@ module Binding =
                         true
                     else
                         match
+                            tupleTypesByShape.Values
+                            |> Seq.tryFind (fun definition -> definition.TypeId = typeId),
                             callableTypesByShape.Values
                             |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
                         with
-                        | Some { Kind = CallableType contract } ->
+                        | Some { Kind = TupleType elements }, _ ->
+                            elements |> List.forall (isClosedGenericArgument (Set.add typeId visiting))
+                        | _, Some { Kind = CallableType contract } ->
                             [ yield! contract.ParameterTypes
                               yield contract.ResultType
                               yield! contract.FailureType |> Option.toList ]
@@ -13505,6 +13946,9 @@ module Binding =
                        |> Seq.map (fun definition -> definition.TypeId, definition)
                        |> Seq.toList)
                     @ (callableTypes
+                       |> Seq.map (fun definition -> definition.TypeId, definition)
+                       |> Seq.toList)
+                    @ (tupleTypes
                        |> Seq.map (fun definition -> definition.TypeId, definition)
                        |> Seq.toList)
                     |> Map.ofList
@@ -13687,7 +14131,7 @@ module Binding =
                                     | _ -> C
                                   NativeDependency = moduleLink |> Option.defaultValue ""
                                   RawFfiAuthenticated = rawFfiAuthorized
-                                  Blocking = BlockingUnknown
+                                  Blocking = header.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown
                                   TreatyIdentity = None }
                           UnsafeCallerObligation = true
                           OwnerTypeId = None
@@ -13704,7 +14148,9 @@ module Binding =
                           FailureType = None
                           Pure = false
                           NoAlloc = header.NoAlloc
-                          NonBlocking = false
+                          NonBlocking = header.DeclaredEffects.Blocking = Some BlockingPolicy.NonBlocking
+                          Effects = Set.add EffectDomain.Ffi header.DeclaredEffects.Domains
+                          Blocking = header.DeclaredEffects.Blocking |> Option.defaultValue BlockingUnknown
                           MayPanic = false
                           MayTrap = false
                           ActualExecution = Direct
@@ -14105,6 +14551,10 @@ module Binding =
                                             | _ -> None
                                         | _ -> None)
                                 requestCallableType
+                                requestTupleType
+                                (fun typeId ->
+                                    tupleTypesByShape.Values
+                                    |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
                                 (fun typeId ->
                                     callableTypesByShape.Values
                                     |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
@@ -14335,6 +14785,29 @@ module Binding =
                                             |> Option.map (fun method' -> id, method'.Name)))
                                     |> Seq.distinct
                                     |> Seq.toList)
+                                (fun subject interfaceId interfaceArguments ->
+                                    (conformanceDrafts
+                                     |> Seq.exists (fun conformance ->
+                                         conformanceMatches
+                                             conformance.TargetTypeId
+                                             conformance.InterfaceArguments
+                                             conformance.Interface.InterfaceId
+                                             subject
+                                             interfaceArguments
+                                             interfaceId
+                                             conformance.Parameters
+                                         |> Option.isSome))
+                                    || (importedConformances
+                                        |> List.exists (fun conformance ->
+                                            conformanceMatches
+                                                conformance.TargetTypeId
+                                                conformance.InterfaceArguments
+                                                conformance.InterfaceId
+                                                subject
+                                                interfaceArguments
+                                                interfaceId
+                                                conformance.Parameters
+                                            |> Option.isSome)))
                                 (fun template explicitArguments actualTypes expectedResult ->
                                     let genericIds = template.GenericParameters |> List.map _.TypeId |> Set.ofList
 
@@ -14348,14 +14821,35 @@ module Binding =
                                             else
                                                 None)
 
+                                    let tryTuple typeId =
+                                        tupleTypesByShape.Values
+                                        |> Seq.tryPick (fun definition ->
+                                            if definition.TypeId = typeId then
+                                                match definition.Kind with
+                                                | TupleType elements -> Some elements
+                                                | _ -> None
+                                            else
+                                                None)
+
                                     let rec infer visiting expected actual =
                                         if genericIds.Contains expected then
                                             [ expected, actual ]
                                         elif Set.contains expected visiting then
                                             []
                                         else
-                                            match tryCallable expected, tryCallable actual with
-                                            | Some expectedCallable, Some actualCallable when
+                                            match
+                                                tryCallable expected,
+                                                tryCallable actual,
+                                                tryTuple expected,
+                                                tryTuple actual
+                                            with
+                                            | _, _, Some expectedElements, Some actualElements when
+                                                expectedElements.Length = actualElements.Length
+                                                ->
+                                                List.zip expectedElements actualElements
+                                                |> List.collect (fun (nestedExpected, nestedActual) ->
+                                                    infer (Set.add expected visiting) nestedExpected nestedActual)
+                                            | Some expectedCallable, Some actualCallable, _, _ when
                                                 (match expectedCallable.Invocation, actualCallable.Invocation with
                                                  | Look, Look
                                                  | Change, (Look | Change)
@@ -14528,6 +15022,16 @@ module Binding =
                                             else
                                                 None)
 
+                                    let tryTuple typeId =
+                                        tupleTypesByShape.Values
+                                        |> Seq.tryPick (fun definition ->
+                                            if definition.TypeId = typeId then
+                                                match definition.Kind with
+                                                | TupleType elements -> Some elements
+                                                | _ -> None
+                                            else
+                                                None)
+
                                     let rec contains visiting current =
                                         genericIds.Contains current
                                         || (not (Set.contains current visiting)
@@ -14538,12 +15042,18 @@ module Binding =
                                                      yield! contract.FailureType |> Option.toList ]
                                                    |> List.exists (contains (Set.add current visiting))
                                                | None ->
-                                                   match applicationsById.TryGetValue current with
-                                                   | true, application ->
-                                                       genericIds.Contains(applicationTemplateId application.Template)
-                                                       || (application.Arguments
-                                                           |> List.exists (contains (Set.add current visiting)))
-                                                   | _ -> false)
+                                                   match tryTuple current with
+                                                   | Some elements ->
+                                                       elements |> List.exists (contains (Set.add current visiting))
+                                                   | None ->
+                                                       match applicationsById.TryGetValue current with
+                                                       | true, application ->
+                                                           genericIds.Contains(
+                                                               applicationTemplateId application.Template
+                                                           )
+                                                           || (application.Arguments
+                                                               |> List.exists (contains (Set.add current visiting)))
+                                                       | _ -> false)
 
                                     contains Set.empty typeId)
                                 (fun needle typeId -> containsSemanticType needle Set.empty typeId)
@@ -16166,9 +16676,9 @@ module Binding =
                     let drainSafe visiting functionId =
                         bodyExitSafe true true visiting functionId
 
-                    let rec bodyNonBlocking visiting functionId =
+                    let rec bodyEffectFacts visiting functionId =
                         if Set.contains functionId visiting then
-                            true
+                            EffectFacts.none
                         else
                             let bodyFunctionId =
                                 Map.tryFind functionId applicationTemplatesById
@@ -16176,88 +16686,147 @@ module Binding =
 
                             match Map.tryFind bodyFunctionId functionsById with
                             | None ->
-                                importedFunctions
-                                |> List.exists (fun imported ->
-                                    imported.FunctionId = functionId && imported.NonBlocking)
+                                (importedFunctions
+                                 |> List.tryFind (fun imported -> imported.FunctionId = bodyFunctionId))
+                                |> Option.map (fun imported -> imported.Effects, imported.Blocking)
+                                |> Option.orElseWith (fun () ->
+                                    importedTemplates
+                                    |> List.tryFind (fun imported -> imported.Function.FunctionId = bodyFunctionId)
+                                    |> Option.map (fun imported -> imported.Effects, imported.Blocking))
+                                |> Option.map (fun imported ->
+                                    { Domains = fst imported
+                                      Blocking = snd imported })
+                                |> Option.defaultValue EffectFacts.unknown
                             | Some function' ->
                                 let visiting = Set.add functionId visiting
 
-                                let rec expressionSafe (expression: BoundExpression) =
-                                    let many values = values |> List.forall expressionSafe
+                                let thread blocking =
+                                    { Domains = Set.singleton EffectDomain.Thread
+                                      Blocking = blocking }
+
+                                let many values =
+                                    values |> List.fold EffectFacts.join EffectFacts.none
+
+                                let rec expressionFacts (expression: BoundExpression) =
+                                    let nested values =
+                                        values |> List.map expressionFacts |> many
 
                                     match expression.Kind with
                                     | BoundCall(target, _, _, arguments) ->
-                                        many arguments && bodyNonBlocking visiting target
+                                        EffectFacts.join (nested arguments) (publishedEffectFacts visiting target)
                                     | BoundInterfaceCall(_, _, slot, _, _, arguments) ->
-                                        many arguments
-                                        && (semanticInterfaces
+                                        let contract =
+                                            semanticInterfaces
                                             |> Seq.collect _.Methods
                                             |> Seq.tryFind (fun method' -> method'.FunctionId = slot)
-                                            |> Option.exists _.NonBlocking)
+                                            |> Option.map (fun method' ->
+                                                { Domains = method'.Effects
+                                                  Blocking = method'.Blocking })
+                                            |> Option.defaultValue EffectFacts.unknown
+
+                                        EffectFacts.join (nested arguments) contract
                                     | BoundCallableCall(callable, _, _, arguments) ->
-                                        many (callable :: arguments)
-                                        && (Map.tryFind callable.Type definitionsById
-                                            |> Option.exists (fun definition ->
+                                        let contract =
+                                            Map.tryFind callable.Type definitionsById
+                                            |> Option.bind (fun definition ->
                                                 match definition.Kind with
-                                                | CallableType contract -> contract.NonBlocking
-                                                | _ -> false))
+                                                | CallableType contract ->
+                                                    Some
+                                                        { Domains = contract.Effects
+                                                          Blocking = contract.Blocking }
+                                                | _ -> None)
+                                            |> Option.defaultValue EffectFacts.unknown
+
+                                        EffectFacts.join (nested (callable :: arguments)) contract
+                                    | BoundUnary(BoundThreadSpawn _, value) ->
+                                        EffectFacts.join (expressionFacts value) (thread BlockingPolicy.NonBlocking)
+                                    | BoundUnary(BoundThreadJoin _, value) ->
+                                        EffectFacts.join (expressionFacts value) (thread BlockingPolicy.Blocking)
+                                    | BoundBinary(left, BoundThreadScopeSpawn _, right) ->
+                                        EffectFacts.join (nested [ left; right ]) (thread BlockingPolicy.Blocking)
+                                    | BoundAtomicOperation(_, arguments) ->
+                                        EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
                                     | BoundUnary((BoundListDischargeRemaining | BoundSmallListDischargeRemaining | BoundSharedRelease | BoundWeakRelease),
-                                                 _) -> false
-                                    | BoundUnary(BoundThreadJoin _, _) -> false
+                                                 value) ->
+                                        EffectFacts.join
+                                            (expressionFacts value)
+                                            { Domains = Set.empty
+                                              Blocking = BlockingPolicy.Blocking }
                                     | BoundBoxCreate(_, _, arguments)
                                     | BoundSumCase(_, _, arguments)
-                                    | BoundFixedArray arguments -> many arguments
-                                    | BoundListReserve(receiver, capacity, _) ->
-                                        expressionSafe receiver && expressionSafe capacity
-                                    | BoundListAdd(_, receiver, value, _, _, _, _) ->
-                                        expressionSafe receiver && expressionSafe value
+                                    | BoundFixedArray arguments -> nested arguments
+                                    | BoundListReserve(receiver, capacity, _) -> nested [ receiver; capacity ]
+                                    | BoundListAdd(_, receiver, value, _, _, _, _) -> nested [ receiver; value ]
                                     | BoundSmallListSet(receiver, index, value, _, _, _, _) ->
-                                        expressionSafe receiver && expressionSafe index && expressionSafe value
-                                    | BoundTransfer(_, _, nested)
-                                    | BoundOpaquePack(_, nested)
-                                    | BoundErasedPack(_, _, nested)
-                                    | BoundPass(_, _, _, _, nested)
-                                    | BoundUnary(_, nested)
-                                    | BoundField(nested, _)
-                                    | BoundIs(nested, _, _, _)
-                                    | BoundFail(_, nested, _, _)
-                                    | BoundAttempt(nested, _, _, _, _)
-                                    | BoundTryResult(nested, _, _, _, _, _, _, _)
-                                    | BoundAwait nested -> expressionSafe nested
-                                    | BoundBinary(left, _, right) -> expressionSafe left && expressionSafe right
-                                    | BoundProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
-                                    | BoundFixedArrayRepeat(value, _) -> expressionSafe value
+                                        nested [ receiver; index; value ]
+                                    | BoundTransfer(_, _, value)
+                                    | BoundOpaquePack(_, value)
+                                    | BoundErasedPack(_, _, value)
+                                    | BoundPass(_, _, _, _, value)
+                                    | BoundUnary(_, value)
+                                    | BoundField(value, _)
+                                    | BoundIs(value, _, _, _)
+                                    | BoundFail(_, value, _, _)
+                                    | BoundAttempt(value, _, _, _, _)
+                                    | BoundTryResult(value, _, _, _, _, _, _, _)
+                                    | BoundAwait value
+                                    | BoundFixedArrayRepeat(value, _) -> expressionFacts value
+                                    | BoundBinary(left, _, right)
+                                    | BoundCatch(left, _, right, _) -> nested [ left; right ]
+                                    | BoundProduct(_, fields) -> fields |> List.map snd |> nested
                                     | BoundMatch(subject, _, arms, _) ->
-                                        expressionSafe subject
-                                        && (arms
-                                            |> List.forall (fun arm ->
-                                                arm.Condition |> Option.forall expressionSafe
-                                                && expressionSafe arm.Value))
-                                    | BoundCatch(value, _, handler, _) -> expressionSafe value && expressionSafe handler
-                                    | _ -> true
+                                        subject
+                                        :: (arms
+                                            |> List.collect (fun arm ->
+                                                (arm.Condition |> Option.toList) @ [ arm.Value ]))
+                                        |> nested
+                                    | _ -> EffectFacts.none
 
-                                let rec statementSafe =
+                                let rec statementFacts =
                                     function
                                     | BoundLocalDeclaration(_, _, value, _)
                                     | BoundAssignment(_, value, _)
                                     | BoundExpressionStatement(value, _)
-                                    | BoundReturn(_, value, _) -> expressionSafe value
+                                    | BoundReturn(_, value, _) -> expressionFacts value
                                     | BoundFieldAssignment(target, value, _) ->
-                                        expressionSafe target && expressionSafe value
+                                        many [ expressionFacts target; expressionFacts value ]
                                     | BoundIf(condition, yes, no, _) ->
-                                        expressionSafe condition
-                                        && List.forall statementSafe yes
-                                        && List.forall statementSafe no
+                                        many
+                                            [ expressionFacts condition
+                                              yes |> List.map statementFacts |> many
+                                              no |> List.map statementFacts |> many ]
                                     | BoundWhile(condition, body, _) ->
-                                        expressionSafe condition && List.forall statementSafe body
+                                        many [ expressionFacts condition; body |> List.map statementFacts |> many ]
                                     | BoundLoop(body, _)
-                                    | BoundBlock(body, _) -> List.forall statementSafe body
-                                    | BoundDefer(_, target, _, _) -> bodyNonBlocking visiting target
+                                    | BoundAwaitFor(body, _)
+                                    | BoundBlock(body, _) -> body |> List.map statementFacts |> many
+                                    | BoundDefer(_, target, _, _) -> publishedEffectFacts visiting target
                                     | BoundUse(_, _, target, value, _) ->
-                                        expressionSafe value && bodyNonBlocking visiting target
-                                    | _ -> true
+                                        EffectFacts.join (expressionFacts value) (publishedEffectFacts visiting target)
+                                    | _ -> EffectFacts.none
 
-                                function'.Body.Statements |> List.forall statementSafe
+                                function'.Body.Statements |> List.map statementFacts |> many
+
+                    and publishedEffectFacts visiting functionId =
+                        let bodyFunctionId =
+                            Map.tryFind functionId applicationTemplatesById
+                            |> Option.defaultValue functionId
+
+                        match Map.tryFind bodyFunctionId functionsById with
+                        | None -> bodyEffectFacts visiting functionId
+                        | Some function' ->
+                            let actual = bodyEffectFacts visiting functionId
+
+                            { Domains =
+                                if Set.isEmpty function'.Effects then
+                                    actual.Domains
+                                else
+                                    function'.Effects
+                              Blocking =
+                                if function'.Blocking = BlockingUnknown then
+                                    actual.Blocking
+                                else
+                                    function'.Blocking }
 
                     let rec effectSafe requirePure visiting functionId =
                         if Set.contains functionId visiting then
@@ -16377,6 +16946,29 @@ module Binding =
                         | _ -> ())
 
                     allBoundFunctions
+                    |> Seq.iter (fun function' ->
+                        match Map.tryFind function'.FunctionId exitCeilings with
+                        | Some header ->
+                            let actual = bodyEffectFacts Set.empty function'.FunctionId
+                            let domainCeiling = header.Pure || header.DeclaredEffects.DomainsSpecified
+
+                            if
+                                (domainCeiling
+                                 && not (Set.isSubset actual.Domains header.DeclaredEffects.Domains))
+                                || (header.DeclaredEffects.Blocking
+                                    |> Option.exists (fun ceiling ->
+                                        not (BlockingPolicy.satisfies ceiling actual.Blocking)))
+                            then
+                                errors.Add(
+                                    diagnostic
+                                        "SEM310"
+                                        tree
+                                        function'.Origin
+                                        "function exceeds its declared uses/Blocking effect ceiling"
+                                )
+                        | None -> ())
+
+                    allBoundFunctions
                     |> Seq.filter _.IsCleanup
                     |> Seq.filter (fun cleanup -> not (cleanupSafe Set.empty cleanup.FunctionId))
                     |> Seq.iter (fun cleanup ->
@@ -16395,9 +16987,16 @@ module Binding =
                             match interface'.Methods |> List.tryFind (fun method' -> method'.FunctionId = slot) with
                             | Some method' when
                                 functionsById.ContainsKey target
-                                && ((method'.Pure && not (effectSafe true Set.empty target))
+                                && (let actualEffects = publishedEffectFacts Set.empty target
+
+                                    (method'.Pure && not (effectSafe true Set.empty target))
                                     || (method'.NoAlloc && not (effectSafe false Set.empty target))
-                                    || (method'.NonBlocking && not (bodyNonBlocking Set.empty target))
+                                    || not (
+                                        EffectFacts.within
+                                            { Domains = method'.Effects
+                                              Blocking = method'.Blocking }
+                                            actualEffects
+                                    )
                                     || (method'.NoPanic && not (bodyExitSafe true false Set.empty target))
                                     || (method'.NoTrap && not (bodyExitSafe false true Set.empty target)))
                                 ->
@@ -16409,14 +17008,6 @@ module Binding =
                                         "interface implementation exceeds its pure/noalloc effect ceiling"
                                 )
                             | _ -> ()
-
-                    allBoundFunctions
-                    |> Seq.filter (fun function' ->
-                        function'.NonBlocking && not (bodyNonBlocking Set.empty function'.FunctionId))
-                    |> Seq.iter (fun function' ->
-                        errors.Add(
-                            diagnostic "SEM300" tree function'.Origin "function exceeds its nonblocking effect ceiling"
-                        ))
 
                     allBoundFunctions
                     |> Seq.collect (fun function' -> function'.Body.Statements |> List.collect statementDeferredTargets)
@@ -16676,6 +17267,25 @@ module Binding =
                                 changed <- true
 
                     let finalizeFunction (function': BoundFunction) =
+                        let actualEffects = bodyEffectFacts Set.empty function'.FunctionId
+
+                        let declaredEffects =
+                            Map.tryFind function'.FunctionId exitCeilings
+                            |> Option.map _.DeclaredEffects
+                            |> Option.defaultValue
+                                { Domains = Set.empty
+                                  DomainsSpecified = false
+                                  Blocking = None }
+
+                        let publishedEffects =
+                            if declaredEffects.DomainsSpecified || function'.Pure then
+                                declaredEffects.Domains
+                            else
+                                actualEffects.Domains
+
+                        let publishedBlocking =
+                            declaredEffects.Blocking |> Option.defaultValue actualEffects.Blocking
+
                         let dispositions =
                             requiredParameters function'
                             |> List.map (fun (index, parameter) ->
@@ -16708,7 +17318,9 @@ module Binding =
                                 function'.NoAlloc
                                 || (function'.IsCleanup && cleanupSafe Set.empty function'.FunctionId)
                                 || effectSafe false Set.empty function'.FunctionId
-                            NonBlocking = function'.NonBlocking || bodyNonBlocking Set.empty function'.FunctionId
+                            NonBlocking = publishedBlocking = BlockingPolicy.NonBlocking
+                            Effects = publishedEffects
+                            Blocking = publishedBlocking
                             TakeFailureDispositions = dispositions }
 
                     let effectFinalizedFunctions = functions |> Seq.map finalizeFunction |> Seq.toList
@@ -17434,6 +18046,7 @@ module Binding =
                                 @ (syntheticTypes |> Seq.toList)
                                 @ (foreignFunctionTypes |> Seq.toList)
                                 @ (callableTypes |> Seq.toList)
+                                @ (tupleTypes |> Seq.toList)
                               TypeTemplates = templates @ (syntheticTypeTemplates |> Seq.toList)
                               TypeApplications =
                                 applications

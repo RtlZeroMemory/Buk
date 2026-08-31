@@ -26,6 +26,70 @@ type SemanticFoundationTests() =
         + "export func Main(): i32 { let answer = Compute(6); return answer; }\n"
 
     [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``structural tuples infer project fields pattern-match and execute natively``() =
+        let source =
+            "module Main; func First[T](take (T, i32) pair): T { return match pair { (value, _) => value, }; } export func Main(): i32 { let pair = (40, 2); return First(take pair) + 2; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``tuple ownership follows its elements``() =
+        let source =
+            "module Main; @must_drop struct Token { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Drain(take Token token): i32 [noalloc, no_panic, no_trap] { let value = token.Value; token.Close(); return value; } func Consume(take (Token, i32) pair): i32 { return match pair { (token, value) => Drain(take token) + value, }; } export func Main(): i32 { return Consume(take (Token { Value: 40 }, 2)); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``interface typed lexical using selects one nominal stateful provider``() =
+        let source =
+            "module Main; interface Reader { func Read(self): i32; } struct Stateful { i32 Value; func Read(self): i32 { return self.Value; } } conform Stateful to Reader; func Through(using Reader reader): i32 { return reader.Read(); } func Forward(using Stateful provider): i32 { return Through(); } export func Main(): i32 { let provider = Stateful { Value: 42 }; return Forward(provider: provider); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic interface typed using is lexical deterministic and explicitly overridable``() =
+        let source =
+            "module Main; interface Consumer[T] { func Consume(take T value); } struct Stateful { i32 Base; } conform Stateful to Consumer[i32] { func Consume(take i32 value) { return; } } func Through(using Consumer[i32] consumer): i32 { return 42; } func Echo[T](T value, using Consumer[i32] consumer): T { return value; } func Forward(using Stateful first, using Stateful second): i32 { return Through(consumer: second) + Echo[i32](0, consumer: second); } export func Main(): i32 { let first = Stateful { Base: 1 }; let second = Stateful { Base: 40 }; return Forward(first: first, second: second); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        for rejected in
+            [ "module Main; interface Reader { func Read(self): i32; } struct Stateful { i32 Value; func Read(self): i32 { return self.Value; } } conform Stateful to Reader; func Through(using Reader reader): i32 { return reader.Read(); } export func Main(): i32 { return Through(); }"
+              "module Main; interface Reader { func Read(self): i32; } struct Stateful { i32 Value; func Read(self): i32 { return self.Value; } } conform Stateful to Reader; func Through(using Reader reader): i32 { return reader.Read(); } func Ambiguous(using Stateful first, using Stateful second): i32 { return Through(); } export func Main(): i32 { return 42; }"
+              "module Main; interface Reader { func Read(self): i32; } struct Left { i32 Value; func Read(self): i32 { return self.Value; } } struct Right { i32 Value; func Read(self): i32 { return self.Value; } } conform Left to Reader; conform Right to Reader; func Through(using Reader reader): i32 { return reader.Read(); } func Ambiguous(using Left left, using Right right): i32 { return Through[Left](); } export func Main(): i32 { return 42; }"
+              "module Main; func Hidden[__buk_using_0](__buk_using_0 value): __buk_using_0 { return value; } export func Main(): i32 { return 42; }" ] do
+            let rejectedRoot = Helpers.tempSourcePackage rejected
+
+            Assert.True(
+                Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out"))
+                |> Result.isError
+            )
+
+    [<Fact; Trait("Category", "SemanticCore")>]
     member _.``functions locals calls and control cross HIR and MIR``() =
         let root = Helpers.tempSourcePackage program
         let manifest = Path.Combine(root, "buk.toml")
@@ -2024,6 +2088,19 @@ type MustDropUseTests() =
 
         Assert.True(Hir.verify builtins forgedHir |> Result.isError)
 
+        let forgedApplicationEffects =
+            { uncheckedHir with
+                FunctionApplications =
+                    uncheckedHir.FunctionApplications
+                    |> List.map (fun application ->
+                        if application.TemplateFunctionId = template.Function.FunctionId then
+                            { application with
+                                Effects = Set.singleton EffectDomain.Io }
+                        else
+                            application) }
+
+        Assert.True(Hir.verify builtins forgedApplicationEffects |> Result.isError)
+
         let mapHirTemplate rewrite =
             { uncheckedHir with
                 FunctionTemplates =
@@ -2132,6 +2209,22 @@ type MustDropUseTests() =
                                 if application.TemplateFunctionId = template.Function.FunctionId then
                                     { application with
                                         GenerativeDomain = None }
+                                else
+                                    application) })
+                generic
+            |> Result.isError
+        )
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun mir ->
+                    { mir with
+                        FunctionApplications =
+                            mir.FunctionApplications
+                            |> List.map (fun application ->
+                                if application.TemplateFunctionId = template.Function.FunctionId then
+                                    { application with
+                                        Effects = Set.singleton EffectDomain.Io }
                                 else
                                     application) })
                 generic

@@ -154,11 +154,6 @@ type OwnershipDisposition =
     | FfiDischarged
     | FfiCommitted
 
-type BlockingPolicy =
-    | NonBlocking
-    | Blocking
-    | BlockingUnknown
-
 type ForeignErrorConvention =
     | StatusCode
     | NullSentinel

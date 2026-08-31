@@ -42,12 +42,17 @@ type ExecutionContract =
     | SelectableContract
     | SuspendingContract
 
+type EffectContract =
+    { Domains: EffectDomain list
+      Blocking: BlockingPolicy }
+
 type TypeKindContract =
     | StructContract
     | ViewStructContract
     | EnumContract
     | FlagsEnumContract
     | UnionContract
+    | TupleContract of StableKey list
     | OpaqueContract of StableKey
     | CFunctionPointerContract of CCallingConvention * StableKey list * StableKey
     | CallableTypeContract of
@@ -63,7 +68,8 @@ type TypeKindContract =
         StableKey list *
         StableKey *
         StableKey option *
-        ExecutionContract
+        ExecutionContract *
+        EffectContract
 
 type FieldContract = { Name: string; TypeKey: StableKey }
 
@@ -110,6 +116,7 @@ type InterfaceMethodContract =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      Effects: EffectContract
       NoPanic: bool
       NoTrap: bool
       Execution: ExecutionContract
@@ -139,6 +146,7 @@ type FunctionContract =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      Effects: EffectContract
       MayPanic: bool
       MayTrap: bool
       ActualExecution: ExecutionContract
@@ -228,6 +236,7 @@ type GenericDefinition =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      Effects: EffectContract
       MayPanic: bool
       MayTrap: bool
       ActualExecution: ExecutionContract

@@ -31,6 +31,25 @@ type SourceSyntaxTests() =
         Assert.Equal(Helpers.canonical, Lexer.reconstruct first.Lexemes)
 
     [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``grouping remains distinct from structural tuples``() =
+        let grouped = Helpers.parse "module Main; export func Main(): i32 { return (42); }"
+
+        let tupled =
+            Helpers.parse "module Main; func Pair(): (i32, bool) { return (42, true); }"
+
+        let singleton =
+            Helpers.parse "module Main; export func Main(): i32 { return (42,); }"
+
+        Assert.Empty grouped.Diagnostics
+        Assert.Empty tupled.Diagnostics
+        Assert.Contains(singleton.Diagnostics, fun diagnostic -> diagnostic.Id = "SYN186")
+
+        match grouped.Functions.Head.Body.Head, tupled.Functions.Head.Body.Head with
+        | ReturnStatement(Some(IntegerExpression _), _), ReturnStatement(Some(TupleExpression(values, _)), _) ->
+            Assert.Equal(2, values.Length)
+        | values -> failwithf "unexpected grouped/tuple syntax: %A" values
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``fail binds before postfix-low catch``() =
         let tree =
             Helpers.parse

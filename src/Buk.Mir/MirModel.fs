@@ -223,6 +223,8 @@ type MirFunction =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
       CompilerPrimitive: CompilerPrimitive option
       ConcurrencyPrimitive: ConcurrencyPrimitive option
       RuntimeLinkRole: RuntimeLinkRole option
@@ -248,6 +250,7 @@ type MirTypeKind =
     | MirEnum
     | MirFlagsEnum
     | MirUnion
+    | MirTuple of TypeId list
     | MirOpaque of TypeId
     | MirErasedInterface of InterfaceId
     | MirBox of TypeId
@@ -319,6 +322,8 @@ type MirFunctionApplication =
       BodyId: BodyId
       TemplateFunctionId: FunctionId
       ConcurrencyPrimitive: ConcurrencyPrimitive option
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
       Arguments: TypeId list
       GenerativeDomain: TypeId option
       LocalIds: (LocalId * LocalId) list
@@ -343,6 +348,8 @@ type MirInterfaceMethod =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
       NoPanic: bool
       NoTrap: bool
       Execution: ExecutionKind
@@ -414,6 +421,8 @@ type MirImportedFunction =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
       MayPanic: bool
       MayTrap: bool
       Execution: ExecutionKind

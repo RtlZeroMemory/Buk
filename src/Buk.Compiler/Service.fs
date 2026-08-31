@@ -281,7 +281,7 @@ module Service =
             |> List.map (fun (key, entries) -> key, entries |> List.map snd)
             |> List.tryFind (validClaims >> not)
 
-        if (domains |> List.distinct |> List.length) <> domains.Length then
+        if not (ScopedRuntimeDomain.areFresh domains) then
             Error(VerificationFailed "BKI229 source-free dependencies reuse a generative domain")
         else
             match conformanceProblem with
@@ -908,7 +908,7 @@ module Service =
                                 |> Result.bind (fun applications ->
                                     let domains = applications |> List.choose _.GenerativeDomain
 
-                                    if (domains |> List.distinct |> List.length) <> domains.Length then
+                                    if not (ScopedRuntimeDomain.areFresh domains) then
                                         Error(
                                             VerificationFailed
                                                 "BKI229 source-free generic capsules reuse a generative domain"
@@ -1466,6 +1466,7 @@ module Service =
                                         | EnumContract -> EnumType
                                         | FlagsEnumContract -> FlagsEnumType
                                         | UnionContract -> UnionType
+                                        | TupleContract elements -> TupleType(elements |> List.map resolveType)
                                         | OpaqueContract target -> OpaqueType(resolveType target)
                                         | CFunctionPointerContract(convention, parameters, result) ->
                                             CFunctionPointerType(
@@ -1485,13 +1486,16 @@ module Service =
                                                                parameters,
                                                                result,
                                                                failure,
-                                                               execution) ->
+                                                               execution,
+                                                               effects) ->
                                             CallableType
                                                 { UnsafeCallerObligation = unsafe'
                                                   Scoped = scoped
                                                   Escaping = escaping
                                                   NoAlloc = noAlloc
                                                   NonBlocking = nonblocking
+                                                  Effects = Set.ofList effects.Domains
+                                                  Blocking = effects.Blocking
                                                   NoPanic = noPanic
                                                   NoTrap = noTrap
                                                   Invocation = invocation
@@ -1804,6 +1808,7 @@ module Service =
                                             | EnumContract -> EnumType
                                             | FlagsEnumContract -> FlagsEnumType
                                             | UnionContract -> UnionType
+                                            | TupleContract elements -> TupleType(elements |> List.map typeId)
                                             | OpaqueContract _ -> OpaqueType fields.Head.Type
                                             | CFunctionPointerContract(convention, parameters, result) ->
                                                 CFunctionPointerType(
@@ -1823,13 +1828,16 @@ module Service =
                                                                    parameters,
                                                                    result,
                                                                    failure,
-                                                                   execution) ->
+                                                                   execution,
+                                                                   effects) ->
                                                 CallableType
                                                     { UnsafeCallerObligation = unsafe'
                                                       Scoped = scoped
                                                       Escaping = escaping
                                                       NoAlloc = noAlloc
                                                       NonBlocking = nonblocking
+                                                      Effects = Set.ofList effects.Domains
+                                                      Blocking = effects.Blocking
                                                       NoPanic = noPanic
                                                       NoTrap = noTrap
                                                       Invocation = invocation
@@ -2138,6 +2146,8 @@ module Service =
                                               Pure = method'.Pure
                                               NoAlloc = method'.NoAlloc
                                               NonBlocking = method'.NonBlocking
+                                              Effects = Set.ofList method'.Effects.Domains
+                                              Blocking = method'.Effects.Blocking
                                               NoPanic = method'.NoPanic
                                               NoTrap = method'.NoTrap
                                               Execution =
@@ -2475,6 +2485,8 @@ module Service =
                                           Pure = definition.Pure
                                           NoAlloc = definition.NoAlloc
                                           NonBlocking = definition.NonBlocking
+                                          Effects = Set.ofList definition.Effects.Domains
+                                          Blocking = definition.Effects.Blocking
                                           MayPanic = definition.MayPanic
                                           MayTrap = definition.MayTrap
                                           ActualExecution =
@@ -2505,7 +2517,9 @@ module Service =
                                       Constraints = constraints
                                       Pure = definition.Pure
                                       NoAlloc = definition.NoAlloc
-                                      NonBlocking = definition.NonBlocking })
+                                      NonBlocking = definition.NonBlocking
+                                      Effects = Set.ofList definition.Effects.Domains
+                                      Blocking = definition.Effects.Blocking })
                         |> List.fold
                             (fun state value ->
                                 state
@@ -2648,6 +2662,8 @@ module Service =
                                                   Pure = header.Pure
                                                   NoAlloc = header.NoAlloc
                                                   NonBlocking = header.NonBlocking
+                                                  Effects = Set.ofList definition.Effects.Domains
+                                                  Blocking = definition.Effects.Blocking
                                                   CompilerPrimitive = None
                                                   ConcurrencyPrimitive = definition.ConcurrencyPrimitive
                                                   RuntimeLinkRole = None
@@ -2683,6 +2699,19 @@ module Service =
                                             template.Body.FunctionId, template.Body.ConcurrencyPrimitive)
                                         |> Map.ofList
 
+                                    let templateEffects =
+                                        [ yield!
+                                              templates
+                                              |> List.map (fun template ->
+                                                  template.Body.FunctionId,
+                                                  (template.Body.Effects, template.Body.Blocking))
+                                          yield!
+                                              importedInterfaces
+                                              |> List.collect _.Methods
+                                              |> List.map (fun method' ->
+                                                  method'.FunctionId, (method'.Effects, method'.Blocking)) ]
+                                        |> Map.ofList
+
                                     applications
                                     |> List.map (fun application ->
                                         let templateFunctionId =
@@ -2712,6 +2741,14 @@ module Service =
                                                   ConcurrencyPrimitive =
                                                     Map.tryFind templateFunctionId templatePrimitives
                                                     |> Option.defaultValue None
+                                                  Effects =
+                                                    Map.tryFind templateFunctionId templateEffects
+                                                    |> Option.map fst
+                                                    |> Option.defaultValue Set.empty
+                                                  Blocking =
+                                                    Map.tryFind templateFunctionId templateEffects
+                                                    |> Option.map snd
+                                                    |> Option.defaultValue BlockingUnknown
                                                   Arguments = arguments
                                                   GenerativeDomain =
                                                     application.GenerativeDomain
@@ -2813,6 +2850,8 @@ module Service =
                                           Pure = callable.Pure
                                           NoAlloc = callable.NoAlloc
                                           NonBlocking = callable.NonBlocking
+                                          Effects = Set.ofList callable.Effects.Domains
+                                          Blocking = callable.Effects.Blocking
                                           MayPanic = callable.MayPanic
                                           MayTrap = callable.MayTrap
                                           ActualExecution =
@@ -3458,6 +3497,14 @@ module Service =
                                       ConcurrencyPrimitive =
                                         Map.tryFind template templatesById
                                         |> Option.bind (fun template -> template.Body.ConcurrencyPrimitive)
+                                      Effects =
+                                        Map.tryFind template templatesById
+                                        |> Option.map (fun template -> template.Body.Effects)
+                                        |> Option.defaultValue Set.empty
+                                      Blocking =
+                                        Map.tryFind template templatesById
+                                        |> Option.map (fun template -> template.Body.Blocking)
+                                        |> Option.defaultValue BlockingUnknown
                                       Arguments = arguments
                                       GenerativeDomain =
                                         Map.tryFind template templatesById
@@ -3604,6 +3651,8 @@ module Service =
                                                     Map.tryFind target templatesById
                                                     |> Option.bind (fun template ->
                                                         template.Body.ConcurrencyPrimitive)
+                                                  Effects = nestedTemplate.Body.Effects
+                                                  Blocking = nestedTemplate.Body.Blocking
                                                   Arguments = arguments
                                                   GenerativeDomain =
                                                     nestedTemplate.GenerativeParameter

@@ -394,7 +394,8 @@ module Abi =
                 let elements =
                     match definition.Kind with
                     | MirStruct
-                    | MirViewStruct -> definition.Fields |> List.map _.Type
+                    | MirViewStruct
+                    | MirTuple _ -> definition.Fields |> List.map _.Type
                     | MirEnum -> [ builtins.I32 ]
                     | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
                     | MirOpaque representation -> [ representation ]
@@ -643,7 +644,8 @@ module Abi =
             | Choice1Of2(definition: MirTypeDefinition) ->
                 match definition.Kind with
                 | MirStruct
-                | MirViewStruct -> definition.Fields |> List.map _.Type
+                | MirViewStruct
+                | MirTuple _ -> definition.Fields |> List.map _.Type
                 | MirEnum -> [ builtins.I32 ]
                 | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
                 | MirOpaque representation -> [ representation ]

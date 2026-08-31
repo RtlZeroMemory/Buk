@@ -119,6 +119,7 @@ type ExecutionSyntax =
 
 type InterfaceBoundarySyntax =
     | NamedTypeSyntax
+    | TupleSyntax of TypeSyntax list
     | OpaqueInterfaceSyntax
     | ErasedInterfaceSyntax
     | ForeignFunctionSyntax of Token option * TypeSyntax list * TypeSyntax option
@@ -150,7 +151,8 @@ and CallableTypeSyntax =
       Parameters: CallableParameterSyntax list
       Result: TypeSyntax option
       Failure: TypeSyntax option
-      Execution: ExecutionSyntax option }
+      Execution: ExecutionSyntax option
+      Effects: BracketItemSyntax list }
 
 and BracketItemSyntax =
     { Tokens: Token list; Range: TextRange }
@@ -192,6 +194,7 @@ type PatternSyntax =
     | IntegerRangePattern of Token * Token option * bool * TextRange
     | CasePattern of Token option * Token option * PatternSyntax list * TextRange
     | ProductPattern of Token * (Token option * PatternSyntax) list * bool * TextRange
+    | TuplePattern of PatternSyntax list * TextRange
 
 type MatchArmSyntax =
     { Pattern: PatternSyntax
@@ -230,6 +233,7 @@ and ExpressionSyntax =
     | MemberExpression of ExpressionSyntax * Token option * TextRange
     | BracketExpression of ExpressionSyntax * BracketItemSyntax list * TextRange
     | ProductExpression of ExpressionSyntax * (Token option * ExpressionSyntax) list * TextRange
+    | TupleExpression of ExpressionSyntax list * TextRange
     | FixedArrayExpression of ExpressionSyntax list * TextRange
     | FixedArrayRepeatExpression of ExpressionSyntax * ExpressionSyntax * TextRange
     | MatchExpression of ExpressionSyntax * MatchArmSyntax list * TextRange
@@ -629,6 +633,7 @@ module Parser =
         | CallExpression(_, _, range)
         | MemberExpression(_, _, range)
         | BracketExpression(_, _, range)
+        | TupleExpression(_, range)
         | ProductExpression(_, _, range)
         | FixedArrayExpression(_, range)
         | FixedArrayRepeatExpression(_, _, range)
@@ -817,6 +822,9 @@ module Parser =
                             || token.Text = "nonblocking"
                             || token.Text = "no_panic"
                             || token.Text = "no_trap"
+                            || token.Text = "Blocking"
+                        | { Kind = Identifier; Text = "uses" } :: { Kind = LeftParen } :: rest ->
+                            not rest.IsEmpty && (List.last rest).Kind = RightParen
                         | _ -> false))
                 ->
                 Some { type' with Arguments = [] }, type'.Arguments
@@ -843,9 +851,35 @@ module Parser =
                   Range = rangeFrom start }
             elif at LeftParen then
                 advance () |> ignore
-                let grouped = parseType ()
-                expect "SYN182" RightParen "expected ')' after grouped type" |> ignore
-                { grouped with Range = rangeFrom start }
+                let first = parseType ()
+
+                if at Comma then
+                    let values = ResizeArray<TypeSyntax>()
+                    values.Add first
+
+                    while at Comma do
+                        advance () |> ignore
+
+                        if not (at RightParen) then
+                            values.Add(parseType ())
+
+                    if values.Count < 2 then
+                        diagnostics.Add
+                            { Id = "SYN186"
+                              Range = rangeFrom start
+                              Message = "tuple type requires at least two elements" }
+
+                    expect "SYN182" RightParen "expected ')' after tuple type" |> ignore
+
+                    { Boundary = TupleSyntax(values |> Seq.toList)
+                      Name = None
+                      Arguments = []
+                      Associated = None
+                      FixedArray = None
+                      Range = rangeFrom start }
+                else
+                    expect "SYN182" RightParen "expected ')' after grouped type" |> ignore
+                    { first with Range = rangeFrom start }
             elif callableStart () then
                 let unsafe =
                     if at UnsafeKeyword then
@@ -870,7 +904,17 @@ module Parser =
 
                 expect "SYN179" FuncKeyword "expected 'func' in callable type" |> ignore
                 let invocation = parseInvocation ()
-                let parameters, result, failure, execution = parseCallableSignature parseType
+
+                let parameters, parsedResult, parsedFailure, execution =
+                    parseCallableSignature parseType
+
+                let result, resultEffects = splitCallableEffects parsedResult
+                let failure, failureEffects = splitCallableEffects parsedFailure
+
+                let effects =
+                    resultEffects
+                    @ failureEffects
+                    @ (if at LeftBracket then parseBracketItems () else [])
 
                 { Boundary =
                     CallableSyntax
@@ -885,7 +929,8 @@ module Parser =
                           Parameters = parameters
                           Result = result
                           Failure = failure
-                          Execution = execution }
+                          Execution = execution
+                          Effects = effects }
                   Name = None
                   Arguments = []
                   Associated = None
@@ -1256,6 +1301,25 @@ module Parser =
             | FalseKeyword ->
                 let token = advance ()
                 BooleanPattern(token, token.Kind = TrueKeyword)
+            | LeftParen ->
+                advance () |> ignore
+                let values = ResizeArray<PatternSyntax>()
+                values.Add(parsePattern ())
+
+                while at Comma do
+                    advance () |> ignore
+
+                    if not (at RightParen) then
+                        values.Add(parsePattern ())
+
+                if values.Count < 2 then
+                    diagnostics.Add
+                        { Id = "SYN186"
+                          Range = rangeFrom start
+                          Message = "tuple pattern requires at least two elements" }
+
+                expect "SYN033" RightParen "expected ')' after tuple pattern" |> ignore
+                TuplePattern(values |> Seq.toList, rangeFrom start)
             | _ ->
                 let range = (current ()).Range
 
@@ -1310,7 +1374,13 @@ module Parser =
                 elif at Dot then
                     let start = expressionStart value
                     advance () |> ignore
-                    let name = expect "SYN022" Identifier "expected member name"
+
+                    let name =
+                        if at Identifier || at Integer then
+                            Some(advance ())
+                        else
+                            expect "SYN022" Identifier "expected member name"
+
                     value <- MemberExpression(value, name, rangeFrom start)
                 elif
                     at LeftBrace
@@ -1413,10 +1483,30 @@ module Parser =
                 expect "SYN036" LeftBrace "expected '{' after match subject" |> ignore
                 MatchExpression(subject, parseMatchArms "SYN039" "expected '}' after match", rangeFrom start)
             | LeftParen ->
-                advance () |> ignore
-                let value = parseExpression () in
-                expect "SYN018" RightParen "expected ')'" |> ignore
-                value
+                let start = (advance ()).Range.Start
+                let first = parseExpression ()
+
+                if at Comma then
+                    let values = ResizeArray<ExpressionSyntax>()
+                    values.Add first
+
+                    while at Comma do
+                        advance () |> ignore
+
+                        if not (at RightParen) then
+                            values.Add(parseExpression ())
+
+                    if values.Count < 2 then
+                        diagnostics.Add
+                            { Id = "SYN186"
+                              Range = rangeFrom start
+                              Message = "tuple expression requires at least two elements" }
+
+                    expect "SYN018" RightParen "expected ')' after tuple expression" |> ignore
+                    TupleExpression(values |> Seq.toList, rangeFrom start)
+                else
+                    expect "SYN018" RightParen "expected ')'" |> ignore
+                    first
             | LeftBracket ->
                 let start = (advance ()).Range.Start
 
@@ -1779,6 +1869,11 @@ module Parser =
                                     || token.Text = "no_trap"
                                     ->
                                     Some token.Text
+                                | [ token ] when token.Text = "Blocking" -> None
+                                | { Kind = Identifier; Text = "uses" } :: { Kind = LeftParen } :: rest when
+                                    not rest.IsEmpty && (List.last rest).Kind = RightParen
+                                    ->
+                                    None
                                 | _ ->
                                     diagnostics.Add
                                         { Id = "SYN183"
@@ -1802,7 +1897,8 @@ module Parser =
                                       Parameters = callableParameters
                                       Result = result
                                       Failure = failure
-                                      Execution = execution }
+                                      Execution = execution
+                                      Effects = effects }
                               Name = None
                               Arguments = []
                               Associated = None
@@ -1876,6 +1972,7 @@ module Parser =
                                 || token.Text = "no_panic"
                                 || token.Text = "no_trap"
                                 || token.Text = "uses"
+                                || token.Text = "Blocking"
                                 || token.Text = "backing"
                                 || token.Text = "applies"
                                 || token.Text = "relation"

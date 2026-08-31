@@ -54,6 +54,62 @@ module internal SignatureBinding =
             | _ -> None)
         |> Set.ofList
 
+    let bindDeclaredEffects (items: BracketItemSyntax list) =
+        let parseDomains tokens =
+            let rec loop domains remaining =
+                match remaining with
+                | [] -> Ok domains
+                | [ { Kind = Identifier; Text = name } ] ->
+                    EffectDomain.tryParse name
+                    |> Option.map (fun domain -> Ok(Set.add domain domains))
+                    |> Option.defaultValue (Error $"unknown effect domain '{name}'")
+                | { Kind = Identifier; Text = name } :: { Kind = Comma } :: rest ->
+                    EffectDomain.tryParse name
+                    |> Option.map (fun domain -> loop (Set.add domain domains) rest)
+                    |> Option.defaultValue (Error $"unknown effect domain '{name}'")
+                | _ -> Error "uses(...) requires a comma-separated list of effect domains"
+
+            loop Set.empty tokens
+
+        let folders state item =
+            state
+            |> Result.bind (fun (declared: DeclaredEffects) ->
+                match item.Tokens with
+                | { Kind = Identifier; Text = "uses" } :: { Kind = LeftParen } :: rest when
+                    not rest.IsEmpty && (List.last rest).Kind = RightParen
+                    ->
+                    parseDomains (rest |> List.take (rest.Length - 1))
+                    |> Result.map (fun domains ->
+                        { declared with
+                            Domains = Set.union declared.Domains domains
+                            DomainsSpecified = true })
+                | [ { Kind = Identifier
+                      Text = "nonblocking" } ] ->
+                    match declared.Blocking with
+                    | None
+                    | Some BlockingPolicy.NonBlocking ->
+                        Ok
+                            { declared with
+                                Blocking = Some BlockingPolicy.NonBlocking }
+                    | _ -> Error "nonblocking and Blocking are mutually exclusive"
+                | [ { Kind = Identifier; Text = "Blocking" } ] ->
+                    match declared.Blocking with
+                    | None
+                    | Some BlockingPolicy.Blocking ->
+                        Ok
+                            { declared with
+                                Blocking = Some BlockingPolicy.Blocking }
+                    | _ -> Error "nonblocking and Blocking are mutually exclusive"
+                | _ -> Ok declared)
+
+        items
+        |> List.fold
+            folders
+            (Ok
+                { Domains = Set.empty
+                  DomainsSpecified = false
+                  Blocking = None })
+
     let private splitRelationArguments (tokens: Token list) =
         let rec split depth (current: Token list) arguments (remaining: Token list) =
             match remaining with
@@ -341,6 +397,8 @@ module internal SignatureBinding =
         |> List.map (fun item ->
             match item.Tokens with
             | [ { Kind = Identifier; Text = name } ] when effectNames.Contains name -> Ok([], [], [])
+            | [ { Kind = Identifier; Text = "Blocking" } ] -> Ok([], [], [])
+            | { Kind = Identifier; Text = "uses" } :: { Kind = LeftParen } :: _ -> Ok([], [], [])
             | { Kind = Identifier; Text = name } :: _ when relationNames.Contains name ->
                 bindRelation item |> Result.map (fun relation -> [ relation ], [], [])
             | { Text = "relation" } :: _ -> bindPresentation item |> Result.map (fun relations -> relations, [], [])

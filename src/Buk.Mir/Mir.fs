@@ -141,6 +141,7 @@ module internal MirCore =
                     | MirRawPointer _
                     | MirCFunctionPointer _ -> Set.empty
                     | MirStruct
+                    | MirTuple _
                     | MirEnum
                     | MirFlagsEnum
                     | MirUnion
@@ -1716,7 +1717,7 @@ module internal MirCore =
                 match Map.tryFind typeId typeDefinitions with
                 | Some { Kind = MirView payload }
                 | Some { Kind = MirMutView payload } -> appendPath payload names place'
-                | Some { Kind = (MirStruct | MirViewStruct | MirOpaque _)
+                | Some { Kind = (MirStruct | MirViewStruct | MirTuple _ | MirOpaque _)
                          Fields = fields } ->
                     fields
                     |> List.tryFind (fun field -> field.Name = name)
@@ -5156,6 +5157,9 @@ module internal MirCore =
                         (definition.Kind = MirStruct
                          || definition.Kind = MirViewStruct
                          || (match definition.Kind with
+                             | MirTuple _ -> true
+                             | _ -> false)
+                         || (match definition.Kind with
                              | MirOpaque _ -> true
                              | _ -> false))
                         && definition.Fields.Length = values.Length
@@ -5198,6 +5202,7 @@ module internal MirCore =
                             match definition.Kind with
                             | MirStruct
                             | MirViewStruct
+                            | MirTuple _
                             | MirOpaque _ -> Some receiver.Type
                             | MirView payload
                             | MirMutView payload -> Some payload
@@ -5207,6 +5212,9 @@ module internal MirCore =
                     | Some definition when
                         definition.Kind = MirStruct
                         || definition.Kind = MirViewStruct
+                        || (match definition.Kind with
+                            | MirTuple _ -> true
+                            | _ -> false)
                         || (match definition.Kind with
                             | MirOpaque _ -> true
                             | _ -> false)
@@ -5247,6 +5255,8 @@ module internal MirCore =
                                     && actual.Escaping = expected.Escaping
                                     && actual.NoAlloc = expected.NoAlloc
                                     && actual.NonBlocking = expected.NonBlocking
+                                    && actual.Effects = expected.Effects
+                                    && actual.Blocking = expected.Blocking
                                     && actual.NoPanic = expected.NoPanic
                                     && actual.NoTrap = expected.NoTrap
                                     && actual.Invocation = expected.Invocation
@@ -5344,6 +5354,8 @@ module internal MirCore =
         (fixedArraysByKey: Map<TypeId * uint64, TypeId>)
         (callables: Map<TypeId, CallableContract>)
         (callablesByKey: Map<CallableContract, TypeId>)
+        (tuples: Map<TypeId, TypeId list>)
+        (tuplesByKey: Map<TypeId list, TypeId>)
         substitution
         root
         =
@@ -5366,8 +5378,14 @@ module internal MirCore =
             | None when expanded ->
                 active.Remove typeId |> ignore
 
-                match Map.tryFind typeId callables with
-                | Some contract ->
+                match Map.tryFind typeId tuples, Map.tryFind typeId callables with
+                | Some elements, _ ->
+                    resolved[typeId] <-
+                        elements
+                        |> List.map value
+                        |> fun elements -> Map.tryFind elements tuplesByKey
+                        |> Option.defaultValue typeId
+                | _, Some contract ->
                     let contract =
                         { contract with
                             ParameterTypes = contract.ParameterTypes |> List.map value
@@ -5375,7 +5393,7 @@ module internal MirCore =
                             FailureType = contract.FailureType |> Option.map value }
 
                     resolved[typeId] <- Map.tryFind contract callablesByKey |> Option.defaultValue typeId
-                | None ->
+                | _ ->
                     match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
                     | None, None -> resolved[typeId] <- typeId
                     | None, Some array ->
@@ -5410,14 +5428,18 @@ module internal MirCore =
             | None when active.Add typeId ->
                 pending.Push(typeId, true)
 
-                match Map.tryFind typeId callables with
-                | Some contract ->
+                match Map.tryFind typeId tuples, Map.tryFind typeId callables with
+                | Some elements, _ ->
+                    elements
+                    |> List.rev
+                    |> List.iter (fun dependency -> pending.Push(dependency, false))
+                | _, Some contract ->
                     (contract.ParameterTypes
                      @ [ contract.ResultType ]
                      @ (contract.FailureType |> Option.toList))
                     |> List.rev
                     |> List.iter (fun dependency -> pending.Push(dependency, false))
-                | None ->
+                | _ ->
                     match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
                     | Some application, _ ->
                         pending.Push(application.TemplateTypeId, false)
@@ -5478,6 +5500,20 @@ module internal MirCore =
             |> List.map (fun (typeId, contract) -> contract, typeId)
             |> Map.ofList
 
+        let tuples =
+            body.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | MirTuple elements -> Some(definition.TypeId, elements)
+                | _ -> None)
+            |> Map.ofList
+
+        let tuplesByKey =
+            tuples
+            |> Map.toList
+            |> List.map (fun (typeId, elements) -> elements, typeId)
+            |> Map.ofList
+
         let substitute =
             substituteStructuralType
                 applications
@@ -5487,6 +5523,8 @@ module internal MirCore =
                 fixedArraysByKey
                 callables
                 callablesByKey
+                tuples
+                tuplesByKey
 
         body.TypeApplications
         |> List.filter (fun application -> not concreteOnly || application.Concrete)
@@ -5692,6 +5730,20 @@ module internal MirCore =
             |> List.map (fun (typeId, contract) -> contract, typeId)
             |> Map.ofList
 
+        let tuples =
+            body.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | MirTuple elements -> Some(definition.TypeId, elements)
+                | _ -> None)
+            |> Map.ofList
+
+        let tuplesByKey =
+            tuples
+            |> Map.toList
+            |> List.map (fun (typeId, elements) -> elements, typeId)
+            |> Map.ofList
+
         let substituteType =
             substituteStructuralType
                 typeApplications
@@ -5701,6 +5753,8 @@ module internal MirCore =
                 fixedArraysByKey
                 callables
                 callablesByKey
+                tuples
+                tuplesByKey
 
         let rec dispositionCopy visiting typeId =
             if
@@ -5794,7 +5848,17 @@ module internal MirCore =
                     replacement.FieldIds |> List.tryFind (fst >> (=) templateField))
                 |> Option.map snd
                 |> Option.defaultValue fieldId
-            | _ -> fieldId
+            | _ ->
+                match Map.tryFind originalOwner concreteTypes, Map.tryFind replacementOwner concreteTypes with
+                | Some { Kind = MirTuple _
+                         Fields = originalFields },
+                  Some { Kind = MirTuple _
+                         Fields = replacementFields } when originalFields.Length = replacementFields.Length ->
+                    originalFields
+                    |> List.tryFindIndex (fun field -> field.FieldId = fieldId)
+                    |> Option.map (fun index -> replacementFields[index].FieldId)
+                    |> Option.defaultValue fieldId
+                | _ -> fieldId
 
         let rec substituteCase originalOwner replacementOwner caseId =
             match Map.tryFind originalOwner typeApplications, Map.tryFind replacementOwner typeApplications with
@@ -6101,6 +6165,8 @@ module internal MirCore =
                           Pure = template.Function.Pure
                           NoAlloc = template.Function.NoAlloc
                           NonBlocking = template.Function.NonBlocking
+                          Effects = template.Function.Effects
+                          Blocking = template.Function.Blocking
                           CompilerPrimitive = template.Function.CompilerPrimitive
                           ConcurrencyPrimitive = template.Function.ConcurrencyPrimitive
                           RuntimeLinkRole = template.Function.RuntimeLinkRole
@@ -6993,7 +7059,8 @@ module internal MirCore =
                                    | _ -> exactRetirementCover function' false field.Type tails)
 
                         match definition.Kind with
-                        | MirStruct ->
+                        | MirStruct
+                        | MirTuple _ ->
                             exactFields
                                 (fun field ->
                                     function
@@ -7833,8 +7900,7 @@ module internal MirCore =
                 || typeTemplates.Count <> body.TypeTemplates.Length
                 || functionTemplates.Count <> body.FunctionTemplates.Length
                 || (body.FunctionTemplates |> List.exists invalidGenerativeTemplate)
-                || (scopedGenerativeTypes |> List.distinct |> List.length)
-                   <> scopedGenerativeTypes.Length
+                || not (ScopedRuntimeDomain.areFresh scopedGenerativeTypes)
                 || invalidEscapingGenerativeCallable
                 || invalidGenerativeCapture
                 || (body.TypeApplications |> List.map _.TypeId |> Set.ofList |> Set.count)
@@ -7936,6 +8002,8 @@ module internal MirCore =
                         with
                         | None, Some method' ->
                             application.Arguments.Length <> method'.Parameters.Length
+                            || application.Effects <> method'.Effects
+                            || application.Blocking <> method'.Blocking
                             || application.GenerativeDomain.IsSome
                             || not application.LocalIds.IsEmpty
                         | Some template, _ ->
@@ -7958,11 +8026,8 @@ module internal MirCore =
                                 template.GenerativeParameter
                                 |> Option.bind (fun marker ->
                                     template.Parameters
-                                    |> List.tryFindIndex (fun parameter -> parameter.TypeId = marker))
-
-                            let expectedGenerativeDomain =
-                                generativeIndex
-                                |> Option.bind (fun index -> application.Arguments |> List.tryItem index)
+                                    |> List.map _.TypeId
+                                    |> ScopedRuntimeDomain.tryMarkerIndex marker)
 
                             let generativeArgumentsInvalid =
                                 match generativeIndex, application.GenerativeDomain with
@@ -7978,7 +8043,14 @@ module internal MirCore =
                                 | _ -> true
 
                             application.Arguments.Length <> template.Parameters.Length
-                            || application.GenerativeDomain <> expectedGenerativeDomain
+                            || application.Effects <> template.Function.Effects
+                            || application.Blocking <> template.Function.Blocking
+                            || not (
+                                ScopedRuntimeDomain.applicationMatches
+                                    generativeIndex
+                                    application.Arguments
+                                    application.GenerativeDomain
+                            )
                             || generativeArgumentsInvalid
                             || (application.GenerativeDomain |> Option.exists occupiedGenerativeDomains.Contains)
                             || not allocatorArgumentsAdmitted
@@ -8036,6 +8108,20 @@ module internal MirCore =
                 |> List.map (fun (typeId, contract) -> contract, typeId)
                 |> Map.ofList
 
+            let tuples =
+                body.Types
+                |> List.choose (fun definition ->
+                    match definition.Kind with
+                    | MirTuple elements -> Some(definition.TypeId, elements)
+                    | _ -> None)
+                |> Map.ofList
+
+            let tuplesByKey =
+                tuples
+                |> Map.toList
+                |> List.map (fun (typeId, elements) -> elements, typeId)
+                |> Map.ofList
+
             let substituteType =
                 substituteStructuralType
                     typeApplications
@@ -8045,6 +8131,8 @@ module internal MirCore =
                     fixedArraysByKey
                     callables
                     callablesByKey
+                    tuples
+                    tuplesByKey
 
             let validTypes =
                 (effectiveTypes |> List.map _.TypeId) @ (body.FixedArrays |> List.map _.TypeId)
@@ -8166,6 +8254,7 @@ module internal MirCore =
                     | MirMutView payload when payload <> typeId -> validBoundaryPath payload path
                     | MirStruct
                     | MirViewStruct
+                    | MirTuple _
                     | MirOpaque _ ->
                         definition.Fields
                         |> List.tryFind (fun field -> field.Name = name)
@@ -8424,6 +8513,11 @@ module internal MirCore =
             let importedFunctionsById =
                 body.ImportedFunctions
                 |> List.map (fun imported -> imported.FunctionId, imported)
+                |> Map.ofList
+
+            let functionEffectApplicationsById =
+                body.FunctionApplications
+                |> List.map (fun application -> application.FunctionId, application)
                 |> Map.ofList
 
             let importedCleanup owner target =
@@ -9398,6 +9492,160 @@ module internal MirCore =
                             List.forall instructionSafe block.Instructions
                             && terminatorSafe block.Terminator)
 
+            let functionEffectFacts functionId =
+                match Map.tryFind functionId functionsById with
+                | Some function' ->
+                    { Domains = function'.Effects
+                      Blocking = function'.Blocking }
+                | None ->
+                    Map.tryFind functionId functionEffectApplicationsById
+                    |> Option.map (fun application ->
+                        { Domains = application.Effects
+                          Blocking = application.Blocking })
+                    |> Option.orElseWith (fun () ->
+                        Map.tryFind functionId importedFunctionsById
+                        |> Option.map (fun imported ->
+                            { Domains = imported.Effects
+                              Blocking = imported.Blocking }))
+                    |> Option.defaultValue EffectFacts.unknown
+
+            let functionBodyEffectFacts functionId =
+                match Map.tryFind functionId functionsById with
+                | None -> functionEffectFacts functionId
+                | Some function' ->
+                    let many values =
+                        values |> List.fold EffectFacts.join EffectFacts.none
+
+                    let thread blocking =
+                        { Domains = Set.singleton EffectDomain.Thread
+                          Blocking = blocking }
+
+                    let rec valueFacts (value: MirValue) =
+                        let nested values = values |> List.map valueFacts |> many
+
+                        match value.Kind with
+                        | MirCall(target, arguments) -> EffectFacts.join (nested arguments) (functionEffectFacts target)
+                        | MirInterfaceCall(_, _, slot, arguments) ->
+                            let contract =
+                                body.Interfaces
+                                |> List.collect _.Methods
+                                |> List.tryFind (fun method' -> method'.FunctionId = slot)
+                                |> Option.map (fun method' ->
+                                    { Domains = method'.Effects
+                                      Blocking = method'.Blocking })
+                                |> Option.defaultValue EffectFacts.unknown
+
+                            EffectFacts.join (nested arguments) contract
+                        | MirCallableCall(callable, arguments) ->
+                            let contract =
+                                Map.tryFind callable.Type typeDefinitions
+                                |> Option.bind (fun definition ->
+                                    match definition.Kind with
+                                    | MirCallable contract ->
+                                        Some
+                                            { Domains = contract.Effects
+                                              Blocking = contract.Blocking }
+                                    | _ -> None)
+                                |> Option.defaultValue EffectFacts.unknown
+
+                            EffectFacts.join (nested (callable :: arguments)) contract
+                        | MirUnary(MirThreadSpawn _, value) ->
+                            EffectFacts.join (valueFacts value) (thread BlockingPolicy.NonBlocking)
+                        | MirUnary(MirThreadJoin _, value) ->
+                            EffectFacts.join (valueFacts value) (thread BlockingPolicy.Blocking)
+                        | MirBinary(left, MirThreadScopeSpawn _, right) ->
+                            EffectFacts.join (nested [ left; right ]) (thread BlockingPolicy.Blocking)
+                        | MirAtomicOperation(_, arguments) ->
+                            EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
+                        | MirUnary((MirListDischargeRemaining | MirSmallListDischargeRemaining | MirSharedRelease | MirWeakRelease),
+                                   value) ->
+                            EffectFacts.join
+                                (valueFacts value)
+                                { Domains = Set.empty
+                                  Blocking = BlockingPolicy.Blocking }
+                        | MirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> nested
+                        | MirOpaquePack(_, value)
+                        | MirErasedPack(_, _, value)
+                        | MirPass(_, _, _, _, value)
+                        | MirUnary(_, value)
+                        | MirAwait value
+                        | MirField(value, _)
+                        | MirCaseTest(value, _)
+                        | MirCasePayload(value, _, _)
+                        | MirFixedArrayRepeat(value, _) -> valueFacts value
+                        | MirBinary(left, _, right) -> nested [ left; right ]
+                        | MirProduct(_, fields) -> fields |> List.map snd |> nested
+                        | MirFixedArrayValue values
+                        | MirSumCase(_, _, values) -> nested values
+                        | _ -> EffectFacts.none
+
+                    let instructionFacts =
+                        function
+                        | MirStoreLocal(_, value)
+                        | MirStoreField(_, _, value)
+                        | MirEvaluate value -> valueFacts value
+                        | MirRegisterCleanup(_, MirDeferredThunk(target, _))
+                        | MirRegisterCleanup(_, MirStaticCleanup(_, _, target)) -> functionEffectFacts target
+                        | MirRegisterCleanup(_, MirIntrinsicCleanup _) ->
+                            { Domains = Set.empty
+                              Blocking = BlockingPolicy.Blocking }
+                        | _ -> EffectFacts.none
+
+                    let interfaceFacts slot =
+                        body.Interfaces
+                        |> List.collect _.Methods
+                        |> List.tryFind (fun method' -> method'.FunctionId = slot)
+                        |> Option.map (fun method' ->
+                            { Domains = method'.Effects
+                              Blocking = method'.Blocking })
+                        |> Option.defaultValue EffectFacts.unknown
+
+                    let terminatorFacts =
+                        function
+                        | Some(MirReturn value)
+                        | Some(MirFail value)
+                        | Some(MirTryResult(value, _, _, _, _))
+                        | Some(MirBranch(value, _, _)) -> valueFacts value
+                        | Some(MirInvoke(target, arguments, _, _))
+                        | Some(MirInvokeNoPanic(target, arguments, _))
+                        | Some(MirInvokePanic(target, arguments, _, _))
+                        | Some(MirInvokeFailurePanic(target, arguments, _, _, _)) ->
+                            EffectFacts.join (arguments |> List.map valueFacts |> many) (functionEffectFacts target)
+                        | Some(MirInterfaceInvoke(_, _, slot, arguments, _, _))
+                        | Some(MirInterfaceInvokePanic(_, _, slot, arguments, _, _))
+                        | Some(MirInterfaceInvokeFailurePanic(_, _, slot, arguments, _, _, _)) ->
+                            EffectFacts.join (arguments |> List.map valueFacts |> many) (interfaceFacts slot)
+                        | Some(MirCallableInvoke(callable, arguments, _, _, _)) ->
+                            let contract =
+                                Map.tryFind callable.Type typeDefinitions
+                                |> Option.bind (fun definition ->
+                                    match definition.Kind with
+                                    | MirCallable contract ->
+                                        Some
+                                            { Domains = contract.Effects
+                                              Blocking = contract.Blocking }
+                                    | _ -> None)
+                                |> Option.defaultValue EffectFacts.unknown
+
+                            EffectFacts.join (callable :: arguments |> List.map valueFacts |> many) contract
+                        | Some(MirBoxCreate(_, _, arguments, _, _))
+                        | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) -> arguments |> List.map valueFacts |> many
+                        | Some(MirListReserve(receiver, additional, _, _))
+                        | Some(MirSystemListReserve(receiver, additional, _, _))
+                        | Some(MirSmallListAdd(receiver, additional, _, _)) ->
+                            [ receiver; additional ] |> List.map valueFacts |> many
+                        | Some(MirSmallListSet(receiver, index, value, _, _)) ->
+                            [ receiver; index; value ] |> List.map valueFacts |> many
+                        | Some(MirCheckedBinary(left, _, right, _, _)) -> [ left; right ] |> List.map valueFacts |> many
+                        | Some(MirCheckedRefCount(_, value, _, _, _)) -> valueFacts value
+                        | _ -> EffectFacts.none
+
+                    function'.Blocks
+                    |> List.collect (fun block ->
+                        (block.Instructions |> List.map instructionFacts)
+                        @ [ terminatorFacts block.Terminator ])
+                    |> many
+
             let callableTargetSafe (contract: CallableContract) (target: FunctionId) =
                 let execution =
                     Map.tryFind target functionsById
@@ -9415,6 +9663,10 @@ module internal MirCore =
                     |> Option.exists (fun actual -> contract.Execution = Selectable || contract.Execution = actual))
                 && (not contract.NoAlloc || effectFunctionSafe false Set.empty target)
                 && (not contract.NonBlocking || functionNonBlocking Set.empty target)
+                && EffectFacts.within
+                    { Domains = contract.Effects
+                      Blocking = contract.Blocking }
+                    (functionEffectFacts target)
                 && (not contract.NoPanic || functionExitSafe true false Set.empty target)
                 && (not contract.NoTrap || functionExitSafe false true Set.empty target)
 
@@ -10394,13 +10646,37 @@ module internal MirCore =
             elif invalidGenericMetadata then
                 Error "MIR030 invalid generic application metadata"
             elif
+                (body.ImportedFunctions
+                 |> List.exists (fun function' ->
+                     function'.NonBlocking <> (function'.Blocking = BlockingPolicy.NonBlocking)))
+                || (body.Interfaces
+                    |> List.collect _.Methods
+                    |> List.exists (fun method' ->
+                        method'.NonBlocking <> (method'.Blocking = BlockingPolicy.NonBlocking)))
+                || (typeDefinitions
+                    |> Map.values
+                    |> Seq.exists (fun definition ->
+                        match definition.Kind with
+                        | MirCallable contract ->
+                            contract.NonBlocking <> (contract.Blocking = BlockingPolicy.NonBlocking)
+                        | _ -> false))
+            then
+                Error "MIR059 invalid finite effect or Blocking metadata"
+            elif
                 effectiveFunctions
                 |> List.exists (fun function' ->
                     (function'.Pure && not function'.NoAlloc)
                     || ((function'.Pure || function'.NoAlloc)
                         && not (effectFunctionSafe function'.Pure Set.empty function'.FunctionId))
                     || (function'.NonBlocking
-                        && not (functionNonBlocking Set.empty function'.FunctionId)))
+                        && not (functionNonBlocking Set.empty function'.FunctionId))
+                    || function'.NonBlocking <> (function'.Blocking = BlockingPolicy.NonBlocking)
+                    || not (
+                        EffectFacts.within
+                            { Domains = function'.Effects
+                              Blocking = function'.Blocking }
+                            (functionBodyEffectFacts function'.FunctionId)
+                    ))
             then
                 let function' =
                     effectiveFunctions
@@ -10409,7 +10685,14 @@ module internal MirCore =
                         || ((function'.Pure || function'.NoAlloc)
                             && not (effectFunctionSafe function'.Pure Set.empty function'.FunctionId))
                         || (function'.NonBlocking
-                            && not (functionNonBlocking Set.empty function'.FunctionId)))
+                            && not (functionNonBlocking Set.empty function'.FunctionId))
+                        || function'.NonBlocking <> (function'.Blocking = BlockingPolicy.NonBlocking)
+                        || not (
+                            EffectFacts.within
+                                { Domains = function'.Effects
+                                  Blocking = function'.Blocking }
+                                (functionBodyEffectFacts function'.FunctionId)
+                        ))
 
                 Error $"MIR059 function #{FunctionId.value function'.FunctionId} exceeds declared effect ceiling"
             elif
@@ -10468,6 +10751,13 @@ module internal MirCore =
                         match definition.Kind with
                         | MirStruct
                         | MirViewStruct -> not definition.Cases.IsEmpty
+                        | MirTuple elements ->
+                            not definition.Cases.IsEmpty
+                            || elements.Length <> definition.Fields.Length
+                            || List.exists2
+                                (fun element (field: MirFieldDefinition) -> element <> field.Type)
+                                elements
+                                definition.Fields
                         | MirEnum ->
                             not definition.Fields.IsEmpty
                             || definition.Cases.IsEmpty
@@ -11980,6 +12270,7 @@ module internal MirCore =
                                                                 match definition.Kind with
                                                                 | MirStruct
                                                                 | MirViewStruct
+                                                                | MirTuple _
                                                                 | MirOpaque _ -> Some owner
                                                                 | MirMutView payload -> Some payload
                                                                 | _ -> None)
@@ -13162,7 +13453,13 @@ module internal MirCore =
             | HirBooleanPattern _ -> isCopy Set.empty subjectType
             | HirProductPattern(_, patternFields) ->
                 match Map.tryFind subjectType typeDefinitions with
-                | Some definition when definition.Kind = HirStruct && not definition.Fields.IsEmpty ->
+                | Some definition when
+                    (definition.Kind = HirStruct
+                     || (match definition.Kind with
+                         | HirTuple _ -> true
+                         | _ -> false))
+                    && not definition.Fields.IsEmpty
+                    ->
                     let byField = patternFields |> Map.ofList
 
                     byField.Count = patternFields.Length
@@ -15050,6 +15347,8 @@ module internal MirCore =
           Pure = body.Pure
           NoAlloc = body.NoAlloc
           NonBlocking = body.NonBlocking
+          Effects = body.Effects
+          Blocking = body.Blocking
           CompilerPrimitive = body.CompilerPrimitive
           ConcurrencyPrimitive = body.ConcurrencyPrimitive
           RuntimeLinkRole = body.RuntimeLinkRole
@@ -15410,6 +15709,7 @@ module internal MirCore =
                         match definition.Kind with
                         | HirStruct -> MirStruct
                         | HirViewStruct -> MirViewStruct
+                        | HirTuple elements -> MirTuple elements
                         | HirEnum -> MirEnum
                         | HirFlagsEnum -> MirFlagsEnum
                         | HirUnion -> MirUnion
@@ -15452,6 +15752,7 @@ module internal MirCore =
                             match template.Definition.Kind with
                             | HirStruct -> MirStruct
                             | HirViewStruct -> MirViewStruct
+                            | HirTuple elements -> MirTuple elements
                             | HirEnum -> MirEnum
                             | HirFlagsEnum -> MirFlagsEnum
                             | HirUnion -> MirUnion
@@ -15525,6 +15826,8 @@ module internal MirCore =
                       BodyId = application.BodyId
                       TemplateFunctionId = application.TemplateFunctionId
                       ConcurrencyPrimitive = application.ConcurrencyPrimitive
+                      Effects = application.Effects
+                      Blocking = application.Blocking
                       Arguments = application.Arguments
                       GenerativeDomain = application.GenerativeDomain
                       LocalIds = application.LocalIds
@@ -15551,6 +15854,8 @@ module internal MirCore =
                       Pure = imported.Pure
                       NoAlloc = imported.NoAlloc
                       NonBlocking = imported.NonBlocking
+                      Effects = imported.Effects
+                      Blocking = imported.Blocking
                       MayPanic = imported.MayPanic
                       MayTrap = imported.MayTrap
                       Execution = imported.Execution
@@ -15598,6 +15903,8 @@ module internal MirCore =
                               Pure = method'.Pure
                               NoAlloc = method'.NoAlloc
                               NonBlocking = method'.NonBlocking
+                              Effects = method'.Effects
+                              Blocking = method'.Blocking
                               NoPanic = method'.NoPanic
                               NoTrap = method'.NoTrap
                               Execution = method'.Execution

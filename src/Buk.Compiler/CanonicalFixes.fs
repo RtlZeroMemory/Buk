@@ -30,6 +30,7 @@ module internal CanonicalFixes =
             | BracketExpression(_, _, range)
             | CallExpression(_, _, range)
             | MemberExpression(_, _, range)
+            | TupleExpression(_, range)
             | ProductExpression(_, _, range)
             | FixedArrayExpression(_, range)
             | FixedArrayRepeatExpression(_, _, range)
@@ -42,6 +43,7 @@ module internal CanonicalFixes =
             function
             | WildcardPattern range
             | CasePattern(_, _, _, range)
+            | TuplePattern(_, range)
             | ProductPattern(_, _, _, range)
             | IntegerRangePattern(_, _, _, range) -> range
             | BindingPattern token

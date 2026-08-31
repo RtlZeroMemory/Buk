@@ -328,7 +328,7 @@ type SemanticClosureTests() =
             "module Main; func Invoke(func action(): i32): i32 { return action(); } func Lie(func action(): i32): i32 [nonblocking] { return Invoke(action); } export func Main(): i32 { return 42; }"
 
         match Helpers.bind source with
-        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM300")
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM310")
         | Ok _ -> failwith "blocking callable escaped a nonblocking effect ceiling"
 
     [<Theory; Trait("Category", "SemanticCore")>]

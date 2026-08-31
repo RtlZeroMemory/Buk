@@ -198,6 +198,8 @@ type HirBody =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
       CompilerPrimitive: CompilerPrimitive option
       ConcurrencyPrimitive: ConcurrencyPrimitive option
       RuntimeLinkRole: RuntimeLinkRole option
@@ -223,6 +225,7 @@ type HirTypeKind =
     | HirEnum
     | HirFlagsEnum
     | HirUnion
+    | HirTuple of TypeId list
     | HirOpaque of TypeId
     | HirErasedInterface of InterfaceId
     | HirBox of TypeId
@@ -289,6 +292,8 @@ type HirFunctionApplication =
       BodyId: BodyId
       TemplateFunctionId: FunctionId
       ConcurrencyPrimitive: ConcurrencyPrimitive option
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
       Arguments: TypeId list
       GenerativeDomain: TypeId option
       LocalIds: (LocalId * LocalId) list
@@ -313,6 +318,8 @@ type HirInterfaceMethod =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
       NoPanic: bool
       NoTrap: bool
       Execution: ExecutionKind
@@ -379,6 +386,8 @@ type HirImportedFunction =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
       MayPanic: bool
       MayTrap: bool
       Execution: ExecutionKind
@@ -744,6 +753,7 @@ module Hir =
             match definition.Kind with
             | StructType -> HirStruct
             | ViewStructType -> HirViewStruct
+            | TupleType elements -> HirTuple elements
             | EnumType -> HirEnum
             | FlagsEnumType -> HirFlagsEnum
             | UnionType -> HirUnion
@@ -783,6 +793,20 @@ module Hir =
                           Type = field.Type }) }) }
 
     let lower (program: ExecutableProgram) : HirProgram =
+        let applicationEffects =
+            [ yield!
+                  program.Module.FunctionTemplates
+                  |> List.map (fun template ->
+                      template.Function.FunctionId, (template.Function.Effects, template.Function.Blocking))
+              yield!
+                  program.Module.ImportedFunctionTemplates
+                  |> List.map (fun template -> template.FunctionId, (template.Effects, template.Blocking))
+              yield!
+                  program.Module.Interfaces
+                  |> List.collect _.Methods
+                  |> List.map (fun method' -> method'.FunctionId, (method'.Effects, method'.Blocking)) ]
+            |> Map.ofList
+
         let lowerBody (function': BoundFunction) =
             { BodyId = function'.BodyId
               FunctionId = function'.FunctionId
@@ -793,6 +817,8 @@ module Hir =
               Pure = function'.Pure
               NoAlloc = function'.NoAlloc
               NonBlocking = function'.NonBlocking
+              Effects = function'.Effects
+              Blocking = function'.Blocking
               CompilerPrimitive = function'.CompilerPrimitive
               ConcurrencyPrimitive = function'.ConcurrencyPrimitive
               RuntimeLinkRole = function'.RuntimeLinkRole
@@ -873,6 +899,14 @@ module Hir =
                   ConcurrencyPrimitive =
                     Map.tryFind application.TemplateFunctionId applicationConcurrencyPrimitives
                     |> Option.defaultValue None
+                  Effects =
+                    Map.tryFind application.TemplateFunctionId applicationEffects
+                    |> Option.map fst
+                    |> Option.defaultValue Set.empty
+                  Blocking =
+                    Map.tryFind application.TemplateFunctionId applicationEffects
+                    |> Option.map snd
+                    |> Option.defaultValue BlockingUnknown
                   Arguments = application.Arguments
                   GenerativeDomain = application.GenerativeDomain
                   LocalIds = application.LocalIds
@@ -899,6 +933,8 @@ module Hir =
                   Pure = import.Pure
                   NoAlloc = import.NoAlloc
                   NonBlocking = import.NonBlocking
+                  Effects = import.Effects
+                  Blocking = import.Blocking
                   MayPanic = import.MayPanic
                   MayTrap = import.MayTrap
                   Execution = import.ActualExecution
@@ -955,6 +991,8 @@ module Hir =
                           Pure = method'.Pure
                           NoAlloc = method'.NoAlloc
                           NonBlocking = method'.NonBlocking
+                          Effects = method'.Effects
+                          Blocking = method'.Blocking
                           NoPanic = method'.NoPanic
                           NoTrap = method'.NoTrap
                           Execution = method'.Execution
@@ -1401,6 +1439,20 @@ module Hir =
             |> List.map (fun (typeId, contract) -> contract, typeId)
             |> Map.ofList
 
+        let tupleTypesById =
+            program.Types
+            |> List.choose (fun definition ->
+                match definition.Kind with
+                | HirTuple elements -> Some(definition.TypeId, elements)
+                | _ -> None)
+            |> Map.ofList
+
+        let tupleTypesByShape =
+            tupleTypesById
+            |> Map.toList
+            |> List.map (fun (typeId, elements) -> elements, typeId)
+            |> Map.ofList
+
         let substitute (substitution: Map<TypeId, TypeId>) (root: TypeId) =
             let resolved = System.Collections.Generic.Dictionary<TypeId, TypeId>()
             let active = System.Collections.Generic.HashSet<TypeId>()
@@ -1421,8 +1473,14 @@ module Hir =
                 | None when expanded ->
                     active.Remove typeId |> ignore
 
-                    match Map.tryFind typeId callableTypesById with
-                    | Some contract ->
+                    match Map.tryFind typeId tupleTypesById, Map.tryFind typeId callableTypesById with
+                    | Some elements, _ ->
+                        resolved[typeId] <-
+                            elements
+                            |> List.map value
+                            |> fun elements -> Map.tryFind elements tupleTypesByShape
+                            |> Option.defaultValue typeId
+                    | _, Some contract ->
                         let contract =
                             { contract with
                                 ParameterTypes = contract.ParameterTypes |> List.map value
@@ -1430,7 +1488,7 @@ module Hir =
                                 FailureType = contract.FailureType |> Option.map value }
 
                         resolved[typeId] <- Map.tryFind contract callableTypesByShape |> Option.defaultValue typeId
-                    | None ->
+                    | _ ->
                         match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
                         | None, None -> resolved[typeId] <- typeId
                         | None, Some array ->
@@ -1459,14 +1517,18 @@ module Hir =
                 | None when active.Add typeId ->
                     pending.Push(typeId, true)
 
-                    match Map.tryFind typeId callableTypesById with
-                    | Some contract ->
+                    match Map.tryFind typeId tupleTypesById, Map.tryFind typeId callableTypesById with
+                    | Some elements, _ ->
+                        elements
+                        |> List.rev
+                        |> List.iter (fun dependency -> pending.Push(dependency, false))
+                    | _, Some contract ->
                         (contract.ParameterTypes
                          @ [ contract.ResultType ]
                          @ (contract.FailureType |> Option.toList))
                         |> List.rev
                         |> List.iter (fun dependency -> pending.Push(dependency, false))
-                    | None ->
+                    | _ ->
                         match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
                         | Some application, _ ->
                             (application.TemplateTypeId :: application.Arguments)
@@ -3540,6 +3602,7 @@ module Hir =
                 | HirMutView payload when payload <> typeId -> validBoundaryPath payload path
                 | HirStruct
                 | HirViewStruct
+                | HirTuple _
                 | HirOpaque _ ->
                     definition.Fields
                     |> List.tryFind (fun field -> field.Name = name)
@@ -4116,6 +4179,14 @@ module Hir =
             |> List.map (fun imported -> imported.FunctionId, imported)
             |> Map.ofList
 
+        let tryImportedFunction functionId =
+            let importedId =
+                Map.tryFind functionId functionApplicationsById
+                |> Option.map _.TemplateFunctionId
+                |> Option.defaultValue functionId
+
+            Map.tryFind importedId importedFunctionsById
+
         let importedCleanup owner target =
             Map.tryFind target importedFunctionsById
             |> Option.exists (fun cleanup ->
@@ -4137,7 +4208,7 @@ module Hir =
             else
                 match effectiveBody functionId with
                 | None ->
-                    Map.tryFind functionId importedFunctionsById
+                    tryImportedFunction functionId
                     |> Option.exists (fun imported ->
                         imported.FailureType.IsNone
                         && imported.NoAlloc
@@ -4212,7 +4283,7 @@ module Hir =
             else
                 match effectiveBody functionId with
                 | None ->
-                    Map.tryFind functionId importedFunctionsById
+                    tryImportedFunction functionId
                     |> Option.exists (fun imported ->
                         (not requireNoPanic || not imported.MayPanic)
                         && (not requireNoTrap || not imported.MayTrap))
@@ -4316,7 +4387,7 @@ module Hir =
                 true
             else
                 match effectiveBody functionId with
-                | None -> Map.tryFind functionId importedFunctionsById |> Option.exists _.NonBlocking
+                | None -> tryImportedFunction functionId |> Option.exists _.NonBlocking
                 | Some body ->
                     let visiting = Set.add functionId visiting
 
@@ -4389,13 +4460,137 @@ module Hir =
 
                     body.Statements |> List.forall statementSafe
 
+        let functionEffectFacts functionId =
+            match effectiveBody functionId with
+            | Some body ->
+                { Domains = body.Effects
+                  Blocking = body.Blocking }
+            | None ->
+                Map.tryFind functionId functionApplicationsById
+                |> Option.map (fun application ->
+                    { Domains = application.Effects
+                      Blocking = application.Blocking })
+                |> Option.orElseWith (fun () ->
+                    tryImportedFunction functionId
+                    |> Option.map (fun imported ->
+                        { Domains = imported.Effects
+                          Blocking = imported.Blocking }))
+                |> Option.defaultValue EffectFacts.unknown
+
+        let bodyEffectFacts functionId =
+            match effectiveBody functionId with
+            | None -> functionEffectFacts functionId
+            | Some body ->
+                let many values =
+                    values |> List.fold EffectFacts.join EffectFacts.none
+
+                let thread blocking =
+                    { Domains = Set.singleton EffectDomain.Thread
+                      Blocking = blocking }
+
+                let rec expressionFacts (expression: HirExpression) =
+                    let nested values =
+                        values |> List.map expressionFacts |> many
+
+                    match expression.Kind with
+                    | HirCall(target, _, _, arguments) ->
+                        EffectFacts.join (nested arguments) (functionEffectFacts target)
+                    | HirInterfaceCall(_, _, slot, _, _, arguments) ->
+                        let contract =
+                            Map.tryFind slot interfaceMethods
+                            |> Option.map (fun (_, _, method') ->
+                                { Domains = method'.Effects
+                                  Blocking = method'.Blocking })
+                            |> Option.defaultValue EffectFacts.unknown
+
+                        EffectFacts.join (nested arguments) contract
+                    | HirCallableCall(callable, _, _, arguments) ->
+                        let contract =
+                            Map.tryFind callable.Type typeDefinitions
+                            |> Option.bind (fun definition ->
+                                match definition.Kind with
+                                | HirCallable contract ->
+                                    Some
+                                        { Domains = contract.Effects
+                                          Blocking = contract.Blocking }
+                                | _ -> None)
+                            |> Option.defaultValue EffectFacts.unknown
+
+                        EffectFacts.join (nested (callable :: arguments)) contract
+                    | HirUnary(HirThreadSpawn _, value) ->
+                        EffectFacts.join (expressionFacts value) (thread BlockingPolicy.NonBlocking)
+                    | HirUnary(HirThreadJoin _, value) ->
+                        EffectFacts.join (expressionFacts value) (thread BlockingPolicy.Blocking)
+                    | HirBinary(left, HirThreadScopeSpawn _, right) ->
+                        EffectFacts.join (nested [ left; right ]) (thread BlockingPolicy.Blocking)
+                    | HirAtomicOperation(_, arguments) ->
+                        EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
+                    | HirUnary((HirListDischargeRemaining | HirSmallListDischargeRemaining | HirSharedRelease | HirWeakRelease),
+                               value) ->
+                        EffectFacts.join
+                            (expressionFacts value)
+                            { Domains = Set.empty
+                              Blocking = BlockingPolicy.Blocking }
+                    | HirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> nested
+                    | HirBoxCreate(_, _, arguments)
+                    | HirSumCase(_, _, arguments)
+                    | HirFixedArray arguments -> nested arguments
+                    | HirListReserve(receiver, capacity, _) -> nested [ receiver; capacity ]
+                    | HirListAdd(_, receiver, value, _, _, _, _) -> nested [ receiver; value ]
+                    | HirSmallListSet(receiver, index, value, _, _, _, _) -> nested [ receiver; index; value ]
+                    | HirTransfer(_, _, value)
+                    | HirOpaquePack(_, value)
+                    | HirErasedPack(_, _, value)
+                    | HirPass(_, _, _, _, value)
+                    | HirUnary(_, value)
+                    | HirField(value, _)
+                    | HirIs(value, _, _, _)
+                    | HirFail(_, value, _, _)
+                    | HirAttempt(value, _, _, _, _)
+                    | HirTryResult(value, _, _, _, _, _, _, _)
+                    | HirAwait value
+                    | HirFixedArrayRepeat(value, _) -> expressionFacts value
+                    | HirBinary(left, _, right)
+                    | HirCatch(left, _, right, _) -> nested [ left; right ]
+                    | HirProduct(_, fields) -> fields |> List.map snd |> nested
+                    | HirMatch(subject, _, arms, _) ->
+                        subject
+                        :: (arms
+                            |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
+                        |> nested
+                    | _ -> EffectFacts.none
+
+                let rec statementFacts =
+                    function
+                    | HirLocalDeclaration(_, _, value, _)
+                    | HirAssignment(_, value, _)
+                    | HirExpressionStatement(value, _)
+                    | HirReturn(_, value, _) -> expressionFacts value
+                    | HirFieldAssignment(target, value, _) -> many [ expressionFacts target; expressionFacts value ]
+                    | HirIf(condition, yes, no, _) ->
+                        many
+                            [ expressionFacts condition
+                              yes |> List.map statementFacts |> many
+                              no |> List.map statementFacts |> many ]
+                    | HirWhile(condition, nested, _) ->
+                        many [ expressionFacts condition; nested |> List.map statementFacts |> many ]
+                    | HirLoop(nested, _)
+                    | HirAwaitFor(nested, _)
+                    | HirBlock(nested, _) -> nested |> List.map statementFacts |> many
+                    | HirDefer(_, target, _, _) -> functionEffectFacts target
+                    | HirUse(_, _, target, value, _) ->
+                        EffectFacts.join (expressionFacts value) (functionEffectFacts target)
+                    | _ -> EffectFacts.none
+
+                body.Statements |> List.map statementFacts |> many
+
         let rec effectBodySafe requirePure visiting functionId =
             if Set.contains functionId visiting then
                 true
             else
                 match effectiveBody functionId with
                 | None ->
-                    Map.tryFind functionId importedFunctionsById
+                    tryImportedFunction functionId
                     |> Option.exists (fun imported -> imported.NoAlloc && (not requirePure || imported.Pure))
                 | Some body ->
                     let visiting = Set.add functionId visiting
@@ -4859,6 +5054,31 @@ module Hir =
                     | ResultRoot
                     | ReceiverRoot -> true
                     | ParameterRoot _ -> false))
+
+        let validBlocking nonBlocking blocking =
+            nonBlocking = (blocking = BlockingPolicy.NonBlocking)
+
+        let invalidEffectMetadata =
+            (allBodies
+             |> List.exists (fun body ->
+                 not (validBlocking body.NonBlocking body.Blocking)
+                 || not (
+                     EffectFacts.within
+                         { Domains = body.Effects
+                           Blocking = body.Blocking }
+                         (bodyEffectFacts body.FunctionId)
+                 )))
+            || (program.ImportedFunctions
+                |> List.exists (fun function' -> not (validBlocking function'.NonBlocking function'.Blocking)))
+            || (program.Interfaces
+                |> List.collect _.Methods
+                |> List.exists (fun method' -> not (validBlocking method'.NonBlocking method'.Blocking)))
+            || (program.Types
+                |> List.choose (fun definition ->
+                    match definition.Kind with
+                    | HirCallable contract -> Some contract
+                    | _ -> None)
+                |> List.exists (fun contract -> not (validBlocking contract.NonBlocking contract.Blocking)))
 
         let invalidInterfaceMetadata =
             (allBodies
@@ -5532,7 +5752,7 @@ module Hir =
 
             functionTemplates.Count = program.FunctionTemplates.Length
             && (program.FunctionTemplates |> List.forall validGenerativeTemplate)
-            && (scopedGenerativeTypes |> List.distinct |> List.length) = scopedGenerativeTypes.Length
+            && ScopedRuntimeDomain.areFresh scopedGenerativeTypes
             && not invalidEscapingGenerativeCallable
             && not invalidGenerativeCapture
             && (program.FunctionApplications |> List.map _.FunctionId |> Set.ofList |> Set.count) = program.FunctionApplications.Length
@@ -5551,6 +5771,8 @@ module Hir =
                     with
                     | None, Some method' ->
                         application.Arguments.Length = method'.Parameters.Length
+                        && application.Effects = method'.Effects
+                        && application.Blocking = method'.Blocking
                         && application.GenerativeDomain.IsNone
                         && application.LocalIds.IsEmpty
                         && application.Concrete = (application.Arguments
@@ -5580,11 +5802,8 @@ module Hir =
                             template.GenerativeParameter
                             |> Option.bind (fun marker ->
                                 template.Parameters
-                                |> List.tryFindIndex (fun parameter -> parameter.TypeId = marker))
-
-                        let expectedGenerativeDomain =
-                            generativeIndex
-                            |> Option.bind (fun index -> application.Arguments |> List.tryItem index)
+                                |> List.map _.TypeId
+                                |> ScopedRuntimeDomain.tryMarkerIndex marker)
 
                         let generativeArgumentsAdmitted =
                             match generativeIndex, application.GenerativeDomain with
@@ -5599,7 +5818,12 @@ module Hir =
                             | _ -> false
 
                         application.Arguments.Length = template.Parameters.Length
-                        && application.GenerativeDomain = expectedGenerativeDomain
+                        && application.Effects = template.Body.Effects
+                        && application.Blocking = template.Body.Blocking
+                        && ScopedRuntimeDomain.applicationMatches
+                            generativeIndex
+                            application.Arguments
+                            application.GenerativeDomain
                         && generativeArgumentsAdmitted
                         && (application.GenerativeDomain
                             |> Option.forall (fun domain ->
@@ -5690,7 +5914,14 @@ module Hir =
             | HirBooleanPattern _ -> dispositionCopy Set.empty subjectType
             | HirProductPattern(_, fields) ->
                 match Map.tryFind subjectType typeDefinitions with
-                | Some definition when definition.Kind = HirStruct && not definition.Fields.IsEmpty && cleanupSafe ->
+                | Some definition when
+                    (definition.Kind = HirStruct
+                     || (match definition.Kind with
+                         | HirTuple _ -> true
+                         | _ -> false))
+                    && not definition.Fields.IsEmpty
+                    && cleanupSafe
+                    ->
                     let byField = fields |> Map.ofList
 
                     byField.Count = fields.Length
@@ -5942,7 +6173,11 @@ module Hir =
             | HirProductPattern(typeId, values) when typeId = patternSubjectType ->
                 match Map.tryFind typeId typeDefinitions with
                 | Some definition when
-                    (definition.Kind = HirStruct || definition.Kind = HirViewStruct)
+                    (definition.Kind = HirStruct
+                     || definition.Kind = HirViewStruct
+                     || (match definition.Kind with
+                         | HirTuple _ -> true
+                         | _ -> false))
                     && definition.Fields.Length = values.Length
                     ->
                     List.zip definition.Fields values
@@ -6054,6 +6289,7 @@ module Hir =
                     | HirAtomic payload
                     | HirSmallList(payload, _, _) -> sendable visiting payload
                     | HirStruct
+                    | HirTuple _
                     | HirEnum
                     | HirFlagsEnum
                     | HirUnion
@@ -6116,6 +6352,11 @@ module Hir =
                     && (not required.Escaping || actual.Escaping)
                     && (not required.NoAlloc || actual.NoAlloc)
                     && (not required.NonBlocking || actual.NonBlocking)
+                    && EffectFacts.within
+                        { Domains = required.Effects
+                          Blocking = required.Blocking }
+                        { Domains = actual.Effects
+                          Blocking = actual.Blocking }
                     && (not required.NoPanic || actual.NoPanic)
                     && (not required.NoTrap || actual.NoTrap)
                     && callableInvocationSatisfies required.Invocation actual.Invocation
@@ -6206,6 +6447,10 @@ module Hir =
                             |> Option.exists (callableExecutionSatisfies contract.Execution))
                         && (not contract.NoAlloc || effectBodySafe false Set.empty target)
                         && (not contract.NonBlocking || bodyNonBlocking Set.empty target)
+                        && EffectFacts.within
+                            { Domains = contract.Effects
+                              Blocking = contract.Blocking }
+                            (functionEffectFacts target)
                         && (not contract.NoPanic || bodyExitSafe true false Set.empty target)
                         && (not contract.NoTrap || bodyExitSafe false true Set.empty target)
                         ->
@@ -6224,6 +6469,10 @@ module Hir =
                             |> Option.exists (callableExecutionSatisfies contract.Execution))
                         && (not contract.NoAlloc || effectBodySafe false Set.empty target)
                         && (not contract.NonBlocking || bodyNonBlocking Set.empty target)
+                        && EffectFacts.within
+                            { Domains = contract.Effects
+                              Blocking = contract.Blocking }
+                            (functionEffectFacts target)
                         && (not contract.NoPanic || bodyExitSafe true false Set.empty target)
                         && (not contract.NoTrap || bodyExitSafe false true Set.empty target)
                         && closedThunkFields captures
@@ -7446,6 +7695,9 @@ module Hir =
                         (definition.Kind = HirStruct
                          || definition.Kind = HirViewStruct
                          || (match definition.Kind with
+                             | HirTuple _ -> true
+                             | _ -> false)
+                         || (match definition.Kind with
                              | HirOpaque _ -> true
                              | _ -> false))
                         && definition.Fields.Length = values.Length
@@ -7488,6 +7740,7 @@ module Hir =
                             match definition.Kind with
                             | HirStruct
                             | HirViewStruct
+                            | HirTuple _
                             | HirOpaque _ -> Some receiver.Type
                             | HirView payload
                             | HirMutView payload -> Some payload
@@ -9134,6 +9387,10 @@ module Hir =
             || (match definition.Kind with
                 | HirStruct
                 | HirViewStruct -> not definition.Cases.IsEmpty
+                | HirTuple elements ->
+                    not definition.Cases.IsEmpty
+                    || elements.Length <> definition.Fields.Length
+                    || List.exists2 (fun element field -> element <> field.Type) elements definition.Fields
                 | HirEnum ->
                     not definition.Fields.IsEmpty
                     || definition.Cases.IsEmpty
@@ -9488,6 +9745,22 @@ module Hir =
             Error "HIR022 invalid interface or conformance identity"
         elif invalidOpaqueMetadata then
             Error "HIR050 invalid opaque static metadata"
+        elif invalidEffectMetadata then
+            match
+                allBodies
+                |> List.tryFind (fun body ->
+                    not (validBlocking body.NonBlocking body.Blocking)
+                    || not (
+                        EffectFacts.within
+                            { Domains = body.Effects
+                              Blocking = body.Blocking }
+                            (bodyEffectFacts body.FunctionId)
+                    ))
+            with
+            | Some body ->
+                Error
+                    $"HIR051 invalid finite effect or Blocking metadata on function#{FunctionId.value body.FunctionId}: declared={body.Effects}/{body.Blocking}, actual={bodyEffectFacts body.FunctionId}, statements={body.Statements}"
+            | None -> Error "HIR051 invalid finite effect or Blocking metadata on an imported callable contract"
         elif invalidOpaquePackOrigins then
             Error "HIR050 invalid opaque static pack origin"
         elif invalidOpaqueTypePositions then

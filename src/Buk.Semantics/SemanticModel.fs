@@ -267,6 +267,8 @@ type BoundFunction =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
       CompilerPrimitive: CompilerPrimitive option
       ActualExecution: ExecutionKind
       PublishedExecution: ExecutionKind
@@ -316,6 +318,8 @@ type ImportedFunction =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
       MayPanic: bool
       MayTrap: bool
       ActualExecution: ExecutionKind
@@ -330,6 +334,8 @@ type CallableContract =
       Escaping: bool
       NoAlloc: bool
       NonBlocking: bool
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
       NoPanic: bool
       NoTrap: bool
       Invocation: PassingMode
@@ -345,6 +351,7 @@ type SemanticTypeKind =
     | EnumType
     | FlagsEnumType
     | UnionType
+    | TupleType of TypeId list
     | OpaqueType of TypeId
     | ErasedInterfaceType of InterfaceId
     | BoxType of TypeId
@@ -440,7 +447,9 @@ type ImportedGenericFunction =
       Constraints: SemanticConstraint list
       Pure: bool
       NoAlloc: bool
-      NonBlocking: bool }
+      NonBlocking: bool
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy }
 
 type SemanticFunctionTemplate =
     { Function: BoundFunction
@@ -472,6 +481,8 @@ type SemanticInterfaceMethod =
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
       NoPanic: bool
       NoTrap: bool
       Execution: ExecutionKind
