@@ -9,7 +9,7 @@ export union Option[T] { None, Some(T) }
 export union Result[T,E] { Ok(T), Err(E) }
 export struct Rejected[T,E] { T Value; E Error; }
 
-export interface Discharge[T]
+@default_noop export interface Discharge[T]
 {
     func Discharge(take T value) [noalloc, no_panic, no_trap];
 }
@@ -635,28 +635,34 @@ export view struct BlockingExecutor[C]
 
 export opaque RuntimeConfig
 {
-    export func Create(usize workers, usize queueCapacity, IoAuthority io): RuntimeConfig fails RuntimeConfigError;
+    export func Create(usize workers, usize queueCapacity,
+        usize frameCapacity, usize frameBytes): RuntimeConfig fails RuntimeConfigError;
 }
 export enum RuntimeConfigError
 {
     ZeroWorkers,
     ZeroQueueCapacity,
+    ZeroFrameCapacity,
+    ZeroFrameBytes,
     UnsupportedWorkerCount,
     UnsupportedQueueCapacity,
+    UnsupportedFrameCapacity,
+    UnsupportedFrameBytes,
+    QueueBelowFrameCapacity,
 }
-export opaque RuntimePlatformError;
 export opaque IoOpenError;
 export opaque ReadAllError;
-export union RuntimeStartError
-{
-    Allocation(AllocError),
-    Platform(RuntimePlatformError),
-}
 export union RuntimeRunError[E]
 {
-    Start(RuntimeStartError),
+    Start(AllocError),
     Body(E),
-    Panicked(PanicReport),
+    Capacity(RuntimeCapacityError),
+    Panicked(i32),
+}
+export enum RuntimeCapacityError
+{
+    FrameSlotsExhausted,
+    FrameTooLarge,
 }
 export view struct RuntimeMonotonicClock[C] { }
 export conform[C] RuntimeMonotonicClock[C] to MonotonicClock
@@ -668,18 +674,21 @@ export conform[C] RuntimeMonotonicClock[C] to MonotonicClock
 }
 export view struct Runtime[C]
 {
+    export func Yield(self);
     export func Monotonic(self): RuntimeMonotonicClock[C];
     export func Io(self): IoAuthority;
     export func Workers(self): Executor;
     export func Blocking(self): BlockingExecutor[C];
 }
+export type RuntimeHostBody[C,R,E] =
+    scoped func take(Runtime[C]): R fails E suspends;
 export struct RuntimeHost
 {
-    export type Body[C,R,E] = scoped func take(Runtime[C]): R fails E suspends;
     @generative(C)
     export func Run[C,R,E](RuntimeConfig config,
-        take Body[C,R,E] body, using Discharge[Body[C,R,E]] bodyDischarge,
-        in: Allocator storage): R fails RuntimeRunError[E] suspends;
+        take RuntimeHostBody[C,R,E] body,
+        using Discharge[RuntimeHostBody[C,R,E]] bodyDischarge,
+        in: Allocator storage): R fails RuntimeRunError[E];
 }
 export struct SystemIo
 {

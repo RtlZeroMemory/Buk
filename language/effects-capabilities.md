@@ -48,7 +48,15 @@ before cardinality. Exactly one candidate is inserted as an ordinary call
 argument. Zero typed candidates diagnose a missing argument/capability; typed
 candidates with none available diagnose the required ownership disposition;
 multiple available different-name candidates diagnose ambiguity. An explicit
-ordinary argument such as `files: sandbox` wins.
+ordinary argument such as `files: sandbox` wins. The sole exception to the
+zero-candidate diagnostic is a nominal interface carrying the verified
+`@default_noop` contract: after lexical selection, the binder may insert its
+real typed zero-state default witness when the exact payload is obligation-free.
+This is declarative interface semantics projected through `.bki`, not global
+provider search, name recognition, or a nullable/raw no-op representation.
+Callable eligibility is value-specific: the binder verifies the exact closed
+environment, treats Look/Change captures as borrows, recursively checks Take
+captures as owners, and rechecks that proof across cached specializations.
 
 Imports, module declarations, globals/statics, fields, the prelude, runtime or
 thread-local state, factories, conversions, member projections, and recursively

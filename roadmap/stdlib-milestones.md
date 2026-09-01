@@ -92,12 +92,13 @@ Bombaster is later systems stress dogfood after the relevant async, C/FFI,
 concurrency, SIMD/performance, and platform capabilities are implemented; it is
 not a Phase 5 gate.
 
-Validated after Phase 5R, the initial async core provides RuntimeHost,
+After Phase 5R, the implemented language async core and the current Std slice
+provide a bounded single-worker RuntimeHost with caller-selected storage and
+cooperative runtime yield. Std Async remains implementation-active:
 Scope/Child, Operation/ExternalCompleter, cancellation/drain, IoBuffer, Deadline,
-BlockingExecutor, and Select/DrainSet. Its ownership-producing Std APIs use the
-final StorageDestination role. Supervisor/services, channels, runtime mutex,
+BlockingExecutor, Select/DrainSet, Supervisor/services, channels, runtime mutex,
 semaphore, signal, native-thread integration, lock-order analysis, and parallel
-iteration remain later breadth.
+iteration are not promoted by the state-machine evidence.
 
 Broader terminal/network/async IO/formats/first-party packages are demand-driven
 vertical additions preserving the DAG, charter, and Normal-Buk source doctrine.

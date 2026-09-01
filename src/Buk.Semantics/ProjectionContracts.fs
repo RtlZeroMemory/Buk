@@ -102,7 +102,9 @@ type TakeFailureDispositionContract =
     | ReturnedContract
     | TransferredContract of StableKey
     | DischargedContract of StableKey
+    | EnvironmentDischargedContract of StableKey
     | CommittedContract of StableKey
+    | InvokedContract of StableKey
 
 type InterfaceMethodContract =
     { MemberKey: StableKey
@@ -126,6 +128,7 @@ type InterfaceMethodContract =
 
 type InterfaceContract =
     { SelfTypeKey: StableKey
+      DefaultNoop: bool
       GenericParameters: (string * StableKey) list
       Constraints: ConstraintContract list
       AssociatedTypes: (string * StableKey * StableKey option) list
@@ -232,7 +235,9 @@ type GenericDefinition =
       FailureType: StableKey option
       IsCleanup: bool
       UnsafeCallerObligation: bool
+      CompilerPrimitive: CompilerPrimitive option
       ConcurrencyPrimitive: ConcurrencyPrimitive option
+      RuntimeLinkRole: RuntimeLinkRole option
       Pure: bool
       NoAlloc: bool
       NonBlocking: bool

@@ -1,6 +1,7 @@
 namespace Buk.Tests
 
 open System.IO
+open Buk.Base
 open Buk.Compiler
 open Buk.Mir
 open Buk.Semantics
@@ -95,7 +96,7 @@ type CheckedArithmeticTests() =
             blocks.Values
             |> Seq.choose (fun block ->
                 match block.Terminator with
-                | Some(MirCheckedBinary(_, _, _, _, panic)) -> Some panic
+                | Some(MirCheckedBinary(_, _, _, _, _, panic)) -> Some panic
                 | _ -> None)
             |> Seq.toList
 
@@ -115,3 +116,111 @@ type CheckedArithmeticTests() =
 
         Assert.Contains(starts, callsOnPanicPath Set.empty cleanupTarget)
         Assert.Contains(starts, callsOnPanicPath Set.empty deferTarget)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``checked bounds Panic runs direct cleanup exactly once``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; @must_drop struct Guard { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } export func Fixed(usize index): i32 { use guard = Guard { Value: 1 }; let values: [i32; 1] = [42]; return values[index]; } export func Prefix(usize count): usize { use guard = Guard { Value: 2 }; let values: [i32; 1] = [42]; let span = values.AsSpan(); return span.Prefix(count).Count(); } export func Main(): i32 { return 42; }"
+            |> Pipeline.value
+
+        let cleanupTarget = ready.Functions |> List.find _.IsCleanup |> _.FunctionId
+
+        let cleanupCalls blocks start =
+            let rec count visiting blockId =
+                if Set.contains blockId visiting then
+                    0
+                else
+                    let block = Map.find blockId blocks
+
+                    let here =
+                        block.Instructions
+                        |> List.sumBy (function
+                            | MirEvaluate { Kind = MirCall(target, _) } when target = cleanupTarget -> 1
+                            | _ -> 0)
+
+                    here
+                    + (match block.Terminator with
+                       | Some(MirGoto next) -> count (Set.add blockId visiting) next
+                       | _ -> 0)
+
+            count Set.empty start
+
+        let checkedAccesses =
+            ready.Functions
+            |> List.collect (fun function' ->
+                let blocks =
+                    function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+                function'.Blocks
+                |> List.choose (fun block ->
+                    match block.Terminator with
+                    | Some(MirCheckedBinary(_, operation, _, _, _, panic)) when
+                        operation = MirFixedArrayIndex || operation = MirSpanPrefix
+                        ->
+                        Some(operation, cleanupCalls blocks panic)
+                    | _ -> None))
+
+        Assert.Equal<(MirBinaryOperator * int) list>(
+            [ MirFixedArrayIndex, 1; MirSpanPrefix, 1 ],
+            checkedAccesses |> List.sortBy (fst >> string)
+        )
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``checked Span Prefix preserves its exact source only on success``() =
+        let verified =
+            Helpers.codegenReadySource
+                "module Main; func Prefix(Span[i32] source, usize count): Span[i32] { return source.Prefix(count); } export func Main(): i32 { return 42; }"
+
+        let ready = Pipeline.value verified
+
+        let prefix =
+            ready.Functions
+            |> List.find (fun function' ->
+                function'.Blocks
+                |> List.exists (fun block ->
+                    match block.Terminator with
+                    | Some(MirCheckedBinary(_, MirSpanPrefix, _, _, _, _)) -> true
+                    | _ -> false))
+
+        Assert.Equal<BoundaryRelation list>(
+            [ SharedBorrow({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 0; Path = [] } ])
+              BackedBy({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 0; Path = [] } ]) ],
+            RelationDescriptor.relations prefix.Relations
+        )
+
+        let forge (ready: UncheckedMir) =
+            { ready with
+                Functions =
+                    ready.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> prefix.FunctionId then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Terminator =
+                                                block.Terminator
+                                                |> Option.map (function
+                                                    | MirCheckedBinary(left,
+                                                                       operation,
+                                                                       right,
+                                                                       resultType,
+                                                                       success,
+                                                                       panic) ->
+                                                        MirCheckedBinary(
+                                                            left,
+                                                            operation,
+                                                            right,
+                                                            resultType,
+                                                            panic,
+                                                            success
+                                                        )
+                                                    | terminator -> terminator) }) }) }
+
+        match Pipeline.tryAdmitCodegenReadyUnchecked forge verified with
+        | Error problem -> Assert.DoesNotContain("MIR064", problem)
+        | Ok _ -> failwith "checked result crossed its Panic edge"

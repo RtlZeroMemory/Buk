@@ -26,7 +26,12 @@ type MirTests() =
                         { body with
                             CompilerPrimitive = Some SuspendExecution }) }
 
-        Assert.Equal(Error "HIR055 compiler primitive authority mismatch", Hir.verify builtins forgedHir)
+        let assertPrimitiveAuthorityRejected result =
+            match result with
+            | Error message -> Assert.StartsWith("HIR055", message)
+            | Ok _ -> failwith "forged compiler primitive authority reached verified HIR"
+
+        Hir.verify builtins forgedHir |> assertPrimitiveAuthorityRejected
 
         let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
 
@@ -45,37 +50,63 @@ type MirTests() =
         | Ok _ -> failwith "forged compiler primitive reached specialization"
 
         let package = "trusted_runtime"
-        let declaration = Ffi.trustedFunctionKey package "Trusted.Runtime" "Park"
+
+        let declaration =
+            Ffi.trustedFunctionKey package "Trusted.Runtime" "SuspendExecutionOnce"
 
         let authority =
             Ffi.grantTrusted true package (Map.ofList [ declaration, TrustedSuspendExecution ]) "test receipt"
             |> Helpers.get
 
         let trustedHir =
-            Helpers.parse "module Trusted.Runtime; export trusted func Park(i32 value): i32 { return value; }"
+            Helpers.parse
+                "module Trusted.Runtime; export trusted func SuspendExecutionOnce(i32 value): i32 { return value; }"
             |> Binding.bindPackageModule package None (Some authority) context
             |> Helpers.get
             |> fun bound -> Hir.lower { Module = bound; Main = None }
 
         let trustedBody = trustedHir.Bodies |> List.exactlyOne
 
-        Assert.Equal(
-            Error "HIR055 compiler primitive authority mismatch",
-            Hir.verifyLibrary
-                builtins
-                { trustedHir with
-                    Bodies =
-                        [ { trustedBody with
-                              OwnerTypeId = Some builtins.I32 } ] }
-        )
+        Hir.verifyLibrary
+            builtins
+            { trustedHir with
+                Bodies =
+                    [ { trustedBody with
+                          OwnerTypeId = Some builtins.I32 } ] }
+        |> assertPrimitiveAuthorityRejected
 
-        Assert.Equal(
-            Error "HIR055 compiler primitive authority mismatch",
+        Hir.verifyLibrary
+            builtins
+            { trustedHir with
+                CExports = [ trustedBody.FunctionId, "park" ] }
+        |> assertPrimitiveAuthorityRejected
+
+        let rejectHir transform =
             Hir.verifyLibrary
                 builtins
                 { trustedHir with
-                    CExports = [ trustedBody.FunctionId, "park" ] }
-        )
+                    Bodies = [ transform trustedBody ] }
+            |> assertPrimitiveAuthorityRejected
+
+        rejectHir (fun body -> { body with Parameters = [] })
+
+        rejectHir (fun body ->
+            { body with
+                Parameters = body.Parameters |> List.map (fun parameter -> { parameter with Mode = Take }) })
+
+        rejectHir (fun body -> { body with ResultType = builtins.U32 })
+
+        rejectHir (fun body ->
+            { body with
+                FailureType = Some builtins.I32 })
+
+        rejectHir (fun body -> { body with Pure = false })
+
+        rejectHir (fun body ->
+            { body with
+                Effects = Set.singleton EffectDomain.Io })
+
+        rejectHir (fun body -> { body with Statements = [] })
 
         let trustedGeneric =
             trustedHir
@@ -99,6 +130,34 @@ type MirTests() =
         rejected (fun body ->
             { body with
                 CExports = [ trustedBody.FunctionId, "park" ] })
+
+        rejected (fun body ->
+            { body with
+                Functions = body.Functions |> List.map (fun function' -> { function' with Parameters = [] }) })
+
+        rejected (fun body ->
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            ResultType = builtins.U32 }) })
+
+        rejected (fun body ->
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            FailureType = Some builtins.I32 }) })
+
+        rejected (fun body ->
+            { body with
+                Functions = body.Functions |> List.map (fun function' -> { function' with NoAlloc = false }) })
+
+        rejected (fun body ->
+            { body with
+                Functions = body.Functions |> List.map (fun function' -> { function' with Blocks = [] }) })
 
     [<Fact; Trait("Category", "Callable")>]
     member _.``callable widening cannot invent noalloc``() =
@@ -322,7 +381,7 @@ type MirTests() =
 
         let forgeMirCapture (value: MirValue) =
             match value.Kind with
-            | MirClosedThunk(target, captures, resultType, failureType) ->
+            | MirClosedThunk(target, captures, resultType, failureType, cleanup) ->
                 let captures =
                     captures
                     |> List.map (fun (field, capture) ->
@@ -336,7 +395,7 @@ type MirTests() =
                         | _ -> field, capture)
 
                 { value with
-                    Kind = MirClosedThunk(target, captures, resultType, failureType) }
+                    Kind = MirClosedThunk(target, captures, resultType, failureType, cleanup) }
             | _ -> value
 
         let forgeMir (body: UncheckedMir) =
@@ -358,6 +417,862 @@ type MirTests() =
 
         Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic |> Result.isError)
         Assert.True(mirChanged)
+
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR")>]
+    member _.``CodegenReady authenticates closure environment cleanup plans``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let validReady =
+            Helpers.codegenReadySource
+                "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Alternate(take Resource value) [noalloc, no_panic, no_trap] { value.Close(); return; } func Consume(take Resource value): i32 { let result = value.Value; value.Close(); return result; } export func Main(): i32 { use first = Resource { Value: 20 }; use second = Resource { Value: 22 }; let action: scoped func take(): i32 = [take first, take second] || Consume(take first) + Consume(take second); return action(); }"
+
+        let valid = Pipeline.value validReady
+
+        let captures, cleanup =
+            valid.Functions
+            |> List.collect _.Blocks
+            |> List.collect _.Instructions
+            |> List.pick (function
+                | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, cleanup) }) when
+                    cleanup.Actions.Length > 1
+                    ->
+                    Some(captures, cleanup)
+                | _ -> None)
+
+        let expectedCleanupOrder = captures |> List.map fst |> List.rev
+
+        let actualCleanupOrder =
+            cleanup.Actions
+            |> List.collect (function
+                | MirClosureDeferredThunk(_, captures) ->
+                    captures
+                    |> List.choose (fun (field, mode, _) -> if mode = Take then Some field else None)
+                | MirClosureStaticCleanup(field, _, _)
+                | MirClosureIntrinsicCleanup(field, _, _)
+                | MirClosureCallableCleanup(field, _) -> [ field ])
+
+        Assert.Equal<FieldId list>(expectedCleanupOrder, actualCleanupOrder)
+
+        let mutable changed = false
+
+        let omitCleanup (value: MirValue) =
+            match value.Kind with
+            | MirClosedThunk(target, captures, resultType, failureType, cleanup) when
+                not cleanup.Actions.IsEmpty || not cleanup.Reclaims.IsEmpty
+                ->
+                changed <- true
+
+                { value with
+                    Kind =
+                        MirClosedThunk(
+                            target,
+                            captures,
+                            resultType,
+                            failureType,
+                            { Origins = []
+                              Actions = []
+                              Reclaims = [] }
+                        ) }
+            | _ -> value
+
+        let forged =
+            { valid with
+                Functions =
+                    valid.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirStoreLocal(local, value) ->
+                                                    MirStoreLocal(local, omitCleanup value)
+                                                | instruction -> instruction) }) }) }
+
+        Assert.True(changed)
+
+        match Pipeline.tryAdmitUnchecked builtins forged with
+        | Error problem -> Assert.Contains("MIR079", problem)
+        | Ok _ -> failwith "CodegenReady admitted an omitted closure cleanup plan"
+
+        let mutable reordered = false
+
+        let reorderCleanup (value: MirValue) =
+            match value.Kind with
+            | MirClosedThunk(target, captures, resultType, failureType, cleanup) when cleanup.Actions.Length > 1 ->
+                reordered <- true
+
+                { value with
+                    Kind =
+                        MirClosedThunk(
+                            target,
+                            captures,
+                            resultType,
+                            failureType,
+                            { cleanup with
+                                Actions = List.rev cleanup.Actions }
+                        ) }
+            | _ -> value
+
+        let reorderedBody =
+            { valid with
+                Functions =
+                    valid.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirStoreLocal(local, value) ->
+                                                    MirStoreLocal(local, reorderCleanup value)
+                                                | instruction -> instruction) }) }) }
+
+        Assert.True(reordered)
+        Assert.True(Pipeline.tryAdmitUnchecked builtins reorderedBody |> Result.isError)
+
+        let originalCleanupTarget, cleanupType =
+            valid.Functions
+            |> List.collect _.Blocks
+            |> List.collect _.Instructions
+            |> List.choose (function
+                | MirStoreLocal(_, { Kind = MirClosedThunk(_, _, _, _, cleanup) }) ->
+                    cleanup.Actions
+                    |> List.tryPick (function
+                        | MirClosureStaticCleanup(_, typeId, target) -> Some(target, typeId)
+                        | _ -> None)
+                | _ -> None)
+            |> List.head
+
+        let alternateCleanupTarget =
+            valid.Functions
+            |> List.find (fun function' ->
+                function'.FunctionId <> originalCleanupTarget
+                && function'.Parameters |> List.map _.Mode = [ Take ]
+                && function'.Parameters |> List.map _.Type = [ cleanupType ]
+                && function'.ResultType = builtins.Unit
+                && function'.FailureType.IsNone)
+            |> _.FunctionId
+
+        let forgeCleanupAction rewrite (value: MirValue) =
+            match value.Kind with
+            | MirClosedThunk(target, captures, resultType, failureType, cleanup) ->
+                { value with
+                    Kind =
+                        MirClosedThunk(
+                            target,
+                            captures,
+                            resultType,
+                            failureType,
+                            { cleanup with
+                                Actions = cleanup.Actions |> List.map rewrite }
+                        ) }
+            | _ -> value
+
+        let forgeBody rewrite =
+            { valid with
+                Functions =
+                    valid.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirStoreLocal(local, value) ->
+                                                    MirStoreLocal(local, forgeCleanupAction rewrite value)
+                                                | instruction -> instruction) }) }) }
+
+        let substitutedTarget =
+            forgeBody (function
+                | MirClosureStaticCleanup(field, typeId, target) when target = originalCleanupTarget ->
+                    MirClosureStaticCleanup(field, typeId, alternateCleanupTarget)
+                | action -> action)
+
+        match Pipeline.tryAdmitUnchecked builtins substitutedTarget with
+        | Error problem -> Assert.Contains("MIR079", problem)
+        | Ok _ -> failwith "CodegenReady admitted a same-signature closure cleanup target substitution"
+
+        let coordinatedTargetSubstitution =
+            forgeBody (function
+                | MirClosureStaticCleanup(field, typeId, target) when target = originalCleanupTarget ->
+                    MirClosureStaticCleanup(field, typeId, alternateCleanupTarget)
+                | action -> action)
+
+        let coordinatedTargetSubstitution =
+            { coordinatedTargetSubstitution with
+                Functions =
+                    coordinatedTargetSubstitution.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirStoreLocal(local,
+                                                                ({ Kind = MirClosedThunk(target,
+                                                                                         captures,
+                                                                                         resultType,
+                                                                                         failureType,
+                                                                                         cleanup) } as value)) ->
+                                                    let origins =
+                                                        cleanup.Origins
+                                                        |> List.map (fun (cleanupId, action) ->
+                                                            cleanupId,
+                                                            match action with
+                                                            | MirClosureStaticCleanup(field, typeId, target) when
+                                                                target = originalCleanupTarget
+                                                                ->
+                                                                MirClosureStaticCleanup(
+                                                                    field,
+                                                                    typeId,
+                                                                    alternateCleanupTarget
+                                                                )
+                                                            | other -> other)
+
+                                                    MirStoreLocal(
+                                                        local,
+                                                        { value with
+                                                            Kind =
+                                                                MirClosedThunk(
+                                                                    target,
+                                                                    captures,
+                                                                    resultType,
+                                                                    failureType,
+                                                                    { cleanup with Origins = origins }
+                                                                ) }
+                                                    )
+                                                | instruction -> instruction) }) }) }
+
+        match Pipeline.tryAdmitCodegenReadyUnchecked (fun _ -> coordinatedTargetSubstitution) validReady with
+        | Error problem -> Assert.Contains("MIR063", problem)
+        | Ok _ -> failwith "sealed authority admitted coordinated closure cleanup origin and target forgery"
+
+        let substitutedKind =
+            forgeBody (function
+                | MirClosureStaticCleanup(field, typeId, target) ->
+                    MirClosureDeferredThunk(target, [ field, Take, typeId ])
+                | action -> action)
+
+        match Pipeline.tryAdmitUnchecked builtins substitutedKind with
+        | Error problem -> Assert.Contains("MIR079", problem)
+        | Ok _ -> failwith "CodegenReady admitted a static-to-deferred closure cleanup substitution"
+
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
+    member _.``implicit closure captures beneath await are rewritten to thunk parameters``() =
+        Helpers.codegenReadySource
+            "module Main; interface Waiter { func Wait(self, i32 value): i32 suspends always [pure, noalloc, no_panic, no_trap]; } type Work = scoped func take(): i32 suspends; func Run[T](T waiter): i32 requires T: Waiter { let captured = 42; let action: Work = || await T.Wait(waiter, captured); return await action(); } export func Main(): i32 { return 42; }"
+        |> Pipeline.value
+        |> ignore
+
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
+    member _.``CodegenReady rejects captured closure environments outside frame-backed locals``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let valid =
+            Helpers.codegenReadySource
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter): i32 { let captured = 41; let action: scoped func(): i32 = [captured] || captured; let resumed = await waiter.Wait(); return action() + resumed; } export func Main(): i32 { return 42; }"
+            |> Pipeline.value
+
+        let capturedClosure =
+            valid.Functions
+            |> List.collect _.Blocks
+            |> List.collect _.Instructions
+            |> List.pick (function
+                | MirStoreLocal(_, ({ Kind = MirClosedThunk(_, captures, _, _, _) } as value)) when not captures.IsEmpty ->
+                    Some value
+                | _ -> None)
+
+        let expectAsyncRejection description rewrite =
+            let forged = rewrite valid
+
+            match Pipeline.tryAdmitUnchecked builtins forged with
+            | Error problem -> Assert.Contains("MIR051", problem)
+            | Ok _ -> failwith $"CodegenReady admitted captured closure environment through {description}"
+
+        expectAsyncRejection "a nested fixed-array value" (fun body ->
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirStoreLocal(local,
+                                                                ({ Kind = MirClosedThunk(_, captures, _, _, _) } as value)) when
+                                                    not captures.IsEmpty
+                                                    ->
+                                                    MirStoreLocal(
+                                                        local,
+                                                        { Kind = MirFixedArrayValue [ value ]
+                                                          Type = value.Type }
+                                                    )
+                                                | instruction -> instruction) }) }) })
+
+        expectAsyncRejection "a field store" (fun body ->
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirStoreLocal(local,
+                                                                ({ Kind = MirClosedThunk(_, captures, _, _, _) } as value)) when
+                                                    not captures.IsEmpty
+                                                    ->
+                                                    MirStoreField(local, [], value)
+                                                | instruction -> instruction) }) }) })
+
+        expectAsyncRejection "a terminator return" (fun body ->
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if
+                            function'.Execution = Suspending
+                            && (function'.Blocks
+                                |> List.exists (fun block ->
+                                    block.Instructions
+                                    |> List.exists (function
+                                        | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
+                                            not captures.IsEmpty
+                                        | _ -> false)))
+                        then
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.mapi (fun index block ->
+                                        if index = 0 then
+                                            { block with
+                                                Terminator = Some(MirReturn capturedClosure) }
+                                        else
+                                            block) }
+                        else
+                            function') })
+
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
+    member _.``captured closures used by immediate Direct calls remain valid in suspending bodies``() =
+        Helpers.codegenReadySource
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Apply(func action(): i32): i32 { return action(); } func Run(erased Waiter waiter): i32 { let captured = 20; let before = Apply([captured] || captured); let resumed = await waiter.Wait(); return before + Apply([captured] || captured + 22) + resumed - 42; } export func Main(): i32 { return 42; }"
+        |> ignore
+
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Async")>]
+    member _.``async frame rejects conflicting retained closure layouts``() =
+        let admitted =
+            Helpers.codegenReadySource
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter): i32 { let captured = 41; let action: scoped func(): i32 = [captured] || captured; let resumed = await waiter.Wait(); return action() + resumed; } export func Main(): i32 { return 42; }"
+
+        let ready = Pipeline.value admitted
+        let builtins = Pipeline.builtins admitted
+
+        let run =
+            ready.Functions
+            |> List.find (fun function' ->
+                function'.Blocks
+                |> List.exists (fun block ->
+                    block.Instructions
+                    |> List.exists (function
+                        | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) -> not captures.IsEmpty
+                        | _ -> false)))
+
+        let forged =
+            { run with
+                Blocks =
+                    run.Blocks
+                    |> List.map (fun block ->
+                        { block with
+                            Instructions =
+                                block.Instructions
+                                |> List.collect (function
+                                    | MirStoreLocal(local,
+                                                    ({ Kind = MirClosedThunk(target,
+                                                                             (field, capture) :: captures,
+                                                                             resultType,
+                                                                             failureType,
+                                                                             cleanup) } as stored)) ->
+                                        let conflicting =
+                                            { stored with
+                                                Kind =
+                                                    MirClosedThunk(
+                                                        target,
+                                                        (field, { capture with Type = builtins.I64 }) :: captures,
+                                                        resultType,
+                                                        failureType,
+                                                        cleanup
+                                                    ) }
+
+                                        [ MirStoreLocal(local, stored); MirStoreLocal(local, conflicting) ]
+                                    | instruction -> [ instruction ]) }) }
+
+        let forgedReady =
+            { ready with
+                Functions =
+                    ready.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId = forged.FunctionId then
+                            forged
+                        else
+                            function') }
+
+        match Pipeline.tryAdmitUnchecked builtins forgedReady with
+        | Error problem -> Assert.Contains("MIR051", problem)
+        | Ok _ -> failwith "CodegenReady admitted conflicting retained closure layouts"
+
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "Async"); Trait("Category", "Cleanup")>]
+    member _.``sealed authority authenticates exact async cancellation cleanup and reclaim plans``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Alternate(take Resource value) [noalloc, no_panic, no_trap] { value.Close(); return; } func Consume(take Box[i32] box): i32 { return 1; } func Run(erased Waiter waiter, in: Allocator storage): i32 fails AllocError { use firstResource = Resource { Value: 1 }; use secondResource = Resource { Value: 2 }; let firstBox = Box[i32].Create(20); let secondBox = Box[i32].Create(22); let resumed = await waiter.Wait(); firstResource.Close(); secondResource.Close(); return Consume(take firstBox) + Consume(take secondBox) + resumed; } export func Main(): i32 { return 42; }"
+
+        let body = Pipeline.value ready
+
+        let target, plan =
+            body.Functions
+            |> List.pick (fun function' ->
+                function'.Frame
+                |> Option.bind (fun frame ->
+                    frame.AwaitPoints
+                    |> List.tryPick (fun point ->
+                        if
+                            point.Cancellation.Actions.Length >= 2
+                            && point.Cancellation.Reclaims.Length >= 2
+                        then
+                            Some(function'.FunctionId, point.Cancellation)
+                        else
+                            None)))
+
+        let originalCleanupTarget, cleanupType =
+            plan.Actions
+            |> List.pick (function
+                | MirStaticCleanup(_, typeId, cleanup) -> Some(cleanup, typeId)
+                | _ -> None)
+
+        let alternateCleanupTarget =
+            body.Functions
+            |> List.find (fun function' ->
+                function'.FunctionId <> originalCleanupTarget
+                && (function'.Parameters |> List.map _.Mode) = [ Take ]
+                && (function'.Parameters |> List.map _.Type) = [ cleanupType ]
+                && function'.ResultType = (Pipeline.builtins ready).Unit
+                && function'.FailureType.IsNone)
+            |> _.FunctionId
+
+        let forge rewrite =
+            fun (current: UncheckedMir) ->
+                { current with
+                    Functions =
+                        current.Functions
+                        |> List.map (fun function' ->
+                            if function'.FunctionId <> target then
+                                function'
+                            else
+                                { function' with
+                                    Frame =
+                                        function'.Frame
+                                        |> Option.map (fun frame ->
+                                            { AwaitPoints =
+                                                frame.AwaitPoints
+                                                |> List.map (fun point ->
+                                                    { point with
+                                                        Cancellation = rewrite point.Cancellation
+                                                        InvokeCancellation =
+                                                            point.InvokeCancellation |> Option.map rewrite }) })
+                                    Blocks =
+                                        function'.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Instructions =
+                                                    block.Instructions
+                                                    |> List.map (function
+                                                        | MirSuspendPoint(point,
+                                                                          invoke,
+                                                                          live,
+                                                                          pending,
+                                                                          cancellation,
+                                                                          invokeCancellation) ->
+                                                            MirSuspendPoint(
+                                                                point,
+                                                                invoke,
+                                                                live,
+                                                                pending,
+                                                                rewrite cancellation,
+                                                                invokeCancellation |> Option.map rewrite
+                                                            )
+                                                        | instruction -> instruction) }) }) }
+
+        let exactRejection description rewrite =
+            match Pipeline.tryAdmitCodegenReadyUnchecked (forge rewrite) ready with
+            | Error problem -> Assert.Contains("MIR063", problem)
+            | Ok _ -> failwith $"sealed authority admitted {description} cancellation forgery"
+
+        exactRejection "omitted cleanup" (fun current ->
+            { current with
+                Origins = []
+                Actions = [] })
+
+        exactRejection "extra cleanup" (fun current ->
+            let _, action = current.Origins.Head
+
+            let extraId =
+                current.Origins
+                |> List.choose (function
+                    | MirRegisteredCleanup cleanupId, _ -> Some(CleanupId.value cleanupId)
+                    | _ -> None)
+                |> List.append [ 0 ]
+                |> List.max
+                |> fun value -> MirRegisteredCleanup(CleanupId.create (value + 1000000))
+
+            { current with
+                Origins = current.Origins @ [ extraId, action ]
+                Actions = current.Actions @ [ action ] })
+
+        exactRejection "reordered cleanup" (fun current ->
+            { current with
+                Origins = List.rev current.Origins
+                Actions = List.rev current.Actions })
+
+        exactRejection "same-signature cleanup target substitution" (fun current ->
+            let replace =
+                function
+                | MirStaticCleanup(local, typeId, cleanup) when cleanup = originalCleanupTarget ->
+                    MirStaticCleanup(local, typeId, alternateCleanupTarget)
+                | action -> action
+
+            { current with
+                Origins =
+                    current.Origins
+                    |> List.map (fun (cleanupId, action) -> cleanupId, replace action)
+                Actions = current.Actions |> List.map replace })
+
+        exactRejection "omitted storage reclaim" (fun current ->
+            { current with
+                ReclaimOrigins = []
+                Reclaims = [] })
+
+        exactRejection "extra storage reclaim" (fun current ->
+            { current with
+                ReclaimOrigins = current.ReclaimOrigins @ [ current.ReclaimOrigins.Head ]
+                Reclaims = current.Reclaims @ [ current.Reclaims.Head ] })
+
+        exactRejection "reordered storage reclaim" (fun current ->
+            { current with
+                ReclaimOrigins = List.rev current.ReclaimOrigins
+                Reclaims = List.rev current.Reclaims })
+
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "Async"); Trait("Category", "Cleanup")>]
+    member _.``async precommit rollback authenticates distinct same-type ownership sites``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } interface Waiter { func Wait(self, take Resource first, take Resource second): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter, take Resource first, take Resource second): i32 { return await waiter.Wait(take first, take second); } export func Main(): i32 { return 42; }"
+
+        let body = Pipeline.value ready
+
+        let target, plan =
+            body.Functions
+            |> List.pick (fun function' ->
+                function'.Frame
+                |> Option.bind (fun frame ->
+                    frame.AwaitPoints
+                    |> List.tryPick (fun point ->
+                        let canonical =
+                            point.Cancellation.Origins
+                            |> List.choose (function
+                                | MirCanonicalLocalCleanup(local, typeId), action -> Some(local, typeId, action)
+                                | _ -> None)
+
+                        if canonical.Length = 2 then
+                            Some(function'.FunctionId, point.Cancellation)
+                        else
+                            None)))
+
+        let forge rewrite =
+            fun (current: UncheckedMir) ->
+                { current with
+                    Functions =
+                        current.Functions
+                        |> List.map (fun function' ->
+                            if function'.FunctionId <> target then
+                                function'
+                            else
+                                { function' with
+                                    Frame =
+                                        function'.Frame
+                                        |> Option.map (fun frame ->
+                                            { AwaitPoints =
+                                                frame.AwaitPoints
+                                                |> List.map (fun point ->
+                                                    { point with
+                                                        Cancellation = rewrite point.Cancellation }) })
+                                    Blocks =
+                                        function'.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Instructions =
+                                                    block.Instructions
+                                                    |> List.map (function
+                                                        | MirSuspendPoint(point,
+                                                                          invoke,
+                                                                          live,
+                                                                          pending,
+                                                                          cancellation,
+                                                                          invokeCancellation) ->
+                                                            MirSuspendPoint(
+                                                                point,
+                                                                invoke,
+                                                                live,
+                                                                pending,
+                                                                rewrite cancellation,
+                                                                invokeCancellation
+                                                            )
+                                                        | instruction -> instruction) }) }) }
+
+        let reject description rewrite =
+            match Pipeline.tryAdmitCodegenReadyUnchecked (forge rewrite) ready with
+            | Error problem -> Assert.Contains("MIR063", problem)
+            | Ok _ -> failwith $"sealed authority admitted {description} canonical rollback forgery"
+
+        let canonical =
+            plan.Origins
+            |> List.choose (function
+                | MirCanonicalLocalCleanup(local, typeId), action -> Some(local, typeId, action)
+                | _ -> None)
+
+        Assert.Equal(2, canonical.Length)
+        Assert.Equal(2, canonical |> List.map (fun (local, _, _) -> local) |> Set.ofList |> Set.count)
+
+        let rollbackType = canonical.Head |> fun (_, typeId, _) -> typeId
+
+        let expectedRollbackOrder =
+            body.Functions
+            |> List.find (fun function' -> function'.FunctionId = target)
+            |> _.Parameters
+            |> List.choose (fun parameter ->
+                if parameter.Mode = Take && parameter.Type = rollbackType then
+                    Some parameter.LocalId
+                else
+                    None)
+            |> List.rev
+
+        Assert.Equal<LocalId list>(expectedRollbackOrder, canonical |> List.map (fun (local, _, _) -> local))
+
+        reject "wrong ownership site" (fun current ->
+            let local, typeId, _ = canonical.Head
+
+            let replacement =
+                MirCanonicalLocalCleanup(LocalId.create (LocalId.value local + 1000000), typeId)
+
+            { current with
+                Origins =
+                    current.Origins
+                    |> List.map (fun (origin, action) ->
+                        match origin with
+                        | MirCanonicalLocalCleanup(actual, _) when actual = local -> replacement, action
+                        | _ -> origin, action) })
+
+        reject "duplicated same-type ownership site" (fun current ->
+            let firstOrigin, _ =
+                current.Origins
+                |> List.find (
+                    fst
+                    >> function
+                        | MirCanonicalLocalCleanup _ -> true
+                        | _ -> false
+                )
+
+            { current with
+                Origins =
+                    current.Origins
+                    |> List.map (fun (origin, action) ->
+                        match origin with
+                        | MirCanonicalLocalCleanup _ -> firstOrigin, action
+                        | _ -> origin, action) })
+
+        reject "swapped ownership-site actions" (fun current ->
+            let canonicalActions =
+                current.Origins
+                |> List.choose (function
+                    | MirCanonicalLocalCleanup _, action -> Some action
+                    | _ -> None)
+                |> List.rev
+
+            let mutable index = 0
+
+            { current with
+                Origins =
+                    current.Origins
+                    |> List.map (fun (origin, action) ->
+                        match origin with
+                        | MirCanonicalLocalCleanup _ ->
+                            let replacement = canonicalActions[index]
+                            index <- index + 1
+                            origin, replacement
+                        | _ -> origin, action) })
+
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "Async"); Trait("Category", "Cleanup")>]
+    member _.``async precommit rollback authenticates a field-qualified ownership place``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } struct Holder { Resource Value; } interface Waiter { func Wait(self, take Resource value): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter, take Holder holder): i32 { return await waiter.Wait(take holder.Value); } export func Main(): i32 { return 42; }"
+
+        let body = Pipeline.value ready
+
+        let target, place =
+            body.Functions
+            |> List.pick (fun function' ->
+                function'.Frame
+                |> Option.bind (fun frame ->
+                    frame.AwaitPoints
+                    |> List.tryPick (fun point ->
+                        point.Cancellation.Origins
+                        |> List.tryPick (function
+                            | MirCanonicalPlaceCleanup place, MirStaticPlaceCleanup(actionPlace, _) when
+                                place = actionPlace
+                                ->
+                                Some(function'.FunctionId, place)
+                            | _ -> None))))
+
+        Assert.Single(place.FieldPath) |> ignore
+
+        let forge rewrite =
+            fun (current: UncheckedMir) ->
+                let rewritePlan (plan: MirCancellationPlan) =
+                    { plan with
+                        Origins =
+                            plan.Origins
+                            |> List.map (fun (origin, action) ->
+                                match origin, action with
+                                | MirCanonicalPlaceCleanup actual, MirStaticPlaceCleanup(actionPlace, cleanup) when
+                                    actual = place && actionPlace = place
+                                    ->
+                                    let replacement = rewrite place
+                                    MirCanonicalPlaceCleanup replacement, MirStaticPlaceCleanup(replacement, cleanup)
+                                | _ -> origin, action)
+                        Actions =
+                            plan.Actions
+                            |> List.map (function
+                                | MirStaticPlaceCleanup(actual, cleanup) when actual = place ->
+                                    MirStaticPlaceCleanup(rewrite place, cleanup)
+                                | action -> action) }
+
+                { current with
+                    Functions =
+                        current.Functions
+                        |> List.map (fun function' ->
+                            if function'.FunctionId <> target then
+                                function'
+                            else
+                                { function' with
+                                    Frame =
+                                        function'.Frame
+                                        |> Option.map (fun frame ->
+                                            { AwaitPoints =
+                                                frame.AwaitPoints
+                                                |> List.map (fun point ->
+                                                    { point with
+                                                        Cancellation = rewritePlan point.Cancellation
+                                                        InvokeCancellation =
+                                                            point.InvokeCancellation |> Option.map rewritePlan }) })
+                                    Blocks =
+                                        function'.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Instructions =
+                                                    block.Instructions
+                                                    |> List.map (function
+                                                        | MirSuspendPoint(point,
+                                                                          invoke,
+                                                                          live,
+                                                                          pending,
+                                                                          cancellation,
+                                                                          invokeCancellation) ->
+                                                            MirSuspendPoint(
+                                                                point,
+                                                                invoke,
+                                                                live,
+                                                                pending,
+                                                                rewritePlan cancellation,
+                                                                invokeCancellation |> Option.map rewritePlan
+                                                            )
+                                                        | instruction -> instruction) }) }) }
+
+        let reject description rewrite =
+            match Pipeline.tryAdmitCodegenReadyUnchecked (forge rewrite) ready with
+            | Error problem -> Assert.Contains("MIR063", problem)
+            | Ok _ -> failwith $"sealed authority admitted a forged rollback {description}"
+
+        reject "field path" (fun current ->
+            let owner, field = current.FieldPath.Head
+
+            { current with
+                FieldPath = [ owner, FieldId.create (FieldId.value field + 1000000) ] })
+
+        reject "field type" (fun current ->
+            { current with
+                Type = TypeId.create (TypeId.value current.Type + 1000000) })
+
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "Async"); Trait("Category", "Cleanup")>]
+    member _.``async precommit rollback authenticates a field-qualified storage reclaim``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; struct Holder { List[i32] Value; } interface Waiter { func Wait(self, take List[i32] value): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter, take Holder holder): i32 { return await waiter.Wait(take holder.Value); } export func Main(): i32 { return 42; }"
+
+        let body = Pipeline.value ready
+
+        let reclaim =
+            body.Functions
+            |> List.pick (fun function' ->
+                function'.Frame
+                |> Option.bind (fun frame ->
+                    frame.AwaitPoints
+                    |> List.tryPick (fun point ->
+                        point.Cancellation.Reclaims
+                        |> List.tryFind (fun place -> not place.FieldPath.IsEmpty))))
+
+        Assert.Single(reclaim.FieldPath) |> ignore
+
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "Async"); Trait("Category", "Cleanup")>]
+    member _.``partial move with an owned sibling is rejected before rollback planning``() =
+        let context = Helpers.semanticContext ()
+
+        let result =
+            Helpers.parse
+                "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } struct Holder { Resource First; Resource Second; } interface Waiter { func Wait(self, take Resource value): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(erased Waiter waiter, take Holder holder): i32 { return await waiter.Wait(take holder.First); } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+
+        match result with
+        | Error diagnostics ->
+            Assert.True(
+                diagnostics
+                |> List.exists (fun diagnostic ->
+                    diagnostic.Id = "SEM124"
+                    && diagnostic.Message = "field transfer requires consuming its single-field owner")
+            )
+        | Ok _ -> failwith "partial move with an owned sibling reached rollback planning"
 
     [<Fact; Trait("Category", "Callable"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``noalloc bodies cannot hide indirect allocation``() =

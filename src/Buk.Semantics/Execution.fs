@@ -18,6 +18,10 @@ type AwaitViability =
     | AwaitRetained
     | AwaitImpossible
 
+type AwaitSite =
+    | ExplicitAwait
+    | AwaitForProtocol of FunctionId
+
 type ExecutionEquation =
     { FunctionId: FunctionId
       Ceiling: ExecutionCeiling

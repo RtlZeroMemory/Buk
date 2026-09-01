@@ -10,37 +10,61 @@ BlockingExecutor, and deterministic select. There is no universal
 Task/Future/Poll/Pin.
 
 `RuntimeHost.Run` is the production generative containment boundary. It takes
-explicit RuntimeConfig, IO authority, worker/queue capacity, storage, and a
+explicit RuntimeConfig, bounded frame/queue capacity, storage, and a
 nonescaping one-shot callback; owned server state may transfer in, while no
-Runtime[C] or domain-bearing value escapes. The fake
-boundary supplies that same Runtime[C] with its FakeMonotonicClock[C].
-The host captures `Discharge[RuntimeHost.Body[C,R,E]]` (and the fake
-equivalent): startup failure before invocation uses it, while invocation
+Runtime[C] or domain-bearing value escapes.
+Executable `Main` must be Direct after specialization. It calls RuntimeHost to
+run genuinely suspending work; process startup never supplies an implicit host,
+frame pool, queue, or storage policy.
+The host captures `Discharge[RuntimeHostBody[C,R,E]]`: startup failure before invocation uses it, while invocation
 commits the callable owner. The no-op is inferred only for an
 obligation-free environment.
-`RuntimeConfig.Create` rejects zero/unsupported worker or queue capacity.
-RuntimeRunError keeps pre-callback allocation/platform startup failure distinct
-from Body(E) and a cleanup-complete Panicked(PanicReport); fake startup uses the
-same allocation/config path. Trap terminates the fatal domain instead of
-becoming RuntimeRunError.
+`RuntimeConfig.Create` rejects zero/unsupported worker, queue, frame, or
+per-frame byte capacity. It also rejects queue capacity below frame capacity
+and a `frameBytes` stride that is not a multiple of the admitted 16-byte frame
+alignment. Slice 4 admits at most 1,048,576 queue entries, frame slots, and
+bytes per frame.
+It also requires a nonzero continuation `frameCapacity` and `frameBytes`
+ceiling. These are distinct from runnable queue capacity: frame capacity bounds
+simultaneously live stackless computations, while frame bytes bounds each
+compiler-laid-out continuation. Queue capacity must be at least frame capacity,
+which makes the one-ready-entry-per-live-frame invariant sufficient to prevent
+a lost wakeup. Slice 4 admits exactly one runtime worker; broader worker topology
+belongs to Runtime core.
+RuntimeRunError keeps pre-callback allocation failure distinct
+from Body(E), a cleanup-complete runtime Capacity outcome, and a cleanup-complete
+Panicked(i32). The current panic payload is the admitted native report code; a
+richer panic-report owner is not part of Slice 4. The
+Capacity outcome distinguishes exhausted frame slots from a continuation larger
+than `frameBytes`. RuntimeHost requests cancellation, drains all active frames,
+and runs their ordinary cleanup before returning it. Trap terminates the fatal
+domain instead of becoming RuntimeRunError.
+
+Before invoking the body, RuntimeHost allocates one checked block containing the
+entire aligned `frameCapacity * frameBytes` pool followed by
+`queueCapacity * pointerBytes` ready-queue storage from the caller-selected
+`in:` storage. Size overflow or allocator failure is
+`RuntimeRunError.Start(AllocError)`.
+Suspension never allocates: every state machine occupies one pool slot until it
+is terminal, and rescheduling reuses that slot. There is no hidden System
+fallback or retained native stack.
 
 ```buk
 union ServerRunError
 {
-    Io(IoOpenError),
     Config(RuntimeConfigError),
     Runtime(RuntimeRunError[ServeError]),
 }
 
 func RunServer(in: Allocator storage) fails ServerRunError
 {
-    let io = SystemIo.Open() catch { error => fail .Io(error), };
     let config = RuntimeConfig.Create(
-        workers: 4,
+        workers: 1,
         queueCapacity: 1024,
-        io: io,
+        frameCapacity: 1024,
+        frameBytes: 2048,
     ) catch { error => fail .Config(error), };
-    await RuntimeHost.Run(
+    return RuntimeHost.Run(
         config,
         |runtime| await Serve(runtime),
         in: storage,
@@ -325,5 +349,4 @@ packet; a borrowed formatting expression cannot cross await.
 
 Every runtime mutex, channel, semaphore, signal, select, and operation timeout
 uses the Runtime's MonotonicClock domain. Duration overloads capture a deadline
-at operation start. FakeMonotonicClock drives deterministic cancellation-race
-tests; synchronization never consults SystemClock or a local zone.
+at operation start. Synchronization never consults SystemClock or a local zone.

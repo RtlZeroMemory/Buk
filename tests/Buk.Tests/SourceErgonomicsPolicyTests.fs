@@ -55,7 +55,7 @@ type SourceErgonomicsPolicyTests() =
         |> List.filter File.Exists
         |> assertNoMatch
             "ordinary callback parameters must use declaration-shaped syntax"
-            @"\b(?:change\s+)?scoped\s+(?:nonblocking\s+)?func(?:\s+(?:change|take))?\b"
+            @"(?:\(|,)\s*(?:change\s+)?scoped\s+(?:nonblocking\s+)?func(?:\s+(?:change|take))?\b"
 
     [<Fact>]
     member _.``try owns Result consumption in first party source``() =

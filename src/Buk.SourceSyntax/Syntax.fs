@@ -340,7 +340,8 @@ type AssociatedRelationSyntax =
       Range: TextRange }
 
 type InterfaceSyntax =
-    { ExportKeyword: Token option
+    { Attributes: Token list
+      ExportKeyword: Token option
       Name: Token option
       GenericParameters: GenericParameterSyntax list
       Constraints: ConstraintSyntax list
@@ -2227,12 +2228,6 @@ module Parser =
                     false
 
             if not view && at InterfaceKeyword then
-                if not attributes.IsEmpty then
-                    diagnostics.Add
-                        { Id = "SYN082"
-                          Range = attributes.Head.Range
-                          Message = "attributes are only valid on types and functions" }
-
                 advance () |> ignore
                 let name = expect "SYN065" Identifier "expected interface name"
                 let genericParameters = parseGenericParameters ()
@@ -2273,7 +2268,8 @@ module Parser =
                 expect "SYN069" RightBrace "expected '}' after interface" |> ignore
 
                 interfaces.Add
-                    { ExportKeyword = exportKeyword
+                    { Attributes = attributes
+                      ExportKeyword = exportKeyword
                       Name = name
                       GenericParameters = genericParameters
                       Constraints = constraints

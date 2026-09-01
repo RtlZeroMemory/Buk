@@ -97,23 +97,25 @@ module internal Provenance =
         let successors (terminator: MirTerminator option) =
             match terminator with
             | Some(MirInvoke(_, _, success, failure))
-            | Some(MirInterfaceInvoke(_, _, _, _, success, failure))
+            | Some(MirInterfaceInvoke(_, _, _, _, success, failure, _))
             | Some(MirBoxCreate(_, _, _, success, failure))
             | Some(MirSystemBoxAllocate(_, _, _, success, failure))
             | Some(MirListReserve(_, _, success, failure))
             | Some(MirSystemListReserve(_, _, success, failure))
             | Some(MirSmallListAdd(_, _, success, failure))
             | Some(MirSmallListSet(_, _, _, success, failure))
-            | Some(MirCheckedBinary(_, _, _, success, failure))
+            | Some(MirCheckedBinary(_, _, _, _, success, failure))
             | Some(MirCheckedRefCount(_, _, _, success, failure))
             | Some(MirTryResult(_, _, success, _, failure)) -> [ success; failure ]
             | Some(MirInvokePanic(_, _, success, panic))
-            | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic)) -> [ success; panic ]
+            | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic, _)) -> [ success; panic ]
             | Some(MirInvokeFailurePanic(_, _, success, failure, panic))
-            | Some(MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic)) -> [ success; failure; panic ]
+            | Some(MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic, _)) ->
+                [ success; failure; panic ]
             | Some(MirCallableInvoke(_, _, success, failure, panic)) ->
                 success :: (Option.toList failure @ Option.toList panic)
             | Some(MirInvokeNoPanic(_, _, success))
+            | Some(MirInterfaceInvokeNoPanic(_, _, _, _, success, _))
             | Some(MirGoto success) -> [ success ]
             | Some(MirBranch(_, yes, no)) -> [ yes; no ]
             | _ -> []
@@ -308,11 +310,11 @@ module internal Provenance =
                             Some "MIR083 raw reconstruction is missing extent"
                         | _ -> validateMany [ pointer; count ]
                     | MirCall(_, values)
-                    | MirInterfaceCall(_, _, _, values)
+                    | MirInterfaceCall(_, _, _, values, _)
                     | MirSumCase(_, _, values)
                     | MirAtomicOperation(_, values)
                     | MirFixedArrayValue values -> validateMany values
-                    | MirClosedThunk(_, captures, _, _)
+                    | MirClosedThunk(_, captures, _, _, _)
                     | MirProduct(_, captures) -> captures |> List.map snd |> validateMany
                     | MirTransfer(_, _, nested)
                     | MirPass(_, _, _, _, nested)
@@ -440,16 +442,17 @@ module internal Provenance =
                     | Some(MirInvokeNoPanic(_, values, _))
                     | Some(MirInvokePanic(_, values, _, _))
                     | Some(MirInvokeFailurePanic(_, values, _, _, _))
-                    | Some(MirInterfaceInvoke(_, _, _, values, _, _))
-                    | Some(MirInterfaceInvokePanic(_, _, _, values, _, _))
-                    | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _))
+                    | Some(MirInterfaceInvoke(_, _, _, values, _, _, _))
+                    | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
+                    | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
+                    | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
                     | Some(MirBoxCreate(_, _, values, _, _))
                     | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values
                     | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
                     | Some(MirListReserve(left, right, _, _))
                     | Some(MirSystemListReserve(left, right, _, _))
                     | Some(MirSmallListAdd(left, right, _, _))
-                    | Some(MirCheckedBinary(left, _, right, _, _)) -> [ left; right ]
+                    | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
                     | Some(MirCheckedRefCount(_, value, _, _, _)) -> [ value ]
                     | Some(MirSmallListSet(first, second, third, _, _)) -> [ first; second; third ]
                     | _ -> []

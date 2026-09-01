@@ -334,8 +334,11 @@ type BorrowRelationTests() =
           DisjointLoans = []
           SharedStrongClaims = []
           SharedLoanBackings = []
+          LoanCarriers = []
           CrossingEvidence = []
           CrossingDemands = []
+          SuspensionResumePolicy = SameExecutionContextSameNativeThread
+          SuspensionDemands = []
           Backings = backings
           PlaceBackings = placeBackings
           Invalidations = invalidations
@@ -343,6 +346,23 @@ type BorrowRelationTests() =
           Marks = []
           BackingsAfterMarks = []
           Rewinds = [] }
+
+    let codegenReadySource source =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        source
+        |> Helpers.parse
+        |> Binding.bindModule context
+        |> Result.bind (EntryPoint.validateExecutable builtins)
+        |> Result.mapError (sprintf "%A")
+        |> Result.map Hir.lower
+        |> Result.bind (Hir.verify builtins)
+        |> Result.map (Pipeline.lower builtins)
+        |> Result.bind Pipeline.instantiate
+        |> Result.bind Pipeline.specialize
+        |> Result.bind Pipeline.primitive
+        |> Result.bind Pipeline.codegenReady
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``crossing evidence is closed and requirements fail closed``() =
@@ -708,6 +728,118 @@ type BorrowRelationTests() =
                 | ConflictingAccess _ -> true
                 | _ -> false
         )
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Async")>]
+    member _.``suspension requires a live retained Shared backing``() =
+        let owner = place 1 []
+        let viewCarrier = place 2 []
+        let backingLoan = loan 1
+        let backing = BackingId.create 9
+        let at = point 1
+
+        let relationInput =
+            { input
+                  [ 0; 1; 2 ]
+                  [ 0, 1; 1, 2 ]
+                  [ { Loan = backingLoan
+                      Origin = origin 1
+                      Place = owner
+                      Kind = BackingLoan
+                      Point = point 0 } ]
+                  [ backingLoan, point 2 ]
+                  []
+                  []
+                  []
+                  []
+                  []
+                  [] with
+                SharedLoanBackings = [ backingLoan, backing ]
+                LoanCarriers = [ backingLoan, viewCarrier ]
+                SuspensionDemands =
+                    [ { Point = at
+                        Place = viewCarrier
+                        Requirement = RetainedSharedBackingRequirement } ] }
+
+        let claim discharged =
+            { Claim = SharedClaimId.create 1
+              Backing = backing
+              Place = owner
+              CreatedAt = point 0
+              DischargedAt = discharged |> Option.map point }
+
+        let retained =
+            Relations.solve
+                { relationInput with
+                    SharedStrongClaims = [ claim None ] }
+
+        Assert.Empty retained.Errors
+
+        let released =
+            Relations.solve
+                { relationInput with
+                    SharedStrongClaims = [ claim (Some 0) ] }
+
+        Assert.Contains(MissingRetainedSuspensionBacking(at, viewCarrier), released.Errors)
+
+        let raw =
+            Relations.solve
+                { relationInput with
+                    SharedStrongClaims = []
+                    SharedLoanBackings = [] }
+
+        Assert.Contains(MissingRetainedSuspensionBacking(at, viewCarrier), raw.Errors)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Async")>]
+    member _.``same context same native thread suspension preserves local affinity``() =
+        let local = place 1 []
+        let at = point 0
+
+        let relationInput =
+            { input [ 0 ] [] [] [] [] [] [] [] [] [] with
+                SuspensionDemands =
+                    [ { Point = at
+                        Place = local
+                        Requirement = ContextRequirement NoSendRequired }
+                      { Point = at
+                        Place = local
+                        Requirement = ContextRequirement ThreadLocalRequired } ] }
+
+        Assert.Empty((Relations.solve relationInput).Errors)
+
+        let migrating =
+            Relations.solve
+                { relationInput with
+                    SuspensionResumePolicy = MayRelocateExecutionContext }
+
+        Assert.Contains(UnsatisfiedSuspensionContext(at, local, NoSendRequired), migrating.Errors)
+        Assert.Contains(UnsatisfiedSuspensionContext(at, local, ThreadLocalRequired), migrating.Errors)
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Async")>]
+    member _.``Shared Get view crosses suspension while its strong claim remains live``() =
+        let source =
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } struct Cell { i32 Value; } func Cross(Shared[Cell] owner, erased Waiter waiter): i32 { let borrowed = owner.Get(); let waited = await waiter.Wait(); return borrowed.Value + waited; } export func Main(): i32 { return 42; }"
+
+        match codegenReadySource source with
+        | Ok _ -> ()
+        | Error problem -> failwithf "retained Shared backing failed suspension proof: %s" problem
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Async")>]
+    member _.``raw fixed frame span cannot cross suspension``() =
+        let source =
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Cross([i32; 1] values, erased Waiter waiter): usize { let span = values.AsSpan(); let waited = await waiter.Wait(); return span.Count(); } export func Main(): i32 { return 42; }"
+
+        match codegenReadySource source with
+        | Error problem -> Assert.StartsWith("MIR052 local #", problem)
+        | Ok _ -> failwith "raw fixed-frame Span crossed suspension"
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Async")>]
+    member _.``released Shared claim cannot authorize a live view across suspension``() =
+        let source =
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } struct Cell { i32 Value; } func Cross(take Shared[Cell] owner, erased Waiter waiter): i32 { let borrowed = owner.Get(); owner.Release(); let waited = await waiter.Wait(); return borrowed.Value + waited; } export func Main(): i32 { return 42; }"
+
+        match codegenReadySource source with
+        | Error problem -> Assert.True(problem.StartsWith("MIR052 local #") || problem.StartsWith("MIR061"), problem)
+        | Ok _ -> failwith "released Shared claim authorized a live view across suspension"
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``sum payload loans permit dead strong updates and reject live transitions``() =

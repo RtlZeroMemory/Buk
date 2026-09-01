@@ -28,6 +28,7 @@ type PlannedTypeRepresentation =
     | PlannedBoxOwner
     | PlannedListOwner
     | PlannedErasedInterface
+    | PlannedCallable
 
 type PlannedTypeLayout =
     { TypeId: TypeId
@@ -444,7 +445,7 @@ module Abi =
                         | MirShared payload
                         | MirWeak payload -> PlannedAddress payload, 8
                         | MirErasedInterface _ -> PlannedErasedInterface, 16
-                        | MirCallable _ -> PlannedErasedInterface, 16
+                        | MirCallable _ -> PlannedCallable, 24
                         | MirView payload
                         | MirMutView payload -> PlannedAddress payload, 8
                         | MirSpan payload
@@ -719,13 +720,13 @@ module Abi =
         let rec uses cleanupJoin (value: MirValue) =
             let current =
                 match value.Kind with
-                | MirUnary(MirThreadSpawn _, ({ Kind = MirClosedThunk(_, _, resultType, failureType) } as work)) ->
+                | MirUnary(MirThreadSpawn _, ({ Kind = MirClosedThunk(_, _, resultType, failureType, _) } as work)) ->
                     [ NativeSpawnUse(value.Type, work.Type, resultType, failureType) ]
                 | MirUnary(MirThreadSpawn _, _) -> [ InvalidNativeThreadUse ]
                 | MirUnary(MirThreadJoin _, handle) -> [ NativeJoinUse(handle.Type, value.Type, cleanupJoin) ]
                 | MirBinary(scope,
                             MirThreadScopeSpawn _,
-                            ({ Kind = MirClosedThunk(_, _, resultType, failureType) } as work)) ->
+                            ({ Kind = MirClosedThunk(_, _, resultType, failureType, _) } as work)) ->
                     [ NativeScopeSpawnUse(scope.Type, value.Type, work.Type, resultType, failureType) ]
                 | MirBinary(_, MirThreadScopeSpawn _, _) -> [ InvalidNativeThreadUse ]
                 | _ -> []
@@ -736,12 +737,12 @@ module Abi =
             current
             @ (match value.Kind with
                | MirCall(_, values)
-               | MirInterfaceCall(_, _, _, values)
+               | MirInterfaceCall(_, _, _, values, _)
                | MirAtomicOperation(_, values)
                | MirFixedArrayValue values
                | MirSumCase(_, _, values) -> many values
                | MirCallableCall(callable, values) -> many (callable :: values)
-               | MirClosedThunk(_, captures, _, _)
+               | MirClosedThunk(_, captures, _, _, _)
                | MirProduct(_, captures) -> captures |> List.map snd |> many
                | MirTransfer(_, _, nested)
                | MirPass(_, _, _, _, nested)
@@ -780,9 +781,10 @@ module Abi =
                     | Some(MirInvokeNoPanic(_, values, _))
                     | Some(MirInvokePanic(_, values, _, _))
                     | Some(MirInvokeFailurePanic(_, values, _, _, _))
-                    | Some(MirInterfaceInvoke(_, _, _, values, _, _))
-                    | Some(MirInterfaceInvokePanic(_, _, _, values, _, _))
-                    | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _))
+                    | Some(MirInterfaceInvoke(_, _, _, values, _, _, _))
+                    | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
+                    | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
+                    | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
                     | Some(MirBoxCreate(_, _, values, _, _))
                     | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values |> List.collect (uses cleanupJoin)
                     | Some(MirCallableInvoke(callable, values, _, _, _)) ->
@@ -790,7 +792,7 @@ module Abi =
                     | Some(MirListReserve(left, right, _, _))
                     | Some(MirSystemListReserve(left, right, _, _))
                     | Some(MirSmallListAdd(left, right, _, _))
-                    | Some(MirCheckedBinary(left, _, right, _, _)) ->
+                    | Some(MirCheckedBinary(left, _, right, _, _, _)) ->
                         [ left; right ] |> List.collect (uses cleanupJoin)
                     | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                         [ receiver; index; value ] |> List.collect (uses cleanupJoin)

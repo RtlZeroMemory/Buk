@@ -4,6 +4,7 @@ open System
 open System.Collections.Generic
 open System.IO
 open Buk.Base
+open Buk.Compiler
 open Buk.Mir
 open Buk.Semantics
 open Buk.SourceSyntax
@@ -11,6 +12,75 @@ open Xunit
 
 [<Trait("Category", "Async")>]
 type AsyncExecutionTests() =
+    [<Fact>]
+    member _.``DriveExecution header contract is exact``() =
+        let typeId value = TypeId.create value
+
+        let canonical =
+            { GenericArity = 3
+              OwnerType = None
+              IsCleanup = false
+              HasReceiver = false
+              UnsafeCallerObligation = false
+              CExported = false
+              ParameterRoles = [ Ordinary; Ordinary; Ordinary; Ordinary; StorageDestination ]
+              ParameterModes = [ Look; Look; Take; Look; Look ]
+              ParameterTypes = [ 1..5 ] |> List.map typeId
+              ResultType = typeId 6
+              FailureType = Some(typeId 7)
+              Pure = false
+              NoAlloc = false
+              NonBlocking = false
+              Effects = EffectDomain.all |> List.map fst |> Set.ofList
+              Blocking = BlockingUnknown
+              ActualExecution = Direct
+              PublishedExecution = Selectable
+              HasBody = true }
+
+        Assert.True(CompilerPrimitiveContract.validDriveExecution canonical)
+        Assert.False(CompilerPrimitiveContract.validDriveExecution { canonical with GenericArity = 4 })
+        Assert.False(CompilerPrimitiveContract.validDriveExecution { canonical with Pure = true })
+
+        Assert.False(
+            CompilerPrimitiveContract.validDriveExecution
+                { canonical with
+                    ParameterRoles = [ Ordinary; Ordinary; Ordinary; Ordinary; Ordinary ] }
+        )
+
+        Assert.False(CompilerPrimitiveContract.validDriveExecution { canonical with HasBody = false })
+
+    [<Fact>]
+    member _.``DriveExecution rejects a malformed trusted source contract``() =
+        let context = SemanticContext.create ()
+        let builtins = SemanticContext.builtins context
+        let authorityKey = Ffi.trustedFunctionKey "model" "Main" "Drive"
+
+        let authority =
+            Ffi.grantTrusted
+                true
+                "model"
+                (Map.ofList [ authorityKey, TrustedDriveExecution ])
+                "hostile DriveExecution contract test"
+            |> Helpers.get
+
+        let bound =
+            Text.admit
+                (SourceFileId.create 817)
+                (System.Text.Encoding.UTF8.GetBytes
+                    "module Main; @trusted(drive-execution) func Drive[T](i32 value): i32 suspends { return value; } export func Main(): i32 { return 42; }")
+            |> Helpers.get
+            |> Parser.parse
+            |> Binding.bindPackageModule "model" None (Some authority) context
+
+        match bound with
+        | Error diagnostics -> Assert.NotEmpty diagnostics
+        | Ok bound ->
+            let hir = EntryPoint.validateExecutable builtins bound |> Helpers.get |> Hir.lower
+
+            match Hir.verify builtins hir with
+            | Error problem -> Assert.StartsWith("HIR055", problem)
+            | Ok _ -> failwith "malformed DriveExecution trusted source reached verified HIR"
+
     [<Fact>]
     member _.``execution inference is deterministic across recursion and imports``() =
         let direct, recursive, imported =
@@ -65,6 +135,34 @@ type AsyncExecutionTests() =
         Assert.DoesNotContain("SwitchToThread", artifact.LlvmText)
         Assert.False(File.Exists(Path.Combine(root, "out", "Buk.Std.Runtime.obj")))
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact>]
+    member _.``genuinely suspending Main requires an explicit RuntimeHost``() =
+        let context = Helpers.semanticContext ()
+
+        let bound =
+            Helpers.parse "module Main; export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let suspending =
+            { bound with
+                Functions =
+                    bound.Functions
+                    |> List.map (fun function' ->
+                        if function'.Name = "Main" then
+                            { function' with
+                                ActualExecution = Suspending }
+                        else
+                            function') }
+
+        match EntryPoint.validateExecutable (Helpers.builtins context) suspending with
+        | Error diagnostics ->
+            Assert.True(
+                diagnostics
+                |> List.exists (fun (diagnostic: Diagnostic) -> diagnostic.Id = "SEM316")
+            )
+        | Ok _ -> failwith "suspending Main bypassed RuntimeHost"
 
         match
             Helpers.bind
@@ -124,7 +222,49 @@ type AsyncExecutionTests() =
                                 { template.Body with
                                     ActualExecution = Direct } }) }
 
-        Assert.Equal(Error "HIR054 invalid execution metadata", Hir.verify builtins forged)
+        match Hir.verify builtins forged with
+        | Error problem -> Assert.StartsWith("HIR054 invalid execution metadata", problem)
+        | Ok _ -> failwith "forged execution metadata reached verified HIR"
+
+    [<Fact>]
+    member _.``HIR rejects a forged await-for protocol marker outside its loop``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse "module Main; func Value(): i32 { return 42; } export func Main(): i32 { return Value(); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let target =
+            hir.Bodies
+            |> List.find (fun function' -> function'.FunctionId <> hir.MainFunctionId.Value)
+            |> _.FunctionId
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> hir.MainFunctionId.Value then
+                            function'
+                        else
+                            { function' with
+                                Statements =
+                                    function'.Statements
+                                    |> List.map (function
+                                        | HirReturn(local, value, origin) ->
+                                            HirReturn(
+                                                local,
+                                                { value with
+                                                    Kind = HirAwait(AwaitForProtocol target, value) },
+                                                origin
+                                            )
+                                        | statement -> statement) }) }
+
+        Assert.Equal(Error "HIR082 invalid await execution contract", Hir.verify builtins forged)
 
     [<Fact>]
     member _.``generic Selectable call specializes to Direct without suspension machinery``() =
@@ -142,6 +282,54 @@ type AsyncExecutionTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact>]
+    member _.``callable execution inference fails closed for function-address ingress``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.parse
+                "module Main; type Work = scoped func(): i32 suspends; type Runner = scoped func(Work): i32 suspends; func Value(): i32 suspends { return 42; } func Apply(Work action): i32 { return await action(); } export func Main(): i32 { let indirect: Runner = Apply; let work: Work = Value; return await indirect(work); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        match generic |> Pipeline.instantiate |> Result.bind Pipeline.specialize with
+        | Error message -> Assert.StartsWith("MIR051 unresolved Selectable execution", message)
+        | Ok _ -> failwith "function-address ingress fabricated an exact callable execution"
+
+    [<Fact>]
+    member _.``CodegenReady rejects unresolved Selectable dispatch after runtime erasure``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; func Value(): i32 { return 42; } export func Main(): i32 { return Value(); }"
+
+        let body = Pipeline.value ready
+
+        let target =
+            body.Functions
+            |> List.find (fun function' -> function'.FunctionId <> body.MainFunctionId.Value)
+
+        let forged =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId = target.FunctionId then
+                            { function' with
+                                Execution = Selectable
+                                PublishedExecution = Selectable }
+                        else
+                            function') }
+
+        match Pipeline.tryAdmitUnchecked (Pipeline.builtins ready) forged with
+        | Error problem -> Assert.Equal("MIR051 invalid async phase metadata", problem)
+        | Ok _ -> failwith "unresolved Selectable dispatch reached runtime-erased codegen"
 
     [<Fact>]
     member _.``NoSuspend value live across await is rejected``() =
@@ -169,7 +357,7 @@ type AsyncExecutionTests() =
     member _.``CodegenReady rejects forged async frame metadata``() =
         let ready =
             Helpers.codegenReadySource
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(erased Waiter waiter): i32 { return await waiter.Wait(); } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(erased Waiter waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return 42; }"
 
         let forged =
             let body = Pipeline.value ready
@@ -186,12 +374,145 @@ type AsyncExecutionTests() =
                                         { frame with
                                             AwaitPoints =
                                                 frame.AwaitPoints
-                                                |> List.map (fun point -> { point with LiveLocals = [] }) } }
+                                                |> List.map (fun point -> { point with InvokeBlockId = None }) } }
                         | _ -> function') }
 
         match Pipeline.tryAdmitUnchecked (Pipeline.builtins ready) forged with
         | Error problem -> Assert.Equal("MIR051 invalid async phase metadata", problem)
         | Ok _ -> failwith "forged async frame metadata reached LLVM"
+
+    [<Fact>]
+    member _.``CodegenReady rejects missing duplicate and stale suspension snapshots``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Pause(erased Waiter waiter): i32 { use resource = Resource { Value: 42 }; let resumed = await waiter.Wait(); resource.Close(); return resumed; } export func Main(): i32 { return 42; }"
+
+        let body = Pipeline.value ready
+
+        let target =
+            body.Functions
+            |> List.find (fun function' ->
+                function'.Frame |> Option.exists (fun frame -> not frame.AwaitPoints.IsEmpty))
+
+        let rewriteTarget rewrite =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> target.FunctionId then
+                            function'
+                        else
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions = rewrite block.Instructions }) }) }
+
+        let reject expected description forged =
+            match Pipeline.tryAdmitUnchecked (Pipeline.builtins ready) forged with
+            | Error problem -> Assert.StartsWith(expected, problem)
+            | Ok _ -> failwith $"CodegenReady admitted {description} suspension snapshot metadata"
+
+        reject
+            "MIR051"
+            "missing"
+            (rewriteTarget (
+                List.filter (function
+                    | MirSuspendPoint _ -> false
+                    | _ -> true)
+            ))
+
+        reject
+            "MIR051"
+            "duplicate"
+            (rewriteTarget (
+                List.collect (function
+                    | MirSuspendPoint _ as point -> [ point; point ]
+                    | instruction -> [ instruction ])
+            ))
+
+        reject
+            "MIR051"
+            "stale"
+            (rewriteTarget (
+                List.collect (function
+                    | MirSuspendPoint(point, invoke, live, pending, cancellation, invokeCancellation) ->
+                        [ MirSuspendPoint(
+                              point,
+                              invoke,
+                              live,
+                              pending,
+                              { cancellation with
+                                  Origins = []
+                                  Actions = [] },
+                              invokeCancellation
+                          ) ]
+                    | instruction -> [ instruction ])
+            ))
+
+    [<Fact>]
+    member _.``CodegenReady rejects duplicated async frame locals``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(erased Waiter waiter): i32 { let live = 1; let resumed = await waiter.Wait(); return live + resumed; } export func Main(): i32 { return 42; }"
+
+        let body = Pipeline.value ready
+
+        let target =
+            body.Functions
+            |> List.find (fun function' ->
+                function'.Frame |> Option.exists (fun frame -> not frame.AwaitPoints.IsEmpty))
+
+        let point = target.Frame.Value.AwaitPoints.Head
+        let local = point.LiveLocals.Head
+
+        let forged =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        if function'.FunctionId <> target.FunctionId then
+                            function'
+                        else
+                            { function' with
+                                Frame =
+                                    function'.Frame
+                                    |> Option.map (fun frame ->
+                                        { AwaitPoints =
+                                            frame.AwaitPoints
+                                            |> List.map (fun current ->
+                                                if current.Point = point.Point then
+                                                    { current with
+                                                        LiveLocals = local :: current.LiveLocals }
+                                                else
+                                                    current) })
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.map (function
+                                                    | MirSuspendPoint(id,
+                                                                      invoke,
+                                                                      live,
+                                                                      pending,
+                                                                      cancellation,
+                                                                      invokeCancellation) when id = point.Point ->
+                                                        MirSuspendPoint(
+                                                            id,
+                                                            invoke,
+                                                            local :: live,
+                                                            pending,
+                                                            cancellation,
+                                                            invokeCancellation
+                                                        )
+                                                    | instruction -> instruction) }) }) }
+
+        match Pipeline.tryAdmitUnchecked (Pipeline.builtins ready) forged with
+        | Error problem -> Assert.Equal("MIR051 invalid async phase metadata", problem)
+        | Ok _ -> failwith "duplicated async frame local reached LLVM"
 
     [<Fact>]
     member _.``await for uses Iterator Next and erases for Direct producers``() =
@@ -211,44 +532,33 @@ type AsyncExecutionTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact>]
-    member _.``execution contracts survive a source-free dependency chain``() =
-        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+    member _.``await for does not authorize an unrelated Direct call named Next``() =
+        let source =
+            "module Main; union Option[T] { None, Some(T) } func Next(): i32 { return 7; } export func Main(): i32 { let values: [i32; 1] = [42]; var answer = 0; await for value in values { answer = await Next(); } return answer; }"
 
-        let root =
-            Path.Combine(repository, "artifacts", "tests", "buk-async-chain-" + Guid.NewGuid().ToString("N"))
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM231")
+        | Ok _ -> failwith "await-for authorized an unrelated Direct function by name"
 
-        let package (name: string) (source: string) (manifest: string) =
-            let directory = Path.Combine(root, name)
-            Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
-            File.WriteAllText(Path.Combine(directory, "src", "main.buk"), source)
-            File.WriteAllText(Path.Combine(directory, "buk.toml"), manifest)
-            directory
+    [<Fact>]
+    member _.``NoSuspend fixed-array payload live across await is rejected``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
 
-        let first =
-            package
-                "first"
-                "module Async.First; export func Value(): i32 suspends { return 42; }"
-                "[package]\nname = \"async-first\"\nkind = \"library\"\nroot = \"src\"\n"
-
-        let second =
-            package
-                "second"
-                "module Async.Second; import Async.First.{Value}; export func Forward(): i32 suspends { return await Value(); }"
-                "[package]\nname = \"async-second\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nfirst = { path = \"../first\" }\n"
-
-        let third =
-            package
-                "third"
-                "module Main; import Async.Second.{Forward}; export func Main(): i32 { return await Forward(); }"
-                "[package]\nname = \"async-third\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nsecond = { path = \"../second\" }\n"
-
-        let artifact =
-            Buk.Compiler.Service.build (Path.Combine(third, "buk.toml")) (Path.Combine(root, "out"))
+        let generic =
+            Helpers.parse
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { i32 Value; } func Cross([Guard; 1] guards, erased Waiter waiter): i32 { return guards[0].Value + await waiter.Wait(); } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
 
-        Assert.True(Directory.Exists first)
-        Assert.True(Directory.Exists second)
-        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        match generic |> Pipeline.instantiate |> Result.bind Pipeline.specialize with
+        | Error message -> Assert.StartsWith("MIR052 local #", message)
+        | Ok _ -> failwith "NoSuspend fixed-array payload crossed await"
 
     [<Fact; Trait("Category", "Async"); Trait("Category", "Projection"); Trait("Category", "SourceErgonomics")>]
     member _.``generative call sites remint private domains through projection``() =
@@ -272,7 +582,7 @@ type AsyncExecutionTests() =
 
         File.WriteAllText(
             Path.Combine(first, "src", "main.buk"),
-            "module Generative.First; import Std.Runtime.{RuntimeConfig, RuntimeConfigError, RuntimeHost}; func Run(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 4); return await RuntimeHost.Run(config, |runtime| 42); } export func Hosted(): i32 { return (await Run()) catch { _ => 0, }; }"
+            "module Generative.First; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](Runtime[C] runtime): i32 fails i32 { return 42; } export func Hosted(in: Allocator storage): i32 { let config = Config(); return RuntimeHost.Run[_,i32,i32](config, |runtime| Body(runtime), in: storage) catch { _ => 0, }; }"
         )
 
         File.WriteAllText(
@@ -282,7 +592,7 @@ type AsyncExecutionTests() =
 
         File.WriteAllText(
             Path.Combine(second, "src", "main.buk"),
-            "module Main; import Generative.First.{Hosted}; export func Main(): i32 { return await Hosted(); }"
+            "module Main; import Generative.First.{Hosted}; export func Main(in: Allocator storage): i32 { return Hosted(in: storage); }"
         )
 
         Buk.Compiler.Service.grantResolvedAuthority (Path.Combine(second, "buk.toml")) Helpers.runtimeAuthorityPackages
@@ -296,70 +606,7 @@ type AsyncExecutionTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact>]
-    member _.``closed Scope work survives generic source-free projection``() =
-        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
-
-        let root =
-            Path.Combine(repository, "artifacts", "tests", "buk-async-scope-chain-" + Guid.NewGuid().ToString("N"))
-
-        let runtime = Path.Combine(repository, "lib", "Std.Runtime")
-
-        let package (name: string) (source: string) (dependencies: string) =
-            let directory = Path.Combine(root, name)
-            Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
-            File.WriteAllText(Path.Combine(directory, "src", "main.buk"), source)
-
-            File.WriteAllText(
-                Path.Combine(directory, "buk.toml"),
-                $"[package]\nname = \"{name}\"\nkind = \"library\"\nroot = \"src\"\n{dependencies}"
-            )
-
-            directory
-
-        let first =
-            let directory = Path.Combine(root, "first")
-            let runtimePath = Path.GetRelativePath(directory, runtime).Replace('\\', '/')
-
-            package
-                "first"
-                "module Async.First; import Std.Runtime.{Scope, ScopePolicy}; func Anchor(): i32 { return 0; } export func Scoped[T](T ignored): i32 fails i32 { use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1); let result = match scope.Spawn([ignored] || fail 7) { .Started(child) => match await child.Join() { .Failed(error) => error + 35, _ => 0, }, .Capacity(work) => 0, }; use outcome = await scope.Finish(); return result; }"
-                $"[dependencies]\nruntime = {{ path = \"{runtimePath}\" }}\n"
-
-        let second =
-            package
-                "second"
-                "module Async.Second; import Async.First.{Scoped}; export func Forward(): i32 fails i32 { return await Scoped[i32](0); }"
-                "[dependencies]\nfirst = { path = \"../first\" }\n"
-
-        let third = Path.Combine(root, "third")
-        Directory.CreateDirectory(Path.Combine(third, "src")) |> ignore
-
-        File.WriteAllText(
-            Path.Combine(third, "buk.toml"),
-            "[package]\nname = \"third\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nsecond = { path = \"../second\" }\n"
-        )
-
-        File.WriteAllText(
-            Path.Combine(third, "src", "main.buk"),
-            "module Main; import Async.Second.{Forward}; export func Main(): i32 { return (await Forward()) catch { error => error, }; }"
-        )
-
-        let artifact =
-            Buk.Compiler.Service.grantResolvedAuthority
-                (Path.Combine(third, "buk.toml"))
-                Helpers.runtimeAuthorityPackages
-            |> Helpers.get
-            |> ignore
-
-            Buk.Compiler.Service.build (Path.Combine(third, "buk.toml")) (Path.Combine(root, "out"))
-            |> Helpers.get
-
-        Assert.True(Directory.Exists first)
-        Assert.True(Directory.Exists second)
-        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-
-    [<Fact>]
-    member _.``Std Runtime suspension uses the native scheduling package``() =
+    member _.``Std Runtime resumes repeatedly across native queue wrap``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
         let root =
@@ -379,7 +626,7 @@ type AsyncExecutionTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeConfigError, RuntimeHost}; func Serve[C](Runtime[C] runtime): i32 { let deadline = runtime.Deadline(0); if runtime.DeadlineReached(deadline) { return 42; } return 0; } func Hosted(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 4); return await RuntimeHost.Run(config, |runtime| Serve(runtime)); } export func Main(): i32 { return (await Hosted()) catch { _ => 0, }; }"
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; } func Step[C](Runtime[C] runtime, i32 value): i32 { await runtime.Yield(); return value; } func Serve[C](Runtime[C] runtime): i32 fails i32 { let first = await Step(runtime, 1); let second = await Step(runtime, 2); let third = await Step(runtime, 3); let fourth = await Step(runtime, 4); let fifth = await Step(runtime, 5); let sixth = await Step(runtime, 6); let seventh = await Step(runtime, 7); let eighth = await Step(runtime, 14); return first + second + third + fourth + fifth + sixth + seventh + eighth; } export func Main(in: Allocator storage): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }"
         )
 
         let artifact =
@@ -392,27 +639,19 @@ type AsyncExecutionTests() =
             Buk.Compiler.Service.build (Path.Combine(root, "buk.toml")) output
             |> Helpers.get
 
-        let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
-
-        let schedulingObject =
-            File.ReadAllBytes(Path.Combine(output, "Buk.Std.Sys.Scheduling" + extension))
-
-        Assert.Contains(
-            (if OperatingSystem.IsWindows() then
-                 "SwitchToThread"
-             else
-                 "sched_yield"),
-            System.Text.Encoding.ASCII.GetString schedulingObject
-        )
-
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact>]
-    member _.``Scope owns closed one-shot work and joins it natively``() =
+    member _.``Std Runtime reports exact frame exhaustion before queue wrap``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
         let root =
-            Path.Combine(repository, "artifacts", "tests", "buk-scope-" + System.Guid.NewGuid().ToString("N"))
+            Path.Combine(
+                repository,
+                "artifacts",
+                "tests",
+                "buk-runtime-capacity-" + System.Guid.NewGuid().ToString("N")
+            )
 
         let output = Path.Combine(root, "out")
 
@@ -423,21 +662,19 @@ type AsyncExecutionTests() =
 
         File.WriteAllText(
             Path.Combine(root, "buk.toml"),
-            $"[package]\nname = \"scope-test\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nruntime = {{ path = \"{runtime}\" }}\n"
+            $"[package]\nname = \"runtime-capacity-test\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nruntime = {{ path = \"{runtime}\" }}\n"
         )
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Runtime.{ChildOutcome, Scope, ScopePolicy}; func Run(): i32 { use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1); let captured = 42; let value = match scope.Spawn(|| captured) { .Started(child) => match await child.Join() { .Completed(result) => result, _ => 0, }, .Capacity(work) => 0, }; use outcome = await scope.Finish(); let ignored = outcome.Count(); return value; } export func Main(): i32 { return await Run(); }"
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Step[C](Runtime[C] runtime): i32 { await runtime.Yield(); return 0; } func Serve[C](Runtime[C] runtime): i32 fails i32 { return await Step(runtime); } func Recover(take RuntimeRunError[i32] error): i32 { return match error { .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, }, _ => 0, }; } export func Main(in: Allocator storage): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { error => Recover(take error), }; }"
         )
 
-        let artifact =
-            Buk.Compiler.Service.grantResolvedAuthority
-                (Path.Combine(root, "buk.toml"))
-                Helpers.runtimeAuthorityPackages
-            |> Helpers.get
-            |> ignore
+        Buk.Compiler.Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.runtimeAuthorityPackages
+        |> Helpers.get
+        |> ignore
 
+        let artifact =
             Buk.Compiler.Service.build (Path.Combine(root, "buk.toml")) output
             |> Helpers.get
 

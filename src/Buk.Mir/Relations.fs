@@ -129,6 +129,21 @@ type CrossingDemand =
       Place: Place
       Fact: CrossingFact }
 
+type SuspensionRequirement =
+    | NoSuspendRequirement
+    | RetainedSharedBackingRequirement
+    | ContextRequirement of CrossingFact
+
+type SuspensionResumePolicy =
+    | SameExecutionContextSameNativeThread
+    | SameExecutionContextMayChangeNativeThread
+    | MayRelocateExecutionContext
+
+type SuspensionDemand =
+    { Point: PointId
+      Place: Place
+      Requirement: SuspensionRequirement }
+
 type RelationInput =
     { Points: PointId list
       Edges: (PointId * PointId) list
@@ -141,8 +156,11 @@ type RelationInput =
       DisjointLoans: (LoanId * LoanId) list
       SharedStrongClaims: SharedStrongClaim list
       SharedLoanBackings: (LoanId * BackingId) list
+      LoanCarriers: (LoanId * Place) list
       CrossingEvidence: CrossingEvidence list
       CrossingDemands: CrossingDemand list
+      SuspensionResumePolicy: SuspensionResumePolicy
+      SuspensionDemands: SuspensionDemand list
       Backings: Backing list
       PlaceBackings: (Place * BackingId) list
       Invalidations: BackingInvalidation list
@@ -176,6 +194,9 @@ type RelationError =
     | InvalidCrossingPoint of PointId
     | ContradictoryCrossingEvidence of Place
     | UnsatisfiedCrossingDemand of PointId * Place * CrossingFact
+    | NoSuspendAcrossSuspension of PointId * Place
+    | MissingRetainedSuspensionBacking of PointId * Place
+    | UnsatisfiedSuspensionContext of PointId * Place * CrossingFact
     | InvalidatedLiveBacking of PointId * LoanId * BackingId
 
 type RelationSolution =
@@ -559,6 +580,61 @@ module Relations =
                     claimState[point] <- atPoint
                     claimOut[point] <- afterPoint
                     claimsChanged <- true
+
+        let carriersByLoan =
+            input.LoanCarriers
+            |> List.groupBy fst
+            |> List.map (fun (loan, carriers) -> loan, carriers |> List.map snd |> List.distinct)
+            |> Map.ofList
+
+        input.LoanCarriers
+        |> List.iter (fun (loan, _) ->
+            if not (allLoanIds.Contains loan) then
+                errors.Add(UnknownLoan loan))
+
+        let liveStrongClaim backing point =
+            match claimState.TryGetValue point with
+            | true, liveClaims ->
+                sharedClaims
+                |> List.exists (fun claim -> claim.Backing = backing && liveClaims.Contains claim.Claim)
+            | _ -> false
+
+        input.SuspensionDemands
+        |> List.iter (fun demand ->
+            if not (points.Contains demand.Point) then
+                errors.Add(InvalidCrossingPoint demand.Point)
+            else
+                match demand.Requirement with
+                | NoSuspendRequirement -> errors.Add(NoSuspendAcrossSuspension(demand.Point, demand.Place))
+                | ContextRequirement fact ->
+                    let satisfied =
+                        match input.SuspensionResumePolicy, fact with
+                        | SameExecutionContextSameNativeThread, (NoSendRequired | ThreadLocalRequired) -> true
+                        | SameExecutionContextMayChangeNativeThread, NoSendRequired -> true
+                        | MayRelocateExecutionContext, SendRequired -> true
+                        | _, (ShareRequired | SyncRequired | StableAddressRequired) -> true
+                        | _ -> false
+
+                    if not satisfied then
+                        errors.Add(UnsatisfiedSuspensionContext(demand.Point, demand.Place, fact))
+                | RetainedSharedBackingRequirement ->
+                    let retained =
+                        orderedLoans
+                        |> List.exists (fun loan ->
+                            match kinds.TryGetValue loan, live.TryGetValue loan with
+                            | (true, (BackingLoan, _)), (true, livePoints) when livePoints.Contains demand.Point ->
+                                let carriesDemand =
+                                    Map.tryFind loan carriersByLoan
+                                    |> Option.defaultValue []
+                                    |> List.exists (placeOverlaps demand.Place)
+
+                                carriesDemand
+                                && (Map.tryFind loan sharedLoanBackings
+                                    |> Option.exists (fun backing -> liveStrongClaim backing demand.Point))
+                            | _ -> false)
+
+                    if not retained then
+                        errors.Add(MissingRetainedSuspensionBacking(demand.Point, demand.Place)))
 
         let releaseHasSurvivingClaim loan (access: Access) =
             match Map.tryFind loan sharedLoanBackings, claimState.TryGetValue access.Point with

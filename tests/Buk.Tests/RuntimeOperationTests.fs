@@ -1,8 +1,10 @@
 namespace Buk.Tests
 
 open System
+open System.Diagnostics
 open System.IO
 open Buk.Compiler
+open Buk.Project
 open Xunit
 
 [<Trait("Category", "Async")>]
@@ -16,11 +18,14 @@ type RuntimeOperationTests() =
         let runtime =
             Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Runtime")).Replace('\\', '/')
 
+        let memory =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Memory")).Replace('\\', '/')
+
         Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
 
         File.WriteAllText(
             Path.Combine(root, "buk.toml"),
-            $"[package]\nname = \"{name}\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nruntime = {{ path = \"{runtime}\" }}\n"
+            $"[package]\nname = \"{name}\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nruntime = {{ path = \"{runtime}\" }}\nmemory = {{ path = \"{memory}\" }}\n"
         )
 
         File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
@@ -34,60 +39,250 @@ type RuntimeOperationTests() =
     let buildAndRun name source =
         build name source |> Helpers.get |> _.ExecutablePath |> Helpers.run
 
+    let emitLlvm name (source: string) =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", name + "-" + Guid.NewGuid().ToString("N"))
+
+        let runtime =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Runtime")).Replace('\\', '/')
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+        let manifest = Path.Combine(root, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            $"[package]\nname = \"{name}\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nruntime = {{ path = \"{runtime}\" }}\n"
+        )
+
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
+
+        Service.grantResolvedAuthority manifest Helpers.runtimeAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        Service.emitLlvm manifest |> Helpers.get
+
+    let buildAndRunWithNative name (source: string) (nativeSource: string) =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", name + "-" + Guid.NewGuid().ToString("N"))
+
+        let sourceRoot = Path.Combine(root, "src")
+        let vendor = Path.Combine(root, "vendor")
+        let output = Path.Combine(root, "out")
+        Directory.CreateDirectory sourceRoot |> ignore
+        Directory.CreateDirectory vendor |> ignore
+
+        let target = Target.admittedHost () |> Helpers.get
+
+        let objectName =
+            if OperatingSystem.IsWindows() then
+                "runtime.obj"
+            else
+                "runtime.o"
+
+        let cSource = Path.Combine(vendor, "runtime.c")
+        let cObject = Path.Combine(vendor, objectName)
+
+        let nativeSource =
+            if
+                OperatingSystem.IsLinux()
+                && nativeSource.Contains("HeapAlloc(", StringComparison.Ordinal)
+            then
+                """#define align(value) aligned(value)
+#define __declspec(attribute) __attribute__((attribute))
+"""
+                + nativeSource
+                + """
+
+__attribute__((visibility("hidden"))) void* malloc(unsigned long bytes) {
+    return HeapAlloc(GetProcessHeap(), 0, (SIZE_T)bytes);
+}
+
+__attribute__((visibility("hidden"))) void* realloc(void* value, unsigned long bytes) {
+    return HeapReAlloc(GetProcessHeap(), 0, value, (SIZE_T)bytes);
+}
+
+__attribute__((visibility("hidden"))) void free(void* value) {
+    if (!HeapFree(GetProcessHeap(), 0, value)) __builtin_trap();
+}
+"""
+            else
+                nativeSource
+
+        File.WriteAllText(cSource, nativeSource)
+
+        let start =
+            ProcessStartInfo(
+                Helpers.executableOnPath (if OperatingSystem.IsWindows() then "clang.exe" else "clang"),
+                UseShellExecute = false,
+                RedirectStandardError = true
+            )
+
+        for argument in [ $"--target={target.Triple}"; "-c"; cSource; "-o"; cObject ] do
+            start.ArgumentList.Add argument
+
+        use compiler = Process.Start start
+        let error = compiler.StandardError.ReadToEnd()
+        compiler.WaitForExit()
+        Assert.True(compiler.ExitCode = 0, error)
+
+        let runtime =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Runtime")).Replace('\\', '/')
+
+        let memory =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Memory")).Replace('\\', '/')
+
+        File.WriteAllText(Path.Combine(sourceRoot, "main.buk"), source)
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            $"""[package]
+name = "{name}"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+
+[dependencies]
+runtime = {{ path = "{runtime}" }}
+memory = {{ path = "{memory}" }}
+
+[unsafe]
+reasons = "strict"
+raw_ffi = "audited"
+raw_ffi_modules = ["Main"]
+
+[native.test]
+headers = []
+include_roots = []
+defines = []
+clang_options = []
+treaties = []
+
+[native.test.targets."{target.Triple}"]
+order = [{{ input = "runtime" }}]
+
+[native.test.targets."{target.Triple}".inputs.runtime]
+kind = "object-file"
+path = "vendor/{objectName}"
+"""
+        )
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) (name :: Helpers.runtimeAuthorityPackages)
+        |> Helpers.get
+        |> ignore
+
+        Service.build (Path.Combine(root, "buk.toml")) output
+        |> Helpers.get
+        |> _.ExecutablePath
+        |> Helpers.run
+
     [<Fact>]
-    member _.``Runtime producer completion drains to the terminal value``() =
+    member _.``dead pre-await locals do not inflate runtime frames``() =
         let result =
             buildAndRun
-                "operation-terminal"
-                "module Main; import Std.Runtime.{ExternalCompleter}; export func Main(): i32 { use producer = ExternalCompleter[i32].Create(); use operation = producer.Complete(42); return match await operation.CancelAndDrain() { .Completed(value) => value, .Cancelled(_) => 0, }; }"
+                "runtime-frame-liveness"
+                "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 512) catch { _ => trap, }; } func Body[C](Runtime[C] runtime): i32 { let first: [u8; 128] = [1; 128]; let second: [u8; 128] = [2; 128]; let third: [u8; 128] = [3; 128]; let fourth: [u8; 128] = [4; 128]; let fifth: [u8; 128] = [5; 128]; let sixth: [u8; 128] = [6; 128]; let seventh: [u8; 128] = [7; 128]; let eighth: [u8; 128] = [8; 128]; let before = first[0] + second[0] + third[0] + fourth[0] + fifth[0] + sixth[0] + seventh[0] + eighth[0]; if before == 36 { } else { return 0; } await runtime.Yield(); return 42; } export func Main(in: Allocator storage): i32 { let config = Config(); return RuntimeHost.Run[_,i32,i32](config, |runtime| await Body(runtime), in: storage) catch { _ => 0, }; }"
 
         Assert.Equal(42, result)
 
     [<Fact>]
-    member _.``Operation Result completion remains data``() =
+    member _.``Direct RuntimeHost specialization erases scheduler machinery``() =
+        let source =
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](Runtime[C] runtime): i32 fails i32 { fail 7; } func Recover(take RuntimeRunError[i32] error): i32 { return match error { .Body(value) => value + 35, _ => 0, }; } export func Main(in: Allocator storage): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| Body(runtime), in: storage) catch { error => Recover(take error), }; }"
+
+        let llvm = emitLlvm "runtime-host-direct-erasure" source
+
+        Assert.DoesNotContain("runtime_scheduler", llvm)
+        Assert.DoesNotContain("runtime_root_frame", llvm)
+        Assert.Equal(42, buildAndRun "runtime-host-direct-failure" source)
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``RuntimeHost and ordinary owners dispatch through the captured allocator provider``() =
+        let llvm =
+            emitLlvm
+                "runtime-host-provider-dispatch"
+                "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Allocate(in: Allocator storage): i32 fails AllocError { var values = List[i32].Create(1); values.AddReserved(42); return 42; } func Body[C](Runtime[C] runtime): i32 fails i32 { await runtime.Yield(); return 42; } export func Main(in: Allocator storage): i32 { let allocated = Allocate(in: storage) catch { _ => 0, }; let config = Config(); return RuntimeHost.Run(config, |runtime| await Body(runtime), in: storage) catch { _ => allocated, }; }"
+
+        for operation in [ "runtime"; "allocate"; "reclaim" ] do
+            Assert.Contains($"{operation}_allocator_provider_present", llvm)
+            Assert.Contains($"{operation}_allocator_context_valid", llvm)
+            Assert.Contains($"{operation}_allocator_abi_matches", llvm)
+            Assert.Contains($"{operation}_allocator_operation", llvm)
+
+        Assert.DoesNotContain("allocator_provider_valid", llvm)
+
+    [<Fact>]
+    member _.``suspending RuntimeHost body failure reaches Body``() =
         let result =
             buildAndRun
-                "operation-result-data"
-                "module Main; import Std.Runtime.{ExternalCompleter}; union E { Bad } union Stored[T,E] { Ok(T), Err(E) } export func Main(): i32 { use producer = ExternalCompleter[Stored[i32,E]].Create(); use operation = producer.Complete(Stored[i32,E].Err(E.Bad)); let completion = await operation.Await(); return match completion { .Ok(value) => value, .Err(_) => 42, }; }"
+                "runtime-suspending-body-failure"
+                "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](Runtime[C] runtime): i32 fails i32 { await runtime.Yield(); fail 7; } func Recover(take RuntimeRunError[i32] error): i32 { return match error { .Body(value) => value + 35, _ => 0, }; } export func Main(in: Allocator storage): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Body(runtime), in: storage) catch { error => Recover(take error), }; }"
 
         Assert.Equal(42, result)
 
     [<Fact>]
-    member _.``ExternalCompleter producer authority is one shot``() =
+    member _.``suspending RuntimeHost panic reaches Panicked``() =
         let result =
             buildAndRun
-                "external-completer"
-                "module Main; import Std.Runtime.{ExternalCompleter}; export func Main(): i32 { use producer = ExternalCompleter[i32].Create(); use operation = producer.Complete(42); return await operation.Await(); }"
+                "runtime-suspending-panic"
+                "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](Runtime[C] runtime): i32 fails i32 { await runtime.Yield(); panic; } func Recover(take RuntimeRunError[i32] error): i32 { return match error { .Panicked(_) => 42, _ => 0, }; } export func Main(in: Allocator storage): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Body(runtime), in: storage) catch { error => Recover(take error), }; }"
 
         Assert.Equal(42, result)
 
     [<Fact>]
-    member _.``Select Two uses deterministic source order when both are ready``() =
+    member _.``postcommit child frame exhaustion reaches Capacity``() =
         let result =
             buildAndRun
-                "select-source-order"
-                "module Main; import Std.Runtime.{ExternalCompleter, Select}; export func Main(): i32 { use firstProducer = ExternalCompleter[i32].Create(); use secondProducer = ExternalCompleter[i32].Create(); use first = firstProducer.Complete(42); use second = secondProducer.Complete(7); use selected = await Select.Two(take first, take second); let outcome = selected.Outcome; selected.Abandon(); return match outcome { .First(value) => value, .Second(value) => value, .DeadlineElapsed => 0, }; }"
+                "runtime-postcommit-frame-exhaustion"
+                "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 1, 4096) catch { _ => trap, }; } func Body[C](Runtime[C] runtime): i32 fails i32 { await runtime.Yield(); return 0; } func Recover(take RuntimeRunError[i32] error): i32 { return match error { .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, }, _ => 0, }; } export func Main(in: Allocator storage): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Body(runtime), in: storage) catch { error => Recover(take error), }; }"
 
         Assert.Equal(42, result)
 
     [<Fact>]
-    member _.``IoBuffer owns stable backing across suspension``() =
+    member _.``multiple independently invoked state machines progress through one RuntimeHost``() =
         let result =
-            buildAndRun
-                "io-buffer-retained"
-                "module Main; import Std.Runtime.{IoBuffer, RuntimeConfig, RuntimeConfigError, RuntimeHost}; func Suspend(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 4); return await RuntimeHost.Run(config, |runtime| 0); } func Run(in: Allocator storage): i32 fails AllocError { use buffer = IoBuffer.Register(42, in: storage); let capacity = buffer.Capacity(); let marker = (await Suspend()) catch { _ => 1, }; if marker == 0 { if capacity == 42 { return 42; } } return 0; } export func Main(in: Allocator storage): i32 { return (await Run(in: storage)) catch { error => 0, }; }"
+            buildAndRunWithNative
+                "runtime-scope-concurrent-progress"
+                """@link(test) module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+export extern unsafe func mark_progress(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func progress_count(): i32 [noalloc, no_panic, no_trap];
+func Config(): RuntimeConfig {
+    return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, };
+}
+func Step[C](Runtime[C] runtime) {
+    await runtime.Yield();
+    unsafe "the linked counter proves each separately invoked state machine resumed" { mark_progress(); }
+    return;
+}
+func Serve[C](Runtime[C] runtime): i32 {
+    await Step(runtime);
+    await Step(runtime);
+    let count = unsafe "the host resumed both independently lowered state-machine invocations" { progress_count() };
+    if count == 2 { return 42; }
+    return 0;
+}
+export func Main(in: Allocator storage): i32 {
+    let config = Config();
+    return RuntimeHost.Run[_,i32,i32](config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}"""
+                "static int progress; void mark_progress(void) { progress += 1; } int progress_count(void) { return progress; }"
 
         Assert.Equal(42, result)
 
     [<Fact>]
-    member _.``Runtime construction and suspension shims stay producer-private``() =
+    member _.``Runtime construction and suspension primitives stay producer-private``() =
         let sources =
             [ "operation-private-constructor",
               "module Main; import Std.Runtime.{Operation}; export func Main(): i32 { use operation = Operation[i32].Completed(42); return await operation.Await(); }"
               "child-private-constructor",
               "module Main; import Std.Runtime.{Child}; export func Main(): i32 { use child = Child[i32,i32].Completed(42); return 0; }"
               "runtime-private-suspension",
-              "module Main; import Std.Runtime.{RuntimeSuspendOnce}; export func Main(): i32 { return await RuntimeSuspendOnce(42); }" ]
+              "module Main; import Std.Runtime.{SuspendExecutionOnce}; export func Main(): i32 { return await SuspendExecutionOnce(42); }" ]
 
         for name, source in sources do
             match build name source with
@@ -109,6 +304,440 @@ type RuntimeOperationTests() =
         let result =
             buildAndRun
                 "runtime-worker-bound"
-                "module Main; import Std.Runtime.{RuntimeConfig, RuntimeConfigError}; func Check(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(2, 4); return 0; } export func Main(): i32 { return Check() catch { .UnsupportedWorkerCount => 42, _ => 0, }; }"
+                "module Main; import Std.Runtime.{RuntimeConfig, RuntimeConfigError}; func Check(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(2, 4, 4, 4096); return 0; } export func Main(): i32 { return Check() catch { .UnsupportedWorkerCount => 42, _ => 0, }; }"
 
         Assert.Equal(42, result)
+
+    [<Fact>]
+    member _.``RuntimeConfig rejects a ready queue smaller than its frame pool``() =
+        let result =
+            buildAndRun
+                "runtime-queue-frame-bound"
+                "module Main; import Std.Runtime.{RuntimeConfig, RuntimeConfigError}; func Check(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 3, 4, 4096); return 0; } export func Main(): i32 { return Check() catch { .QueueBelowFrameCapacity => 42, _ => 0, }; }"
+
+        Assert.Equal(42, result)
+
+    [<Fact>]
+    member _.``RuntimeConfig rejects a frame stride that breaks pool alignment``() =
+        let result =
+            buildAndRun
+                "runtime-frame-alignment"
+                "module Main; import Std.Runtime.{RuntimeConfig, RuntimeConfigError}; func Check(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 4, 4, 4097); return 0; } export func Main(): i32 { return Check() catch { .UnsupportedFrameBytes => 42, _ => 0, }; }"
+
+        Assert.Equal(42, result)
+
+    [<Fact>]
+    member _.``RuntimeConfig rejects capacities outside the admitted bounded domain``() =
+        let result =
+            buildAndRun
+                "runtime-capacity-upper-bound"
+                "module Main; import Std.Runtime.{RuntimeConfig, RuntimeConfigError}; func Check(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 1048577, 1, 16); return 0; } export func Main(): i32 { return Check() catch { .UnsupportedQueueCapacity => 42, _ => 0, }; }"
+
+        Assert.Equal(42, result)
+
+    [<Fact>]
+    member _.``RuntimeConfig rejects every zero and remaining upper bound``() =
+        let result =
+            buildAndRun
+                "runtime-config-complete-bounds"
+                "module Main; import Std.Runtime.{RuntimeConfig, RuntimeConfigError}; func ZeroWorkers(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(0, 1, 1, 16); return 0; } func ZeroQueue(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 0, 1, 16); return 0; } func ZeroFrames(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 1, 0, 16); return 0; } func ZeroBytes(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 1, 1, 0); return 0; } func TooManyFrames(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 1048576, 1048577, 16); return 0; } func TooManyBytes(): i32 fails RuntimeConfigError { let config = RuntimeConfig.Create(1, 1, 1, 1048592); return 0; } export func Main(): i32 { let a = ZeroWorkers() catch { .ZeroWorkers => 1, _ => 0, }; let b = ZeroQueue() catch { .ZeroQueueCapacity => 2, _ => 0, }; let c = ZeroFrames() catch { .ZeroFrameCapacity => 4, _ => 0, }; let d = ZeroBytes() catch { .ZeroFrameBytes => 8, _ => 0, }; let e = TooManyFrames() catch { .UnsupportedFrameCapacity => 16, _ => 0, }; let f = TooManyBytes() catch { .UnsupportedFrameBytes => 32, _ => 0, }; return a + b + c + d + e + f; }"
+
+        Assert.Equal(63, result)
+
+    [<Fact>]
+    member _.``RuntimeHost rejects an oversized root frame before allocation``() =
+        let result =
+            buildAndRun
+                "runtime-root-frame-bound"
+                "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 1, 1, 16) catch { _ => trap, }; } func Recover(take RuntimeRunError[i32] error): i32 { return match error { .Capacity(capacity) => match capacity { .FrameTooLarge => 42, _ => 0, }, _ => 0, }; } func Body[C](Runtime[C] runtime): i32 fails i32 { await runtime.Yield(); return 0; } export func Main(in: Allocator storage): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Body(runtime), in: storage) catch { error => Recover(take error), }; }"
+
+        Assert.Equal(42, result)
+
+    [<Fact>]
+    member _.``RuntimeHost maps allocator rejection to Start before body commit``() =
+        let result =
+            buildAndRunWithNative
+                "runtime-start-allocation-rejected"
+                "@link(test) module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeRunError}; export extern unsafe func mark_body(): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap]; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](Runtime[C] runtime): i32 fails i32 { unsafe \"the counter proves the body was committed\" { mark_body(); } await runtime.Yield(); return 0; } func Rejected(): i32 { let count = unsafe \"the counter proves allocation rejection precedes body commit\" { body_count() }; if count == 0 { return 42; } return 0; } func Recover(take RuntimeRunError[i32] error): i32 { return match error { .Start(_) => Rejected(), _ => 0, }; } export func Main(in: Allocator storage): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Body(runtime), in: storage) catch { error => Recover(take error), }; }"
+                "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static int bodies; void mark_body(void) { bodies += 1; } int body_count(void) { return bodies; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; (void)bytes; return (void*)0; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; }"
+
+        Assert.Equal(42, result)
+
+    [<Fact>]
+    member _.``RuntimeHost discharges rejected bodies once and transfers committed bodies``() =
+        let source =
+            """@link(test) module Main;
+import Std.Memory.{Discharge};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError};
+export extern unsafe func set_allocation_failure(i32 enabled): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_body(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_cleanup(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap];
+@must_drop struct Resource {
+    i32 Value;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "the native counter observes exact callable-environment discharge" { mark_cleanup(); }
+        return;
+    }
+}
+enum RejectedBodyDischarge { Value }
+conform[C] RejectedBodyDischarge to Discharge[RuntimeHostBody[C,i32,i32]] {
+    func Discharge(take RuntimeHostBody[C,i32,i32] rejected) [noalloc, no_panic, no_trap] {
+        use owned = take rejected;
+        return;
+    }
+}
+func Config(usize frameCapacity, usize frameBytes): RuntimeConfig {
+    return RuntimeConfig.Create(1, 4, frameCapacity, frameBytes) catch { _ => trap, };
+}
+func Body[C](take Resource resource, Runtime[C] runtime): i32 fails i32 {
+    use owned = take resource;
+    unsafe "the native counter distinguishes invocation from precommit rejection" { mark_body(); }
+    await runtime.Yield();
+    if owned.Value == 20 { fail 7; }
+    if owned.Value == 21 { panic; }
+    return owned.Value;
+}
+func Recover(take RuntimeRunError[i32] error): i32 {
+    return match error {
+        .Start(_) => 1,
+        .Capacity(capacity) => match capacity {
+            .FrameTooLarge => 2,
+            .FrameSlotsExhausted => 5,
+            _ => 0,
+        },
+        .Body(value) => value - 4,
+        .Panicked(_) => 4,
+        _ => 0,
+    };
+}
+func RunOne(
+    RuntimeConfig config,
+    take Resource resource,
+    in: Allocator storage,
+): i32 {
+    return RuntimeHost.Run(
+        config,
+        [take resource] |runtime| await Body(take resource, runtime),
+        bodyDischarge: RejectedBodyDischarge.Value,
+        in: storage,
+    ) catch { error => Recover(take error), };
+}
+export func Main(in: Allocator storage): i32 {
+    unsafe "frame rejection happens before the allocator is called" { set_allocation_failure(0); }
+    let undersized = Config(4, 16);
+    use oversized = Resource { Value: 19 };
+    let frameTooLarge = RunOne(
+        undersized,
+        take oversized,
+        in: storage,
+    );
+    let cleanAfterFrameTooLarge = unsafe "observe cleanup after frame-size rejection" { cleanup_count() };
+    unsafe "the linked allocator deterministically injects one precommit failure" { set_allocation_failure(1); }
+    let failing = Config(4, 4096);
+    use rejected = Resource { Value: 20 };
+    let allocationFailed = RunOne(
+        failing,
+        take rejected,
+        in: storage,
+    );
+    let cleanAfterAllocationFailure = unsafe "observe cleanup after allocator rejection" { cleanup_count() };
+    unsafe "the final run commits its body into the scheduler" { set_allocation_failure(0); }
+    let working = Config(4, 4096);
+    use committed = Resource { Value: 22 };
+    let completed = RunOne(
+        working,
+        take committed,
+        in: storage,
+    );
+    let cleanAfterCompletion = unsafe "observe cleanup after body completion" { cleanup_count() };
+    let failureConfig = Config(4, 4096);
+    use failingBody = Resource { Value: 20 };
+    let bodyFailed = RunOne(
+        failureConfig,
+        take failingBody,
+        in: storage,
+    );
+    let cleanAfterFailure = unsafe "observe cleanup after typed body failure" { cleanup_count() };
+    let panicConfig = Config(4, 4096);
+    use panickingBody = Resource { Value: 21 };
+    let bodyPanicked = RunOne(
+        panicConfig,
+        take panickingBody,
+        in: storage,
+    );
+    let cleanAfterPanic = unsafe "observe cleanup after body panic" { cleanup_count() };
+    let exhaustedConfig = Config(1, 4096);
+    use exhaustedBody = Resource { Value: 23 };
+    let capacityFailed = RunOne(
+        exhaustedConfig,
+        take exhaustedBody,
+        in: storage,
+    );
+    let cleanAfterCapacity = unsafe "observe cleanup after postcommit capacity failure" { cleanup_count() };
+    unsafe "all ownership and backing counters are terminal before observation" {
+        if frameTooLarge != 2 { return 11; }
+        if cleanAfterFrameTooLarge != 1 { return 21; }
+        if allocationFailed != 1 { return 12; }
+        if cleanAfterAllocationFailure != 2 { return 22; }
+        if completed != 22 { return 13; }
+        if cleanAfterCompletion != 3 { return 23; }
+        if bodyFailed != 3 { return 14; }
+        if cleanAfterFailure != 4 { return 24; }
+        if bodyPanicked != 4 { return 15; }
+        if cleanAfterPanic != 5 { return 25; }
+        if capacityFailed != 5 { return 16; }
+        if cleanAfterCapacity != 6 { return 26; }
+        if allocation_count() != 5 { return 17; }
+        if body_count() != 3 { return 18; }
+        if cleanup_count() != 6 { return 19; }
+        if free_count() != 4 { return 20; }
+        return 42;
+    }
+}"""
+
+        let native =
+            "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; __declspec(align(16)) static unsigned char backing[32768]; static int fail_allocation; static int allocations; static int bodies; static int cleanups; static int frees; void set_allocation_failure(int enabled) { fail_allocation = enabled; } void mark_body(void) { bodies += 1; } void mark_cleanup(void) { cleanups += 1; } int allocation_count(void) { return allocations; } int body_count(void) { return bodies; } int cleanup_count(void) { return cleanups; } int free_count(void) { return frees; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; allocations += 1; if (fail_allocation || bytes > sizeof(backing)) return (void*)0; return backing; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; if (value == backing) frees += 1; return 1; }"
+
+        Assert.Equal(42, buildAndRunWithNative "runtime-body-discharge" source native)
+
+    [<Fact>]
+    member _.``nested capacity failure cancels active owners in exact reverse order``() =
+        let source =
+            """@link(test) module Main;
+import Std.Memory.{Discharge};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError};
+export extern unsafe func mark_body(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_after(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_cleanup(i32 value): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func after_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_trace(): i32 [noalloc, no_panic, no_trap];
+@must_drop struct Resource {
+    i32 Value;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "record exact cancellation cleanup order" { mark_cleanup(self.Value); }
+        return;
+    }
+}
+enum RejectedBodyDischarge { Value }
+conform[C] RejectedBodyDischarge to Discharge[RuntimeHostBody[C,i32,i32]] {
+    func Discharge(take RuntimeHostBody[C,i32,i32] rejected) [noalloc, no_panic, no_trap] {
+        use owned = take rejected;
+        return;
+    }
+}
+func Body[C](take Resource first, take Resource second, Runtime[C] runtime): i32 {
+    use ownedFirst = take first;
+    use ownedSecond = take second;
+    unsafe "prove the body committed before nested allocation failure" { mark_body(); }
+    await runtime.Yield();
+    unsafe "cancelled code must never resume after the await" { mark_after(); }
+    return 0;
+}
+func Recover(take RuntimeRunError[i32] error): i32 {
+    return match error {
+        .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, },
+        _ => 0,
+    };
+}
+func Config(): RuntimeConfig {
+    return RuntimeConfig.Create(1, 4, 2, 4096) catch { _ => trap, };
+}
+export func Main(in: Allocator storage): i32 {
+    let config = Config();
+    use first = Resource { Value: 1 };
+    use second = Resource { Value: 2 };
+    let result = RuntimeHost.Run[_,i32,i32](
+        config,
+        [take first, take second] |runtime| await Body(take first, take second, runtime),
+        bodyDischarge: RejectedBodyDischarge.Value,
+        in: storage,
+    ) catch { error => Recover(take error), };
+    unsafe "all cancellation effects are terminal before observation" {
+        if result != 42 { return 1; }
+        if body_count() != 1 { return 2; }
+        if after_count() != 0 { return 3; }
+        if cleanup_count() != 2 { return 4; }
+        if cleanup_trace() != 21 { return 5; }
+        return 42;
+    }
+}"""
+
+        let native =
+            "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; __declspec(align(16)) static unsigned char backing[32768]; static int bodies; static int afters; static int cleanups; static int trace; void mark_body(void) { bodies += 1; } void mark_after(void) { afters += 1; } void mark_cleanup(int value) { cleanups += 1; trace = trace * 10 + value; } int body_count(void) { return bodies; } int after_count(void) { return afters; } int cleanup_count(void) { return cleanups; } int cleanup_trace(void) { return trace; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; if (bytes > sizeof(backing)) return (void*)0; return backing; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; }"
+
+        Assert.Equal(42, buildAndRunWithNative "runtime-nested-capacity-cancel" source native)
+
+    [<Fact>]
+    member _.``field-qualified child rollback cleans exactly once before and after commit``() =
+        let source =
+            """@link(test) module Main;
+import Std.Memory.{Discharge};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError};
+export extern unsafe func mark_cleanup(i32 value): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_trace(): i32 [noalloc, no_panic, no_trap];
+@must_drop struct Resource {
+    i32 Value;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "record exact field rollback discharge" { mark_cleanup(self.Value); }
+        return;
+    }
+}
+@must_drop struct Holder {
+    Resource First;
+    i32 Tag;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        self.First.Close();
+        return;
+    }
+}
+enum RejectedBodyDischarge { Value }
+conform[C] RejectedBodyDischarge to Discharge[RuntimeHostBody[C,i32,i32]] {
+    func Discharge(take RuntimeHostBody[C,i32,i32] rejected) [noalloc, no_panic, no_trap] {
+        use owned = take rejected;
+        return;
+    }
+}
+func Config(usize queueCapacity, usize frameCapacity, usize frameBytes): RuntimeConfig {
+    return RuntimeConfig.Create(1, queueCapacity, frameCapacity, frameBytes) catch { _ => trap, };
+}
+func Child[C](take Resource resource, Runtime[C] runtime): i32 fails i32 {
+    use owned = take resource;
+    await runtime.Yield();
+    return owned.Value;
+}
+func Body[C](take Holder holder, Runtime[C] runtime): i32 fails i32 {
+    use owned = take holder;
+    return await Child(take owned.First, runtime);
+}
+func Recover(take RuntimeRunError[i32] error): i32 {
+    return match error {
+        .Capacity(capacity) => match capacity {
+            .FrameTooLarge => 1,
+            .FrameSlotsExhausted => 2,
+            _ => 0,
+        },
+        _ => 0,
+    };
+}
+func RunOne(RuntimeConfig config, take Holder holder, in: Allocator storage): i32 {
+    return RuntimeHost.Run[_,i32,i32](
+        config,
+        [take holder] |runtime| await Body(take holder, runtime),
+        bodyDischarge: RejectedBodyDischarge.Value,
+        in: storage,
+    ) catch { error => Recover(take error), };
+}
+export func Main(in: Allocator storage): i32 {
+    let undersized = Config(4, 2, 16);
+    use first = Holder { First: Resource { Value: 1 }, Tag: 10 };
+    let frameTooLarge = RunOne(undersized, take first, in: storage);
+    let afterFrameTooLarge = unsafe "frame rejection discharged the aggregate once" { cleanup_count() };
+
+    let exhausted = Config(4, 1, 4096);
+    use second = Holder { First: Resource { Value: 2 }, Tag: 20 };
+    let slotsExhausted = RunOne(exhausted, take second, in: storage);
+    let afterExhaustion = unsafe "child precommit rollback discharged the field once" { cleanup_count() };
+
+    let working = Config(8, 8, 4096);
+    use third = Holder { First: Resource { Value: 3 }, Tag: 30 };
+    let completed = RunOne(working, take third, in: storage);
+    let afterCommit = unsafe "committed child discharged its owner once" { cleanup_count() };
+
+    unsafe "all three rollback and commit outcomes are terminal" {
+        if frameTooLarge != 1 { return 11; }
+        if afterFrameTooLarge != 1 { return 12; }
+        if slotsExhausted != 2 { return 13; }
+        if afterExhaustion != 2 { return 14; }
+        if completed != 3 { return 15; }
+        if afterCommit != 3 { return 16; }
+        if cleanup_trace() != 123 { return 17; }
+        return 42;
+    }
+}"""
+
+        let native =
+            "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; __declspec(align(16)) static unsigned char backing[32832]; static int cleanups; static int trace; void mark_cleanup(int value) { cleanups += 1; trace = trace * 10 + value; } int cleanup_count(void) { return cleanups; } int cleanup_trace(void) { return trace; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; if (bytes > sizeof(backing)) return (void*)0; return backing; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; }"
+
+        Assert.Equal(42, buildAndRunWithNative "runtime-field-qualified-rollback" source native)
+
+    [<Fact>]
+    member _.``post-resume checked bounds Panic cleans owned state exactly once``() =
+        let source =
+            """@link(test) module Main;
+import Std.Memory.{Discharge};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError};
+export extern unsafe func mark_cleanup(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+@must_drop struct Resource {
+    i32 Value;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "observe exact checked-panic cleanup" { mark_cleanup(); }
+        return;
+    }
+}
+enum RejectedBodyDischarge { Value }
+conform[C] RejectedBodyDischarge to Discharge[RuntimeHostBody[C,i32,i32]] {
+    func Discharge(take RuntimeHostBody[C,i32,i32] rejected) [noalloc, no_panic, no_trap] {
+        use owned = take rejected;
+        return;
+    }
+}
+func Config(): RuntimeConfig {
+    return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, };
+}
+func Body[C](bool fixed, usize index, Runtime[C] runtime): i32 {
+    await runtime.Yield();
+    use owned = Resource { Value: 1 };
+    let values: [i32; 1] = [42];
+    if fixed {
+        let ignored = values[index];
+        return ignored;
+    }
+    let span = values.AsSpan();
+    let ignored = span.Prefix(index);
+    return 0;
+}
+func Recover(take RuntimeRunError[i32] error): i32 {
+    return match error { .Panicked(_) => 1, _ => 0, };
+}
+func RunOne(bool fixed, usize index, in: Allocator storage): i32 {
+    let config = Config();
+    return RuntimeHost.Run[_,i32,i32](
+        config,
+        [fixed, index] |runtime| await Body(fixed, index, runtime),
+        in: storage,
+    ) catch { error => Recover(take error), };
+}
+export func Main(in: Allocator storage): i32 {
+    let fixed = RunOne(true, 2, in: storage);
+    let afterFixed = unsafe "observe first terminal cleanup" { cleanup_count() };
+    let prefix = RunOne(false, 2, in: storage);
+    let afterPrefix = unsafe "observe second terminal cleanup" { cleanup_count() };
+    if fixed != 1 { return 1; }
+    if afterFixed != 1 { return 2; }
+    if prefix != 1 { return 3; }
+    if afterPrefix != 2 { return 4; }
+    return 42;
+}"""
+
+        let native =
+            "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; __declspec(align(16)) static unsigned char backing[32768]; static int cleanups; void mark_cleanup(void) { cleanups += 1; } int cleanup_count(void) { return cleanups; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; if (bytes > sizeof(backing)) return (void*)0; return backing; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; }"
+
+        Assert.Equal(42, buildAndRunWithNative "runtime-checked-panic-cleanup" source native)
+
+    [<Fact>]
+    member _.``RuntimeHost traps when native backing release fails``() =
+        let source =
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Body[C](Runtime[C] runtime): i32 { await runtime.Yield(); return 42; } export func Main(in: Allocator storage): i32 { let config = Config(); return RuntimeHost.Run[_,i32,i32](config, |runtime| await Body(runtime), in: storage) catch { _ => 0, }; }"
+
+        let native =
+            "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; __declspec(align(16)) static unsigned char backing[32768]; void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; if (bytes > sizeof(backing)) return (void*)0; return backing; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 0; }"
+
+        Assert.NotEqual(42, buildAndRunWithNative "runtime-free-failure" source native)

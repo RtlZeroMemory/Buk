@@ -28,6 +28,7 @@
     { "id": "provenance", "state": "actual", "productionOwner": "Buk.Mir.Provenance", "assembly": "Buk.Mir" },
     { "id": "mir-model", "state": "actual", "productionOwner": "Buk.Mir.MirModel", "assembly": "Buk.Mir" },
     { "id": "mir-core", "state": "actual", "productionOwner": "Buk.Mir.MirCore", "assembly": "Buk.Mir" },
+    { "id": "async-state-machine-plan", "state": "actual", "productionOwner": "Buk.Mir.MirAsync", "assembly": "Buk.Mir" },
     { "id": "mir-specialization", "state": "actual", "productionOwner": "Buk.Mir.MirTransforms", "assembly": "Buk.Mir" },
     { "id": "mir-borrow", "state": "actual", "productionOwner": "Buk.Mir.MirBorrow", "assembly": "Buk.Mir" },
     { "id": "mir", "state": "actual", "productionOwner": "Buk.Mir.Pipeline", "assembly": "Buk.Mir" },

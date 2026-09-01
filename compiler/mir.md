@@ -100,6 +100,23 @@ it is not converted into a universal destructor table. There is no runtime
 semantic cleanup armed flag. Trap lowers as a fatal terminator without a cleanup
 successor.
 
+Suspending lowering uses one stackless resume ABI. Every live local at an await
+point is stored in the function's verified continuation-frame layout; the frame
+also carries the resume state and exactly one in-flight child continuation.
+Direct specialization deletes this ABI completely. Suspending calls allocate a
+slot only from the active RuntimeHost frame pool and return control to its
+scheduler when the child is not terminal. Callable and interface dispatch carry
+the same verified frame-size/resume contract; they do not select a second async
+ABI.
+
+RuntimeConfig names both a continuation-slot count and a per-slot byte ceiling.
+RuntimeHost allocates the complete aligned pool from its caller-selected `in:`
+storage before invoking the body. Allocation/overflow is therefore a startup
+failure. A later lack of a free slot or a function frame larger than the
+configured ceiling cancels and drains active work, runs ordinary frame cleanup,
+and returns the typed Runtime capacity outcome. There is no System fallback,
+unbounded heap growth, native-stack retention, or fatal allocation path.
+
 CodegenReady contains only verified primitive operations and fresh proof facts.
 Only it reaches ABI/layout and backend. For fixed arrays it contains target-
 valid element stride/layout, address computations, and any remaining checked

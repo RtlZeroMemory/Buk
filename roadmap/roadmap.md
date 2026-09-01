@@ -206,11 +206,14 @@ separately by Phase 6 after the gate closed.
 ## Phase 6 — async core
 
 The Phase-6 receipt records a previously published checkpoint. Current tracked
-content retains Direct/Suspending/Selectable inference and the implemented
-RuntimeHost, Scope/Child, Operation/ExternalCompleter, cancellation/drain,
-IoBuffer, Deadline, BlockingExecutor, and Select/DrainSet work, but Async Core
-is implementation-active and unvalidated until its canonical containment
-surface and reopened inference-first inputs are settled.
+content has production Direct/Suspending/Selectable inference, stackless
+Suspending state machines, and an explicit bounded single-worker RuntimeHost.
+The remaining Std surface—Scope/Child, Operation/ExternalCompleter,
+Select/DrainSet, BlockingExecutor, runtime synchronization, Supervisor, and
+ServiceHandle—is not production-complete and is not promoted by the Slice-4
+state-machine evidence. Language Async Core is implemented; Std Async Core
+remains implementation-active and unvalidated until its canonical containment
+surface is settled.
 
 All Phase-6 APIs/examples use the final Normal-Buk source model. Ownership
 materialization uses StorageDestination; genuine non-storage lexical

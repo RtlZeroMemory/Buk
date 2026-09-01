@@ -48,4 +48,11 @@ module EntryPoint =
                           module'
                           main.Origin
                           "Main typed failure requires the later Startup failure policy" ]
+            | [ main ] when main.ActualExecution = Suspending ->
+                Error
+                    [ diagnostic
+                          "SEM316"
+                          module'
+                          main.Origin
+                          "suspending Main requires an explicit RuntimeHost boundary" ]
             | [ main ] -> Ok { Module = module'; Main = Some main }

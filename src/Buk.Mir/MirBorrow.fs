@@ -51,6 +51,12 @@ module internal MirBorrow =
 
             verifyBoundaryLoans
                 builtins
+                (body.TypeConstructors
+                 |> List.map (fun constructor -> constructor.TypeId, constructor)
+                 |> Map.ofList)
+                (body.TypeApplications
+                 |> List.map (fun application -> application.TypeId, application)
+                 |> Map.ofList)
                 typeDefinitions
                 (body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList)
                 functionsById

@@ -17,6 +17,12 @@ Await is explicit at every possible suspension site. It does not unwrap a
 Future or Result. A Direct specialization erases await and all frame/scheduler
 machinery. Runtime-erased Selectable dispatch is rejected.
 
+An executable `Main` must be Direct after specialization. Genuinely suspending
+work enters through an explicit `RuntimeHost` with caller-selected storage and
+bounded frame/queue configuration; executable startup never synthesizes a
+hidden scheduler or allocator. Source-free and library functions may remain
+Suspending.
+
 Direct `for` selects a Direct Next. `await for` accepts Direct, Suspending, or
 unresolved Selectable Next, selects the viable path, and specializes away for a
 Direct producer. There is one iterator protocol.

@@ -192,7 +192,7 @@ export func Repair[R,E](
 {
     while !self.Value.Native.TryLock()
     {
-        await RuntimeSuspendOnce(0);
+        await SuspendExecutionOnce(0);
     }
 
     defer { self.Value.Native.Unlock(); }

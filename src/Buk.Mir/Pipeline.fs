@@ -21,3 +21,4 @@ module Pipeline =
     let borrowConflictOrigins = MirBorrow.borrowConflictOrigins
     let tryAdmitUnchecked = MirCore.tryAdmitUnchecked
     let tryAdmitSemanticGenericUnchecked = MirCore.tryAdmitSemanticGenericUnchecked
+    let tryAdmitCodegenReadyUnchecked = MirTransforms.tryAdmitCodegenReadyUnchecked

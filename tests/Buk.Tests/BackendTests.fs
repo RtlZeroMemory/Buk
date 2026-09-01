@@ -101,6 +101,53 @@ type BackendTests() =
         Assert.NotEmpty artifact.ObjectBytes
         Assert.Contains("ret i32", artifact.LlvmText)
 
+    [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
+    member _.``captured allocator operations authenticate and dispatch through provider tables``() =
+        let source =
+            "module Main; func Run(in: Allocator storage): i32 fails AllocError { use owner = Shared[i32].Create(42); var values = List[i32].Create(1); values.Reserve(1); owner.Release(); return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+
+        let unit =
+            Abi.plan Helpers.target (Helpers.codegenReadySource source) |> Helpers.get
+
+        let text = Backend.render unit |> Helpers.get
+
+        for operation in [ "allocate"; "list_reserve"; "reclaim"; "shared_release_implicit_weak" ] do
+            Assert.Contains($"{operation}_allocator_provider_present", text)
+            Assert.Contains($"{operation}_allocator_context_valid", text)
+            Assert.Contains($"{operation}_allocator_rejected", text)
+            Assert.Contains($"{operation}_allocator_abi_matches", text)
+            Assert.Contains($"{operation}_allocator_operation", text)
+
+        Assert.Contains("call void @llvm.trap", text)
+        Assert.Contains("reclaim_reclaim_failed", text)
+        Assert.DoesNotContain("allocator_provider_valid", text)
+
+    [<Theory; Trait("Category", "LLVM")>]
+    [<InlineData("C.Long", 4, 8)>]
+    [<InlineData("C.ULong", 4, 8)>]
+    [<InlineData("C.WChar", 2, 4)>]
+    member _.``owning allocation uses the selected target C scalar width``
+        (scalar: string, windowsBytes: int, linuxBytes: int)
+        =
+        let source =
+            $"module Main; func Allocate(in: Allocator storage): i32 fails AllocError {{ var values = List[{scalar}].Create(1); return 42; }} export func Main(in: Allocator storage): i32 {{ return Allocate(in: storage) catch {{ _ => 0, }}; }}"
+
+        let ready = Helpers.codegenReadySource source
+
+        let allocationBytes target =
+            let llvm = ready |> Abi.plan target |> Helpers.get |> Backend.render |> Helpers.get
+
+            llvm.Split('\n')
+            |> Array.find (fun line -> line.Contains("%allocate_backing = call", StringComparison.Ordinal))
+
+        let linuxTarget: TargetIdentity =
+            { Triple = "x86_64-unknown-linux-gnu"
+              DataLayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+              LinkerKind = "clang" }
+
+        Assert.Contains($"i64 {windowsBytes}", allocationBytes Helpers.target)
+        Assert.Contains($"i64 {linuxBytes}", allocationBytes linuxTarget)
+
     [<Fact; Trait("Category", "LLVM")>]
     member _.``ABI target policy fails closed``() =
         let unsupported =

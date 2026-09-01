@@ -212,6 +212,7 @@ module Binding =
 
     let private bindHeader
         (tree: SyntaxTree)
+        (i32Type: TypeId)
         (trustedPrimitive: TrustedPrimitive option)
         (ownerTypeId: TypeId option)
         (conformanceId: ConformanceId option)
@@ -339,6 +340,7 @@ module Binding =
                                         | TrustedNativeThreadScope -> Some NativeThreadScope
                                         | TrustedNativeThreadScopeSpawn -> Some NativeThreadScopeSpawn
                                         | TrustedSuspendExecution
+                                        | TrustedDriveExecution
                                         | TrustedNativeThreadStartSupport
                                         | TrustedNativeThreadJoinSupport -> None)
                                   RuntimeLinkRole =
@@ -351,6 +353,7 @@ module Binding =
                                     trusted
                                     |> Option.bind (function
                                         | TrustedSuspendExecution -> Some SuspendExecution
+                                        | TrustedDriveExecution -> Some DriveExecution
                                         | _ -> None)
                                   OwnerTypeId = ownerTypeId
                                   ConformanceId = conformanceId
@@ -393,12 +396,100 @@ module Binding =
                                   NoTrap = noTrap
                                   DeclaredEffects = declaredEffects
                                   ExecutionCeiling =
-                                    match syntax.Execution with
-                                    | None -> Inferred
-                                    | Some SelectableExecutionSyntax -> AdmitsSelectable
-                                    | Some SuspendingExecutionSyntax -> RequiresSuspending
+                                    (match syntax.Execution with
+                                     | None -> Inferred
+                                     | Some SelectableExecutionSyntax -> AdmitsSelectable
+                                     | Some SuspendingExecutionSyntax -> RequiresSuspending)
                                   Relations = relations
-                                  AccessSummary = accessSummary }))
+                                  AccessSummary = accessSummary })
+                            |> Result.bind (fun header ->
+                                match header.CompilerPrimitive with
+                                | Some SuspendExecution when
+                                    header.NoPanic
+                                    || header.NoTrap
+                                    || header.Pure
+                                    || header.NoAlloc
+                                    || header.NonBlocking
+                                    || not header.DeclaredEffects.Domains.IsEmpty
+                                    || header.DeclaredEffects.Blocking.IsSome
+                                    || header.ConcurrencyPrimitive.IsSome
+                                    || header.RuntimeLinkRole.IsSome
+                                    || not (
+                                        CompilerPrimitiveContract.validSuspendExecution
+                                            i32Type
+                                            { GenericArity = header.GenericParameters.Length
+                                              OwnerType = header.OwnerTypeId
+                                              IsCleanup = header.IsCleanup
+                                              HasReceiver = header.HasReceiver
+                                              UnsafeCallerObligation =
+                                                syntax.Attributes
+                                                |> List.exists (fun attribute -> attribute.Text = "unsafe")
+                                              CExported = header.CExported
+                                              ParameterRoles = header.ParameterRoles
+                                              ParameterModes = header.ParameterModes
+                                              ParameterTypes = header.ParameterTypes
+                                              ResultType = header.ResultType
+                                              FailureType = header.FailureType
+                                              Pure = true
+                                              NoAlloc = true
+                                              NonBlocking = true
+                                              Effects = Set.empty
+                                              Blocking = NonBlocking
+                                              ActualExecution = Suspending
+                                              PublishedExecution = Suspending
+                                              HasBody = not syntax.DeclarationOnly }
+                                    )
+                                    ->
+                                    Error(
+                                        diagnostic
+                                            "SEM306"
+                                            tree
+                                            syntax.Range
+                                            "suspension primitive declaration has an invalid structural contract"
+                                    )
+                                | Some DriveExecution when
+                                    header.NoPanic
+                                    || header.NoTrap
+                                    || header.Pure
+                                    || header.NoAlloc
+                                    || header.NonBlocking
+                                    || not header.DeclaredEffects.Domains.IsEmpty
+                                    || header.DeclaredEffects.Blocking.IsSome
+                                    || header.ConcurrencyPrimitive.IsSome
+                                    || header.RuntimeLinkRole.IsSome
+                                    || not (
+                                        CompilerPrimitiveContract.validDriveExecution
+                                            { GenericArity = header.GenericParameters.Length
+                                              OwnerType = header.OwnerTypeId
+                                              IsCleanup = header.IsCleanup
+                                              HasReceiver = header.HasReceiver
+                                              UnsafeCallerObligation =
+                                                syntax.Attributes
+                                                |> List.exists (fun attribute -> attribute.Text = "unsafe")
+                                              CExported = header.CExported
+                                              ParameterRoles = header.ParameterRoles
+                                              ParameterModes = header.ParameterModes
+                                              ParameterTypes = header.ParameterTypes
+                                              ResultType = header.ResultType
+                                              FailureType = header.FailureType
+                                              Pure = false
+                                              NoAlloc = false
+                                              NonBlocking = false
+                                              Effects = EffectDomain.all |> List.map fst |> Set.ofList
+                                              Blocking = BlockingUnknown
+                                              ActualExecution = Direct
+                                              PublishedExecution = Selectable
+                                              HasBody = not syntax.DeclarationOnly }
+                                    )
+                                    ->
+                                    Error(
+                                        diagnostic
+                                            "SEM306"
+                                            tree
+                                            syntax.Range
+                                            "execution driver primitive declaration has an invalid structural contract"
+                                    )
+                                | _ -> Ok header))
 
     let private bindBody
         (tree: SyntaxTree)
@@ -423,10 +514,14 @@ module Binding =
         (resolveTypeExpression: ExpressionSyntax -> Result<TypeId, Diagnostic>)
         (resolveFunctionExpression: ExpressionSyntax -> Result<FunctionHeader, Diagnostic>)
         (resolvePartialFunctionExpression: ExpressionSyntax -> Result<FunctionHeader * TypeId option list, Diagnostic>)
+        (resolvePartialOwnedFunctionExpression:
+            TypeId -> Token -> BracketItemSyntax list -> Result<FunctionHeader * TypeId option list, Diagnostic>)
         (specializeFunction: FunctionHeader -> TypeId list -> Result<FunctionHeader, Diagnostic>)
         (specializePartialFunction: FunctionHeader -> (TypeId * TypeId) list -> FunctionHeader)
         (nominalDischargeMethods: unit -> (ConformanceId * string) list)
         (directlyConforms: TypeId -> InterfaceId -> TypeId list -> bool)
+        (hasDefaultNoop: InterfaceId -> bool)
+        (setDefaultNoopEvidence: BoundExpression list option -> unit)
         (resolveInferredFunction:
             FunctionHeader -> TypeId option list -> TypeId list -> TypeId option -> Result<FunctionHeader, Diagnostic>)
         (containsInferenceType: Set<TypeId> -> TypeId -> bool)
@@ -438,7 +533,9 @@ module Binding =
                 -> BracketItemSyntax list option
                 -> Result<
                     InterfaceId *
+                    TypeId list *
                     FunctionId *
+                    bool *
                     string list *
                     ParameterRole list *
                     PassingMode list *
@@ -800,7 +897,7 @@ module Binding =
             | BoundLocal local -> [ local ]
             | BoundCall(_, _, _, values)
             | BoundBoxCreate(_, _, values)
-            | BoundInterfaceCall(_, _, _, _, _, values)
+            | BoundInterfaceCall(_, _, _, _, _, values, _)
             | BoundSumCase(_, _, values) -> many values
             | BoundTransfer(_, _, value)
             | BoundOpaquePack(_, value)
@@ -809,7 +906,7 @@ module Binding =
             | BoundUnary(_, value)
             | BoundField(value, _)
             | BoundIs(value, _, _, _)
-            | BoundAwait value -> expressionLocals value
+            | BoundAwait(_, value) -> expressionLocals value
             | BoundBinary(left, _, right) -> expressionLocals left @ expressionLocals right
             | BoundProduct(_, fields) -> fields |> List.collect (snd >> expressionLocals)
             | BoundFixedArray values -> values |> List.collect expressionLocals
@@ -857,6 +954,10 @@ module Binding =
                 Some localId
 
         let localNames () = locals.Keys |> Seq.toList |> Set.ofList
+
+        let lexicalCapability name =
+            List.zip header.ParameterNames header.ParameterRoles
+            |> List.exists (fun (parameterName, role) -> parameterName = name && role = UsingCapability)
 
         let availability (names: Set<string>) =
             names |> Seq.map (fun name -> name, locals[name].Available) |> Map.ofSeq
@@ -1264,7 +1365,7 @@ module Binding =
 
             match expression.Kind with
             | BoundCall(_, Some failureType, Some BoundCapture, arguments) -> failureType :: many arguments
-            | BoundInterfaceCall(_, _, _, Some failureType, Some BoundCapture, arguments) ->
+            | BoundInterfaceCall(_, _, _, Some failureType, Some BoundCapture, arguments, _) ->
                 failureType :: many arguments
             | BoundCallableCall(callable, Some failureType, Some BoundCapture, arguments) ->
                 failureType :: many (callable :: arguments)
@@ -1279,7 +1380,7 @@ module Binding =
             | BoundTryResult(value, _, _, _, _, _, failureType, BoundCapture) -> failureType :: capturedFailures value
             | BoundCall(_, _, _, arguments)
             | BoundBoxCreate(_, _, arguments)
-            | BoundInterfaceCall(_, _, _, _, _, arguments)
+            | BoundInterfaceCall(_, _, _, _, _, arguments, _)
             | BoundSumCase(_, _, arguments) -> many arguments
             | BoundCallableCall(callable, _, _, arguments) -> many (callable :: arguments)
             | BoundListReserve(receiver, additional, _) -> many [ receiver; additional ]
@@ -1292,7 +1393,7 @@ module Binding =
             | BoundUnary(_, operand)
             | BoundField(operand, _)
             | BoundIs(operand, _, _, _)
-            | BoundAwait operand -> capturedFailures operand
+            | BoundAwait(_, operand) -> capturedFailures operand
             | BoundBinary(left, _, right) -> capturedFailures left @ capturedFailures right
             | BoundProduct(_, fields) -> fields |> List.collect (snd >> capturedFailures)
             | BoundFixedArray values -> many values
@@ -1325,10 +1426,10 @@ module Binding =
             | BoundUnary(_, value)
             | BoundField(value, _)
             | BoundIs(value, _, _, _)
-            | BoundAwait value -> containsTransfer value
+            | BoundAwait(_, value) -> containsTransfer value
             | BoundCall(_, _, _, values)
             | BoundBoxCreate(_, _, values)
-            | BoundInterfaceCall(_, _, _, _, _, values)
+            | BoundInterfaceCall(_, _, _, _, _, values, _)
             | BoundSumCase(_, _, values) -> any values
             | BoundBinary(left, _, right) -> containsTransfer left || containsTransfer right
             | BoundProduct(_, fields) -> fields |> List.exists (snd >> containsTransfer)
@@ -1367,7 +1468,7 @@ module Binding =
             | BoundUnary(_, value)
             | BoundField(value, _)
             | BoundIs(value, _, _, _)
-            | BoundAwait value -> mayExitBeforeStorage value
+            | BoundAwait(_, value) -> mayExitBeforeStorage value
             | BoundBinary(left, _, right) -> mayExitBeforeStorage left || mayExitBeforeStorage right
             | BoundProduct(_, fields) -> fields |> List.exists (snd >> mayExitBeforeStorage)
             | BoundFixedArray values -> any values
@@ -1400,10 +1501,10 @@ module Binding =
             | BoundUnary(_, operand)
             | BoundField(operand, _)
             | BoundIs(operand, _, _, _)
-            | BoundAwait operand -> expressionDiverges operand
+            | BoundAwait(_, operand) -> expressionDiverges operand
             | BoundBinary(left, _, right) -> expressionDiverges left || expressionDiverges right
             | BoundCall(_, _, _, arguments)
-            | BoundInterfaceCall(_, _, _, _, _, arguments)
+            | BoundInterfaceCall(_, _, _, _, _, arguments, _)
             | BoundSumCase(_, _, arguments) -> arguments |> List.exists expressionDiverges
             | BoundProduct(_, fields) -> fields |> List.exists (snd >> expressionDiverges)
             | BoundFixedArray values -> values |> List.exists expressionDiverges
@@ -1422,6 +1523,7 @@ module Binding =
             (expectedParameters: (PassingMode * PassingMode * TypeId) list)
             (expectedResultType: TypeId option)
             (expectedFailureType: TypeId option)
+            (inferFailureType: bool)
             (closeEnvironment: bool)
             (repeatable: bool)
             (allowedChangeCapture: bool)
@@ -1570,8 +1672,23 @@ module Binding =
 
                         let body =
                             match expectedResultType with
-                            | Some resultType -> bindExpected resultType bindExpression bodySyntax
-                            | None -> bindExpression bodySyntax
+                            | Some resultType ->
+                                match bodySyntax with
+                                | PassingExpression(Take, _, _) -> bindTransfer resultType bodySyntax
+                                | _ -> bindExpected resultType bindExpression bodySyntax
+                            | None ->
+                                let bind value =
+                                    if inferFailureType then
+                                        bindCaptured (bindWithoutExpected bindExpression) value
+                                    else
+                                        bindWithoutExpected bindExpression value
+
+                                match bodySyntax with
+                                | PassingExpression(Take, operand, _) ->
+                                    bind operand
+                                    |> Result.bind (fun value ->
+                                        bindOrdinaryTransfer value.Type (Some value) bodySyntax)
+                                | _ -> bind bodySyntax
 
                         ambientFailureType <- previousFailureType
 
@@ -1620,7 +1737,7 @@ module Binding =
                                 | BoundIs(value, _, _, _) -> visit value
                                 | BoundCall(_, _, _, values)
                                 | BoundBoxCreate(_, _, values)
-                                | BoundInterfaceCall(_, _, _, _, _, values)
+                                | BoundInterfaceCall(_, _, _, _, _, values, _)
                                 | BoundAtomicOperation(_, values)
                                 | BoundSumCase(_, _, values)
                                 | BoundFixedArray values -> many values
@@ -1651,7 +1768,7 @@ module Binding =
                                 | BoundFail(_, value, _, _)
                                 | BoundAttempt(value, _, _, _, _)
                                 | BoundTryResult(value, _, _, _, _, _, _, _)
-                                | BoundAwait value -> visit value
+                                | BoundAwait(_, value) -> visit value
                                 | BoundCatch(value, _, handler, _) ->
                                     visit value
                                     visit handler
@@ -1775,14 +1892,21 @@ module Binding =
                                                 errorField,
                                                 failure
                                             )
-                                        | BoundInterfaceCall(subject, interfaceId, target, failureType, failure, values) ->
+                                        | BoundInterfaceCall(subject,
+                                                             interfaceId,
+                                                             target,
+                                                             failureType,
+                                                             failure,
+                                                             values,
+                                                             interfaceArguments) ->
                                             BoundInterfaceCall(
                                                 subject,
                                                 interfaceId,
                                                 target,
                                                 failureType,
                                                 failure,
-                                                many values
+                                                many values,
+                                                interfaceArguments
                                             )
                                         | BoundOpaquePack(implementer, value) ->
                                             BoundOpaquePack(implementer, rewrite value)
@@ -1852,6 +1976,7 @@ module Binding =
                                                 failureType,
                                                 failure
                                             )
+                                        | BoundAwait(site, value) -> BoundAwait(site, rewrite value)
                                         | other -> other
 
                                     { expression with Kind = kind }
@@ -1874,6 +1999,244 @@ module Binding =
                             context <- next
                             let parameters = parameters |> Seq.toList
                             let resultType = body.Type
+
+                            let closureFailureType =
+                                if inferFailureType then
+                                    capturedFailure body
+                                else
+                                    capturedFailure body |> Option.orElse expectedFailureType
+
+                            if inferFailureType && (capturedFailures body |> List.distinct |> List.length) > 1 then
+                                errors.Add(
+                                    diagnostic
+                                        "SEM128"
+                                        tree
+                                        closureRange
+                                        $"{owner} callback has multiple unhandled failure types"
+                                )
+
+                            let rec propagateReturnedFailure (expression: BoundExpression) =
+                                let many values =
+                                    values |> List.map propagateReturnedFailure
+
+                                let propagate source = closureFailureType = Some source
+
+                                let kind =
+                                    match expression.Kind with
+                                    | BoundCall(target, failure, Some BoundCapture, arguments) when
+                                        failure |> Option.exists propagate
+                                        ->
+                                        BoundCall(
+                                            target,
+                                            failure,
+                                            Some(BoundPropagate BoundFailureIdentity),
+                                            many arguments
+                                        )
+                                    | BoundCall(target, failure, disposition, arguments) ->
+                                        BoundCall(target, failure, disposition, many arguments)
+                                    | BoundCallableCall(callable, failure, Some BoundCapture, arguments) when
+                                        failure |> Option.exists propagate
+                                        ->
+                                        BoundCallableCall(
+                                            propagateReturnedFailure callable,
+                                            failure,
+                                            Some(BoundPropagate BoundFailureIdentity),
+                                            many arguments
+                                        )
+                                    | BoundCallableCall(callable, failure, disposition, arguments) ->
+                                        BoundCallableCall(
+                                            propagateReturnedFailure callable,
+                                            failure,
+                                            disposition,
+                                            many arguments
+                                        )
+                                    | BoundInterfaceCall(subject,
+                                                         interfaceId,
+                                                         target,
+                                                         failure,
+                                                         Some BoundCapture,
+                                                         arguments,
+                                                         interfaceArguments) when failure |> Option.exists propagate ->
+                                        BoundInterfaceCall(
+                                            subject,
+                                            interfaceId,
+                                            target,
+                                            failure,
+                                            Some(BoundPropagate BoundFailureIdentity),
+                                            many arguments,
+                                            interfaceArguments
+                                        )
+                                    | BoundInterfaceCall(subject,
+                                                         interfaceId,
+                                                         target,
+                                                         failure,
+                                                         disposition,
+                                                         arguments,
+                                                         interfaceArguments) ->
+                                        BoundInterfaceCall(
+                                            subject,
+                                            interfaceId,
+                                            target,
+                                            failure,
+                                            disposition,
+                                            many arguments,
+                                            interfaceArguments
+                                        )
+                                    | BoundBoxCreate(payload, BoundCapture, arguments) when
+                                        propagate builtins.AllocError
+                                        ->
+                                        BoundBoxCreate(payload, BoundPropagate BoundFailureIdentity, many arguments)
+                                    | BoundBoxCreate(payload, failure, arguments) ->
+                                        BoundBoxCreate(payload, failure, many arguments)
+                                    | BoundListReserve(receiver, additional, BoundCapture) when
+                                        propagate builtins.AllocError
+                                        ->
+                                        BoundListReserve(
+                                            propagateReturnedFailure receiver,
+                                            propagateReturnedFailure additional,
+                                            BoundPropagate BoundFailureIdentity
+                                        )
+                                    | BoundListReserve(receiver, additional, failure) ->
+                                        BoundListReserve(
+                                            propagateReturnedFailure receiver,
+                                            propagateReturnedFailure additional,
+                                            failure
+                                        )
+                                    | BoundListAdd(reserved, receiver, added, rejected, ok, error, BoundCapture) when
+                                        propagate rejected
+                                        ->
+                                        BoundListAdd(
+                                            reserved,
+                                            propagateReturnedFailure receiver,
+                                            propagateReturnedFailure added,
+                                            rejected,
+                                            ok,
+                                            error,
+                                            BoundPropagate BoundFailureIdentity
+                                        )
+                                    | BoundListAdd(reserved, receiver, added, rejected, ok, error, failure) ->
+                                        BoundListAdd(
+                                            reserved,
+                                            propagateReturnedFailure receiver,
+                                            propagateReturnedFailure added,
+                                            rejected,
+                                            ok,
+                                            error,
+                                            failure
+                                        )
+                                    | BoundSmallListSet(receiver, index, added, rejected, ok, error, BoundCapture) when
+                                        propagate rejected
+                                        ->
+                                        BoundSmallListSet(
+                                            propagateReturnedFailure receiver,
+                                            propagateReturnedFailure index,
+                                            propagateReturnedFailure added,
+                                            rejected,
+                                            ok,
+                                            error,
+                                            BoundPropagate BoundFailureIdentity
+                                        )
+                                    | BoundSmallListSet(receiver, index, added, rejected, ok, error, failure) ->
+                                        BoundSmallListSet(
+                                            propagateReturnedFailure receiver,
+                                            propagateReturnedFailure index,
+                                            propagateReturnedFailure added,
+                                            rejected,
+                                            ok,
+                                            error,
+                                            failure
+                                        )
+                                    | BoundFail(local, value, failure, BoundCapture) when propagate failure ->
+                                        BoundFail(
+                                            local,
+                                            propagateReturnedFailure value,
+                                            failure,
+                                            BoundPropagate BoundFailureIdentity
+                                        )
+                                    | BoundFail(local, value, failure, disposition) ->
+                                        BoundFail(local, propagateReturnedFailure value, failure, disposition)
+                                    | BoundTryResult(value,
+                                                     ok,
+                                                     okField,
+                                                     error,
+                                                     errorField,
+                                                     local,
+                                                     failure,
+                                                     BoundCapture) when propagate failure ->
+                                        BoundTryResult(
+                                            propagateReturnedFailure value,
+                                            ok,
+                                            okField,
+                                            error,
+                                            errorField,
+                                            local,
+                                            failure,
+                                            BoundPropagate BoundFailureIdentity
+                                        )
+                                    | BoundTryResult(value, ok, okField, error, errorField, local, failure, disposition) ->
+                                        BoundTryResult(
+                                            propagateReturnedFailure value,
+                                            ok,
+                                            okField,
+                                            error,
+                                            errorField,
+                                            local,
+                                            failure,
+                                            disposition
+                                        )
+                                    | BoundTransfer(retires, cleanup, value) ->
+                                        BoundTransfer(retires, cleanup, propagateReturnedFailure value)
+                                    | BoundPass(index, mode, retires, cleanup, value) ->
+                                        BoundPass(index, mode, retires, cleanup, propagateReturnedFailure value)
+                                    | BoundOpaquePack(typeId, value) ->
+                                        BoundOpaquePack(typeId, propagateReturnedFailure value)
+                                    | BoundErasedPack(typeId, interfaceId, value) ->
+                                        BoundErasedPack(typeId, interfaceId, propagateReturnedFailure value)
+                                    | BoundUnary(operation, value) ->
+                                        BoundUnary(operation, propagateReturnedFailure value)
+                                    | BoundBinary(left, operation, right) ->
+                                        BoundBinary(
+                                            propagateReturnedFailure left,
+                                            operation,
+                                            propagateReturnedFailure right
+                                        )
+                                    | BoundAtomicOperation(operation, arguments) ->
+                                        BoundAtomicOperation(operation, many arguments)
+                                    | BoundProduct(typeId, fields) ->
+                                        BoundProduct(
+                                            typeId,
+                                            fields
+                                            |> List.map (fun (field, value) -> field, propagateReturnedFailure value)
+                                        )
+                                    | BoundFixedArray values -> BoundFixedArray(many values)
+                                    | BoundFixedArrayRepeat(value, count) ->
+                                        BoundFixedArrayRepeat(propagateReturnedFailure value, count)
+                                    | BoundField(value, field) -> BoundField(propagateReturnedFailure value, field)
+                                    | BoundSumCase(typeId, caseId, arguments) ->
+                                        BoundSumCase(typeId, caseId, many arguments)
+                                    | BoundMatch(subject, local, arms, result) ->
+                                        BoundMatch(
+                                            propagateReturnedFailure subject,
+                                            local,
+                                            arms
+                                            |> List.map (fun arm ->
+                                                { arm with
+                                                    Condition = arm.Condition |> Option.map propagateReturnedFailure
+                                                    Value = propagateReturnedFailure arm.Value }),
+                                            result
+                                        )
+                                    | BoundIs(subject, local, pattern, result) ->
+                                        BoundIs(propagateReturnedFailure subject, local, pattern, result)
+                                    | BoundCatch(value, local, handler, result) ->
+                                        BoundCatch(value, local, propagateReturnedFailure handler, result)
+                                    | BoundAwait(site, value) -> BoundAwait(site, propagateReturnedFailure value)
+                                    | BoundAttempt _
+                                    | BoundClosedThunk _ -> expression.Kind
+                                    | other -> other
+
+                                { expression with Kind = kind }
+
+                            let body = propagateReturnedFailure body
 
                             let thunk =
                                 { FunctionId = functionId
@@ -1911,10 +2274,10 @@ module Binding =
                                   Parameters = parameters
                                   TakeFailureDispositions = []
                                   ResultType = resultType
-                                  FailureType = expectedFailureType
+                                  FailureType = closureFailureType
                                   Body =
                                     { ResultType = resultType
-                                      FailureType = expectedFailureType
+                                      FailureType = closureFailureType
                                       Parameters = parameters
                                       Statements = [ BoundReturn(returnLocal, body, closureRange) ] }
                                   Origin = closureRange }
@@ -1927,6 +2290,7 @@ module Binding =
                                     Exported = false
                                     OwnerTypeId = None
                                     ConformanceId = None
+                                    GenerativeParameter = None
                                     HasReceiver = false
                                     IsCleanup = false
                                     ParameterNames = parameters |> List.map _.Name
@@ -1934,7 +2298,7 @@ module Binding =
                                     ParameterModes = parameters |> List.map _.Mode
                                     ParameterTypes = parameters |> List.map _.Type
                                     ResultType = resultType
-                                    FailureType = expectedFailureType
+                                    FailureType = closureFailureType
                                     DeclaredEffects =
                                         { Domains =
                                             requiredEffects |> Option.map _.Domains |> Option.defaultValue Set.empty
@@ -1981,13 +2345,13 @@ module Binding =
                                             functionId,
                                             List.zip fields (arguments |> Seq.toList),
                                             resultType,
-                                            expectedFailureType
+                                            closureFailureType
                                         )
                                       Type = environmentType
                                       Origin = closureRange }
                             else
                                 Ok
-                                    { Kind = BoundCall(functionId, expectedFailureType, None, arguments |> Seq.toList)
+                                    { Kind = BoundCall(functionId, closureFailureType, None, arguments |> Seq.toList)
                                       Type = resultType
                                       Origin = closureRange })
                 else
@@ -2030,6 +2394,7 @@ module Binding =
                 [ Take, Take, payloadType ]
                 (Some builtins.Unit)
                 None
+                false
                 false
                 true
                 true
@@ -2230,7 +2595,8 @@ module Binding =
                                     $"unknown case '{caseName.Text}' on '{definition.Name}'"
                             )
 
-            let bindArguments
+            let bindArgumentsWithConstraints
+                (callConstraints: SemanticConstraint list)
                 (name: Token)
                 (parameterNames: string list)
                 (parameterRoles: ParameterRole list)
@@ -2620,8 +2986,7 @@ module Binding =
                                     parameter.Role = role
                                     && (parameter.Type = parameterTypes[index]
                                         || (role = UsingCapability
-                                            && (Seq.append (Seq.singleton header) (headers |> Map.values)
-                                                |> Seq.collect _.Constraints
+                                            && (callConstraints
                                                 |> Seq.filter (fun constraint' ->
                                                     constraint'.Subject = parameterTypes[index])
                                                 |> Seq.toList)
@@ -2633,7 +2998,12 @@ module Binding =
                                                            directlyConforms
                                                                parameter.Type
                                                                requirement.InterfaceId
-                                                               requirement.Arguments))
+                                                               requirement.Arguments
+                                                           || (header.Constraints
+                                                               |> List.exists (fun available ->
+                                                                   available.Subject = parameter.Type
+                                                                   && available.InterfaceId = requirement.InterfaceId
+                                                                   && available.Arguments = requirement.Arguments))))
                                         || (role = StorageDestination
                                             && isAllocatorType Set.empty parameter.Type
                                             && isAllocatorType Set.empty parameterTypes[index])))
@@ -2667,7 +3037,32 @@ module Binding =
                                 else
                                     $"ambiguous lexical using argument '{parameterNames[index]}'"
 
+                            let defaultNoop =
+                                if role <> UsingCapability then
+                                    false
+                                else
+                                    callConstraints
+                                    |> List.exists (fun constraint' ->
+                                        constraint'.Subject = parameterTypes[index]
+                                        && hasDefaultNoop constraint'.InterfaceId)
+
                             match typed, candidates with
+                            | [], _ when defaultNoop ->
+                                boundValues.Add
+                                    { Kind =
+                                        BoundPass(
+                                            index,
+                                            parameterModes[index],
+                                            false,
+                                            None,
+                                            { Kind = BoundUnitConstant
+                                              Type = builtins.Unit
+                                              Origin = range }
+                                        )
+                                      Type = builtins.Unit
+                                      Origin = range }
+
+                                bindImplicit (index + 1)
                             | [], _ -> Error(diagnostic "SEM144" tree range missingMessage)
                             | _, [] -> Error(diagnostic "SEM147" tree range unavailableMessage)
                             | _, [ candidate ] ->
@@ -2754,6 +3149,8 @@ module Binding =
                             )
                         else
                             Ok values)
+
+            let bindArguments = bindArgumentsWithConstraints []
 
             let bindAtomicMethod receiver (methodName: Token) arguments payloadType =
                 let operation = methodName.Text
@@ -2915,7 +3312,8 @@ module Binding =
                               Origin = range }
                     | _ -> ()
 
-                    bindArguments
+                    bindArgumentsWithConstraints
+                        target.Constraints
                         name
                         target.ParameterNames
                         target.ParameterRoles
@@ -2997,7 +3395,8 @@ module Binding =
                     let values =
                         bindingTarget
                         |> Result.bind (fun target ->
-                            bindArguments
+                            bindArgumentsWithConstraints
+                                target.Constraints
                                 name
                                 target.ParameterNames
                                 target.ParameterRoles
@@ -3022,7 +3421,14 @@ module Binding =
                                 |> List.map (fun index ->
                                     Map.tryFind index byIndex |> Option.defaultValue target.ParameterTypes[index])
 
-                        resolveInferredFunction target explicitArguments actualTypes expectedResult
+                        setDefaultNoopEvidence (Some values)
+
+                        let resolved =
+                            resolveInferredFunction target explicitArguments actualTypes expectedResult
+
+                        setDefaultNoopEvidence None
+
+                        resolved
                         |> Result.bind (fun application ->
                             let domainEscapes =
                                 generativeDomain
@@ -3066,6 +3472,7 @@ module Binding =
                 (name: Token)
                 subjectType
                 interfaceId
+                interfaceArguments
                 functionId
                 parameterNames
                 parameterRoles
@@ -3080,7 +3487,16 @@ module Binding =
                     match failureType with
                     | None ->
                         Ok
-                            { Kind = BoundInterfaceCall(subjectType, interfaceId, functionId, None, None, values)
+                            { Kind =
+                                BoundInterfaceCall(
+                                    subjectType,
+                                    interfaceId,
+                                    functionId,
+                                    None,
+                                    None,
+                                    values,
+                                    interfaceArguments
+                                )
                               Type = resultType
                               Origin = range }
                     | Some source when captureFailure ->
@@ -3092,7 +3508,8 @@ module Binding =
                                     functionId,
                                     Some source,
                                     Some BoundCapture,
-                                    values
+                                    values,
+                                    interfaceArguments
                                 )
                               Type = resultType
                               Origin = range }
@@ -3118,7 +3535,8 @@ module Binding =
                                         functionId,
                                         Some source,
                                         Some(BoundPropagate conversion),
-                                        values
+                                        values,
+                                        interfaceArguments
                                     )
                                   Type = resultType
                                   Origin = range }))
@@ -3326,6 +3744,7 @@ module Binding =
                                 (Some payloadType)
                                 None
                                 false
+                                false
                                 true
                                 true
                                 false
@@ -3442,6 +3861,7 @@ module Binding =
                         (List.zip3 contract.ParameterModes contract.ParameterModes contract.ParameterTypes)
                         (Some contract.ResultType)
                         contract.FailureType
+                        false
                         true
                         (contract.Invocation <> Take)
                         (contract.Invocation <> Look)
@@ -3474,7 +3894,7 @@ module Binding =
             | AwaitExpression(operand, range) ->
                 bindExpression operand
                 |> Result.map (fun value ->
-                    { Kind = BoundAwait value
+                    { Kind = BoundAwait(ExplicitAwait, value)
                       Type = value.Type
                       Origin = range })
             | NameExpression token ->
@@ -4677,7 +5097,9 @@ module Binding =
                         |> Result.bind
                             (fun
                                 (interfaceId,
+                                 interfaceArguments,
                                  functionId,
+                                 hasReceiver,
                                  parameterNames,
                                  parameterRoles,
                                  parameterModes,
@@ -4693,6 +5115,7 @@ module Binding =
                                     methodName
                                     local.Type
                                     interfaceId
+                                    interfaceArguments
                                     functionId
                                     parameterNames
                                     parameterRoles
@@ -4700,7 +5123,7 @@ module Binding =
                                     parameterTypes
                                     resultType
                                     failureType
-                                    [ receiver ])
+                                    (if hasReceiver then [ receiver ] else []))
                     | Error problem -> Error problem
             | CallExpression(MemberExpression((NameExpression receiverName as receiverSyntax), Some methodName, _),
                              arguments,
@@ -5134,6 +5557,7 @@ module Binding =
                             []
                             None
                             ambientFailureType
+                            false
                             true
                             false
                             true
@@ -5195,7 +5619,9 @@ module Binding =
                         |> Result.bind
                             (fun
                                 (interfaceId,
+                                 interfaceArguments,
                                  functionId,
+                                 hasReceiver,
                                  parameterNames,
                                  parameterRoles,
                                  parameterModes,
@@ -5211,6 +5637,7 @@ module Binding =
                                     methodName
                                     receiverType
                                     interfaceId
+                                    interfaceArguments
                                     functionId
                                     parameterNames
                                     parameterRoles
@@ -5218,7 +5645,7 @@ module Binding =
                                     parameterTypes
                                     resultType
                                     failureType
-                                    (receiver :: arguments))
+                                    (if hasReceiver then receiver :: arguments else arguments))
                     | Error problem -> Error problem
             | CallExpression(MemberExpression((NameExpression typeName as typeExpression), Some caseName, _),
                              arguments,
@@ -5240,6 +5667,7 @@ module Binding =
                             []
                             None
                             ambientFailureType
+                            true
                             true
                             false
                             true
@@ -5436,6 +5864,18 @@ module Binding =
                                   Origin = range }
                         | _ -> bindSumCase definition caseName arguments
                     | Error problem -> Error problem
+            | CallExpression(BracketExpression(MemberExpression((NameExpression typeName as subjectSyntax),
+                                                                Some methodName,
+                                                                _),
+                                               methodArguments,
+                                               _),
+                             arguments,
+                             _) when knownTypes.ContainsKey typeName.Text ->
+                resolveTypeExpression subjectSyntax
+                |> Result.bind (fun subjectType ->
+                    resolvePartialOwnedFunctionExpression subjectType methodName methodArguments)
+                |> Result.bind (fun (target, explicitArguments) ->
+                    bindInferredCall methodName target explicitArguments None arguments)
             | CallExpression(BracketExpression(MemberExpression((NameExpression _ as subjectSyntax), Some methodName, _),
                                                methodArguments,
                                                _),
@@ -5457,7 +5897,9 @@ module Binding =
                     |> Result.bind
                         (fun
                             (interfaceId,
+                             interfaceArguments,
                              functionId,
+                             _,
                              parameterNames,
                              parameterRoles,
                              parameterModes,
@@ -5468,6 +5910,7 @@ module Binding =
                                 methodName
                                 subjectType
                                 interfaceId
+                                interfaceArguments
                                 functionId
                                 parameterNames
                                 parameterRoles
@@ -5493,7 +5936,9 @@ module Binding =
                     |> Result.bind
                         (fun
                             (interfaceId,
+                             interfaceArguments,
                              functionId,
+                             _,
                              parameterNames,
                              parameterRoles,
                              parameterModes,
@@ -5504,6 +5949,7 @@ module Binding =
                                 methodName
                                 subjectType
                                 interfaceId
+                                interfaceArguments
                                 functionId
                                 parameterNames
                                 parameterRoles
@@ -6147,7 +6593,10 @@ module Binding =
                             resolveOwned methods true receiver.Type methodName
                             |> Result.bind (function
                                 | Some target when target.ConcurrencyPrimitive = Some NativeThreadJoin ->
-                                    bindOrdinaryTransfer receiver.Type (PassingExpression(Take, receiverSyntax, range))
+                                    bindOrdinaryTransfer
+                                        receiver.Type
+                                        None
+                                        (PassingExpression(Take, receiverSyntax, range))
                                     |> Result.map (fun consumed ->
                                         { Kind = BoundUnary(BoundThreadJoin target.FunctionId, consumed)
                                           Type = target.ResultType
@@ -6185,6 +6634,7 @@ module Binding =
                             []
                             None
                             ambientFailureType
+                            false
                             true
                             false
                             true
@@ -6228,7 +6678,7 @@ module Binding =
 
                         match resolveOwned methods true methodOwner methodName with
                         | Ok(Some target) when target.ConcurrencyPrimitive = Some NativeThreadJoin ->
-                            bindOrdinaryTransfer receiver.Type (PassingExpression(Take, receiverSyntax, range))
+                            bindOrdinaryTransfer receiver.Type None (PassingExpression(Take, receiverSyntax, range))
                             |> Result.map (fun consumed ->
                                 { Kind = BoundUnary(BoundThreadJoin target.FunctionId, consumed)
                                   Type = target.ResultType
@@ -7091,9 +7541,9 @@ module Binding =
                     bindWithoutExpected bindExpression syntax
                     |> Result.bind (bindOpaqueReturn expectedType)
             else
-                bindOrdinaryTransfer expectedType syntax
+                bindOrdinaryTransfer expectedType None syntax
 
-        and bindOrdinaryTransfer expectedType syntax : Result<BoundExpression, Diagnostic> =
+        and bindOrdinaryTransfer expectedType boundOperand syntax : Result<BoundExpression, Diagnostic> =
             let explicitTake, operand =
                 match syntax with
                 | PassingExpression(Take, operand, _) -> true, operand
@@ -7126,11 +7576,14 @@ module Binding =
             match operand with
             | InvalidExpression range -> Error(diagnostic "SEM121" tree range "storage transfer cannot use 'change'")
             | _ ->
-                (match operand, tryDefinition expectedType |> Option.map _.Kind with
-                 | MemberExpression _, (Some(ViewType _) | Some(MutViewType _)) ->
-                     bindExpected expectedType bindExpression operand
-                 | MemberExpression _, _ -> bindExpression operand
-                 | _ -> bindExpected expectedType bindExpression operand)
+                (match boundOperand with
+                 | Some value -> Ok value
+                 | None ->
+                     match operand, tryDefinition expectedType |> Option.map _.Kind with
+                     | MemberExpression _, (Some(ViewType _) | Some(MutViewType _)) ->
+                         bindExpected expectedType bindExpression operand
+                     | MemberExpression _, _ -> bindExpression operand
+                     | _ -> bindExpected expectedType bindExpression operand)
                 |> Result.bind (fun value ->
                     if
                         explicitTake
@@ -7323,7 +7776,7 @@ module Binding =
                 | BoundFail(_, value, _, _)
                 | BoundAttempt(value, _, _, _, _)
                 | BoundTryResult(value, _, _, _, _, _, _, _)
-                | BoundAwait value -> retainsOwnerLocal value
+                | BoundAwait(_, value) -> retainsOwnerLocal value
                 | BoundCall _
                 | BoundBoxCreate _
                 | BoundInterfaceCall _ -> false
@@ -7399,14 +7852,29 @@ module Binding =
                         finally
                             activeUnsafeReason <- previous
             | UseStatement(name, initializer, range) ->
-                match name, bindExpression initializer with
+                let boundInitializer =
+                    match initializer with
+                    | PassingExpression(Take, operand, _) ->
+                        bindExpression operand
+                        |> Result.bind (fun value -> bindOrdinaryTransfer value.Type (Some value) initializer)
+                    | _ -> bindExpression initializer
+
+                match name, boundInitializer with
                 | None, _ ->
                     errors.Add(diagnostic "SEM023" tree range "resource binding name is missing")
                     None
                 | _, Error problem ->
                     errors.Add problem
                     None
-                | Some name, Ok value when not (isMustDrop Set.empty value.Type) ->
+                | Some name, Ok value when
+                    not (isMustDrop Set.empty value.Type)
+                    && (tryDefinition value.Type
+                        |> Option.exists (fun definition ->
+                            match definition.Kind with
+                            | CallableType contract -> contract.Invocation = Take
+                            | _ -> false)
+                        |> not)
+                    ->
                     errors.Add(diagnostic "SEM164" tree range "use requires a MustDrop initializer")
                     None
                 | Some _, Ok value when
@@ -7423,21 +7891,34 @@ module Binding =
                     errors.Add(diagnostic "SEM171" tree range "use initializer must create a fresh owner")
                     None
                 | Some name, Ok value ->
-                    match resolveCleanup value.Type with
+                    let callable =
+                        tryDefinition value.Type
+                        |> Option.exists (fun definition ->
+                            match definition.Kind with
+                            | CallableType contract -> contract.Invocation = Take
+                            | _ -> false)
+
+                    match if callable then Ok None else resolveCleanup value.Type with
                     | Error problem ->
                         errors.Add problem
                         None
-                    | Ok None ->
+                    | Ok None when not callable ->
                         errors.Add(diagnostic "SEM165" tree range "use requires one exact @cleanup method")
                         None
-                    | Ok(Some cleanup) ->
+                    | Ok cleanup ->
                         match addLocal name.Text value.Type true range with
                         | None -> None
                         | Some local ->
                             let cleanupId, next = SemanticContext.addCleanup context
                             context <- next
                             armedUses <- Map.add local cleanupId armedUses
-                            Some(BoundUse(cleanupId, local, cleanup.FunctionId, value, range))
+
+                            let target =
+                                cleanup
+                                |> Option.map (_.FunctionId >> StaticCleanupTarget)
+                                |> Option.defaultValue (CallableEnvironmentCleanupTarget value.Type)
+
+                            Some(BoundUse(cleanupId, local, target, value, range))
             | BindingStatement(kind, name, annotation, value, range) ->
                 let declared = annotation |> Option.map (fun syntax -> resolveType (Some syntax))
 
@@ -7741,13 +8222,18 @@ module Binding =
                 let markNext (expression: BoundExpression) =
                     match expression.Kind with
                     | BoundIs(next, pattern, locals, bindings) ->
-                        match next.Kind with
-                        | BoundCall _
-                        | BoundInterfaceCall _ ->
+                        let target =
+                            match next.Kind with
+                            | BoundCall(target, _, _, _)
+                            | BoundInterfaceCall(_, _, target, _, _, _, _) -> Some target
+                            | _ -> None
+
+                        match target with
+                        | Some target ->
                             { expression with
                                 Kind =
                                     BoundIs(
-                                        { Kind = BoundAwait next
+                                        { Kind = BoundAwait(AwaitForProtocol target, next)
                                           Type = next.Type
                                           Origin = next.Origin },
                                         pattern,
@@ -8040,7 +8526,7 @@ module Binding =
                     | BoundPass(_, _, _, _, value) -> captureExpression value
                     | BoundCall(_, _, _, values)
                     | BoundBoxCreate(_, _, values)
-                    | BoundInterfaceCall(_, _, _, _, _, values)
+                    | BoundInterfaceCall(_, _, _, _, _, values, _)
                     | BoundSumCase(_, _, values) -> many values
                     | BoundUnary(_, value)
                     | BoundField(value, _)
@@ -8195,14 +8681,21 @@ module Binding =
                                 BoundCall(target, failureType, failure, rewriteMany values)
                             | BoundBoxCreate(payloadType, failure, values) ->
                                 BoundBoxCreate(payloadType, failure, rewriteMany values)
-                            | BoundInterfaceCall(subject, interfaceId, target, failureType, failure, values) ->
+                            | BoundInterfaceCall(subject,
+                                                 interfaceId,
+                                                 target,
+                                                 failureType,
+                                                 failure,
+                                                 values,
+                                                 interfaceArguments) ->
                                 BoundInterfaceCall(
                                     subject,
                                     interfaceId,
                                     target,
                                     failureType,
                                     failure,
-                                    rewriteMany values
+                                    rewriteMany values,
+                                    interfaceArguments
                                 )
                             | BoundUnary(operation, value) -> BoundUnary(operation, rewriteExpression value)
                             | BoundBinary(left, operation, right) ->
@@ -9088,7 +9581,7 @@ module Binding =
                         let definition =
                             { TypeId = typeId
                               Name = "<extern-function>"
-                              Exported = true
+                              Exported = false
                               Kind = CFunctionPointerType(convention, parameters, result)
                               Representation = None
                               MoveOnlyRoot = false
@@ -9122,7 +9615,7 @@ module Binding =
                         let definition =
                             { TypeId = typeId
                               Name = "<callable>"
-                              Exported = true
+                              Exported = false
                               Kind = CallableType contract
                               Representation = None
                               MoveOnlyRoot = contract.Invocation = Take
@@ -9167,7 +9660,7 @@ module Binding =
                         let definition =
                             { TypeId = typeId
                               Name = "<tuple>"
-                              Exported = true
+                              Exported = false
                               Kind = TupleType elements
                               Representation = None
                               MoveOnlyRoot = false
@@ -9663,15 +10156,82 @@ module Binding =
                         | None ->
                             let visiting = Set.add typeId visiting
 
-                            match constructorsById.TryGetValue typeId, applicationsById.TryGetValue typeId with
-                            | (true, constructor), _ ->
+                            let tuple =
+                                tupleTypesByShape.Values
+                                |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
+
+                            let callable =
+                                callableTypesByShape.Values
+                                |> Seq.tryFind (fun definition -> definition.TypeId = typeId)
+
+                            match
+                                tuple,
+                                callable,
+                                constructorsById.TryGetValue typeId,
+                                applicationsById.TryGetValue typeId
+                            with
+                            | Some { Kind = TupleType elements }, _, _, _ ->
+                                elements
+                                |> List.map (substitute visiting)
+                                |> collectAliasResults
+                                |> Result.bind (fun elements ->
+                                    if elements |> List.exists Option.isNone then
+                                        Error(
+                                            diagnostic
+                                                "SEM293"
+                                                tree
+                                                name.Range
+                                                "a type alias cannot abstract a tuple element without a type lambda"
+                                        )
+                                    else
+                                        Ok(Some(requestTupleType (elements |> List.choose id))))
+                            | _, Some { Kind = CallableType contract }, _, _ ->
+                                let members =
+                                    [ yield! contract.ParameterTypes
+                                      yield contract.ResultType
+                                      yield! contract.FailureType |> Option.toList ]
+
+                                members
+                                |> List.map (substitute visiting)
+                                |> collectAliasResults
+                                |> Result.bind (fun members ->
+                                    if members |> List.exists Option.isNone then
+                                        Error(
+                                            diagnostic
+                                                "SEM293"
+                                                tree
+                                                name.Range
+                                                "a type alias cannot abstract a callable member without a type lambda"
+                                        )
+                                    else
+                                        let members = members |> List.choose id
+                                        let parameterCount = contract.ParameterTypes.Length
+                                        let parameters = members |> List.take parameterCount
+                                        let result = members[parameterCount]
+
+                                        let failure =
+                                            if contract.FailureType.IsSome then
+                                                Some members[parameterCount + 1]
+                                            else
+                                                None
+
+                                        Ok(
+                                            Some(
+                                                requestCallableType
+                                                    { contract with
+                                                        ParameterTypes = parameters
+                                                        ResultType = result
+                                                        FailureType = failure }
+                                            )
+                                        ))
+                            | _, _, (true, constructor), _ ->
                                 constructor.Arguments
                                 |> List.map (function
                                     | None -> Ok None
                                     | Some argument -> substitute visiting argument)
                                 |> collectAliasResults
                                 |> Result.map (requestConstructor constructor.TemplateTypeId >> Some)
-                            | (false, _), (true, application) ->
+                            | _, _, (false, _), (true, application) ->
                                 application.Arguments
                                 |> List.map (substitute visiting)
                                 |> collectAliasResults
@@ -11192,6 +11752,9 @@ module Binding =
                               SelfKind = header.SelfKind
                               Name = header.Name
                               Exported = header.Syntax.ExportKeyword.IsSome
+                              DefaultNoop =
+                                header.Syntax.Attributes
+                                |> List.exists (fun attribute -> attribute.Text = "default_noop")
                               Parameters = header.Parameters
                               Constraints = constraints
                               AssociatedTypes = associatedTypes |> Seq.toList
@@ -11199,6 +11762,44 @@ module Binding =
                               AssociatedConsts = associatedConsts |> Seq.toList
                               AssociatedRelations = associatedRelations |> Seq.toList
                               Methods = methods |> Seq.toList }
+
+                        header.Syntax.Attributes
+                        |> List.filter (fun attribute -> attribute.Text <> "default_noop")
+                        |> List.iter (fun attribute ->
+                            errors.Add(
+                                diagnostic
+                                    "SEM315"
+                                    tree
+                                    attribute.Range
+                                    $"unknown interface attribute '@{attribute.Text}'"
+                            ))
+
+                        if interface'.DefaultNoop then
+                            let validMethod =
+                                match interface'.Parameters, interface'.Methods with
+                                | [ payload ], [ method' ] ->
+                                    not method'.HasReceiver
+                                    && method'.GenericParameters.IsEmpty
+                                    && method'.ParameterRoles = [ Ordinary ]
+                                    && method'.ParameterModes = [ Take ]
+                                    && method'.ParameterTypes = [ payload.TypeId ]
+                                    && method'.ResultType = builtins.Unit
+                                    && method'.FailureType.IsNone
+                                    && method'.NoAlloc
+                                    && method'.NoPanic
+                                    && method'.NoTrap
+                                    && method'.Execution = Direct
+                                    && not method'.HasDefault
+                                | _ -> false
+
+                            if not validMethod then
+                                errors.Add(
+                                    diagnostic
+                                        "SEM315"
+                                        tree
+                                        header.Syntax.Range
+                                        "@default_noop requires one declaration-only Direct noalloc/no_panic/no_trap infallible Unit method that takes its sole payload generic"
+                                )
 
                         if
                             not interface'.Parameters.IsEmpty
@@ -11584,6 +12185,7 @@ module Binding =
                         match
                             bindHeader
                                 tree
+                                builtins.I32
                                 trusted
                                 ownerTypeId
                                 None
@@ -11940,17 +12542,64 @@ module Binding =
                 let functionApplications = ResizeArray<FunctionApplicationDraft>()
                 let interfaceFunctionApplications = ResizeArray<SemanticFunctionApplication>()
 
+                let defaultNoopConformances = HashSet<InterfaceId * TypeId list>()
+
+                // A callable contract describes invocation, not the resources held by one
+                // particular closure value. Keep the already-bound call arguments available
+                // while checking a synthesized default so eligibility can be proved from the
+                // exact closure environment rather than guessed from its callable TypeId.
+                let mutable defaultNoopEvidence: BoundExpression list option = None
+
+                let defaultNoopImplementations =
+                    Dictionary<ConformanceId, SemanticInterfaceMethod * TypeId>()
+
+                let defaultNoopBindings =
+                    Dictionary<ConformanceId, SemanticInterfaceMethod * FunctionId>()
+
                 let functionApplicationsByKey =
                     Dictionary<FunctionId * TypeId list, FunctionHeader>()
 
                 let interfaceFunctionApplicationsByKey =
                     Dictionary<FunctionId * TypeId list, FunctionId>()
 
-                let matchConformancePattern
-                    (parameters: SemanticGenericParameter list)
-                    (pattern: TypeId)
-                    (actual: TypeId)
-                    =
+                let tryConformanceCallable typeId =
+                    Map.tryFind typeId definitionsById
+                    |> Option.orElseWith (fun () ->
+                        callableTypes |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
+                    |> Option.bind (fun definition ->
+                        match definition.Kind with
+                        | CallableType contract -> Some contract
+                        | _ -> None)
+
+                let tryConformanceTuple typeId =
+                    Map.tryFind typeId definitionsById
+                    |> Option.orElseWith (fun () ->
+                        tupleTypes |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
+                    |> Option.bind (fun definition ->
+                        match definition.Kind with
+                        | TupleType elements -> Some elements
+                        | _ -> None)
+
+                let tryConformanceFixedArray typeId =
+                    fixedArrays |> Seq.tryFind (fun array -> array.TypeId = typeId)
+
+                let sameCallableShape (left: CallableContract) (right: CallableContract) =
+                    left.UnsafeCallerObligation = right.UnsafeCallerObligation
+                    && left.Scoped = right.Scoped
+                    && left.Escaping = right.Escaping
+                    && left.NoAlloc = right.NoAlloc
+                    && left.NonBlocking = right.NonBlocking
+                    && left.Effects = right.Effects
+                    && left.Blocking = right.Blocking
+                    && left.NoPanic = right.NoPanic
+                    && left.NoTrap = right.NoTrap
+                    && left.Invocation = right.Invocation
+                    && left.ParameterModes = right.ParameterModes
+                    && left.ParameterTypes.Length = right.ParameterTypes.Length
+                    && left.FailureType.IsSome = right.FailureType.IsSome
+                    && left.Execution = right.Execution
+
+                let conformancePatternMatcher (parameters: SemanticGenericParameter list) =
                     let parameterIds = parameters |> List.map _.TypeId |> Set.ofList
 
                     let rec matchType visiting bindings expected found =
@@ -11966,13 +12615,8 @@ module Binding =
                         else
                             let visiting = Set.add (expected, found) visiting
 
-                            match
-                                constructorsById.TryGetValue expected,
-                                constructorsById.TryGetValue found,
-                                applicationsById.TryGetValue expected,
-                                applicationsById.TryGetValue found
-                            with
-                            | (true, left), (true, right), _, _ when
+                            match constructorsById.TryGetValue expected, constructorsById.TryGetValue found with
+                            | (true, left), (true, right) when
                                 left.TemplateTypeId = right.TemplateTypeId
                                 && left.Arguments.Length = right.Arguments.Length
                                 ->
@@ -11986,18 +12630,50 @@ module Binding =
                                             | Some left, Some right -> matchType visiting current left right
                                             | _ -> None))
                                     (Some bindings)
-                            | _, _, (true, left), (true, right) when
-                                applicationTemplateId left.Template = applicationTemplateId right.Template
-                                && left.Arguments.Length = right.Arguments.Length
-                                ->
-                                List.zip left.Arguments right.Arguments
-                                |> List.fold
-                                    (fun state (left, right) ->
-                                        state |> Option.bind (fun current -> matchType visiting current left right))
-                                    (Some bindings)
-                            | _ -> None
+                            | _ ->
+                                match applicationsById.TryGetValue expected, applicationsById.TryGetValue found with
+                                | (true, left), (true, right) when
+                                    applicationTemplateId left.Template = applicationTemplateId right.Template
+                                    && left.Arguments.Length = right.Arguments.Length
+                                    ->
+                                    List.zip left.Arguments right.Arguments
+                                    |> List.fold
+                                        (fun state (left, right) ->
+                                            state |> Option.bind (fun current -> matchType visiting current left right))
+                                        (Some bindings)
+                                | _ ->
+                                    match tryConformanceCallable expected, tryConformanceCallable found with
+                                    | Some left, Some right when sameCallableShape left right ->
+                                        List.zip left.ParameterTypes right.ParameterTypes
+                                        |> List.fold
+                                            (fun state (left, right) ->
+                                                state
+                                                |> Option.bind (fun current -> matchType visiting current left right))
+                                            (Some bindings)
+                                        |> Option.bind (fun current ->
+                                            matchType visiting current left.ResultType right.ResultType)
+                                        |> Option.bind (fun current ->
+                                            match left.FailureType, right.FailureType with
+                                            | None, None -> Some current
+                                            | Some left, Some right -> matchType visiting current left right
+                                            | _ -> None)
+                                    | _ ->
+                                        match tryConformanceTuple expected, tryConformanceTuple found with
+                                        | Some left, Some right when left.Length = right.Length ->
+                                            List.zip left right
+                                            |> List.fold
+                                                (fun state (left, right) ->
+                                                    state
+                                                    |> Option.bind (fun current ->
+                                                        matchType visiting current left right))
+                                                (Some bindings)
+                                        | _ ->
+                                            match tryConformanceFixedArray expected, tryConformanceFixedArray found with
+                                            | Some left, Some right when left.Length = right.Length ->
+                                                matchType visiting bindings left.ElementTypeId right.ElementTypeId
+                                            | _ -> None
 
-                    matchType Set.empty Map.empty pattern actual
+                    matchType
 
                 let conformanceMatches
                     (target: TypeId)
@@ -12014,25 +12690,20 @@ module Binding =
                     then
                         None
                     else
-                        matchConformancePattern parameters target subject
-                        |> Option.bind (fun initial ->
-                            List.zip arguments interfaceArguments
-                            |> List.fold
-                                (fun state (expected, found) ->
-                                    state
-                                    |> Option.bind (fun bindings ->
-                                        let parameterIds = parameters |> List.map _.TypeId |> Set.ofList
+                        let matchPattern = conformancePatternMatcher parameters
 
-                                        if parameterIds.Contains expected then
-                                            match Map.tryFind expected bindings with
-                                            | Some bound when bound = found -> Some bindings
-                                            | Some _ -> None
-                                            | None -> Some(Map.add expected found bindings)
-                                        elif expected = found then
-                                            Some bindings
-                                        else
-                                            None))
-                                (Some initial))
+                        let matched =
+                            matchPattern Set.empty Map.empty target subject
+                            |> Option.bind (fun initial ->
+                                List.zip arguments interfaceArguments
+                                |> List.fold
+                                    (fun state (expected, found) ->
+                                        state
+                                        |> Option.bind (fun bindings ->
+                                            matchPattern Set.empty bindings expected found))
+                                    (Some initial))
+
+                        matched
 
                 let conformancesOverlap
                     (leftParameters: SemanticGenericParameter list)
@@ -12056,25 +12727,57 @@ module Binding =
                                 | Some next when not (Set.contains value seen) -> resolve (Set.add value seen) next
                                 | _ -> value
 
+                            let rec occurs visiting needle value =
+                                let value = resolve Set.empty value
+
+                                if value = needle then
+                                    true
+                                elif Set.contains value visiting then
+                                    false
+                                else
+                                    let visiting = Set.add value visiting
+
+                                    match constructorsById.TryGetValue value with
+                                    | true, constructor ->
+                                        constructor.Arguments |> List.choose id |> List.exists (occurs visiting needle)
+                                    | false, _ ->
+                                        match applicationsById.TryGetValue value with
+                                        | true, application ->
+                                            application.Arguments |> List.exists (occurs visiting needle)
+                                        | false, _ ->
+                                            match tryConformanceCallable value with
+                                            | Some callable ->
+                                                (callable.ResultType :: (callable.FailureType |> Option.toList)
+                                                 @ callable.ParameterTypes)
+                                                |> List.exists (occurs visiting needle)
+                                            | None ->
+                                                match tryConformanceTuple value with
+                                                | Some elements -> elements |> List.exists (occurs visiting needle)
+                                                | None ->
+                                                    match tryConformanceFixedArray value with
+                                                    | Some array -> occurs visiting needle array.ElementTypeId
+                                                    | None -> false
+
                             let left = resolve Set.empty left
                             let right = resolve Set.empty right
 
                             if left = right || Set.contains (left, right) visiting then
                                 Some bindings
                             elif variables.Contains left then
-                                Some(Map.add left right bindings)
+                                if occurs Set.empty left right then
+                                    None
+                                else
+                                    Some(Map.add left right bindings)
                             elif variables.Contains right then
-                                Some(Map.add right left bindings)
+                                if occurs Set.empty right left then
+                                    None
+                                else
+                                    Some(Map.add right left bindings)
                             else
                                 let visiting = Set.add (left, right) visiting
 
-                                match
-                                    constructorsById.TryGetValue left,
-                                    constructorsById.TryGetValue right,
-                                    applicationsById.TryGetValue left,
-                                    applicationsById.TryGetValue right
-                                with
-                                | (true, left), (true, right), _, _ when
+                                match constructorsById.TryGetValue left, constructorsById.TryGetValue right with
+                                | (true, left), (true, right) when
                                     left.TemplateTypeId = right.TemplateTypeId
                                     && left.Arguments.Length = right.Arguments.Length
                                     ->
@@ -12088,16 +12791,48 @@ module Binding =
                                                 | Some left, Some right -> unify visiting current left right
                                                 | _ -> None))
                                         (Some bindings)
-                                | _, _, (true, left), (true, right) when
-                                    applicationTemplateId left.Template = applicationTemplateId right.Template
-                                    && left.Arguments.Length = right.Arguments.Length
-                                    ->
-                                    List.zip left.Arguments right.Arguments
-                                    |> List.fold
-                                        (fun state (left, right) ->
-                                            state |> Option.bind (fun current -> unify visiting current left right))
-                                        (Some bindings)
-                                | _ -> None
+                                | _ ->
+                                    match applicationsById.TryGetValue left, applicationsById.TryGetValue right with
+                                    | (true, left), (true, right) when
+                                        applicationTemplateId left.Template = applicationTemplateId right.Template
+                                        && left.Arguments.Length = right.Arguments.Length
+                                        ->
+                                        List.zip left.Arguments right.Arguments
+                                        |> List.fold
+                                            (fun state (left, right) ->
+                                                state |> Option.bind (fun current -> unify visiting current left right))
+                                            (Some bindings)
+                                    | _ ->
+                                        match tryConformanceCallable left, tryConformanceCallable right with
+                                        | Some left, Some right when sameCallableShape left right ->
+                                            List.zip left.ParameterTypes right.ParameterTypes
+                                            |> List.fold
+                                                (fun state (left, right) ->
+                                                    state
+                                                    |> Option.bind (fun current -> unify visiting current left right))
+                                                (Some bindings)
+                                            |> Option.bind (fun current ->
+                                                unify visiting current left.ResultType right.ResultType)
+                                            |> Option.bind (fun current ->
+                                                match left.FailureType, right.FailureType with
+                                                | None, None -> Some current
+                                                | Some left, Some right -> unify visiting current left right
+                                                | _ -> None)
+                                        | _ ->
+                                            match tryConformanceTuple left, tryConformanceTuple right with
+                                            | Some left, Some right when left.Length = right.Length ->
+                                                List.zip left right
+                                                |> List.fold
+                                                    (fun state (left, right) ->
+                                                        state
+                                                        |> Option.bind (fun current ->
+                                                            unify visiting current left right))
+                                                    (Some bindings)
+                                            | _ ->
+                                                match tryConformanceFixedArray left, tryConformanceFixedArray right with
+                                                | Some left, Some right when left.Length = right.Length ->
+                                                    unify visiting bindings left.ElementTypeId right.ElementTypeId
+                                                | _ -> None
 
                         unify Set.empty Map.empty leftTarget rightTarget
                         |> Option.bind (fun initial ->
@@ -12107,6 +12842,130 @@ module Binding =
                                     state |> Option.bind (fun current -> unify Set.empty current left right))
                                 (Some initial))
                         |> Option.isSome
+
+                let rec obligationFree visiting typeId =
+                    if Set.contains typeId visiting || genericParametersById.ContainsKey typeId then
+                        false
+                    else
+                        match Map.tryFind typeId definitionsById with
+                        | None -> true
+                        | Some definition ->
+                            not definition.MustDropRoot
+                            && (match definition.Kind with
+                                | ListType payload
+                                | OwnedArrayType payload
+                                | SmallListType(payload, _, _) -> obligationFree (Set.add typeId visiting) payload
+                                | OpaqueType representation -> obligationFree (Set.add typeId visiting) representation
+                                | _ -> true)
+                            && (definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                                |> List.forall (fun field -> obligationFree (Set.add typeId visiting) field.Type))
+
+                let tryObligationDefinition typeId =
+                    Map.tryFind typeId definitionsById
+                    |> Option.orElseWith (fun () ->
+                        callableTypesByShape.Values
+                        |> Seq.tryFind (fun definition -> definition.TypeId = typeId))
+
+                let rec expressionObligationFree visiting (expression: BoundExpression) =
+                    match expression.Kind with
+                    | BoundPass(_, (Look | Change), _, _, _) -> true
+                    | BoundPass(_, Take, _, _, value)
+                    | BoundTransfer(_, _, value) -> expressionObligationFree visiting value
+                    | BoundClosedThunk(_, captures, _, _) ->
+                        not (Set.contains expression.Type visiting)
+                        && (captures
+                            |> List.forall (snd >> expressionObligationFree (Set.add expression.Type visiting)))
+                    | BoundFunctionAddress _ -> true
+                    | _ ->
+                        match tryObligationDefinition expression.Type with
+                        | Some { Kind = CallableType _ } -> false
+                        | _ -> obligationFree Set.empty expression.Type
+
+                let ensureDefaultNoopConformance interfaceId arguments (payloadEvidence: BoundExpression list) =
+                    let key = interfaceId, arguments
+
+                    let payloadAdmitted =
+                        match arguments with
+                        | [ payload ] ->
+                            match tryObligationDefinition payload with
+                            | Some { Kind = CallableType _ } ->
+                                not payloadEvidence.IsEmpty
+                                && (payloadEvidence |> List.forall (expressionObligationFree Set.empty))
+                            | _ -> obligationFree Set.empty payload
+                        | _ -> false
+
+                    // Validate value-specific evidence before consulting the conformance cache:
+                    // one capture-free closure must never authorize a later closure of the same
+                    // callable contract whose environment owns cleanup obligations.
+                    if not payloadAdmitted then
+                        false
+                    elif defaultNoopConformances.Contains key then
+                        true
+                    else
+                        match Map.tryFind interfaceId semanticInterfacesById with
+                        | Some interface' when
+                            interface'.DefaultNoop
+                            && arguments.Length = 1
+                            && not (
+                                Seq.append
+                                    (conformanceDrafts
+                                     |> Seq.map (fun value ->
+                                         value.TargetTypeId, value.Interface.InterfaceId, value.InterfaceArguments))
+                                    (importedConformances
+                                     |> Seq.map (fun value ->
+                                         value.TargetTypeId, value.InterfaceId, value.InterfaceArguments))
+                                |> Seq.exists (fun (target, candidateInterface, candidateArguments) ->
+                                    target = builtins.Unit
+                                    && candidateInterface = interfaceId
+                                    && candidateArguments = arguments)
+                            )
+                            ->
+                            let conformanceId, next = SemanticContext.addConformance currentContext
+                            currentContext <- next
+                            let origin = TextRange.create 0 0
+
+                            let token text =
+                                { Kind = Identifier
+                                  Text = text
+                                  Range = origin }
+
+                            let typeSyntax text =
+                                { Boundary = NamedTypeSyntax
+                                  Name = Some(token text)
+                                  Arguments = []
+                                  Associated = None
+                                  FixedArray = None
+                                  Range = origin }
+
+                            conformanceDrafts.Add
+                                { ConformanceId = conformanceId
+                                  Syntax =
+                                    { GenericParameters = []
+                                      Target = typeSyntax "Unit"
+                                      Interface = typeSyntax interface'.Name
+                                      Constraints = []
+                                      AssociatedTypes = []
+                                      AssociatedConsts = []
+                                      AssociatedRelations = []
+                                      Methods = []
+                                      DeclarationOnly = false
+                                      Range = origin }
+                                  TargetTypeId = builtins.Unit
+                                  Interface =
+                                    { InterfaceId = interface'.InterfaceId
+                                      SelfTypeId = interface'.SelfTypeId
+                                      SelfKind = interface'.SelfKind
+                                      Name = interface'.Name
+                                      Parameters = interface'.Parameters
+                                      Origin = origin }
+                                  InterfaceArguments = arguments
+                                  Parameters = [] }
+
+                            defaultNoopImplementations.Add(conformanceId, (interface'.Methods.Head, arguments.Head))
+
+                            defaultNoopConformances.Add key |> ignore
+                            true
+                        | _ -> false
 
                 let rec isAllocatorImplementation visiting typeId =
                     if typeId = builtins.Allocator then
@@ -12186,94 +13045,188 @@ module Binding =
                                 "Box cannot be used as a generic function argument before owner provenance"
                         )
                     else
-                        match functionApplicationsByKey.TryGetValue((template.FunctionId, arguments)) with
-                        | true, application -> Ok application
-                        | _ ->
-                            let mutable substitution =
-                                List.zip template.GenericParameters arguments
-                                |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-                                |> Map.ofList
+                        let mutable substitution =
+                            List.zip template.GenericParameters arguments
+                            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
+                            |> Map.ofList
 
-                            let unsatisfied =
-                                template.Constraints
-                                |> List.tryFind (fun constraint' ->
-                                    let subject = substituteType substitution Set.empty constraint'.Subject
+                        let defaultNoopPayloadEvidence (constraint': SemanticConstraint) =
+                            match constraint'.Arguments, defaultNoopEvidence with
+                            | [ payloadTemplate ], Some values ->
+                                values
+                                |> List.choose (fun value ->
+                                    match value.Kind with
+                                    | BoundPass(index, _, _, _, payload) when
+                                        index < template.ParameterTypes.Length
+                                        && template.ParameterTypes[index] = payloadTemplate
+                                        ->
+                                        Some payload
+                                    | _ -> None)
+                            | _ -> []
 
+                        let invalidDefaultNoop =
+                            template.Constraints
+                            |> List.tryFind (fun constraint' ->
+                                let subject = substituteType substitution Set.empty constraint'.Subject
+
+                                if
+                                    subject = builtins.Unit
+                                    && (semanticInterfacesById
+                                        |> Map.tryFind constraint'.InterfaceId
+                                        |> Option.exists _.DefaultNoop)
+                                then
                                     let interfaceArguments =
                                         constraint'.Arguments |> List.map (substituteType substitution Set.empty)
 
-                                    not (
-                                        (constraint'.InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
-                                         && isAllocatorImplementation Set.empty subject
-                                         && interfaceArguments.IsEmpty)
-                                        || (conformanceDrafts
-                                            |> Seq.exists (fun conformance ->
-                                                conformanceMatches
-                                                    conformance.TargetTypeId
-                                                    conformance.InterfaceArguments
-                                                    conformance.Interface.InterfaceId
-                                                    subject
-                                                    interfaceArguments
+                                    defaultNoopEvidence.IsSome
+                                    && not (
+                                        ensureDefaultNoopConformance
+                                            constraint'.InterfaceId
+                                            interfaceArguments
+                                            (defaultNoopPayloadEvidence constraint')
+                                    )
+                                else
+                                    false)
+
+                        match invalidDefaultNoop with
+                        | Some _ ->
+                            Error(
+                                diagnostic
+                                    "SEM144"
+                                    tree
+                                    template.Syntax.Range
+                                    "missing lexical using argument: @default_noop is unavailable for an ownership-bearing payload"
+                            )
+                        | None ->
+                            match functionApplicationsByKey.TryGetValue((template.FunctionId, arguments)) with
+                            | true, application -> Ok application
+                            | _ ->
+
+                                let unsatisfied =
+                                    template.Constraints
+                                    |> List.tryFind (fun constraint' ->
+                                        let subject = substituteType substitution Set.empty constraint'.Subject
+
+                                        let interfaceArguments =
+                                            constraint'.Arguments |> List.map (substituteType substitution Set.empty)
+
+                                        let defaultNoopWitness =
+                                            subject = builtins.Unit
+                                            && (semanticInterfacesById
+                                                |> Map.tryFind constraint'.InterfaceId
+                                                |> Option.exists _.DefaultNoop)
+
+                                        let nominallySatisfied =
+                                            if defaultNoopWitness then
+                                                defaultNoopEvidence.IsNone
+                                                || ensureDefaultNoopConformance
                                                     constraint'.InterfaceId
-                                                    conformance.Parameters
-                                                |> Option.isSome))
-                                        || (importedConformances
-                                            |> List.exists (fun conformance ->
-                                                conformanceMatches
-                                                    conformance.TargetTypeId
-                                                    conformance.InterfaceArguments
-                                                    conformance.InterfaceId
-                                                    subject
                                                     interfaceArguments
-                                                    constraint'.InterfaceId
-                                                    conformance.Parameters
-                                                |> Option.isSome))
-                                    ))
+                                                    (defaultNoopPayloadEvidence constraint')
+                                            else
+                                                (conformanceDrafts
+                                                 |> Seq.exists (fun conformance ->
+                                                     conformanceMatches
+                                                         conformance.TargetTypeId
+                                                         conformance.InterfaceArguments
+                                                         conformance.Interface.InterfaceId
+                                                         subject
+                                                         interfaceArguments
+                                                         constraint'.InterfaceId
+                                                         conformance.Parameters
+                                                     |> Option.isSome))
+                                                || (importedConformances
+                                                    |> List.exists (fun conformance ->
+                                                        conformanceMatches
+                                                            conformance.TargetTypeId
+                                                            conformance.InterfaceArguments
+                                                            conformance.InterfaceId
+                                                            subject
+                                                            interfaceArguments
+                                                            constraint'.InterfaceId
+                                                            conformance.Parameters
+                                                        |> Option.isSome))
 
-                            match unsatisfied with
-                            | Some constraint' ->
-                                Error(
-                                    diagnostic
-                                        "SEM095"
-                                        tree
-                                        template.Syntax.Range
-                                        $"type argument does not satisfy interface constraint #{InterfaceId.value constraint'.InterfaceId}"
-                                )
-                            | None ->
-                                let functionId, next = SemanticContext.addFunction currentContext
-                                currentContext <- next
-                                let bodyId, next = SemanticContext.addBody currentContext
-                                currentContext <- next
+                                        not (
+                                            (constraint'.InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
+                                             && isAllocatorImplementation Set.empty subject
+                                             && interfaceArguments.IsEmpty)
+                                            || nominallySatisfied
+                                            || (headers
+                                                |> Seq.collect (fun candidate -> candidate.Constraints)
+                                                |> Seq.exists (fun (available: SemanticConstraint) ->
+                                                    available.Subject = subject
+                                                    && available.InterfaceId = constraint'.InterfaceId
+                                                    && available.Arguments = interfaceArguments))
+                                        ))
 
-                                let application =
-                                    { template with
-                                        FunctionId = functionId
-                                        BodyId = bodyId
-                                        GenericParameters = []
-                                        GenerativeParameter = None
-                                        OwnerTypeId =
-                                            template.OwnerTypeId |> Option.map (substituteType substitution Set.empty)
-                                        ParameterTypes =
-                                            template.ParameterTypes |> List.map (substituteType substitution Set.empty)
-                                        ResultType = substituteType substitution Set.empty template.ResultType
-                                        FailureType =
-                                            template.FailureType |> Option.map (substituteType substitution Set.empty) }
+                                match unsatisfied with
+                                | Some constraint' ->
+                                    let subject = substituteType substitution Set.empty constraint'.Subject
 
-                                functionApplications.Add
-                                    { FunctionId = functionId
-                                      BodyId = bodyId
-                                      Template = template
-                                      Arguments = arguments
-                                      GenerativeDomain =
-                                        template.GenerativeParameter
-                                        |> Option.bind (fun parameter ->
-                                            template.GenericParameters
-                                            |> List.tryFindIndex (fun candidate -> candidate.TypeId = parameter)
-                                            |> Option.map (fun index -> arguments[index]))
-                                      LocalIds = [] }
+                                    let defaultNoopMissing =
+                                        subject = builtins.Unit
+                                        && (semanticInterfacesById
+                                            |> Map.tryFind constraint'.InterfaceId
+                                            |> Option.exists _.DefaultNoop)
 
-                                functionApplicationsByKey.Add((template.FunctionId, arguments), application)
-                                Ok application
+                                    Error(
+                                        diagnostic
+                                            (if defaultNoopMissing then "SEM144" else "SEM095")
+                                            tree
+                                            template.Syntax.Range
+                                            (if defaultNoopMissing then
+                                                 "missing lexical using argument: @default_noop is unavailable for an ownership-bearing payload"
+                                             else
+                                                 $"type argument does not satisfy interface constraint #{InterfaceId.value constraint'.InterfaceId}")
+                                    )
+                                | None ->
+                                    let functionId, next = SemanticContext.addFunction currentContext
+                                    currentContext <- next
+                                    let bodyId, next = SemanticContext.addBody currentContext
+                                    currentContext <- next
+
+                                    let application =
+                                        { template with
+                                            FunctionId = functionId
+                                            BodyId = bodyId
+                                            GenericParameters = []
+                                            GenerativeParameter = None
+                                            OwnerTypeId =
+                                                template.OwnerTypeId
+                                                |> Option.map (substituteType substitution Set.empty)
+                                            Constraints =
+                                                template.Constraints
+                                                |> List.map (fun constraint' ->
+                                                    { constraint' with
+                                                        Subject =
+                                                            substituteType substitution Set.empty constraint'.Subject
+                                                        Arguments =
+                                                            constraint'.Arguments
+                                                            |> List.map (substituteType substitution Set.empty) })
+                                            ParameterTypes =
+                                                template.ParameterTypes
+                                                |> List.map (substituteType substitution Set.empty)
+                                            ResultType = substituteType substitution Set.empty template.ResultType
+                                            FailureType =
+                                                template.FailureType
+                                                |> Option.map (substituteType substitution Set.empty) }
+
+                                    functionApplications.Add
+                                        { FunctionId = functionId
+                                          BodyId = bodyId
+                                          Template = template
+                                          Arguments = arguments
+                                          GenerativeDomain =
+                                            template.GenerativeParameter
+                                            |> Option.bind (fun parameter ->
+                                                template.GenericParameters
+                                                |> List.tryFindIndex (fun candidate -> candidate.TypeId = parameter)
+                                                |> Option.map (fun index -> arguments[index]))
+                                          LocalIds = [] }
+
+                                    functionApplicationsByKey.Add((template.FunctionId, arguments), application)
+                                    Ok application
 
                 let requestInterfaceFunctionApplication (method': SemanticInterfaceMethod) arguments =
                     let mismatch =
@@ -12391,6 +13344,81 @@ module Binding =
                             diagnostic "SEM031" tree (expressionRange expression) "call target must be a function name"
                         )
 
+                let resolvePartialArguments substitution (name: Token) header arguments =
+                    let sourceParameters = sourceGenericParameters header
+
+                    let rec bind remaining nextPosition labeled assigned =
+                        match remaining with
+                        | [] ->
+                            Ok(
+                                header,
+                                [ 0 .. header.GenericParameters.Length - 1 ]
+                                |> List.map (fun index -> Map.tryFind index assigned)
+                            )
+                        | item :: rest ->
+                            match item.Tokens with
+                            | [ placeholder ] when placeholder.Kind = Identifier && placeholder.Text = "_" ->
+                                if nextPosition >= sourceParameters.Length then
+                                    Error(
+                                        diagnostic
+                                            "SEM076"
+                                            tree
+                                            item.Range
+                                            $"function '{name.Text}' expects {sourceParameters.Length} generic arguments"
+                                    )
+                                else
+                                    bind rest (nextPosition + 1) labeled assigned
+                            | label :: colon :: value when
+                                label.Kind = Identifier && colon.Kind = Colon && not value.IsEmpty
+                                ->
+                                match
+                                    sourceParameters
+                                    |> List.tryFind (fun (_, parameter) -> parameter.Name = label.Text)
+                                with
+                                | None ->
+                                    Error(
+                                        diagnostic
+                                            "SEM229"
+                                            tree
+                                            label.Range
+                                            $"unknown generic parameter '{label.Text}' on function '{name.Text}'"
+                                    )
+                                | Some(index, _) when Map.containsKey index assigned ->
+                                    Error(
+                                        diagnostic
+                                            "SEM230"
+                                            tree
+                                            label.Range
+                                            $"generic parameter '{label.Text}' is supplied more than once"
+                                    )
+                                | Some(index, _) ->
+                                    resolveTokens substitution value
+                                    |> Result.bind (fun argument ->
+                                        bind rest nextPosition true (Map.add index argument assigned))
+                            | _ when labeled ->
+                                Error(
+                                    diagnostic
+                                        "SEM231"
+                                        tree
+                                        item.Range
+                                        "positional generic arguments must precede labeled arguments"
+                                )
+                            | _ when nextPosition >= sourceParameters.Length ->
+                                Error(
+                                    diagnostic
+                                        "SEM076"
+                                        tree
+                                        item.Range
+                                        $"function '{name.Text}' expects {sourceParameters.Length} generic arguments"
+                                )
+                            | _ ->
+                                resolveTokens substitution item.Tokens
+                                |> Result.bind (fun argument ->
+                                    let index, _ = sourceParameters[nextPosition]
+                                    bind rest (nextPosition + 1) false (Map.add index argument assigned))
+
+                    bind arguments 0 false Map.empty
+
                 let resolvePartialFunctionExpression substitution expression =
                     match expression with
                     | BracketExpression(NameExpression name, arguments, _) ->
@@ -12398,69 +13426,7 @@ module Binding =
                         | None -> Error(diagnostic "SEM017" tree name.Range $"unknown function '{name.Text}'")
                         | Some header when header.GenericParameters.IsEmpty ->
                             Error(diagnostic "SEM075" tree name.Range $"function '{name.Text}' is not generic")
-                        | Some header ->
-                            let sourceParameters = sourceGenericParameters header
-
-                            let rec bind remaining nextPosition labeled assigned =
-                                match remaining with
-                                | [] ->
-                                    Ok(
-                                        header,
-                                        [ 0 .. header.GenericParameters.Length - 1 ]
-                                        |> List.map (fun index -> Map.tryFind index assigned)
-                                    )
-                                | item :: rest ->
-                                    match item.Tokens with
-                                    | label :: colon :: value when
-                                        label.Kind = Identifier && colon.Kind = Colon && not value.IsEmpty
-                                        ->
-                                        match
-                                            sourceParameters
-                                            |> List.tryFind (fun (_, parameter) -> parameter.Name = label.Text)
-                                        with
-                                        | None ->
-                                            Error(
-                                                diagnostic
-                                                    "SEM229"
-                                                    tree
-                                                    label.Range
-                                                    $"unknown generic parameter '{label.Text}' on function '{name.Text}'"
-                                            )
-                                        | Some(index, _) when Map.containsKey index assigned ->
-                                            Error(
-                                                diagnostic
-                                                    "SEM230"
-                                                    tree
-                                                    label.Range
-                                                    $"generic parameter '{label.Text}' is supplied more than once"
-                                            )
-                                        | Some(index, _) ->
-                                            resolveTokens substitution value
-                                            |> Result.bind (fun argument ->
-                                                bind rest nextPosition true (Map.add index argument assigned))
-                                    | _ when labeled ->
-                                        Error(
-                                            diagnostic
-                                                "SEM231"
-                                                tree
-                                                item.Range
-                                                "positional generic arguments must precede labeled arguments"
-                                        )
-                                    | _ when nextPosition >= sourceParameters.Length ->
-                                        Error(
-                                            diagnostic
-                                                "SEM076"
-                                                tree
-                                                item.Range
-                                                $"function '{name.Text}' expects {sourceParameters.Length} generic arguments"
-                                        )
-                                    | _ ->
-                                        resolveTokens substitution item.Tokens
-                                        |> Result.bind (fun argument ->
-                                            let index, _ = sourceParameters[nextPosition]
-                                            bind rest (nextPosition + 1) false (Map.add index argument assigned))
-
-                            bind arguments 0 false Map.empty
+                        | Some header -> resolvePartialArguments substitution name header arguments
                     | _ ->
                         Error(
                             diagnostic "SEM031" tree (expressionRange expression) "call target must be a function name"
@@ -12543,6 +13509,20 @@ module Binding =
                     | Error problem, _
                     | _, Error problem -> errors.Add problem
                     | Ok targetTypeId, Ok(interface', interfaceArguments) ->
+                        if
+                            targetTypeId = builtins.Unit
+                            && (semanticInterfacesById
+                                |> Map.tryFind interface'.InterfaceId
+                                |> Option.exists _.DefaultNoop)
+                        then
+                            errors.Add(
+                                diagnostic
+                                    "SEM315"
+                                    tree
+                                    syntax.Range
+                                    "Unit conformance to @default_noop is compiler-owned; declare a distinct provider type"
+                            )
+
                         let targetConstructorArity =
                             match constructorsById.TryGetValue targetTypeId with
                             | true, constructor -> Some constructor.HoleCount
@@ -12645,6 +13625,7 @@ module Binding =
                                 match
                                     bindHeader
                                         tree
+                                        builtins.I32
                                         None
                                         (Some targetTypeId)
                                         (Some conformanceId)
@@ -13151,7 +14132,24 @@ module Binding =
 
                     let carriers =
                         List.zip3 header.ParameterRoles header.ParameterModes header.ParameterTypes
-                        |> List.filter (fun (_, _, typeId) -> containsSemanticType marker Set.empty typeId)
+                        |> List.filter (fun (role, _, typeId) ->
+                            role = Ordinary && containsSemanticType marker Set.empty typeId)
+
+                    let validSupport =
+                        List.zip3 header.ParameterRoles header.ParameterModes header.ParameterTypes
+                        |> List.forall (fun (role, mode, typeId) ->
+                            not (containsSemanticType marker Set.empty typeId)
+                            || role = Ordinary
+                            || (role = UsingCapability && mode = Look))
+
+                    let supportSubjects =
+                        List.zip3 header.ParameterRoles header.ParameterModes header.ParameterTypes
+                        |> List.choose (fun (role, mode, typeId) ->
+                            if role = UsingCapability && mode = Look then
+                                Some typeId
+                            else
+                                None)
+                        |> Set.ofList
 
                     let validCarrier (role, mode, typeId) =
                         match tryGenerativeDefinition typeId with
@@ -13169,6 +14167,7 @@ module Binding =
 
                     carriers.Length = 1
                     && (carriers |> List.forall validCarrier)
+                    && validSupport
                     && not escapingCallableContainsMarker
                     && (header.OwnerTypeId
                         |> Option.forall (containsSemanticType marker Set.empty >> not))
@@ -13177,9 +14176,10 @@ module Binding =
                         |> Option.forall (containsSemanticType marker Set.empty >> not))
                     && (header.Constraints
                         |> List.forall (fun constraint' ->
-                            not (containsSemanticType marker Set.empty constraint'.Subject)
-                            && (constraint'.Arguments
-                                |> List.forall (containsSemanticType marker Set.empty >> not))))
+                            (not (containsSemanticType marker Set.empty constraint'.Subject)
+                             && (constraint'.Arguments
+                                 |> List.forall (containsSemanticType marker Set.empty >> not)))
+                            || supportSubjects.Contains constraint'.Subject))
 
                 let storedFields (definition: SemanticTypeDefinition) =
                     definition.Fields @ (definition.Cases |> List.collect _.Fields)
@@ -13587,6 +14587,8 @@ module Binding =
                                 && header.Syntax.Execution.IsNone
                                 ->
                                 Some "authenticated compiler suspension primitive"
+                            | Some DriveExecution, None, None when common true && header.Syntax.Execution.IsSome ->
+                                Some "authenticated stackless execution driver"
                             | None, Some primitive, None when concurrencyShape primitive ->
                                 Some "authenticated concurrency primitive"
                             | None, None, Some role when runtimeLinkShape role -> Some "authenticated runtime link role"
@@ -14033,9 +15035,8 @@ module Binding =
                             "scoped callable cannot escape through a function result"
                     ))
 
-                definitionsById
-                |> Map.values
-                |> Seq.collect (fun definition -> definition.Fields @ (definition.Cases |> List.collect _.Fields))
+                allDefinitions
+                |> Seq.collect (fun (_, definition) -> definition.Fields @ (definition.Cases |> List.collect _.Fields))
                 |> Seq.filter (_.Type >> scopedCallable)
                 |> Seq.iter (fun field ->
                     errors.Add(
@@ -14339,7 +15340,9 @@ module Binding =
                                                     interfaceSubstitution
 
                                             interface'.InterfaceId,
+                                            arguments,
                                             functionId,
+                                            method'.HasReceiver,
                                             method'.ParameterNames,
                                             method'.ParameterRoles,
                                             method'.ParameterModes,
@@ -14820,6 +15823,37 @@ module Binding =
                                 (resolveTypeExpression substitution)
                                 (resolveFunctionExpression substitution)
                                 (resolvePartialFunctionExpression substitution)
+                                (fun actualOwner name arguments ->
+                                    Seq.concat
+                                        [ headers :> seq<FunctionHeader>
+                                          collectionCleanupHeaders :> seq<FunctionHeader>
+                                          importedHeaders :> seq<FunctionHeader>
+                                          importedTemplateHeaders :> seq<FunctionHeader> ]
+                                    |> Seq.filter (fun candidate ->
+                                        candidate.Name = name.Text
+                                        && candidate.OwnerTypeId = Some actualOwner
+                                        && not candidate.HasReceiver
+                                        && not candidate.GenericParameters.IsEmpty)
+                                    |> Seq.toList
+                                    |> function
+                                        | [ candidate ] ->
+                                            resolvePartialArguments substitution name candidate arguments
+                                        | [] ->
+                                            Error(
+                                                diagnostic
+                                                    "SEM039"
+                                                    tree
+                                                    name.Range
+                                                    $"type has no function '{name.Text}'"
+                                            )
+                                        | _ ->
+                                            Error(
+                                                diagnostic
+                                                    "SEM106"
+                                                    tree
+                                                    name.Range
+                                                    $"generic owner method '{name.Text}' is ambiguous"
+                                            ))
                                 requestFunctionApplication
                                 (fun template supplied ->
                                     let substitution = supplied |> Map.ofList
@@ -14827,6 +15861,15 @@ module Binding =
                                     { template with
                                         OwnerTypeId =
                                             template.OwnerTypeId |> Option.map (substituteType substitution Set.empty)
+                                        Constraints =
+                                            template.Constraints
+                                            |> List.map (fun constraint' ->
+                                                { constraint' with
+                                                    Subject =
+                                                        substituteType substitution Set.empty constraint'.Subject
+                                                    Arguments =
+                                                        constraint'.Arguments
+                                                        |> List.map (substituteType substitution Set.empty) })
                                         ParameterTypes =
                                             template.ParameterTypes |> List.map (substituteType substitution Set.empty)
                                         ResultType = substituteType substitution Set.empty template.ResultType
@@ -14871,6 +15914,9 @@ module Binding =
                                                 interfaceId
                                                 conformance.Parameters
                                             |> Option.isSome)))
+                                (fun interfaceId ->
+                                    semanticInterfacesById |> Map.tryFind interfaceId |> Option.exists _.DefaultNoop)
+                                (fun evidence -> defaultNoopEvidence <- evidence)
                                 (fun template explicitArguments actualTypes expectedResult ->
                                     let genericIds = template.GenericParameters |> List.map _.TypeId |> Set.ofList
 
@@ -15474,6 +16520,69 @@ module Binding =
                             currentContext <- SemanticContext.merge currentContext next
                         | Error problems -> errors.AddRange problems
 
+                    for KeyValue(conformanceId, (method', payload)) in defaultNoopImplementations do
+                        // Body binding owns a forked semantic context. Allocate the generated
+                        // implementation only after ordinary bodies have merged their IDs so the
+                        // private witness cannot collide with a user local/function/body identity.
+                        let functionId, next = SemanticContext.addFunction currentContext
+                        currentContext <- next
+                        let bodyId, next = SemanticContext.addBody currentContext
+                        currentContext <- next
+                        let parameterLocal, next = SemanticContext.addLocal currentContext
+                        currentContext <- next
+                        let resultLocal, next = SemanticContext.addLocal currentContext
+                        currentContext <- next
+                        let origin = TextRange.create 0 0
+
+                        let parameter =
+                            { LocalId = parameterLocal
+                              Name = method'.ParameterNames.Head
+                              Role = Ordinary
+                              Mode = Take
+                              Type = payload
+                              Origin = origin }
+
+                        let result =
+                            { Kind = BoundUnitConstant
+                              Type = builtins.Unit
+                              Origin = origin }
+
+                        functions.Add
+                            { FunctionId = functionId
+                              BodyId = bodyId
+                              Name = method'.Name
+                              Exported = false
+                              CExported = false
+                              UnsafeCallerObligation = false
+                              ConcurrencyPrimitive = None
+                              RuntimeLinkRole = None
+                              CompilerPrimitive = None
+                              OwnerTypeId = Some builtins.Unit
+                              ConformanceId = Some conformanceId
+                              IsCleanup = false
+                              HasReceiver = false
+                              Pure = false
+                              NoAlloc = true
+                              NonBlocking = false
+                              Effects = Set.empty
+                              Blocking = BlockingUnknown
+                              ActualExecution = Direct
+                              PublishedExecution = Direct
+                              Relations = RelationDescriptor.independent
+                              AccessSummary = AccessSummary.independent
+                              Parameters = [ parameter ]
+                              TakeFailureDispositions = []
+                              ResultType = builtins.Unit
+                              FailureType = None
+                              Body =
+                                { ResultType = builtins.Unit
+                                  FailureType = None
+                                  Parameters = [ parameter ]
+                                  Statements = [ BoundReturn(resultLocal, result, origin) ] }
+                              Origin = origin }
+
+                        defaultNoopBindings.Add(conformanceId, (method', functionId))
+
                     while applicationIndex < applications.Count do
                         materializeApplication applications[applicationIndex]
                         applicationIndex <- applicationIndex + 1
@@ -15493,7 +16602,7 @@ module Binding =
                         | BoundCall(target, _, _, arguments) -> target :: (arguments |> List.collect expressionCalls)
                         | BoundClosedThunk(target, captures, _, _) ->
                             target :: (captures |> List.collect (snd >> expressionCalls))
-                        | BoundInterfaceCall(_, _, _, _, _, arguments)
+                        | BoundInterfaceCall(_, _, _, _, _, arguments, _)
                         | BoundSumCase(_, _, arguments) -> arguments |> List.collect expressionCalls
                         | BoundTransfer(_, _, operand)
                         | BoundOpaquePack(_, operand)
@@ -15518,7 +16627,7 @@ module Binding =
                             conversion :: expressionCalls value
                         | BoundCatch(value, _, handler, _) -> expressionCalls value @ expressionCalls handler
                         | BoundAttempt(value, _, _, _, _) -> expressionCalls value
-                        | BoundAwait value -> expressionCalls value
+                        | BoundAwait(_, value) -> expressionCalls value
                         | BoundTryResult(value, _, _, _, _, _, _, BoundPropagate BoundFailureIdentity)
                         | BoundTryResult(value, _, _, _, _, _, _, BoundCapture) -> expressionCalls value
                         | BoundTryResult(value, _, _, _, _, _, _, BoundPropagate(BoundFailureFrom conversion)) ->
@@ -15544,7 +16653,7 @@ module Binding =
 
                             Execution.join execution (many (callable :: arguments))
                         | BoundCall(_, _, _, values)
-                        | BoundInterfaceCall(_, _, _, _, _, values)
+                        | BoundInterfaceCall(_, _, _, _, _, values, _)
                         | BoundBoxCreate(_, _, values)
                         | BoundSumCase(_, _, values)
                         | BoundFixedArray values -> many values
@@ -15564,7 +16673,7 @@ module Binding =
                         | BoundFail(_, value, _, _)
                         | BoundAttempt(value, _, _, _, _)
                         | BoundTryResult(value, _, _, _, _, _, _, _)
-                        | BoundAwait value
+                        | BoundAwait(_, value)
                         | BoundFixedArrayRepeat(value, _) -> expressionCallableExecution value
                         | BoundProduct(_, fields) -> fields |> List.map snd |> many
                         | BoundMatch(subject, _, arms, _) ->
@@ -15590,7 +16699,8 @@ module Binding =
                         | BoundLoop(body, _)
                         | BoundBlock(body, _) -> body |> List.collect statementCalls
                         | BoundDefer(_, target, _, _) -> [ target ]
-                        | BoundUse(_, _, target, value, _) -> target :: expressionCalls value
+                        | BoundUse(_, _, target, value, _) ->
+                            (target |> CleanupTarget.functionId |> Option.toList) @ expressionCalls value
                         | _ -> []
 
                     let rec expressionInterfaceCalls (expression: BoundExpression) =
@@ -15598,8 +16708,8 @@ module Binding =
                             values |> List.collect expressionInterfaceCalls
 
                         match expression.Kind with
-                        | BoundInterfaceCall(subject, interfaceId, slot, _, _, arguments) ->
-                            (subject, interfaceId, slot) :: many arguments
+                        | BoundInterfaceCall(subject, interfaceId, slot, _, _, arguments, interfaceArguments) ->
+                            (subject, interfaceId, interfaceArguments, slot) :: many arguments
                         | BoundCall(_, _, _, arguments)
                         | BoundBoxCreate(_, _, arguments)
                         | BoundSumCase(_, _, arguments) -> many arguments
@@ -15613,7 +16723,7 @@ module Binding =
                         | BoundFail(_, value, _, _)
                         | BoundAttempt(value, _, _, _, _)
                         | BoundTryResult(value, _, _, _, _, _, _, _) -> expressionInterfaceCalls value
-                        | BoundAwait value -> expressionInterfaceCalls value
+                        | BoundAwait(_, value) -> expressionInterfaceCalls value
                         | BoundBinary(left, _, right) -> many [ left; right ]
                         | BoundProduct(_, fields) -> fields |> List.collect (snd >> expressionInterfaceCalls)
                         | BoundFixedArray values -> many values
@@ -15668,7 +16778,7 @@ module Binding =
                             target :: expressionDrainTargets left @ many captures
                         | BoundCall(_, _, _, values)
                         | BoundBoxCreate(_, _, values)
-                        | BoundInterfaceCall(_, _, _, _, _, values)
+                        | BoundInterfaceCall(_, _, _, _, _, values, _)
                         | BoundSumCase(_, _, values) -> many values
                         | BoundTransfer(_, _, value)
                         | BoundOpaquePack(_, value)
@@ -15680,7 +16790,7 @@ module Binding =
                         | BoundFail(_, value, _, _)
                         | BoundAttempt(value, _, _, _, _)
                         | BoundTryResult(value, _, _, _, _, _, _, _) -> expressionDrainTargets value
-                        | BoundAwait value -> expressionDrainTargets value
+                        | BoundAwait(_, value) -> expressionDrainTargets value
                         | BoundBinary(left, _, right) -> expressionDrainTargets left @ expressionDrainTargets right
                         | BoundProduct(_, fields) -> fields |> List.collect (snd >> expressionDrainTargets)
                         | BoundFixedArray values -> many values
@@ -15773,7 +16883,7 @@ module Binding =
 
                                 template.Body.Statements
                                 |> List.collect statementInterfaceCalls
-                                |> List.iter (fun (subject, interfaceId, slot) ->
+                                |> List.iter (fun (subject, interfaceId, interfaceArguments, slot) ->
                                     match Map.tryFind slot interfaceApplicationsById with
                                     | None -> ()
                                     | Some interfaceApplication ->
@@ -15797,7 +16907,8 @@ module Binding =
                                                 conformance.InterfaceArguments
                                                 conformance.Interface.InterfaceId
                                                 actualSubject
-                                                []
+                                                (interfaceArguments
+                                                 |> List.map (substituteType substitution Set.empty))
                                                 interfaceId
                                                 conformance.Parameters
                                             |> Option.map (fun bindings -> conformance, bindings))
@@ -15826,7 +16937,8 @@ module Binding =
                                                 conformance.InterfaceArguments
                                                 conformance.InterfaceId
                                                 actualSubject
-                                                []
+                                                (interfaceArguments
+                                                 |> List.map (substituteType substitution Set.empty))
                                                 interfaceId
                                                 conformance.Parameters
                                             |> Option.map (fun bindings -> conformance, bindings))
@@ -15865,7 +16977,7 @@ module Binding =
                         match expression.Kind with
                         | BoundLocal local -> [ local ]
                         | BoundCall(_, _, _, arguments)
-                        | BoundInterfaceCall(_, _, _, _, _, arguments)
+                        | BoundInterfaceCall(_, _, _, _, _, arguments, _)
                         | BoundSumCase(_, _, arguments) -> arguments |> List.collect expressionLocals
                         | BoundUnary(_, operand)
                         | BoundField(operand, _) -> expressionLocals operand
@@ -15888,7 +17000,7 @@ module Binding =
                         | BoundAttempt(value, _, _, resultLocal, errorLocal) ->
                             resultLocal :: errorLocal :: expressionLocals value
                         | BoundTryResult(value, _, _, _, _, resultLocal, _, _) -> resultLocal :: expressionLocals value
-                        | BoundAwait value -> expressionLocals value
+                        | BoundAwait(_, value) -> expressionLocals value
                         | _ -> []
 
                     let rec statementLocals (statement: BoundStatement) =
@@ -16354,25 +17466,29 @@ module Binding =
                                             method.ResultType
                                         && (candidate.FailureType = expectedFailure || infallibleIterator))
 
-                            match exact with
-                            | [ candidate ] -> bindings.Add(method.FunctionId, candidate.FunctionId)
-                            | [] when method.HasDefault -> bindings.Add(method.FunctionId, method.FunctionId)
-                            | [] ->
-                                errors.Add(
-                                    diagnostic
-                                        "SEM100"
-                                        tree
-                                        conformance.Syntax.Range
-                                        $"no exact inherent member satisfies '{method.Name}'"
-                                )
+                            match defaultNoopBindings.TryGetValue conformance.ConformanceId with
+                            | true, (defaultMethod, functionId) when defaultMethod.FunctionId = method.FunctionId ->
+                                bindings.Add(method.FunctionId, functionId)
                             | _ ->
-                                errors.Add(
-                                    diagnostic
-                                        "SEM101"
-                                        tree
-                                        conformance.Syntax.Range
-                                        $"multiple exact members satisfy '{method.Name}'"
-                                )
+                                match exact with
+                                | [ candidate ] -> bindings.Add(method.FunctionId, candidate.FunctionId)
+                                | [] when method.HasDefault -> bindings.Add(method.FunctionId, method.FunctionId)
+                                | [] ->
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM100"
+                                            tree
+                                            conformance.Syntax.Range
+                                            $"no exact inherent member satisfies '{method.Name}'"
+                                    )
+                                | _ ->
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM101"
+                                            tree
+                                            conformance.Syntax.Range
+                                            $"multiple exact members satisfy '{method.Name}'"
+                                    )
 
                         let knownMethods = interface'.Methods |> List.map _.Name |> Set.ofList
 
@@ -16564,8 +17680,15 @@ module Binding =
                                     | BoundPanic
                                     | BoundTrap
                                     | BoundBoxCreate _
-                                    | BoundInterfaceCall _
                                     | BoundFail _ -> false
+                                    | BoundInterfaceCall(_, _, slot, failure, _, arguments, _) ->
+                                        many arguments
+                                        && failure.IsNone
+                                        && (semanticInterfaces
+                                            |> Seq.collect _.Methods
+                                            |> Seq.tryFind (fun method' -> method'.FunctionId = slot)
+                                            |> Option.exists (fun method' ->
+                                                method'.NoAlloc && method'.NoPanic && method'.NoTrap))
                                     | BoundCall(target, _, _, arguments) ->
                                         many arguments && cleanupSafe visiting target
                                     | BoundTransfer(_, _, nested)
@@ -16600,7 +17723,7 @@ module Binding =
                                     | BoundCatch(value, _, handler, _) -> expressionSafe value && expressionSafe handler
                                     | BoundAttempt(value, _, _, _, _)
                                     | BoundTryResult(value, _, _, _, _, _, _, _)
-                                    | BoundAwait value -> expressionSafe value
+                                    | BoundAwait(_, value) -> expressionSafe value
                                     | _ -> true
 
                                 let rec statementSafe (statement: BoundStatement) =
@@ -16621,7 +17744,8 @@ module Binding =
                                     | BoundBlock(body, _) -> List.forall statementSafe body
                                     | BoundDefer(_, target, _, _) -> cleanupSafe visiting target
                                     | BoundUse(_, _, target, value, _) ->
-                                        expressionSafe value && cleanupSafe visiting target
+                                        expressionSafe value
+                                        && (target |> CleanupTarget.functionId |> Option.forall (cleanupSafe visiting))
                                     | _ -> true
 
                                 function'.Body.Statements |> List.forall statementSafe
@@ -16652,7 +17776,7 @@ module Binding =
                                     | BoundTrap -> not requireNoTrap
                                     | BoundCall(target, _, _, arguments) ->
                                         many arguments && bodyExitSafe requireNoPanic requireNoTrap visiting target
-                                    | BoundInterfaceCall(_, _, slot, _, _, arguments) ->
+                                    | BoundInterfaceCall(_, _, slot, _, _, arguments, _) ->
                                         many arguments
                                         && (semanticInterfaces
                                             |> Seq.collect _.Methods
@@ -16687,7 +17811,7 @@ module Binding =
                                     | BoundFail(_, nested, _, _)
                                     | BoundAttempt(nested, _, _, _, _)
                                     | BoundTryResult(nested, _, _, _, _, _, _, _)
-                                    | BoundAwait nested -> expressionSafe nested
+                                    | BoundAwait(_, nested) -> expressionSafe nested
                                     | BoundUnary(operation, nested) ->
                                         expressionSafe nested && (not requireNoPanic || operation <> BoundNegate)
                                     | BoundBinary(left, operation, right) ->
@@ -16731,7 +17855,8 @@ module Binding =
                                     | BoundBlock(body, _) -> List.forall statementSafe body
                                     | BoundDefer(_, target, _, _) -> cleanupSafe visiting target
                                     | BoundUse(_, _, target, value, _) ->
-                                        expressionSafe value && cleanupSafe visiting target
+                                        expressionSafe value
+                                        && (target |> CleanupTarget.functionId |> Option.forall (cleanupSafe visiting))
                                     | _ -> true
 
                                 function'.Body.Statements |> List.forall statementSafe
@@ -16777,7 +17902,7 @@ module Binding =
                                     match expression.Kind with
                                     | BoundCall(target, _, _, arguments) ->
                                         EffectFacts.join (nested arguments) (publishedEffectFacts visiting target)
-                                    | BoundInterfaceCall(_, _, slot, _, _, arguments) ->
+                                    | BoundInterfaceCall(_, _, slot, _, _, arguments, _) ->
                                         let contract =
                                             semanticInterfaces
                                             |> Seq.collect _.Methods
@@ -16832,7 +17957,7 @@ module Binding =
                                     | BoundFail(_, value, _, _)
                                     | BoundAttempt(value, _, _, _, _)
                                     | BoundTryResult(value, _, _, _, _, _, _, _)
-                                    | BoundAwait value
+                                    | BoundAwait(_, value)
                                     | BoundFixedArrayRepeat(value, _) -> expressionFacts value
                                     | BoundBinary(left, _, right)
                                     | BoundCatch(left, _, right, _) -> nested [ left; right ]
@@ -16865,7 +17990,13 @@ module Binding =
                                     | BoundBlock(body, _) -> body |> List.map statementFacts |> many
                                     | BoundDefer(_, target, _, _) -> publishedEffectFacts visiting target
                                     | BoundUse(_, _, target, value, _) ->
-                                        EffectFacts.join (expressionFacts value) (publishedEffectFacts visiting target)
+                                        target
+                                        |> CleanupTarget.functionId
+                                        |> Option.map (publishedEffectFacts visiting)
+                                        |> Option.defaultValue
+                                            { Domains = Set.empty
+                                              Blocking = BlockingPolicy.Blocking }
+                                        |> EffectFacts.join (expressionFacts value)
                                     | _ -> EffectFacts.none
 
                                 function'.Body.Statements |> List.map statementFacts |> many
@@ -16927,7 +18058,7 @@ module Binding =
                                                 match definition.Kind with
                                                 | CallableType contract -> contract.NoAlloc
                                                 | _ -> false))
-                                    | BoundInterfaceCall(_, _, slot, _, _, arguments) ->
+                                    | BoundInterfaceCall(_, _, slot, _, _, arguments, _) ->
                                         many arguments
                                         && (semanticInterfaces
                                             |> Seq.collect _.Methods
@@ -16946,7 +18077,7 @@ module Binding =
                                     | BoundFail(_, nested, _, _)
                                     | BoundAttempt(nested, _, _, _, _)
                                     | BoundTryResult(nested, _, _, _, _, _, _, _)
-                                    | BoundAwait nested -> expressionSafe nested
+                                    | BoundAwait(_, nested) -> expressionSafe nested
                                     | BoundBinary(left, _, right) -> expressionSafe left && expressionSafe right
                                     | BoundProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
                                     | BoundFixedArray values -> many values
@@ -16979,7 +18110,10 @@ module Binding =
                                     | BoundBlock(body, _) -> List.forall statementSafe body
                                     | BoundDefer(_, target, _, _) -> effectSafe requirePure visiting target
                                     | BoundUse(_, _, target, value, _) ->
-                                        expressionSafe value && effectSafe requirePure visiting target
+                                        expressionSafe value
+                                        && (match target with
+                                            | StaticCleanupTarget target -> effectSafe requirePure visiting target
+                                            | CallableEnvironmentCleanupTarget _ -> not requirePure)
                                     | _ -> true
 
                                 function'.Body.Statements |> List.forall statementSafe
@@ -17107,20 +18241,39 @@ module Binding =
                         |> Option.defaultValue functionId
                         |> fun target -> Map.tryFind target functionsById
 
-                    let interfaceTargets subject interfaceId slot =
-                        let targets exact =
+                    let interfaceTarget subject interfaceId interfaceArguments slot =
+                        let matching =
                             semanticConformances
-                            |> Seq.filter (fun conformance ->
-                                conformance.InterfaceId = interfaceId
-                                && (not exact || conformance.TargetTypeId = subject))
                             |> Seq.choose (fun conformance ->
-                                conformance.MethodBindings |> List.tryFind (fst >> (=) slot) |> Option.map snd)
-                            |> Seq.distinct
+                                conformanceMatches
+                                    conformance.TargetTypeId
+                                    conformance.InterfaceArguments
+                                    conformance.InterfaceId
+                                    subject
+                                    interfaceArguments
+                                    interfaceId
+                                    conformance.Parameters
+                                |> Option.filter (fun bindings ->
+                                    conformance.Parameters
+                                    |> List.forall (fun parameter -> Map.containsKey parameter.TypeId bindings))
+                                |> Option.map (fun bindings -> conformance, bindings))
                             |> Seq.toList
 
-                        match targets true with
-                        | [] -> targets false
-                        | exact -> exact
+                        let matchingById =
+                            matching
+                            |> List.map (fun (conformance, bindings) ->
+                                conformance.ConformanceId, (conformance, bindings))
+                            |> Map.ofList
+
+                        Specialization.selectMostSpecific
+                            (fun conformanceId ->
+                                Map.tryFind conformanceId matchingById
+                                |> Option.bind (fst >> _.ParentConformanceId))
+                            (matchingById |> Map.keys |> Seq.toList)
+                        |> Option.bind (fun conformanceId -> Map.tryFind conformanceId matchingById)
+                        |> Option.bind (fun (conformance, _) ->
+                            let slot = Map.tryFind slot applicationTemplatesById |> Option.defaultValue slot
+                            conformance.MethodBindings |> List.tryFind (fst >> (=) slot) |> Option.map snd)
 
                     let directTakenLocal (value: BoundExpression) =
                         match value with
@@ -17171,6 +18324,13 @@ module Binding =
                                 else
                                     Set.empty, Set.empty
                             | BoundCall(target, _, _, values) -> call target values
+                            | BoundCallableCall(callable, _, _, values) ->
+                                let dispositions, dependencies = many (callable :: values)
+
+                                match directTakenLocal callable with
+                                | Some(_, local) when local = parameter.LocalId ->
+                                    Set.add (Invoked parameter.Type) dispositions, dependencies
+                                | _ -> dispositions, dependencies
                             | BoundListAdd(_, receiver, added, _, _, _, BoundPropagate _) ->
                                 let receiverDispositions, receiverDependencies = analyzeExpression false receiver
                                 let addedDispositions, addedDependencies = analyzeExpression true added
@@ -17187,9 +18347,10 @@ module Binding =
                                 Set.unionMany [ receiverDependencies; indexDependencies; addedDependencies ]
                             | BoundSmallListSet(receiver, index, added, _, _, _, BoundCapture) ->
                                 many [ receiver; index; added ]
-                            | BoundInterfaceCall(subject, interfaceId, slot, _, _, values) ->
-                                interfaceTargets subject interfaceId slot
-                                |> List.map (fun target -> call target values)
+                            | BoundInterfaceCall(subject, interfaceId, slot, _, _, values, interfaceArguments) ->
+                                interfaceTarget subject interfaceId interfaceArguments slot
+                                |> Option.map (fun target -> call target values)
+                                |> Option.toList
                                 |> List.fold
                                     (fun (dispositions, dependencies) (nextDispositions, nextDependencies) ->
                                         Set.union dispositions nextDispositions,
@@ -17231,7 +18392,7 @@ module Binding =
                                 Set.add Returned dispositions, dependencies
                             | BoundAttempt(nested, _, _, _, _)
                             | BoundTryResult(nested, _, _, _, _, _, _, _)
-                            | BoundAwait nested -> analyzeExpression inFailurePayload nested
+                            | BoundAwait(_, nested) -> analyzeExpression inFailurePayload nested
                             | _ -> Set.empty, Set.empty
 
                         let rec statement =
@@ -17255,9 +18416,16 @@ module Binding =
                             | BoundUse(_, _, target, value, _) ->
                                 let dispositions, dependencies = analyzeExpression false value
 
-                                if value.Kind = BoundLocal parameter.LocalId then
-                                    Set.add (Discharged target) dispositions, dependencies
-                                else
+                                match value.Kind with
+                                | BoundLocal local
+                                | BoundTransfer(true, _, { Kind = BoundLocal local }) when local = parameter.LocalId ->
+                                    let disposition =
+                                        match target with
+                                        | StaticCleanupTarget target -> Discharged target
+                                        | CallableEnvironmentCleanupTarget typeId -> EnvironmentDischarged typeId
+
+                                    Set.add disposition dispositions, dependencies
+                                | _ ->
                                     match value.Kind with
                                     | BoundUnary(BoundOwnedArrayFromList,
                                                  { Kind = BoundPass(_, Take, true, _, { Kind = BoundLocal local }) }) when
@@ -17298,14 +18466,22 @@ module Binding =
                                 (function'.FunctionId, index), analyzeParameter function' parameter))
                         |> Map.ofList
 
+                    let dispositionOwnerTypes =
+                        allBoundFunctions
+                        |> List.collect (fun function' ->
+                            requiredParameters function'
+                            |> List.map (fun (index, parameter) -> (function'.FunctionId, index), parameter.Type))
+                        |> Map.ofList
+
                     let mutable summaries =
                         importedFunctions
                         |> List.collect (fun imported ->
                             imported.TakeFailureDispositions
                             |> List.map (fun (index, values) -> (imported.FunctionId, index), Set.ofList values))
-                        |> List.fold
-                            (fun state (key, values) -> Map.add key values state)
-                            (analyses |> Map.map (fun _ (dispositions, _) -> dispositions))
+                        |> List.fold (fun state (key, values) -> Map.add key values state) Map.empty
+
+                    analyses
+                    |> Map.iter (fun key (dispositions, _) -> summaries <- Map.add key dispositions summaries)
 
                     let mutable changed = true
 
@@ -17313,6 +18489,8 @@ module Binding =
                         changed <- false
 
                         for KeyValue(key, (direct, dependencies)) in analyses do
+                            let ownerType = dispositionOwnerTypes[key]
+
                             let resolved =
                                 dependencies
                                 |> Seq.fold
@@ -17321,7 +18499,12 @@ module Binding =
                                             Map.tryFind target applicationTemplatesById |> Option.defaultValue target
 
                                         Map.tryFind (target, index) summaries
-                                        |> Option.map (Set.union state)
+                                        |> Option.map (fun dispositions ->
+                                            dispositions
+                                            |> Set.map (function
+                                                | Invoked _ -> Invoked ownerType
+                                                | disposition -> disposition)
+                                            |> Set.union state)
                                         |> Option.defaultValue state)
                                     direct
 
@@ -17359,7 +18542,14 @@ module Binding =
                                     | Some(_, dependencies) when
                                         dependencies
                                         |> Set.forall (fun dependency ->
-                                            Map.tryFind dependency summaries |> Option.exists (Set.isEmpty >> not))
+                                            let target, index = dependency
+
+                                            let target =
+                                                Map.tryFind target applicationTemplatesById
+                                                |> Option.defaultValue target
+
+                                            Map.tryFind (target, index) summaries
+                                            |> Option.exists (Set.isEmpty >> not))
                                         ->
                                         Map.tryFind key summaries |> Option.defaultValue Set.empty
                                     | _ -> Set.empty
@@ -17408,7 +18598,9 @@ module Binding =
                                     dispositions
                                     |> List.exists (function
                                         | Discharged _
-                                        | Committed _ -> false
+                                        | EnvironmentDischarged _
+                                        | Committed _
+                                        | Invoked _ -> false
                                         | Returned
                                         | Transferred _ -> true))
 
@@ -17537,7 +18729,7 @@ module Binding =
                                 | Change -> add AccessChange nested
                                 | Take -> add AccessTake nested
                             | BoundCall(_, _, _, values)
-                            | BoundInterfaceCall(_, _, _, _, _, values)
+                            | BoundInterfaceCall(_, _, _, _, _, values, _)
                             | BoundBoxCreate(_, _, values)
                             | BoundSumCase(_, _, values)
                             | BoundFixedArray values -> many values
@@ -17558,7 +18750,7 @@ module Binding =
                             | BoundFail(_, nested, _, _)
                             | BoundAttempt(nested, _, _, _, _)
                             | BoundTryResult(nested, _, _, _, _, _, _, _)
-                            | BoundAwait nested -> expression nested
+                            | BoundAwait(_, nested) -> expression nested
                             | BoundProduct(_, fields) -> fields |> List.iter (snd >> expression)
                             | BoundFixedArrayRepeat(nested, _) -> expression nested
                             | BoundMatch(subject, _, arms, _) ->
@@ -17655,7 +18847,7 @@ module Binding =
                         match expression.Kind with
                         | BoundCall(target, _, _, values) -> target :: many values
                         | BoundClosedThunk(_, captures, _, _) -> captures |> List.map snd |> many
-                        | BoundInterfaceCall(_, _, target, _, _, values) -> target :: many values
+                        | BoundInterfaceCall(_, _, target, _, _, values, _) -> target :: many values
                         | BoundBoxCreate(_, _, values)
                         | BoundSumCase(_, _, values)
                         | BoundFixedArray values -> many values
@@ -17674,7 +18866,7 @@ module Binding =
                         | BoundFail(_, value, _, _)
                         | BoundAttempt(value, _, _, _, _)
                         | BoundTryResult(value, _, _, _, _, _, _, _)
-                        | BoundAwait value -> expressionCalls value
+                        | BoundAwait(_, value) -> expressionCalls value
                         | BoundProduct(_, fields) -> fields |> List.collect (snd >> expressionCalls)
                         | BoundFixedArrayRepeat(value, _) -> expressionCalls value
                         | BoundMatch(subject, _, arms, _) ->
@@ -17753,15 +18945,22 @@ module Binding =
                                Ceiling =
                                  Map.tryFind function'.FunctionId executionHeaders
                                  |> Option.defaultValue Inferred
-                               Calls = function'.Body.Statements |> List.collect statementCalls |> List.distinct
+                               Calls =
+                                 if function'.CompilerPrimitive = Some DriveExecution then
+                                     []
+                                 else
+                                     function'.Body.Statements |> List.collect statementCalls |> List.distinct
                                Intrinsic =
-                                 function'.Body.Statements
-                                 |> List.fold
-                                     (fun execution statement ->
-                                         Execution.join execution (statementCallableExecution statement))
-                                     (function'.CompilerPrimitive
-                                      |> Option.map CompilerPrimitive.execution
-                                      |> Option.defaultValue Direct) }))
+                                 if function'.CompilerPrimitive = Some DriveExecution then
+                                     Direct
+                                 else
+                                     function'.Body.Statements
+                                     |> List.fold
+                                         (fun execution statement ->
+                                             Execution.join execution (statementCallableExecution statement))
+                                         (function'.CompilerPrimitive
+                                          |> Option.map CompilerPrimitive.execution
+                                          |> Option.defaultValue Direct) }))
                         @ (functionApplications
                            |> Seq.map (fun application ->
                                { FunctionId = application.FunctionId
@@ -17875,12 +19074,17 @@ module Binding =
 
                     let rec validateAwaitExpression awaitFor awaited (expression: BoundExpression) =
                         let many values =
-                            values |> List.iter (validateAwaitExpression awaitFor false)
+                            values |> List.iter (validateAwaitExpression awaitFor None)
 
                         let validateCall target =
                             let execution = Map.tryFind target publishedExecutions |> Option.defaultValue Direct
-                            let loopAwait = awaitFor && executionName target = "Next"
-                            let selectedAwait = awaited || loopAwait
+
+                            let loopAwait =
+                                match awaited with
+                                | Some(AwaitForProtocol selected) -> awaitFor && selected = target
+                                | _ -> false
+
+                            let selectedAwait = awaited.IsSome
 
                             if execution <> Direct && not selectedAwait then
                                 errors.Add(
@@ -17890,7 +19094,7 @@ module Binding =
                                         expression.Origin
                                         $"call to '{executionName target}' has {execution} execution and requires source await"
                                 )
-                            elif execution = Direct && awaited && not loopAwait then
+                            elif execution = Direct && selectedAwait && not loopAwait then
                                 errors.Add(
                                     diagnostic
                                         "SEM231"
@@ -17900,11 +19104,25 @@ module Binding =
                                 )
 
                         match expression.Kind with
-                        | BoundAwait value ->
+                        | BoundAwait(site, value) ->
+                            if
+                                (match site with
+                                 | AwaitForProtocol _ -> true
+                                 | _ -> false)
+                                && not awaitFor
+                            then
+                                errors.Add(
+                                    diagnostic
+                                        "SEM232"
+                                        tree
+                                        expression.Origin
+                                        "await-for protocol selection is only valid in an await-for loop"
+                                )
+
                             match value.Kind with
                             | BoundCall _
                             | BoundCallableCall _
-                            | BoundInterfaceCall _ -> validateAwaitExpression awaitFor true value
+                            | BoundInterfaceCall _ -> validateAwaitExpression awaitFor (Some site) value
                             | _ ->
                                 errors.Add(
                                     diagnostic
@@ -17914,7 +19132,7 @@ module Binding =
                                         "await requires one selected callable operation"
                                 )
 
-                                validateAwaitExpression awaitFor false value
+                                validateAwaitExpression awaitFor None value
                         | BoundCall(target, _, _, values) ->
                             validateCall target
                             many values
@@ -17927,7 +19145,7 @@ module Binding =
                                     | _ -> None)
                                 |> Option.defaultValue Direct
 
-                            if execution <> Direct && not awaited then
+                            if execution <> Direct && awaited.IsNone then
                                 errors.Add(
                                     diagnostic
                                         "SEM230"
@@ -17935,12 +19153,12 @@ module Binding =
                                         expression.Origin
                                         $"callable has {execution} execution and requires source await"
                                 )
-                            elif execution = Direct && awaited then
+                            elif execution = Direct && awaited.IsSome then
                                 errors.Add(diagnostic "SEM231" tree expression.Origin "Direct callable cannot suspend")
 
-                            validateAwaitExpression awaitFor false callable
+                            validateAwaitExpression awaitFor None callable
                             many values
-                        | BoundInterfaceCall(_, _, target, _, _, values) ->
+                        | BoundInterfaceCall(_, _, target, _, _, values, _) ->
                             validateCall target
                             many values
                         | BoundBoxCreate(_, _, values)
@@ -17960,16 +19178,16 @@ module Binding =
                         | BoundIs(value, _, _, _)
                         | BoundFail(_, value, _, _)
                         | BoundAttempt(value, _, _, _, _)
-                        | BoundTryResult(value, _, _, _, _, _, _, _) -> validateAwaitExpression awaitFor false value
-                        | BoundProduct(_, fields) -> fields |> List.iter (snd >> validateAwaitExpression awaitFor false)
-                        | BoundFixedArrayRepeat(value, _) -> validateAwaitExpression awaitFor false value
+                        | BoundTryResult(value, _, _, _, _, _, _, _) -> validateAwaitExpression awaitFor None value
+                        | BoundProduct(_, fields) -> fields |> List.iter (snd >> validateAwaitExpression awaitFor None)
+                        | BoundFixedArrayRepeat(value, _) -> validateAwaitExpression awaitFor None value
                         | BoundMatch(subject, _, arms, _) ->
-                            validateAwaitExpression awaitFor false subject
+                            validateAwaitExpression awaitFor None subject
 
                             arms
                             |> List.iter (fun arm ->
-                                arm.Condition |> Option.iter (validateAwaitExpression awaitFor false)
-                                validateAwaitExpression awaitFor false arm.Value)
+                                arm.Condition |> Option.iter (validateAwaitExpression awaitFor None)
+                                validateAwaitExpression awaitFor None arm.Value)
                         | _ -> ()
 
                     let rec validateAwaitStatement awaitFor statement =
@@ -17978,15 +19196,15 @@ module Binding =
                         | BoundAssignment(_, value, _)
                         | BoundExpressionStatement(value, _)
                         | BoundReturn(_, value, _)
-                        | BoundUse(_, _, _, value, _) -> validateAwaitExpression awaitFor false value
+                        | BoundUse(_, _, _, value, _) -> validateAwaitExpression awaitFor None value
                         | BoundFieldAssignment(left, right, _) ->
-                            validateAwaitExpression awaitFor false left
-                            validateAwaitExpression awaitFor false right
+                            validateAwaitExpression awaitFor None left
+                            validateAwaitExpression awaitFor None right
                         | BoundIf(condition, yes, no, _) ->
-                            validateAwaitExpression awaitFor false condition
+                            validateAwaitExpression awaitFor None condition
                             (yes @ no) |> List.iter (validateAwaitStatement awaitFor)
                         | BoundWhile(condition, body, _) ->
-                            validateAwaitExpression awaitFor false condition
+                            validateAwaitExpression awaitFor None condition
                             body |> List.iter (validateAwaitStatement awaitFor)
                         | BoundLoop(body, _)
                         | BoundBlock(body, _) -> body |> List.iter (validateAwaitStatement awaitFor)

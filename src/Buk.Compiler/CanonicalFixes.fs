@@ -293,7 +293,7 @@ module internal CanonicalFixes =
             | BoundTryResult(value, _, _, _, _, _, _, _) -> containsLocal local value
             | BoundCall(_, _, _, values)
             | BoundBoxCreate(_, _, values)
-            | BoundInterfaceCall(_, _, _, _, _, values)
+            | BoundInterfaceCall(_, _, _, _, _, values, _)
             | BoundSumCase(_, _, values)
             | BoundFixedArray values -> any values
             | BoundListReserve(owner, capacity, _)

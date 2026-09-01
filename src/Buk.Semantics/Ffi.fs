@@ -86,6 +86,7 @@ type RawFfiAuthority = private RawFfiAuthority of package: string * modules: Set
 
 type TrustedPrimitive =
     | TrustedSuspendExecution
+    | TrustedDriveExecution
     | TrustedRuntimeHostRun
     | TrustedRuntimeScopeSpawn
     | TrustedMutexAcquire
@@ -106,6 +107,7 @@ type TrustedPrimitive =
 module TrustedPrimitive =
     let all =
         [ TrustedSuspendExecution, "suspend-execution"
+          TrustedDriveExecution, "drive-execution"
           TrustedRuntimeHostRun, "runtime-host-run"
           TrustedRuntimeScopeSpawn, "runtime-scope-spawn"
           TrustedMutexAcquire, "mutex-acquire"

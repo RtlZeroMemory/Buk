@@ -386,20 +386,19 @@ struct Database
 ```buk
 union ServerRunError
 {
-    Io(IoOpenError),
     Config(RuntimeConfigError),
     Runtime(RuntimeRunError[ServeError]),
 }
 
 func RunServer(in: Allocator storage) fails ServerRunError
 {
-    let io = SystemIo.Open() catch { error => fail .Io(error), };
     let config = RuntimeConfig.Create(
-        workers: 4,
+        workers: 1,
         queueCapacity: 1024,
-        io: io,
+        frameCapacity: 1024,
+        frameBytes: 2048,
     ) catch { error => fail .Config(error), };
-    await RuntimeHost.Run(
+    return RuntimeHost.Run(
         config,
         |runtime| await Serve(runtime),
         in: storage,

@@ -19,7 +19,7 @@ export interface ToOwned
 }
 
 // Containers capture one exact fallback for residual element ownership.
-export interface Discharge[T]
+@default_noop export interface Discharge[T]
 {
     func Discharge(take T value) [noalloc, no_panic, no_trap];
 }

@@ -56,6 +56,7 @@ type MirUnaryOperator =
     | MirSharedRelease
     | MirWeakUpgrade
     | MirWeakRelease
+    | MirCallableDischarge
     | MirSpanCount
     | MirMutableSpanCount
     | MirMutableSpanAsSpan
@@ -123,6 +124,28 @@ type MirBinaryOperator =
     | MirScopeSpawn of FunctionId
     | MirThreadScopeSpawn of FunctionId
 
+type MirClosureCleanupAction =
+    | MirClosureDeferredThunk of FunctionId * (FieldId * PassingMode * TypeId) list
+    | MirClosureStaticCleanup of FieldId * TypeId * FunctionId
+    | MirClosureIntrinsicCleanup of FieldId * TypeId * MirUnaryOperator
+    | MirClosureCallableCleanup of FieldId * TypeId
+
+type MirCleanupOrigin =
+    | MirRegisteredCleanup of CleanupId
+    | MirCanonicalLocalCleanup of LocalId * TypeId
+    | MirCanonicalFieldCleanup of FieldId * TypeId
+    | MirCanonicalPlaceCleanup of MirRollbackPlace
+
+and MirRollbackPlace =
+    { Root: LocalId
+      FieldPath: (TypeId * FieldId) list
+      Type: TypeId }
+
+type MirClosureCleanupPlan =
+    { Origins: (MirCleanupOrigin * MirClosureCleanupAction) list
+      Actions: MirClosureCleanupAction list
+      Reclaims: (FieldId * TypeId) list }
+
 type MirValueKind =
     | MirInt32Constant of int32
     | MirInt64Constant of int64
@@ -136,8 +159,8 @@ type MirValueKind =
     | MirPass of int * PassingMode * bool * CleanupId option * MirValue
     | MirCall of FunctionId * MirValue list
     | MirCallableCall of MirValue * MirValue list
-    | MirClosedThunk of FunctionId * (FieldId * MirValue) list * TypeId * TypeId option
-    | MirInterfaceCall of TypeId * InterfaceId * FunctionId * MirValue list
+    | MirClosedThunk of FunctionId * (FieldId * MirValue) list * TypeId * TypeId option * MirClosureCleanupPlan
+    | MirInterfaceCall of TypeId * InterfaceId * FunctionId * MirValue list * TypeId list
     | MirOpaquePack of TypeId * MirValue
     | MirErasedPack of TypeId * InterfaceId * MirValue
     | MirUnary of MirUnaryOperator * MirValue
@@ -160,6 +183,24 @@ type MirCleanupAction =
     | MirDeferredThunk of FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list
     | MirStaticCleanup of LocalId * TypeId * FunctionId
     | MirIntrinsicCleanup of LocalId * TypeId * MirUnaryOperator
+    | MirCallableCleanup of LocalId * TypeId
+    | MirStaticPlaceCleanup of MirRollbackPlace * FunctionId
+    | MirIntrinsicPlaceCleanup of MirRollbackPlace * MirUnaryOperator
+    | MirCallablePlaceCleanup of MirRollbackPlace
+
+type MirCancellationSnapshotKind =
+    | AwaitCancellation
+    | InvokeCancellation
+
+type MirCancellationPlan =
+    { Origins: (MirCleanupOrigin * MirCleanupAction) list
+      Actions: MirCleanupAction list
+      ReclaimOrigins: MirRollbackPlace list
+      Reclaims: MirRollbackPlace list }
+
+type internal MirCleanupAuthorityEntry =
+    { Closures: MirClosureCleanupPlan list
+      Cancellations: (int * MirCancellationPlan * MirCancellationPlan option) list }
 
 type MirInstruction =
     | MirDeclareLocal of LocalId * bool * TypeId
@@ -170,7 +211,19 @@ type MirInstruction =
     | MirRunCleanups of CleanupId list
     | MirRetireLocal of LocalId * TypeId
     | MirStorageReclaim of LocalId * TypeId
-    | MirSuspendPoint of int * LocalId list
+    | MirCancellationSnapshot of
+        MirCancellationSnapshotKind *
+        (MirCleanupOrigin * MirCleanupAction) list *
+        MirCleanupAction list *
+        MirRollbackPlace list *
+        MirRollbackPlace list
+    | MirSuspendPoint of
+        int *
+        BlockId option *
+        LocalId list *
+        LocalId list *
+        MirCancellationPlan *
+        MirCancellationPlan option
 
 type MirTerminator =
     | MirReturn of MirValue
@@ -180,16 +233,25 @@ type MirTerminator =
     | MirInvokePanic of FunctionId * MirValue list * BlockId * BlockId
     | MirInvokeFailurePanic of FunctionId * MirValue list * BlockId * BlockId * BlockId
     | MirCallableInvoke of MirValue * MirValue list * BlockId * BlockId option * BlockId option
-    | MirInterfaceInvoke of TypeId * InterfaceId * FunctionId * MirValue list * BlockId * BlockId
-    | MirInterfaceInvokePanic of TypeId * InterfaceId * FunctionId * MirValue list * BlockId * BlockId
-    | MirInterfaceInvokeFailurePanic of TypeId * InterfaceId * FunctionId * MirValue list * BlockId * BlockId * BlockId
+    | MirInterfaceInvokeNoPanic of TypeId * InterfaceId * FunctionId * MirValue list * BlockId * TypeId list
+    | MirInterfaceInvoke of TypeId * InterfaceId * FunctionId * MirValue list * BlockId * BlockId * TypeId list
+    | MirInterfaceInvokePanic of TypeId * InterfaceId * FunctionId * MirValue list * BlockId * BlockId * TypeId list
+    | MirInterfaceInvokeFailurePanic of
+        TypeId *
+        InterfaceId *
+        FunctionId *
+        MirValue list *
+        BlockId *
+        BlockId *
+        BlockId *
+        TypeId list
     | MirBoxCreate of TypeId * TypeId * MirValue list * BlockId * BlockId
     | MirSystemBoxAllocate of TypeId * TypeId * MirValue list * BlockId * BlockId
     | MirListReserve of MirValue * MirValue * BlockId * BlockId
     | MirSystemListReserve of MirValue * MirValue * BlockId * BlockId
     | MirSmallListAdd of MirValue * MirValue * BlockId * BlockId
     | MirSmallListSet of MirValue * MirValue * MirValue * BlockId * BlockId
-    | MirCheckedBinary of MirValue * MirBinaryOperator * MirValue * BlockId * BlockId
+    | MirCheckedBinary of MirValue * MirBinaryOperator * MirValue * TypeId * BlockId * BlockId
     | MirCheckedRefCount of MirUnaryOperator * MirValue * TypeId * BlockId * BlockId
     | MirTryResult of MirValue * CaseId * BlockId * CaseId * BlockId
     | MirPanic
@@ -213,7 +275,11 @@ type MirAwaitPoint =
     { Point: int
       BlockId: BlockId
       InstructionIndex: int
-      LiveLocals: LocalId list }
+      InvokeBlockId: BlockId option
+      LiveLocals: LocalId list
+      PendingLiveLocals: LocalId list
+      Cancellation: MirCancellationPlan
+      InvokeCancellation: MirCancellationPlan option }
 
 type MirFramePlan = { AwaitPoints: MirAwaitPoint list }
 
@@ -519,7 +585,8 @@ type NativeThreadTemplateAuthority =
       ScopeSpawnTypeTemplates: Set<TypeId> }
 
 type internal EventEffectAuthority =
-    { Rows: Map<FunctionId, BoundaryRelation list>
+    { I32: TypeId
+      Rows: Map<FunctionId, BoundaryRelation list>
       Primitives: Map<FunctionId, CompilerPrimitive option>
       ConcurrencyPrimitives: Map<FunctionId, ConcurrencyPrimitive option>
       ConcurrencySignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
@@ -527,10 +594,12 @@ type internal EventEffectAuthority =
       FunctionIds: Set<FunctionId>
       TemplateIds: Set<FunctionId>
       ApplicationIds: Set<FunctionId>
+      PrimitiveGenericArities: Map<FunctionId, int>
       InterfaceIds: Set<FunctionId>
       CExports: Map<FunctionId, string>
       NativeThreadTemplates: NativeThreadTemplateAuthority
       AssociatedAuthority: Map<InterfaceId, AssociatedEventAuthority>
+      CleanupAuthority: Map<FunctionId, MirCleanupAuthorityEntry>
       SourceBlocks: (FunctionId * BlockId * int) list
       SourceLocals: (FunctionId * LocalId) list
       SourcePoints: MirSourcePoint list

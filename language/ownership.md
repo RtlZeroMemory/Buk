@@ -55,6 +55,11 @@ failure, cancellation, and Panic. Before entry, every controlled exit leaves
 ownership with the caller. Trap offers no resumption or ownership-return path.
 A retryable finalizer returns ownership explicitly.
 
+A callee receiving a MustDrop Take parameter may transfer it directly into a
+new cleanup registration with `use retained = take incoming;`. The transfer
+retires the parameter and the new binding owns the same value; it does not
+clone, reconstruct, or pass through an identity function.
+
 Defer registers an arbitrary synchronous infallible, panic-free, trap-free Unit
 action. It cannot await, fail, or transfer control. Use and defer share one
 compile-time registration stack and run in reverse order on controlled exits,
@@ -79,13 +84,38 @@ captured Discharge policy.
 The one fallback capability is:
 
 ```buk
-export interface Discharge[T]
+@default_noop export interface Discharge[T]
 {
     func Discharge(take T value) [noalloc, no_panic, no_trap];
 }
 ```
 
-The compiler may synthesize a no-op only for obligation-free T. A container
+`@default_noop` is a narrow declarative interface contract, not recognition of
+the interface or method spelling. It is admitted only on an interface with one
+declaration-only Direct, infallible, noalloc, no-panic, no-trap Unit method that
+takes the interface's sole payload generic. After ordinary lexical selection
+finds no typed candidate, the binder may instantiate that default as a typed
+zero-state witness only when the concrete payload is obligation-free. The
+marker and exact normalized method shape project through `.bki` and
+hostile reconstruction revalidates them.
+The witness uses the language's zero-state `Unit` value, but its concrete
+`Unit -> marked Interface[Payload]` conformance is compiler-owned and exists
+only for that obligation-free closed payload. Source declarations targeting
+`Unit` for a marked interface reject, preventing collision or provider hijack;
+explicit providers use their own nominal type and retain lexical precedence.
+
+For a callable payload, its contract type alone cannot prove this condition:
+two values with the same callable type may close over different environments.
+The call site therefore authenticates the exact bound callable value. A
+capture-free value is obligation-free; Look and Change captures borrow and do
+not transfer a cleanup obligation; each Take capture recursively contributes
+its owned cleanup obligations. A callable value whose concrete environment is
+not available for verification receives no default. This value-specific proof
+is repeated even when the generic application or compiler-owned conformance was
+already materialized, so an earlier capture-free call cannot authorize a later
+ownership-bearing closure of the same callable type.
+
+The compiler may synthesize this no-op only for obligation-free T. A container
 holding MustDrop elements is an obligation carrier and may resolve abandoned
 elements only through the concrete `Discharge[T]` policy explicitly captured at
 construction. Pop/Remove transfer ownership. `Drain` takes a `func(T)` consumer

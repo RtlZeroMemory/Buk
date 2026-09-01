@@ -11,13 +11,13 @@
       "manifest": "buk.toml",
       "manifestHash": "accd5c5241b9b42f7211806cd84ae172df22f41052f965fce633acf76a5b1f2a",
       "sourceHash": "4c1154f7280de9757315a017c33f8452db3ab42aa44b3a3f1b721c3a1dd8b371",
-      "identity": "32af1e3aeb25adf5bf7d8248ccb1619f90e91d13c829d346dacee018beee6363",
+      "identity": "5f69ef5b6875609201167880be4f56d530215d53b130da3d4a84041ed0f0df38",
       "dependencies": [
         {
           "alias": "json",
           "name": "Buk.Std.Json",
           "version": "0.1.0",
-          "identity": "af9f8370b3d284e39f8cb376706a0cacefa68535374f2787de5fc5d34e171340"
+          "identity": "34f073c3aac8e189354d5df7e9442361f2fe166831b432f5d567fdd97e8aaf7e"
         },
         {
           "alias": "kernel",
@@ -43,7 +43,7 @@
       "manifest": "../../lib/Std.Json/buk.toml",
       "manifestHash": "96b6e3a1bf2a9ed018a7eb4a661cf5fe0fb91390b406a629c3e26c4f7e8bbe49",
       "sourceHash": "833316e54f92c51026828668179e35ec4b1115654160d4a31f475e9c9d26e263",
-      "identity": "af9f8370b3d284e39f8cb376706a0cacefa68535374f2787de5fc5d34e171340",
+      "identity": "34f073c3aac8e189354d5df7e9442361f2fe166831b432f5d567fdd97e8aaf7e",
       "dependencies": [
         {
           "alias": "kernel",
@@ -55,7 +55,7 @@
           "alias": "memory",
           "name": "Buk.Std.Memory",
           "version": "0.1.0",
-          "identity": "e391af89961001fbab58fb6d67154cf420ded00e0315663bba4e59d322cadaf7"
+          "identity": "bec365451ca78b84a58ab949576c070ed9fc8019b06fd0292a78fadbcc637996"
         }
       ],
       "nativeInputs": [],
@@ -81,8 +81,8 @@
       "version": "0.1.0",
       "manifest": "../../lib/Std.Memory/buk.toml",
       "manifestHash": "c2ecda47b55bd8fcaeebad933befe6b2a5ec998d8075c4445e73a4d020b2ed86",
-      "sourceHash": "e10c12ebe0f9ee2af9b66a6a583a4e8680a467fcf32349455addb1db806740cf",
-      "identity": "e391af89961001fbab58fb6d67154cf420ded00e0315663bba4e59d322cadaf7",
+      "sourceHash": "7861ec76135212eb0bbd03356bca4ce0587a47c60aae356443f515a77768a27c",
+      "identity": "bec365451ca78b84a58ab949576c070ed9fc8019b06fd0292a78fadbcc637996",
       "dependencies": [
         {
           "alias": "kernel",

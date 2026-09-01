@@ -1171,7 +1171,7 @@ name = "Kernel32.lib"
 
             File.WriteAllText(
                 Path.Combine(path, "src", "main.buk"),
-                $"module {moduleName}; export trusted func Park(i32 value): i32 {{ return value; }}"
+                $"module {moduleName}; export trusted func Boundary(i32 value): i32 {{ return value; }}"
             )
 
             File.WriteAllText(
@@ -1276,7 +1276,10 @@ root = "src"
 """
         )
 
-        File.WriteAllText(source, "module Trusted.Runtime; export trusted func Park(i32 value): i32 { return value; }")
+        File.WriteAllText(
+            source,
+            "module Trusted.Runtime; export trusted func SuspendExecutionOnce(i32 value): i32 { return value; }"
+        )
 
         let load () =
             Loader.load manifest (Target.admittedHost () |> Helpers.get) "debug" "test"
@@ -1289,7 +1292,10 @@ root = "src"
         |> ignore
 
         let authority = FfiBindgen.authenticateTrusted snapshot |> Option.get
-        let park = Ffi.trustedFunctionKey "trusted_runtime" "Trusted.Runtime" "Park"
+
+        let park =
+            Ffi.trustedFunctionKey "trusted_runtime" "Trusted.Runtime" "SuspendExecutionOnce"
+
         let renamed = Ffi.trustedFunctionKey "trusted_runtime" "Trusted.Runtime" "Renamed"
         Assert.Equal(Some TrustedSuspendExecution, Ffi.trustedPrimitive "trusted_runtime" park authority)
         Assert.True((Ffi.trustedPrimitive "trusted_runtime" renamed authority).IsNone)
@@ -1315,7 +1321,7 @@ root = "src"
         let package = "trusted_runtime"
 
         let source =
-            "module Trusted.Runtime; export trusted func Park(i32 value): i32 { return value; }"
+            "module Trusted.Runtime; export trusted func SuspendExecutionOnce(i32 value): i32 { return value; }"
 
         match
             source
@@ -1325,7 +1331,8 @@ root = "src"
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM306")
         | Ok _ -> failwith "ungranted trusted declaration was admitted"
 
-        let declaration = Ffi.trustedFunctionKey package "Trusted.Runtime" "Park"
+        let declaration =
+            Ffi.trustedFunctionKey package "Trusted.Runtime" "SuspendExecutionOnce"
 
         let authority =
             Ffi.grantTrusted true package (Map.ofList [ declaration, TrustedSuspendExecution ]) "test receipt"
@@ -1338,6 +1345,34 @@ root = "src"
             |> Helpers.get
 
         Assert.Equal(Some SuspendExecution, bound.Functions |> List.exactlyOne |> _.CompilerPrimitive)
+
+    [<Fact; Trait("Category", "Async"); Trait("Category", "Semantics")>]
+    member _.``trusted suspension declaration rejects malformed structural neighbors``() =
+        let package = "trusted_runtime"
+
+        let declaration =
+            Ffi.trustedFunctionKey package "Trusted.Runtime" "SuspendExecutionOnce"
+
+        let authority =
+            Ffi.grantTrusted true package (Map.ofList [ declaration, TrustedSuspendExecution ]) "test receipt"
+            |> Helpers.get
+
+        let malformed =
+            [ "module Trusted.Runtime; export trusted func SuspendExecutionOnce(): i32 { return 0; }"
+              "module Trusted.Runtime; export trusted func SuspendExecutionOnce(take i32 value): i32 { return value; }"
+              "module Trusted.Runtime; export trusted func SuspendExecutionOnce(u32 value): u32 { return value; }"
+              "module Trusted.Runtime; export trusted func SuspendExecutionOnce(i32 value): u32 { return 0; }"
+              "module Trusted.Runtime; export trusted func SuspendExecutionOnce(i32 value): i32 fails i32 { return value; }"
+              "module Trusted.Runtime; export trusted func SuspendExecutionOnce[T](T value): T { return value; }" ]
+
+        for source in malformed do
+            match
+                source
+                |> Helpers.parse
+                |> Binding.bindPackageModule package None (Some authority) (Helpers.semanticContext ())
+            with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM306")
+            | Ok _ -> failwithf "malformed suspension primitive was admitted: %s" source
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Semantics")>]
     member _.``trusted member authority is exact and same-spelling methods stay ordinary``() =
@@ -1468,13 +1503,12 @@ root = "src"
                 package
                 (Map.ofList
                     [ Ffi.trustedMemberKey package "Trusted.Thread" "Thread" "Spawn", TrustedNativeThreadSpawn
-                      Ffi.trustedMemberKey package "Trusted.Thread" "ThreadHandle" "Join", TrustedNativeThreadJoin
-                      Ffi.trustedMemberKey package "Trusted.Thread" "Scope" "Spawn", TrustedNativeThreadScopeSpawn ])
+                      Ffi.trustedMemberKey package "Trusted.Thread" "ThreadHandle" "Join", TrustedNativeThreadJoin ])
                 "test receipt"
             |> Helpers.get
 
         let source =
-            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(thread-join) export func Join(take self): ThreadOutcome[T,E]; } export struct ThreadStartFailure[W] { W Work; i32 Error; } export union ThreadSpawn[T,E,W] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[W]), } export opaque Thread: i32 { @trusted(thread-spawn) export func Spawn[T,E,W](take W work): ThreadSpawn[T,E,W]; } export opaque Child[T,E]: ThreadOutcome[T,E] { } export union ScopeSpawn[T,E,W] { Started(Child[T,E]), Capacity(W), } export struct Scope[E] { i32 State; @trusted(thread-scope-spawn) export func Spawn[T,W](change self, take W work): ScopeSpawn[T,E,W]; } struct ThreadPayload { i32 Value; } struct ThreadFailure { i32 Code; } struct ScopePayload { i32 Value; } struct ScopeFailure { i32 Code; } func ThreadWork(): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: 7 }; } func ThreadExercise(): i32 fails ThreadFailure { Thread.Spawn(|| ThreadWork()); return 20; } func ScopeWork(): ScopePayload fails ScopeFailure { fail ScopeFailure { Code: 9 }; } func ScopeExercise(): i32 fails ScopeFailure { var scope = Scope[ScopeFailure] { State: 0 }; scope.Spawn(|| ScopeWork()); return 22; } export func Main(): i32 { return 42; }"
+            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(thread-join) export func Join(take self): ThreadOutcome[T,E]; } export struct ThreadStartFailure[W] { W Work; i32 Error; } export union ThreadSpawn[T,E,W] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[W]), } export opaque Thread: i32 { @trusted(thread-spawn) export func Spawn[T,E,W](take W work): ThreadSpawn[T,E,W]; } struct ThreadPayload { i32 Value; } struct ThreadFailure { i32 Code; } func ThreadWork(): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: 7 }; } func ThreadExercise(): i32 fails ThreadFailure { Thread.Spawn(|| ThreadWork()); return 20; } export func Main(): i32 { return 42; }"
 
         let bound =
             source
@@ -1487,7 +1521,7 @@ root = "src"
         let hir = Hir.verify builtins uncheckedHir |> Helpers.get
         let generic = Pipeline.lower builtins hir
 
-        for name in [ "ThreadPayload"; "ThreadFailure"; "ScopePayload"; "ScopeFailure" ] do
+        for name in [ "ThreadPayload"; "ThreadFailure" ] do
             let mutable changedHir = false
 
             let forgedHir =

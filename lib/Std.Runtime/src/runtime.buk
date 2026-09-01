@@ -2,7 +2,6 @@ module Std.Runtime;
 
 import Std.Kernel.{Option, Result};
 import Std.Memory.{Discharge};
-import Std.Sys.Scheduling.{YieldThread};
 import Std.Sys.Sync.Mutex.{NativeMutex, NativeMutexAcquire};
 import Std.Sys.Time.{MonotonicFrequency, MonotonicTicks};
 import Std.Sync.{LoadOrder, RmwOrder, StoreOrder};
@@ -37,8 +36,13 @@ export enum RuntimeConfigError
 {
     ZeroWorkers,
     ZeroQueueCapacity,
+    ZeroFrameCapacity,
+    ZeroFrameBytes,
     UnsupportedWorkerCount,
     UnsupportedQueueCapacity,
+    UnsupportedFrameCapacity,
+    UnsupportedFrameBytes,
+    QueueBelowFrameCapacity,
 }
 
 export enum ScopePolicy { FailFast, CollectAll }
@@ -47,17 +51,40 @@ enum OperationState { Pending, Ready, CancelRequested, Drained, Abandoned }
 
 export union RuntimeRunError[E]
 {
-    Config(RuntimeConfigError),
+    Start(AllocError),
     Body(E),
+    Capacity(RuntimeCapacityError),
     Panicked(i32),
 }
 
-export struct RuntimeConfig
+export enum RuntimeCapacityError
+{
+    FrameSlotsExhausted,
+    FrameTooLarge,
+}
+
+struct RuntimeConfigStorage
 {
     usize Workers;
     usize QueueCapacity;
+    usize FrameCapacity;
+    usize FrameBytes;
+}
 
-    export func Create(usize workers, usize queueCapacity): RuntimeConfig fails RuntimeConfigError
+export opaque RuntimeConfig: RuntimeConfigStorage
+{
+    func QueueCapacity(self): usize
+    {
+        return self.Value.QueueCapacity;
+    }
+
+
+    export func Create(
+        usize workers,
+        usize queueCapacity,
+        usize frameCapacity,
+        usize frameBytes,
+    ): RuntimeConfig fails RuntimeConfigError
     {
         if workers == 0
         {
@@ -67,6 +94,14 @@ export struct RuntimeConfig
         {
             fail RuntimeConfigError.ZeroQueueCapacity;
         }
+        if frameCapacity == 0
+        {
+            fail RuntimeConfigError.ZeroFrameCapacity;
+        }
+        if frameBytes == 0
+        {
+            fail RuntimeConfigError.ZeroFrameBytes;
+        }
         if workers > 1
         {
             fail RuntimeConfigError.UnsupportedWorkerCount;
@@ -75,7 +110,30 @@ export struct RuntimeConfig
         {
             fail RuntimeConfigError.UnsupportedQueueCapacity;
         }
-        return RuntimeConfig { Workers: workers, QueueCapacity: queueCapacity };
+        if frameCapacity > 1048576
+        {
+            fail RuntimeConfigError.UnsupportedFrameCapacity;
+        }
+        if frameBytes > 1048576
+        {
+            fail RuntimeConfigError.UnsupportedFrameBytes;
+        }
+        if frameBytes % 16 != 0
+        {
+            fail RuntimeConfigError.UnsupportedFrameBytes;
+        }
+        if queueCapacity < frameCapacity
+        {
+            fail RuntimeConfigError.QueueBelowFrameCapacity;
+        }
+        return RuntimeConfig {
+            Value: RuntimeConfigStorage {
+                Workers: workers,
+                QueueCapacity: queueCapacity,
+                FrameCapacity: frameCapacity,
+                FrameBytes: frameBytes,
+            },
+        };
     }
 }
 
@@ -90,6 +148,11 @@ export union DeadlineOutcome[T]
 
 export opaque Runtime[C]: RuntimeConfig
 {
+    export func Yield(self)
+    {
+        await SuspendExecutionOnce(0);
+    }
+
     export func Deadline(self, i64 ticks): Deadline[C]
     {
         return Deadline[C] { Value: ticks };
@@ -102,19 +165,32 @@ export opaque Runtime[C]: RuntimeConfig
 
     export func Blocking(self): BlockingExecutor[C]
     {
-        return BlockingExecutor[C] { Capacity: self.Value.QueueCapacity };
+        return BlockingExecutor[C] { Capacity: self.Value.QueueCapacity() };
     }
 }
 
-export opaque RuntimeHost: i32
+export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends;
+type RuntimeHostBodyDischarge[C,R,E] = scoped noalloc no_panic no_trap func(take RuntimeHostBody[C,R,E]);
+
+export struct RuntimeHost
 {
     @trusted(runtime-host-run)
     @generative(C)
-    export func Run[C,R](RuntimeConfig config, func take body(Runtime[C]): R suspends): R
+    export func Run[C,R,E](
+        RuntimeConfig config,
+        take RuntimeHostBody[C,R,E] body,
+        using Discharge[RuntimeHostBody[C,R,E]] bodyDischarge,
+        in: Allocator storage,
+    ): R fails RuntimeRunError[E]
     {
-        await RuntimeSuspendOnce(0);
         let runtime = Runtime[C] { Value: config };
-        return await body(runtime);
+        return await DriveExecution[C,R,E](
+            config,
+            runtime,
+            take body,
+            |take rejected| bodyDischarge.Discharge(take rejected),
+            in: storage,
+        );
     }
 }
 
@@ -184,13 +260,13 @@ func TakeOperationValue[T](take OperationStorage[T] storage): T
 
     export func Await(take self): T
     {
-        await RuntimeSuspendOnce(0);
+        await SuspendExecutionOnce(0);
         return TakeOperationValue[T](take self.Value);
     }
 
     export func CancelAndDrain(take self): CancellationOutcome[T]
     {
-        await RuntimeSuspendOnce(0);
+        await SuspendExecutionOnce(0);
         if match self.Value.State
         {
             .Ready => true,
@@ -251,7 +327,7 @@ export union ChildOutcome[T,E]
 {
     export func Join(take self): ChildOutcome[T,E]
     {
-        await RuntimeSuspendOnce(0);
+        await SuspendExecutionOnce(0);
         return take self.Value;
     }
 
@@ -299,7 +375,7 @@ export union ScopeSpawn[T,E,W]
 
     export func Finish(take self): ScopeOutcome[E]
     {
-        await RuntimeSuspendOnce(0);
+        await SuspendExecutionOnce(0);
         let accepted = self.Accepted;
         self.Abandon();
         return ScopeOutcome[E] { Accepted: accepted };
@@ -344,7 +420,7 @@ export struct BlockingExecutor[C]
 
     export func Finish(take self): usize
     {
-        await RuntimeSuspendOnce(0);
+        await SuspendExecutionOnce(0);
         let pending = self.Value;
         self.Abandon();
         return pending;
@@ -418,10 +494,22 @@ func DrainIoBytes(take OwnedArray[u8] bytes)
     }
 }
 
-trusted func RuntimeSuspendOnce(i32 value): i32
+@trusted(suspend-execution)
+func SuspendExecutionOnce(i32 value): i32
 {
-    YieldThread();
     return value;
+}
+
+@trusted(drive-execution)
+func DriveExecution[C,R,E](
+    RuntimeConfig config,
+    Runtime[C] runtime,
+    take RuntimeHostBody[C,R,E] body,
+    RuntimeHostBodyDischarge[C,R,E] bodyDischarge,
+    in: Allocator storage,
+): R fails RuntimeRunError[E] suspends
+{
+    return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), };
 }
 
 export struct RuntimeMutexStartFailure[T]
@@ -489,7 +577,7 @@ func ExtractRuntimeMutex[T](take RuntimeMutexStorage[T] storage): RuntimeMutexIn
     {
         while !TryAcquirePoisonableMutex(change self.Value.Poisoned, self.Value.Native)
         {
-            await RuntimeSuspendOnce(0);
+            await SuspendExecutionOnce(0);
         }
         defer { self.Value.Native.Unlock(); }
         if self.Value.Poisoned { panic; }
@@ -504,7 +592,7 @@ func ExtractRuntimeMutex[T](take RuntimeMutexStorage[T] storage): RuntimeMutexIn
         while !TryAcquirePoisonableMutex(change self.Value.Poisoned, self.Value.Native)
         {
             if MonotonicTicks() >= deadline.Value { return DeadlineOutcome[R].DeadlineElapsed; }
-            await RuntimeSuspendOnce(0);
+            await SuspendExecutionOnce(0);
         }
         defer { self.Value.Native.Unlock(); }
         if self.Value.Poisoned { panic; }
@@ -518,7 +606,7 @@ func ExtractRuntimeMutex[T](take RuntimeMutexStorage[T] storage): RuntimeMutexIn
     {
         while !TryAcquirePoisonableMutex(change self.Value.Poisoned, self.Value.Native)
         {
-            await RuntimeSuspendOnce(0);
+            await SuspendExecutionOnce(0);
         }
         defer { self.Value.Native.Unlock(); }
         self.Value.Poisoned = true;
@@ -650,7 +738,7 @@ export union PermitUntil[C]
                 return Permit[C] { Control: take retained };
             }
             if !native.Unlock() { trap; }
-            await RuntimeSuspendOnce(0);
+            await SuspendExecutionOnce(0);
         }
     }
 
@@ -671,7 +759,7 @@ export union PermitUntil[C]
             }
             if !native.Unlock() { trap; }
             if MonotonicTicks() >= deadline.Value { return PermitUntil[C].DeadlineElapsed; }
-            await RuntimeSuspendOnce(0);
+            await SuspendExecutionOnce(0);
         }
     }
 
@@ -724,7 +812,7 @@ export union SignalWaitUntil { Set, DeadlineElapsed }
     {
         while !self.IsSet()
         {
-            await RuntimeSuspendOnce(0);
+            await SuspendExecutionOnce(0);
         }
     }
 
@@ -733,7 +821,7 @@ export union SignalWaitUntil { Set, DeadlineElapsed }
         while !self.IsSet()
         {
             if MonotonicTicks() >= deadline.Value { return SignalWaitUntil.DeadlineElapsed; }
-            await RuntimeSuspendOnce(0);
+            await SuspendExecutionOnce(0);
         }
         return SignalWaitUntil.Set;
     }
@@ -929,7 +1017,7 @@ func TakeChannelSlot[T](take ChannelSlot[T] slot): Option[T]
 
     func SendAfterYield(self, take T value): TrySend[T]
     {
-        await RuntimeSuspendOnce(0);
+        await SuspendExecutionOnce(0);
         return await self.Send(take value);
     }
 
@@ -946,7 +1034,7 @@ func TakeChannelSlot[T](take ChannelSlot[T] slot): Option[T]
 
     func SendUntilAfterYield(self, take T value, Deadline[C] deadline): SendUntil[T]
     {
-        await RuntimeSuspendOnce(0);
+        await SuspendExecutionOnce(0);
         return await self.SendUntil(take value, deadline);
     }
 
@@ -1044,7 +1132,7 @@ func ReleaseSender[T](take Shared[ChannelControl[T]] owner)
 
     func ReceiveAfterYield(self): TryReceive[T]
     {
-        await RuntimeSuspendOnce(0);
+        await SuspendExecutionOnce(0);
         return await self.Receive();
     }
 
@@ -1061,7 +1149,7 @@ func ReleaseSender[T](take Shared[ChannelControl[T]] owner)
 
     func ReceiveUntilAfterYield(self, Deadline[C] deadline): ReceiveUntil[T]
     {
-        await RuntimeSuspendOnce(0);
+        await SuspendExecutionOnce(0);
         return await self.ReceiveUntil(deadline);
     }
 

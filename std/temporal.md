@@ -174,7 +174,10 @@ union FakeTimeTestError
 func TestFakeTime(in: Allocator storage) fails FakeTimeTestError
 {
     let config = RuntimeConfig.Create(
-        workers: 1, queueCapacity: 16, io: FakeIo.Create(),
+        workers: 1,
+        queueCapacity: 16,
+        frameCapacity: 16,
+        frameBytes: 2048,
     ) catch { error => fail .Config(error), };
     await FakeMonotonic.Run(
         config,

@@ -292,7 +292,7 @@ module Concurrency =
                 | BoundAtomicOperation(_, values)
                 | BoundSumCase(_, _, values) -> nested values
                 | BoundProduct(_, fields) -> fields |> List.map snd |> nested
-                | BoundInterfaceCall(_, _, _, _, _, values)
+                | BoundInterfaceCall(_, _, _, _, _, values, _)
                 | BoundFixedArray values -> nested values
                 | BoundListReserve(left, right, _)
                 | BoundBinary(left, _, right)
@@ -307,7 +307,7 @@ module Concurrency =
                 | BoundFail(_, nested', _, _)
                 | BoundAttempt(nested', _, _, _, _)
                 | BoundTryResult(nested', _, _, _, _, _, _, _)
-                | BoundAwait nested'
+                | BoundAwait(_, nested')
                 | BoundFixedArrayRepeat(nested', _) -> expression held nested'
                 | BoundMatch(subject, _, arms, _) ->
                     expression held subject

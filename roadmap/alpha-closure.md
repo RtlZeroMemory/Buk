@@ -76,8 +76,11 @@ matrix, TZDB/globalization, SIMD, parallel plans, LTO, and PGO are not blockers
 for the initial useful core and must be reported as designed but not implemented.
 Bombaster is later systems stress dogfood and is not an alpha blocker.
 
-Async Core consumed the Phase-5R Normal-Buk reconciliation receipt and is now
-validated by its own Phase-6 receipt.
+Async Core consumed the Phase-5R Normal-Buk reconciliation receipt. Its language
+lowering is implemented, including stackless Suspending state machines, while
+Std Async remains implementation-active beyond the bounded single-worker
+RuntimeHost. The published Phase-6 receipt validates only its recorded
+checkpoint, not the current tree.
 
 Phase 6 admission also consumes the validated pre-Async compiler-hardening
 receipt: checked arithmetic/Panic cleanup, authenticated `.bki` provenance,

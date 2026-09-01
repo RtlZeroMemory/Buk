@@ -54,9 +54,10 @@ Within the existing assemblies, semantic records/signature/entry policy,
 projection contracts/codec/API diff, MIR model/transforms/borrow/pipeline,
 compiler session/trusted Std/semantic services/canonical fixes, and LLVM model/
 lowering/module emission are separate file owners.
-`status/compiler-architecture.json` marks each owner as actual or planned;
-unimplemented Meta, FFI, Runtime, globalization, SIMD, and parallel owners are
-not production claims.
+`status/compiler-architecture.json` marks each owner as actual or planned.
+Async state-machine lowering and the bounded RuntimeHost owner are actual;
+broader Runtime, Meta, globalization, SIMD, and parallel owners remain incomplete
+and are not production claims.
 The package loader also owns one target-resolved native dependency graph;
 Codegen owns one typed LinkPlan/RuntimePackagePlan and the terminal linker or
 packager only executes those plans. FFI and bindgen attach symbols to that
