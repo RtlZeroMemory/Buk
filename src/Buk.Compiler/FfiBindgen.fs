@@ -3,6 +3,7 @@ namespace Buk.Compiler
 open System
 open System.Diagnostics
 open System.IO
+open System.Runtime.InteropServices
 open System.Security.Cryptography
 open System.Text
 open System.Text.Json
@@ -34,6 +35,7 @@ type ResolvedAuthorityPackage =
       ManifestSha256: string
       Identity: string
       RawFfiModules: string list
+      CanonicalSemantics: string list
       TrustedPrimitives: ResolvedTrustedPrimitive list }
 
 and ResolvedTrustedPrimitive =
@@ -50,25 +52,125 @@ type ResolvedAuthorityGrant =
 
 [<RequireQualifiedAccess>]
 module FfiBindgen =
-    let private authorityKey () =
-        let root =
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Buk")
+    [<Struct; StructLayout(LayoutKind.Sequential)>]
+    type DataBlob =
+        val mutable Size: int
+        val mutable Data: nativeint
 
-        let path = Path.Combine(root, "ffi-authority.key")
-        Directory.CreateDirectory root |> ignore
+        new(size, data) = { Size = size; Data = data }
 
-        if not (File.Exists path) then
-            let key = RandomNumberGenerator.GetBytes 32
+    [<DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)>]
+    extern bool CryptProtectData(
+        DataBlob& input,
+        string description,
+        DataBlob& entropy,
+        nativeint reserved,
+        nativeint prompt,
+        uint32 flags,
+        DataBlob& output
+    )
 
-            try
-                use stream =
-                    new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+    [<DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)>]
+    extern bool CryptUnprotectData(
+        DataBlob& input,
+        nativeint description,
+        DataBlob& entropy,
+        nativeint reserved,
+        nativeint prompt,
+        uint32 flags,
+        DataBlob& output
+    )
 
-                stream.Write key
-            with :? IOException ->
-                ()
+    [<DllImport("kernel32.dll")>]
+    extern nativeint LocalFree(nativeint memory)
 
-        File.ReadAllBytes path
+    let private dataProtection unprotect (input: byte array) (entropy: byte array) =
+        let inputHandle = GCHandle.Alloc(input, GCHandleType.Pinned)
+        let entropyHandle = GCHandle.Alloc(entropy, GCHandleType.Pinned)
+        let mutable output = DataBlob(0, 0n)
+
+        try
+            let mutable inputBlob = DataBlob(input.Length, inputHandle.AddrOfPinnedObject())
+
+            let mutable entropyBlob =
+                DataBlob(entropy.Length, entropyHandle.AddrOfPinnedObject())
+
+            let succeeded =
+                if unprotect then
+                    CryptUnprotectData(&inputBlob, 0n, &entropyBlob, 0n, 0n, 1u, &output)
+                else
+                    CryptProtectData(&inputBlob, null, &entropyBlob, 0n, 0n, 1u, &output)
+
+            if not succeeded then
+                raise (CryptographicException(Marshal.GetLastWin32Error()))
+
+            let result = Array.zeroCreate<byte> output.Size
+            Marshal.Copy(output.Data, result, 0, result.Length)
+            result
+        finally
+            if output.Data <> 0n then
+                LocalFree output.Data |> ignore
+
+            entropyHandle.Free()
+            inputHandle.Free()
+
+    let private protectCurrentUser input entropy = dataProtection false input entropy
+
+    let private unprotectCurrentUser input entropy = dataProtection true input entropy
+
+    let private signatureEntropy (purpose: string) =
+        Encoding.UTF8.GetBytes("buk-authority-v1:" + purpose)
+
+    let private injectedAuthorityKey () =
+        match Environment.GetEnvironmentVariable "BUK_AUTHORITY_SIGNING_KEY" with
+        | null
+        | "" ->
+            raise (
+                InvalidOperationException(
+                    "BUK_AUTHORITY_SIGNING_KEY must be injected when OS-backed authority protection is unavailable"
+                )
+            )
+        | value -> SHA256.HashData(Encoding.UTF8.GetBytes value)
+
+    let private protect (purpose: string) (payload: string) =
+        let bytes = Encoding.UTF8.GetBytes payload
+
+        if OperatingSystem.IsWindows() then
+            protectCurrentUser bytes (signatureEntropy purpose)
+            |> Convert.ToBase64String
+            |> fun value -> "dpapi:" + value
+        else
+            use hmac = new HMACSHA256(injectedAuthorityKey ())
+
+            Array.concat [ signatureEntropy purpose; [| 0uy |]; bytes ]
+            |> hmac.ComputeHash
+            |> Convert.ToHexString
+            |> fun value -> "hmac-sha256:" + value.ToLowerInvariant()
+
+    let private verify (purpose: string) (payload: string) (signature: string) =
+        try
+            if
+                OperatingSystem.IsWindows()
+                && signature.StartsWith("dpapi:", StringComparison.Ordinal)
+            then
+                let actual =
+                    signature.Substring("dpapi:".Length)
+                    |> Convert.FromBase64String
+                    |> fun value -> unprotectCurrentUser value (signatureEntropy purpose)
+
+                CryptographicOperations.FixedTimeEquals(actual, Encoding.UTF8.GetBytes payload)
+            elif
+                not (OperatingSystem.IsWindows())
+                && signature.StartsWith("hmac-sha256:", StringComparison.Ordinal)
+            then
+                let expected = protect purpose payload
+                let expectedBytes = Encoding.UTF8.GetBytes expected
+                let actualBytes = Encoding.UTF8.GetBytes signature
+                CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes)
+            else
+                false
+        with _ ->
+            false
 
     let private receiptPayload (receipt: BindgenReceipt) =
         String.concat
@@ -83,13 +185,7 @@ module FfiBindgen =
               receipt.OutputSha256 ]
 
     let private sign (receipt: BindgenReceipt) =
-        use hmac = new HMACSHA256(authorityKey ())
-
-        receiptPayload receipt
-        |> Encoding.UTF8.GetBytes
-        |> hmac.ComputeHash
-        |> Convert.ToHexString
-        |> fun value -> value.ToLowerInvariant()
+        protect "bindgen-receipt" (receiptPayload receipt)
 
     let private grantPayload (grant: ResolvedAuthorityGrant) =
         let packages =
@@ -101,6 +197,7 @@ module FfiBindgen =
                       package.ManifestSha256
                       package.Identity
                       String.concat "," package.RawFfiModules
+                      String.concat "," package.CanonicalSemantics
                       (package.TrustedPrimitives
                        |> List.map (fun primitive -> $"{primitive.Declaration}={primitive.Primitive}")
                        |> String.concat ",") ])
@@ -108,13 +205,7 @@ module FfiBindgen =
         String.concat "\n" [ grant.Schema; grant.Root; grant.RootIdentity; grant.Target; yield! packages ]
 
     let private signGrant (grant: ResolvedAuthorityGrant) =
-        use hmac = new HMACSHA256(authorityKey ())
-
-        grantPayload grant
-        |> Encoding.UTF8.GetBytes
-        |> hmac.ComputeHash
-        |> Convert.ToHexString
-        |> fun value -> value.ToLowerInvariant()
+        protect "resolved-authority-grant" (grantPayload grant)
 
     let private grantIdentity grant =
         grantPayload grant
@@ -164,6 +255,36 @@ module FfiBindgen =
         :: (snapshot.Dependencies
             |> List.collect (fun (_, dependency) -> flatten dependency))
 
+    let private canonicalSemantics (snapshot: WorkspaceSnapshot) =
+        let tree = Parser.parse snapshot.EntrySource
+        let moduleName = tree.ModulePath |> List.map _.Text |> String.concat "."
+
+        let typeNames = tree.Types |> List.choose (_.Name >> Option.map _.Text)
+        let interfaceNames = tree.Interfaces |> List.choose (_.Name >> Option.map _.Text)
+        let declarationNames = Set.ofList (typeNames @ interfaceNames)
+
+        [ yield!
+              typeNames
+              |> List.choose (
+                  AuthenticatedTypeIdentity.tryLocal snapshot.Manifest.Name moduleName
+                  >> Option.map AuthenticatedTypeIdentity.stableKey
+              )
+          yield!
+              interfaceNames
+              |> List.choose (
+                  AuthenticatedProtocolIdentity.tryLocal snapshot.Manifest.Name moduleName
+                  >> Option.map AuthenticatedProtocolIdentity.stableKey
+              )
+          yield!
+              BuiltinProtocolIdentity.all
+              |> List.choose (fun (identity, name) ->
+                  if Set.contains name declarationNames then
+                      Some(BuiltinProtocolIdentity.stableKey identity)
+                  else
+                      None) ]
+        |> List.distinct
+        |> List.sort
+
     let private grantPackages (root: WorkspaceSnapshot) =
         flatten root
         |> List.distinctBy (fun (snapshot: WorkspaceSnapshot) -> snapshot.ManifestPath)
@@ -175,8 +296,9 @@ module FfiBindgen =
                     []
 
             let trustedPrimitives = trustedPrimitives snapshot
+            let canonicalSemantics = canonicalSemantics snapshot
 
-            if rawFfiModules.IsEmpty && trustedPrimitives.IsEmpty then
+            if rawFfiModules.IsEmpty && canonicalSemantics.IsEmpty && trustedPrimitives.IsEmpty then
                 None
             else
                 Some
@@ -184,106 +306,9 @@ module FfiBindgen =
                       ManifestSha256 = ContentHash.value snapshot.Manifest.Hash
                       Identity = ContentHash.value snapshot.Identity
                       RawFfiModules = rawFfiModules
+                      CanonicalSemantics = canonicalSemantics
                       TrustedPrimitives = trustedPrimitives })
         |> List.sortBy _.Package
-
-    let private compilerOwnedStdRoot =
-        lazy
-            let rec locate (directory: DirectoryInfo) =
-                let candidate = Path.Combine(directory.FullName, "lib")
-
-                if File.Exists(Path.Combine(candidate, "Std.Kernel", "buk.toml")) then
-                    Some candidate
-                elif isNull directory.Parent then
-                    None
-                else
-                    locate directory.Parent
-
-            let assemblyPath = typeof<ResolvedAuthorityGrant>.Assembly.Location
-
-            let start =
-                if String.IsNullOrWhiteSpace assemblyPath then
-                    DirectoryInfo AppContext.BaseDirectory
-                else
-                    DirectoryInfo(Path.GetDirectoryName assemblyPath)
-
-            locate start
-
-    let private compilerOwnedStd (snapshot: WorkspaceSnapshot) =
-        if not (snapshot.Manifest.Name.StartsWith("Buk.Std.", StringComparison.Ordinal)) then
-            false
-        else
-            compilerOwnedStdRoot.Value
-            |> Option.exists (fun root ->
-                let expected =
-                    Path.Combine(root, snapshot.Manifest.Name.Substring("Buk.".Length), "buk.toml")
-                    |> Path.GetFullPath
-
-                let comparison =
-                    if OperatingSystem.IsWindows() then
-                        StringComparison.OrdinalIgnoreCase
-                    else
-                        StringComparison.Ordinal
-
-                File.Exists expected
-                && String.Equals(expected, Path.GetFullPath snapshot.ManifestPath, comparison))
-
-    let private compilerOwnedStdContent (snapshot: WorkspaceSnapshot) =
-        if not (snapshot.Manifest.Name.StartsWith("Buk.Std.", StringComparison.Ordinal)) then
-            false
-        else
-            compilerOwnedStdRoot.Value
-            |> Option.exists (fun root ->
-                let packageRoot =
-                    Path.Combine(root, snapshot.Manifest.Name.Substring("Buk.".Length))
-
-                let manifestPath = Path.Combine(packageRoot, "buk.toml")
-
-                let entryPath =
-                    Path.Combine(
-                        packageRoot,
-                        Path.GetRelativePath(Path.GetDirectoryName snapshot.ManifestPath, snapshot.EntryPath)
-                    )
-
-                File.Exists manifestPath
-                && File.Exists entryPath
-                && ContentHash.ofBytes (File.ReadAllBytes manifestPath) = snapshot.Manifest.Hash
-                && File.ReadAllText entryPath = Buk.SourceSyntax.Text.content snapshot.EntrySource)
-
-    let private authenticateCompilerOwnedGrant (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) =
-        let identities =
-            flatten root
-            |> List.filter compilerOwnedStd
-            |> List.map (fun value -> value.Manifest.Name, ContentHash.value value.Identity)
-            |> Set.ofList
-
-        let packages =
-            grantPackages root
-            |> List.filter (fun package -> Set.contains (package.Package, package.Identity) identities)
-
-        if
-            packages.IsEmpty
-            || not (Set.contains (snapshot.Manifest.Name, ContentHash.value snapshot.Identity) identities)
-        then
-            None
-        else
-            let grant =
-                { Schema = "buk.resolved-authority.v2"
-                  Root = root.Manifest.Name
-                  RootIdentity = ContentHash.value root.Identity
-                  Target = root.Target.Triple
-                  Packages = packages
-                  Signature = "" }
-
-            let grant =
-                { grant with
-                    Signature = signGrant grant }
-
-            packages
-            |> List.tryFind (fun package ->
-                package.Package = snapshot.Manifest.Name
-                && package.Identity = ContentHash.value snapshot.Identity)
-            |> Option.map (fun package -> package, grantIdentity grant)
 
     let private writeGrant path value =
         let temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp"
@@ -328,7 +353,7 @@ module FfiBindgen =
             Error "resolved graph does not request RawFfi or trusted authority"
         else
             let grant =
-                { Schema = "buk.resolved-authority.v2"
+                { Schema = "buk.resolved-authority.v4"
                   Root = root.Manifest.Name
                   RootIdentity = ContentHash.value root.Identity
                   Target = root.Target.Triple
@@ -354,8 +379,6 @@ module FfiBindgen =
                 let grant =
                     JsonSerializer.Deserialize<ResolvedAuthorityGrant>(File.ReadAllText path)
 
-                let expected = signGrant { grant with Signature = "" } |> Convert.FromHexString
-                let actual = Convert.FromHexString grant.Signature
                 let requested = grantPackages root
 
                 let canonicalGranted =
@@ -372,12 +395,12 @@ module FfiBindgen =
                             |> List.exists (fun current -> current.Identity = granted.Identity && current = granted)))
 
                 if
-                    grant.Schema = "buk.resolved-authority.v2"
+                    grant.Schema = "buk.resolved-authority.v4"
                     && grant.Root = root.Manifest.Name
                     && grant.RootIdentity = ContentHash.value root.Identity
                     && grant.Target = root.Target.Triple
                     && rowsAreCurrent
-                    && CryptographicOperations.FixedTimeEquals(expected.AsSpan(), actual.AsSpan())
+                    && verify "resolved-authority-grant" (grantPayload { grant with Signature = "" }) grant.Signature
                 then
                     grant.Packages
                     |> List.tryFind (fun package ->
@@ -389,9 +412,7 @@ module FfiBindgen =
         with _ ->
             None
 
-    let private authenticateResolvedGrant root snapshot =
-        authenticateGrant root snapshot
-        |> Option.orElseWith (fun () -> authenticateCompilerOwnedGrant root snapshot)
+    let private authenticateResolvedGrant root snapshot = authenticateGrant root snapshot
 
     let private semanticArguments (configuration: BindgenConfiguration) headerPath =
         [ $"--target={configuration.Target}"
@@ -448,10 +469,6 @@ module FfiBindgen =
                             |> Convert.ToHexString
                             |> fun value -> value.ToLowerInvariant()
 
-                        let expected = sign { receipt with Signature = "" }
-                        let expectedBytes = Convert.FromHexString expected
-                        let signatureBytes = Convert.FromHexString receipt.Signature
-
                         let configurationMatches =
                             snapshot.Manifest.NativeDependencies
                             |> List.filter (fun dependency -> dependency.Name = receipt.NativeDependency)
@@ -478,12 +495,15 @@ module FfiBindgen =
                                     && configurationHash configuration header.Path = receipt.ConfigurationSha256))
 
                         if
-                            receipt.Schema = "buk.bindgen-receipt.v1"
+                            receipt.Schema = "buk.bindgen-receipt.v2"
                             && receipt.Target = snapshot.Target.Triple
                             && receipt.ModuleName = moduleName
                             && sourceHash = receipt.OutputSha256
                             && configurationMatches
-                            && CryptographicOperations.FixedTimeEquals(expectedBytes.AsSpan(), signatureBytes.AsSpan())
+                            && verify
+                                "bindgen-receipt"
+                                (receiptPayload { receipt with Signature = "" })
+                                receipt.Signature
                         then
                             Ffi.grantRawFfi true snapshot.Manifest.Name (Set.singleton moduleName) receiptPath
                             |> Result.toOption
@@ -516,17 +536,31 @@ module FfiBindgen =
 
     let authenticateTrusted snapshot = authenticateTrustedIn snapshot snapshot
 
-    let authenticateBuiltinProtocolIn (snapshot: WorkspaceSnapshot) identity (declarations: (string * StableKey) list) =
-        if compilerOwnedStdContent snapshot then
+    let authenticateCanonicalStdIn root snapshot =
+        authenticateResolvedGrant root snapshot
+        |> Option.bind (fun (package, receipt) ->
+            Ffi.grantCanonicalStd
+                (not package.CanonicalSemantics.IsEmpty)
+                snapshot.Manifest.Name
+                (Set.ofList package.CanonicalSemantics)
+                receipt)
+
+    let authenticateCanonicalStd snapshot =
+        authenticateCanonicalStdIn snapshot snapshot
+
+    let authenticateBuiltinProtocolIn root snapshot identity (declarations: (string * StableKey) list) =
+        let semantic = BuiltinProtocolIdentity.stableKey identity
+
+        authenticateCanonicalStdIn root snapshot
+        |> Option.filter (Ffi.authorizeCanonicalStd snapshot.Manifest.Name semantic)
+        |> Option.bind (fun _ ->
             declarations
             |> List.filter (fst >> (=) (BuiltinProtocolIdentity.name identity))
             |> List.map snd
             |> List.distinct
             |> function
                 | [ declaration ] -> Some declaration
-                | _ -> None
-        else
-            None
+                | _ -> None)
 
     let private text (element: JsonElement) (name: string) =
         match element.TryGetProperty name with
@@ -815,7 +849,7 @@ module FfiBindgen =
                         File.WriteAllText(outputPath, source, UTF8Encoding(false))
 
                         let receipt =
-                            { Schema = "buk.bindgen-receipt.v1"
+                            { Schema = "buk.bindgen-receipt.v2"
                               HeaderSha256 = hash
                               ClangIdentity = clangIdentity
                               Target = configuration.Target

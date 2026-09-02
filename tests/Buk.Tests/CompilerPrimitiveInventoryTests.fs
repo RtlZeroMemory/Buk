@@ -2,13 +2,28 @@ namespace Buk.Tests
 
 open System
 open System.IO
+open System.Reflection
 open System.Text.Json
+open System.Text.RegularExpressions
+open Buk.Base
 open Buk.Semantics
 open Xunit
 
 [<Trait("Category", "Architecture")>]
 type CompilerPrimitiveInventoryTests() =
-    [<Fact>]
+    [<Fact;
+      HostileTestId("PRIMITIVE-INVENTORY-GOVERNANCE");
+      HostileTestId("PRIMITIVE-INVENTORY-REMOVAL-TRIGGER");
+      PrimitiveFamilyEvidence("scalar-types", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
+      PrimitiveFamilyEvidence("storage-types", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
+      PrimitiveFamilyEvidence("ffi-types", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
+      PrimitiveFamilyEvidence("semantic-support-types", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
+      PrimitiveFamilyEvidence("atomic-support-types", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
+      PrimitiveFamilyEvidence("protocols", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
+      PrimitiveFamilyEvidence("suspend-execution", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
+      PrimitiveFamilyEvidence("runtime-host-entry", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
+      PrimitiveFamilyEvidence("trusted-runtime-bridges", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
+      PrimitiveFamilyEvidence("trusted-runtime-bridges", "removal-trigger-live", "PRIMITIVE-INVENTORY-REMOVAL-TRIGGER")>]
     member _.``compiler primitive inventory exactly covers registered identities``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
@@ -16,21 +31,81 @@ type CompilerPrimitiveInventoryTests() =
             JsonDocument.Parse(File.ReadAllText(Path.Combine(repository, "status", "compiler-primitives.json")))
 
         let root = document.RootElement
-        Assert.Equal("buk.compiler-primitives.v1", root.GetProperty("schemaVersion").GetString())
+        Assert.Equal("buk.compiler-primitives.v5", root.GetProperty("schemaVersion").GetString())
+
+        use projectState =
+            JsonDocument.Parse(File.ReadAllText(Path.Combine(repository, "status", "project-state.json")))
+
+        let features = projectState.RootElement.GetProperty("features")
 
         let families = root.GetProperty("primitiveFamilies").EnumerateArray() |> Seq.toList
+
+        let declaredRequiredDimensions =
+            root.GetProperty("requiredEvidenceDimensions").EnumerateObject()
+            |> Seq.map (fun classification ->
+                classification.Name, classification.Value.EnumerateArray() |> Seq.map _.GetString() |> Set.ofSeq)
+            |> Map.ofSeq
+
+        let requiredDimensions =
+            Map.ofList
+                [ "irreducible",
+                  Set.ofList
+                      [ "ordinary-lookalike-denial"
+                        "hir-forgery-denial"
+                        "mir-forgery-denial"
+                        "projection-forgery-denial"
+                        "registry-governance" ]
+                  "bootstrap-temporary",
+                  Set.ofList
+                      [ "ordinary-lookalike-denial"
+                        "ungranted-denial"
+                        "signature-shape-denial"
+                        "hir-forgery-denial"
+                        "mir-forgery-denial"
+                        "projection-forgery-denial"
+                        "registry-governance"
+                        "removal-trigger-live" ] ]
+
+        Assert.Equal<Map<string, Set<string>>>(requiredDimensions, declaredRequiredDimensions)
+
+        let familyIds =
+            families |> List.map (fun family -> family.GetProperty("familyId").GetString())
+
+        Assert.Equal(familyIds.Length, familyIds |> List.distinct |> List.length)
 
         let identities =
             families
             |> List.collect (fun family ->
-                for property in [ "canonicalOwner"; "reason"; "projectionConsequences" ] do
+                for property in
+                    [ "canonicalOwner"
+                      "reason"
+                      "irreducibilityRationale"
+                      "verifierOwner"
+                      "backendOwner"
+                      "projectionConsequences" ] do
                     Assert.False(String.IsNullOrWhiteSpace(family.GetProperty(property).GetString()), property)
 
-                for property in [ "admittedPhases"; "verifierRules"; "hostileTests" ] do
+                for property in [ "admittedPhases"; "verifierRules"; "hostileEvidence" ] do
                     Assert.NotEmpty(family.GetProperty(property).EnumerateArray())
 
-                let mutable removalTrigger = Unchecked.defaultof<JsonElement>
-                Assert.True(family.TryGetProperty("removalTrigger", &removalTrigger))
+                let classification = family.GetProperty("classification").GetString()
+                Assert.Contains(classification, [ "irreducible"; "bootstrap-temporary" ])
+
+                let removalTrigger = family.GetProperty("removalTrigger")
+                let removalMilestone = family.GetProperty("removalMilestone")
+
+                if classification = "bootstrap-temporary" then
+                    Assert.False(String.IsNullOrWhiteSpace(removalTrigger.GetString()))
+                    let milestone = removalMilestone.GetString()
+                    Assert.False(String.IsNullOrWhiteSpace milestone)
+
+                    let mutable state = Unchecked.defaultof<JsonElement>
+
+                    if features.TryGetProperty(milestone, &state) then
+                        Assert.False(state.GetString() = "validated")
+                else
+                    Assert.Equal(JsonValueKind.Null, removalTrigger.ValueKind)
+                    Assert.Equal(JsonValueKind.Null, removalMilestone.ValueKind)
 
                 family.GetProperty("identities").EnumerateArray()
                 |> Seq.map _.GetString()
@@ -41,7 +116,305 @@ type CompilerPrimitiveInventoryTests() =
               yield!
                   BuiltinProtocolIdentity.all
                   |> List.map (fst >> BuiltinProtocolIdentity.stableKey)
+              yield! AuthenticatedTypeIdentity.all |> List.map AuthenticatedTypeIdentity.stableKey
+              yield!
+                  AuthenticatedProtocolIdentity.all
+                  |> List.map AuthenticatedProtocolIdentity.stableKey
               yield! TrustedPrimitive.all |> List.map (fst >> TrustedPrimitive.stableKey) ]
 
         Assert.Equal<string>(expected |> List.sort, identities |> List.sort)
         Assert.Equal(identities.Length, identities |> List.distinct |> List.length)
+
+        let identitiesByFamily =
+            families
+            |> List.map (fun family ->
+                family.GetProperty("familyId").GetString(),
+                (family.GetProperty("identities").EnumerateArray()
+                 |> Seq.map _.GetString()
+                 |> Set.ofSeq))
+            |> Map.ofList
+
+        let declaredEvidence = ResizeArray<string * string * string * string>()
+
+        let familyEvidenceScopes =
+            typeof<CompilerPrimitiveInventoryTests>.Assembly.GetTypes()
+            |> Array.collect (fun testType ->
+                testType.GetMethods(BindingFlags.Instance ||| BindingFlags.Public ||| BindingFlags.NonPublic))
+            |> Array.collect (fun method' ->
+                method'.GetCustomAttributes<PrimitiveFamilyEvidenceAttribute>()
+                |> Seq.map (fun evidence -> evidence.FamilyId, evidence.Dimension, evidence.TestId)
+                |> Seq.toArray)
+            |> Set.ofArray
+
+        for family in families do
+            let familyId = family.GetProperty("familyId").GetString()
+            let classification = family.GetProperty("classification").GetString()
+
+            let familyIdentities =
+                family.GetProperty("identities").EnumerateArray()
+                |> Seq.map _.GetString()
+                |> Set.ofSeq
+
+            let required = Map.find classification requiredDimensions
+            let coverage = System.Collections.Generic.HashSet<string>()
+
+            let coveredIdentities =
+                System.Collections.Generic.Dictionary<string, System.Collections.Generic.HashSet<string>>()
+
+            for evidence in family.GetProperty("hostileEvidence").EnumerateArray() do
+                let dimensions = evidence.GetProperty("dimensions").EnumerateObject() |> Seq.toList
+
+                for dimension in dimensions do
+                    Assert.Contains(dimension.Name, required)
+                    coverage.Add dimension.Name |> ignore
+                    let testId = dimension.Value.GetProperty("testId").GetString()
+
+                    let representatives =
+                        dimension.Value.GetProperty("representativeIdentities").EnumerateArray()
+                        |> Seq.map _.GetString()
+                        |> Seq.toList
+
+                    Assert.NotEmpty representatives
+
+                    for identity in representatives do
+                        Assert.Contains(identity, familyIdentities)
+
+                    let covered =
+                        if familyEvidenceScopes.Contains(familyId, dimension.Name, testId) then
+                            familyIdentities |> Set.toList
+                        else
+                            representatives
+
+                    let dimensionCoverage =
+                        match coveredIdentities.TryGetValue dimension.Name with
+                        | true, values -> values
+                        | _ ->
+                            let values = System.Collections.Generic.HashSet<string>()
+                            coveredIdentities[dimension.Name] <- values
+                            values
+
+                    for identity in covered do
+                        dimensionCoverage.Add identity |> ignore
+                        declaredEvidence.Add(familyId, dimension.Name, testId, identity)
+
+            for dimension in required do
+                Assert.Contains(dimension, coverage)
+                Assert.Equal<Set<string>>(familyIdentities, coveredIdentities[dimension] |> Set.ofSeq)
+
+        let reflectedEvidence =
+            typeof<CompilerPrimitiveInventoryTests>.Assembly.GetTypes()
+            |> Array.collect (fun testType ->
+                testType.GetMethods(BindingFlags.Instance ||| BindingFlags.Public ||| BindingFlags.NonPublic))
+            |> Array.collect (fun method' ->
+                let hostileIds =
+                    method'.GetCustomAttributes<HostileTestIdAttribute>()
+                    |> Seq.map _.Id
+                    |> Set.ofSeq
+
+                let exact =
+                    method'.GetCustomAttributes<PrimitiveEvidenceAttribute>()
+                    |> Seq.map (fun evidence ->
+                        Assert.Contains(evidence.TestId, hostileIds)
+                        evidence.FamilyId, evidence.Dimension, evidence.TestId, evidence.Identity)
+
+                let family =
+                    method'.GetCustomAttributes<PrimitiveFamilyEvidenceAttribute>()
+                    |> Seq.collect (fun evidence ->
+                        Assert.Contains(evidence.TestId, hostileIds)
+
+                        identitiesByFamily
+                        |> Map.find evidence.FamilyId
+                        |> Seq.map (fun identity -> evidence.FamilyId, evidence.Dimension, evidence.TestId, identity))
+
+                Seq.append exact family |> Seq.toArray)
+            |> Array.sort
+            |> Array.toList
+
+        Assert.Equal<string * string * string * string>(
+            declaredEvidence |> Seq.distinct |> Seq.sort |> Seq.toList,
+            reflectedEvidence
+        )
+
+    [<Fact>]
+    member _.``semantic identity minting is deny by default with exact admissions``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        use document =
+            JsonDocument.Parse(File.ReadAllText(Path.Combine(repository, "status", "compiler-primitives.json")))
+
+        let root = document.RootElement
+
+        let roots =
+            [ "src/Buk.Semantics"
+              "src/Buk.Mir"
+              "src/Buk.Codegen"
+              "src/Buk.Compiler"
+              "src/Buk.Backend.Llvm" ]
+
+        let literal = "\"(?:[^\"\\\\\\r\\n]|\\\\.)*\""
+
+        let commonForbidden =
+            [ Regex($"(?:Map\\.tryFind|Map\\.containsKey|Set\\.contains|List\\.contains|resolveNamedType)\\s+{literal}")
+              Regex("\\b(?:package|moduleName|name)\\s*=\\s*expected(?:Package|Module|Name)\\b")
+              Regex("\\bkey\\s*=\\s*\\$\"\\{package\\}/\\{moduleName\\}/(?:type|interface)/\\{name\\}\"")
+              Regex(
+                  $"namespaceName\\.Text\\s*=\\s*{literal}\\s*&&\\s*typeName\\.Text\\s*=\\s*{literal}\\s*&&\\s*methodName\\.Text\\s*=\\s*{literal}"
+              )
+              Regex($"List\\.tryFind\\s+\\(fun\\s+method'\\s*->\\s*method'\\.Name\\s*=\\s*{literal}\\)")
+              Regex(
+                  "StableKey\\.value\\s+[^\\r\\n]*(?:=|<>)\\s*(?:Builtin(?:Type|Protocol)Identity|TrustedPrimitive|Authenticated(?:Type|Protocol)Identity)\\.stableKey"
+              )
+              Regex(
+                  "(?:Builtin(?:Type|Protocol)Identity|TrustedPrimitive|Authenticated(?:Type|Protocol)Identity)\\.stableKey[^\\r\\n]*(?:=|<>)\\s*StableKey\\.value"
+              )
+              Regex(
+                  "\"(?:buk\\.(?:builtin|protocol|trusted)/|Buk\\.Std\\.[^\"\\\\]*/[^\"\\\\]*/(?:type|interface)/)(?:[^\"\\\\]|\\\\.)*\""
+              )
+              Regex(
+                  "(?:Builtin(?:Type|Protocol)Identity|TrustedPrimitive|Authenticated(?:Type|Protocol)Identity)\\.stableKey"
+              ) ]
+
+        let semanticForbidden =
+            [ Regex($"roles\\.ContainsKey\\s+{literal}")
+              Regex($"roles\\[\\s*{literal}\\s*\\]")
+              Regex($"\\b(?:comparison|operation|spelling)\\s*(?:=|<>)\\s*{literal}")
+              Regex("exact\\s+[^\\r\\n]*\\[\\s*\"[^\"]+\"")
+              Regex("(?<![A-Za-z0-9_.])\\[\\s*\"Some\"\\s*\\]") ]
+
+        Assert.Contains(semanticForbidden, fun (pattern: Regex) -> pattern.IsMatch "let path = [ \"Some\" ]")
+
+        for sample in
+            [ "let expected = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.I32"
+              "let expected = TrustedPrimitive.stableKey MutexAcquire"
+              "let expected = AuthenticatedTypeIdentity.stableKey OptionType"
+              "let expected = AuthenticatedProtocolIdentity.stableKey FromProtocol"
+              "if StableKey.value key = \"buk.builtin/i32\" then"
+              "if StableKey.value key = \"buk.trusted/mutex-acquire\" then"
+              "match StableKey.value key with | \"buk.protocol/From\" -> ()"
+              "if StableKey.value key = \"Buk.Std.Kernel/Std.Kernel/type/Option\" then"
+              "match StableKey.value key with | \"buk.builtin/i32\" -> ()"
+              "raw.StartsWith(\"buk.builtin/\")"
+              "raw.Contains(\"buk.builtin/i32\")" ] do
+            Assert.Contains(commonForbidden, fun (pattern: Regex) -> pattern.IsMatch sample)
+
+        let files =
+            roots
+            |> List.collect (fun root ->
+                Directory.EnumerateFiles(Path.Combine(repository, root), "*.fs", SearchOption.AllDirectories)
+                |> Seq.toList)
+
+        let lineAt (text: string) index =
+            let start = text.LastIndexOf('\n', max 0 (index - 1)) + 1
+
+            let finish =
+                match text.IndexOf('\n', index) with
+                | -1 -> text.Length
+                | value -> value
+
+            text.Substring(start, finish - start).Trim()
+
+        let observed =
+            files
+            |> List.collect (fun path ->
+                let text = File.ReadAllText path
+                let relative = Path.GetRelativePath(repository, path).Replace('\\', '/')
+
+                (if relative.StartsWith("src/Buk.Semantics/", StringComparison.Ordinal) then
+                     commonForbidden @ semanticForbidden
+                 else
+                     commonForbidden)
+                |> List.collect (fun pattern ->
+                    pattern.Matches text
+                    |> Seq.cast<Match>
+                    |> Seq.map (fun found -> relative, lineAt text found.Index, found.Value)
+                    |> Seq.toList))
+            |> List.distinct
+            |> List.sort
+
+        let admitted =
+            root.GetProperty("semanticDecisionAdmissions").EnumerateArray()
+            |> Seq.map (fun admission ->
+                Assert.False(String.IsNullOrWhiteSpace(admission.GetProperty("owner").GetString()))
+                Assert.False(String.IsNullOrWhiteSpace(admission.GetProperty("reason").GetString()))
+
+                admission.GetProperty("path").GetString(),
+                admission.GetProperty("line").GetString(),
+                admission.GetProperty("expression").GetString())
+            |> Seq.toList
+
+        Assert.Equal(admitted.Length, admitted |> List.distinct |> List.length)
+        let admitted = admitted |> List.sort
+
+        let missing =
+            Set.difference (Set.ofList observed) (Set.ofList admitted) |> Set.toList
+
+        let stale = Set.difference (Set.ofList admitted) (Set.ofList observed) |> Set.toList
+
+        let render label (values: (string * string * string) list) =
+            label
+            + $" ({List.length values})="
+            + System.Text.Json.JsonSerializer.Serialize(values |> List.truncate 20)
+
+        let mismatch = render "missing" missing + "\n" + render "stale" stale
+
+        Assert.True((admitted = observed), mismatch)
+
+        let pathSemanticSwitches =
+            files
+            |> List.collect (fun path ->
+                Regex.Matches(
+                    File.ReadAllText path,
+                    "(?:StartsWith|EndsWith|Contains)\\(\"(?:Buk\\.Std\\.|buk\\.(?:builtin|protocol|trusted)/)"
+                )
+                |> Seq.cast<Match>
+                |> Seq.map (fun _ -> Path.GetRelativePath(repository, path).Replace('\\', '/'))
+                |> Seq.toList)
+
+        Assert.Empty pathSemanticSwitches
+
+    [<Fact>]
+    member _.``ownership classifiers and disposition propagation are bounded worklists``() =
+        let depth = 12000
+
+        let copy =
+            OwnershipObligations.isDispositionCopy
+                ((=) depth)
+                (fun value ->
+                    if value < depth then
+                        Some(DispositionAggregate(false, false, [ value + 1 ]))
+                    else
+                        None)
+                0
+
+        Assert.True copy
+
+        let cyclicCopy =
+            OwnershipObligations.isDispositionCopy
+                (fun (_: int) -> false)
+                (fun value -> Some(DispositionAggregate(false, false, [ value ])))
+                0
+
+        Assert.True cyclicCopy
+
+        let key index = FunctionId.create (index + 1), 0
+
+        let owners =
+            [ 0..depth ]
+            |> List.map (fun index -> key index, TypeId.create (index + 100))
+            |> Map.ofList
+
+        let analyses =
+            [ 0..depth ]
+            |> List.map (fun index ->
+                key index,
+                ((if index = depth then Set.singleton Returned else Set.empty),
+                 (if index = depth then
+                      Set.empty
+                  else
+                      Set.singleton (key (index + 1)))))
+            |> Map.ofList
+
+        let summaries =
+            OwnershipObligations.resolveTakeFailureDispositions id owners Map.empty analyses
+
+        Assert.Equal<Set<TakeFailureDisposition>>(Set.singleton Returned, summaries[key 0])

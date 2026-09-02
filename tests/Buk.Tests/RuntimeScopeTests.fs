@@ -91,6 +91,17 @@ type RuntimeScopeTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Architecture")>]
+    member _.``recursive Box source is rejected before Thread crossing classification``() =
+        match
+            buildThread
+                "thread-recursive-box-crossing"
+                "module Main; import Std.Thread.{Thread}; @move_only struct Node { Box[Node] Next; } func Spawn(take Node node): i32 { return match Thread.Spawn([take node] || 42) { .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, }, .NotStarted(failure) => 0, }; } export func Main(): i32 { return 42; }"
+        with
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM150")
+        | result -> failwithf "expected recursive Box storage rejection, got %A" result
+
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
     member _.``Thread outcome identity ignores structural decoys``() =
         let artifact =

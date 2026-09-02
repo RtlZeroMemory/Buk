@@ -468,19 +468,17 @@ module internal ProjectionCodec =
         function
         | None -> "-"
         | Some SuspendExecution -> "suspend-execution"
-        | Some DriveExecution -> "drive-execution"
 
     let decodeCompilerPrimitive =
         function
         | "-" -> Ok None
         | "suspend-execution" -> Ok(Some SuspendExecution)
-        | "drive-execution" -> Ok(Some DriveExecution)
         | _ -> Error(Malformed "BKI155 invalid compiler primitive")
 
     let encodeConcurrencyPrimitive =
         function
         | None -> "-"
-        | Some RuntimeHostRun -> "runtime-host-run"
+        | Some RuntimeHostEntry -> "runtime-host-entry"
         | Some RuntimeScopeSpawn -> "runtime-scope-spawn"
         | Some MutexAcquire -> "mutex-acquire"
         | Some MutexScopedAcquire -> "mutex-scoped-acquire"
@@ -491,13 +489,12 @@ module internal ProjectionCodec =
         | Some LockGuardRelease -> "lock-guard-release"
         | Some NativeThreadSpawn -> "thread-spawn"
         | Some NativeThreadJoin -> "thread-join"
-        | Some NativeThreadScope -> "thread-scope"
         | Some NativeThreadScopeSpawn -> "thread-scope-spawn"
 
     let decodeConcurrencyPrimitive =
         function
         | "-" -> Ok None
-        | "runtime-host-run" -> Ok(Some RuntimeHostRun)
+        | "runtime-host-entry" -> Ok(Some RuntimeHostEntry)
         | "runtime-scope-spawn" -> Ok(Some RuntimeScopeSpawn)
         | "mutex-acquire" -> Ok(Some MutexAcquire)
         | "mutex-scoped-acquire" -> Ok(Some MutexScopedAcquire)
@@ -508,7 +505,6 @@ module internal ProjectionCodec =
         | "lock-guard-release" -> Ok(Some LockGuardRelease)
         | "thread-spawn" -> Ok(Some NativeThreadSpawn)
         | "thread-join" -> Ok(Some NativeThreadJoin)
-        | "thread-scope" -> Ok(Some NativeThreadScope)
         | "thread-scope-spawn" -> Ok(Some NativeThreadScopeSpawn)
         | _ -> Error(Malformed "BKI156 invalid concurrency primitive")
 
@@ -720,6 +716,7 @@ module internal ProjectionCodec =
                   boolean value.NoPanic
                   boolean value.NoTrap
                   execution value.Execution
+                  boolean value.EntersRuntimeHost
                   value.Relations |> List.sort |> List.map ContentHash.value |> String.concat ","
                   items access value.Accesses
                   items relationApplication value.RelationApplications
@@ -787,6 +784,7 @@ module internal ProjectionCodec =
                       boolean value.MayTrap
                       execution value.ActualExecution
                       execution value.Execution
+                      boolean value.EntersRuntimeHost
                       boolean value.CExported
                       ffi value.Ffi
                       boolean value.UnsafeCallerObligation
@@ -1130,7 +1128,7 @@ module internal ProjectionCodec =
                     |> Result.map (fun target -> { AccessKind = kind; Target = target }))
 
         let parseMethod value =
-            splitDelimited '|' 18 "BKI143 interface method field count exceeds limit" value
+            splitDelimited '|' 19 "BKI143 interface method field count exceeds limit" value
             |> Result.bind (function
                 | [| memberKey
                      name
@@ -1146,6 +1144,7 @@ module internal ProjectionCodec =
                      mayPanic
                      mayTrap
                      execution
+                     entersRuntimeHost
                      relations
                      accesses
                      applications
@@ -1168,7 +1167,8 @@ module internal ProjectionCodec =
                                                   parseBool noAlloc
                                                   parseBool nonBlocking
                                                   parseBool mayPanic
-                                                  parseBool mayTrap ]
+                                                  parseBool mayTrap
+                                                  parseBool entersRuntimeHost ]
                                                 |> collect
                                                 |> Result.bind (fun effects ->
                                                     decodeEffectContract effectContractText
@@ -1204,6 +1204,8 @@ module internal ProjectionCodec =
                                                                               NoPanic = effects[3]
                                                                               NoTrap = effects[4]
                                                                               Execution = execution
+                                                                              EntersRuntimeHost =
+                                                                                effects[5]
                                                                               Relations = relations
                                                                               Accesses = accesses
                                                                               RelationApplications =
@@ -1257,7 +1259,7 @@ module internal ProjectionCodec =
             | _ -> invalid ()
 
         let parseShape value =
-            splitDelimited '|' 26 "BKI143 declaration shape field count exceeds limit" value
+            splitDelimited '|' 27 "BKI143 declaration shape field count exceeds limit" value
             |> Result.bind (function
                 | [| "t"; kind; genericParameters; representation; moveOnly; mustDrop; noSend; noSuspend; fields; cases |] ->
                     parseKind kind
@@ -1313,6 +1315,7 @@ module internal ProjectionCodec =
                      mayTrap
                      actualExecution
                      execution
+                     entersRuntimeHost
                      cExported
                      ffi
                      unsafeCaller
@@ -1342,7 +1345,8 @@ module internal ProjectionCodec =
                                                       parseBool noAlloc
                                                       parseBool nonBlocking
                                                       parseBool mayPanic
-                                                      parseBool mayTrap ]
+                                                      parseBool mayTrap
+                                                      parseBool entersRuntimeHost ]
                                                     |> collect
                                                     |> Result.bind (fun effects ->
                                                         decodeEffectContract effectContractText
@@ -1436,6 +1440,8 @@ module internal ProjectionCodec =
                                                                                                                             actualExecution
                                                                                                                           Execution =
                                                                                                                             execution
+                                                                                                                          EntersRuntimeHost =
+                                                                                                                            effects[5]
                                                                                                                           CExported =
                                                                                                                             cExported
                                                                                                                           Ffi =
@@ -1925,6 +1931,17 @@ module internal ProjectionCodec =
                    | Take -> "take")
                   StableKey.value value.TypeKey ]
 
+        let access (value: BoundaryAccess) =
+            let kind =
+                match value.AccessKind with
+                | AccessLook -> "l"
+                | AccessChange -> "c"
+                | AccessTake -> "t"
+                | AccessInvalidate -> "i"
+                | AccessRetain -> "r"
+
+            kind + ":" + relationPlace value.Target
+
         String.concat
             "\t"
             [ StableKey.value value.DefinitionKey
@@ -1962,7 +1979,9 @@ module internal ProjectionCodec =
                | DirectContract -> "d"
                | SelectableContract -> "s"
                | SuspendingContract -> "u")
+              if value.EntersRuntimeHost then "1" else "0"
               value.Relations |> List.map ContentHash.value |> String.concat ","
+              value.Accesses |> List.map access |> String.concat ","
               encodeLockOrder value.LockOrder
               value.TakeFailureDispositions
               |> List.map (fun (index, dispositions) ->
@@ -2077,7 +2096,25 @@ module internal ProjectionCodec =
                         |> Result.map (fun dispositions -> index, dispositions)
                 | _ -> Error(Malformed "BKI154 invalid take-failure disposition row"))
 
-        match splitTabs 24 value with
+        let access (value: string) =
+            if value.Length < 3 || value[1] <> ':' then
+                Error(Malformed "BKI155 invalid generic access")
+            else
+                let kind =
+                    match value[0] with
+                    | 'l' -> Ok AccessLook
+                    | 'c' -> Ok AccessChange
+                    | 't' -> Ok AccessTake
+                    | 'i' -> Ok AccessInvalidate
+                    | 'r' -> Ok AccessRetain
+                    | _ -> Error(Malformed "BKI155 invalid generic access")
+
+                kind
+                |> Result.bind (fun kind ->
+                    parsePlace (value.Substring 2)
+                    |> Result.map (fun target -> { AccessKind = kind; Target = target }))
+
+        match splitTabs 26 value with
         | Ok [| definition
                 genericParameters
                 generativeParameter
@@ -2098,7 +2135,9 @@ module internal ProjectionCodec =
                 mayTrap
                 actualExecutionText
                 executionText
+                entersRuntimeHostText
                 relations
+                accesses
                 lockOrder
                 takeFailures
                 body |] ->
@@ -2137,7 +2176,8 @@ module internal ProjectionCodec =
                                                       boolean noAlloc
                                                       boolean nonBlocking
                                                       boolean mayPanic
-                                                      boolean mayTrap ]
+                                                      boolean mayTrap
+                                                      boolean entersRuntimeHostText ]
                                                     |> collect
                                                     |> Result.bind (fun effects ->
                                                         decodeEffectContract effectContractText
@@ -2151,68 +2191,83 @@ module internal ProjectionCodec =
                                                                         List.map contentHash >> collect
                                                                     )
                                                                     |> Result.bind (fun relations ->
-                                                                        decodeLockOrder lockOrder
-                                                                        |> Result.bind (fun lockOrder ->
-                                                                            splitComma takeFailures
-                                                                            |> Result.bind (
-                                                                                List.map takeFailure
-                                                                                >> collect
-                                                                            )
+                                                                        splitComma accesses
+                                                                        |> Result.bind (
+                                                                            List.map access >> collect
+                                                                        )
+                                                                        |> Result.bind (fun accesses ->
+                                                                            decodeLockOrder lockOrder
                                                                             |> Result.bind
-                                                                                (fun takeFailures ->
-                                                                                    decodeText body
+                                                                                (fun lockOrder ->
+                                                                                    splitComma
+                                                                                        takeFailures
+                                                                                    |> Result.bind (
+                                                                                        List.map
+                                                                                            takeFailure
+                                                                                        >> collect
+                                                                                    )
                                                                                     |> Result.bind
-                                                                                        decodeGenericHir
-                                                                                    |> Result.map
-                                                                                        (fun body ->
-                                                                                            { DefinitionKey =
-                                                                                                definition
-                                                                                              GenericParameters =
-                                                                                                genericParameters
-                                                                                              GenerativeParameter =
-                                                                                                generativeParameter
-                                                                                              Constraints =
-                                                                                                constraints
-                                                                                              Parameters =
-                                                                                                parameters
-                                                                                              ResultType =
-                                                                                                resultType
-                                                                                              FailureType =
-                                                                                                failureType
-                                                                                              IsCleanup =
-                                                                                                effects[0]
-                                                                                              UnsafeCallerObligation =
-                                                                                                effects[1]
-                                                                                              CompilerPrimitive =
-                                                                                                compilerPrimitive
-                                                                                              ConcurrencyPrimitive =
-                                                                                                concurrencyPrimitive
-                                                                                              RuntimeLinkRole =
-                                                                                                runtimeLinkRole
-                                                                                              Pure =
-                                                                                                effects[2]
-                                                                                              NoAlloc =
-                                                                                                effects[3]
-                                                                                              NonBlocking =
-                                                                                                effects[4]
-                                                                                              Effects =
-                                                                                                effectContract
-                                                                                              MayPanic =
-                                                                                                effects[5]
-                                                                                              MayTrap =
-                                                                                                effects[6]
-                                                                                              ActualExecution =
-                                                                                                actualExecution
-                                                                                              Execution =
-                                                                                                execution
-                                                                                              Relations =
-                                                                                                relations
-                                                                                              LockOrder =
-                                                                                                lockOrder
-                                                                                              TakeFailureDispositions =
-                                                                                                takeFailures
-                                                                                              Body =
-                                                                                                body }))))))))))))))))))
+                                                                                        (fun
+                                                                                            takeFailures ->
+                                                                                            decodeText
+                                                                                                body
+                                                                                            |> Result.bind
+                                                                                                decodeGenericHir
+                                                                                            |> Result.map
+                                                                                                (fun
+                                                                                                    body ->
+                                                                                                    { DefinitionKey =
+                                                                                                        definition
+                                                                                                      GenericParameters =
+                                                                                                        genericParameters
+                                                                                                      GenerativeParameter =
+                                                                                                        generativeParameter
+                                                                                                      Constraints =
+                                                                                                        constraints
+                                                                                                      Parameters =
+                                                                                                        parameters
+                                                                                                      ResultType =
+                                                                                                        resultType
+                                                                                                      FailureType =
+                                                                                                        failureType
+                                                                                                      IsCleanup =
+                                                                                                        effects[0]
+                                                                                                      UnsafeCallerObligation =
+                                                                                                        effects[1]
+                                                                                                      CompilerPrimitive =
+                                                                                                        compilerPrimitive
+                                                                                                      ConcurrencyPrimitive =
+                                                                                                        concurrencyPrimitive
+                                                                                                      RuntimeLinkRole =
+                                                                                                        runtimeLinkRole
+                                                                                                      Pure =
+                                                                                                        effects[2]
+                                                                                                      NoAlloc =
+                                                                                                        effects[3]
+                                                                                                      NonBlocking =
+                                                                                                        effects[4]
+                                                                                                      Effects =
+                                                                                                        effectContract
+                                                                                                      MayPanic =
+                                                                                                        effects[5]
+                                                                                                      MayTrap =
+                                                                                                        effects[6]
+                                                                                                      ActualExecution =
+                                                                                                        actualExecution
+                                                                                                      Execution =
+                                                                                                        execution
+                                                                                                      EntersRuntimeHost =
+                                                                                                        effects[7]
+                                                                                                      Relations =
+                                                                                                        relations
+                                                                                                      Accesses =
+                                                                                                        accesses
+                                                                                                      LockOrder =
+                                                                                                        lockOrder
+                                                                                                      TakeFailureDispositions =
+                                                                                                        takeFailures
+                                                                                                      Body =
+                                                                                                        body })))))))))))))))))))
         | _ -> Error(Malformed "BKI151 invalid generic definition")
 
     let encodeGeneric (value: GenericCapsule) =
@@ -2371,7 +2426,23 @@ module internal ProjectionCodec =
             |> List.sort
             |> String.concat ","
 
-        canonicalRows [ String.concat "\t" [ encodeText value.Triple; string value.PointerBits; layouts ] ]
+        let asyncAbis =
+            value.AsyncAbis
+            |> List.map (fun (symbol, digest) -> encodeText symbol + ":" + digest)
+            |> List.sort
+            |> String.concat ","
+
+        let asyncAbiAnchors =
+            value.AsyncAbiAnchors |> List.map encodeText |> List.sort |> String.concat ","
+
+        canonicalRows
+            [ String.concat
+                  "\t"
+                  [ encodeText value.Triple
+                    string value.PointerBits
+                    layouts
+                    asyncAbis
+                    asyncAbiAnchors ] ]
         |> utf8.GetBytes
 
     let validLayout value =
@@ -2477,19 +2548,12 @@ module internal ProjectionCodec =
             let resolved = Dictionary<StableKey, uint64 * int>()
 
             let builtin key =
-                match StableKey.value key with
-                | "buk.builtin/i32"
-                | "buk.builtin/AllocError" -> Some(4UL, 4)
-                | "buk.builtin/i64" -> Some(8UL, 8)
-                | "buk.builtin/u8"
-                | "buk.builtin/bool" -> Some(1UL, 1)
-                | "buk.builtin/u16" -> Some(2UL, 2)
-                | "buk.builtin/u32" -> Some(4UL, 4)
-                | "buk.builtin/usize" -> Some(uint64 (target.PointerBits / 8), target.PointerBits / 8)
-                | "buk.builtin/Unit" -> Some(0UL, 1)
-                | "buk.builtin/StringView" -> Some(uint64 (target.PointerBits / 4), target.PointerBits / 8)
-                | "buk.builtin/Allocator" -> Some(uint64 (target.PointerBits / 4), target.PointerBits / 8)
-                | _ ->
+                match
+                    BuiltinTypeIdentity.tryParseStableKey (StableKey.value key)
+                    |> Option.bind (BuiltinTypeIdentity.primitiveLayout target.PointerBits)
+                with
+                | Some layout -> Some layout
+                | None ->
                     Map.tryFind key layouts
                     |> Option.map (fun value -> uint64 value.Size, value.Alignment)
 
@@ -2548,8 +2612,8 @@ module internal ProjectionCodec =
         decodeRows bytes
         |> Result.bind (function
             | [ row ] ->
-                match splitTabs 3 row with
-                | Ok [| triple; pointerBits; layouts |] ->
+                match splitTabs 5 row with
+                | Ok [| triple; pointerBits; layouts; asyncAbis; asyncAbiAnchors |] ->
                     decodeText triple
                     |> Result.bind (fun triple ->
                         if not (validTriple triple) then
@@ -2559,17 +2623,50 @@ module internal ProjectionCodec =
                             | true, bits when bits = 32 || bits = 64 ->
                                 parsePairs key decodeLayout layouts
                                 |> Result.bind (fun layouts ->
-                                    if
-                                        layouts.Length <> (layouts |> List.map fst |> Set.ofList |> Set.count)
-                                        || layouts |> List.exists (snd >> validLayout >> not)
-                                    then
-                                        Error(VerificationFailed "BKI216 invalid target layout")
-                                    else
-                                        Ok
-                                            { Hash = expectedHash
-                                              Triple = triple
-                                              PointerBits = bits
-                                              Layouts = layouts })
+                                    parsePairs decodeText Ok asyncAbis
+                                    |> Result.bind (fun asyncAbis ->
+                                        splitComma asyncAbiAnchors
+                                        |> Result.bind (List.map decodeText >> collect)
+                                        |> Result.bind (fun asyncAbiAnchors ->
+                                            if
+                                                layouts.Length
+                                                <> (layouts |> List.map fst |> Set.ofList |> Set.count)
+                                                || layouts |> List.exists (snd >> validLayout >> not)
+                                                || asyncAbis.Length
+                                                   <> (asyncAbis |> List.map fst |> Set.ofList |> Set.count)
+                                                || asyncAbis
+                                                   |> List.exists (fun (symbol, digest) ->
+                                                       String.IsNullOrWhiteSpace symbol
+                                                       || digest.Length <> 64
+                                                       || not (
+                                                           Regex.IsMatch(
+                                                               digest,
+                                                               "^[0-9a-f]{64}$",
+                                                               RegexOptions.CultureInvariant
+                                                           )
+                                                       ))
+                                                || asyncAbiAnchors.IsEmpty
+                                                || asyncAbiAnchors.Length
+                                                   <> (asyncAbiAnchors |> List.distinct |> List.length)
+                                                || asyncAbiAnchors
+                                                   |> List.exists (fun symbol ->
+                                                       not (
+                                                           Regex.IsMatch(
+                                                               symbol,
+                                                               "^__buk_async_abi_[0-9a-f]{64}$",
+                                                               RegexOptions.CultureInvariant
+                                                           )
+                                                       ))
+                                            then
+                                                Error(VerificationFailed "BKI216 invalid target layout")
+                                            else
+                                                Ok
+                                                    { Hash = expectedHash
+                                                      Triple = triple
+                                                      PointerBits = bits
+                                                      Layouts = layouts
+                                                      AsyncAbis = asyncAbis
+                                                      AsyncAbiAnchors = asyncAbiAnchors })))
                             | _ -> Error(VerificationFailed "BKI202 invalid pointer width"))
                 | _ -> Error(Malformed "BKI119 invalid target overlay")
             | _ -> Error(Malformed "BKI119 invalid target overlay"))

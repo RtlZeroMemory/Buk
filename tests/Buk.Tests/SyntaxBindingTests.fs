@@ -81,6 +81,41 @@ type SourceSyntaxTests() =
         Assert.Equal("SYN003", diagnostic.Id)
         Assert.Equal(TextRange.create 12 0, diagnostic.Range)
 
+    [<Fact; Trait("Category", "SourceSyntax"); Trait("Category", "Architecture")>]
+    member _.``parser nesting budget covers types unary patterns and blocks``() =
+        let nestedType depth =
+            String.replicate depth "[" + "i32" + String.replicate depth "; 1]"
+
+        let nestedUnary depth = String.replicate depth "!" + "false"
+
+        let binaryChain depth =
+            String.concat " + " (List.replicate (depth + 1) "1")
+
+        let postfixChain depth =
+            "value" + String.replicate depth ".Value"
+
+        let nestedPattern depth =
+            [ 1..depth ] |> List.fold (fun pattern _ -> $"({pattern}, _)") "value"
+
+        let nestedBlocks depth =
+            String.replicate depth "if true { "
+            + "return 42; "
+            + String.replicate depth "} "
+
+        let sources depth =
+            [ $"module Main; struct Value {{ {nestedType depth} Item; }} export func Main(): i32 {{ return 42; }}"
+              $"module Main; export func Main(): i32 {{ return {nestedUnary depth}; }}"
+              $"module Main; export func Main(): i32 {{ return {binaryChain depth}; }}"
+              $"module Main; func Probe(i32 value): i32 {{ return {postfixChain depth}; }} export func Main(): i32 {{ return 42; }}"
+              $"module Main; export func Main(): i32 {{ return match (0, 0) {{ {nestedPattern depth} => 42, }}; }}"
+              $"module Main; export func Main(): i32 {{ {nestedBlocks depth} return 42; }}" ]
+
+        for source in sources 64 do
+            Assert.DoesNotContain((Helpers.parse source).Diagnostics, fun diagnostic -> diagnostic.Id = "SYN188")
+
+        for source in sources 160 do
+            Assert.Contains((Helpers.parse source).Diagnostics, fun diagnostic -> diagnostic.Id = "SYN188")
+
 type PackageTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``local dependency graph is canonical and rejects cycles``() =
@@ -122,7 +157,7 @@ type PackageTests() =
         Assert.Equal("model", alias)
         Assert.Equal("model", dependency.Manifest.Name)
 
-        File.AppendAllText(Path.Combine(library, "buk.toml"), "[dependencies]\ntool = { path = \"../TOOL\" }\n")
+        File.AppendAllText(Path.Combine(library, "buk.toml"), "[dependencies]\ntool = { path = \"../tool\" }\n")
 
         match Loader.load executableManifest Helpers.target "release" "test" with
         | Error problems -> Assert.Contains(problems, fun problem -> problem.Id = "PRJ016")
@@ -240,7 +275,13 @@ type PackageTests() =
         File.WriteAllText(Path.Combine(root, "src", "windows.buk"), "module Platform.Windows;")
         File.WriteAllText(Path.Combine(root, "src", "linux.buk"), "module Platform.Linux;")
         let manifest = Path.Combine(root, "buk.toml")
-        let windows = Loader.load manifest Helpers.target "release" "test" |> Helpers.get
+
+        let windowsTarget =
+            { Triple = "x86_64-pc-windows-msvc"
+              DataLayout = ""
+              LinkerKind = "lld-link" }
+
+        let windows = Loader.load manifest windowsTarget "release" "test" |> Helpers.get
 
         let linuxTarget =
             { Helpers.target with
@@ -367,21 +408,48 @@ type BindingHirTests() =
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM125")
         | Ok _ -> failwith "overlapping Change and Look authority was admitted"
 
-    [<Theory; Trait("Category", "Semantics")>]
-    [<InlineData("i64")>]
-    [<InlineData("u16")>]
-    [<InlineData("u32")>]
-    [<InlineData("SmallList")>]
-    [<InlineData("OwnedArray")>]
-    member _.``every compiler-owned type spelling is reserved``(name: string) =
-        let result =
-            $"module Main; struct {name} {{ i32 Value; }} export func Main(): i32 {{ return 42; }}"
-            |> Helpers.parse
-            |> Binding.bindModule (Helpers.semanticContext ())
+    [<Fact;
+      Trait("Category", "Semantics");
+      HostileTestId("SEM-BUILTIN-LOOKALIKE");
+      PrimitiveFamilyEvidence("scalar-types", "ordinary-lookalike-denial", "SEM-BUILTIN-LOOKALIKE");
+      PrimitiveFamilyEvidence("storage-types", "ordinary-lookalike-denial", "SEM-BUILTIN-LOOKALIKE")>]
+    member _.``every compiler-owned type spelling is reserved``() =
+        let covered =
+            [ BuiltinTypeIdentity.I32
+              BuiltinTypeIdentity.I64
+              BuiltinTypeIdentity.U8
+              BuiltinTypeIdentity.U16
+              BuiltinTypeIdentity.U32
+              BuiltinTypeIdentity.USize
+              BuiltinTypeIdentity.Bool
+              BuiltinTypeIdentity.Unit
+              BuiltinTypeIdentity.StringView
+              BuiltinTypeIdentity.Allocator
+              BuiltinTypeIdentity.AllocError
+              BuiltinTypeIdentity.Box
+              BuiltinTypeIdentity.View
+              BuiltinTypeIdentity.MutView
+              BuiltinTypeIdentity.Span
+              BuiltinTypeIdentity.MutableSpan
+              BuiltinTypeIdentity.List
+              BuiltinTypeIdentity.SmallList
+              BuiltinTypeIdentity.SmallListIterator
+              BuiltinTypeIdentity.OwnedArray
+              BuiltinTypeIdentity.Shared
+              BuiltinTypeIdentity.Weak
+              BuiltinTypeIdentity.Atomic ]
 
-        match result with
-        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM041")
-        | Ok _ -> failwithf "compiler-owned type '%s' was hijacked by a local declaration" name
+        for identity in covered do
+            let name = BuiltinTypeIdentity.name identity
+
+            let result =
+                $"module Main; struct {name} {{ i32 Value; }} export func Main(): i32 {{ return 42; }}"
+                |> Helpers.parse
+                |> Binding.bindModule (Helpers.semanticContext ())
+
+            match result with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM041")
+            | Ok _ -> failwithf "compiler-owned type '%s' was hijacked by a local declaration" name
 
     [<Fact; Trait("Category", "Semantics")>]
     member _.``exported body effects are inferred without source annotations``() =
@@ -398,6 +466,127 @@ type BindingHirTests() =
 
         Assert.True(answer.Pure)
         Assert.True(answer.NoAlloc)
+
+    [<Fact; Trait("Category", "Semantics")>]
+    member _.``mutual recursion publishes effects discovered after the recursive edge``() =
+        let module' =
+            "module Main; func First(in: Allocator storage): i32 fails AllocError { let value = Second(); let items = List[i32].Create(1); return value; } func Second(in: Allocator storage): i32 fails AllocError { return First(); } export func Main(): i32 { return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+            |> Helpers.get
+
+        for name in [ "First"; "Second" ] do
+            let function' =
+                module'.Functions |> List.find (fun candidate -> candidate.Name = name)
+
+            Assert.False(function'.Pure)
+            Assert.False(function'.NoAlloc)
+
+    [<Fact; Trait("Category", "Semantics")>]
+    member _.``atomic arguments participate in effect summary propagation``() =
+        let module' =
+            "module Main; func Allocate(in: Allocator storage): i32 fails AllocError { let values = List[i32].Create(1); return 1; } func Wrap(in: Allocator storage): i32 fails AllocError { let value = Atomic[i32].Create(Allocate()); return 0; } export func Main(): i32 { return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+            |> Helpers.get
+
+        let wrapper = module'.Functions |> List.find (_.Name >> (=) "Wrap")
+        Assert.False(wrapper.Pure)
+        Assert.False(wrapper.NoAlloc)
+
+    [<Fact; Trait("Category", "Semantics"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``summary propagation handles deep duplicated call graphs without recursive DFS``() =
+        let source = System.Text.StringBuilder("module Main; ")
+        let depth = 500
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        for index = 0 to depth - 1 do
+            source.Append($"func F{index}(): i32 {{ return F{index + 1}() + F{index + 1}(); }} ")
+            |> ignore
+
+        source.Append($"func F{depth}(): i32 {{ return 1; }} export func Main(): i32 {{ return F0(); }}")
+        |> ignore
+
+        let module' =
+            source.ToString() |> Helpers.parse |> Binding.bindModule context |> Helpers.get
+
+        let first = module'.Functions |> List.find (_.Name >> (=) "F0")
+        Assert.True(first.Pure)
+        Assert.True(first.NoAlloc)
+
+        module'
+        |> EntryPoint.validateExecutable builtins
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> ignore
+
+    [<Fact; Trait("Category", "Semantics"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``atomic operands preserve execution access and nested generic facts``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let module' =
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pick[T](T ignored, i32 value): i32 { return value; } func Wrap[T](T value): T { let atomic = Atomic[i32].Create(Pick[T](value, 1)); return value; } func Suspend(erased Waiter waiter): i32 { let atomic = Atomic[i32].Create(await waiter.Wait()); return 0; } export func Main(): i32 { return Wrap[i32](42); }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let suspend = module'.Functions |> List.find (_.Name >> (=) "Suspend")
+        Assert.Equal(Suspending, suspend.ActualExecution)
+
+        let wrapTemplate =
+            module'.FunctionTemplates |> List.find (_.Function.Name >> (=) "Wrap")
+
+        let pickTemplate =
+            module'.FunctionTemplates |> List.find (_.Function.Name >> (=) "Pick")
+
+        let wrap =
+            module'.FunctionApplications
+            |> List.find (fun application -> application.TemplateFunctionId = wrapTemplate.Function.FunctionId)
+
+        Assert.Contains(
+            module'.FunctionApplications,
+            fun application ->
+                application.TemplateFunctionId = pickTemplate.Function.FunctionId
+                && application.Arguments = wrap.Arguments
+        )
+
+        Assert.NotEqual(AccessSummary.independent, wrapTemplate.Function.AccessSummary)
+
+        module'
+        |> EntryPoint.validateExecutable builtins
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> ignore
+
+    [<Fact; Trait("Category", "Semantics"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``await-for bodies participate in inferred effect ceilings``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let program =
+            "module Main; union Option[T] { None, Some(T) } func Allocate(in: Allocator storage): i32 fails AllocError { let items = List[i32].Create(1); return 0; } func Work(in: Allocator storage): i32 fails AllocError { let values: [i32; 1] = [42]; await for value in values { let item = Allocate(); } return 0; } export func Main(): i32 { return 42; }"
+            |> Helpers.bindKernelFixture context
+            |> Helpers.get
+
+        let module' = program.Module
+        let work = module'.Functions |> List.find (_.Name >> (=) "Work")
+        Assert.False(work.Pure)
+        Assert.False(work.NoAlloc)
+
+        program
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> ignore
 
     [<Fact; Trait("Category", "HIR")>]
     member _.``binding selects Main and HIR is autonomous``() =
@@ -1119,25 +1308,15 @@ type BindingHirTests() =
         let context = Helpers.semanticContext ()
 
         let valid =
-            Helpers.parse
+            Helpers.bindKernelFixture
+                context
                 "module Main; union E { Bad } union Result[T,E] { Ok(T), Err(E) } func F(): i32 fails E { fail E.Bad; } func G(): Result[i32,E] { return attempt F(); } export func Main(): i32 { return match G() { .Ok(value) => value, .Err(_) => 42, }; }"
-            |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
             |> Helpers.get
             |> Hir.lower
 
         let forged =
             { valid with
-                TypeTemplates =
-                    valid.TypeTemplates
-                    |> List.map (fun template ->
-                        if template.Definition.Name = "Result" then
-                            { template with
-                                Definition =
-                                    { template.Definition with
-                                        Name = "NotResult" } }
-                        else
-                            template) }
+                AuthenticatedTypes = valid.AuthenticatedTypes |> Map.remove ResultType }
 
         Assert.True(Hir.verify (Helpers.builtins context) forged |> Result.isError)
 

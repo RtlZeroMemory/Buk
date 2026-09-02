@@ -51,44 +51,79 @@ module Projection =
         |> fun identity -> StableKey.create $"buk.structural/type/tuple/{identity}"
         |> Result.defaultWith invalidOp
 
-    let private validBoundaryPlacePaths
-        (declarations: DeclarationContract list)
-        (typeApplications: TypeApplicationContract list)
+    let private validBoundaryPlacePathsIndexed
+        (byKey: Map<StableKey, DeclarationContract>)
+        (applications: Map<StableKey, TypeApplicationContract>)
         hasReceiver
         (parameters: ParameterContract list)
         (places: BoundaryPlace list)
         =
-        let byKey =
-            declarations
-            |> List.map (fun value -> value.DeclarationKey, value)
-            |> Map.ofList
+        let parameters = List.toArray parameters
+        let mutable boundaryWork = 0
 
-        let applications =
-            typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+        let charge amount =
+            boundaryWork <- boundaryWork + amount
+            boundaryWork <= 1048576
 
         let parameterType place =
             match place.Root with
-            | ReceiverRoot when hasReceiver -> parameters |> List.tryHead |> Option.map _.TypeKey
+            | ReceiverRoot when hasReceiver && parameters.Length > 0 -> Some parameters[0].TypeKey
             | ParameterRoot index ->
-                parameters
-                |> List.tryItem (index + if hasReceiver then 1 else 0)
-                |> Option.map _.TypeKey
+                let index = index + if hasReceiver then 1 else 0
+
+                if index >= 0 && index < parameters.Length then
+                    Some parameters[index].TypeKey
+                else
+                    None
             | _ -> None
 
-        let rec substituteBoundaryType substitutions visiting typeKey =
-            match Map.tryFind typeKey substitutions with
-            | Some replacement -> replacement
-            | None when Set.contains typeKey visiting -> typeKey
-            | None ->
-                match Map.tryFind typeKey applications with
-                | Some application when application.HoleIndexes.IsEmpty ->
-                    let visiting = Set.add typeKey visiting
+        let substituteBoundaryType substitutions root =
+            let resolved = Dictionary<StableKey, StableKey>()
+            let active = HashSet<StableKey>()
+            let pending = Stack<StableKey * bool>()
+            let mutable valid = true
+            pending.Push(root, false)
 
-                    typeApplicationKey
-                        (substituteBoundaryType substitutions visiting application.TemplateKey)
-                        (application.ArgumentKeys
-                         |> List.map (substituteBoundaryType substitutions visiting))
-                | _ -> typeKey
+            while pending.Count > 0 && valid do
+                if not (charge 1) then
+                    valid <- false
+                else
+                    let typeKey, expanded = pending.Pop()
+
+                    if not (resolved.ContainsKey typeKey) then
+                        match Map.tryFind typeKey substitutions with
+                        | Some replacement -> resolved[typeKey] <- replacement
+                        | None ->
+                            match Map.tryFind typeKey applications with
+                            | Some application when application.HoleIndexes.IsEmpty ->
+                                let children = application.TemplateKey :: application.ArgumentKeys
+
+                                if expanded then
+                                    active.Remove typeKey |> ignore
+
+                                    if children |> List.forall resolved.ContainsKey then
+                                        resolved[typeKey] <-
+                                            typeApplicationKey
+                                                resolved[application.TemplateKey]
+                                                (application.ArgumentKeys |> List.map (fun key -> resolved[key]))
+                                    else
+                                        valid <- false
+                                elif active.Add typeKey then
+                                    pending.Push(typeKey, true)
+
+                                    children
+                                    |> List.rev
+                                    |> List.iter (fun child ->
+                                        if not (resolved.ContainsKey child) then
+                                            pending.Push(child, false))
+                                else
+                                    valid <- false
+                            | _ -> resolved[typeKey] <- typeKey
+
+            if valid && resolved.ContainsKey root then
+                Some resolved[root]
+            else
+                None
 
         let definition typeKey =
             match Map.tryFind typeKey applications with
@@ -108,44 +143,89 @@ module Projection =
                 | Some { Shape = TypeDeclaration type' } -> Some(type', Map.empty)
                 | _ -> None
 
-        let rec validPath typeKey path =
-            match path with
-            | [] -> true
-            | name :: rest ->
-                match definition typeKey with
-                | Some(type', substitutions) when
-                    type'.Kind = StructContract
-                    || type'.Kind = ViewStructContract
-                    || (match type'.Kind with
-                        | TupleContract _ -> true
-                        | _ -> false)
-                    ->
-                    type'.Fields
-                    |> List.tryFind (fun field -> field.Name = name)
-                    |> Option.exists (fun field ->
-                        validPath (substituteBoundaryType substitutions Set.empty field.TypeKey) rest)
-                | Some(type', substitutions) when type'.Kind = UnionContract || type'.Kind = EnumContract ->
-                    type'.Cases
-                    |> List.tryFind (fun case -> case.Name = name)
-                    |> Option.exists (fun case ->
-                        match rest, case.Fields with
-                        | [], _ -> true
-                        | fieldName :: fieldRest, fields ->
-                            (fields
-                             |> List.tryFind (fun field -> field.Name = fieldName)
-                             |> Option.exists (fun field ->
-                                 validPath (substituteBoundaryType substitutions Set.empty field.TypeKey) fieldRest))
-                            || (match fields with
-                                | [ field ] ->
-                                    validPath (substituteBoundaryType substitutions Set.empty field.TypeKey) rest
-                                | _ -> false))
-                | _ -> false
+        let validPath typeKey path =
+            let pending = Stack<StableKey * string list>()
+            let mutable valid = false
+            pending.Push(typeKey, path)
+
+            while pending.Count > 0 && not valid && charge 1 do
+                let currentType, remaining = pending.Pop()
+
+                match remaining with
+                | [] -> valid <- true
+                | name :: rest ->
+                    match definition currentType with
+                    | Some(type', substitutions) when
+                        type'.Kind = StructContract
+                        || type'.Kind = ViewStructContract
+                        || (match type'.Kind with
+                            | TupleContract _ -> true
+                            | _ -> false)
+                        ->
+                        if charge type'.Fields.Length then
+                            type'.Fields
+                            |> List.tryFind (fun field -> field.Name = name)
+                            |> Option.bind (fun field -> substituteBoundaryType substitutions field.TypeKey)
+                            |> Option.iter (fun fieldType -> pending.Push(fieldType, rest))
+                    | Some(type', substitutions) when type'.Kind = UnionContract || type'.Kind = EnumContract ->
+                        if charge type'.Cases.Length then
+                            type'.Cases
+                            |> List.tryFind (fun case' -> case'.Name = name)
+                            |> Option.iter (fun case' ->
+                                match rest with
+                                | [] -> valid <- true
+                                | fieldName :: fieldRest when charge case'.Fields.Length ->
+                                    case'.Fields
+                                    |> List.tryFind (fun field -> field.Name = fieldName)
+                                    |> Option.bind (fun field -> substituteBoundaryType substitutions field.TypeKey)
+                                    |> Option.iter (fun fieldType -> pending.Push(fieldType, fieldRest))
+
+                                    match case'.Fields with
+                                    | [ field ] ->
+                                        substituteBoundaryType substitutions field.TypeKey
+                                        |> Option.iter (fun fieldType -> pending.Push(fieldType, rest))
+                                    | _ -> ()
+                                | _ -> ())
+                    | _ -> ()
+
+            valid
 
         let validPlace place =
             parameterType place
             |> Option.exists (fun typeKey -> validPath typeKey place.Path)
 
         places |> List.forall validPlace
+
+    let internal validBoundaryPlacePaths
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        hasReceiver
+        (parameters: ParameterContract list)
+        (places: BoundaryPlace list)
+        =
+        places.IsEmpty
+        || validBoundaryPlacePathsIndexed
+            (declarations
+             |> List.map (fun value -> value.DeclarationKey, value)
+             |> Map.ofList)
+            (typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList)
+            hasReceiver
+            parameters
+            places
+
+    let private validLockOrderPathsIndexed
+        (byKey: Map<StableKey, DeclarationContract>)
+        (applications: Map<StableKey, TypeApplicationContract>)
+        hasReceiver
+        (parameters: ParameterContract list)
+        (summary: LockOrderSummary)
+        =
+        let places =
+            summary.Acquisitions
+            @ (summary.Edges |> List.collect (fun edge -> [ edge.Before; edge.After ]))
+
+        LockOrderSummary.validate hasReceiver (parameters.Length - if hasReceiver then 1 else 0) summary
+        && validBoundaryPlacePathsIndexed byKey applications hasReceiver parameters places
 
     let private validLockOrderPaths
         (declarations: DeclarationContract list)
@@ -261,7 +341,14 @@ module Projection =
         | TupleContract elements -> declarationKey = tupleTypeKey elements
         | _ -> true
 
-    let publicAbiTypeKeys declarations typeApplications fixedArrays =
+    let tryPublicAbiTypeKeys
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        (fixedArrays: FixedArrayContract list)
+        =
+        let maxNodes = 16384
+        let maxEdges = 65536
+
         let symbolicTypes =
             declarations
             |> List.collect (fun declaration ->
@@ -278,54 +365,98 @@ module Projection =
                            |> List.collect (fun method' -> method'.GenericParameters |> List.map snd))))
             |> HashSet<StableKey>
 
-        let mutable changed = true
+        let nodeCount = int64 typeApplications.Length + int64 fixedArrays.Length
 
-        while changed do
-            changed <- false
+        let edgeCount =
+            (typeApplications
+             |> List.sumBy (fun application -> int64 application.ArgumentKeys.Length))
+            + int64 fixedArrays.Length
+
+        if nodeCount > maxNodes || edgeCount > maxEdges then
+            Error(VerificationFailed "BKI504 public ABI type graph exceeds the bounded projection budget")
+        else
+            let dependents = Dictionary<StableKey, ResizeArray<StableKey>>()
+
+            let depend dependency owner =
+                let values =
+                    match dependents.TryGetValue dependency with
+                    | true, values -> values
+                    | _ ->
+                        let values = ResizeArray<StableKey>()
+                        dependents[dependency] <- values
+                        values
+
+                values.Add owner
 
             for application in typeApplications do
-                if
-                    not application.HoleIndexes.IsEmpty
-                    || application.ArgumentKeys |> List.exists symbolicTypes.Contains
-                then
-                    changed <- symbolicTypes.Add application.TypeKey || changed
+                application.ArgumentKeys
+                |> List.iter (fun argument -> depend argument application.TypeKey)
+
+                if not application.HoleIndexes.IsEmpty then
+                    symbolicTypes.Add application.TypeKey |> ignore
 
             for array in fixedArrays do
-                if symbolicTypes.Contains array.ElementTypeKey then
-                    changed <- symbolicTypes.Add array.TypeKey || changed
+                depend array.ElementTypeKey array.TypeKey
 
-        let realizedArrays =
-            realizedFixedArrayKeys declarations typeApplications fixedArrays
+            let pending = Queue<StableKey>(symbolicTypes)
 
-        [ yield!
-              declarations
-              |> List.choose (fun declaration ->
-                  match declaration.Shape with
-                  | TypeDeclaration { Kind = OpaqueContract _ } -> None
-                  | TypeDeclaration _ -> Some declaration.DeclarationKey
-                  | _ -> None)
-          yield!
-              typeApplications
-              |> List.choose (fun application ->
-                  if symbolicTypes.Contains application.TypeKey then
-                      None
-                  else
-                      Some application.TypeKey)
-          yield!
-              fixedArrays
-              |> List.choose (fun array ->
-                  if realizedArrays.Contains array.TypeKey then
-                      Some array.TypeKey
-                  else
-                      None) ]
-        |> Set.ofList
+            while pending.Count > 0 do
+                let symbolic = pending.Dequeue()
 
-    let private projectedTypeContainsUnder
-        (substitutions: Map<StableKey, StableKey>)
+                match dependents.TryGetValue symbolic with
+                | true, values ->
+                    values
+                    |> Seq.iter (fun owner ->
+                        if symbolicTypes.Add owner then
+                            pending.Enqueue owner)
+                | _ -> ()
+
+            let realizedArrays =
+                realizedFixedArrayKeys declarations typeApplications fixedArrays
+
+            [ yield!
+                  declarations
+                  |> List.choose (fun declaration ->
+                      match declaration.Shape with
+                      | TypeDeclaration { Kind = OpaqueContract _ } -> None
+                      | TypeDeclaration _ -> Some declaration.DeclarationKey
+                      | _ -> None)
+              yield!
+                  typeApplications
+                  |> List.choose (fun application ->
+                      if symbolicTypes.Contains application.TypeKey then
+                          None
+                      else
+                          Some application.TypeKey)
+              yield!
+                  fixedArrays
+                  |> List.choose (fun array ->
+                      if realizedArrays.Contains array.TypeKey then
+                          Some array.TypeKey
+                      else
+                          None) ]
+            |> Set.ofList
+            |> Ok
+
+    let publicAbiTypeKeys declarations typeApplications fixedArrays =
+        tryPublicAbiTypeKeys declarations typeApplications fixedArrays
+        |> Result.defaultWith (fun problem -> invalidOp $"{problem}")
+
+    type private ProjectedTypeIndex =
+        { Declarations: Map<StableKey, DeclarationContract>
+          DeclarationChildren: Map<StableKey, StableKey list>
+          EscapingCallableKeys: StableKey list
+          Applications: Map<StableKey, TypeApplicationContract>
+          Arrays: Map<StableKey, FixedArrayContract>
+          Parents: Dictionary<StableKey, ResizeArray<StableKey>>
+          Closures: Dictionary<StableKey, HashSet<StableKey>>
+          mutable Work: int64
+          mutable Exceeded: bool }
+
+    let private projectedTypeIndex
         (declarations: DeclarationContract list)
         (typeApplications: TypeApplicationContract list)
         (fixedArrays: FixedArrayContract list)
-        needle
         =
         let declarations =
             declarations
@@ -338,102 +469,192 @@ module Projection =
         let arrays =
             fixedArrays |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
 
-        let rec contains visiting key =
-            let key = Map.tryFind key substitutions |> Option.defaultValue key
+        let parents = Dictionary<StableKey, ResizeArray<StableKey>>()
+        let mutable edges = 0
 
-            if key = needle then
-                true
-            elif Set.contains key visiting then
-                false
-            else
-                let visiting = Set.add key visiting
-                let nested = contains visiting
+        let add child parent =
+            edges <- edges + 1
 
-                let declarationContains =
-                    Map.tryFind key declarations
-                    |> Option.exists (fun declaration ->
-                        match declaration.Shape with
-                        | TypeDeclaration type' ->
-                            let kindContains =
-                                match type'.Kind with
-                                | OpaqueContract payload -> nested payload
-                                | TupleContract elements -> elements |> List.exists nested
-                                | CFunctionPointerContract(_, parameters, result) ->
-                                    nested result || (parameters |> List.exists nested)
-                                | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _) ->
-                                    nested result
-                                    || (failure |> Option.exists nested)
-                                    || (parameters |> List.exists nested)
-                                | _ -> false
+            match parents.TryGetValue child with
+            | true, values -> values.Add parent
+            | false, _ -> parents[child] <- ResizeArray([ parent ])
 
-                            kindContains
-                            || (type'.Fields |> List.exists (fun field -> nested field.TypeKey))
-                            || (type'.Cases
-                                |> List.exists (fun case' ->
-                                    case'.Fields |> List.exists (fun field -> nested field.TypeKey)))
-                        | TypeAliasDeclaration alias -> nested alias.TargetTypeKey
-                        | _ -> false)
+        let declarationReferences (declaration: DeclarationContract) =
+            match declaration.Shape with
+            | TypeDeclaration type' ->
+                [ match type'.Kind with
+                  | OpaqueContract payload -> yield payload
+                  | TupleContract elements -> yield! elements
+                  | CFunctionPointerContract(_, parameters, result) ->
+                      yield result
+                      yield! parameters
+                  | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _) ->
+                      yield result
+                      yield! Option.toList failure
+                      yield! parameters
+                  | _ -> ()
+                  yield! type'.Fields |> List.map _.TypeKey
+                  yield! type'.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey) ]
+            | TypeAliasDeclaration alias -> [ alias.TargetTypeKey ]
+            | _ -> []
 
-                declarationContains
-                || (Map.tryFind key applications
-                    |> Option.exists (fun application -> application.ArgumentKeys |> List.exists nested))
-                || (Map.tryFind key arrays
-                    |> Option.exists (fun array -> nested array.ElementTypeKey))
+        let declarationChildren = declarations |> Map.map (fun _ -> declarationReferences)
 
-        contains Set.empty
+        let escapingCallableKeys =
+            declarations
+            |> Map.toList
+            |> List.choose (fun (key, declaration) ->
+                match declaration.Shape with
+                | TypeDeclaration type' ->
+                    match type'.Kind with
+                    | CallableTypeContract(_, _, true, _, _, _, _, _, _, _, _, _, _, _)
+                    | CFunctionPointerContract _ -> Some key
+                    | _ -> None
+                | _ -> None)
 
-    let private projectedTypeContains declarations typeApplications fixedArrays needle =
-        projectedTypeContainsUnder Map.empty declarations typeApplications fixedArrays needle
+        declarationChildren
+        |> Map.iter (fun parent children -> children |> List.iter (fun child -> add child parent))
 
-    let private tryExactProjectedTypeOwner
-        (declarations: DeclarationContract list)
-        (typeApplications: TypeApplicationContract list)
-        (declaration: DeclarationContract)
+        applications
+        |> Map.iter (fun parent application -> application.ArgumentKeys |> List.iter (fun child -> add child parent))
+
+        arrays |> Map.iter (fun parent array -> add array.ElementTypeKey parent)
+
+        { Declarations = declarations
+          DeclarationChildren = declarationChildren
+          EscapingCallableKeys = escapingCallableKeys
+          Applications = applications
+          Arrays = arrays
+          Parents = parents
+          Closures = Dictionary()
+          Work = int64 edges
+          Exceeded = edges > 65536 }
+
+    let private projectedTypeContainsIndexed
+        (index: ProjectedTypeIndex)
+        (substitutions: Map<StableKey, StableKey>)
+        needle
+        root
         =
-        let candidateOwners =
-            Set.union
-                (declarations
-                 |> List.choose (fun candidate ->
-                     match candidate.Shape with
-                     | TypeDeclaration _ -> Some candidate.DeclarationKey
-                     | _ -> None)
-                 |> Set.ofList)
-                (typeApplications |> List.map _.TypeKey |> Set.ofList)
+        if substitutions.IsEmpty then
+            index.Work <- index.Work + 1L
 
-        candidateOwners
-        |> Set.toList
-        |> List.tryFind (fun owner ->
-            StableKey.value declaration.DeclarationKey = $"{StableKey.value owner}/member/{declaration.Name}")
+            if index.Work > 1048576L then
+                index.Exceeded <- true
 
-    let private hasExactProjectedTypeOwner declarations typeApplications declaration =
-        tryExactProjectedTypeOwner declarations typeApplications declaration
-        |> Option.isSome
+            let closure =
+                match index.Closures.TryGetValue needle with
+                | true, values -> values
+                | false, _ ->
+                    let values = HashSet<StableKey>()
+                    let pending = Queue<StableKey>()
+                    values.Add needle |> ignore
+                    pending.Enqueue needle
 
-    let private hasExactProjectedMemberIdentity
-        (declarations: DeclarationContract list)
-        (typeApplications: TypeApplicationContract list)
-        (conformances: ConformanceContract list)
-        (declaration: DeclarationContract)
-        =
-        let owners =
-            Set.union
-                (declarations
-                 |> List.choose (fun candidate ->
-                     match candidate.Shape with
-                     | TypeDeclaration _
-                     | InterfaceDeclaration _ -> Some candidate.DeclarationKey
-                     | _ -> None)
-                 |> Set.ofList)
-                (typeApplications |> List.map _.TypeKey |> Set.ofList)
+                    while pending.Count > 0 && not index.Exceeded do
+                        let current = pending.Dequeue()
+                        index.Work <- index.Work + 1L
 
-        Set.union owners (conformances |> List.map _.ConformanceKey |> Set.ofList)
-        |> Set.exists (fun owner ->
-            StableKey.value declaration.DeclarationKey = $"{StableKey.value owner}/member/{declaration.Name}")
+                        if values.Count > 16384 || index.Work > 1048576L then
+                            index.Exceeded <- true
+                        else
+                            match index.Parents.TryGetValue current with
+                            | true, parents ->
+                                for parent in parents do
+                                    index.Work <- index.Work + 1L
+
+                                    if index.Work > 1048576L then
+                                        index.Exceeded <- true
+                                    elif values.Add parent then
+                                        pending.Enqueue parent
+                            | false, _ -> ()
+
+                    index.Closures[needle] <- values
+                    values
+
+            closure.Contains root, index.Exceeded
+        else
+            let declarations = index.Declarations
+            let applications = index.Applications
+            let arrays = index.Arrays
+
+            let pending = Stack<StableKey>()
+            let visited = HashSet<StableKey>()
+            let mutable visits = 0
+            let mutable edges = 0
+            let mutable found = false
+            let mutable exceeded = index.Exceeded
+            pending.Push root
+
+            let enqueue key =
+                edges <- edges + 1
+                index.Work <- index.Work + 1L
+
+                if edges > 65536 || index.Work > 1048576L then
+                    exceeded <- true
+                else
+                    pending.Push key
+
+            let resolve key =
+                let substitutionPath = HashSet<StableKey>()
+                let mutable current = key
+                let mutable resolving = true
+
+                while resolving && not exceeded do
+                    if current = needle then
+                        found <- true
+                        resolving <- false
+                    elif not (substitutionPath.Add current) then
+                        resolving <- false
+                    else
+                        match Map.tryFind current substitutions with
+                        | Some replacement ->
+                            edges <- edges + 1
+                            index.Work <- index.Work + 1L
+                            exceeded <- edges > 65536 || index.Work > 1048576L
+                            current <- replacement
+                        | None -> resolving <- false
+
+                current
+
+            while pending.Count > 0 && not found && not exceeded do
+                let key = resolve (pending.Pop())
+
+                if key = needle then
+                    found <- true
+                elif visited.Add key then
+                    visits <- visits + 1
+                    index.Work <- index.Work + 1L
+
+                    if visits > 16384 || index.Work > 1048576L then
+                        exceeded <- true
+                    else
+                        Map.tryFind key index.DeclarationChildren |> Option.iter (List.iter enqueue)
+
+                        Map.tryFind key applications
+                        |> Option.iter (_.ArgumentKeys >> List.iter enqueue)
+
+                        Map.tryFind key arrays |> Option.iter (_.ElementTypeKey >> enqueue)
+
+            index.Exceeded <- index.Exceeded || exceeded
+            found, exceeded
+
+    let private tryExactProjectedOwner (owners: Set<StableKey>) (declaration: DeclarationContract) =
+        let key = StableKey.value declaration.DeclarationKey
+        let suffix = $"/member/{declaration.Name}"
+
+        if key.Length > suffix.Length && key.EndsWith(suffix, StringComparison.Ordinal) then
+            StableKey.create (key.Substring(0, key.Length - suffix.Length))
+            |> Result.toOption
+            |> Option.filter owners.Contains
+        else
+            None
 
     let private validProjectedGenerativeContract
         (declarations: DeclarationContract list)
         (typeApplications: TypeApplicationContract list)
         (fixedArrays: FixedArrayContract list)
+        (sharedTypeIndex: ProjectedTypeIndex option)
         (constructorParameters: (StableKey * int) list)
         (ownerType: StableKey option)
         (genericParameters: StableKey list)
@@ -446,22 +667,24 @@ module Projection =
         (constraints: ConstraintContract list)
         =
         match marker with
-        | None -> concurrencyPrimitive <> Some RuntimeHostRun
+        | None -> concurrencyPrimitive <> Some RuntimeHostEntry
         | Some marker ->
+            let typeIndex =
+                sharedTypeIndex
+                |> Option.defaultWith (fun () -> projectedTypeIndex declarations typeApplications fixedArrays)
+
+            let mutable cutoff = false
+
             let contains =
-                projectedTypeContains declarations typeApplications fixedArrays marker
+                fun key ->
+                    let found, exceeded = projectedTypeContainsIndexed typeIndex Map.empty marker key
+
+                    cutoff <- cutoff || exceeded
+                    found
 
             let escapingCallableContainsMarker =
-                declarations
-                |> List.exists (fun declaration ->
-                    match declaration.Shape with
-                    | TypeDeclaration type' ->
-                        match type'.Kind with
-                        | CallableTypeContract(_, _, true, _, _, _, _, _, _, _, _, _, _, _) ->
-                            contains declaration.DeclarationKey
-                        | CFunctionPointerContract _ -> contains declaration.DeclarationKey
-                        | _ -> false
-                    | _ -> false)
+                typeIndex.EscapingCallableKeys
+                |> List.exists (fun key -> cutoff || contains key)
 
             let carriers =
                 parameters
@@ -489,8 +712,7 @@ module Projection =
                         | TransferredContract _ -> false))
 
             let validCarrier (parameter: ParameterContract) =
-                declarations
-                |> List.tryFind (fun declaration -> declaration.DeclarationKey = parameter.TypeKey)
+                Map.tryFind parameter.TypeKey typeIndex.Declarations
                 |> Option.exists (fun declaration ->
                     match declaration.Shape with
                     | TypeDeclaration type' ->
@@ -529,7 +751,7 @@ module Projection =
                         None)
                 |> Set.ofList
 
-            concurrencyPrimitive = Some RuntimeHostRun
+            concurrencyPrimitive = Some RuntimeHostEntry
             && (genericParameters |> List.filter ((=) marker) |> List.length) = 1
             && (constructorParameters |> List.exists (fst >> (=) marker) |> not)
             && (ownerType |> Option.forall (contains >> not))
@@ -545,45 +767,39 @@ module Projection =
                     not (contains constraint'.SubjectTypeKey)
                     && ((constraint'.ArgumentTypeKeys |> List.forall (contains >> not))
                         || lexicalSupportSubjects.Contains constraint'.SubjectTypeKey)))
+            && not cutoff
 
 
 
-    let private tryResolvedTypeShape
-        (declarations: DeclarationContract list)
-        (typeApplications: TypeApplicationContract list)
+    let private tryResolvedTypeShapeIndexed
+        (byKey: Map<StableKey, DeclarationContract>)
+        (applicationsByKey: Map<StableKey, TypeApplicationContract>)
         root
         =
-        let byKey =
-            declarations
-            |> List.map (fun value -> value.DeclarationKey, value)
-            |> Map.ofList
+        let visited = HashSet<StableKey>()
+        let mutable current = Some root
+        let mutable result = None
+        let mutable work = 0
 
-        let applicationsByKey =
-            typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+        while current.IsSome && result.IsNone && work < 16384 do
+            work <- work + 1
+            let typeKey = current.Value
+            current <- None
 
-        let rec resolve visiting typeKey =
-            if Set.contains typeKey visiting then
-                None
-            else
-                let visiting = Set.add typeKey visiting
-
+            if visited.Add typeKey then
                 match Map.tryFind typeKey byKey, Map.tryFind typeKey applicationsByKey with
-                | Some { Shape = TypeDeclaration shape }, _ -> Some shape
-                | Some { Shape = TypeAliasDeclaration alias }, _ -> resolve visiting alias.TargetTypeKey
+                | Some { Shape = TypeDeclaration shape }, _ -> result <- Some shape
+                | Some { Shape = TypeAliasDeclaration alias }, _ -> current <- Some alias.TargetTypeKey
                 | _, Some application ->
-                    Map.tryFind application.TemplateKey byKey
-                    |> Option.bind (fun template ->
+                    match Map.tryFind application.TemplateKey byKey with
+                    | Some template ->
                         let genericParameters, shape =
                             match template.Shape with
-                            | TypeDeclaration shape -> Some(shape.GenericParameters, Choice1Of2 shape)
-                            | TypeAliasDeclaration alias ->
-                                Some(alias.GenericParameters, Choice2Of2 alias.TargetTypeKey)
-                            | _ -> None
-                            |> Option.defaultValue ([], Choice2Of2 application.TemplateKey)
+                            | TypeDeclaration shape -> shape.GenericParameters, Choice1Of2 shape
+                            | TypeAliasDeclaration alias -> alias.GenericParameters, Choice2Of2 alias.TargetTypeKey
+                            | _ -> [], Choice2Of2 application.TemplateKey
 
-                        if genericParameters.Length <> application.ArgumentKeys.Length then
-                            None
-                        else
+                        if genericParameters.Length = application.ArgumentKeys.Length then
                             let substitution =
                                 List.zip (genericParameters |> List.map snd) application.ArgumentKeys
                                 |> Map.ofList
@@ -592,7 +808,7 @@ module Projection =
                                 Map.tryFind key substitution |> Option.defaultValue key
 
                             match shape with
-                            | Choice2Of2 target -> resolve visiting (replace target)
+                            | Choice2Of2 target -> current <- Some(replace target)
                             | Choice1Of2 shape ->
                                 let kind =
                                     match shape.Kind with
@@ -630,26 +846,162 @@ module Projection =
                                         )
                                     | other -> other
 
-                                Some
-                                    { shape with
-                                        Kind = kind
-                                        Fields =
-                                            shape.Fields
-                                            |> List.map (fun field ->
-                                                { field with
-                                                    TypeKey = replace field.TypeKey })
-                                        Cases =
-                                            shape.Cases
-                                            |> List.map (fun case' ->
-                                                { case' with
-                                                    Fields =
-                                                        case'.Fields
-                                                        |> List.map (fun field ->
-                                                            { field with
-                                                                TypeKey = replace field.TypeKey }) }) })
-                | _ -> None
+                                result <-
+                                    Some
+                                        { shape with
+                                            Kind = kind
+                                            Fields =
+                                                shape.Fields
+                                                |> List.map (fun field ->
+                                                    { field with
+                                                        TypeKey = replace field.TypeKey })
+                                            Cases =
+                                                shape.Cases
+                                                |> List.map (fun case' ->
+                                                    { case' with
+                                                        Fields =
+                                                            case'.Fields
+                                                            |> List.map (fun field ->
+                                                                { field with
+                                                                    TypeKey = replace field.TypeKey }) }) }
+                    | None -> ()
+                | _ -> ()
 
-        resolve Set.empty root
+        result
+
+    let private resolvedTypeShapeTable
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        =
+        let byKey =
+            declarations
+            |> List.map (fun value -> value.DeclarationKey, value)
+            |> Map.ofList
+
+        let applicationsByKey =
+            typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+        let cache = Dictionary<StableKey, TypeDeclarationContract option>()
+        let mutable work = 0
+
+        fun root ->
+            match cache.TryGetValue root with
+            | true, result -> result
+            | _ ->
+                let path = ResizeArray<StableKey>()
+                let visiting = HashSet<StableKey>()
+                let mutable current = Some root
+                let mutable cached = None
+                let mutable bounded = true
+
+                while current.IsSome && cached.IsNone && bounded do
+                    work <- work + 1
+
+                    if work > 1048576 then
+                        bounded <- false
+                    else
+                        let key = current.Value
+
+                        match cache.TryGetValue key with
+                        | true, result -> cached <- Some result
+                        | _ when not (visiting.Add key) -> bounded <- false
+                        | _ ->
+                            path.Add key
+
+                            match Map.tryFind key byKey, Map.tryFind key applicationsByKey with
+                            | Some { Shape = TypeAliasDeclaration alias }, _ -> current <- Some alias.TargetTypeKey
+                            | _, Some application ->
+                                current <-
+                                    Map.tryFind application.TemplateKey byKey
+                                    |> Option.bind (fun template ->
+                                        match template.Shape with
+                                        | TypeAliasDeclaration alias when
+                                            alias.GenericParameters.Length = application.ArgumentKeys.Length
+                                            ->
+                                            let substitution =
+                                                List.zip
+                                                    (alias.GenericParameters |> List.map snd)
+                                                    application.ArgumentKeys
+                                                |> Map.ofList
+
+                                            Some(
+                                                Map.tryFind alias.TargetTypeKey substitution
+                                                |> Option.defaultValue alias.TargetTypeKey
+                                            )
+                                        | _ -> None)
+                            | _ -> current <- None
+
+                let result =
+                    match cached with
+                    | Some result -> result
+                    | None when bounded -> tryResolvedTypeShapeIndexed byKey applicationsByKey root
+                    | None -> None
+
+                for key in path do
+                    cache[key] <- result
+
+                result
+
+    let internal tryResolvedTypeShape declarations typeApplications root =
+        resolvedTypeShapeTable declarations typeApplications root
+
+    let private projectedDispositionCopy
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        (fixedArrays: FixedArrayContract list)
+        root
+        =
+        let applicationsByKey =
+            typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+        let fixedArraysByKey =
+            fixedArrays |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+        let resolvedTypeShape = resolvedTypeShapeTable declarations typeApplications
+
+        let isBuiltin typeKey =
+            match BuiltinTypeIdentity.tryParseStableKey (StableKey.value typeKey) with
+            | Some(BuiltinTypeIdentity.I32 | BuiltinTypeIdentity.I64 | BuiltinTypeIdentity.U8 | BuiltinTypeIdentity.U16 | BuiltinTypeIdentity.U32 | BuiltinTypeIdentity.USize | BuiltinTypeIdentity.Bool | BuiltinTypeIdentity.Unit | BuiltinTypeIdentity.StringView | BuiltinTypeIdentity.AllocError | BuiltinTypeIdentity.CVoid | BuiltinTypeIdentity.CChar | BuiltinTypeIdentity.CSChar | BuiltinTypeIdentity.CUChar | BuiltinTypeIdentity.CShort | BuiltinTypeIdentity.CUShort | BuiltinTypeIdentity.CInt | BuiltinTypeIdentity.CUInt | BuiltinTypeIdentity.CLong | BuiltinTypeIdentity.CULong | BuiltinTypeIdentity.CLongLong | BuiltinTypeIdentity.CULongLong | BuiltinTypeIdentity.CSize | BuiltinTypeIdentity.CSSize | BuiltinTypeIdentity.CFloat | BuiltinTypeIdentity.CDouble | BuiltinTypeIdentity.CWChar | BuiltinTypeIdentity.CBool) ->
+                true
+            | _ -> false
+
+        let aggregate (shape: TypeDeclarationContract) =
+            let representation =
+                match shape.Kind with
+                | OpaqueContract typeKey -> [ typeKey ]
+                | _ -> []
+
+            DispositionAggregate(
+                shape.MoveOnlyRoot,
+                shape.MustDropRoot,
+                representation
+                @ (shape.Fields |> List.map _.TypeKey)
+                @ (shape.Cases |> List.collect (fun case' -> case'.Fields |> List.map _.TypeKey))
+            )
+
+        let shape typeKey =
+            match Map.tryFind typeKey applicationsByKey, Map.tryFind typeKey fixedArraysByKey with
+            | Some application, _ ->
+                match BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey) with
+                | Some(Box | List | OwnedArray) -> Some DispositionStorageOwner
+                | Some SmallList ->
+                    application.ArgumentKeys
+                    |> List.tryHead
+                    |> Option.map (fun payload -> DispositionAggregate(false, false, [ payload ]))
+                | _ -> resolvedTypeShape typeKey |> Option.map aggregate
+            | _, Some array -> Some(DispositionFixedArray(array.Length, array.ElementTypeKey))
+            | _ -> resolvedTypeShape typeKey |> Option.map aggregate
+
+        OwnershipObligations.isDispositionCopy isBuiltin shape root
+
+    let private validDispositionCategory isType isInfallibleFunction isTakeCallable allowUnknown parameterType =
+        function
+        | ReturnedContract -> true
+        | TransferredContract key -> isType key || allowUnknown
+        | DischargedContract key
+        | CommittedContract key -> isInfallibleFunction key || allowUnknown
+        | InvokedContract key
+        | EnvironmentDischargedContract key -> key = parameterType && (isTakeCallable key || allowUnknown)
 
     let private verifySemanticIndex
         hasRelation
@@ -669,18 +1021,75 @@ module Projection =
         let fixedArrayKeys = fixedArrays |> List.map _.TypeKey |> Set.ofList
         let conformanceKeys = conformances |> List.map _.ConformanceKey |> Set.ofList
 
+        let byKey =
+            declarations
+            |> List.map (fun value -> value.DeclarationKey, value)
+            |> Map.ofList
+
+        let applicationsByKey: Map<StableKey, TypeApplicationContract> =
+            typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+
+        let typeOwnerKeys =
+            Set.union
+                (declarations
+                 |> List.choose (fun declaration ->
+                     match declaration.Shape with
+                     | TypeDeclaration _ -> Some declaration.DeclarationKey
+                     | _ -> None)
+                 |> Set.ofList)
+                applicationKeys
+
+        let memberOwnerKeys =
+            Set.unionMany
+                [ declarations
+                  |> List.choose (fun declaration ->
+                      match declaration.Shape with
+                      | TypeDeclaration _
+                      | InterfaceDeclaration _ -> Some declaration.DeclarationKey
+                      | _ -> None)
+                  |> Set.ofList
+                  applicationKeys
+                  conformanceKeys ]
+
         let conformancesByKey =
             conformances
             |> List.map (fun value -> value.ConformanceKey, value)
             |> Map.ofList
 
-        let rec cyclicParent visiting key =
-            if Set.contains key visiting then
-                true
-            else
-                Map.tryFind key conformancesByKey
-                |> Option.bind _.ParentConformanceKey
-                |> Option.exists (cyclicParent (Set.add key visiting))
+        let cyclicParent =
+            let states = Dictionary<StableKey, byte>()
+            let mutable cyclic = false
+            let mutable work = 0
+
+            for conformance in conformances do
+                if not cyclic && not (states.ContainsKey conformance.ConformanceKey) then
+                    let path = ResizeArray<StableKey>()
+                    let mutable current = Some conformance.ConformanceKey
+
+                    while current.IsSome && not cyclic do
+                        work <- work + 1
+
+                        if work > 65536 then
+                            cyclic <- true
+                        else
+                            let key = current.Value
+
+                            match states.TryGetValue key with
+                            | true, 1uy -> cyclic <- true
+                            | true, _ -> current <- None
+                            | _ ->
+                                states[key] <- 1uy
+                                path.Add key
+
+                                current <-
+                                    Map.tryFind key conformancesByKey
+                                    |> Option.bind _.ParentConformanceKey
+                                    |> Option.filter conformancesByKey.ContainsKey
+
+                    for key in path do
+                        states[key] <- 2uy
+
+            cyclic
 
         let invalidParent conformance =
             conformance.ParentConformanceKey
@@ -715,24 +1124,19 @@ module Projection =
                |> List.exists (fun conformance ->
                    hasDuplicate fst conformance.AssociatedItems
                    || hasDuplicate fst conformance.MemberBindings
-                   || invalidParent conformance
-                   || cyclicParent Set.empty conformance.ConformanceKey)
+                   || invalidParent conformance)
+            || cyclicParent
 
-        let byKey =
-            declarations
-            |> List.map (fun value -> value.DeclarationKey, value)
-            |> Map.ofList
-
-        let applicationsByKey: Map<StableKey, TypeApplicationContract> =
-            typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
-
-        let resolvedTypeShape visiting typeKey =
-            tryResolvedTypeShape declarations typeApplications typeKey
+        let resolvedTypeShapes = resolvedTypeShapeTable declarations typeApplications
+        let resolvedTypeShape _ typeKey = resolvedTypeShapes typeKey
 
         let fixedArraysByKey: Map<StableKey, FixedArrayContract> =
             fixedArrays
             |> List.map (fun (value: FixedArrayContract) -> value.TypeKey, value)
             |> Map.ofList
+
+        let dispositionCopy =
+            projectedDispositionCopy declarations typeApplications fixedArrays
 
         let constructorParameterArities =
             declarations |> List.collect _.ConstructorParameters |> Map.ofList
@@ -751,7 +1155,8 @@ module Projection =
             Regex.IsMatch(value, "^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.CultureInvariant)
 
         let builtinType key =
-            BuiltinTypeIdentity.tryParseStableKey (StableKey.value key) |> Option.isSome
+            BuiltinTypeIdentity.tryParseStableKey (StableKey.value key)
+            |> Option.exists (BuiltinTypeIdentity.arity >> (=) 0)
 
         let concreteType key =
             builtinType key
@@ -762,24 +1167,28 @@ module Projection =
                | Some { Shape = TypeDeclaration _ } -> true
                | _ -> false
 
+        let declaredGenericKeys =
+            Set.union
+                (declarations
+                 |> List.collect (fun declaration ->
+                     match declaration.Shape with
+                     | TypeDeclaration type' -> type'.GenericParameters |> List.map snd
+                     | TypeAliasDeclaration alias -> alias.GenericParameters |> List.map snd
+                     | FunctionDeclaration function' -> function'.GenericParameters |> List.map snd
+                     | InterfaceDeclaration interface' ->
+                         [ yield interface'.SelfTypeKey
+                           yield! interface'.GenericParameters |> List.map snd
+                           yield! interface'.AssociatedTypes |> List.map (fun (_, item, _) -> item)
+                           yield!
+                               interface'.Methods
+                               |> List.collect (fun method' -> method'.GenericParameters |> List.map snd) ])
+                 |> Set.ofList)
+                (conformances |> List.collect _.GenericParameters |> Set.ofList)
+
         let declaredType key =
             concreteType key
             || (not (Map.containsKey key constructorParameterArities)
-                && ((declarations
-                     |> List.exists (fun declaration ->
-                         match declaration.Shape with
-                         | TypeDeclaration type' -> type'.GenericParameters |> List.exists (snd >> (=) key)
-                         | TypeAliasDeclaration alias -> alias.GenericParameters |> List.exists (snd >> (=) key)
-                         | FunctionDeclaration function' -> function'.GenericParameters |> List.exists (snd >> (=) key)
-                         | InterfaceDeclaration interface' ->
-                             interface'.SelfTypeKey = key
-                             || (interface'.GenericParameters |> List.exists (snd >> (=) key))
-                             || (interface'.AssociatedTypes |> List.exists (fun (_, item, _) -> item = key))
-                             || (interface'.Methods
-                                 |> List.exists (fun method' ->
-                                     method'.GenericParameters |> List.exists (snd >> (=) key)))))
-                    || (conformances
-                        |> List.exists (fun conformance -> conformance.GenericParameters |> List.contains key))))
+                && declaredGenericKeys.Contains key)
 
         let genericParameter (declaration: DeclarationContract) key =
             match declaration.Shape with
@@ -833,8 +1242,10 @@ module Projection =
                         validType declaration argument || genericParameter declaration argument))
 
         let validParameter declaration (parameter: ParameterContract) =
-            let allocatorKey = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Allocator
-            let allocator = StableKey.value parameter.TypeKey = allocatorKey
+            let builtin key =
+                BuiltinTypeIdentity.tryParseStableKey (StableKey.value key)
+
+            let allocator = builtin parameter.TypeKey = Some BuiltinTypeIdentity.Allocator
 
             let constrainedAllocator =
                 match declaration.Shape with
@@ -842,7 +1253,7 @@ module Projection =
                     function'.Constraints
                     |> List.exists (fun constraint' ->
                         constraint'.SubjectTypeKey = parameter.TypeKey
-                        && StableKey.value constraint'.InterfaceKey = allocatorKey
+                        && builtin constraint'.InterfaceKey = Some BuiltinTypeIdentity.Allocator
                         && constraint'.ArgumentTypeKeys.IsEmpty)
                 | _ -> false
 
@@ -860,19 +1271,24 @@ module Projection =
             |> fun count -> count <= 1
 
         let validAccessSummary hasReceiver (parameters: ParameterContract list) accesses =
+            let parameterArray = List.toArray parameters
+
             let mode place =
                 match place.Root with
-                | ReceiverRoot when hasReceiver -> parameters |> List.tryHead |> Option.map _.Mode
+                | ReceiverRoot when hasReceiver && parameterArray.Length > 0 -> Some parameterArray[0].Mode
                 | ParameterRoot index ->
-                    parameters
-                    |> List.tryItem (index + if hasReceiver then 1 else 0)
-                    |> Option.map _.Mode
+                    let index = index + if hasReceiver then 1 else 0
+
+                    if index >= 0 && index < parameterArray.Length then
+                        Some parameterArray[index].Mode
+                    else
+                        None
                 | _ -> None
 
             accesses = (accesses |> AccessSummary.create |> AccessSummary.accesses)
-            && validBoundaryPlacePaths
-                declarations
-                typeApplications
+            && validBoundaryPlacePathsIndexed
+                byKey
+                applicationsByKey
                 hasReceiver
                 parameters
                 (accesses |> List.map _.Target)
@@ -889,14 +1305,14 @@ module Projection =
                     | _ -> false))
 
         let validConstant typeKey value =
-            match StableKey.value typeKey, value with
-            | "buk.builtin/i32", Int32ConstantContract _
-            | "buk.builtin/usize", UnsignedConstantContract _
-            | "buk.builtin/bool", BooleanConstantContract _
-            | "buk.builtin/Unit", UnitConstantContract -> true
-            | "buk.builtin/u8", UnsignedConstantContract value -> value <= uint64 Byte.MaxValue
-            | "buk.builtin/u16", UnsignedConstantContract value -> value <= uint64 UInt16.MaxValue
-            | "buk.builtin/u32", UnsignedConstantContract value -> value <= uint64 UInt32.MaxValue
+            match BuiltinTypeIdentity.tryParseStableKey (StableKey.value typeKey), value with
+            | Some BuiltinTypeIdentity.I32, Int32ConstantContract _
+            | Some BuiltinTypeIdentity.USize, UnsignedConstantContract _
+            | Some BuiltinTypeIdentity.Bool, BooleanConstantContract _
+            | Some BuiltinTypeIdentity.Unit, UnitConstantContract -> true
+            | Some BuiltinTypeIdentity.U8, UnsignedConstantContract value -> value <= uint64 Byte.MaxValue
+            | Some BuiltinTypeIdentity.U16, UnsignedConstantContract value -> value <= uint64 UInt16.MaxValue
+            | Some BuiltinTypeIdentity.U32, UnsignedConstantContract value -> value <= uint64 UInt32.MaxValue
             | _ -> false
 
         let validDispositions
@@ -908,44 +1324,42 @@ module Projection =
             let takeIndices =
                 parameters
                 |> List.indexed
-                |> List.choose (fun (index, parameter) -> if parameter.Mode = Take then Some index else None)
+                |> List.choose (fun (index, parameter) ->
+                    if parameter.Mode = Take && not (dispositionCopy parameter.TypeKey) then
+                        Some index
+                    else
+                        None)
 
             let validDisposition parameterType =
-                function
-                | ReturnedContract -> true
-                | TransferredContract key -> validType declaration key || declaration.GenericCapsule.IsSome
-                | InvokedContract key ->
-                    key = parameterType
-                    && (validType declaration key || declaration.GenericCapsule.IsSome)
-                | EnvironmentDischargedContract key ->
-                    key = parameterType
-                    && ((Map.tryFind key byKey
-                         |> Option.exists (fun target ->
-                             match target.Shape with
-                             | TypeDeclaration { Kind = CallableTypeContract(_,
-                                                                             _,
-                                                                             _,
-                                                                             _,
-                                                                             _,
-                                                                             _,
-                                                                             _,
-                                                                             Take,
-                                                                             _,
-                                                                             _,
-                                                                             _,
-                                                                             _,
-                                                                             _,
-                                                                             _) } -> true
-                             | _ -> false))
-                        || declaration.GenericCapsule.IsSome)
-                | DischargedContract key
-                | CommittedContract key ->
-                    (Map.tryFind key byKey
-                     |> Option.exists (fun target ->
-                         match target.Shape with
-                         | FunctionDeclaration target -> target.FailureType.IsNone
-                         | _ -> false))
-                    || declaration.GenericCapsule.IsSome
+                validDispositionCategory
+                    (validType declaration)
+                    (fun key ->
+                        Map.tryFind key byKey
+                        |> Option.exists (fun target ->
+                            match target.Shape with
+                            | FunctionDeclaration function' -> function'.FailureType.IsNone
+                            | _ -> false))
+                    (fun key ->
+                        Map.tryFind key byKey
+                        |> Option.exists (fun target ->
+                            match target.Shape with
+                            | TypeDeclaration { Kind = CallableTypeContract(_,
+                                                                            _,
+                                                                            _,
+                                                                            _,
+                                                                            _,
+                                                                            _,
+                                                                            _,
+                                                                            Take,
+                                                                            _,
+                                                                            _,
+                                                                            _,
+                                                                            _,
+                                                                            _,
+                                                                            _) } -> true
+                            | _ -> false))
+                    declaration.GenericCapsule.IsSome
+                    parameterType
 
             (if failureType.IsSome then
                  rows |> List.map fst = takeIndices
@@ -959,17 +1373,67 @@ module Projection =
                     && dispositions = (dispositions |> List.distinct |> List.sort)
                     && (dispositions |> List.forall (validDisposition parameters[index].TypeKey))))
 
+        let validAuthenticatedTypeShape (declaration: DeclarationContract) (type': TypeDeclarationContract) =
+            match AuthenticatedTypeIdentity.tryStableKey (StableKey.value declaration.DeclarationKey) with
+            | None -> true
+            | Some identity ->
+                let expected = AuthenticatedTypeIdentity.shape identity
+                let parameters = type'.GenericParameters |> List.map snd
+
+                let parameter index = parameters |> List.tryItem index
+
+                let fields =
+                    type'.Fields
+                    |> List.map (fun field ->
+                        expected.Fields
+                        |> List.tryFindIndex (fst >> (=) field.Name)
+                        |> Option.bind (fun fieldIndex ->
+                            let _, parameterIndex = expected.Fields[fieldIndex]
+
+                            parameter parameterIndex
+                            |> Option.filter ((=) field.TypeKey)
+                            |> Option.map (fun _ -> field.Name)))
+
+                let cases =
+                    type'.Cases
+                    |> List.map (fun case' ->
+                        expected.Cases
+                        |> List.tryFind (fst >> (=) case'.Name)
+                        |> Option.bind (fun (_, parameterIndexes) ->
+                            if case'.Fields.Length <> parameterIndexes.Length then
+                                None
+                            else
+                                List.zip case'.Fields parameterIndexes
+                                |> List.forall (fun (field, parameterIndex) ->
+                                    parameter parameterIndex = Some field.TypeKey)
+                                |> fun valid -> if valid then Some case'.Name else None))
+
+                type'.GenericParameters |> List.map fst = expected.GenericParameters
+                && (match expected.Kind, type'.Kind with
+                    | AuthenticatedStruct, StructContract
+                    | AuthenticatedUnion, UnionContract
+                    | AuthenticatedEnum, EnumContract -> true
+                    | _ -> false)
+                && type'.Representation.IsNone
+                && not type'.MoveOnlyRoot
+                && not type'.MustDropRoot
+                && not type'.NoSendRoot
+                && not type'.NoSuspendRoot
+                && fields = (expected.Fields |> List.map (fst >> Some))
+                && cases = (expected.Cases |> List.map (fst >> Some))
+
         let shapeProblem (declaration: DeclarationContract) =
             match declaration.Shape with
             | TypeDeclaration type' ->
                 if
-                    type'.Fields
-                    |> List.exists (fun field ->
-                        (not (validName field.Name)
-                         && (match type'.Kind with
-                             | TupleContract _ -> false
-                             | _ -> true))
-                        || not (validType declaration field.TypeKey))
+                    not (validAuthenticatedTypeShape declaration type')
+                    || type'.Fields
+                       |> List.exists (fun field ->
+                           (not (validName field.Name)
+                            && (match type'.Kind with
+                                | TupleContract _ -> false
+                                | _ -> true))
+                           || not (validType declaration field.TypeKey))
                     || type'.Cases
                        |> List.exists (fun case ->
                            not (validName case.Name)
@@ -1037,7 +1501,7 @@ module Projection =
                     None
             | FunctionDeclaration function' ->
                 let cleanupOwner =
-                    tryExactProjectedTypeOwner declarations typeApplications declaration
+                    tryExactProjectedOwner typeOwnerKeys declaration
                     |> Option.bind (fun owner ->
                         match Map.tryFind owner byKey, Map.tryFind owner applicationsByKey with
                         | Some { Shape = TypeDeclaration { MustDropRoot = true } }, _ -> Some owner
@@ -1045,10 +1509,11 @@ module Projection =
                             match Map.tryFind application.TemplateKey byKey with
                             | Some { Shape = TypeDeclaration { MustDropRoot = true } } -> Some owner
                             | _ when
-                                StableKey.value application.TemplateKey = BuiltinTypeIdentity.stableKey
-                                    BuiltinTypeIdentity.Shared
-                                || StableKey.value application.TemplateKey = BuiltinTypeIdentity.stableKey
-                                    BuiltinTypeIdentity.Weak
+                                match
+                                    BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey)
+                                with
+                                | Some(BuiltinTypeIdentity.Shared | BuiltinTypeIdentity.Weak) -> true
+                                | _ -> false
                                 ->
                                 Some owner
                             | _ -> None
@@ -1071,7 +1536,8 @@ module Projection =
                         && (cleanupOwner
                             |> Option.exists (fun owner ->
                                 owner = function'.Parameters.Head.TypeKey || declaration.GenericCapsule.IsSome))
-                        && StableKey.value function'.ResultType = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Unit
+                        && BuiltinTypeIdentity.tryParseStableKey (StableKey.value function'.ResultType) = Some
+                            BuiltinTypeIdentity.Unit
                         && function'.FailureType.IsNone
                         && function'.NoAlloc
                         && not function'.MayPanic
@@ -1091,9 +1557,7 @@ module Projection =
                         && CompilerPrimitiveContract.validSuspendExecution
                             (BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.I32)
                             { GenericArity = function'.GenericParameters.Length
-                              OwnerType =
-                                tryExactProjectedTypeOwner declarations typeApplications declaration
-                                |> Option.map StableKey.value
+                              OwnerType = tryExactProjectedOwner typeOwnerKeys declaration |> Option.map StableKey.value
                               IsCleanup = function'.IsCleanup
                               HasReceiver = function'.HasReceiver
                               UnsafeCallerObligation = function'.UnsafeCallerObligation
@@ -1122,179 +1586,10 @@ module Projection =
                                 declaration.CodeSymbol.IsSome
                                 || (declaration.GenericCapsule.IsSome
                                     && additionalCallables.Contains declaration.DeclarationKey) }
-                    | Some DriveExecution when
-                        declaration.GenericCapsule.IsSome
-                        && not (additionalCallables.Contains declaration.DeclarationKey)
-                        ->
-                        true
-                    | Some DriveExecution ->
-                        let execution =
-                            function
-                            | DirectContract -> Direct
-                            | SelectableContract -> Selectable
-                            | SuspendingContract -> Suspending
-
-                        let callable typeKey =
-                            resolvedTypeShape Set.empty typeKey
-                            |> Option.bind (fun shape ->
-                                match shape.Kind, shape.Fields, shape.Cases with
-                                | CallableTypeContract(unsafeCallerObligation,
-                                                       scoped,
-                                                       escaping,
-                                                       noAlloc,
-                                                       nonBlocking,
-                                                       noPanic,
-                                                       noTrap,
-                                                       invocation,
-                                                       modes,
-                                                       parameters,
-                                                       result,
-                                                       failure,
-                                                       callableExecution,
-                                                       effects),
-                                  [],
-                                  [] ->
-                                    Some
-                                        { UnsafeCallerObligation = unsafeCallerObligation
-                                          Scoped = scoped
-                                          Escaping = escaping
-                                          NoAlloc = noAlloc
-                                          NonBlocking = nonBlocking
-                                          Effects = effects.Domains |> Set.ofList
-                                          Blocking = effects.Blocking
-                                          NoPanic = noPanic
-                                          NoTrap = noTrap
-                                          Invocation = invocation
-                                          ParameterModes = modes
-                                          ParameterTypes = parameters
-                                          ResultType = result
-                                          FailureType = failure
-                                          Execution = execution callableExecution }
-                                | _ -> None)
-
-                        let opaque typeKey =
-                            resolvedTypeShape Set.empty typeKey
-                            |> Option.bind (fun shape ->
-                                match shape.Kind, shape.Cases with
-                                | OpaqueContract representation, [] ->
-                                    Some(representation, shape.Fields |> List.map _.TypeKey)
-                                | _ -> None)
-
-                        let fields typeKey kind =
-                            resolvedTypeShape Set.empty typeKey
-                            |> Option.bind (fun shape ->
-                                if shape.Kind = kind && shape.Cases.IsEmpty then
-                                    Some(shape.Fields |> List.map _.TypeKey)
-                                else
-                                    None)
-
-                        let cases typeKey kind =
-                            resolvedTypeShape Set.empty typeKey
-                            |> Option.bind (fun shape ->
-                                if shape.Kind = kind && shape.Fields.IsEmpty then
-                                    Some(shape.Cases |> List.map (fun case' -> case'.Fields |> List.map _.TypeKey))
-                                else
-                                    None)
-
-                        let callableIdentity (contract: DriveExecutionCallableContract<StableKey>) =
-                            { UnsafeCallerObligation = contract.UnsafeCallerObligation
-                              Scoped = contract.Scoped
-                              Escaping = contract.Escaping
-                              NoAlloc = contract.NoAlloc
-                              NonBlocking = contract.NonBlocking
-                              Effects = contract.Effects
-                              Blocking = contract.Blocking
-                              NoPanic = contract.NoPanic
-                              NoTrap = contract.NoTrap
-                              Invocation = contract.Invocation
-                              ParameterModes = contract.ParameterModes
-                              ParameterTypes = contract.ParameterTypes |> List.map StableKey.value
-                              ResultType = StableKey.value contract.ResultType
-                              FailureType = contract.FailureType |> Option.map StableKey.value
-                              Execution = contract.Execution }
-
-                        match function'.Parameters, function'.FailureType with
-                        | [ config; runtime; body; discharge; _ ], Some failure ->
-                            let configRepresentation, configFields =
-                                opaque config.TypeKey |> Option.map fst, opaque config.TypeKey |> Option.map snd
-
-                            let runtimeRepresentation, runtimeFields =
-                                opaque runtime.TypeKey |> Option.map fst, opaque runtime.TypeKey |> Option.map snd
-
-                            let failureCases = cases failure UnionContract
-
-                            let capacityCases =
-                                failureCases
-                                |> Option.bind (List.tryItem 2)
-                                |> Option.bind List.tryHead
-                                |> Option.bind (fun capacity -> cases capacity EnumContract)
-
-                            let structural =
-                                { Header =
-                                    { GenericArity = function'.GenericParameters.Length
-                                      OwnerType =
-                                        tryExactProjectedTypeOwner declarations typeApplications declaration
-                                        |> Option.map StableKey.value
-                                      IsCleanup = function'.IsCleanup
-                                      HasReceiver = function'.HasReceiver
-                                      UnsafeCallerObligation = function'.UnsafeCallerObligation
-                                      CExported = function'.CExported
-                                      ParameterRoles = function'.Parameters |> List.map _.Role
-                                      ParameterModes = function'.Parameters |> List.map _.Mode
-                                      ParameterTypes = function'.Parameters |> List.map (_.TypeKey >> StableKey.value)
-                                      ResultType = StableKey.value function'.ResultType
-                                      FailureType = function'.FailureType |> Option.map StableKey.value
-                                      Pure = function'.Pure
-                                      NoAlloc = function'.NoAlloc
-                                      NonBlocking = function'.NonBlocking
-                                      Effects = function'.Effects.Domains |> Set.ofList
-                                      Blocking = function'.Effects.Blocking
-                                      ActualExecution = execution function'.ActualExecution
-                                      PublishedExecution = execution function'.Execution
-                                      HasBody =
-                                        declaration.CodeSymbol.IsSome
-                                        || (declaration.GenericCapsule.IsSome
-                                            && additionalCallables.Contains declaration.DeclarationKey) }
-                                  AllocatorIdentity = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Allocator
-                                  AllocErrorIdentity = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.AllocError
-                                  I32Identity = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.I32
-                                  USizeIdentity = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.USize
-                                  UnitIdentity = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Unit
-                                  ConfigRepresentation = configRepresentation |> Option.map StableKey.value
-                                  ConfigFields = configFields |> Option.map (List.map StableKey.value)
-                                  ConfigStorageFields =
-                                    configRepresentation
-                                    |> Option.bind (fun storage -> fields storage StructContract)
-                                    |> Option.map (List.map StableKey.value)
-                                  RuntimeRepresentation = runtimeRepresentation |> Option.map StableKey.value
-                                  RuntimeFields = runtimeFields |> Option.map (List.map StableKey.value)
-                                  FailureCasePayloads = failureCases |> Option.map (List.map (List.map StableKey.value))
-                                  CapacityCasePayloads =
-                                    capacityCases |> Option.map (List.map (List.map StableKey.value))
-                                  BodyCallable = callable body.TypeKey |> Option.map callableIdentity
-                                  DischargeCallable = callable discharge.TypeKey |> Option.map callableIdentity
-                                  InvokedFailureParameterType =
-                                    match function'.TakeFailureDispositions with
-                                    | [ 2, [ InvokedContract typeKey ] ] -> Some(StableKey.value typeKey)
-                                    | _ -> None
-                                  BodyExecutionValid =
-                                    callable body.TypeKey |> Option.exists (_.Execution >> (=) Selectable) }
-
-                            let valid =
-                                declaration.GenericCapsule.IsSome
-                                && function'.Ffi.IsNone
-                                && function'.ConcurrencyPrimitive.IsNone
-                                && function'.RuntimeLinkRole.IsNone
-                                && function'.MayPanic
-                                && function'.MayTrap
-                                && CompilerPrimitiveContract.validDriveExecutionStructure structural
-
-                            valid
-                        | _ -> false
 
                 let concurrencyPrimitiveValid =
                     let memberDeclaration =
-                        hasExactProjectedTypeOwner declarations typeApplications declaration
+                        tryExactProjectedOwner typeOwnerKeys declaration |> Option.isSome
 
                     let receiver mode =
                         memberDeclaration
@@ -1311,7 +1606,7 @@ module Projection =
 
                     match function'.ConcurrencyPrimitive with
                     | None -> true
-                    | Some RuntimeHostRun ->
+                    | Some RuntimeHostEntry ->
                         common
                         && memberDeclaration
                         && not function'.HasReceiver
@@ -1335,11 +1630,10 @@ module Projection =
                         && receiver Take
                         && function'.Parameters.Length = 1
                         && (not function'.IsCleanup
-                            || (StableKey.value function'.ResultType = BuiltinTypeIdentity.stableKey
+                            || (BuiltinTypeIdentity.tryParseStableKey (StableKey.value function'.ResultType) = Some
                                     BuiltinTypeIdentity.Unit
                                 && function'.FailureType.IsNone))
-                    | Some NativeThreadSpawn
-                    | Some NativeThreadScope ->
+                    | Some NativeThreadSpawn ->
                         common
                         && memberDeclaration
                         && not function'.HasReceiver
@@ -1348,12 +1642,13 @@ module Projection =
                     | Some NativeThreadScopeSpawn -> common && receiver Change && not function'.IsCleanup
 
                 let generativeValid =
-                    let owner = tryExactProjectedTypeOwner declarations typeApplications declaration
+                    let owner = tryExactProjectedOwner typeOwnerKeys declaration
 
                     validProjectedGenerativeContract
                         declarations
                         typeApplications
                         fixedArrays
+                        None
                         declaration.ConstructorParameters
                         owner
                         (function'.GenericParameters |> List.map snd)
@@ -1392,7 +1687,8 @@ module Projection =
                     | Some NativeThreadJoinSupport ->
                         common
                         && (function'.Parameters |> List.map _.Mode) = [ Take ]
-                        && StableKey.value function'.ResultType = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Bool
+                        && BuiltinTypeIdentity.tryParseStableKey (StableKey.value function'.ResultType) = Some
+                            BuiltinTypeIdentity.Bool
 
                 if
                     not (validType declaration function'.ResultType)
@@ -1411,9 +1707,9 @@ module Projection =
                     || not (validEffectContract function'.NonBlocking function'.Effects)
                     || not (validAccessSummary function'.HasReceiver function'.Parameters function'.Accesses)
                     || not (
-                        validLockOrderPaths
-                            declarations
-                            typeApplications
+                        validLockOrderPathsIndexed
+                            byKey
+                            applicationsByKey
                             function'.HasReceiver
                             function'.Parameters
                             function'.LockOrder
@@ -1430,6 +1726,10 @@ module Projection =
                     Some "generic callable has a native symbol"
                 elif
                     declaration.GenericCapsule.IsNone
+                    && not (
+                        additionalCallables.Contains declaration.DeclarationKey
+                        && declaration.CodeSymbol.IsNone
+                    )
                     && (match function'.CExported, function'.Ffi, declaration.CodeSymbol with
                         | true, None, Some symbol -> symbol <> declaration.Name
                         | true, _, _ -> true
@@ -1478,7 +1778,7 @@ module Projection =
                             && method'.Parameters.Head.Role = Ordinary
                             && method'.Parameters.Head.Mode = Take
                             && method'.Parameters.Head.TypeKey = payload
-                            && StableKey.value method'.ResultType = BuiltinTypeIdentity.stableKey
+                            && BuiltinTypeIdentity.tryParseStableKey (StableKey.value method'.ResultType) = Some
                                 BuiltinTypeIdentity.Unit
                             && method'.FailureType.IsNone
                             && method'.NoAlloc
@@ -1571,7 +1871,7 @@ module Projection =
                     | FunctionDeclaration _ when
                         (StableKey.value declaration.DeclarationKey).Contains("/member/", StringComparison.Ordinal)
                         ->
-                        not (hasExactProjectedMemberIdentity declarations typeApplications conformances declaration)
+                        tryExactProjectedOwner memberOwnerKeys declaration |> Option.isNone
                     | _ -> false
                 then
                     Some "function member identity does not match its exact owner and name"
@@ -1707,26 +2007,9 @@ module Projection =
             typeApplications
             |> List.tryPick (fun (application: TypeApplicationContract) ->
                 let parameterKinds =
-                    match StableKey.value application.TemplateKey with
-                    | "buk.builtin/Atomic"
-                    | "buk.builtin/Box"
-                    | "buk.builtin/View"
-                    | "buk.builtin/MutView"
-                    | "buk.builtin/Span"
-                    | "buk.builtin/MutableSpan"
-                    | "buk.builtin/List"
-                    | "buk.builtin/SmallListIterator"
-                    | "buk.builtin/OwnedArray"
-                    | "buk.builtin/Ptr"
-                    | "buk.builtin/MutPtr"
-                    | "buk.builtin/NullablePtr"
-                    | "buk.builtin/NullableMutPtr"
-                    | "buk.builtin/Out"
-                    | "buk.builtin/OutPtr"
-                    | "buk.builtin/Uninit"
-                    | "buk.builtin/Shared"
-                    | "buk.builtin/Weak" -> Some [ None ]
-                    | "buk.builtin/SmallList" -> Some [ None; None ]
+                    match BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey) with
+                    | Some identity when BuiltinTypeIdentity.arity identity > 0 ->
+                        Some(List.replicate (BuiltinTypeIdentity.arity identity) None)
                     | _ ->
                         match Map.tryFind application.TemplateKey constructorParameterArities with
                         | Some arity -> Some(List.replicate arity None)
@@ -1805,6 +2088,24 @@ module Projection =
                 else
                     None)
 
+        let mutable conformanceMatchWork = 0
+
+        let chargeConformanceMatch () =
+            conformanceMatchWork <- conformanceMatchWork + 1
+
+            if conformanceMatchWork > 1048576 then
+                invalidOp "BND001 projection conformance matching exceeds the admitted work budget"
+
+        let conformanceMatchChildren expected found =
+            match Map.tryFind expected applicationsByKey, Map.tryFind found applicationsByKey with
+            | Some left, Some right when
+                left.TemplateKey = right.TemplateKey
+                && left.HoleIndexes = right.HoleIndexes
+                && left.ArgumentKeys.Length = right.ArgumentKeys.Length
+                ->
+                Some(List.zip left.ArgumentKeys right.ArgumentKeys)
+            | _ -> None
+
         let conformanceBindings (general: ConformanceContract) (specific: ConformanceContract) =
             if
                 general.InterfaceKey <> specific.InterfaceKey
@@ -1814,37 +2115,12 @@ module Projection =
             else
                 let parameters = general.GenericParameters |> Set.ofList
 
-                let rec matchType visiting bindings expected found =
-                    if parameters.Contains expected then
-                        match Map.tryFind expected bindings with
-                        | Some bound when bound = found -> Some bindings
-                        | Some _ -> None
-                        | None -> Some(Map.add expected found bindings)
-                    elif expected = found || Set.contains (expected, found) visiting then
-                        Some bindings
-                    else
-                        match Map.tryFind expected applicationsByKey, Map.tryFind found applicationsByKey with
-                        | Some left, Some right when
-                            left.TemplateKey = right.TemplateKey
-                            && left.HoleIndexes = right.HoleIndexes
-                            && left.ArgumentKeys.Length = right.ArgumentKeys.Length
-                            ->
-                            List.zip left.ArgumentKeys right.ArgumentKeys
-                            |> List.fold
-                                (fun state (left, right) ->
-                                    state
-                                    |> Option.bind (fun current ->
-                                        matchType (Set.add (expected, found) visiting) current left right))
-                                (Some bindings)
-                        | _ -> None
-
-                matchType Set.empty Map.empty general.TargetTypeKey specific.TargetTypeKey
-                |> Option.bind (fun bindings ->
-                    List.zip general.InterfaceArguments specific.InterfaceArguments
-                    |> List.fold
-                        (fun state (left, right) ->
-                            state |> Option.bind (fun current -> matchType Set.empty current left right))
-                        (Some bindings))
+                SemanticTypeGraph.tryMatchPairs
+                    chargeConformanceMatch
+                    parameters
+                    conformanceMatchChildren
+                    ((general.TargetTypeKey, specific.TargetTypeKey)
+                     :: List.zip general.InterfaceArguments specific.InterfaceArguments)
 
         let conformanceSubsumes general specific =
             conformanceBindings general specific |> Option.isSome
@@ -1901,45 +2177,49 @@ module Projection =
                 let variables =
                     Set.union (left.GenericParameters |> Set.ofList) (right.GenericParameters |> Set.ofList)
 
-                let rec unify visiting bindings left right =
-                    let rec resolve seen key =
-                        match Map.tryFind key bindings with
-                        | Some next when not (Set.contains key seen) -> resolve (Set.add key seen) next
-                        | _ -> key
+                let pending = Stack<StableKey * StableKey>()
+                let visited = HashSet<StableKey * StableKey>()
+                let mutable bindings = Map.empty
+                let mutable matched = true
 
-                    let left = resolve Set.empty left
-                    let right = resolve Set.empty right
+                let resolve root =
+                    let seen = HashSet<StableKey>()
+                    let mutable current = root
+                    let mutable following = true
 
-                    if left = right || Set.contains (left, right) visiting then
-                        Some bindings
+                    while following && seen.Add current do
+                        chargeConformanceMatch ()
+
+                        match Map.tryFind current bindings with
+                        | Some next -> current <- next
+                        | None -> following <- false
+
+                    current
+
+                pending.Push(left.TargetTypeKey, right.TargetTypeKey)
+
+                for pair in List.zip left.InterfaceArguments right.InterfaceArguments |> List.rev do
+                    pending.Push pair
+
+                while matched && pending.Count > 0 do
+                    chargeConformanceMatch ()
+                    let left, right = pending.Pop()
+                    let left, right = resolve left, resolve right
+
+                    if left = right || not (visited.Add((left, right))) then
+                        ()
                     elif variables.Contains left then
-                        Some(Map.add left right bindings)
+                        bindings <- Map.add left right bindings
                     elif variables.Contains right then
-                        Some(Map.add right left bindings)
+                        bindings <- Map.add right left bindings
                     else
-                        match Map.tryFind left applicationsByKey, Map.tryFind right applicationsByKey with
-                        | Some leftApplication, Some rightApplication when
-                            leftApplication.TemplateKey = rightApplication.TemplateKey
-                            && leftApplication.HoleIndexes = rightApplication.HoleIndexes
-                            && leftApplication.ArgumentKeys.Length = rightApplication.ArgumentKeys.Length
-                            ->
-                            List.zip leftApplication.ArgumentKeys rightApplication.ArgumentKeys
-                            |> List.fold
-                                (fun state (left, right) ->
-                                    state
-                                    |> Option.bind (fun current ->
-                                        unify (Set.add (left, right) visiting) current left right))
-                                (Some bindings)
-                        | _ -> None
+                        match conformanceMatchChildren left right with
+                        | Some pairs ->
+                            for pair in List.rev pairs do
+                                pending.Push pair
+                        | None -> matched <- false
 
-                unify Set.empty Map.empty left.TargetTypeKey right.TargetTypeKey
-                |> Option.bind (fun bindings ->
-                    List.zip left.InterfaceArguments right.InterfaceArguments
-                    |> List.fold
-                        (fun state (left, right) ->
-                            state |> Option.bind (fun current -> unify Set.empty current left right))
-                        (Some bindings))
-                |> Option.isSome
+                matched
 
         let conformanceModule (key: StableKey) =
             let value = StableKey.value key
@@ -1948,53 +2228,78 @@ module Projection =
             if index < 0 then value else value.Substring(0, index)
 
         let specializationProblem =
+            let buckets =
+                conformances
+                |> List.groupBy (fun conformance -> conformance.InterfaceKey, conformance.InterfaceArguments.Length)
+                |> Map.ofList
+
+            let mutable work = 0
+            let mutable exceeded = false
+
+            let charge action left right =
+                work <- work + 1
+
+                if work > 1048576 then
+                    exceeded <- true
+                    false
+                else
+                    action left right
+
             conformances
             |> List.tryPick (fun child ->
-                let overlapping =
-                    conformances
-                    |> List.filter (fun candidate ->
-                        candidate.ConformanceKey <> child.ConformanceKey
-                        && conformancesOverlap candidate child)
-
-                let identical =
-                    overlapping
-                    |> List.exists (fun candidate ->
-                        conformanceSubsumes candidate child && conformanceSubsumes child candidate)
-
-                let ambiguous =
-                    overlapping
-                    |> List.exists (fun candidate ->
-                        not (conformanceSubsumes candidate child || conformanceSubsumes child candidate))
-
-                let parents =
-                    overlapping
-                    |> List.filter (fun parent ->
-                        conformanceSubsumes parent child && not (conformanceSubsumes child parent))
-                    |> Specialization.immediateParents conformanceSubsumes child
-
-                let expectedParent =
-                    match parents with
-                    | [ parent ] -> Some parent
-                    | _ -> None
-
-                if identical || ambiguous || parents.Length > 1 then
-                    Some "invalid or ambiguous specialization overlap"
-                elif expectedParent |> Option.map _.ConformanceKey <> child.ParentConformanceKey then
-                    Some "invalid specialization parent"
-                elif
-                    expectedParent
-                    |> Option.exists (fun parent -> not (specializationContractMatches parent child))
-                then
-                    Some "specialization contract mismatch"
-                elif
-                    expectedParent
-                    |> Option.exists (fun parent ->
-                        conformanceModule parent.ConformanceKey
-                        <> conformanceModule child.ConformanceKey)
-                then
-                    Some "foreign specialization parent"
+                if exceeded then
+                    Some "conformance specialization exceeds the bounded work budget"
                 else
-                    None)
+                    let candidates =
+                        Map.tryFind (child.InterfaceKey, child.InterfaceArguments.Length) buckets
+                        |> Option.defaultValue []
+
+                    let overlapping =
+                        candidates
+                        |> List.filter (fun candidate ->
+                            candidate.ConformanceKey <> child.ConformanceKey
+                            && charge conformancesOverlap candidate child)
+
+                    let subsumes left right = charge conformanceSubsumes left right
+
+                    let identical =
+                        overlapping
+                        |> List.exists (fun candidate -> subsumes candidate child && subsumes child candidate)
+
+                    let ambiguous =
+                        overlapping
+                        |> List.exists (fun candidate -> not (subsumes candidate child || subsumes child candidate))
+
+                    let parents =
+                        overlapping
+                        |> List.filter (fun parent -> subsumes parent child && not (subsumes child parent))
+                        |> Specialization.immediateParents subsumes child
+
+                    let expectedParent =
+                        match parents with
+                        | [ parent ] -> Some parent
+                        | _ -> None
+
+                    if exceeded then
+                        Some "conformance specialization exceeds the bounded work budget"
+                    elif identical || ambiguous || parents.Length > 1 then
+                        Some "invalid or ambiguous specialization overlap"
+                    elif expectedParent |> Option.map _.ConformanceKey <> child.ParentConformanceKey then
+                        Some "invalid specialization parent"
+                    elif
+                        expectedParent
+                        |> Option.exists (fun parent -> not (specializationContractMatches parent child))
+                    then
+                        Some "specialization contract mismatch"
+                    elif
+                        expectedParent
+                        |> Option.exists (fun parent ->
+                            conformanceModule parent.ConformanceKey
+                            <> conformanceModule child.ConformanceKey)
+                    then
+                        Some "foreign specialization parent"
+                    else
+                        None)
 
         let cyclicStructuralType =
             let pending = Dictionary<StableKey, int>()
@@ -2096,23 +2401,21 @@ module Projection =
             && contract.MayTrap = definition.MayTrap
             && contract.ActualExecution = definition.ActualExecution
             && contract.Execution = definition.Execution
+            && contract.EntersRuntimeHost = definition.EntersRuntimeHost
             && contract.TakeFailureDispositions = definition.TakeFailureDispositions
             && relations = definition.Relations
+            && contract.Accesses = definition.Accesses
             && contract.LockOrder = definition.LockOrder
         | _ -> false
 
-    let verifyConformanceSemantics
+    let private verifyConformanceSemanticsIndexed
         relation
-        declarations
+        (byKey: Map<StableKey, DeclarationContract>)
         (typeApplications: TypeApplicationContract list)
+        (fixedArrays: FixedArrayContract list)
         (genericDefinitions: Map<StableKey, GenericDefinition>)
         conformance
         =
-        let byKey =
-            declarations
-            |> List.map (fun value -> value.DeclarationKey, value)
-            |> Map.ofList
-
         let descriptor hashes =
             hashes
             |> List.map (fun hash ->
@@ -2144,37 +2447,170 @@ module Projection =
                       | _ -> () ]
                 |> Map.ofList
 
-            let rec hasSubstitutionCycle visiting key =
-                if Set.contains key visiting then
-                    true
+            let substitutionProblem =
+                if substitution.Count > 16384 then
+                    Some "BKI202 conformance substitution exceeds the bounded graph budget"
                 else
-                    Map.tryFind key substitution
-                    |> Option.exists (hasSubstitutionCycle (Set.add key visiting))
+                    let completed = HashSet<StableKey>()
+                    let mutable steps = 0
+                    let mutable problem = None
 
-            let cyclicSubstitution =
-                substitution |> Map.toSeq |> Seq.exists (fst >> hasSubstitutionCycle Set.empty)
+                    for root in Map.keys substitution do
+                        if problem.IsNone && not (completed.Contains root) then
+                            let path = HashSet<StableKey>()
+                            let mutable current = root
+                            let mutable walking = true
+
+                            while walking && problem.IsNone do
+                                steps <- steps + 1
+
+                                if steps > 65536 then
+                                    problem <- Some "BKI202 conformance substitution exceeds the bounded graph budget"
+                                elif completed.Contains current then
+                                    walking <- false
+                                elif not (path.Add current) then
+                                    problem <- Some "BKI202 cyclic conformance substitution"
+                                else
+                                    match Map.tryFind current substitution with
+                                    | Some replacement -> current <- replacement
+                                    | None -> walking <- false
+
+                            path |> Seq.iter (completed.Add >> ignore)
+
+                    problem
 
             let applications =
                 typeApplications
                 |> List.map (fun (value: TypeApplicationContract) -> value.TypeKey, value)
                 |> Map.ofList
 
-            let rec obligationFree visiting key =
-                if Set.contains key visiting then
-                    false
-                elif BuiltinTypeIdentity.tryParseStableKey (StableKey.value key) |> Option.isSome then
-                    true
-                else
-                    match Map.tryFind key applications with
-                    | Some application ->
-                        let visiting = Set.add key visiting
+            let fixedArrays =
+                fixedArrays
+                |> List.map (fun (value: FixedArrayContract) -> value.TypeKey, value)
+                |> Map.ofList
 
-                        obligationFree visiting application.TemplateKey
-                        && (application.ArgumentKeys |> List.forall (obligationFree visiting))
-                    | None ->
-                        match Map.tryFind key byKey with
-                        | Some { Shape = TypeDeclaration type' } -> not type'.MustDropRoot
-                        | _ -> false
+            let obligationFree initialSubstitutions root =
+                let work = Stack<bool * Map<StableKey, StableKey> * StableKey>()
+                let active = HashSet<Map<StableKey, StableKey> * StableKey>()
+                let completed = HashSet<Map<StableKey, StableKey> * StableKey>()
+                let mutable nodes = 0
+                let mutable edges = 0
+                let mutable environmentWork = 0L
+                let mutable valid = true
+
+                let resolve substitutions key =
+                    let seen = HashSet<StableKey>()
+                    let mutable current = key
+                    let mutable resolving = true
+
+                    while resolving && valid do
+                        if not (seen.Add current) then
+                            valid <- false
+                        else
+                            match Map.tryFind current substitutions with
+                            | Some replacement ->
+                                edges <- edges + 1
+                                valid <- edges <= 65536
+                                current <- replacement
+                            | None -> resolving <- false
+
+                    current
+
+                let enqueue substitutions key =
+                    edges <- edges + 1
+
+                    if edges > 65536 then
+                        valid <- false
+                    else
+                        work.Push(false, substitutions, key)
+
+                enqueue initialSubstitutions root
+
+                while work.Count > 0 && valid do
+                    let exiting, substitutions, unresolved = work.Pop()
+                    environmentWork <- environmentWork + int64 substitutions.Count
+                    valid <- environmentWork <= 1048576L
+                    let key = resolve substitutions unresolved
+                    let state = substitutions, key
+
+                    if not valid then
+                        ()
+                    elif exiting then
+                        active.Remove state |> ignore
+                        completed.Add state |> ignore
+                    elif completed.Contains state then
+                        ()
+                    elif active.Contains state then
+                        valid <- false
+                    else
+                        nodes <- nodes + 1
+                        valid <- nodes <= 16384
+
+                        if valid then
+                            active.Add state |> ignore
+                            work.Push(true, substitutions, key)
+
+                            let builtin = BuiltinTypeIdentity.tryParseStableKey (StableKey.value key)
+
+                            match builtin, Map.tryFind key applications, Map.tryFind key fixedArrays with
+                            | Some(Box | List | OwnedArray | Shared | Weak), _, _ -> valid <- false
+                            | Some _, _, _ -> ()
+                            | None, _, Some array ->
+                                if array.Length > 0UL then
+                                    enqueue substitutions array.ElementTypeKey
+                            | None, Some application, None ->
+                                match
+                                    BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey)
+                                with
+                                | Some(Box | List | OwnedArray | Shared | Weak) -> valid <- false
+                                | Some View
+                                | Some MutView
+                                | Some Span
+                                | Some MutableSpan
+                                | Some Atomic
+                                | Some Ptr
+                                | Some MutPtr
+                                | Some NullablePtr
+                                | Some NullableMutPtr
+                                | Some Out
+                                | Some OutPtr
+                                | Some Uninit -> ()
+                                | Some SmallList ->
+                                    match application.ArgumentKeys with
+                                    | payload :: _ -> enqueue substitutions payload
+                                    | [] -> valid <- false
+                                | _ ->
+                                    match Map.tryFind application.TemplateKey byKey with
+                                    | Some { Shape = TypeDeclaration type' } when
+                                        type'.GenericParameters.Length = application.ArgumentKeys.Length
+                                        ->
+                                        let arguments = application.ArgumentKeys |> List.map (resolve substitutions)
+
+                                        let substitutions =
+                                            List.zip (type'.GenericParameters |> List.map snd) arguments
+                                            |> List.fold
+                                                (fun state (parameter, argument) -> Map.add parameter argument state)
+                                                substitutions
+
+                                        enqueue substitutions application.TemplateKey
+                                    | _ -> valid <- false
+                            | None, None, None ->
+                                match Map.tryFind key byKey with
+                                | Some { Shape = TypeDeclaration type' } ->
+                                    if type'.MustDropRoot then
+                                        valid <- false
+                                    else
+                                        match type'.Kind with
+                                        | CallableTypeContract _ -> valid <- false
+                                        | OpaqueContract representation -> enqueue substitutions representation
+                                        | TupleContract elements -> elements |> List.iter (enqueue substitutions)
+                                        | _ -> ()
+
+                                        type'.Fields @ (type'.Cases |> List.collect _.Fields)
+                                        |> List.iter (fun field -> enqueue substitutions field.TypeKey)
+                                | _ -> valid <- false
+
+                valid
 
             let defaultNoopBindingValid =
                 if not interface'.DefaultNoop then
@@ -2184,112 +2620,175 @@ module Projection =
                     | [ _ ], [ method' ], [ payload ] when
                         Map.tryFind method'.MemberKey members = Some method'.MemberKey
                         ->
-                        obligationFree Set.empty payload
+                        obligationFree Map.empty payload
                     | _ -> true
 
-            let rec substituteWith substitutions visiting key =
-                match Map.tryFind key substitutions with
-                | Some value when Set.contains key visiting -> key
-                | Some value -> substituteWith substitutions (Set.add key visiting) value
-                | None when Set.contains key visiting -> key
-                | None ->
-                    match Map.tryFind key applications with
-                    | Some application ->
-                        let template =
-                            substituteWith substitutions (Set.add key visiting) application.TemplateKey
+            let substitutionEvaluator substitutions =
+                let resolved = Dictionary<StableKey, StableKey>()
+                let mutable nodes = 0
+                let mutable edges = 0
 
-                        let arguments =
-                            application.ArgumentKeys
-                            |> List.map (substituteWith substitutions (Set.add key visiting))
+                fun root ->
+                    let active = HashSet<StableKey>()
+                    let pending = Stack<bool * StableKey>()
+                    let mutable problem: BkiError option = None
+                    pending.Push(false, root)
 
-                        if not application.HoleIndexes.IsEmpty then
-                            let supplied = Queue<StableKey>(arguments)
-                            let holes = application.HoleIndexes |> Set.ofList
-                            let length = application.ArgumentKeys.Length + application.HoleIndexes.Length
+                    let value key =
+                        match resolved.TryGetValue key with
+                        | true, replacement -> replacement
+                        | false, _ -> key
 
-                            typeConstructorKey
-                                template
-                                [ for index in 0 .. length - 1 do
-                                      if holes.Contains index then
-                                          yield None
-                                      else
-                                          yield Some(supplied.Dequeue()) ]
+                    let children key =
+                        match Map.tryFind key substitutions with
+                        | Some replacement -> [ replacement ]
+                        | None ->
+                            match Map.tryFind key applications, Map.tryFind key fixedArrays with
+                            | Some application, _ -> application.TemplateKey :: application.ArgumentKeys
+                            | None, Some array -> [ array.ElementTypeKey ]
+                            | None, None ->
+                                match Map.tryFind key byKey with
+                                | Some { Shape = TypeDeclaration type' } ->
+                                    match type'.Kind with
+                                    | CallableTypeContract(_, _, _, _, _, _, _, _, _, parameters, result, failure, _, _) ->
+                                        parameters @ [ result ] @ Option.toList failure
+                                    | CFunctionPointerContract(_, parameters, result) -> parameters @ [ result ]
+                                    | TupleContract elements -> elements
+                                    | _ -> []
+                                | _ -> []
+
+                    while pending.Count > 0 && problem.IsNone do
+                        let exiting, key = pending.Pop()
+
+                        if resolved.ContainsKey key then
+                            ()
+                        elif exiting then
+                            active.Remove key |> ignore
+
+                            match Map.tryFind key substitutions with
+                            | Some replacement -> resolved[key] <- value replacement
+                            | None ->
+                                match Map.tryFind key applications, Map.tryFind key fixedArrays with
+                                | Some application, _ ->
+                                    let template = value application.TemplateKey
+                                    let arguments = application.ArgumentKeys |> List.map value
+
+                                    if not application.HoleIndexes.IsEmpty then
+                                        let supplied = Queue<StableKey>(arguments)
+                                        let holes = application.HoleIndexes |> Set.ofList
+                                        let length = application.ArgumentKeys.Length + application.HoleIndexes.Length
+
+                                        resolved[key] <-
+                                            typeConstructorKey
+                                                template
+                                                [ for index in 0 .. length - 1 do
+                                                      if holes.Contains index then
+                                                          yield None
+                                                      else
+                                                          yield Some(supplied.Dequeue()) ]
+                                    else
+                                        match Map.tryFind template applications with
+                                        | Some constructor when not constructor.HoleIndexes.IsEmpty ->
+                                            let supplied = Queue<StableKey>(arguments)
+                                            let fixedArguments = Queue<StableKey>(constructor.ArgumentKeys)
+                                            let holes = constructor.HoleIndexes |> Set.ofList
+
+                                            let length =
+                                                constructor.ArgumentKeys.Length + constructor.HoleIndexes.Length
+
+                                            resolved[key] <-
+                                                if supplied.Count = constructor.HoleIndexes.Length then
+                                                    typeApplicationKey
+                                                        constructor.TemplateKey
+                                                        [ for index in 0 .. length - 1 do
+                                                              if holes.Contains index then
+                                                                  yield supplied.Dequeue()
+                                                              else
+                                                                  yield fixedArguments.Dequeue() ]
+                                                else
+                                                    key
+                                        | _ -> resolved[key] <- typeApplicationKey template arguments
+                                | None, Some array ->
+                                    resolved[key] <- fixedArrayKey (value array.ElementTypeKey) array.Length
+                                | None, None ->
+                                    match Map.tryFind key byKey with
+                                    | Some { Shape = TypeDeclaration type' } ->
+                                        match type'.Kind with
+                                        | CallableTypeContract(unsafeCallerObligation,
+                                                               scoped,
+                                                               escaping,
+                                                               noAlloc,
+                                                               nonBlocking,
+                                                               noPanic,
+                                                               noTrap,
+                                                               invocation,
+                                                               parameterModes,
+                                                               parameterTypes,
+                                                               resultType,
+                                                               failureType,
+                                                               execution,
+                                                               effects) ->
+                                            let parameters = parameterTypes |> List.map value
+                                            let result = value resultType
+                                            let failure = failureType |> Option.map value
+                                            let referenced = parameters @ [ result ] @ Option.toList failure
+
+                                            let identity =
+                                                callableTypeIdentity
+                                                    unsafeCallerObligation
+                                                    scoped
+                                                    escaping
+                                                    noAlloc
+                                                    nonBlocking
+                                                    noPanic
+                                                    noTrap
+                                                    invocation
+                                                    parameterModes
+                                                    referenced
+                                                    (callableExecutionIdentity execution)
+                                                    effects
+
+                                            match StableKey.create $"buk.structural/type/callable/{identity}" with
+                                            | Ok replacement -> resolved[key] <- replacement
+                                            | Error detail ->
+                                                problem <-
+                                                    Some(
+                                                        VerificationFailed
+                                                            $"BKI202 invalid substituted callable identity: {detail}"
+                                                    )
+                                        | CFunctionPointerContract(convention, parameters, result) ->
+                                            resolved[key] <-
+                                                cFunctionPointerTypeKey
+                                                    convention
+                                                    (parameters |> List.map value)
+                                                    (value result)
+                                        | TupleContract elements ->
+                                            resolved[key] <- elements |> List.map value |> tupleTypeKey
+                                        | _ -> resolved[key] <- key
+                                    | _ -> resolved[key] <- key
+                        elif not (active.Add key) then
+                            problem <- Some(VerificationFailed "BKI202 cyclic conformance type graph")
                         else
-                            match Map.tryFind template applications with
-                            | Some constructor when not constructor.HoleIndexes.IsEmpty ->
-                                let supplied = Queue<StableKey>(arguments)
-                                let fixedArguments = Queue<StableKey>(constructor.ArgumentKeys)
-                                let holes = constructor.HoleIndexes |> Set.ofList
-                                let length = constructor.ArgumentKeys.Length + constructor.HoleIndexes.Length
+                            nodes <- nodes + 1
+                            let nested = children key
+                            edges <- edges + nested.Length
 
-                                if supplied.Count = constructor.HoleIndexes.Length then
-                                    typeApplicationKey
-                                        constructor.TemplateKey
-                                        [ for index in 0 .. length - 1 do
-                                              if holes.Contains index then
-                                                  yield supplied.Dequeue()
-                                              else
-                                                  yield fixedArguments.Dequeue() ]
-                                else
-                                    key
-                            | _ -> typeApplicationKey template arguments
-                    | None ->
-                        match Map.tryFind key byKey with
-                        | Some { Shape = TypeDeclaration type' } ->
-                            match type'.Kind with
-                            | CallableTypeContract(unsafeCallerObligation,
-                                                   scoped,
-                                                   escaping,
-                                                   noAlloc,
-                                                   nonBlocking,
-                                                   noPanic,
-                                                   noTrap,
-                                                   invocation,
-                                                   parameterModes,
-                                                   parameterTypes,
-                                                   resultType,
-                                                   failureType,
-                                                   execution,
-                                                   effects) ->
-                                let visiting = Set.add key visiting
-                                let parameters = parameterTypes |> List.map (substituteWith substitutions visiting)
-                                let result = substituteWith substitutions visiting resultType
-                                let failure = failureType |> Option.map (substituteWith substitutions visiting)
-                                let referenced = parameters @ [ result ] @ (failure |> Option.toList)
+                            if nodes > 16384 || edges > 65536 then
+                                problem <-
+                                    Some(
+                                        VerificationFailed
+                                            "BKI202 conformance substitution exceeds the bounded graph budget"
+                                    )
+                            else
+                                pending.Push(true, key)
+                                nested |> List.rev |> List.iter (fun child -> pending.Push(false, child))
 
-                                let identity =
-                                    callableTypeIdentity
-                                        unsafeCallerObligation
-                                        scoped
-                                        escaping
-                                        noAlloc
-                                        nonBlocking
-                                        noPanic
-                                        noTrap
-                                        invocation
-                                        parameterModes
-                                        referenced
-                                        (callableExecutionIdentity execution)
-                                        effects
+                    match problem with
+                    | Some problem -> Error problem
+                    | None -> Ok(value root)
 
-                                StableKey.create $"buk.structural/type/callable/{identity}"
-                                |> Result.defaultWith (fun problem ->
-                                    invalidOp $"invalid substituted callable identity: {problem}")
-                            | CFunctionPointerContract(convention, parameters, result) ->
-                                let visiting = Set.add key visiting
-
-                                cFunctionPointerTypeKey
-                                    convention
-                                    (parameters |> List.map (substituteWith substitutions visiting))
-                                    (substituteWith substitutions visiting result)
-                            | TupleContract elements ->
-                                let visiting = Set.add key visiting
-                                elements |> List.map (substituteWith substitutions visiting) |> tupleTypeKey
-                            | _ -> key
-                        | _ -> key
-
-            if cyclicSubstitution then
-                Error(VerificationFailed "BKI202 cyclic conformance substitution")
+            if substitutionProblem.IsSome then
+                Error(VerificationFailed substitutionProblem.Value)
             elif not defaultNoopBindingValid then
                 Error(VerificationFailed "BKI202 @default_noop cannot discharge an ownership-bearing payload")
             else
@@ -2324,13 +2823,14 @@ module Projection =
                                        MayTrap = definition.MayTrap
                                        ActualExecution = definition.ActualExecution
                                        Execution = definition.Execution
+                                       EntersRuntimeHost = definition.EntersRuntimeHost
                                        CExported = false
                                        Ffi = None
                                        UnsafeCallerObligation = definition.UnsafeCallerObligation
                                        CompilerPrimitive = definition.CompilerPrimitive
                                        ConcurrencyPrimitive = definition.ConcurrencyPrimitive
                                        RuntimeLinkRole = definition.RuntimeLinkRole
-                                       Accesses = []
+                                       Accesses = definition.Accesses
                                        LockOrder = definition.LockOrder
                                        TakeFailureDispositions = definition.TakeFailureDispositions },
                                      definition.Relations)))
@@ -2354,7 +2854,15 @@ module Projection =
                             else
                                 substitution
 
-                        let substitute = substituteWith methodSubstitution Set.empty
+                        let evaluateSubstitution = substitutionEvaluator methodSubstitution
+                        let mutable substitutionFailure = None
+
+                        let substitute key =
+                            match evaluateSubstitution key with
+                            | Ok replacement -> replacement
+                            | Error problem ->
+                                substitutionFailure <- Some problem
+                                key
 
                         let expectedParameters =
                             method'.Parameters
@@ -2371,7 +2879,8 @@ module Projection =
                                    |> Option.exists (fun key ->
                                        Map.tryFind key byKey
                                        |> Option.exists (fun declaration ->
-                                           declaration.Name = "Never"
+                                           AuthenticatedTypeIdentity.tryStableKey (StableKey.value key) = Some
+                                               NeverType
                                            && match declaration.Shape with
                                               | TypeDeclaration { Kind = UnionContract; Cases = [] } -> true
                                               | _ -> false)))
@@ -2406,46 +2915,71 @@ module Projection =
                             && (not method'.NoPanic || not bound.MayPanic)
                             && (not method'.NoTrap || not bound.MayTrap)
                             && (method'.Execution = SelectableContract || bound.Execution = method'.Execution)
+                            && bound.EntersRuntimeHost = method'.EntersRuntimeHost
 
-                        descriptor method'.Relations
-                        |> Result.bind (fun direct ->
-                            method'.RelationApplications
-                            |> List.map (fun application ->
-                                match Map.tryFind application.Name associated with
-                                | Some(AssociatedRelationContract hash) ->
-                                    descriptor [ hash ]
-                                    |> Result.bind (fun value ->
-                                        RelationDescriptor.apply application.Target application.Source value
-                                        |> Result.mapError (fun _ ->
-                                            VerificationFailed "BKI202 invalid associated relation application"))
-                                | _ ->
-                                    Error(VerificationFailed "BKI202 associated relation application is unfulfilled"))
-                            |> collect
-                            |> Result.bind (fun applied ->
-                                RelationDescriptor.create (
-                                    RelationDescriptor.relations direct
-                                    @ (applied |> List.collect RelationDescriptor.relations)
-                                )
-                                |> Result.mapError (fun _ ->
-                                    VerificationFailed "BKI202 invalid expected member relations"))
-                            |> Result.bind (fun expected ->
-                                descriptor boundRelations
-                                |> Result.bind (fun actual ->
-                                    let relationsMatch = RelationDescriptor.refines expected actual
-
-                                    if signatureMatches && relationsMatch then
-                                        Ok()
-                                    else
+                        match substitutionFailure with
+                        | Some problem -> Error problem
+                        | None ->
+                            descriptor method'.Relations
+                            |> Result.bind (fun direct ->
+                                method'.RelationApplications
+                                |> List.map (fun application ->
+                                    match Map.tryFind application.Name associated with
+                                    | Some(AssociatedRelationContract hash) ->
+                                        descriptor [ hash ]
+                                        |> Result.bind (fun value ->
+                                            RelationDescriptor.apply application.Target application.Source value
+                                            |> Result.mapError (fun _ ->
+                                                VerificationFailed "BKI202 invalid associated relation application"))
+                                    | _ ->
                                         Error(
                                             VerificationFailed
-                                                $"BKI202 conformance member contract mismatch for '{method'.Name}': receiver={bound.HasReceiver = method'.HasReceiver}, parameters={parametersMatch} actual={bound.Parameters
-                                                                                                                                                                                                             |> List.map (fun parameter -> parameter.Role, parameter.Mode, StableKey.value parameter.TypeKey)} expected={expectedParameters
-                                                                                                                                                                                                                                                                                                                         |> List.map (fun parameter -> parameter.Role, parameter.Mode, StableKey.value parameter.TypeKey)} generics={bound.GenericParameters |> List.map (snd >> StableKey.value)}/{conformance.GenericParameters |> List.map StableKey.value}, result={bound.ResultType = substitute method'.ResultType}, failure={failureMatches}, execution={method'.Execution = SelectableContract || bound.Execution = method'.Execution}, relations={relationsMatch}, effects={signatureMatches}"
-                                        ))))
+                                                "BKI202 associated relation application is unfulfilled"
+                                        ))
+                                |> collect
+                                |> Result.bind (fun applied ->
+                                    RelationDescriptor.create (
+                                        RelationDescriptor.relations direct
+                                        @ (applied |> List.collect RelationDescriptor.relations)
+                                    )
+                                    |> Result.mapError (fun _ ->
+                                        VerificationFailed "BKI202 invalid expected member relations"))
+                                |> Result.bind (fun expected ->
+                                    descriptor boundRelations
+                                    |> Result.bind (fun actual ->
+                                        let relationsMatch = RelationDescriptor.refines expected actual
+
+                                        if signatureMatches && relationsMatch then
+                                            Ok()
+                                        else
+                                            Error(
+                                                VerificationFailed
+                                                    $"BKI202 conformance member contract mismatch for '{method'.Name}': receiver={bound.HasReceiver = method'.HasReceiver}, parameters={parametersMatch} actual={bound.Parameters
+                                                                                                                                                                                                                 |> List.map (fun parameter -> parameter.Role, parameter.Mode, StableKey.value parameter.TypeKey)} expected={expectedParameters
+                                                                                                                                                                                                                                                                                                                             |> List.map (fun parameter -> parameter.Role, parameter.Mode, StableKey.value parameter.TypeKey)} generics={bound.GenericParameters |> List.map (snd >> StableKey.value)}/{conformance.GenericParameters |> List.map StableKey.value}, result={bound.ResultType = substitute method'.ResultType}, failure={failureMatches}, execution={method'.Execution = SelectableContract || bound.Execution = method'.Execution}, relations={relationsMatch}, effects={signatureMatches}"
+                                            ))))
                     | _ -> Error(VerificationFailed "BKI202 conformance member target is unavailable"))
                 |> collect
                 |> Result.map ignore
         | _ -> Error(VerificationFailed "BKI202 conformance interface is unavailable")
+
+    let verifyConformanceSemantics
+        relation
+        (declarations: DeclarationContract list)
+        typeApplications
+        fixedArrays
+        genericDefinitions
+        conformance
+        =
+        verifyConformanceSemanticsIndexed
+            relation
+            (declarations
+             |> List.map (fun value -> value.DeclarationKey, value)
+             |> Map.ofList)
+            typeApplications
+            fixedArrays
+            genericDefinitions
+            conformance
 
     let private readExact (stream: Stream) (count: int) =
         let bytes = Array.zeroCreate<byte> count
@@ -2511,15 +3045,46 @@ module Projection =
           PrivateConformances = [] }
         |> rehashGenericCapsule
 
-    let targetOverlay triple pointerBits layouts =
+    let targetOverlayWithAsyncContracts triple pointerBits layouts asyncAbis asyncAbiAnchors =
         let provisional =
             { Hash = ContentHash.ofString ""
               Triple = triple
               PointerBits = pointerBits
-              Layouts = layouts }
+              Layouts = layouts
+              AsyncAbis = asyncAbis
+              AsyncAbiAnchors = asyncAbiAnchors }
 
         { provisional with
             Hash = encodeTarget provisional |> ContentHash.ofBytes }
+
+    let asyncAbiAnchor package runtimeDigest =
+        StableKey.value package + ":" + runtimeDigest
+        |> System.Text.Encoding.UTF8.GetBytes
+        |> System.Security.Cryptography.SHA256.HashData
+        |> Convert.ToHexString
+        |> _.ToLowerInvariant()
+        |> (+) "__buk_async_abi_"
+
+    let targetOverlayWithAsyncAbis triple pointerBits layouts asyncAbis =
+        let digest =
+            [ triple
+              string pointerBits
+              layouts
+              |> List.map (fun (key, layout) -> $"{StableKey.value key}:{layout.Size}:{layout.Alignment}")
+              |> String.concat "|"
+              asyncAbis
+              |> List.map (fun (symbol, value) -> $"{symbol}:{value}")
+              |> String.concat "|" ]
+            |> String.concat "|"
+            |> System.Text.Encoding.UTF8.GetBytes
+            |> System.Security.Cryptography.SHA256.HashData
+            |> Convert.ToHexString
+            |> _.ToLowerInvariant()
+
+        targetOverlayWithAsyncContracts triple pointerBits layouts asyncAbis [ "__buk_async_abi_" + digest ]
+
+    let targetOverlay triple pointerBits layouts =
+        targetOverlayWithAsyncAbis triple pointerBits layouts []
 
     let toolingCompanion declarations =
         let provisional =
@@ -2653,6 +3218,11 @@ module Projection =
                 | _ -> None)
             |> Map.ofList
 
+        let hirTypesById =
+            hirProgram.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
         let builtinTypes =
             BuiltinTypeIdentity.all
             |> List.map (fun (identity, _) -> BuiltinTypes.id builtins identity, BuiltinTypeIdentity.stableKey identity)
@@ -2760,63 +3330,99 @@ module Projection =
                 |> List.map (fun value -> value.TypeId, value)
                 |> Map.ofList
 
-            let resolving = HashSet<TypeId>()
-
-            let rec resolveType typeId =
-                match typeKeys.TryGetValue typeId with
-                | true, value when
-                    not (
-                        applications.ContainsKey typeId
-                        || fixedArrays.ContainsKey typeId
-                        || constructors.ContainsKey typeId
-                        || foreignFunctionTypes.ContainsKey typeId
-                        || callableTypes.ContainsKey typeId
-                        || tupleTypes.ContainsKey typeId
-                    )
-                    ->
-                    Ok value
-                | _ when not (resolving.Add typeId) -> Error(VerificationFailed "BKI210 cyclic stable type shape")
+            let typeChildren typeId =
+                match
+                    Map.tryFind typeId applications, Map.tryFind typeId fixedArrays, Map.tryFind typeId constructors
+                with
+                | Some application, _, _ -> application.TemplateTypeId :: application.Arguments
+                | _, Some array, _ -> [ array.ElementTypeId ]
+                | _, _, Some constructor -> constructor.TemplateTypeId :: (constructor.Arguments |> List.choose id)
                 | _ ->
-                    let resolved =
-                        match
-                            Map.tryFind typeId applications,
-                            Map.tryFind typeId fixedArrays,
-                            Map.tryFind typeId constructors
-                        with
-                        | None, None, None ->
-                            match Map.tryFind typeId foreignFunctionTypes with
-                            | Some(convention, parameters, result) ->
-                                parameters
-                                |> List.map resolveType
-                                |> collect
-                                |> Result.bind (fun parameters ->
-                                    resolveType result
-                                    |> Result.map (fun result ->
-                                        let value = cFunctionPointerTypeKey convention parameters result
-                                        typeKeys[typeId] <- value
-                                        value))
-                            | None ->
-                                match Map.tryFind typeId tupleTypes with
-                                | Some elements ->
-                                    elements
-                                    |> List.map resolveType
-                                    |> collect
-                                    |> Result.map (fun elements ->
-                                        let value = tupleTypeKey elements
-                                        typeKeys[typeId] <- value
-                                        value)
-                                | None ->
-                                    match Map.tryFind typeId callableTypes with
-                                    | Some contract ->
-                                        let referenced =
-                                            contract.ParameterTypes
-                                            @ [ contract.ResultType ]
-                                            @ (contract.FailureType |> Option.toList)
+                    match
+                        Map.tryFind typeId foreignFunctionTypes,
+                        Map.tryFind typeId tupleTypes,
+                        Map.tryFind typeId callableTypes
+                    with
+                    | Some(_, parameters, result), _, _ -> parameters @ [ result ]
+                    | _, Some elements, _ -> elements
+                    | _, _, Some contract ->
+                        contract.ParameterTypes
+                        @ [ contract.ResultType ]
+                        @ (contract.FailureType |> Option.toList)
+                    | _ -> []
 
-                                        referenced
-                                        |> List.map resolveType
-                                        |> collect
-                                        |> Result.bind (fun keys ->
+            let structuralType typeId =
+                applications.ContainsKey typeId
+                || fixedArrays.ContainsKey typeId
+                || constructors.ContainsKey typeId
+                || foreignFunctionTypes.ContainsKey typeId
+                || callableTypes.ContainsKey typeId
+                || tupleTypes.ContainsKey typeId
+
+            let resolvedStructuralTypes = HashSet<TypeId>()
+            let mutable stableTypeWork = 0L
+
+            let resolveType root =
+                let active = HashSet<TypeId>()
+                let pending = Stack<TypeId * bool>()
+                let mutable failure = None
+                pending.Push(root, false)
+
+                let value typeId = typeKeys[typeId]
+
+                while pending.Count > 0 && failure.IsNone do
+                    stableTypeWork <- stableTypeWork + 1L
+
+                    if stableTypeWork > 1048576L then
+                        invalidOp "BND001 projection stable type resolution exceeds the admitted work budget"
+
+                    let typeId, expanded = pending.Pop()
+
+                    if
+                        typeKeys.ContainsKey typeId
+                        && (not (structuralType typeId) || resolvedStructuralTypes.Contains typeId)
+                    then
+                        ()
+                    elif expanded then
+                        active.Remove typeId |> ignore
+
+                        let resolved =
+                            match
+                                Map.tryFind typeId applications,
+                                Map.tryFind typeId fixedArrays,
+                                Map.tryFind typeId constructors
+                            with
+                            | Some application, _, _ ->
+                                Ok(
+                                    typeApplicationKey
+                                        (value application.TemplateTypeId)
+                                        (application.Arguments |> List.map value)
+                                )
+                            | None, Some array, _ -> Ok(fixedArrayKey (value array.ElementTypeId) array.Length)
+                            | None, None, Some constructor ->
+                                Ok(
+                                    typeConstructorKey
+                                        (value constructor.TemplateTypeId)
+                                        (constructor.Arguments |> List.map (Option.map value))
+                                )
+                            | None, None, None ->
+                                match Map.tryFind typeId foreignFunctionTypes with
+                                | Some(convention, parameters, result) ->
+                                    Ok(
+                                        cFunctionPointerTypeKey
+                                            convention
+                                            (parameters |> List.map value)
+                                            (value result)
+                                    )
+                                | None ->
+                                    match Map.tryFind typeId tupleTypes with
+                                    | Some elements -> Ok(tupleTypeKey (elements |> List.map value))
+                                    | None ->
+                                        match Map.tryFind typeId callableTypes with
+                                        | None -> Error(VerificationFailed "BKI211 semantic type has no stable owner")
+                                        | Some contract ->
+                                            let keys = typeChildren typeId |> List.map value
+
                                             let identity =
                                                 callableTypeIdentity
                                                     contract.UnsafeCallerObligation
@@ -2833,22 +3439,17 @@ module Projection =
                                                     (effectContract contract.Effects contract.Blocking)
 
                                             stable $"buk.structural/type/callable/{identity}"
-                                            |> Result.map (fun value ->
-                                                typeKeys[typeId] <- value
+                                            |> Result.map (fun key ->
+                                                let definition = Map.tryFind typeId hirTypesById
 
-                                                let definition =
-                                                    hirProgram.Types
-                                                    |> List.tryFind (fun definition -> definition.TypeId = typeId)
-
-                                                resolvedStructuralDeclarations[value] <-
-                                                    { DeclarationKey = value
+                                                resolvedStructuralDeclarations[key] <-
+                                                    { DeclarationKey = key
                                                       ModuleKey =
                                                         stable "buk.structural"
                                                         |> Result.defaultWith (fun _ ->
                                                             invalidOp "invalid structural module key")
                                                       Name =
-                                                        "Callable_"
-                                                        + ((StableKey.value value).Split('/') |> Array.last)
+                                                        "Callable_" + ((StableKey.value key).Split('/') |> Array.last)
                                                       ConstructorParameters = []
                                                       Shape =
                                                         TypeDeclaration
@@ -2896,40 +3497,30 @@ module Projection =
                                                       GenericCapsule = None
                                                       CodeSymbol = None }
 
-                                                value))
-                                    | None -> Error(VerificationFailed "BKI211 semantic type has no stable owner")
-                        | None, Some array, _ ->
-                            resolveType array.ElementTypeId
-                            |> Result.map (fun element ->
-                                let value = fixedArrayKey element array.Length
-                                typeKeys[typeId] <- value
-                                value)
-                        | Some application, _, _ ->
-                            resolveType application.TemplateTypeId
-                            |> Result.bind (fun template ->
-                                application.Arguments
-                                |> List.map resolveType
-                                |> collect
-                                |> Result.bind (fun arguments ->
-                                    Ok(typeApplicationKey template arguments)
-                                    |> Result.map (fun value ->
-                                        typeKeys[typeId] <- value
-                                        value)))
-                        | None, None, Some constructor ->
-                            resolveType constructor.TemplateTypeId
-                            |> Result.bind (fun template ->
-                                constructor.Arguments
-                                |> List.map (function
-                                    | None -> Ok None
-                                    | Some argument -> resolveType argument |> Result.map Some)
-                                |> collect
-                                |> Result.map (fun arguments ->
-                                    let value = typeConstructorKey template arguments
-                                    typeKeys[typeId] <- value
-                                    value))
+                                                key)
 
-                    resolving.Remove typeId |> ignore
-                    resolved
+                        match resolved with
+                        | Error error -> failure <- Some error
+                        | Ok key ->
+                            typeKeys[typeId] <- key
+                            resolvedStructuralTypes.Add typeId |> ignore
+                    elif active.Add typeId then
+                        pending.Push(typeId, true)
+
+                        for child in typeChildren typeId |> List.rev do
+                            if
+                                not (
+                                    typeKeys.ContainsKey child
+                                    && (not (structuralType child) || resolvedStructuralTypes.Contains child)
+                                )
+                            then
+                                pending.Push(child, false)
+                    else
+                        failure <- Some(VerificationFailed "BKI210 cyclic stable type shape")
+
+                match failure with
+                | Some error -> Error error
+                | None -> Ok(value root)
 
             let functionPath (function': BoundFunction) =
                 match function'.OwnerTypeId with
@@ -2938,37 +3529,27 @@ module Projection =
                     resolveType owner
                     |> Result.map (fun owner -> $"{StableKey.value owner}/member/{function'.Name}")
 
-            let rec containsType visiting target typeId =
-                if typeId = target then
-                    true
-                elif Set.contains typeId visiting then
-                    false
-                else
-                    let visiting = Set.add typeId visiting
+            let semanticTypeIds =
+                seq {
+                    yield! typeKeys.Keys
+                    yield! applications |> Map.keys
+                    yield! fixedArrays |> Map.keys
+                    yield! constructors |> Map.keys
+                    yield! foreignFunctionTypes |> Map.keys
+                    yield! tupleTypes |> Map.keys
+                    yield! callableTypes |> Map.keys
 
-                    match
-                        Map.tryFind typeId applications,
-                        Map.tryFind typeId fixedArrays,
-                        Map.tryFind typeId constructors
-                    with
-                    | Some application, _, _ ->
-                        containsType visiting target application.TemplateTypeId
-                        || (application.Arguments |> List.exists (containsType visiting target))
-                    | _, Some array, _ -> containsType visiting target array.ElementTypeId
-                    | _, _, Some constructor ->
-                        containsType visiting target constructor.TemplateTypeId
-                        || (constructor.Arguments
-                            |> List.choose id
-                            |> List.exists (containsType visiting target))
-                    | _ ->
-                        match Map.tryFind typeId tupleTypes, Map.tryFind typeId callableTypes with
-                        | Some elements, _ -> elements |> List.exists (containsType visiting target)
-                        | _, Some contract ->
-                            contract.ParameterTypes
-                            @ [ contract.ResultType ]
-                            @ (contract.FailureType |> Option.toList)
-                            |> List.exists (containsType visiting target)
-                        | _ -> false
+                    for typeId in
+                        Seq.concat
+                            [ applications |> Map.keys
+                              fixedArrays |> Map.keys
+                              constructors |> Map.keys
+                              foreignFunctionTypes |> Map.keys
+                              tupleTypes |> Map.keys
+                              callableTypes |> Map.keys ] do
+                        yield! typeChildren typeId
+                }
+                |> Set.ofSeq
 
             let privateAliasParameters =
                 boundModule.TypeAliases
@@ -2976,6 +3557,9 @@ module Projection =
                 |> List.collect _.Parameters
                 |> List.map _.TypeId
                 |> Set.ofList
+
+            let privateAliasDependentTypeIds =
+                SemanticTypeGraph.typesReaching semanticTypeIds typeChildren privateAliasParameters
 
             let templateTypeDefinitions = boundModule.TypeTemplates |> List.map _.Definition
 
@@ -3040,9 +3624,7 @@ module Projection =
                 typeDefinitions
                 |> List.filter (fun definition ->
                     structuralTypeIds.Contains definition.TypeId
-                    || (privateAliasParameters
-                        |> Set.exists (fun parameter -> containsType Set.empty parameter definition.TypeId)
-                        |> not))
+                    || not (privateAliasDependentTypeIds.Contains definition.TypeId))
                 |> List.map _.TypeId
                 |> Set.ofList
 
@@ -3065,6 +3647,14 @@ module Projection =
             let stableOwners =
                 interfaceKeys
                 |> Result.bind (fun interfaceKeys ->
+                    let mutable stableShapeWork = 0L
+
+                    let chargeStableShape amount =
+                        stableShapeWork <- stableShapeWork + int64 amount
+
+                        if stableShapeWork > 1048576L then
+                            invalidOp "BND001 projection stable type shape exceeds the admitted work budget"
+
                     let conformanceKey (conformance: SemanticConformance) =
                         match Map.tryFind conformance.InterfaceId interfaceKeys with
                         | None -> Error(VerificationFailed "BKI212 conformance interface has no stable owner")
@@ -3092,105 +3682,140 @@ module Projection =
                                     |> List.map (fun (index, parameter) -> parameter.TypeId, (index, parameter))
                                     |> Map.ofList
 
-                                let rec typeShape visiting typeId =
-                                    match Map.tryFind typeId parameters with
-                                    | Some(index, parameter) ->
-                                        match parameter.Kind with
-                                        | ConcreteTypeKind -> Ok $"${index}:type"
-                                        | ConstructorKind arity -> Ok $"${index}:constructor:{arity}"
-                                        | ConstKind valueType ->
-                                            typeShape (Set.add typeId visiting) valueType
-                                            |> Result.map (fun value -> $"${index}:const:{value}")
-                                    | None ->
-                                        match typeKeys.TryGetValue typeId with
-                                        | true, key -> Ok(StableKey.value key)
-                                        | false, _ when Set.contains typeId visiting ->
-                                            Error(VerificationFailed "BKI210 cyclic stable type shape")
-                                        | false, _ ->
-                                            let visiting = Set.add typeId visiting
+                                let shapes = Dictionary<TypeId, string>()
+                                let active = HashSet<TypeId>()
 
-                                            match
-                                                Map.tryFind typeId applications,
-                                                Map.tryFind typeId fixedArrays,
-                                                Map.tryFind typeId constructors
-                                            with
-                                            | Some application, _, _ ->
-                                                typeShape visiting application.TemplateTypeId
-                                                |> Result.bind (fun template ->
-                                                    application.Arguments
-                                                    |> List.map (typeShape visiting)
-                                                    |> collect
-                                                    |> Result.map (fun arguments ->
-                                                        let arguments = String.concat "," arguments
-                                                        $"application({template};{arguments})"))
-                                            | None, Some array, _ ->
-                                                typeShape visiting array.ElementTypeId
-                                                |> Result.map (fun element -> $"array({element};{array.Length})")
-                                            | None, None, Some constructor ->
-                                                typeShape visiting constructor.TemplateTypeId
-                                                |> Result.bind (fun template ->
-                                                    constructor.Arguments
-                                                    |> List.map (function
-                                                        | None -> Ok "_"
-                                                        | Some argument -> typeShape visiting argument)
-                                                    |> collect
-                                                    |> Result.map (fun arguments ->
-                                                        let arguments = String.concat "," arguments
-                                                        $"constructor({template};{arguments})"))
-                                            | None, None, None ->
-                                                match Map.tryFind typeId foreignFunctionTypes with
-                                                | Some(convention, parameterTypes, resultType) ->
-                                                    parameterTypes
-                                                    |> List.map (typeShape visiting)
-                                                    |> collect
-                                                    |> Result.bind (fun parameterTypes ->
-                                                        typeShape visiting resultType
-                                                        |> Result.map (fun resultType ->
-                                                            let parameterTypes = String.concat "," parameterTypes
-                                                            $"c-function({convention};{parameterTypes};{resultType})"))
+                                let typeShape root =
+                                    let pending = Stack<TypeId * bool>()
+                                    let mutable failure = None
+                                    pending.Push(root, false)
+
+                                    let value typeId = shapes[typeId]
+
+                                    while pending.Count > 0 && failure.IsNone do
+                                        let typeId, expanded = pending.Pop()
+                                        chargeStableShape 1
+
+                                        if shapes.ContainsKey typeId then
+                                            ()
+                                        elif expanded then
+                                            active.Remove typeId |> ignore
+
+                                            let rendered =
+                                                match Map.tryFind typeId parameters with
+                                                | Some(index, parameter) ->
+                                                    match parameter.Kind with
+                                                    | ConcreteTypeKind -> $"${index}:type"
+                                                    | ConstructorKind arity -> $"${index}:constructor:{arity}"
+                                                    | ConstKind valueType -> $"${index}:const:{value valueType}"
                                                 | None ->
-                                                    match Map.tryFind typeId tupleTypes with
-                                                    | Some elements ->
-                                                        elements
-                                                        |> List.map (typeShape visiting)
-                                                        |> collect
-                                                        |> Result.map (String.concat "," >> sprintf "tuple(%s)")
-                                                    | None ->
-                                                        match Map.tryFind typeId callableTypes with
-                                                        | Some contract ->
-                                                            (contract.ParameterTypes
-                                                             @ [ contract.ResultType ]
-                                                             @ (contract.FailureType |> Option.toList))
-                                                            |> List.map (typeShape visiting)
-                                                            |> collect
-                                                            |> Result.map (fun referenced ->
-                                                                let identity =
-                                                                    [ string contract.UnsafeCallerObligation
-                                                                      string contract.Scoped
-                                                                      string contract.Escaping
-                                                                      string contract.NoAlloc
-                                                                      string contract.NonBlocking
-                                                                      string contract.NoPanic
-                                                                      string contract.NoTrap
-                                                                      string contract.Invocation
-                                                                      String.concat
-                                                                          ","
-                                                                          (contract.ParameterModes |> List.map string)
-                                                                      String.concat "," referenced
-                                                                      string contract.Execution ]
-                                                                    |> String.concat "|"
+                                                    match typeKeys.TryGetValue typeId with
+                                                    | true, key -> StableKey.value key
+                                                    | false, _ ->
+                                                        match
+                                                            Map.tryFind typeId applications,
+                                                            Map.tryFind typeId fixedArrays,
+                                                            Map.tryFind typeId constructors
+                                                        with
+                                                        | Some application, _, _ ->
+                                                            let arguments =
+                                                                application.Arguments
+                                                                |> List.map value
+                                                                |> String.concat ","
 
-                                                                $"callable({identity})")
-                                                        | None ->
-                                                            Error(
-                                                                VerificationFailed
-                                                                    "BKI211 semantic type has no stable owner"
-                                                            )
+                                                            $"application({value application.TemplateTypeId};{arguments})"
+                                                        | None, Some array, _ ->
+                                                            $"array({value array.ElementTypeId};{array.Length})"
+                                                        | None, None, Some constructor ->
+                                                            let arguments =
+                                                                constructor.Arguments
+                                                                |> List.map (
+                                                                    Option.map value >> Option.defaultValue "_"
+                                                                )
+                                                                |> String.concat ","
 
-                                typeShape Set.empty conformance.TargetTypeId
+                                                            $"constructor({value constructor.TemplateTypeId};{arguments})"
+                                                        | None, None, None ->
+                                                            match Map.tryFind typeId foreignFunctionTypes with
+                                                            | Some(convention, parameterTypes, resultType) ->
+                                                                let parameters =
+                                                                    parameterTypes
+                                                                    |> List.map value
+                                                                    |> String.concat ","
+
+                                                                $"c-function({convention};{parameters};{value resultType})"
+                                                            | None ->
+                                                                match Map.tryFind typeId tupleTypes with
+                                                                | Some elements ->
+                                                                    let elements =
+                                                                        elements
+                                                                        |> List.map value
+                                                                        |> String.concat ","
+
+                                                                    $"tuple({elements})"
+                                                                | None ->
+                                                                    match Map.tryFind typeId callableTypes with
+                                                                    | Some contract ->
+                                                                        let referenced =
+                                                                            contract.ParameterTypes
+                                                                            @ [ contract.ResultType ]
+                                                                            @ (contract.FailureType |> Option.toList)
+                                                                            |> List.map value
+
+                                                                        let identity =
+                                                                            [ string contract.UnsafeCallerObligation
+                                                                              string contract.Scoped
+                                                                              string contract.Escaping
+                                                                              string contract.NoAlloc
+                                                                              string contract.NonBlocking
+                                                                              string contract.NoPanic
+                                                                              string contract.NoTrap
+                                                                              string contract.Invocation
+                                                                              String.concat
+                                                                                  ","
+                                                                                  (contract.ParameterModes
+                                                                                   |> List.map string)
+                                                                              String.concat "," referenced
+                                                                              string contract.Execution ]
+                                                                            |> String.concat "|"
+
+                                                                        $"callable({identity})"
+                                                                    | None -> ""
+
+                                            if String.IsNullOrEmpty rendered then
+                                                failure <-
+                                                    Some(
+                                                        VerificationFailed "BKI211 semantic type has no stable owner"
+                                                    )
+                                            else
+                                                chargeStableShape rendered.Length
+                                                shapes[typeId] <- rendered
+                                        else
+                                            match typeKeys.TryGetValue typeId with
+                                            | true, key -> shapes[typeId] <- StableKey.value key
+                                            | false, _ when not (active.Add typeId) ->
+                                                failure <- Some(VerificationFailed "BKI210 cyclic stable type shape")
+                                            | false, _ ->
+                                                let children =
+                                                    match Map.tryFind typeId parameters with
+                                                    | Some(_, { Kind = ConstKind valueType }) -> [ valueType ]
+                                                    | Some _ -> []
+                                                    | None -> typeChildren typeId
+
+                                                pending.Push(typeId, true)
+
+                                                for child in List.rev children do
+                                                    if not (shapes.ContainsKey child) then
+                                                        pending.Push(child, false)
+
+                                    match failure with
+                                    | Some error -> Error error
+                                    | None -> Ok shapes[root]
+
+                                typeShape conformance.TargetTypeId
                                 |> Result.bind (fun target ->
                                     conformance.InterfaceArguments
-                                    |> List.map (typeShape Set.empty)
+                                    |> List.map typeShape
                                     |> collect
                                     |> Result.bind (fun arguments ->
                                         let head =
@@ -3434,7 +4059,10 @@ module Projection =
                                             |> Result.bind (fun result ->
                                                 (match method'.FailureType with
                                                  | Some failure -> resolveType failure
-                                                 | None -> stable "buk.builtin/Never")
+                                                 | None ->
+                                                     BuiltinProtocolIdentity.Never
+                                                     |> BuiltinProtocolIdentity.stableKey
+                                                     |> stable)
                                                 |> Result.map (fun failure ->
                                                     let applications =
                                                         method'.RelationApplications
@@ -3684,7 +4312,7 @@ module Projection =
                                     | BoundFail(_, value, _, _)
                                     | BoundAttempt(value, _, _, _, _) -> nested value
                                     | BoundAwait(_, value) -> nested value
-                                    | BoundAtomicOperation(_, values) -> values |> List.iter nested
+                                    | BoundAtomicOperation(_, _, values) -> values |> List.iter nested
                                     | BoundCall(functionId, _, _, arguments) ->
                                         functions.Add functionId |> ignore
                                         arguments |> List.iter nested
@@ -3996,6 +4624,33 @@ module Projection =
                                         | Change -> "change"
                                         | Take -> "take"
 
+                                    let unsafeEvidence (evidence: UnsafeReconstructionEvidence) =
+                                        let range = UnsafeSiteId.range evidence.Site
+
+                                        let asserted proof =
+                                            evidence.AssertedProofClasses.Contains proof
+
+                                        [ int64 range.Start; int64 range.Length ],
+                                        [ asserted ProvenanceProof
+                                          asserted AlignmentProof
+                                          asserted ExtentProof
+                                          asserted InitializationProof ],
+                                        [ UnsafeSiteId.moduleName evidence.Site
+                                          UnsafeSiteId.declarationName evidence.Site
+                                          Ffi.unsafeCategoryName (UnsafeSiteId.category evidence.Site)
+                                          evidence.Reason ]
+
+                                    let unsafeCallEvidence target targetKey category origin =
+                                        body.UnsafeCalls
+                                        |> List.tryFind (fun site -> site.Target = target && site.Origin = origin)
+                                        |> Option.map (fun site ->
+                                            [ int64 site.Origin.Start; int64 site.Origin.Length ],
+                                            [ StableKey.value functionKeys[body.FunctionId]
+                                              StableKey.value targetKey
+                                              category
+                                              site.Reason ])
+                                        |> Option.defaultValue ([], [])
+
                                     let unary =
                                         function
                                         | HirNegate -> "negate"
@@ -4015,8 +4670,8 @@ module Projection =
                                         | HirPointerTake -> "pointer-take"
                                         | HirOwnedArrayAsPointer -> "owned-array-pointer"
                                         | HirPointerReinterpret -> "pointer-reinterpret"
-                                        | HirViewFromRaw -> "view-from-raw"
-                                        | HirMutViewFromRaw -> "mut-view-from-raw"
+                                        | HirViewFromRaw _ -> "view-from-raw"
+                                        | HirMutViewFromRaw _ -> "mut-view-from-raw"
                                         | HirAssumeNonNull -> "assume-non-null"
                                         | HirOutTake -> "out-take"
                                         | HirAssumeInit -> "assume-init"
@@ -4082,8 +4737,9 @@ module Projection =
                                         | HirPointerOffset -> "pointer-offset"
                                         | HirStringGetByteChecked -> "string-get-byte-checked"
                                         | HirSpanPrefix -> "span-prefix"
-                                        | HirSpanFromRaw -> "span-from-raw"
-                                        | HirMutableSpanFromRaw -> "mutable-span-from-raw"
+                                        | HirMutableSpanSplitAt -> "mutable-span-split-at"
+                                        | HirSpanFromRaw _ -> "span-from-raw"
+                                        | HirMutableSpanFromRaw _ -> "mutable-span-from-raw"
                                         | HirSpanGetChecked -> "span-get-checked"
                                         | HirMutableSpanGetChecked -> "mutable-span-get-checked"
                                         | HirMutableSpanGetMutChecked -> "mutable-span-get-mut-checked"
@@ -4186,11 +4842,37 @@ module Projection =
                                         | HirFunctionAddress target ->
                                             functionKey target
                                             |> Result.bind (fun key ->
-                                                typed' "function.address" [ key ] [] [] [] [])
-                                        | HirAtomicOperation(operation, operands) ->
-                                            expressions operands
-                                            |> Result.bind (fun children ->
-                                                typed' "atomic" [] [] [] [ string operation ] children)
+                                                let numbers, texts =
+                                                    unsafeCallEvidence
+                                                        (HirUnsafeFunction target)
+                                                        key
+                                                        "function"
+                                                        value.Origin
+
+                                                typed' "function.address" [ key ] numbers [] texts [])
+                                        | HirAtomicOperation(operation, plan, operands) ->
+                                            let cases =
+                                                match plan.ResultCases with
+                                                | None -> []
+                                                | Some cases ->
+                                                    [ yield cases.Exchanged
+                                                      yield cases.Mismatch
+                                                      yield! cases.Spurious |> Option.toList ]
+
+                                            cases
+                                            |> List.map caseKey
+                                            |> collect
+                                            |> Result.bind (fun keys ->
+                                                expressions operands
+                                                |> Result.bind (fun children ->
+                                                    typed'
+                                                        "atomic"
+                                                        keys
+                                                        []
+                                                        []
+                                                        (string operation
+                                                         :: (plan.Orders |> List.map AtomicSemantics.encodeOrder))
+                                                        children))
                                         | HirClosedThunk(target, captures, resultType, failureType) ->
                                             functionKey target
                                             |> Result.bind (fun targetKey ->
@@ -4257,14 +4939,23 @@ module Projection =
                                                     |> Result.bind (fun failureNode ->
                                                         expressions arguments
                                                         |> Result.bind (fun arguments ->
+                                                            let numbers, texts =
+                                                                unsafeCallEvidence
+                                                                    (HirUnsafeFunction target)
+                                                                    targetKey
+                                                                    "function"
+                                                                    value.Origin
+
                                                             typed'
                                                                 "call"
                                                                 (targetKey :: Option.toList failureTypeKey)
-                                                                []
+                                                                numbers
                                                                 [ failureTypeKey.IsSome; callFailure.IsSome ]
-                                                                []
+                                                                texts
                                                                 (failureNode @ arguments)))))
                                         | HirCallableCall(callable, failureType, callFailure, arguments) ->
+                                            let callableType = callable.Type
+
                                             expression callable
                                             |> Result.bind (fun callable ->
                                                 (match failureType with
@@ -4278,12 +4969,19 @@ module Projection =
                                                     |> Result.bind (fun failureNode ->
                                                         expressions arguments
                                                         |> Result.bind (fun arguments ->
+                                                            let numbers, texts =
+                                                                unsafeCallEvidence
+                                                                    (HirUnsafeCallable callableType)
+                                                                    callable.NodeTypeKey
+                                                                    "callable"
+                                                                    value.Origin
+
                                                             typed'
                                                                 "callable.call"
                                                                 (Option.toList failureTypeKey)
-                                                                []
+                                                                numbers
                                                                 [ failureTypeKey.IsSome; callFailure.IsSome ]
-                                                                []
+                                                                texts
                                                                 (callable :: failureNode @ arguments)))))
                                         | HirBoxCreate(payload, callFailure, arguments) ->
                                             resolveType payload
@@ -4433,6 +5131,19 @@ module Projection =
                                                         []
                                                         []
                                                         [ child ]))
+                                        | HirUnary((HirViewFromRaw evidence | HirMutViewFromRaw evidence as operation),
+                                                   child) ->
+                                            expression child
+                                            |> Result.bind (fun child ->
+                                                let integers, booleans, texts = unsafeEvidence evidence
+
+                                                typed'
+                                                    ("unary." + unary operation)
+                                                    []
+                                                    integers
+                                                    booleans
+                                                    texts
+                                                    [ child ])
                                         | HirUnary(operation, child) ->
                                             expression child
                                             |> Result.bind (fun child ->
@@ -4451,6 +5162,20 @@ module Projection =
                                                 |> Result.bind (
                                                     typed' "binary.thread-scope-spawn" [ target ] [] [] []
                                                 ))
+                                        | HirBinary(left,
+                                                    (HirSpanFromRaw evidence | HirMutableSpanFromRaw evidence as operation),
+                                                    right) ->
+                                            expressions [ left; right ]
+                                            |> Result.bind (fun children ->
+                                                let integers, booleans, texts = unsafeEvidence evidence
+
+                                                typed'
+                                                    ("binary." + binary operation)
+                                                    []
+                                                    integers
+                                                    booleans
+                                                    texts
+                                                    children)
                                         | HirBinary(left, operation, right) ->
                                             expressions [ left; right ]
                                             |> Result.bind (typed' ("binary." + binary operation) [] [] [] [])
@@ -4826,6 +5551,8 @@ module Projection =
                                                                   Execution =
                                                                     executionContract
                                                                         template.Function.PublishedExecution
+                                                                  EntersRuntimeHost =
+                                                                    template.Function.EntersRuntimeHost
                                                                   Relations =
                                                                     if
                                                                         RelationDescriptor.relations
@@ -4836,6 +5563,9 @@ module Projection =
                                                                     else
                                                                         [ relationHash
                                                                               template.Function.Relations ]
+                                                                  Accesses =
+                                                                    template.Function.AccessSummary
+                                                                    |> AccessSummary.accesses
                                                                   LockOrder =
                                                                     Map.tryFind
                                                                         template.Function.FunctionId
@@ -5183,6 +5913,8 @@ module Projection =
                                                                                   Execution =
                                                                                     executionContract
                                                                                         function'.PublishedExecution
+                                                                                  EntersRuntimeHost =
+                                                                                    function'.EntersRuntimeHost
                                                                                   CExported =
                                                                                     function'.CExported
                                                                                   Ffi = None
@@ -5379,6 +6111,8 @@ module Projection =
                                                                                   Execution =
                                                                                     executionContract
                                                                                         method'.Execution
+                                                                                  EntersRuntimeHost =
+                                                                                    method'.EntersRuntimeHost
                                                                                   Relations = relations
                                                                                   Accesses =
                                                                                     AccessSummary.accesses
@@ -6101,6 +6835,8 @@ module Projection =
                                                                                     DirectContract
                                                                                   Execution =
                                                                                     DirectContract
+                                                                                  EntersRuntimeHost =
+                                                                                    function'.EntersRuntimeHost
                                                                                   CExported = false
                                                                                   Ffi = function'.Ffi
                                                                                   UnsafeCallerObligation =
@@ -6346,141 +7082,212 @@ module Projection =
                                                                 generativeDomainKeys
                                                                 generativeTemplateMarkers
 
-                                                        let structuralTypeReferences key =
+                                                        let structuralTypeReferences =
                                                             typeKeys
-                                                            |> Seq.tryPick (fun pair ->
-                                                                if pair.Value <> key then
-                                                                    None
-                                                                else
-                                                                    match
-                                                                        Map.tryFind pair.Key callableTypes,
-                                                                        Map.tryFind
-                                                                            pair.Key
-                                                                            foreignFunctionTypes,
-                                                                        Map.tryFind pair.Key tupleTypes
-                                                                    with
-                                                                    | Some contract, _, _ ->
-                                                                        Some(
-                                                                            contract.ParameterTypes
-                                                                            @ [ contract.ResultType ]
-                                                                            @ (contract.FailureType
-                                                                               |> Option.toList)
-                                                                        )
-                                                                    | None, Some(_, parameters, result), _ ->
-                                                                        Some(result :: parameters)
-                                                                    | None, None, Some elements ->
-                                                                        Some elements
-                                                                    | _ -> None)
-                                                            |> Option.defaultValue []
-                                                            |> List.map (fun typeId -> typeKeys[typeId])
-
-                                                        let rec dependsOnGenerativeType visiting key =
-                                                            if privateGenerativeDomainKeys.Contains key then
-                                                                true
-                                                            elif Set.contains key visiting then
-                                                                false
-                                                            else
-                                                                let visiting = Set.add key visiting
+                                                            |> Seq.choose (fun pair ->
+                                                                let typeId = pair.Key
+                                                                let key = pair.Value
 
                                                                 match
-                                                                    applicationsByKey.TryGetValue key,
-                                                                    fixedArraysByKey.TryGetValue key
+                                                                    Map.tryFind typeId callableTypes,
+                                                                    Map.tryFind typeId foreignFunctionTypes,
+                                                                    Map.tryFind typeId tupleTypes
                                                                 with
-                                                                | (true, application), _ ->
-                                                                    application.TemplateKey
-                                                                    :: application.ArgumentKeys
-                                                                    |> List.exists (
-                                                                        dependsOnGenerativeType visiting
+                                                                | Some contract, _, _ ->
+                                                                    Some(
+                                                                        key,
+                                                                        contract.ParameterTypes
+                                                                        @ [ contract.ResultType ]
+                                                                        @ Option.toList
+                                                                            contract.FailureType
+                                                                        |> List.map (fun referenced ->
+                                                                            typeKeys[referenced])
                                                                     )
-                                                                | (false, _), (true, array) ->
-                                                                    dependsOnGenerativeType
-                                                                        visiting
-                                                                        array.ElementTypeKey
-                                                                | _ ->
-                                                                    (structuralTypeReferences key
-                                                                     |> List.exists (
-                                                                         dependsOnGenerativeType visiting
-                                                                     ))
-                                                                    || (allDeclarations
-                                                                        |> List.tryFind (fun declaration ->
-                                                                            declaration.DeclarationKey = key)
-                                                                        |> Option.exists
-                                                                            (fun declaration ->
-                                                                                match
-                                                                                    declaration.Shape
-                                                                                with
-                                                                                | TypeDeclaration shape ->
-                                                                                    let structural =
-                                                                                        match
-                                                                                            shape.Kind
-                                                                                        with
-                                                                                        | OpaqueContract payload ->
-                                                                                            [ payload ]
-                                                                                        | CFunctionPointerContract(_,
-                                                                                                                   parameters,
-                                                                                                                   result) ->
-                                                                                            result
-                                                                                            :: parameters
-                                                                                        | CallableTypeContract(_,
-                                                                                                               _,
-                                                                                                               _,
-                                                                                                               _,
-                                                                                                               _,
-                                                                                                               _,
-                                                                                                               _,
-                                                                                                               _,
-                                                                                                               _,
-                                                                                                               parameters,
-                                                                                                               result,
-                                                                                                               failure,
-                                                                                                               _,
-                                                                                                               _) ->
-                                                                                            result
-                                                                                            :: (failure
-                                                                                                |> Option.toList)
-                                                                                            @ parameters
-                                                                                        | _ -> []
+                                                                | None, Some(_, parameters, result), _ ->
+                                                                    Some(
+                                                                        key,
+                                                                        result :: parameters
+                                                                        |> List.map (fun referenced ->
+                                                                            typeKeys[referenced])
+                                                                    )
+                                                                | None, None, Some elements ->
+                                                                    Some(
+                                                                        key,
+                                                                        elements
+                                                                        |> List.map (fun referenced ->
+                                                                            typeKeys[referenced])
+                                                                    )
+                                                                | _ -> None)
+                                                            |> Map.ofSeq
 
-                                                                                    structural
-                                                                                    @ (shape.Fields
-                                                                                       |> List.map
-                                                                                           _.TypeKey)
-                                                                                    @ (shape.Cases
-                                                                                       |> List.collect
-                                                                                           (fun case' ->
-                                                                                               case'.Fields
-                                                                                               |> List.map
-                                                                                                   _.TypeKey))
-                                                                                    |> List.exists (
-                                                                                        dependsOnGenerativeType
-                                                                                            visiting
-                                                                                    )
-                                                                                | _ -> false))
+                                                        let declarationsByKey =
+                                                            allDeclarations
+                                                            |> List.map (fun declaration ->
+                                                                declaration.DeclarationKey, declaration)
+                                                            |> Map.ofList
 
-                                                        let rec exportedTypeOwner key =
-                                                            if exportedKeys.Contains key then
-                                                                true
-                                                            else
-                                                                match applicationsByKey.TryGetValue key with
-                                                                | true, application ->
-                                                                    exportedTypeOwner
-                                                                        application.TemplateKey
-                                                                | false, _ -> false
+                                                        let typeReferences key =
+                                                            match
+                                                                applicationsByKey.TryGetValue key,
+                                                                fixedArraysByKey.TryGetValue key
+                                                            with
+                                                            | (true, application), _ ->
+                                                                application.TemplateKey
+                                                                :: application.ArgumentKeys
+                                                            | (false, _), (true, array) ->
+                                                                [ array.ElementTypeKey ]
+                                                            | _ ->
+                                                                let structural =
+                                                                    Map.tryFind key structuralTypeReferences
+                                                                    |> Option.defaultValue []
+
+                                                                match Map.tryFind key declarationsByKey with
+                                                                | Some { Shape = TypeDeclaration shape } ->
+                                                                    let kind =
+                                                                        match shape.Kind with
+                                                                        | OpaqueContract payload ->
+                                                                            [ payload ]
+                                                                        | CFunctionPointerContract(_,
+                                                                                                   parameters,
+                                                                                                   result) ->
+                                                                            result :: parameters
+                                                                        | CallableTypeContract(_,
+                                                                                               _,
+                                                                                               _,
+                                                                                               _,
+                                                                                               _,
+                                                                                               _,
+                                                                                               _,
+                                                                                               _,
+                                                                                               _,
+                                                                                               parameters,
+                                                                                               result,
+                                                                                               failure,
+                                                                                               _,
+                                                                                               _) ->
+                                                                            result :: Option.toList failure
+                                                                            @ parameters
+                                                                        | _ -> []
+
+                                                                    structural
+                                                                    @ kind
+                                                                    @ (shape.Fields |> List.map _.TypeKey)
+                                                                    @ (shape.Cases
+                                                                       |> List.collect (fun case' ->
+                                                                           case'.Fields
+                                                                           |> List.map _.TypeKey))
+                                                                | _ -> structural
+
+                                                        let reverseTypeReferences =
+                                                            let reverse =
+                                                                Dictionary<StableKey, ResizeArray<StableKey>>()
+
+                                                            let add child parent =
+                                                                match reverse.TryGetValue child with
+                                                                | true, parents -> parents.Add parent
+                                                                | false, _ ->
+                                                                    let parents = ResizeArray<StableKey>()
+                                                                    parents.Add parent
+                                                                    reverse[child] <- parents
+
+                                                            let nodes =
+                                                                [ yield! applicationsByKey.Keys
+                                                                  yield! fixedArraysByKey.Keys
+                                                                  yield! declarationsByKey.Keys
+                                                                  yield! Map.keys structuralTypeReferences ]
+                                                                |> Set.ofList
+
+                                                            let mutable edges = 0
+
+                                                            for node in nodes do
+                                                                for referenced in typeReferences node do
+                                                                    edges <- edges + 1
+
+                                                                    if edges <= 65536 then
+                                                                        add referenced node
+
+                                                            if nodes.Count > 16384 || edges > 65536 then
+                                                                projectionProblem <-
+                                                                    Some(
+                                                                        VerificationFailed
+                                                                            "BKI504 projected type dependency graph exceeds the bounded projection budget"
+                                                                    )
+
+                                                            reverse
+
+                                                        let dependencyClosure (seeds: Set<StableKey>) =
+                                                            let reached = HashSet<StableKey>(seeds)
+                                                            let pending = Queue<StableKey>(seeds)
+                                                            let mutable edges = 0
+
+                                                            while pending.Count > 0
+                                                                  && reached.Count <= 16384
+                                                                  && edges <= 65536 do
+                                                                let current = pending.Dequeue()
+
+                                                                match
+                                                                    reverseTypeReferences.TryGetValue
+                                                                        current
+                                                                with
+                                                                | true, parents ->
+                                                                    edges <- edges + parents.Count
+
+                                                                    if edges <= 65536 then
+                                                                        for parent in parents do
+                                                                            if reached.Add parent then
+                                                                                pending.Enqueue parent
+                                                                | false, _ -> ()
+
+                                                            if
+                                                                pending.Count > 0
+                                                                || reached.Count > 16384
+                                                                || edges > 65536
+                                                            then
+                                                                projectionProblem <-
+                                                                    Some(
+                                                                        VerificationFailed
+                                                                            "BKI504 projected type dependency closure exceeds the bounded projection budget"
+                                                                    )
+
+                                                            reached
+
+                                                        let generativeTypeDependents =
+                                                            dependencyClosure privateGenerativeDomainKeys
+
+                                                        let exportedTypeOwners =
+                                                            let owners = HashSet<StableKey>(exportedKeys)
+                                                            let pending = Queue<StableKey>(exportedKeys)
+
+                                                            let applicationsByTemplate =
+                                                                typeApplications
+                                                                |> List.groupBy _.TemplateKey
+                                                                |> Map.ofList
+
+                                                            while pending.Count > 0 do
+                                                                let owner = pending.Dequeue()
+
+                                                                Map.tryFind owner applicationsByTemplate
+                                                                |> Option.defaultValue []
+                                                                |> List.iter (fun application ->
+                                                                    if owners.Add application.TypeKey then
+                                                                        pending.Enqueue application.TypeKey)
+
+                                                            owners
 
                                                         let publicConformances =
                                                             conformances
                                                             |> List.filter (fun conformance ->
-                                                                exportedTypeOwner conformance.TargetTypeKey
+                                                                exportedTypeOwners.Contains
+                                                                    conformance.TargetTypeKey
                                                                 && exportedKeys.Contains
                                                                     conformance.InterfaceKey
                                                                 && not (
-                                                                    dependsOnGenerativeType
-                                                                        Set.empty
+                                                                    generativeTypeDependents.Contains
                                                                         conformance.TargetTypeKey
                                                                 )
                                                                 && (conformance.InterfaceArguments
                                                                     |> List.forall (
-                                                                        dependsOnGenerativeType Set.empty
+                                                                        generativeTypeDependents.Contains
                                                                         >> not
                                                                     )))
 
@@ -6587,25 +7394,27 @@ module Projection =
                                                                        @ (method'.Parameters
                                                                           |> List.map _.TypeKey)))
 
-                                                        let publicTypeReferences =
-                                                            HashSet<StableKey>(publicKeys)
+                                                        let publicTypeReferences = HashSet<StableKey>()
+                                                        let pendingPublicTypes = Queue<StableKey>()
+
+                                                        let addPublicType key =
+                                                            if publicTypeReferences.Add key then
+                                                                pendingPublicTypes.Enqueue key
+
+                                                        publicKeys |> Seq.iter addPublicType
 
                                                         for conformance in publicConformances do
-                                                            publicTypeReferences.Add
-                                                                conformance.TargetTypeKey
-                                                            |> ignore
+                                                            addPublicType conformance.TargetTypeKey
 
                                                             conformance.InterfaceArguments
-                                                            |> List.iter (
-                                                                publicTypeReferences.Add >> ignore
-                                                            )
+                                                            |> List.iter addPublicType
 
                                                             conformance.AssociatedItems
                                                             |> List.iter (fun (_, item) ->
                                                                 match item with
                                                                 | AssociatedTypeContract key
                                                                 | AssociatedConstructorContract(_, key) ->
-                                                                    publicTypeReferences.Add key |> ignore
+                                                                    addPublicType key
                                                                 | AssociatedRelationContract _
                                                                 | AssociatedConstContract _ -> ())
 
@@ -6623,88 +7432,76 @@ module Projection =
                                                                             StringComparison.Ordinal
                                                                         ))
                                                             then
-                                                                publicTypeReferences.Add application.TypeKey
-                                                                |> ignore
+                                                                addPublicType application.TypeKey
 
-                                                        allDeclarations
-                                                        |> List.filter (fun declaration ->
-                                                            publicKeys.Contains declaration.DeclarationKey)
-                                                        |> List.collect declarationReferences
-                                                        |> List.iter (publicTypeReferences.Add >> ignore)
+                                                        let applicationsByType =
+                                                            typeApplications
+                                                            |> List.map (fun application ->
+                                                                application.TypeKey, application)
+                                                            |> Map.ofList
 
-                                                        let mutable publicTypesChanged = true
+                                                        let arraysByType =
+                                                            fixedArrays
+                                                            |> List.map (fun array -> array.TypeKey, array)
+                                                            |> Map.ofList
 
-                                                        while publicTypesChanged do
-                                                            publicTypesChanged <- false
+                                                        let declarationsByType =
+                                                            allDeclarations
+                                                            |> List.map (fun declaration ->
+                                                                declaration.DeclarationKey, declaration)
+                                                            |> Map.ofList
 
-                                                            for application in typeApplications do
-                                                                if
-                                                                    publicTypeReferences.Contains
-                                                                        application.TypeKey
-                                                                then
-                                                                    for key in
-                                                                        application.TemplateKey
-                                                                        :: application.ArgumentKeys do
-                                                                        publicTypesChanged <-
-                                                                            publicTypeReferences.Add key
-                                                                            || publicTypesChanged
+                                                        while pendingPublicTypes.Count > 0 do
+                                                            let key = pendingPublicTypes.Dequeue()
 
-                                                                    typeDeclarations
-                                                                    |> List.tryFind (fun declaration ->
-                                                                        declaration.DeclarationKey = application.TemplateKey)
-                                                                    |> Option.iter (fun declaration ->
-                                                                        match declaration.Shape with
-                                                                        | TypeDeclaration shape when
-                                                                            shape.GenericParameters.Length = application.ArgumentKeys.Length
-                                                                            ->
-                                                                            let substitution =
-                                                                                List.zip
-                                                                                    (shape.GenericParameters
-                                                                                     |> List.map snd)
-                                                                                    application.ArgumentKeys
-                                                                                |> Map.ofList
+                                                            Map.tryFind key applicationsByType
+                                                            |> Option.iter (fun application ->
+                                                                addPublicType application.TemplateKey
 
-                                                                            [ yield!
-                                                                                  shape.Fields
-                                                                                  |> List.map _.TypeKey
-                                                                              yield!
-                                                                                  shape.Cases
-                                                                                  |> List.collect
-                                                                                      (fun case' ->
-                                                                                          case'.Fields
-                                                                                          |> List.map
-                                                                                              _.TypeKey) ]
-                                                                            |> List.iter (fun key ->
-                                                                                publicTypesChanged <-
-                                                                                    publicTypeReferences
-                                                                                        .Add(
-                                                                                            substituteApplication
-                                                                                                substitution
-                                                                                                key
-                                                                                        )
-                                                                                    || publicTypesChanged)
-                                                                        | _ -> ())
+                                                                application.ArgumentKeys
+                                                                |> List.iter addPublicType
 
-                                                            for array in fixedArrays do
-                                                                if
-                                                                    publicTypeReferences.Contains
-                                                                        array.TypeKey
-                                                                then
-                                                                    publicTypesChanged <-
-                                                                        publicTypeReferences.Add
-                                                                            array.ElementTypeKey
-                                                                        || publicTypesChanged
+                                                                Map.tryFind
+                                                                    application.TemplateKey
+                                                                    declarationsByType
+                                                                |> Option.iter (fun declaration ->
+                                                                    match declaration.Shape with
+                                                                    | TypeDeclaration shape when
+                                                                        shape.GenericParameters.Length = application.ArgumentKeys.Length
+                                                                        ->
+                                                                        let substitution =
+                                                                            List.zip
+                                                                                (shape.GenericParameters
+                                                                                 |> List.map snd)
+                                                                                application.ArgumentKeys
+                                                                            |> Map.ofList
 
-                                                            for declaration in allDeclarations do
-                                                                if
-                                                                    publicTypeReferences.Contains
-                                                                        declaration.DeclarationKey
-                                                                then
-                                                                    for key in
-                                                                        declarationReferences declaration do
-                                                                        publicTypesChanged <-
-                                                                            publicTypeReferences.Add key
-                                                                            || publicTypesChanged
+                                                                        [ yield!
+                                                                              shape.Fields
+                                                                              |> List.map _.TypeKey
+                                                                          yield!
+                                                                              shape.Cases
+                                                                              |> List.collect
+                                                                                  (fun case' ->
+                                                                                      case'.Fields
+                                                                                      |> List.map
+                                                                                          _.TypeKey) ]
+                                                                        |> List.map (
+                                                                            substituteApplication
+                                                                                substitution
+                                                                        )
+                                                                        |> List.iter addPublicType
+                                                                    | _ -> ()))
+
+                                                            Map.tryFind key arraysByType
+                                                            |> Option.iter (fun array ->
+                                                                addPublicType array.ElementTypeKey)
+
+                                                            Map.tryFind key declarationsByType
+                                                            |> Option.iter (
+                                                                declarationReferences
+                                                                >> List.iter addPublicType
+                                                            )
 
                                                         let privateGenericParameters =
                                                             let publicFunctionParameterIds =
@@ -6763,109 +7560,53 @@ module Projection =
                                                                       typeKeys[parameter.TypeId]) ]
                                                             |> Set.ofList
 
-                                                        let rec dependsOnGenerativeDomain visiting key =
-                                                            if privateGenerativeDomainKeys.Contains key then
-                                                                true
-                                                            elif Set.contains key visiting then
-                                                                false
-                                                            else
-                                                                let visiting = Set.add key visiting
+                                                        let mutable declarationDependencyEdges = 0
 
-                                                                match
-                                                                    applicationsByKey.TryGetValue key,
-                                                                    fixedArraysByKey.TryGetValue key
-                                                                with
-                                                                | (true, application), _ ->
-                                                                    application.TemplateKey
-                                                                    :: application.ArgumentKeys
-                                                                    |> List.exists (
-                                                                        dependsOnGenerativeDomain visiting
-                                                                    )
-                                                                | (false, _), (true, array) ->
-                                                                    dependsOnGenerativeDomain
-                                                                        visiting
-                                                                        array.ElementTypeKey
-                                                                | _ ->
-                                                                    (structuralTypeReferences key
-                                                                     |> List.exists (
-                                                                         dependsOnGenerativeDomain visiting
-                                                                     ))
-                                                                    || (allDeclarations
-                                                                        |> List.tryFind (fun declaration ->
-                                                                            declaration.DeclarationKey = key)
-                                                                        |> Option.exists
-                                                                            (fun declaration ->
-                                                                                let bound =
-                                                                                    match
-                                                                                        declaration.Shape
-                                                                                    with
-                                                                                    | TypeDeclaration type' ->
-                                                                                        type'.GenericParameters
-                                                                                        |> List.map snd
-                                                                                        |> Set.ofList
-                                                                                    | _ -> Set.empty
+                                                        for declaration in allDeclarations do
+                                                            let bound =
+                                                                match declaration.Shape with
+                                                                | TypeDeclaration type' ->
+                                                                    type'.GenericParameters
+                                                                    |> List.map snd
+                                                                    |> Set.ofList
+                                                                | _ -> Set.empty
 
-                                                                                declarationReferences
-                                                                                    declaration
-                                                                                |> List.filter (
-                                                                                    bound.Contains >> not
-                                                                                )
-                                                                                |> List.exists (
-                                                                                    dependsOnGenerativeDomain
-                                                                                        visiting
-                                                                                )))
+                                                            for referenced in
+                                                                declarationReferences declaration
+                                                                |> List.filter (bound.Contains >> not) do
+                                                                declarationDependencyEdges <-
+                                                                    declarationDependencyEdges + 1
 
-                                                        let rec dependsOnPrivateGeneric visiting key =
-                                                            if privateGenericParameters.Contains key then
-                                                                true
-                                                            elif visiting |> Set.contains key then
-                                                                false
-                                                            else
-                                                                let visiting = Set.add key visiting
+                                                                if declarationDependencyEdges <= 65536 then
+                                                                    match
+                                                                        reverseTypeReferences.TryGetValue
+                                                                            referenced
+                                                                    with
+                                                                    | true, parents ->
+                                                                        parents.Add
+                                                                            declaration.DeclarationKey
+                                                                    | false, _ ->
+                                                                        let parents =
+                                                                            ResizeArray<StableKey>()
 
-                                                                match
-                                                                    applicationsByKey.TryGetValue key,
-                                                                    fixedArraysByKey.TryGetValue key
-                                                                with
-                                                                | (true, application), _ ->
-                                                                    application.TemplateKey
-                                                                    :: application.ArgumentKeys
-                                                                    |> List.exists (
-                                                                        dependsOnPrivateGeneric visiting
-                                                                    )
-                                                                | (false, _), (true, array) ->
-                                                                    dependsOnPrivateGeneric
-                                                                        visiting
-                                                                        array.ElementTypeKey
-                                                                | _ ->
-                                                                    (structuralTypeReferences key
-                                                                     |> List.exists (
-                                                                         dependsOnPrivateGeneric visiting
-                                                                     ))
-                                                                    || (allDeclarations
-                                                                        |> List.tryFind (fun declaration ->
-                                                                            declaration.DeclarationKey = key)
-                                                                        |> Option.exists
-                                                                            (fun declaration ->
-                                                                                let bound =
-                                                                                    match
-                                                                                        declaration.Shape
-                                                                                    with
-                                                                                    | TypeDeclaration type' ->
-                                                                                        type'.GenericParameters
-                                                                                        |> List.map snd
-                                                                                        |> Set.ofList
-                                                                                    | _ -> Set.empty
+                                                                        parents.Add
+                                                                            declaration.DeclarationKey
 
-                                                                                declarationReferences
-                                                                                    declaration
-                                                                                |> List.filter (
-                                                                                    bound.Contains >> not
-                                                                                )
-                                                                                |> List.exists (
-                                                                                    dependsOnPrivateGeneric
-                                                                                        visiting
-                                                                                )))
+                                                                        reverseTypeReferences[referenced] <-
+                                                                            parents
+
+                                                        if declarationDependencyEdges > 65536 then
+                                                            projectionProblem <-
+                                                                Some(
+                                                                    VerificationFailed
+                                                                        "BKI504 declaration dependency graph exceeds the bounded projection budget"
+                                                                )
+
+                                                        let generativeDomainDependents =
+                                                            dependencyClosure privateGenerativeDomainKeys
+
+                                                        let privateGenericDependents =
+                                                            dependencyClosure privateGenericParameters
 
                                                         let publicTypeApplications =
                                                             typeApplications
@@ -6873,13 +7614,11 @@ module Projection =
                                                                 publicTypeReferences.Contains
                                                                     application.TypeKey
                                                                 && not (
-                                                                    dependsOnGenerativeDomain
-                                                                        Set.empty
+                                                                    generativeDomainDependents.Contains
                                                                         application.TypeKey
                                                                 )
                                                                 && not (
-                                                                    dependsOnPrivateGeneric
-                                                                        Set.empty
+                                                                    privateGenericDependents.Contains
                                                                         application.TypeKey
                                                                 ))
 
@@ -6891,8 +7630,7 @@ module Projection =
                                                         let privateGenericApplicationPrefixes =
                                                             typeApplications
                                                             |> List.filter (fun application ->
-                                                                dependsOnPrivateGeneric
-                                                                    Set.empty
+                                                                privateGenericDependents.Contains
                                                                     application.TypeKey)
                                                             |> List.map (fun application ->
                                                                 StableKey.value application.TypeKey
@@ -6903,13 +7641,11 @@ module Projection =
                                                             |> List.filter (fun array ->
                                                                 publicTypeReferences.Contains array.TypeKey
                                                                 && not (
-                                                                    dependsOnGenerativeDomain
-                                                                        Set.empty
+                                                                    generativeDomainDependents.Contains
                                                                         array.TypeKey
                                                                 )
                                                                 && not (
-                                                                    dependsOnPrivateGeneric
-                                                                        Set.empty
+                                                                    privateGenericDependents.Contains
                                                                         array.TypeKey
                                                                 ))
 
@@ -6926,13 +7662,11 @@ module Projection =
                                                                     publicTypeReferences.Contains
                                                                         declaration.DeclarationKey
                                                                     && not (
-                                                                        dependsOnGenerativeDomain
-                                                                            Set.empty
+                                                                        generativeDomainDependents.Contains
                                                                             declaration.DeclarationKey
                                                                     )
                                                                     && not (
-                                                                        dependsOnPrivateGeneric
-                                                                            Set.empty
+                                                                        privateGenericDependents.Contains
                                                                             declaration.DeclarationKey
                                                                     )
                                                                     ->
@@ -6964,20 +7698,14 @@ module Projection =
                                                             |> Map.ofSeq
 
                                                         let closeCapsule capsule =
-                                                            let references =
-                                                                HashSet<StableKey>(capsule.PrivateClosure)
+                                                            let references = HashSet<StableKey>()
+                                                            let pendingReferences = Queue<StableKey>()
 
-                                                            let ownsNestedIdentity owner candidate =
-                                                                (StableKey.value candidate)
-                                                                    .StartsWith(
-                                                                        StableKey.value owner + "/",
-                                                                        StringComparison.Ordinal
-                                                                    )
+                                                            let addReference key =
+                                                                if references.Add key then
+                                                                    pendingReferences.Enqueue key
 
-                                                            let ownerIsReferenced owner =
-                                                                references.Contains owner
-                                                                || (references
-                                                                    |> Seq.exists (ownsNestedIdentity owner))
+                                                            capsule.PrivateClosure |> List.iter addReference
 
                                                             let definitions =
                                                                 Dictionary<StableKey, GenericDefinition>()
@@ -6997,24 +7725,19 @@ module Projection =
                                                                         definition
                                                                     )
                                                                 then
-                                                                    references.Add definition.DefinitionKey
-                                                                    |> ignore
+                                                                    addReference definition.DefinitionKey
 
                                                                     definition.GenericParameters
-                                                                    |> List.iter (references.Add >> ignore)
+                                                                    |> List.iter addReference
 
                                                                     definition.Parameters
                                                                     |> List.iter (fun parameter ->
-                                                                        references.Add parameter.TypeKey
-                                                                        |> ignore)
+                                                                        addReference parameter.TypeKey)
 
-                                                                    references.Add definition.ResultType
-                                                                    |> ignore
+                                                                    addReference definition.ResultType
 
                                                                     definition.FailureType
-                                                                    |> Option.iter (
-                                                                        references.Add >> ignore
-                                                                    )
+                                                                    |> Option.iter addReference
 
                                                                     definition.TakeFailureDispositions
                                                                     |> List.collect
@@ -7028,25 +7751,21 @@ module Projection =
                                                                                 | CommittedContract key
                                                                                 | InvokedContract key ->
                                                                                     Some key))
-                                                                    |> List.iter (references.Add >> ignore)
+                                                                    |> List.iter addReference
 
                                                                     definition.Constraints
                                                                     |> List.iter (fun constraint' ->
-                                                                        references.Add
+                                                                        addReference
                                                                             constraint'.SubjectTypeKey
-                                                                        |> ignore
 
-                                                                        references.Add
+                                                                        addReference
                                                                             constraint'.InterfaceKey
-                                                                        |> ignore
 
                                                                         constraint'.ArgumentTypeKeys
-                                                                        |> List.iter (
-                                                                            references.Add >> ignore
-                                                                        ))
+                                                                        |> List.iter addReference)
 
                                                                     nodeReferences definition.Body
-                                                                    |> List.iter (references.Add >> ignore)
+                                                                    |> List.iter addReference
 
                                                             let closureDeclarations =
                                                                 capsule.PrivateDeclarations
@@ -7068,191 +7787,159 @@ module Projection =
                                                                         | EnvironmentDischargedContract key
                                                                         | CommittedContract key
                                                                         | InvokedContract key -> Some key))
-                                                                |> List.iter (references.Add >> ignore)
+                                                                |> List.iter addReference
 
                                                                 for constraint' in definition.Constraints do
-                                                                    references.Add
-                                                                        constraint'.SubjectTypeKey
-                                                                    |> ignore
+                                                                    addReference constraint'.SubjectTypeKey
 
-                                                                    references.Add constraint'.InterfaceKey
-                                                                    |> ignore
+                                                                    addReference constraint'.InterfaceKey
 
                                                                     constraint'.ArgumentTypeKeys
-                                                                    |> List.iter (references.Add >> ignore)
+                                                                    |> List.iter addReference
 
                                                                 nodeReferences definition.Body
-                                                                |> List.iter (references.Add >> ignore)
+                                                                |> List.iter addReference
 
                                                             for application in capsule.Applications do
                                                                 applications[application.ApplicationKey] <-
                                                                     application
 
-                                                                references.Add application.ApplicationKey
-                                                                |> ignore
+                                                                addReference application.ApplicationKey
 
-                                                                references.Add application.TemplateKey
-                                                                |> ignore
+                                                                addReference application.TemplateKey
 
                                                                 application.ArgumentKeys
-                                                                |> List.iter (references.Add >> ignore)
+                                                                |> List.iter addReference
 
-                                                            let mutable changed = true
+                                                            let availableTypeApplicationsByKey =
+                                                                availableTypeApplications
+                                                                |> List.map (fun application ->
+                                                                    application.TypeKey, application)
+                                                                |> Map.ofList
 
-                                                            while changed do
-                                                                changed <- false
+                                                            let fixedArraysByKey =
+                                                                fixedArrays
+                                                                |> List.map (fun array ->
+                                                                    array.TypeKey, array)
+                                                                |> Map.ofList
 
-                                                                for KeyValue(key, definition) in
-                                                                    localDefinitionsByKey do
-                                                                    if references.Contains key then
-                                                                        let count = references.Count
-                                                                        includeDefinition definition
+                                                            let closureDeclarationsByKey =
+                                                                closureDeclarations
+                                                                |> List.map (fun declaration ->
+                                                                    declaration.DeclarationKey, declaration)
+                                                                |> Map.ofList
 
-                                                                        changed <-
-                                                                            references.Count <> count
-                                                                            || changed
+                                                            let conformancesByKey =
+                                                                conformances
+                                                                |> List.map (fun conformance ->
+                                                                    conformance.ConformanceKey, conformance)
+                                                                |> Map.ofList
 
-                                                                for KeyValue(parameter, definition) in
-                                                                    localDefinitionsByParameter do
-                                                                    if references.Contains parameter then
-                                                                        let count = references.Count
-                                                                        includeDefinition definition
+                                                            let finiteConformancesByInterface =
+                                                                conformances
+                                                                |> List.filter (fun conformance ->
+                                                                    not (
+                                                                        generativeDomainDependents.Contains
+                                                                            conformance.TargetTypeKey
+                                                                    )
+                                                                    && (conformance.InterfaceArguments
+                                                                        |> List.forall (
+                                                                            generativeDomainDependents.Contains
+                                                                            >> not
+                                                                        )))
+                                                                |> List.groupBy _.InterfaceKey
+                                                                |> Map.ofList
 
-                                                                        changed <-
-                                                                            references.Count <> count
-                                                                            || changed
+                                                            let ownerKeys =
+                                                                Seq.concat
+                                                                    [ availableTypeApplicationsByKey
+                                                                      |> Map.keys
+                                                                      closureDeclarationsByKey |> Map.keys ]
+                                                                |> Seq.map (fun key ->
+                                                                    StableKey.value key, key)
+                                                                |> Map.ofSeq
 
-                                                                for KeyValue(applicationKey, application) in
-                                                                    localApplicationsByKey do
+                                                            let includeConformance conformance =
+                                                                addReference conformance.ConformanceKey
+                                                                addReference conformance.TargetTypeKey
+                                                                addReference conformance.InterfaceKey
+
+                                                                conformance.InterfaceArguments
+                                                                |> List.iter addReference
+
+                                                                conformance.AssociatedItems
+                                                                |> List.iter (fun (_, item) ->
+                                                                    match item with
+                                                                    | AssociatedTypeContract key
+                                                                    | AssociatedConstructorContract(_, key) ->
+                                                                        addReference key
+                                                                    | AssociatedRelationContract _
+                                                                    | AssociatedConstContract _ -> ())
+
+                                                                conformance.MemberBindings
+                                                                |> List.iter (fun (contract, bound) ->
+                                                                    addReference contract
+                                                                    addReference bound)
+
+                                                            while pendingReferences.Count > 0 do
+                                                                let key = pendingReferences.Dequeue()
+                                                                let value = StableKey.value key
+
+                                                                for index = 0 to value.Length - 1 do
+                                                                    if value[index] = '/' then
+                                                                        Map.tryFind
+                                                                            (value.Substring(0, index))
+                                                                            ownerKeys
+                                                                        |> Option.iter addReference
+
+                                                                Map.tryFind key localDefinitionsByKey
+                                                                |> Option.iter includeDefinition
+
+                                                                Map.tryFind key localDefinitionsByParameter
+                                                                |> Option.iter includeDefinition
+
+                                                                Map.tryFind key localApplicationsByKey
+                                                                |> Option.iter (fun application ->
                                                                     if
-                                                                        references.Contains applicationKey
-                                                                        && applications.TryAdd(
-                                                                            applicationKey,
+                                                                        applications.TryAdd(
+                                                                            key,
                                                                             application
                                                                         )
                                                                     then
-                                                                        references.Add
+                                                                        addReference
                                                                             application.TemplateKey
-                                                                        |> ignore
 
                                                                         application.ArgumentKeys
-                                                                        |> List.iter (
-                                                                            references.Add >> ignore
-                                                                        )
+                                                                        |> List.iter addReference)
 
-                                                                        changed <- true
+                                                                Map.tryFind
+                                                                    key
+                                                                    availableTypeApplicationsByKey
+                                                                |> Option.iter (fun application ->
+                                                                    addReference application.TemplateKey
 
-                                                                for application in availableTypeApplications do
-                                                                    if
-                                                                        ownerIsReferenced
-                                                                            application.TypeKey
-                                                                    then
-                                                                        changed <-
-                                                                            references.Add
-                                                                                application.TypeKey
-                                                                            || changed
+                                                                    application.ArgumentKeys
+                                                                    |> List.iter addReference)
 
-                                                                        for key in
-                                                                            application.TemplateKey
-                                                                            :: application.ArgumentKeys do
-                                                                            changed <-
-                                                                                references.Add key
-                                                                                || changed
+                                                                Map.tryFind key fixedArraysByKey
+                                                                |> Option.iter (fun array ->
+                                                                    addReference array.ElementTypeKey)
 
-                                                                for array in fixedArrays do
-                                                                    if
-                                                                        references.Contains array.TypeKey
-                                                                    then
-                                                                        changed <-
-                                                                            references.Add
-                                                                                array.ElementTypeKey
-                                                                            || changed
+                                                                Map.tryFind key closureDeclarationsByKey
+                                                                |> Option.iter (
+                                                                    declarationReferences
+                                                                    >> List.iter addReference
+                                                                )
 
-                                                                for declaration in closureDeclarations do
-                                                                    if
-                                                                        ownerIsReferenced
-                                                                            declaration.DeclarationKey
-                                                                    then
-                                                                        changed <-
-                                                                            references.Add
-                                                                                declaration.DeclarationKey
-                                                                            || changed
+                                                                Map.tryFind key conformancesByKey
+                                                                |> Option.iter includeConformance
 
-                                                                        for key in
-                                                                            declarationReferences
-                                                                                declaration do
-                                                                            changed <-
-                                                                                references.Add key
-                                                                                || changed
-
-                                                                for conformance in conformances do
-                                                                    let finiteInterfaceCandidate =
-                                                                        references.Contains
-                                                                            conformance.InterfaceKey
-                                                                        && not (
-                                                                            dependsOnGenerativeDomain
-                                                                                Set.empty
-                                                                                conformance.TargetTypeKey
-                                                                        )
-                                                                        && (conformance.InterfaceArguments
-                                                                            |> List.forall (
-                                                                                dependsOnGenerativeDomain
-                                                                                    Set.empty
-                                                                                >> not
-                                                                            ))
-
-                                                                    if
-                                                                        references.Contains
-                                                                            conformance.ConformanceKey
-                                                                        || finiteInterfaceCandidate
-                                                                    then
-                                                                        changed <-
-                                                                            references.Add
-                                                                                conformance.ConformanceKey
-                                                                            || changed
-
-                                                                        changed <-
-                                                                            references.Add
-                                                                                conformance.TargetTypeKey
-                                                                            || changed
-
-                                                                        changed <-
-                                                                            references.Add
-                                                                                conformance.InterfaceKey
-                                                                            || changed
-
-                                                                        conformance.InterfaceArguments
-                                                                        |> List.iter (fun key ->
-                                                                            changed <-
-                                                                                references.Add key
-                                                                                || changed)
-
-                                                                        conformance.AssociatedItems
-                                                                        |> List.iter (fun (_, item) ->
-                                                                            match item with
-                                                                            | AssociatedTypeContract key ->
-                                                                                changed <-
-                                                                                    references.Add key
-                                                                                    || changed
-                                                                            | AssociatedConstructorContract(_,
-                                                                                                            key) ->
-                                                                                changed <-
-                                                                                    references.Add key
-                                                                                    || changed
-                                                                            | AssociatedRelationContract _
-                                                                            | AssociatedConstContract _ ->
-                                                                                ())
-
-                                                                        conformance.MemberBindings
-                                                                        |> List.iter
-                                                                            (fun (contract, bound) ->
-                                                                                changed <-
-                                                                                    references.Add contract
-                                                                                    || changed
-
-                                                                                changed <-
-                                                                                    references.Add bound
-                                                                                    || changed)
+                                                                Map.tryFind
+                                                                    key
+                                                                    finiteConformancesByInterface
+                                                                |> Option.iter (
+                                                                    List.iter includeConformance
+                                                                )
 
                                                             let privateDeclarations =
                                                                 let definitionKeys =
@@ -7260,7 +7947,32 @@ module Projection =
                                                                     |> Seq.toList
                                                                     |> Set.ofList
 
+                                                                let privilegedDefinitionKeys =
+                                                                    definitions.Values
+                                                                    |> Seq.choose (fun definition ->
+                                                                        if
+                                                                            definition.CompilerPrimitive.IsSome
+                                                                            || definition.ConcurrencyPrimitive.IsSome
+                                                                            || definition.RuntimeLinkRole.IsSome
+                                                                            || definition.EntersRuntimeHost
+                                                                            || definition.UnsafeCallerObligation
+                                                                        then
+                                                                            Some definition.DefinitionKey
+                                                                        else
+                                                                            None)
+                                                                    |> Set.ofSeq
+
                                                                 closureDeclarations
+                                                                |> List.map (fun declaration ->
+                                                                    if
+                                                                        privilegedDefinitionKeys.Contains
+                                                                            declaration.DeclarationKey
+                                                                    then
+                                                                        { declaration with
+                                                                            GenericCapsule = None
+                                                                            CodeSymbol = None }
+                                                                    else
+                                                                        declaration)
                                                                 |> List.filter (fun declaration ->
                                                                     let privateGenericMember =
                                                                         privateGenericApplicationPrefixes
@@ -7282,10 +7994,12 @@ module Projection =
                                                                                 declaration.DeclarationKey
                                                                             && not privateGenericMember
                                                                     )
-                                                                    && not (
-                                                                        definitionKeys.Contains
-                                                                            declaration.DeclarationKey
-                                                                    )
+                                                                    && (not (
+                                                                            definitionKeys.Contains
+                                                                                declaration.DeclarationKey
+                                                                        )
+                                                                        || privilegedDefinitionKeys.Contains
+                                                                            declaration.DeclarationKey)
                                                                     && references.Contains
                                                                         declaration.DeclarationKey)
 
@@ -7824,38 +8538,87 @@ module Projection =
         projectModuleWithClosure [] [] [] [] package cohort builtins boundModule verified targets tooling native
 
     let emit (signer: ProjectionSigner) (path: string) (input: ProjectionInput) =
+        let targetTypes =
+            tryPublicAbiTypeKeys input.Declarations input.TypeApplications input.FixedArrays
+
         let semanticIndex =
-            verifySemanticIndex
-                (fun hash -> input.Relations |> List.exists (fun relation -> relation.Hash = hash))
-                (fun hash -> input.Generics |> List.exists (fun generic -> generic.Hash = hash))
-                Set.empty
-                Set.empty
-                input.Declarations
-                input.TypeApplications
-                input.FixedArrays
-                input.Conformances
+            lazy
+                (verifySemanticIndex
+                    (fun hash -> input.Relations |> List.exists (fun relation -> relation.Hash = hash))
+                    (fun hash -> input.Generics |> List.exists (fun generic -> generic.Hash = hash))
+                    Set.empty
+                    Set.empty
+                    input.Declarations
+                    input.TypeApplications
+                    input.FixedArrays
+                    input.Conformances)
 
         let realizedArrays =
             realizedFixedArrayKeys input.Declarations input.TypeApplications input.FixedArrays
 
-        let targetTypes =
-            publicAbiTypeKeys input.Declarations input.TypeApplications input.FixedArrays
-
         let invalidTargetCoverage =
+            match targetTypes with
+            | Error _ -> false
+            | Ok targetTypes ->
+                input.Targets
+                |> List.exists (fun target ->
+                    target.Layouts |> List.map fst |> Set.ofList <> targetTypes
+                    || not (
+                        validFixedArrayLayouts
+                            (input.FixedArrays
+                             |> List.filter (fun array -> realizedArrays.Contains array.TypeKey))
+                            target
+                    ))
+
+        let duplicateTargetTriples =
+            input.Targets |> List.countBy _.Triple |> List.exists (snd >> (<) 1)
+
+        let asyncSymbols =
+            Seq.append input.Declarations (input.Generics |> Seq.collect _.PrivateDeclarations)
+            |> Seq.choose (fun declaration ->
+                match declaration.Shape, declaration.CodeSymbol with
+                | FunctionDeclaration function', Some symbol when function'.ActualExecution = SuspendingContract ->
+                    Some symbol
+                | _ -> None)
+            |> Set.ofSeq
+
+        let invalidAsyncCoverage =
             input.Targets
             |> List.exists (fun target ->
-                target.Layouts |> List.map fst |> Set.ofList <> targetTypes
-                || not (
-                    validFixedArrayLayouts
-                        (input.FixedArrays
-                         |> List.filter (fun array -> realizedArrays.Contains array.TypeKey))
-                        target
-                ))
+                let symbols = target.AsyncAbis |> List.map fst
 
-        if Result.isError semanticIndex then
-            semanticIndex |> Result.map (fun () -> ContentHash.ofString "")
+                Set.ofList symbols <> asyncSymbols
+                || List.distinct symbols |> List.length <> symbols.Length
+                || target.AsyncAbiAnchors.IsEmpty
+                || target.AsyncAbiAnchors.Length
+                   <> (target.AsyncAbiAnchors |> List.distinct |> List.length)
+                || target.AsyncAbiAnchors
+                   |> List.exists (fun symbol ->
+                       symbol.Length <> 80
+                       || not (symbol.StartsWith("__buk_async_abi_", StringComparison.Ordinal))
+                       || symbol.Substring(16)
+                          |> Seq.exists (fun value -> not (Uri.IsHexDigit value) || Char.IsUpper value))
+                || target.AsyncAbis
+                   |> List.exists (fun (_, digest) ->
+                       digest.Length <> 64
+                       || digest
+                          |> Seq.exists (fun value -> not (System.Uri.IsHexDigit value) || Char.IsUpper value)))
+
+        if Result.isError targetTypes then
+            targetTypes |> Result.map (fun _ -> ContentHash.ofString "")
+        elif Result.isError semanticIndex.Value then
+            semanticIndex.Value |> Result.map (fun () -> ContentHash.ofString "")
+        elif duplicateTargetTriples then
+            Error(VerificationFailed "BKI207 duplicate target triple")
         elif invalidTargetCoverage then
             Error(VerificationFailed "BKI218 target layout coverage differs from the public ABI type set")
+        elif invalidAsyncCoverage then
+            let expected = asyncSymbols |> Set.toList |> String.concat ","
+
+            let actual =
+                input.Targets |> List.collect _.AsyncAbis |> List.map fst |> String.concat ","
+
+            Error(VerificationFailed $"BKI220 target async ABI coverage differs: expected={expected} actual={actual}")
         elif
             input.Relations
             |> List.exists (fun value -> ContentHash.ofBytes (encodeRelation value) <> value.Hash)
@@ -8086,6 +8849,18 @@ module Projection =
                         let declarationKeys = declarations |> List.map _.DeclarationKey
                         let conformanceKeys = conformances |> List.map _.ConformanceKey
 
+                        let duplicateTargetTriples =
+                            parsed.Manifest.Sections
+                            |> List.choose (fun (name, _) ->
+                                let parts = name.Split('/')
+
+                                if parts.Length = 3 && parts[0] = "targets" then
+                                    Some parts[1]
+                                else
+                                    None)
+                            |> List.countBy id
+                            |> List.exists (snd >> (<) 1)
+
                         let nativeRequirements =
                             parsed.Manifest.Sections
                             |> List.choose (fun (name, _) ->
@@ -8132,7 +8907,9 @@ module Projection =
                                         |> Result.map (Option.fold (fun values key -> key :: values) accumulated)))
                                 (Ok [])
 
-                        if duplicateKeys declarationKeys || duplicateKeys conformanceKeys then
+                        if duplicateTargetTriples then
+                            Error(VerificationFailed "BKI207 duplicate target triple")
+                        elif duplicateKeys declarationKeys || duplicateKeys conformanceKeys then
                             Error(VerificationFailed "BKI203 duplicate semantic identity")
                         else
                             nativeRequirements
@@ -8343,6 +9120,12 @@ module Projection =
 
             let allFixedArrays = verified.FixedArrays @ capsule.PrivateFixedArrays
 
+            let allTypeIndex =
+                projectedTypeIndex allDeclarations allTypeApplications allFixedArrays
+
+            let dispositionCopy =
+                projectedDispositionCopy allDeclarations allTypeApplications allFixedArrays
+
             let allConformances = (verified.Conformances @ capsule.PrivateConformances)
 
             let duplicate key values =
@@ -8360,6 +9143,9 @@ module Projection =
 
             let privateDeclarationKeys =
                 capsule.PrivateDeclarations |> List.collect declarationKeys |> Set.ofList
+
+            let privateRootDeclarationKeys =
+                capsule.PrivateDeclarations |> List.map _.DeclarationKey |> Set.ofList
 
             let definitionKeys = capsule.Definitions |> List.map _.DefinitionKey |> Set.ofList
 
@@ -8403,21 +9189,13 @@ module Projection =
                         | CallableTypeContract(_, _, true, _, _, _, _, _, _, _, _, _, _, _) ->
                             generativeDomains
                             |> List.exists (fun domain ->
-                                projectedTypeContains
-                                    allDeclarations
-                                    allTypeApplications
-                                    allFixedArrays
-                                    domain
-                                    declaration.DeclarationKey)
+                                projectedTypeContainsIndexed allTypeIndex Map.empty domain declaration.DeclarationKey
+                                |> fun (found, exceeded) -> found || exceeded)
                         | CFunctionPointerContract _ ->
                             generativeDomains
                             |> List.exists (fun domain ->
-                                projectedTypeContains
-                                    allDeclarations
-                                    allTypeApplications
-                                    allFixedArrays
-                                    domain
-                                    declaration.DeclarationKey)
+                                projectedTypeContainsIndexed allTypeIndex Map.empty domain declaration.DeclarationKey
+                                |> fun (found, exceeded) -> found || exceeded)
                         | _ -> false
                     | _ -> false)
 
@@ -8439,19 +9217,19 @@ module Projection =
                 || duplicate (fun (value: TypeApplicationContract) -> value.TypeKey) capsule.PrivateTypeApplications
                 || duplicate (fun (value: FixedArrayContract) -> value.TypeKey) capsule.PrivateFixedArrays
                 || duplicate (fun (value: ConformanceContract) -> value.ConformanceKey) capsule.PrivateConformances
-                || not (Set.intersect publicSemanticKeys privateDeclarationKeys).IsEmpty
+                || not (Set.intersect publicSemanticKeys privateRootDeclarationKeys).IsEmpty
                 || capsule.PrivateTypeApplications
                    |> List.exists (fun application ->
                        publicSemanticKeys.Contains application.TypeKey
-                       || privateDeclarationKeys.Contains application.TypeKey)
+                       || privateRootDeclarationKeys.Contains application.TypeKey)
                 || capsule.PrivateFixedArrays
                    |> List.exists (fun array ->
                        publicSemanticKeys.Contains array.TypeKey
-                       || privateDeclarationKeys.Contains array.TypeKey)
+                       || privateRootDeclarationKeys.Contains array.TypeKey)
                 || capsule.PrivateConformances
                    |> List.exists (fun conformance ->
                        publicSemanticKeys.Contains conformance.ConformanceKey
-                       || privateDeclarationKeys.Contains conformance.ConformanceKey)
+                       || privateRootDeclarationKeys.Contains conformance.ConformanceKey)
                 || not (Set.intersect definitionKeys applicationKeys).IsEmpty
                 || not (Set.intersect (generativeDomains |> Set.ofList) occupiedIdentityKeys).IsEmpty
                 || invalidGenerativeDomainKey
@@ -8503,12 +9281,37 @@ module Projection =
                           |> List.collect (fun (left, right) -> [ left; right ]))))
                 |> Set.ofList
 
+            let declarationsByKey =
+                allDeclarations
+                |> List.map (fun declaration -> declaration.DeclarationKey, declaration)
+                |> Map.ofList
+
+            let allTypeApplicationsByKey =
+                allTypeApplications
+                |> List.map (fun application -> application.TypeKey, application)
+                |> Map.ofList
+
+            let allFixedArraysByKey =
+                allFixedArrays |> List.map (fun array -> array.TypeKey, array) |> Map.ofList
+
+            let typeOwnerKeys =
+                Set.union
+                    (allDeclarations
+                     |> List.choose (fun declaration ->
+                         match declaration.Shape with
+                         | TypeDeclaration _ -> Some declaration.DeclarationKey
+                         | _ -> None)
+                     |> Set.ofList)
+                    (allTypeApplicationsByKey.Keys |> Set.ofSeq)
+
+            let genericParameterKeys =
+                capsule.Definitions |> List.collect _.GenericParameters |> Set.ofList
+
             let allowed =
                 let applicationKeys =
                     allTypeApplications
                     |> List.collect (fun application ->
-                        allDeclarations
-                        |> List.tryFind (fun declaration -> declaration.DeclarationKey = application.TemplateKey)
+                        Map.tryFind application.TemplateKey declarationsByKey
                         |> Option.map (fun declaration ->
                             match declaration.Shape with
                             | TypeDeclaration shape ->
@@ -8540,32 +9343,163 @@ module Projection =
                 |> List.map (fun definition -> definition.DefinitionKey, definition)
                 |> Map.ofList
 
+            let isType key =
+                BuiltinTypeIdentity.tryParseStableKey (StableKey.value key) |> Option.isSome
+                || allTypeApplicationsByKey.ContainsKey key
+                || allFixedArraysByKey.ContainsKey key
+                || genericParameterKeys.Contains key
+                || (Map.tryFind key declarationsByKey
+                    |> Option.exists (fun declaration ->
+                        match declaration.Shape with
+                        | TypeDeclaration _
+                        | TypeAliasDeclaration _ -> true
+                        | _ -> false))
+
+            let isInfallibleFunction key =
+                (Map.tryFind key declarationsByKey
+                 |> Option.exists (fun declaration ->
+                     match declaration.Shape with
+                     | FunctionDeclaration function' -> function'.FailureType.IsNone
+                     | _ -> false))
+                || (Map.tryFind key definitions |> Option.exists (_.FailureType.IsNone))
+
+            let resolvedCapsuleTypeShape =
+                resolvedTypeShapeTable allDeclarations allTypeApplications
+
+            let isTakeCallable key =
+                resolvedCapsuleTypeShape key
+                |> Option.exists (fun shape ->
+                    match shape.Kind with
+                    | CallableTypeContract(_, _, _, _, _, _, _, Take, _, _, _, _, _, _) -> true
+                    | _ -> false)
+
             let invalidDefinitionContract (definition: GenericDefinition) =
-                match
-                    allDeclarations
-                    |> List.tryFind (fun declaration -> declaration.DeclarationKey = definition.DefinitionKey)
-                with
+                match Map.tryFind definition.DefinitionKey declarationsByKey with
                 | Some declaration ->
                     genericDefinitionMatchesDeclaration hash capsule.DefinitionKey definition declaration
                     |> not
-                | _ -> definition.DefinitionKey = capsule.DefinitionKey
+                | None ->
+                    definition.DefinitionKey = capsule.DefinitionKey
+                    || definition.CompilerPrimitive.IsSome
+                    || definition.ConcurrencyPrimitive.IsSome
+                    || definition.RuntimeLinkRole.IsSome
+                    || definition.EntersRuntimeHost
+                    || definition.UnsafeCallerObligation
 
             let invalidDefinitionContractKey =
                 capsule.Definitions
                 |> List.tryFind invalidDefinitionContract
                 |> Option.map _.DefinitionKey
 
+            let functionApplicationsByKey =
+                capsule.Applications
+                |> List.map (fun application -> application.ApplicationKey, application)
+                |> Map.ofList
+
+            let functionUnsafeCache = Dictionary<StableKey, bool option>()
+            let mutable functionUnsafeWork = 0
+
+            let functionUnsafe key =
+                match functionUnsafeCache.TryGetValue key with
+                | true, result -> result
+                | _ ->
+                    let path = ResizeArray<StableKey>()
+                    let visiting = HashSet<StableKey>()
+                    let mutable current = Some key
+                    let mutable result = None
+                    let mutable done' = false
+
+                    while current.IsSome && not done' do
+                        functionUnsafeWork <- functionUnsafeWork + 1
+
+                        if functionUnsafeWork > 1048576 then
+                            done' <- true
+                        else
+                            let candidate = current.Value
+
+                            match functionUnsafeCache.TryGetValue candidate with
+                            | true, cached ->
+                                result <- cached
+                                done' <- true
+                            | _ when not (visiting.Add candidate) -> done' <- true
+                            | _ ->
+                                path.Add candidate
+
+                                match Map.tryFind candidate definitions with
+                                | Some definition ->
+                                    result <- Some definition.UnsafeCallerObligation
+                                    done' <- true
+                                | None ->
+                                    match Map.tryFind candidate declarationsByKey with
+                                    | Some { Shape = FunctionDeclaration contract } ->
+                                        result <- Some contract.UnsafeCallerObligation
+                                        done' <- true
+                                    | _ ->
+                                        current <-
+                                            Map.tryFind candidate functionApplicationsByKey |> Option.map _.TemplateKey
+
+                                        if current.IsNone then
+                                            done' <- true
+
+                    for candidate in path do
+                        functionUnsafeCache[candidate] <- result
+
+                    result
+
+            let callableUnsafe key =
+                resolvedCapsuleTypeShape key
+                |> Option.bind (fun shape ->
+                    match shape.Kind with
+                    | CallableTypeContract(unsafe', _, _, _, _, _, _, _, _, _, _, _, _, _) -> Some unsafe'
+                    | _ -> None)
+
+            let validUnsafeCallEvidence required owner target category (node: GenericHirNode) =
+                match required, node.Numbers, node.Texts with
+                | false, [], [] -> true
+                | true, [ start; length ], [ evidenceOwner; evidenceTarget; evidenceCategory; reason ] ->
+                    start >= 0L
+                    && start <= int64 Int32.MaxValue
+                    && length >= 0L
+                    && length <= int64 Int32.MaxValue
+                    && evidenceOwner = StableKey.value owner
+                    && evidenceTarget = StableKey.value target
+                    && evidenceCategory = category
+                    && not (String.IsNullOrWhiteSpace reason)
+                | _ -> false
+
+            let invalidUnsafeCallEvidence =
+                capsule.Definitions
+                |> List.tryPick (fun definition ->
+                    definition.Body
+                    |> nodes
+                    |> List.tryFind (fun node ->
+                        match node.Kind, node.Keys, node.Children with
+                        | "call", target :: _, _
+                        | "function.address", [ target ], _ ->
+                            functionUnsafe target
+                            |> Option.forall (fun required ->
+                                not (
+                                    validUnsafeCallEvidence required definition.DefinitionKey target "function" node
+                                ))
+                        | "callable.call", _, callable :: _ ->
+                            callableUnsafe callable.NodeTypeKey
+                            |> Option.forall (fun required ->
+                                not (
+                                    validUnsafeCallEvidence
+                                        required
+                                        definition.DefinitionKey
+                                        callable.NodeTypeKey
+                                        "callable"
+                                        node
+                                ))
+                        | _ -> false))
+
             let scopedTypeEscapes substitutions forbiddenTypes (definition: GenericDefinition) =
                 let containsForbidden key =
                     forbiddenTypes
                     |> List.exists (fun marker ->
-                        projectedTypeContainsUnder
-                            substitutions
-                            allDeclarations
-                            allTypeApplications
-                            allFixedArrays
-                            marker
-                            key)
+                        projectedTypeContainsIndexed allTypeIndex substitutions marker key
+                        |> fun (found, exceeded) -> found || exceeded)
 
                 definition.Body
                 |> nodes
@@ -8578,9 +9512,7 @@ module Projection =
                         false)
 
             let invalidGenerativeDefinition (definition: GenericDefinition) =
-                let declaration =
-                    allDeclarations
-                    |> List.tryFind (fun declaration -> declaration.DeclarationKey = definition.DefinitionKey)
+                let declaration = Map.tryFind definition.DefinitionKey declarationsByKey
 
                 let constructorParameters =
                     declaration |> Option.map _.ConstructorParameters |> Option.defaultValue []
@@ -8589,8 +9521,7 @@ module Projection =
                     declaration
                     |> Option.bind (fun declaration ->
                         match declaration.Shape with
-                        | FunctionDeclaration _ ->
-                            tryExactProjectedTypeOwner allDeclarations allTypeApplications declaration
+                        | FunctionDeclaration _ -> tryExactProjectedOwner typeOwnerKeys declaration
                         | _ -> None)
 
                 let forbiddenScopedTypes =
@@ -8603,6 +9534,7 @@ module Projection =
                         allDeclarations
                         allTypeApplications
                         allFixedArrays
+                        (Some allTypeIndex)
                         constructorParameters
                         exactOwner
                         definition.GenericParameters
@@ -8617,11 +9549,94 @@ module Projection =
                 || (definition.GenerativeParameter.IsSome && exactOwner.IsNone)
                 || scopedTypeEscapes Map.empty forbiddenScopedTypes definition
 
+            let invalidDefinitionAccess (definition: GenericDefinition) =
+                let hasReceiver =
+                    definition.Parameters
+                    |> List.tryHead
+                    |> Option.exists (fun parameter -> parameter.Name = "self")
+
+                let parameterArray = List.toArray definition.Parameters
+
+                let mode place =
+                    match place.Root with
+                    | ReceiverRoot when hasReceiver && parameterArray.Length > 0 -> Some parameterArray[0].Mode
+                    | ParameterRoot index ->
+                        let index = index + if hasReceiver then 1 else 0
+
+                        if index >= 0 && index < parameterArray.Length then
+                            Some parameterArray[index].Mode
+                        else
+                            None
+                    | _ -> None
+
+                definition.Accesses
+                <> (definition.Accesses |> AccessSummary.create |> AccessSummary.accesses)
+                || not (
+                    validBoundaryPlacePaths
+                        allDeclarations
+                        allTypeApplications
+                        hasReceiver
+                        definition.Parameters
+                        (definition.Accesses |> List.map _.Target)
+                )
+                || (definition.Accesses
+                    |> List.exists (fun access ->
+                        match access.AccessKind, mode access.Target with
+                        | AccessLook, Some _
+                        | AccessRetain, Some _
+                        | AccessChange, Some Change
+                        | AccessChange, Some Take
+                        | AccessInvalidate, Some Change
+                        | AccessInvalidate, Some Take
+                        | AccessTake, Some Take -> false
+                        | _ -> true))
+
+            let invalidDefinitionDispositions (definition: GenericDefinition) =
+                let parameterArray = List.toArray definition.Parameters
+
+                let takeIndices =
+                    definition.Parameters
+                    |> List.indexed
+                    |> List.choose (fun (index, parameter) ->
+                        if parameter.Mode = Take && not (dispositionCopy parameter.TypeKey) then
+                            Some index
+                        else
+                            None)
+
+                let rows = definition.TakeFailureDispositions
+
+                (if definition.FailureType.IsSome then
+                     rows |> List.map fst <> takeIndices
+                 else
+                     not rows.IsEmpty)
+                || rows <> (rows |> List.distinct |> List.sort)
+                || (rows
+                    |> List.exists (fun (index, dispositions) ->
+                        if index < 0 || index >= parameterArray.Length then
+                            true
+                        else
+                            let parameter = parameterArray[index]
+
+                            dispositions.IsEmpty
+                            || dispositions <> (dispositions |> List.distinct |> List.sort)
+                            || (dispositions
+                                |> List.exists (
+                                    validDispositionCategory
+                                        isType
+                                        isInfallibleFunction
+                                        isTakeCallable
+                                        false
+                                        parameter.TypeKey
+                                    >> not
+                                ))))
+
             let invalidDefinition =
                 capsule.Definitions
                 |> List.exists (fun definition ->
                     definition.Body.IsEmpty
                     || invalidGenerativeDefinition definition
+                    || invalidDefinitionAccess definition
+                    || invalidDefinitionDispositions definition
                     || (definition.GenerativeParameter
                         |> Option.exists (fun marker -> definition.GenericParameters |> List.contains marker |> not))
                     || ((definition.Parameters
@@ -8629,14 +9644,16 @@ module Projection =
                          |> List.length) > 1)
                     || (definition.Parameters
                         |> List.exists (fun parameter ->
-                            let allocatorKey = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Allocator
-                            let allocator = StableKey.value parameter.TypeKey = allocatorKey
+                            let builtin key =
+                                BuiltinTypeIdentity.tryParseStableKey (StableKey.value key)
+
+                            let allocator = builtin parameter.TypeKey = Some BuiltinTypeIdentity.Allocator
 
                             let constrainedAllocator =
                                 definition.Constraints
                                 |> List.exists (fun constraint' ->
                                     constraint'.SubjectTypeKey = parameter.TypeKey
-                                    && StableKey.value constraint'.InterfaceKey = allocatorKey
+                                    && builtin constraint'.InterfaceKey = Some BuiltinTypeIdentity.Allocator
                                     && constraint'.ArgumentTypeKeys.IsEmpty)
 
                             match parameter.Role with
@@ -8650,9 +9667,9 @@ module Projection =
                             |> List.tryHead
                             |> Option.exists (fun parameter -> parameter.Name = "self")
 
-                        validLockOrderPaths
-                            allDeclarations
-                            allTypeApplications
+                        validLockOrderPathsIndexed
+                            declarationsByKey
+                            allTypeApplicationsByKey
                             hasReceiver
                             definition.Parameters
                             definition.LockOrder
@@ -8667,28 +9684,22 @@ module Projection =
                             Map.tryFind application.TemplateKey definitions
                             |> Option.bind _.GenerativeParameter
                             |> Option.orElseWith (fun () ->
-                                allDeclarations
-                                |> List.tryPick (fun declaration ->
-                                    if declaration.DeclarationKey = application.TemplateKey then
-                                        match declaration.Shape with
-                                        | FunctionDeclaration contract -> contract.GenerativeParameter
-                                        | _ -> None
-                                    else
-                                        None))
+                                Map.tryFind application.TemplateKey declarationsByKey
+                                |> Option.bind (fun declaration ->
+                                    match declaration.Shape with
+                                    | FunctionDeclaration contract -> contract.GenerativeParameter
+                                    | _ -> None))
 
                         let parameters =
                             Map.tryFind application.TemplateKey definitions
                             |> Option.map _.GenericParameters
                             |> Option.orElseWith (fun () ->
-                                allDeclarations
-                                |> List.tryPick (fun declaration ->
-                                    if declaration.DeclarationKey = application.TemplateKey then
-                                        match declaration.Shape with
-                                        | FunctionDeclaration contract ->
-                                            Some(contract.GenericParameters |> List.map snd)
-                                        | _ -> None
-                                    else
-                                        None))
+                                Map.tryFind application.TemplateKey declarationsByKey
+                                |> Option.bind (fun declaration ->
+                                    match declaration.Shape with
+                                    | FunctionDeclaration contract ->
+                                        Some(contract.GenericParameters |> List.map snd)
+                                    | _ -> None))
                             |> Option.defaultValue []
 
                         let markerIndex =
@@ -8708,12 +9719,8 @@ module Projection =
                                     argumentIndex <> index
                                     && (generativeDomains
                                         |> List.exists (fun domain ->
-                                            projectedTypeContains
-                                                allDeclarations
-                                                allTypeApplications
-                                                allFixedArrays
-                                                domain
-                                                argument)))
+                                            projectedTypeContainsIndexed allTypeIndex Map.empty domain argument
+                                            |> fun (found, exceeded) -> found || exceeded)))
                             | None, None -> false
                             | _ -> true
 
@@ -8749,171 +9756,7 @@ module Projection =
                     |> Result.isError)
 
             let invalidPrimitiveDefinition =
-                let execution =
-                    function
-                    | DirectContract -> Direct
-                    | SelectableContract -> Selectable
-                    | SuspendingContract -> Suspending
-
-                let shape typeKey =
-                    tryResolvedTypeShape allDeclarations allTypeApplications typeKey
-
-                let callable typeKey =
-                    shape typeKey
-                    |> Option.bind (fun shape ->
-                        match shape.Kind, shape.Fields, shape.Cases with
-                        | CallableTypeContract(unsafeCallerObligation,
-                                               scoped,
-                                               escaping,
-                                               noAlloc,
-                                               nonBlocking,
-                                               noPanic,
-                                               noTrap,
-                                               invocation,
-                                               modes,
-                                               parameters,
-                                               result,
-                                               failure,
-                                               callableExecution,
-                                               effects),
-                          [],
-                          [] ->
-                            Some
-                                { UnsafeCallerObligation = unsafeCallerObligation
-                                  Scoped = scoped
-                                  Escaping = escaping
-                                  NoAlloc = noAlloc
-                                  NonBlocking = nonBlocking
-                                  Effects = effects.Domains |> Set.ofList
-                                  Blocking = effects.Blocking
-                                  NoPanic = noPanic
-                                  NoTrap = noTrap
-                                  Invocation = invocation
-                                  ParameterModes = modes
-                                  ParameterTypes = parameters
-                                  ResultType = result
-                                  FailureType = failure
-                                  Execution = execution callableExecution }
-                        | _ -> None)
-
-                let opaque typeKey =
-                    shape typeKey
-                    |> Option.bind (fun shape ->
-                        match shape.Kind, shape.Cases with
-                        | OpaqueContract representation, [] ->
-                            Some(representation, shape.Fields |> List.map _.TypeKey)
-                        | _ -> None)
-
-                let fields typeKey kind =
-                    shape typeKey
-                    |> Option.bind (fun shape ->
-                        if shape.Kind = kind && shape.Cases.IsEmpty then
-                            Some(shape.Fields |> List.map _.TypeKey)
-                        else
-                            None)
-
-                let cases typeKey kind =
-                    shape typeKey
-                    |> Option.bind (fun shape ->
-                        if shape.Kind = kind && shape.Fields.IsEmpty then
-                            Some(shape.Cases |> List.map (fun case' -> case'.Fields |> List.map _.TypeKey))
-                        else
-                            None)
-
-                let callableIdentity (contract: DriveExecutionCallableContract<StableKey>) =
-                    { UnsafeCallerObligation = contract.UnsafeCallerObligation
-                      Scoped = contract.Scoped
-                      Escaping = contract.Escaping
-                      NoAlloc = contract.NoAlloc
-                      NonBlocking = contract.NonBlocking
-                      Effects = contract.Effects
-                      Blocking = contract.Blocking
-                      NoPanic = contract.NoPanic
-                      NoTrap = contract.NoTrap
-                      Invocation = contract.Invocation
-                      ParameterModes = contract.ParameterModes
-                      ParameterTypes = contract.ParameterTypes |> List.map StableKey.value
-                      ResultType = StableKey.value contract.ResultType
-                      FailureType = contract.FailureType |> Option.map StableKey.value
-                      Execution = contract.Execution }
-
-                capsule.Definitions
-                |> List.exists (fun definition ->
-                    match definition.CompilerPrimitive with
-                    | None -> false
-                    | Some SuspendExecution -> true
-                    | Some DriveExecution ->
-                        match definition.Parameters, definition.FailureType with
-                        | [ config; runtime; body; discharge; _ ], Some failure ->
-                            let configRepresentation, configFields =
-                                opaque config.TypeKey |> Option.map fst, opaque config.TypeKey |> Option.map snd
-
-                            let runtimeRepresentation, runtimeFields =
-                                opaque runtime.TypeKey |> Option.map fst, opaque runtime.TypeKey |> Option.map snd
-
-                            let failureCases = cases failure UnionContract
-
-                            let capacityCases =
-                                failureCases
-                                |> Option.bind (List.tryItem 2)
-                                |> Option.bind List.tryHead
-                                |> Option.bind (fun capacity -> cases capacity EnumContract)
-
-                            let structural =
-                                { Header =
-                                    { GenericArity = definition.GenericParameters.Length
-                                      OwnerType = None
-                                      IsCleanup = definition.IsCleanup
-                                      HasReceiver =
-                                        definition.Parameters |> List.tryHead |> Option.exists (_.Name >> (=) "self")
-                                      UnsafeCallerObligation = definition.UnsafeCallerObligation
-                                      CExported = false
-                                      ParameterRoles = definition.Parameters |> List.map _.Role
-                                      ParameterModes = definition.Parameters |> List.map _.Mode
-                                      ParameterTypes =
-                                        definition.Parameters |> List.map (_.TypeKey >> StableKey.value)
-                                      ResultType = StableKey.value definition.ResultType
-                                      FailureType = definition.FailureType |> Option.map StableKey.value
-                                      Pure = definition.Pure
-                                      NoAlloc = definition.NoAlloc
-                                      NonBlocking = definition.NonBlocking
-                                      Effects = definition.Effects.Domains |> Set.ofList
-                                      Blocking = definition.Effects.Blocking
-                                      ActualExecution = execution definition.ActualExecution
-                                      PublishedExecution = execution definition.Execution
-                                      HasBody = not definition.Body.IsEmpty }
-                                  AllocatorIdentity = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Allocator
-                                  AllocErrorIdentity = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.AllocError
-                                  I32Identity = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.I32
-                                  USizeIdentity = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.USize
-                                  UnitIdentity = BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Unit
-                                  ConfigRepresentation = configRepresentation |> Option.map StableKey.value
-                                  ConfigFields = configFields |> Option.map (List.map StableKey.value)
-                                  ConfigStorageFields =
-                                    configRepresentation
-                                    |> Option.bind (fun storage -> fields storage StructContract)
-                                    |> Option.map (List.map StableKey.value)
-                                  RuntimeRepresentation = runtimeRepresentation |> Option.map StableKey.value
-                                  RuntimeFields = runtimeFields |> Option.map (List.map StableKey.value)
-                                  FailureCasePayloads =
-                                    failureCases |> Option.map (List.map (List.map StableKey.value))
-                                  CapacityCasePayloads =
-                                    capacityCases |> Option.map (List.map (List.map StableKey.value))
-                                  BodyCallable = callable body.TypeKey |> Option.map callableIdentity
-                                  DischargeCallable = callable discharge.TypeKey |> Option.map callableIdentity
-                                  InvokedFailureParameterType =
-                                    match definition.TakeFailureDispositions with
-                                    | [ 2, [ InvokedContract typeKey ] ] -> Some(StableKey.value typeKey)
-                                    | _ -> None
-                                  BodyExecutionValid =
-                                    callable body.TypeKey |> Option.exists (_.Execution >> (=) Selectable) }
-
-                            definition.ConcurrencyPrimitive.IsSome
-                            || definition.RuntimeLinkRole.IsSome
-                            || not definition.MayPanic
-                            || not definition.MayTrap
-                            || not (CompilerPrimitiveContract.validDriveExecutionStructure structural)
-                        | _ -> true)
+                capsule.Definitions |> List.exists (_.CompilerPrimitive >> Option.isSome)
 
             let privateIndex =
                 verifySemanticIndex
@@ -8938,10 +9781,11 @@ module Projection =
             let invalidPrivateConformance =
                 capsule.PrivateConformances
                 |> List.map (
-                    verifyConformanceSemantics
+                    verifyConformanceSemanticsIndexed
                         (fun relation -> loadRelation relation verified |> Result.toOption |> Option.map _.Descriptor)
-                        allDeclarations
+                        declarationsByKey
                         allTypeApplications
+                        allFixedArrays
                         (capsule.Definitions
                          |> List.map (fun definition -> definition.DefinitionKey, definition)
                          |> Map.ofList)
@@ -8974,7 +9818,20 @@ module Projection =
             then
                 Error(VerificationFailed "BKI229 generic capsule has invalid executable definitions")
             elif invalidDefinitionContractKey.IsSome then
-                Error(VerificationFailed "BKI229 generic public contract disagrees with its executable definition")
+                Error(
+                    VerificationFailed
+                        $"BKI229 generic public contract disagrees with its executable definition: {StableKey.value invalidDefinitionContractKey.Value}"
+                )
+            elif invalidUnsafeCallEvidence.IsSome then
+                let node = invalidUnsafeCallEvidence.Value
+
+                let target =
+                    node.Keys
+                    |> List.tryHead
+                    |> Option.map StableKey.value
+                    |> Option.defaultValue "<callable>"
+
+                Error(VerificationFailed $"BKI229 generic HIR unsafe call evidence is invalid: {node.Kind}:{target}")
             elif invalidDefinitionRelations then
                 Error(VerificationFailed "BKI205 generic capsule has invalid relation composition")
             elif invalidGenerativeApplications then
@@ -9016,6 +9873,7 @@ module Projection =
                 Ok capsule)
 
     let rehydrateGenericBody
+        (definitionKey: StableKey)
         (resolveType: StableKey -> TypeId option)
         (resolveFunction: StableKey -> FunctionId option)
         (resolveInterface: StableKey -> InterfaceId option)
@@ -9028,6 +9886,7 @@ module Projection =
         =
         let locals = Dictionary<int64, LocalId>()
         let cleanups = Dictionary<int64, CleanupId>()
+        let unsafeCalls = ResizeArray<HirUnsafeCallSite>()
 
         parameters
         |> List.iteri (fun index parameter -> locals[int64 index] <- parameter.LocalId)
@@ -9069,12 +9928,77 @@ module Projection =
 
         let origin = TextRange.create 0 0
 
+        let unsafeEvidence
+            (start: int64)
+            (length: int64)
+            (proofFlags: bool list)
+            (moduleName: string)
+            (declarationName: string)
+            (category: string)
+            (reason: string)
+            =
+            if
+                start < 0L
+                || start > int64 Int32.MaxValue
+                || length < 0L
+                || length > int64 Int32.MaxValue
+                || String.IsNullOrWhiteSpace moduleName
+                || String.IsNullOrWhiteSpace declarationName
+                || category <> Ffi.unsafeCategoryName RawViewReconstruction
+                || reason.Trim().Length = 0
+            then
+                Error(VerificationFailed "BKI229 generic HIR unsafe evidence is invalid")
+            else
+                match proofFlags with
+                | [ provenance; alignment; extent; initialization ] ->
+                    Ok
+                        { Site =
+                            UnsafeSiteId.create
+                                moduleName
+                                declarationName
+                                RawViewReconstruction
+                                (TextRange.create (int start) (int length))
+                          Reason = reason
+                          AssertedProofClasses =
+                            [ provenance, ProvenanceProof
+                              alignment, AlignmentProof
+                              extent, ExtentProof
+                              initialization, InitializationProof ]
+                            |> List.choose (fun (asserted, proof) -> if asserted then Some proof else None)
+                            |> Set.ofList }
+                | _ -> Error(VerificationFailed "BKI229 generic HIR unsafe proof set is invalid")
+
         let mode =
             function
             | "look" -> Ok Look
             | "change" -> Ok Change
             | "take" -> Ok Take
             | _ -> Error(VerificationFailed "BKI229 generic HIR passing mode is invalid")
+
+        let unsafeCallEvidence target targetKey category numbers texts =
+            match numbers, texts with
+            | [], [] -> Ok origin
+            | [ start; length ], [ evidenceOwner; evidenceTarget; evidenceCategory; reason ] ->
+                if
+                    start >= 0L
+                    && start <= int64 Int32.MaxValue
+                    && length >= 0L
+                    && length <= int64 Int32.MaxValue
+                    && evidenceOwner = StableKey.value definitionKey
+                    && evidenceTarget = StableKey.value targetKey
+                    && evidenceCategory = category
+                    && not (String.IsNullOrWhiteSpace reason)
+                then
+                    let site =
+                        { Target = target
+                          Origin = TextRange.create (int start) (int length)
+                          Reason = reason }
+
+                    unsafeCalls.Add site
+                    Ok site.Origin
+                else
+                    Error(VerificationFailed "BKI229 generic HIR unsafe call evidence is invalid")
+            | _ -> Error(VerificationFailed "BKI229 generic HIR unsafe call evidence is invalid")
 
         let unary =
             function
@@ -9095,8 +10019,6 @@ module Projection =
             | "pointer-take" -> Some HirPointerTake
             | "owned-array-pointer" -> Some HirOwnedArrayAsPointer
             | "pointer-reinterpret" -> Some HirPointerReinterpret
-            | "view-from-raw" -> Some HirViewFromRaw
-            | "mut-view-from-raw" -> Some HirMutViewFromRaw
             | "assume-non-null" -> Some HirAssumeNonNull
             | "out-take" -> Some HirOutTake
             | "assume-init" -> Some HirAssumeInit
@@ -9173,8 +10095,7 @@ module Projection =
             | "pointer-offset" -> Some HirPointerOffset
             | "string-get-byte-checked" -> Some HirStringGetByteChecked
             | "span-prefix" -> Some HirSpanPrefix
-            | "span-from-raw" -> Some HirSpanFromRaw
-            | "mutable-span-from-raw" -> Some HirMutableSpanFromRaw
+            | "mutable-span-split-at" -> Some HirMutableSpanSplitAt
             | "span-get-checked" -> Some HirSpanGetChecked
             | "mutable-span-get-checked" -> Some HirMutableSpanGetChecked
             | "mutable-span-get-mut-checked" -> Some HirMutableSpanGetMutChecked
@@ -9245,6 +10166,9 @@ module Projection =
                           Type = typeId
                           Origin = origin }
 
+                let finishAt at kind =
+                    finish kind |> Result.map (fun value -> { value with Origin = at })
+
                 match node.Kind, node.Keys, node.Numbers, node.Flags, node.Texts, node.Children with
                 | "i32", [], [ value ], [], [], [] when value >= int64 Int32.MinValue && value <= int64 Int32.MaxValue ->
                     finish (HirInt32Constant(int32 value))
@@ -9258,9 +10182,11 @@ module Projection =
                 | "bool", [], [], [ value ], [], [] -> finish (HirBooleanConstant value)
                 | "unit", [], [], [], [], [] -> finish HirUnitConstant
                 | "local", [], [ index ], [], [], [] -> local index |> Result.bind (HirLocal >> finish)
-                | "function.address", [ key ], [], [], [], [] ->
+                | "function.address", [ key ], evidence, [], texts, [] ->
                     required resolveFunction "function" key
-                    |> Result.bind (HirFunctionAddress >> finish)
+                    |> Result.bind (fun target ->
+                        unsafeCallEvidence (HirUnsafeFunction target) key "function" evidence texts
+                        |> Result.bind (fun at -> finishAt at (HirFunctionAddress target)))
                 | "closed-thunk", [ targetKey; resultKey; failureKey ], [], [ hasFailure ], [], children ->
                     required resolveFunction "function" targetKey
                     |> Result.bind (fun target ->
@@ -9304,30 +10230,33 @@ module Projection =
                             expression child
                             |> Result.bind (fun child ->
                                 finish (HirPass(int index, passing, retires, disarm, child)))))
-                | "call", target :: optionalFailureType, [], [ hasFailureType; hasFailure ], [], children ->
+                | "call", target :: optionalFailureType, evidence, [ hasFailureType; hasFailure ], texts, children ->
                     required resolveFunction "function" target
                     |> Result.bind (fun target ->
-                        (match hasFailureType, optionalFailureType with
-                         | false, [] -> Ok None
-                         | true, [ failureType ] -> required resolveType "failure type" failureType |> Result.map Some
-                         | _ -> Error(VerificationFailed "BKI229 malformed generic call failure type"))
-                        |> Result.bind (fun failureType ->
-                            (match hasFailure, children with
-                             | false, children -> Ok(None, children)
-                             | true, failureNode :: children ->
-                                 failure failureNode |> Result.map (fun failure -> Some failure, children)
-                             | _ -> Error(VerificationFailed "BKI229 malformed generic call failure"))
-                            |> Result.bind (fun (callFailure, arguments) ->
-                                arguments
-                                |> List.map expression
-                                |> collect
-                                |> Result.bind (fun arguments ->
-                                    finish (HirCall(target, failureType, callFailure, arguments))))))
+                        unsafeCallEvidence (HirUnsafeFunction target) node.Keys.Head "function" evidence texts
+                        |> Result.bind (fun at ->
+                            (match hasFailureType, optionalFailureType with
+                             | false, [] -> Ok None
+                             | true, [ failureType ] ->
+                                 required resolveType "failure type" failureType |> Result.map Some
+                             | _ -> Error(VerificationFailed "BKI229 malformed generic call failure type"))
+                            |> Result.bind (fun failureType ->
+                                (match hasFailure, children with
+                                 | false, children -> Ok(None, children)
+                                 | true, failureNode :: children ->
+                                     failure failureNode |> Result.map (fun failure -> Some failure, children)
+                                 | _ -> Error(VerificationFailed "BKI229 malformed generic call failure"))
+                                |> Result.bind (fun (callFailure, arguments) ->
+                                    arguments
+                                    |> List.map expression
+                                    |> collect
+                                    |> Result.bind (fun arguments ->
+                                        finishAt at (HirCall(target, failureType, callFailure, arguments)))))))
                 | "callable.call",
                   optionalFailureType,
-                  [],
+                  evidence,
                   [ hasFailureType; hasFailure ],
-                  [],
+                  texts,
                   callableNode :: children ->
                     (match hasFailureType, optionalFailureType with
                      | false, [] -> Ok None
@@ -9342,11 +10271,20 @@ module Projection =
                         |> Result.bind (fun (callFailure, arguments) ->
                             expression callableNode
                             |> Result.bind (fun callable ->
-                                arguments
-                                |> List.map expression
-                                |> collect
-                                |> Result.bind (fun arguments ->
-                                    finish (HirCallableCall(callable, failureType, callFailure, arguments))))))
+                                unsafeCallEvidence
+                                    (HirUnsafeCallable callable.Type)
+                                    callableNode.NodeTypeKey
+                                    "callable"
+                                    evidence
+                                    texts
+                                |> Result.bind (fun at ->
+                                    arguments
+                                    |> List.map expression
+                                    |> collect
+                                    |> Result.bind (fun arguments ->
+                                        finishAt
+                                            at
+                                            (HirCallableCall(callable, failureType, callFailure, arguments)))))))
                 | "box-create", [ payloadKey ], [], [], [], failureNode :: arguments ->
                     required resolveType "payload type" payloadKey
                     |> Result.bind (fun payload ->
@@ -9494,14 +10432,48 @@ module Projection =
                         |> Result.bind (fun interfaceId ->
                             expression child
                             |> Result.bind (fun child -> finish (HirErasedPack(implementer, interfaceId, child)))))
-                | "atomic", [], [], [], [ operation ], operands ->
-                    match atomic operation with
-                    | Some operation ->
-                        operands
-                        |> List.map expression
+                | "atomic", caseKeys, [], [], operation :: orderTexts, operands ->
+                    match atomic operation, orderTexts |> List.map AtomicSemantics.tryDecodeOrder with
+                    | Some operation, orders when orders |> List.forall Option.isSome ->
+                        caseKeys
+                        |> List.map (required resolveCase "atomic result case")
                         |> collect
-                        |> Result.bind (fun operands -> finish (HirAtomicOperation(operation, operands)))
-                    | None -> Error(VerificationFailed "BKI229 malformed generic HIR atomic operation")
+                        |> Result.bind (fun cases ->
+                            let resultCases =
+                                match cases with
+                                | [] -> Some None
+                                | [ exchanged; mismatch ] ->
+                                    Some(
+                                        Some
+                                            { Exchanged = exchanged
+                                              Mismatch = mismatch
+                                              Spurious = None }
+                                    )
+                                | [ exchanged; mismatch; spurious ] ->
+                                    Some(
+                                        Some
+                                            { Exchanged = exchanged
+                                              Mismatch = mismatch
+                                              Spurious = Some spurious }
+                                    )
+                                | _ -> None
+
+                            match resultCases with
+                            | None -> Error(VerificationFailed "BKI229 malformed atomic result cases")
+                            | Some resultCases ->
+                                operands
+                                |> List.map expression
+                                |> collect
+                                |> Result.bind (fun operands ->
+                                    finish (
+                                        HirAtomicOperation(
+                                            operation,
+                                            { Orders = orders |> List.choose id
+                                              ResultCases = resultCases },
+                                            operands
+                                        )
+                                    )))
+                    | _ -> Error(VerificationFailed "BKI229 malformed generic HIR atomic operation")
                 | ("unary.thread-spawn" | "unary.thread-join" as kind), [ targetKey ], [], [], [], [ child ] ->
                     required resolveFunction "thread primitive" targetKey
                     |> Result.bind (fun target ->
@@ -9516,6 +10488,28 @@ module Projection =
                                     child
                                 )
                             )))
+                | ("unary.view-from-raw" | "unary.mut-view-from-raw" as kind),
+                  [],
+                  [ start; length ],
+                  proofFlags,
+                  [ moduleName; declarationName; category; reason ],
+                  [ child ] ->
+                    unsafeEvidence start length proofFlags moduleName declarationName category reason
+                    |> Result.bind (fun evidence ->
+                        expression child
+                        |> Result.bind (fun child ->
+                            finish (
+                                HirUnary(
+                                    (if kind = "unary.view-from-raw" then
+                                         HirViewFromRaw evidence
+                                     else
+                                         HirMutViewFromRaw evidence),
+                                    child
+                                )
+                            )
+                            |> Result.map (fun expression ->
+                                { expression with
+                                    Origin = UnsafeSiteId.range evidence.Site })))
                 | kind, [], [], [], [], [ child ] when kind.StartsWith("unary.", StringComparison.Ordinal) ->
                     match unary (kind.Substring("unary.".Length)) with
                     | Some operation ->
@@ -9536,6 +10530,31 @@ module Projection =
                         |> Result.bind (fun left ->
                             expression right
                             |> Result.bind (fun right -> finish (HirBinary(left, HirThreadScopeSpawn target, right)))))
+                | ("binary.span-from-raw" | "binary.mutable-span-from-raw" as kind),
+                  [],
+                  [ start; length ],
+                  proofFlags,
+                  [ moduleName; declarationName; category; reason ],
+                  [ left; right ] ->
+                    unsafeEvidence start length proofFlags moduleName declarationName category reason
+                    |> Result.bind (fun evidence ->
+                        expression left
+                        |> Result.bind (fun left ->
+                            expression right
+                            |> Result.bind (fun right ->
+                                finish (
+                                    HirBinary(
+                                        left,
+                                        (if kind = "binary.span-from-raw" then
+                                             HirSpanFromRaw evidence
+                                         else
+                                             HirMutableSpanFromRaw evidence),
+                                        right
+                                    )
+                                )
+                                |> Result.map (fun expression ->
+                                    { expression with
+                                        Origin = UnsafeSiteId.range evidence.Site }))))
                 | kind, [], [], [], [], [ left; right ] when kind.StartsWith("binary.", StringComparison.Ordinal) ->
                     match binary (kind.Substring("binary.".Length)) with
                     | Some operation ->
@@ -9821,7 +10840,10 @@ module Projection =
                 |> Result.map (fun body -> HirBlock(body, origin))
             | _ -> Error(VerificationFailed $"BKI229 unsupported generic HIR statement '{node.Kind}'")
 
-        body |> List.map statement |> collect
+        body
+        |> List.map statement
+        |> collect
+        |> Result.map (fun statements -> statements, unsafeCalls |> Seq.toList)
 
     let loadTarget (hash: ContentHash) (triple: string) (verified: VerifiedBundle) =
         let suffix = "/" + ContentHash.value hash
@@ -9846,24 +10868,30 @@ module Projection =
                 let realizedArrays =
                     realizedFixedArrayKeys verified.Declarations verified.TypeApplications verified.FixedArrays
 
+                let targetTypes =
+                    tryPublicAbiTypeKeys verified.Declarations verified.TypeApplications verified.FixedArrays
+
                 if overlay.Triple <> triple then
                     Error(WrongTarget $"BKI501 target overlay is for '{overlay.Triple}'")
-                elif
-                    overlay.Layouts |> List.map fst |> Set.ofList
-                    <> publicAbiTypeKeys verified.Declarations verified.TypeApplications verified.FixedArrays
-                then
-                    Error(VerificationFailed "BKI218 target layout coverage differs from the public ABI type set")
-                elif
-                    not (
-                        validFixedArrayLayouts
-                            (verified.FixedArrays
-                             |> List.filter (fun array -> realizedArrays.Contains array.TypeKey))
-                            overlay
-                    )
-                then
-                    Error(VerificationFailed "BKI218 invalid fixed-array target layout")
                 else
-                    Ok overlay)
+                    targetTypes
+                    |> Result.bind (fun targetTypes ->
+                        if overlay.Layouts |> List.map fst |> Set.ofList <> targetTypes then
+                            Error(
+                                VerificationFailed
+                                    "BKI218 target layout coverage differs from the public ABI type set"
+                            )
+                        elif
+                            not (
+                                validFixedArrayLayouts
+                                    (verified.FixedArrays
+                                     |> List.filter (fun array -> realizedArrays.Contains array.TypeKey))
+                                    overlay
+                            )
+                        then
+                            Error(VerificationFailed "BKI218 invalid fixed-array target layout")
+                        else
+                            Ok overlay))
         | [] -> Error(MissingSection $"target/{ContentHash.value hash}")
         | _ -> Error(VerificationFailed "BKI207 duplicate target overlay identity")
 
@@ -9910,20 +10938,39 @@ module Projection =
         let arrays =
             fixedArrays |> List.map (fun array -> array.TypeKey, array) |> Map.ofList
 
-        let rec renderType visiting key =
-            match Map.tryFind key arrays with
-            | Some array when not (Set.contains key visiting) ->
-                $"[{renderType (Set.add key visiting) array.ElementTypeKey}; {array.Length}]"
-            | _ ->
-                let name = StableKey.value key
-                let builtin = "buk.builtin/"
+        let renderType key =
+            let dimensions = ResizeArray<uint64>()
+            let visited = HashSet<StableKey>()
+            let mutable current = key
+            let mutable complete = false
 
-                if name.StartsWith(builtin, StringComparison.Ordinal) then
-                    name[builtin.Length ..]
-                else
-                    name
+            while not complete do
+                match Map.tryFind current arrays with
+                | Some array when visited.Add current ->
+                    dimensions.Add array.Length
+                    current <- array.ElementTypeKey
+                | _ -> complete <- true
 
-        let typeName = renderType Set.empty
+            let name = StableKey.value current
+
+            let baseName =
+                BuiltinTypeIdentity.tryParseStableKey name
+                |> Option.map BuiltinTypeIdentity.name
+                |> Option.defaultValue name
+
+            let rendered = StringBuilder(baseName.Length + dimensions.Count * 8)
+
+            for _ in dimensions do
+                rendered.Append('[') |> ignore
+
+            rendered.Append baseName |> ignore
+
+            for length in dimensions |> Seq.rev do
+                rendered.Append("; ").Append(length).Append(']') |> ignore
+
+            rendered.ToString()
+
+        let typeName = renderType
 
         let mode =
             function

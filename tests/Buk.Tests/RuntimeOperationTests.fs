@@ -207,7 +207,7 @@ path = "vendor/{objectName}"
                 "runtime-host-provider-dispatch"
                 "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Allocate(in: Allocator storage): i32 fails AllocError { var values = List[i32].Create(1); values.AddReserved(42); return 42; } func Body[C](Runtime[C] runtime): i32 fails i32 { await runtime.Yield(); return 42; } export func Main(in: Allocator storage): i32 { let allocated = Allocate(in: storage) catch { _ => 0, }; let config = Config(); return RuntimeHost.Run(config, |runtime| await Body(runtime), in: storage) catch { _ => allocated, }; }"
 
-        for operation in [ "runtime"; "allocate"; "reclaim" ] do
+        for operation in [ "runtime_program"; "allocate"; "reclaim" ] do
             Assert.Contains($"{operation}_allocator_provider_present", llvm)
             Assert.Contains($"{operation}_allocator_context_valid", llvm)
             Assert.Contains($"{operation}_allocator_abi_matches", llvm)
@@ -574,6 +574,139 @@ export func Main(in: Allocator storage): i32 {
         Assert.Equal(42, buildAndRunWithNative "runtime-nested-capacity-cancel" source native)
 
     [<Fact>]
+    member _.``cancellation after a completed child reuses its slot and cleans once``() =
+        let source =
+            """@link(test) module Main;
+import Std.Memory.{Discharge};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError};
+export extern unsafe func mark_first(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_after(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_cleanup(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func first_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func after_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+@must_drop struct Resource {
+    i32 Value;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "observe exact post-child cancellation cleanup" { mark_cleanup(); }
+        return;
+    }
+}
+enum RejectedBodyDischarge { Value }
+conform[C] RejectedBodyDischarge to Discharge[RuntimeHostBody[C,i32,i32]] {
+    func Discharge(take RuntimeHostBody[C,i32,i32] rejected) [noalloc, no_panic, no_trap] {
+        use owned = take rejected;
+        return;
+    }
+}
+func First[C](Runtime[C] runtime): i32 {
+    await runtime.Yield();
+    unsafe "the first child reached terminal completion" { mark_first(); }
+    return 1;
+}
+func Deeper[C](Runtime[C] runtime): i32 { await runtime.Yield(); return 2; }
+func Deep[C](Runtime[C] runtime): i32 { return await Deeper(runtime); }
+func Second[C](Runtime[C] runtime): i32 {
+    let value = await Deep(runtime);
+    unsafe "capacity cancellation must not resume this path" { mark_after(); }
+    return value;
+}
+func Body[C](take Resource resource, Runtime[C] runtime): i32 {
+    use owned = take resource;
+    let first = await First(runtime);
+    return first + await Second(runtime);
+}
+func Recover(take RuntimeRunError[i32] error): i32 {
+    return match error {
+        .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, },
+        _ => 0,
+    };
+}
+func Config(): RuntimeConfig {
+    return RuntimeConfig.Create(1, 8, 6, 4096) catch { _ => trap, };
+}
+export func Main(in: Allocator storage): i32 {
+    let config = Config();
+    use resource = Resource { Value: 42 };
+    let result = RuntimeHost.Run[_,i32,i32](
+        config,
+        [take resource] |runtime| await Body(take resource, runtime),
+        bodyDischarge: RejectedBodyDischarge.Value,
+        in: storage,
+    ) catch { error => Recover(take error), };
+    unsafe "the completed child and cancellation counters are terminal" {
+        if result != 42 { return 1; }
+        if first_count() != 1 { return 2; }
+        if after_count() != 0 { return 3; }
+        if cleanup_count() != 1 { return 4; }
+        return 42;
+    }
+}"""
+
+        let native =
+            "static int firsts; static int afters; static int cleanups; void mark_first(void) { firsts += 1; } void mark_after(void) { afters += 1; } void mark_cleanup(void) { cleanups += 1; } int first_count(void) { return firsts; } int after_count(void) { return afters; } int cleanup_count(void) { return cleanups; }"
+
+        Assert.Equal(42, buildAndRunWithNative "runtime-cancel-after-child" source native)
+
+    [<Fact>]
+    member _.``Trap does not run controlled async cleanup``() =
+        let marker =
+            Path.Combine(Path.GetTempPath(), "buk-trap-cleanup-" + Guid.NewGuid().ToString("N"))
+
+        let markerForC = marker.Replace('\\', '/').Replace("\"", "\\\"")
+
+        let source =
+            """@link(test) module Main;
+import Std.Memory.{Discharge};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody};
+export extern unsafe func mark_cleanup(): C.Void [noalloc, no_panic, no_trap];
+@must_drop struct Resource {
+    i32 Value;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "a controlled exit would create the marker" { mark_cleanup(); }
+        return;
+    }
+}
+enum RejectedBodyDischarge { Value }
+conform[C] RejectedBodyDischarge to Discharge[RuntimeHostBody[C,i32,i32]] {
+    func Discharge(take RuntimeHostBody[C,i32,i32] rejected) [noalloc, no_panic, no_trap] {
+        use owned = take rejected;
+        return;
+    }
+}
+func Body[C](take Resource resource, Runtime[C] runtime): i32 {
+    use owned = take resource;
+    await runtime.Yield();
+    trap;
+}
+func Config(): RuntimeConfig {
+    return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, };
+}
+export func Main(in: Allocator storage): i32 {
+    let config = Config();
+    use resource = Resource { Value: 42 };
+    return RuntimeHost.Run[_,i32,i32](
+        config,
+        [take resource] |runtime| await Body(take resource, runtime),
+        bodyDischarge: RejectedBodyDischarge.Value,
+        in: storage,
+    ) catch { _ => 0, };
+}"""
+
+        let native =
+            if OperatingSystem.IsWindows() then
+                $"typedef unsigned long DWORD; __declspec(dllimport) void* CreateFileA(const char*, DWORD, DWORD, void*, DWORD, DWORD, void*); __declspec(dllimport) int WriteFile(void*, const void*, DWORD, DWORD*, void*); __declspec(dllimport) int CloseHandle(void*); void mark_cleanup(void) {{ DWORD written = 0; char byte = 1; void* file = CreateFileA(\"{markerForC}\", 0x40000000UL, 0, (void*)0, 2, 0x80UL, (void*)0); if (file != (void*)(-1)) {{ WriteFile(file, &byte, 1, &written, (void*)0); CloseHandle(file); }} }}"
+            else
+                $"extern int open(const char*, int, int); extern long write(int, const void*, unsigned long); extern int close(int); void mark_cleanup(void) {{ char byte = 1; int file = open(\"{markerForC}\", 577, 0600); if (file >= 0) {{ write(file, &byte, 1); close(file); }} }}"
+
+        try
+            Assert.NotEqual(0, buildAndRunWithNative "runtime-trap-no-cleanup" source native)
+            Assert.False(File.Exists marker)
+        finally
+            if File.Exists marker then
+                File.Delete marker
+
+    [<Fact>]
     member _.``field-qualified child rollback cleans exactly once before and after commit``() =
         let source =
             """@link(test) module Main;
@@ -663,7 +796,7 @@ export func Main(in: Allocator storage): i32 {
 }"""
 
         let native =
-            "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; __declspec(align(16)) static unsigned char backing[32832]; static int cleanups; static int trace; void mark_cleanup(int value) { cleanups += 1; trace = trace * 10 + value; } int cleanup_count(void) { return cleanups; } int cleanup_trace(void) { return trace; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; if (bytes > sizeof(backing)) return (void*)0; return backing; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; }"
+            "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; __declspec(align(16)) static unsigned char backing[32864]; static int cleanups; static int trace; void mark_cleanup(int value) { cleanups += 1; trace = trace * 10 + value; } int cleanup_count(void) { return cleanups; } int cleanup_trace(void) { return trace; } void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; if (bytes > sizeof(backing)) return (void*)0; return backing; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; }"
 
         Assert.Equal(42, buildAndRunWithNative "runtime-field-qualified-rollback" source native)
 

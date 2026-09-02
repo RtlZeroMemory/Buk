@@ -1,5 +1,12 @@
 # /goal ADV-CONC-002 — Production completion, compiler de-shimming, packaging, and advanced concurrency closure
 
+> **Current repair checkpoint (`ADV-CONC-003-R1`)**: Slices 0-4 are sealed by a
+> verified backend-independent runtime/async plan, authenticated async companion
+> identity, true borrowed closure environments, bounded affine disjointness,
+> deterministic execution/solver telemetry, and an intrusive constant-time frame
+> free list. `DriveExecution` is retired. This does not complete later advanced
+> async/Thread/Channel slices and does not mint an S3 receipt.
+
 **Generated**: 2026-08-30
 **Estimated complexity**: Very high
 **Implementation checkpoint**: `f7a3b4318a21e1be41df91a30e6fe4d3f7cd3954`

@@ -3,6 +3,9 @@
     <ProjectReference Include="..\Buk.Mir\Buk.Mir.fsproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="RuntimePlanModel.fs" />
+    <Compile Include="CodegenModel.fs" />
+    <Compile Include="RuntimePlan.fs" />
     <Compile Include="Codegen.fs" />
   </ItemGroup>
 </Project>

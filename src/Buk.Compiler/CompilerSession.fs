@@ -164,6 +164,7 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                             snapshot.Manifest.Name
                             (FfiBindgen.authenticate snapshot)
                             (FfiBindgen.authenticateTrusted snapshot)
+                            (FfiBindgen.authenticateCanonicalStd snapshot)
                             semantics
                             tree
                     with

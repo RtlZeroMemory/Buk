@@ -3,8 +3,10 @@ namespace Buk.Tests
 open System
 open System.Collections.Generic
 open System.IO
+open System.Text.RegularExpressions
 open Buk.Base
 open Buk.Compiler
+open Buk.Codegen
 open Buk.Mir
 open Buk.Semantics
 open Buk.SourceSyntax
@@ -13,73 +15,448 @@ open Xunit
 [<Trait("Category", "Async")>]
 type AsyncExecutionTests() =
     [<Fact>]
-    member _.``DriveExecution header contract is exact``() =
-        let typeId value = TypeId.create value
+    member _.``Async ABI identity excludes process-local function IDs``() =
+        let plan source =
+            Helpers.codegenReadySource source
+            |> Abi.plan Helpers.target
+            |> Helpers.get
+            |> _.Runtime
 
-        let canonical =
-            { GenericArity = 3
-              OwnerType = None
-              IsCleanup = false
-              HasReceiver = false
-              UnsafeCallerObligation = false
-              CExported = false
-              ParameterRoles = [ Ordinary; Ordinary; Ordinary; Ordinary; StorageDestination ]
-              ParameterModes = [ Look; Look; Take; Look; Look ]
-              ParameterTypes = [ 1..5 ] |> List.map typeId
-              ResultType = typeId 6
-              FailureType = Some(typeId 7)
-              Pure = false
-              NoAlloc = false
-              NonBlocking = false
-              Effects = EffectDomain.all |> List.map fst |> Set.ofList
-              Blocking = BlockingUnknown
-              ActualExecution = Direct
-              PublishedExecution = Selectable
-              HasBody = true }
+        let withoutPrefix =
+            plan
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(erased Waiter waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return 42; }"
 
-        Assert.True(CompilerPrimitiveContract.validDriveExecution canonical)
-        Assert.False(CompilerPrimitiveContract.validDriveExecution { canonical with GenericArity = 4 })
-        Assert.False(CompilerPrimitiveContract.validDriveExecution { canonical with Pure = true })
+        let withPrefix =
+            plan
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Prefix(): i32 { return 0; } func Pause(erased Waiter waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return 42; }"
 
-        Assert.False(
-            CompilerPrimitiveContract.validDriveExecution
-                { canonical with
-                    ParameterRoles = [ Ordinary; Ordinary; Ordinary; Ordinary; Ordinary ] }
+        Assert.NotEqual(
+            withoutPrefix.AsyncFunctions.Keys |> Seq.exactlyOne,
+            withPrefix.AsyncFunctions.Keys |> Seq.exactlyOne
         )
 
-        Assert.False(CompilerPrimitiveContract.validDriveExecution { canonical with HasBody = false })
+        Assert.Equal(withoutPrefix.AsyncAbiDigest, withPrefix.AsyncAbiDigest)
+        Assert.Equal(withoutPrefix.AsyncAbiSymbol, withPrefix.AsyncAbiSymbol)
 
-    [<Fact>]
-    member _.``DriveExecution rejects a malformed trusted source contract``() =
+    [<Fact; HostileTestId("ASYNC-RUNTIME-PLAN-MUTATION")>]
+    member _.``RuntimePlan authenticates physical async ABI and rejects field mutations``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(erased Waiter waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return 42; }"
+
+        let unit = Abi.plan Helpers.target ready |> Helpers.get
+        Assert.True(RuntimePlan.verify Helpers.target unit.Layout unit.Abi ready unit.Runtime)
+        Assert.Single unit.Runtime.AsyncFunctions |> ignore
+        Assert.Equal(16, unit.Runtime.FrameAlignment)
+
+        Assert.All(
+            unit.Runtime.AsyncFunctions.Values,
+            fun plan -> Assert.InRange(plan.FrameAlignment, 1, unit.Runtime.FrameAlignment)
+        )
+
+        Assert.Equal(SingleWorkerNonReentrant, unit.Runtime.Policy.Workers)
+        Assert.Equal(IntrusiveFreeList, unit.Runtime.Policy.FramePool)
+        Assert.Equal(BoundedFifo, unit.Runtime.Policy.ReadyQueue)
+
+        let stale =
+            { unit.Runtime with
+                CompilerCohort = unit.Runtime.CompilerCohort + "-stale" }
+
+        Assert.False(RuntimePlan.verify Helpers.target unit.Layout unit.Abi ready stale)
+
+        Assert.False(
+            RuntimePlan.verify
+                Helpers.target
+                unit.Layout
+                unit.Abi
+                ready
+                { unit.Runtime with
+                    FrameAlignment = unit.Runtime.FrameAlignment / 2 }
+        )
+
+        let functionId, plan = unit.Runtime.AsyncFunctions |> Map.toList |> List.exactlyOne
+        let field = plan.Fields.Head
+        let resultSlot = Assert.Single(plan.ResultSlots)
+
+        Assert.Contains(
+            plan.Fields,
+            fun field ->
+                field.Role = ResultArea
+                && (match field.Field.Type with
+                    | RuntimeOverlay(_, alternatives) -> alternatives.Length = 1
+                    | _ -> false)
+        )
+
+        let malformed =
+            { unit.Runtime with
+                AsyncFunctions =
+                    Map.add
+                        functionId
+                        { plan with
+                            Fields =
+                                { field with
+                                    Field =
+                                        { field.Field with
+                                            Offset = field.Field.Offset + 1 } }
+                                :: plan.Fields.Tail }
+                        unit.Runtime.AsyncFunctions }
+
+        Assert.False(RuntimePlan.verify Helpers.target unit.Layout unit.Abi ready malformed)
+
+        let schedulerField = unit.Runtime.Scheduler.Head
+        let cancellationTransition = plan.Cancellation.Transitions.Head
+        let suspensionEdge = plan.SuspensionEdges.Head
+        let allocateEntry = unit.Runtime.AllocateFrameProgram.ProgramBlocks.Head
+
+        let mutatedPlans =
+            [ { unit.Runtime with
+                  Allocation =
+                      { unit.Runtime.Allocation with
+                          FrameBaseAlignment = unit.Runtime.Allocation.FrameBaseAlignment / 2 } }
+              { unit.Runtime with
+                  Allocation =
+                      { unit.Runtime.Allocation with
+                          AlignmentSlack = unit.Runtime.Allocation.AlignmentSlack - 1 } }
+              { unit.Runtime with
+                  FreeLink =
+                      { unit.Runtime.FreeLink with
+                          Type = RuntimeByte } }
+              { unit.Runtime with
+                  ReadyQueueEntry =
+                      { unit.Runtime.ReadyQueueEntry with
+                          Size = unit.Runtime.ReadyQueueEntry.Size / 2 } }
+              { unit.Runtime with
+                  Scheduler =
+                      { schedulerField with
+                          Role = QueueCount }
+                      :: unit.Runtime.Scheduler.Tail }
+              { unit.Runtime with
+                  Policy =
+                      { unit.Runtime.Policy with
+                          PendingTerminal = unit.Runtime.Completion.Success } }
+              { unit.Runtime with
+                  EnqueueProgram =
+                      { unit.Runtime.EnqueueProgram with
+                          ProgramBlocks = unit.Runtime.EnqueueProgram.ProgramBlocks.Tail } }
+              { unit.Runtime with
+                  AllocateFrameProgram =
+                      { unit.Runtime.AllocateFrameProgram with
+                          ProgramBlocks =
+                              { allocateEntry with Terminator = Trap }
+                              :: unit.Runtime.AllocateFrameProgram.ProgramBlocks.Tail } }
+              { unit.Runtime with
+                  Completion =
+                      { unit.Runtime.Completion with
+                          Failure = unit.Runtime.Completion.Panic } }
+              { unit.Runtime with
+                  Header =
+                      { unit.Runtime.Header.Head with
+                          Field =
+                              { unit.Runtime.Header.Head.Field with
+                                  Offset = unit.Runtime.Header.Head.Field.Offset + 1 } }
+                      :: unit.Runtime.Header.Tail }
+              { unit.Runtime with
+                  AsyncFunctions =
+                      Map.add
+                          functionId
+                          { plan with
+                              FrameAlignment = plan.FrameAlignment * 2 }
+                          unit.Runtime.AsyncFunctions }
+              { unit.Runtime with
+                  AsyncFunctions =
+                      Map.add
+                          functionId
+                          { plan with
+                              Fields = { field with Role = ResultArea } :: plan.Fields.Tail }
+                          unit.Runtime.AsyncFunctions }
+              { unit.Runtime with
+                  AsyncFunctions =
+                      Map.add
+                          functionId
+                          { plan with
+                              ResultSlots =
+                                  [ { resultSlot with
+                                        FieldIndex = resultSlot.FieldIndex + 1u } ] }
+                          unit.Runtime.AsyncFunctions }
+              { unit.Runtime with
+                  AsyncFunctions =
+                      Map.add
+                          functionId
+                          { plan with
+                              States =
+                                  { plan.States.Head with
+                                      Encoding = plan.States.Head.Encoding + 1 }
+                                  :: plan.States.Tail }
+                          unit.Runtime.AsyncFunctions }
+              { unit.Runtime with
+                  AsyncFunctions =
+                      Map.add
+                          functionId
+                          { plan with
+                              SuspensionEdges =
+                                  { suspensionEdge with
+                                      SuspensionPoint = suspensionEdge.SuspensionPoint + 1 }
+                                  :: plan.SuspensionEdges.Tail }
+                          unit.Runtime.AsyncFunctions }
+              { unit.Runtime with
+                  AsyncFunctions =
+                      Map.add
+                          functionId
+                          { plan with
+                              Cancellation =
+                                  { plan.Cancellation with
+                                      DrainsActiveChild = false } }
+                          unit.Runtime.AsyncFunctions }
+              { unit.Runtime with
+                  AsyncFunctions =
+                      Map.add
+                          functionId
+                          { plan with
+                              Cancellation =
+                                  { plan.Cancellation with
+                                      Transitions =
+                                          { cancellationTransition with
+                                              RequestedEncoding = cancellationTransition.RequestedEncoding + 1 }
+                                          :: plan.Cancellation.Transitions.Tail } }
+                          unit.Runtime.AsyncFunctions }
+              { unit.Runtime with
+                  AsyncFunctions =
+                      Map.add
+                          functionId
+                          { plan with
+                              EntryAbi =
+                                  { plan.EntryAbi with
+                                      InitializerResult = RuntimeI32 } }
+                          unit.Runtime.AsyncFunctions }
+              { unit.Runtime with
+                  AsyncFunctions =
+                      Map.add
+                          functionId
+                          { plan with
+                              EntryAbi =
+                                  { plan.EntryAbi with
+                                      ResumeParameters = plan.EntryAbi.ResumeParameters.Tail } }
+                          unit.Runtime.AsyncFunctions }
+              { unit.Runtime with
+                  AsyncFunctions =
+                      Map.add
+                          functionId
+                          { plan with
+                              AsyncAbiDigest = plan.AsyncAbiDigest + "-stale" }
+                          unit.Runtime.AsyncFunctions }
+              { unit.Runtime with
+                  TargetLayoutIdentity = unit.Runtime.TargetLayoutIdentity + "-wrong" } ]
+
+        mutatedPlans
+        |> List.iter (fun candidate ->
+            Assert.False(RuntimePlan.verify Helpers.target unit.Layout unit.Abi ready candidate))
+
         let context = SemanticContext.create ()
-        let builtins = SemanticContext.builtins context
-        let authorityKey = Ffi.trustedFunctionKey "model" "Main" "Drive"
+        let package = "model"
 
         let authority =
             Ffi.grantTrusted
                 true
-                "model"
-                (Map.ofList [ authorityKey, TrustedDriveExecution ])
-                "hostile DriveExecution contract test"
+                package
+                (Map.ofList [ Ffi.trustedMemberKey package "Main" "RuntimeHost" "Run", TrustedRuntimeHostEntry ])
+                "runtime plan role fixture"
             |> Helpers.get
 
-        let bound =
+        let hostReady =
             Text.admit
-                (SourceFileId.create 817)
+                (SourceFileId.create 818)
                 (System.Text.Encoding.UTF8.GetBytes
-                    "module Main; @trusted(drive-execution) func Drive[T](i32 value): i32 suspends { return value; } export func Main(): i32 { return 42; }")
+                    "module Main; @default_noop export interface Discharge[T] { func Discharge(take T value) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { usize FrameBytes; usize Workers; usize FrameCapacity; usize QueueCapacity; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameTooLarge, FrameSlotsExhausted } export union RuntimeRunError[E] { Panicked(i32), Capacity(RuntimeCapacityError), Body(E), Start(AllocError) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; type RuntimeHostBodyDischarge[C,R,E] = scoped noalloc no_panic no_trap func(take RuntimeHostBody[C,R,E]); func Retain[T](T value) { return; } export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](RuntimeConfig config, take RuntimeHostBody[C,R,E] body, using Discharge[RuntimeHostBody[C,R,E]] bodyDischarge, in: Allocator storage): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; let dischargeBody: RuntimeHostBodyDischarge[C,R,E] = |take rejected| bodyDischarge.Discharge(take rejected); Retain(dischargeBody); return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), }; } } export func Exercise(in: Allocator storage): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; } export func Main(): i32 { return 42; }")
             |> Helpers.get
             |> Parser.parse
-            |> Binding.bindPackageModule "model" None (Some authority) context
+            |> Binding.bindPackageModule package None (Some authority) None context
+            |> Result.bind (EntryPoint.validateExecutable (SemanticContext.builtins context))
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify (SemanticContext.builtins context)
+            |> Helpers.get
+            |> Pipeline.lower (SemanticContext.builtins context)
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
 
-        match bound with
-        | Error diagnostics -> Assert.NotEmpty diagnostics
-        | Ok bound ->
-            let hir = EntryPoint.validateExecutable builtins bound |> Helpers.get |> Hir.lower
+        let hostUnit = Abi.plan Helpers.target hostReady |> Helpers.get
+        let hostId, host = hostUnit.Runtime.RuntimeHosts |> Map.toList |> List.exactlyOne
+        let configField = host.ConfigFields.Head
+        let runCase = host.RunErrorCases.Head
+        let capacityCase = host.CapacityErrorCases.Head
 
-            match Hir.verify builtins hir with
-            | Error problem -> Assert.StartsWith("HIR055", problem)
-            | Ok _ -> failwith "malformed DriveExecution trusted source reached verified HIR"
+        [ { host with
+              ConfigFields =
+                  { configField with
+                      Role = ConfigQueueCapacity }
+                  :: host.ConfigFields.Tail }
+          { host with
+              ConfigRepresentationField = FieldId.create (FieldId.value host.ConfigRepresentationField + 1) }
+          { host with
+              RunErrorCases = { runCase with Role = BodyError } :: host.RunErrorCases.Tail }
+          { host with
+              RunErrorCases =
+                  { runCase with
+                      CaseId = host.RunErrorCases.Tail.Head.CaseId }
+                  :: host.RunErrorCases.Tail }
+          { host with
+              CapacityErrorCases =
+                  { capacityCase with
+                      Role = FrameTooLargeError }
+                  :: host.CapacityErrorCases.Tail }
+          { host with
+              Program =
+                  { host.Program with
+                      Result = RuntimeByte } }
+          { host with
+              Program =
+                  { host.Program with
+                      ProgramBlocks = host.Program.ProgramBlocks.Tail } } ]
+        |> List.iter (fun malformedHost ->
+            let malformedRuntime =
+                { hostUnit.Runtime with
+                    RuntimeHosts = Map.add hostId malformedHost hostUnit.Runtime.RuntimeHosts }
+
+            Assert.False(RuntimePlan.verify Helpers.target hostUnit.Layout hostUnit.Abi hostReady malformedRuntime))
+
+        match
+            Pipeline.tryAdmitCodegenReadyUnchecked
+                (fun mir ->
+                    { mir with
+                        Functions =
+                            mir.Functions
+                            |> List.map (fun function' ->
+                                match function'.RuntimeHostRoles with
+                                | Some roles ->
+                                    { function' with
+                                        RuntimeHostRoles =
+                                            Some
+                                                { roles with
+                                                    BodyErrorCase = roles.StartErrorCase } }
+                                | None -> function') })
+                hostReady
+        with
+        | Error problem -> Assert.Contains("MIR063", problem)
+        | Ok _ -> failwith "forged RuntimeHost semantic roles crossed MIR authority"
+
+        let optionReady =
+            Helpers.codegenReadyKernelFixture
+                "module Main; export union Option[T] { None, Some(T) } export func Main(): i32 { let values: [i32; 1] = [42; 1]; return match values.GetChecked(0) { .None => 0, .Some(_) => 42, }; }"
+
+        let optionUnit = Abi.plan Helpers.target optionReady |> Helpers.get
+
+        let optionType, option =
+            optionUnit.Runtime.OptionCarriers |> Map.toList |> List.exactlyOne
+
+        let malformedOption =
+            { optionUnit.Runtime with
+                OptionCarriers =
+                    Map.add
+                        optionType
+                        { option with
+                            SomeCase = option.NoneCase }
+                        optionUnit.Runtime.OptionCarriers }
+
+        Assert.False(RuntimePlan.verify Helpers.target optionUnit.Layout optionUnit.Abi optionReady malformedOption)
+
+        match
+            Pipeline.tryAdmitCodegenReadyUnchecked
+                (fun mir ->
+                    { mir with
+                        OptionRoles =
+                            mir.OptionRoles
+                            |> Map.map (fun _ roles -> { roles with SomeCase = roles.NoneCase }) })
+                optionReady
+        with
+        | Error problem -> Assert.Contains("MIR063", problem)
+        | Ok _ -> failwith "forged Option semantic roles crossed MIR authority"
+
+    [<Fact>]
+    member _.``RuntimeHost entry rejects a source adapter with a mutated failure mapping``() =
+        let context = SemanticContext.create ()
+        let package = "mutated-host"
+
+        let authority =
+            Ffi.grantTrusted
+                true
+                package
+                (Map.ofList [ Ffi.trustedMemberKey package "Main" "RuntimeHost" "Run", TrustedRuntimeHostEntry ])
+                "runtime host mutation fixture"
+            |> Helpers.get
+
+        let ready =
+            Text.admit
+                (SourceFileId.create 819)
+                (System.Text.Encoding.UTF8.GetBytes
+                    "module Main; @default_noop export interface Discharge[T] { func Discharge(take T value) [noalloc, no_panic, no_trap]; } struct RuntimeConfigStorage { usize Workers; usize QueueCapacity; usize FrameCapacity; usize FrameBytes; } export opaque RuntimeConfig: RuntimeConfigStorage { } export opaque Runtime[C]: RuntimeConfig { } export enum RuntimeCapacityError { FrameSlotsExhausted, FrameTooLarge } export union RuntimeRunError[E] { Start(AllocError), Body(E), Capacity(RuntimeCapacityError), Panicked(i32) } export type RuntimeHostBody[C,R,E] = scoped func take(Runtime[C]): R fails E suspends; type RuntimeHostBodyDischarge[C,R,E] = scoped noalloc no_panic no_trap func(take RuntimeHostBody[C,R,E]); func Retain[T](T value) { return; } export struct RuntimeHost { @trusted(runtime-host-entry) @generative(C) export func Run[C,R,E](RuntimeConfig config, take RuntimeHostBody[C,R,E] body, using Discharge[RuntimeHostBody[C,R,E]] bodyDischarge, in: Allocator storage): R fails RuntimeRunError[E] { let runtime = Runtime[C] { Value: config }; let dischargeBody: RuntimeHostBodyDischarge[C,R,E] = |take rejected| bodyDischarge.Discharge(take rejected); Retain(dischargeBody); return (await body(runtime)) catch { error => fail RuntimeRunError[E].Panicked(1), }; } } export func Main(in: Allocator storage): i32 { let config = RuntimeConfig { Value: RuntimeConfigStorage { Workers: 1, QueueCapacity: 1, FrameCapacity: 1, FrameBytes: 64 } }; return RuntimeHost.Run[_,i32,i32](config, |runtime| 42, in: storage) catch { _ => 0, }; }")
+            |> Helpers.get
+            |> Parser.parse
+            |> Binding.bindPackageModule package None (Some authority) None context
+            |> Result.bind (EntryPoint.validateExecutable (SemanticContext.builtins context))
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify (SemanticContext.builtins context)
+            |> Helpers.get
+            |> Pipeline.lower (SemanticContext.builtins context)
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+
+        match Abi.plan Helpers.target ready with
+        | Error message -> Assert.Contains("ABI020", message)
+        | Ok _ -> failwith "mutated RuntimeHost adapter reached backend planning"
+
+    [<Fact>]
+    member _.``Direct specialization has no async runtime plan``() =
+        let ready =
+            Helpers.codegenReadySource "module Main; export func Main(): i32 { return 42; }"
+
+        let unit = Abi.plan Helpers.target ready |> Helpers.get
+        Assert.Empty unit.Runtime.AsyncFunctions
+
+    [<Fact;
+      HostileTestId("ASYNC-RETIRED-SCHEDULER-SPELLING");
+      HostileTestId("ASYNC-RETIRED-DRIVE-LOOKALIKE");
+      PrimitiveEvidence("runtime-host-entry",
+                        "ordinary-lookalike-denial",
+                        "ASYNC-RETIRED-SCHEDULER-SPELLING",
+                        "buk.trusted/runtime-host-entry")>]
+    member _.``retired scheduler trusted spellings have no authority``() =
+        [ "drive-execution"; "runtime-host-run"; "runtime-plan-execute" ]
+        |> List.iteri (fun index spelling ->
+            let context = SemanticContext.create ()
+
+            let bound =
+                Text.admit
+                    (SourceFileId.create (817 + index))
+                    (System.Text.Encoding.UTF8.GetBytes
+                        $"module Main; @trusted({spelling}) func Drive[T](i32 value): i32 suspends {{ return value; }} export func Main(): i32 {{ return 42; }}")
+                |> Helpers.get
+                |> Parser.parse
+                |> Binding.bindPackageModule "model" None None None context
+
+            match bound with
+            | Error diagnostics -> Assert.NotEmpty diagnostics
+            | Ok _ -> failwith $"retired trusted spelling '{spelling}' was admitted")
+
+    [<Fact; Trait("Category", "Architecture")>]
+    member _.``LLVM consumes executable runtime programs without scheduler-step interpretation``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let backend =
+            File.ReadAllText(Path.Combine(repository, "src", "Buk.Backend.Llvm", "Backend.fs"))
+
+        for retired in
+            [ "QueryRootFrame"
+              "InitializeFreeList"
+              "RuntimeHostStep"
+              "buk_async_allocate_frame" ] do
+            Assert.DoesNotContain(retired, backend)
 
     [<Fact>]
     member _.``execution inference is deterministic across recursion and imports``() =
@@ -93,11 +470,13 @@ type AsyncExecutionTests() =
             [ { FunctionId = direct
                 Ceiling = Inferred
                 Calls = [ recursive ]
-                Intrinsic = Direct }
+                Intrinsic = Direct
+                EntersRuntimeHost = false }
               { FunctionId = recursive
                 Ceiling = AdmitsSelectable
                 Calls = [ direct; imported ]
-                Intrinsic = Direct } ]
+                Intrinsic = Direct
+                EntersRuntimeHost = false } ]
 
         let inferred =
             Execution.infer imports equations
@@ -107,6 +486,133 @@ type AsyncExecutionTests() =
         Assert.True(Execution.satisfies AdmitsSelectable Suspending)
         Assert.False(Execution.satisfies RequiresSuspending Direct)
         Assert.Equal(AwaitRetained, Execution.awaitViability Selectable)
+
+    [<Fact>]
+    member _.``execution inference condenses hostile chains and cycles``() =
+        let imports = Dictionary<FunctionId, ExecutionKind>()
+        let imported = FunctionId.create 10000
+        imports[imported] <- Suspending
+
+        let equations =
+            [ for index in 0..999 do
+                  yield
+                      { FunctionId = FunctionId.create index
+                        Ceiling = Inferred
+                        Calls =
+                          [ if index = 999 then
+                                imported
+                            else
+                                FunctionId.create (index + 1) ]
+                        Intrinsic = Direct
+                        EntersRuntimeHost = false }
+              yield
+                  { FunctionId = FunctionId.create 2000
+                    Ceiling = Inferred
+                    Calls = [ FunctionId.create 2001 ]
+                    Intrinsic = Selectable
+                    EntersRuntimeHost = false }
+              yield
+                  { FunctionId = FunctionId.create 2001
+                    Ceiling = Inferred
+                    Calls = [ FunctionId.create 2000 ]
+                    Intrinsic = Direct
+                    EntersRuntimeHost = false } ]
+
+        let inferred, telemetry = Execution.inferWithTelemetry imports equations
+
+        Assert.Equal(1002, telemetry.NodesVisited)
+        Assert.Equal(1002, telemetry.EdgesVisited)
+        Assert.Equal(1001, telemetry.SccCount)
+        Assert.InRange(telemetry.WorklistOperations, 1001, 2001)
+
+        Assert.Equal(
+            Suspending,
+            inferred
+            |> List.find (fun (id, _, _) -> id = FunctionId.create 0)
+            |> fun (_, value, _) -> value
+        )
+
+        Assert.Equal(
+            Selectable,
+            inferred
+            |> List.find (fun (id, _, _) -> id = FunctionId.create 2001)
+            |> fun (_, value, _) -> value
+        )
+
+    [<Fact>]
+    member _.``RuntimeHost entry fact crosses Direct helpers and rejects resume nesting``() =
+        let host, helper, resume =
+            FunctionId.create 1, FunctionId.create 2, FunctionId.create 3
+
+        let equations =
+            [ { FunctionId = host
+                Ceiling = Inferred
+                Calls = []
+                Intrinsic = Direct
+                EntersRuntimeHost = true }
+              { FunctionId = helper
+                Ceiling = Inferred
+                Calls = [ host ]
+                Intrinsic = Direct
+                EntersRuntimeHost = false }
+              { FunctionId = resume
+                Ceiling = Inferred
+                Calls = [ helper ]
+                Intrinsic = Suspending
+                EntersRuntimeHost = false } ]
+
+        let entries =
+            Execution.inferRuntimeHostEntries
+                (Dictionary<FunctionId, ExecutionKind>())
+                (Dictionary<FunctionId, bool>())
+                equations
+            |> Map.ofList
+
+        Assert.True(entries[helper])
+        Assert.True(entries[resume])
+
+        let execution =
+            Execution.infer (Dictionary<FunctionId, ExecutionKind>()) equations
+            |> List.find (fun (functionId, _, _) -> functionId = resume)
+            |> fun (_, actual, _) -> actual
+
+        Assert.Equal(Suspending, execution)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``suspending source rejects RuntimeHost reached through Direct and callable helpers``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let root =
+            Path.Combine(repository, "artifacts", "tests", "buk-runtime-nesting-" + Guid.NewGuid().ToString("N"))
+
+        let runtime =
+            Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Runtime")).Replace('\\', '/')
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            $"[package]\nname = \"runtime-nesting-test\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nruntime = {{ path = \"{runtime}\" }}\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 1, 1, 256) catch { _ => trap, }; } func Invoke(func callback(): i32): i32 { return callback(); } func Enter(in: Allocator storage): i32 { return Invoke(|| RuntimeHost.Run[_,i32,i32](Config(), |runtime| 42, in: storage) catch { _ => 0, }); } func Resume[C](Runtime[C] runtime, in: Allocator storage): i32 { await runtime.Yield(); return Enter(in: storage); } export func Main(): i32 { return 42; }"
+        )
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.runtimeAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM319")
+        | Error(InfrastructureFailure message) ->
+            Assert.True(
+                message.Contains("HIR079", StringComparison.Ordinal)
+                || message.Contains("HIR083", StringComparison.Ordinal),
+                message
+            )
+        | result -> failwithf "nested RuntimeHost reached code generation: %A" result
 
     [<Fact>]
     member _.``source execution inference requires await and erases direct selectable calls``() =
@@ -519,11 +1025,27 @@ type AsyncExecutionTests() =
         let source =
             "module Main; union Option[T] { None, Some(T) } export func Main(): i32 { let values: [i32; 1] = [42]; var answer = 0; await for value in values { answer = value; } return answer; }"
 
-        let ready = Helpers.codegenReadySource source |> Pipeline.value
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let ready =
+            Helpers.bindKernelFixture context source
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+            |> Pipeline.value
+
         Assert.All(ready.Functions, fun function' -> Assert.Equal(Direct, function'.Execution))
         Assert.All(ready.Functions, fun function' -> Assert.Null(function'.Frame |> Option.toObj))
 
-        let root = Helpers.tempSourcePackage source
+        let root = Helpers.tempKernelSourcePackage source
 
         let artifact =
             Buk.Compiler.Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -559,6 +1081,30 @@ type AsyncExecutionTests() =
         match generic |> Pipeline.instantiate |> Result.bind Pipeline.specialize with
         | Error message -> Assert.StartsWith("MIR052 local #", message)
         | Ok _ -> failwith "NoSuspend fixed-array payload crossed await"
+
+    [<Fact; Trait("Category", "Async"); Trait("Category", "Architecture")>]
+    member _.``NoSuspend propagates through struct and union wrappers across await``() =
+        let sources =
+            [ "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { i32 Value; } struct Wrapper { Guard Value; } func Cross(Wrapper wrapper, erased Waiter waiter): i32 { return await waiter.Wait() + wrapper.Value.Value; } export func Main(): i32 { return 42; }"
+              "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { i32 Value; } union Wrapper { Value(Guard) } func Read(Wrapper wrapper): i32 { return match wrapper { .Value(guard) => guard.Value, }; } func Cross(Wrapper wrapper, erased Waiter waiter): i32 { return await waiter.Wait() + Read(wrapper); } export func Main(): i32 { return 42; }" ]
+
+        for source in sources do
+            let context = Helpers.semanticContext ()
+            let builtins = Helpers.builtins context
+
+            let generic =
+                Helpers.parse source
+                |> Binding.bindModule context
+                |> Result.bind (EntryPoint.validateExecutable builtins)
+                |> Helpers.get
+                |> Hir.lower
+                |> Hir.verify builtins
+                |> Helpers.get
+                |> Pipeline.lower builtins
+
+            match generic |> Pipeline.instantiate |> Result.bind Pipeline.specialize with
+            | Error message -> Assert.StartsWith("MIR052 local #", message)
+            | Ok _ -> failwith "wrapped NoSuspend payload crossed await"
 
     [<Fact; Trait("Category", "Async"); Trait("Category", "Projection"); Trait("Category", "SourceErgonomics")>]
     member _.``generative call sites remint private domains through projection``() =
@@ -640,6 +1186,21 @@ type AsyncExecutionTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let functionBody name =
+            let start = artifact.LlvmText.IndexOf($"@{name}", StringComparison.Ordinal)
+            let bodyStart = artifact.LlvmText.IndexOf('{', start)
+            let bodyEnd = artifact.LlvmText.IndexOf("\n}", bodyStart, StringComparison.Ordinal)
+            artifact.LlvmText.Substring(bodyStart, bodyEnd - bodyStart)
+
+        let metadataOperations body =
+            Regex.Matches(body, "(?m)^\\s*(?:%[^=]+ = )?load\\b|^\\s*store\\b").Count
+
+        let allocate = functionBody "buk_runtime_program_allocate_frame"
+        let release = functionBody "buk_runtime_program_release_frame"
+        let operationsPerRound = metadataOperations allocate + metadataOperations release
+        Assert.InRange(operationsPerRound, 1, 20)
+        Assert.True(1000 * operationsPerRound <= 20 * 1000)
 
     [<Fact>]
     member _.``Std Runtime reports exact frame exhaustion before queue wrap``() =

@@ -8,13 +8,17 @@ open LlvmLowering
 
 module internal LlvmModule =
     let render (unit: CodegenUnit) =
-        withModule unit.CExports true unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
+        withModule unit.CExports true None [] unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
 
     let renderLibrary functionSymbols unit =
-        withModule functionSymbols false unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
+        withModule functionSymbols false (Some unit.Runtime.AsyncAbiSymbol) [] unit (fun llvmModule ->
+            Ok(llvmModule.PrintToString()))
 
-    let private emitObjectWith functionSymbols emitStartup unit =
-        withModule functionSymbols emitStartup unit (fun llvmModule ->
+    let renderWithAsyncAbiAnchors required unit =
+        withModule unit.CExports true None required unit (fun llvmModule -> Ok(llvmModule.PrintToString()))
+
+    let private emitObjectWith functionSymbols emitStartup provided required unit =
+        withModule functionSymbols emitStartup provided required unit (fun llvmModule ->
             let root =
                 Path.Combine(Path.GetTempPath(), "buk-object-" + Guid.NewGuid().ToString("N"))
 
@@ -53,7 +57,14 @@ module internal LlvmModule =
                 then
                     Directory.Delete(resolved, true))
 
-    let emitObject (unit: CodegenUnit) = emitObjectWith unit.CExports true unit
+    let emitObject (unit: CodegenUnit) =
+        emitObjectWith unit.CExports true None [] unit
+
+    let emitObjectWithAsyncAbiAnchors required unit =
+        emitObjectWith unit.CExports true None required unit
 
     let emitLibraryObject functionSymbols unit =
-        emitObjectWith functionSymbols false unit
+        emitObjectWith functionSymbols false (Some unit.Runtime.AsyncAbiSymbol) [] unit
+
+    let emitLibraryObjectWithAsyncAbiAnchors functionSymbols provided required unit =
+        emitObjectWith functionSymbols false (Some provided) required unit

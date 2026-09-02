@@ -46,7 +46,7 @@ type SharedWeakTests() =
 
     [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "Native")>]
     member _.``weak upgrade is atomic and expires after final strong release``() =
-        let root = Helpers.tempSourcePackage upgradeSource
+        let root = Helpers.tempKernelSourcePackage upgradeSource
 
         let artifact =
             Service.build (System.IO.Path.Combine(root, "buk.toml")) (System.IO.Path.Combine(root, "out"))
@@ -116,7 +116,7 @@ type SharedWeakTests() =
         | Error problem -> failwith $"wrong Shared release conflict: {problem}"
         | Ok _ -> failwith "final Shared release overlapped a live View"
 
-    [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "MIR")>]
+    [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "MIR"); HostileTestId("SHARED-CONTROL-PLAN-FORGERY")>]
     member _.``MIR pairs Shared and Weak release with their exact owner``() =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -263,7 +263,7 @@ type SharedWeakTests() =
 
         let operations =
             checkedOperations (Helpers.codegenReadySource source)
-            @ checkedOperations (Helpers.codegenReadySource upgradeSource)
+            @ checkedOperations (Helpers.codegenReadyKernelFixture upgradeSource)
 
         Assert.Contains(MirSharedRetain, operations)
         Assert.Contains(MirSharedDowngrade, operations)
@@ -293,7 +293,7 @@ type SharedWeakTests() =
         Assert.Contains(
             "cmpxchg",
             Backend.render (
-                Helpers.codegenReadySource upgradeSource
+                Helpers.codegenReadyKernelFixture upgradeSource
                 |> Abi.plan Helpers.target
                 |> Helpers.get
             )

@@ -6,68 +6,70 @@ open Buk.Semantics
 
 [<RequireQualifiedAccess>]
 module internal MirAsync =
-    let rec private mapValue transform (value: MirValue) =
-        let map = mapValue transform
-        let many values = values |> List.map map
+    let private rebuildValue (value: MirValue) children =
+        let one () = List.exactlyOne children
 
         let kind =
             match value.Kind with
-            | MirTransfer(retires, cleanup, nested) -> MirTransfer(retires, cleanup, map nested)
-            | MirPass(index, mode, retires, cleanup, nested) -> MirPass(index, mode, retires, cleanup, map nested)
-            | MirCall(target, values) -> MirCall(target, many values)
-            | MirCallableCall(callable, values) -> MirCallableCall(map callable, many values)
+            | MirTransfer(retires, cleanup, _) -> MirTransfer(retires, cleanup, one ())
+            | MirPass(index, mode, retires, cleanup, _) -> MirPass(index, mode, retires, cleanup, one ())
+            | MirCall(target, _) -> MirCall(target, children)
+            | MirCallableCall _ -> MirCallableCall(children.Head, children.Tail)
             | MirClosedThunk(target, captures, resultType, failureType, cleanup) ->
-                MirClosedThunk(
-                    target,
-                    captures |> List.map (fun (field, capture) -> field, map capture),
-                    resultType,
-                    failureType,
-                    cleanup
-                )
-            | MirInterfaceCall(subject, interfaceId, target, values, interfaceArguments) ->
-                MirInterfaceCall(subject, interfaceId, target, many values, interfaceArguments)
-            | MirOpaquePack(typeId, nested) -> MirOpaquePack(typeId, map nested)
-            | MirErasedPack(typeId, interfaceId, nested) -> MirErasedPack(typeId, interfaceId, map nested)
-            | MirUnary(operation, nested) -> MirUnary(operation, map nested)
-            | MirBinary(left, operation, right) -> MirBinary(map left, operation, map right)
-            | MirProduct(typeId, fields) ->
-                MirProduct(typeId, fields |> List.map (fun (field, nested) -> field, map nested))
-            | MirFixedArrayValue values -> MirFixedArrayValue(many values)
-            | MirFixedArrayRepeat(nested, length) -> MirFixedArrayRepeat(map nested, length)
-            | MirField(nested, field) -> MirField(map nested, field)
-            | MirSumCase(typeId, caseId, values) -> MirSumCase(typeId, caseId, many values)
-            | MirCaseTest(nested, caseId) -> MirCaseTest(map nested, caseId)
-            | MirCasePayload(nested, caseId, fieldId) -> MirCasePayload(map nested, caseId, fieldId)
-            | MirAwait nested -> MirAwait(map nested)
+                MirClosedThunk(target, List.zip (captures |> List.map fst) children, resultType, failureType, cleanup)
+            | MirInterfaceCall(subject, interfaceId, target, _, interfaceArguments) ->
+                MirInterfaceCall(subject, interfaceId, target, children, interfaceArguments)
+            | MirOpaquePack(typeId, _) -> MirOpaquePack(typeId, one ())
+            | MirErasedPack(typeId, interfaceId, _) -> MirErasedPack(typeId, interfaceId, one ())
+            | MirUnary(operation, _) -> MirUnary(operation, one ())
+            | MirBinary(_, operation, _) -> MirBinary(children[0], operation, children[1])
+            | MirAtomicOperation(operation, plan, _) -> MirAtomicOperation(operation, plan, children)
+            | MirProduct(typeId, fields) -> MirProduct(typeId, List.zip (fields |> List.map fst) children)
+            | MirFixedArrayValue _ -> MirFixedArrayValue children
+            | MirFixedArrayRepeat(_, length) -> MirFixedArrayRepeat(one (), length)
+            | MirField(_, field) -> MirField(one (), field)
+            | MirSumCase(typeId, caseId, _) -> MirSumCase(typeId, caseId, children)
+            | MirCaseTest(_, caseId) -> MirCaseTest(one (), caseId)
+            | MirCasePayload(_, caseId, fieldId) -> MirCasePayload(one (), caseId, fieldId)
+            | MirAwait _ -> MirAwait(one ())
             | other -> other
 
-        transform { value with Kind = kind }
+        { value with Kind = kind }
 
-    let rec private uses (value: MirValue) =
-        let many values =
-            values |> List.fold (fun state value -> Set.union state (uses value)) Set.empty
+    let private mapValue transform (value: MirValue) =
+        let pending = Stack<bool * MirValue>()
+        let mapped = Stack<MirValue>()
+        pending.Push(false, value)
 
-        match value.Kind with
-        | MirLoadLocal local -> Set.singleton local
-        | MirTransfer(_, _, nested)
-        | MirPass(_, _, _, _, nested)
-        | MirOpaquePack(_, nested)
-        | MirErasedPack(_, _, nested)
-        | MirUnary(_, nested)
-        | MirField(nested, _)
-        | MirCaseTest(nested, _)
-        | MirCasePayload(nested, _, _)
-        | MirAwait nested -> uses nested
-        | MirCall(_, values)
-        | MirInterfaceCall(_, _, _, values, _)
-        | MirFixedArrayValue values
-        | MirSumCase(_, _, values) -> many values
-        | MirCallableCall(callable, values) -> many (callable :: values)
-        | MirClosedThunk(_, captures, _, _, _) -> captures |> List.map snd |> many
-        | MirBinary(left, _, right) -> Set.union (uses left) (uses right)
-        | MirProduct(_, fields) -> fields |> List.map snd |> many
-        | MirFixedArrayRepeat(nested, _) -> uses nested
-        | _ -> Set.empty
+        while pending.Count > 0 do
+            let exiting, current = pending.Pop()
+
+            if exiting then
+                let count = MirValue.children current |> List.length
+                let children = [ for _ in 1..count -> mapped.Pop() ] |> List.rev
+                mapped.Push(transform (rebuildValue current children))
+            else
+                pending.Push(true, current)
+
+                MirValue.children current
+                |> List.rev
+                |> List.iter (fun child -> pending.Push(false, child))
+
+        mapped.Pop()
+
+    let private uses (value: MirValue) =
+        let pending = Stack<MirValue>()
+        let locals = HashSet<LocalId>()
+        pending.Push value
+
+        while pending.Count > 0 do
+            let current = pending.Pop()
+
+            match current.Kind with
+            | MirLoadLocal local -> locals.Add local |> ignore
+            | _ -> MirValue.children current |> List.iter pending.Push
+
+        locals |> Set.ofSeq
 
     let rec private containsAwait (value: MirValue) =
         let nested = mapValue id value
@@ -232,12 +234,299 @@ module internal MirAsync =
         | MirStoreLocal(local, _) -> Set.singleton local
         | _ -> Set.empty
 
-    let private plan (function': MirFunction) =
+    type private ClosureFlow = Map<LocalId, Set<LocalId>> * Map<LocalId, Set<BlockId * int>>
+
+    let private maxClosureDependencyNodes = 16384
+    let private maxClosureDependencyEdges = 65536
+    let private maxClosurePlanningDequeues = 1048576
+
+    let private closurePlanningBudgetError =
+        "MIR065 closure planning exceeded its bounded graph budget"
+
+    let private movedLocal (value: MirValue) =
+        let mutable current = value
+        let mutable result = None
+        let mutable searching = true
+
+        while searching do
+            match current.Kind with
+            | MirTransfer(true, _, nested)
+            | MirPass(_, Take, true, _, nested) -> current <- nested
+            | MirLoadLocal local ->
+                result <- Some local
+                searching <- false
+            | _ -> searching <- false
+
+        result
+
+    let private closureCaptureDependencies (captures: (FieldId * MirValue) list) =
+        captures
+        |> List.fold
+            (fun (borrowed, taken) (_, capture) ->
+                match capture.Kind with
+                | MirPass(_, Take, _, _, passed) -> borrowed, Set.union taken (uses passed)
+                | MirPass(_, (Look | Change), _, _, passed) -> Set.union borrowed (uses passed), taken
+                | _ -> borrowed, taken)
+            (Set.empty, Set.empty)
+
+    let private transferClosureFlow blockId index ((dependencies, stores): ClosureFlow) instruction =
+        let replace local values map =
+            if Set.isEmpty values then
+                Map.remove local map
+            else
+                Map.add local values map
+
+        match instruction with
+        | MirStoreLocal(local, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
+            let borrowed, taken = closureCaptureDependencies captures
+
+            let capturedDependencies =
+                taken
+                |> Set.fold
+                    (fun state capture ->
+                        if Map.containsKey capture stores then
+                            Set.union state (Map.tryFind capture dependencies |> Option.defaultValue Set.empty)
+                        else
+                            Set.add capture state)
+                    borrowed
+
+            let capturedStores =
+                Set.union borrowed taken
+                |> Set.fold
+                    (fun state capture -> Set.union state (Map.tryFind capture stores |> Option.defaultValue Set.empty))
+                    (Set.singleton (blockId, index))
+
+            replace local capturedDependencies dependencies, Map.add local capturedStores stores
+        | MirStoreLocal(target, value) ->
+            match
+                movedLocal value
+                |> Option.bind (fun source -> Map.tryFind source stores |> Option.map (fun sites -> source, sites))
+            with
+            | Some(source, sites) ->
+                let inherited = Map.tryFind source dependencies |> Option.defaultValue Set.empty
+                replace target inherited dependencies, Map.add target sites stores
+            | None -> Map.remove target dependencies, Map.remove target stores
+        | MirDeclareLocal(local, _, _) -> Map.remove local dependencies, Map.remove local stores
+        | _ -> dependencies, stores
+
+    let private closureFlows (function': MirFunction) =
+        let mergeMap (left: Map<LocalId, Set<'a>>) (right: Map<LocalId, Set<'a>>) =
+            right
+            |> Map.fold
+                (fun state local values ->
+                    Map.add local (Set.union values (Map.tryFind local state |> Option.defaultValue Set.empty)) state)
+                left
+
+        let merge (leftDependencies, leftStores) (rightDependencies, rightStores) =
+            mergeMap leftDependencies rightDependencies, mergeMap leftStores rightStores
+
+        let predecessors =
+            function'.Blocks
+            |> List.collect (fun block ->
+                block.Terminator
+                |> Option.map successors
+                |> Option.defaultValue []
+                |> List.map (fun target -> target, block.Id))
+            |> List.groupBy fst
+            |> List.map (fun (target, entries) -> target, entries |> List.map snd)
+            |> Map.ofList
+
+        let blockCount = function'.Blocks.Length
+
+        let edgeCount =
+            function'.Blocks
+            |> List.sumBy (fun block ->
+                block.Terminator
+                |> Option.map successors
+                |> Option.defaultValue []
+                |> List.length)
+
+        if blockCount > maxClosureDependencyNodes || edgeCount > maxClosureDependencyEdges then
+            Error closurePlanningBudgetError
+        else
+            let successorsByBlock =
+                function'.Blocks
+                |> List.map (fun block -> block.Id, block.Terminator |> Option.map successors |> Option.defaultValue [])
+                |> Map.ofList
+
+            let inputs = Dictionary<BlockId, ClosureFlow>()
+            let outputs = Dictionary<BlockId, ClosureFlow>()
+            let empty: ClosureFlow = Map.empty, Map.empty
+
+            for block in function'.Blocks do
+                inputs[block.Id] <- empty
+                outputs[block.Id] <- empty
+
+            let blocks =
+                function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+            let pending = Queue<BlockId>()
+            let queued = HashSet<BlockId>()
+
+            let enqueue block =
+                if queued.Add block then
+                    pending.Enqueue block
+
+            function'.Blocks
+            |> List.sortBy (fun block -> BlockId.value block.Id)
+            |> List.iter (_.Id >> enqueue)
+
+            let mutable dequeues = 0
+            let mutable boundedFlows = true
+            let mutable factWork = 0L
+
+            let flowWithinBudget (dependencies, stores) =
+                let locals =
+                    Set.union (dependencies |> Map.keys |> Set.ofSeq) (stores |> Map.keys |> Set.ofSeq)
+
+                let facts =
+                    (dependencies |> Map.toSeq |> Seq.sumBy (snd >> Set.count))
+                    + (stores |> Map.toSeq |> Seq.sumBy (snd >> Set.count))
+
+                factWork <- factWork + int64 locals.Count + int64 facts
+
+                locals.Count <= maxClosureDependencyNodes
+                && facts <= maxClosureDependencyEdges
+                && factWork <= int64 maxClosurePlanningDequeues
+
+            while boundedFlows && pending.Count > 0 && dequeues < maxClosurePlanningDequeues do
+                let blockId = pending.Dequeue()
+                queued.Remove blockId |> ignore
+                dequeues <- dequeues + 1
+                let block = blocks[blockId]
+
+                let input =
+                    Map.tryFind block.Id predecessors
+                    |> Option.defaultValue []
+                    |> function
+                        | [] -> empty
+                        | [ predecessor ] -> outputs[predecessor]
+                        | predecessors ->
+                            predecessors
+                            |> List.fold (fun state predecessor -> merge state outputs[predecessor]) empty
+
+                let output =
+                    block.Instructions
+                    |> List.indexed
+                    |> List.fold
+                        (fun state (index, instruction) -> transferClosureFlow block.Id index state instruction)
+                        input
+
+                if input <> inputs[block.Id] || output <> outputs[block.Id] then
+                    boundedFlows <- flowWithinBudget input && flowWithinBudget output
+                    inputs[block.Id] <- input
+                    outputs[block.Id] <- output
+
+                    Map.tryFind block.Id successorsByBlock
+                    |> Option.defaultValue []
+                    |> List.iter enqueue
+
+            if not boundedFlows || pending.Count > 0 then
+                Error closurePlanningBudgetError
+            else
+                let flows = Dictionary<BlockId * int, ClosureFlow>()
+
+                for block in function'.Blocks do
+                    let mutable state = inputs[block.Id]
+
+                    for index, instruction in block.Instructions |> List.indexed do
+                        flows[(block.Id, index)] <- state
+                        state <- transferClosureFlow block.Id index state instruction
+
+                    flows[(block.Id, block.Instructions.Length)] <- state
+
+                Ok flows
+
+    let closeClosureDependencies (dependencies: Map<LocalId, Set<LocalId>>) (locals: Set<LocalId>) =
+        let visited = HashSet<LocalId>(locals)
+        let pending = Queue<LocalId>(locals)
+        let mutable edges = 0
+        let mutable bounded = visited.Count <= maxClosureDependencyNodes
+
+        while bounded && pending.Count > 0 do
+            let local = pending.Dequeue()
+
+            match Map.tryFind local dependencies with
+            | Some nested ->
+                edges <- edges + nested.Count
+                bounded <- edges <= maxClosureDependencyEdges
+
+                if bounded then
+                    for dependency in nested do
+                        if visited.Add dependency then
+                            bounded <- visited.Count <= maxClosureDependencyNodes
+
+                            if bounded then
+                                pending.Enqueue dependency
+            | None -> ()
+
+        if bounded then
+            Ok(visited |> Set.ofSeq)
+        else
+            Error closurePlanningBudgetError
+
+    let private expandClosureDependencies ((dependencies, _): ClosureFlow) locals =
+        closeClosureDependencies dependencies locals
+
+    let private reachingClosureStores ((_, stores): ClosureFlow) locals =
+        locals
+        |> Set.fold
+            (fun state local ->
+                Map.tryFind local stores
+                |> Option.map (Set.union state)
+                |> Option.defaultValue state)
+            Set.empty
+
+    let private cancellationLocals (plan: MirCancellationPlan) =
+        [ yield!
+              plan.Actions
+              |> List.collect (function
+                  | MirDeferredThunk(_, captures) -> captures |> List.map (fun (local, _, _, _) -> local)
+                  | MirStaticCleanup(local, _, _)
+                  | MirIntrinsicCleanup(local, _, _)
+                  | MirCallableCleanup(local, _) -> [ local ]
+                  | MirStaticPlaceCleanup(place, _)
+                  | MirIntrinsicPlaceCleanup(place, _)
+                  | MirCallablePlaceCleanup place -> [ place.Root ])
+          yield! plan.Reclaims |> List.map _.Root ]
+
+    let private valueGraphWithinBudget (function': MirFunction) =
+        let pending = Stack<MirValue>()
+
+        function'.Blocks
+        |> List.collect (fun block ->
+            [ yield! block.Instructions |> List.collect instructionValues
+              yield! block.Terminator |> Option.map terminatorValues |> Option.defaultValue [] ])
+        |> List.iter pending.Push
+
+        let mutable visits = 0
+
+        while pending.Count > 0 && visits < maxClosurePlanningDequeues do
+            let value = pending.Pop()
+            visits <- visits + 1
+            MirValue.children value |> List.iter pending.Push
+
+        pending.Count = 0
+
+    let internal plan (function': MirFunction) =
+        let mutable planningError =
+            if valueGraphWithinBudget function' then
+                None
+            else
+                Some closurePlanningBudgetError
+
+        let expand flow locals =
+            match expandClosureDependencies flow locals with
+            | Ok expanded -> expanded
+            | Error problem ->
+                planningError <- Some problem
+                locals
+
         let blocks =
             function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
 
         let pendingUses values =
-            let rec expand visiting (values: MirValue list) =
+            let predecessors values =
                 let predecessors = ResizeArray<BlockId>()
 
                 values
@@ -253,63 +542,43 @@ module internal MirAsync =
                         value
                     |> ignore)
 
-                let direct =
-                    values |> List.fold (fun state value -> Set.union state (uses value)) Set.empty
+                predecessors |> Seq.distinct |> Seq.toList
 
-                predecessors
-                |> Seq.distinct
-                |> Seq.fold
-                    (fun state predecessor ->
-                        if Set.contains predecessor visiting then
-                            state
-                        else
-                            let predecessorValues =
-                                blocks[predecessor].Terminator
-                                |> Option.map terminatorValues
-                                |> Option.defaultValue []
+            let mutable result =
+                values |> List.fold (fun state value -> Set.union state (uses value)) Set.empty
 
-                            Set.union state (expand (Set.add predecessor visiting) predecessorValues))
-                    direct
+            let pending = Queue<BlockId>(predecessors values)
+            let visited = HashSet<BlockId>()
+            let mutable visits = 0
 
-            expand Set.empty values
+            while pending.Count > 0 && visits < maxClosurePlanningDequeues do
+                let predecessor = pending.Dequeue()
 
-        let closureDependencies =
-            function'.Blocks
-            |> List.collect _.Instructions
-            |> List.choose (function
-                | MirStoreLocal(local, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
-                    let dependencies =
-                        captures
-                        |> List.fold
-                            (fun state (_, capture) ->
-                                match capture.Kind with
-                                | MirPass(_, Change, _, _, passed) -> Set.union state (uses passed)
-                                | _ -> state)
-                            Set.empty
+                if visited.Add predecessor then
+                    visits <- visits + 1
 
-                    Some(local, dependencies)
-                | _ -> None)
-            |> List.groupBy fst
-            |> List.map (fun (local, entries) ->
-                local,
-                entries
-                |> List.fold (fun state (_, dependencies) -> Set.union state dependencies) Set.empty)
-            |> Map.ofList
+                    let predecessorValues =
+                        blocks[predecessor].Terminator
+                        |> Option.map terminatorValues
+                        |> Option.defaultValue []
 
-        let expandClosureDependencies locals =
-            let rec expand current =
-                let next =
-                    current
-                    |> Set.fold
-                        (fun state local ->
-                            Map.tryFind local closureDependencies
-                            |> Option.map (Set.union state)
-                            |> Option.defaultValue state)
-                        current
+                    result <-
+                        predecessorValues
+                        |> List.fold (fun state value -> Set.union state (uses value)) result
 
-                if next = current then current else expand next
+                    predecessors predecessorValues |> List.iter pending.Enqueue
 
-            expand locals
+            if pending.Count > 0 then
+                planningError <- Some closurePlanningBudgetError
+
+            result
+
+        let flows =
+            match closureFlows function' with
+            | Ok flows -> flows
+            | Error problem ->
+                planningError <- Some problem
+                Dictionary<BlockId * int, ClosureFlow>()
 
         let liveIn = Dictionary<BlockId, Set<LocalId>>()
         let liveOut = Dictionary<BlockId, Set<LocalId>>()
@@ -318,36 +587,87 @@ module internal MirAsync =
             liveIn[block.Id] <- Set.empty
             liveOut[block.Id] <- Set.empty
 
-        let mutable changed = true
+        let predecessors =
+            function'.Blocks
+            |> List.collect (fun block ->
+                block.Terminator
+                |> Option.map successors
+                |> Option.defaultValue []
+                |> List.map (fun target -> target, block.Id))
+            |> List.groupBy fst
+            |> List.map (fun (target, entries) -> target, entries |> List.map snd)
+            |> Map.ofList
 
-        while changed do
-            changed <- false
+        let pendingLiveness = Queue<BlockId>()
+        let queuedLiveness = HashSet<BlockId>()
 
-            for block in function'.Blocks |> List.sortByDescending (fun block -> BlockId.value block.Id) do
-                let output =
-                    block.Terminator
-                    |> Option.map successors
-                    |> Option.defaultValue []
-                    |> List.fold (fun state target -> Set.union state liveIn[target]) Set.empty
+        let enqueueLiveness block =
+            if queuedLiveness.Add block then
+                pendingLiveness.Enqueue block
 
-                let terminalUses =
-                    block.Terminator
-                    |> Option.map terminatorValues
-                    |> Option.defaultValue []
-                    |> List.fold (fun state value -> Set.union state (uses value)) Set.empty
+        function'.Blocks
+        |> List.sortByDescending (fun block -> BlockId.value block.Id)
+        |> List.iter (_.Id >> enqueueLiveness)
 
-                let input =
-                    block.Instructions
-                    |> List.rev
-                    |> List.fold
-                        (fun live instruction ->
-                            Set.union (instructionUses instruction) (Set.difference live (instructionDefs instruction)))
-                        (Set.union terminalUses output)
+        let mutable livenessDequeues = 0
+        let mutable livenessWork = 0L
 
-                if output <> liveOut[block.Id] || input <> liveIn[block.Id] then
-                    liveOut[block.Id] <- output
-                    liveIn[block.Id] <- input
-                    changed <- true
+        while pendingLiveness.Count > 0
+              && livenessDequeues < maxClosurePlanningDequeues
+              && livenessWork <= int64 maxClosurePlanningDequeues do
+            let blockId = pendingLiveness.Dequeue()
+            queuedLiveness.Remove blockId |> ignore
+            livenessDequeues <- livenessDequeues + 1
+            let block = blocks[blockId]
+
+            let output =
+                block.Terminator
+                |> Option.map successors
+                |> Option.defaultValue []
+                |> function
+                    | [] -> Set.empty
+                    | [ target ] -> liveIn[target]
+                    | targets ->
+                        targets
+                        |> List.fold (fun state target -> Set.union state liveIn[target]) Set.empty
+
+            let terminalUses =
+                block.Terminator
+                |> Option.map terminatorValues
+                |> Option.defaultValue []
+                |> List.fold (fun state value -> Set.union state (uses value)) Set.empty
+
+            let mutable input =
+                if terminalUses.IsEmpty then
+                    output
+                else
+                    Set.union terminalUses output
+
+            for instruction in List.rev block.Instructions do
+                let instructionUses = instructionUses instruction
+                let instructionDefs = instructionDefs instruction
+
+                livenessWork <-
+                    livenessWork
+                    + int64 input.Count
+                    + int64 instructionUses.Count
+                    + int64 instructionDefs.Count
+
+                if livenessWork <= int64 maxClosurePlanningDequeues then
+                    input <- Set.union instructionUses (Set.difference input instructionDefs)
+
+            livenessWork <- livenessWork + int64 output.Count + int64 terminalUses.Count + int64 input.Count
+
+            if output <> liveOut[block.Id] || input <> liveIn[block.Id] then
+                liveOut[block.Id] <- output
+                liveIn[block.Id] <- input
+
+                Map.tryFind block.Id predecessors
+                |> Option.defaultValue []
+                |> List.iter enqueueLiveness
+
+        if pendingLiveness.Count > 0 || livenessWork > int64 maxClosurePlanningDequeues then
+            planningError <- Some closurePlanningBudgetError
 
         let points = ResizeArray<MirAwaitPoint>()
         let mutable point = 0
@@ -393,21 +713,43 @@ module internal MirAsync =
                 snapshot AwaitCancellation invokeBlock (invokeBlock.Instructions.Length - 1)
             | None -> snapshot AwaitCancellation block index
 
-        let pendingLocals invoke fallback =
-            invoke
-            |> Option.map (fun block ->
+        let pendingDetails invoke fallback currentFlow =
+            match invoke with
+            | Some block ->
                 let terminatorUses =
                     blocks[block].Terminator
                     |> Option.map terminatorValues
                     |> Option.defaultValue []
                     |> List.fold (fun state value -> Set.union state (uses value)) Set.empty
 
-                Set.union (Set.ofList fallback) (Set.union terminatorUses liveOut[block])
-                |> expandClosureDependencies
-                |> Set.toList)
-            |> Option.defaultValue fallback
+                let flow = flows[(block, blocks[block].Instructions.Length)]
 
-        for block in function'.Blocks |> List.sortBy (fun block -> BlockId.value block.Id) do
+                Set.union fallback (Set.union terminatorUses liveOut[block]) |> expand flow, flow
+            | None -> fallback, currentFlow
+
+        let frameClosureStores currentFlow currentLocals cancellation pendingFlow pendingLocals invokeCancellation =
+            let currentRetained =
+                Set.union currentLocals (cancellationLocals cancellation |> Set.ofList)
+
+            let pendingRetained =
+                Set.union
+                    pendingLocals
+                    (invokeCancellation
+                     |> Option.map cancellationLocals
+                     |> Option.defaultValue []
+                     |> Set.ofList)
+
+            Set.union
+                (reachingClosureStores currentFlow currentRetained)
+                (reachingClosureStores pendingFlow pendingRetained)
+            |> Set.toList
+            |> List.sortBy (fun (block, index) -> BlockId.value block, index)
+
+        for block in
+            (if planningError.IsNone then
+                 function'.Blocks |> List.sortBy (fun block -> BlockId.value block.Id)
+             else
+                 []) do
             let terminalUses =
                 block.Terminator
                 |> Option.map terminatorValues
@@ -429,19 +771,27 @@ module internal MirAsync =
                 let invoke =
                     block.Terminator |> Option.bind (terminatorValues >> List.tryPick invokeBlock)
 
-                let liveLocals = Set.union live siteUses |> expandClosureDependencies |> Set.toList
+                let flow = flows[(block.Id, block.Instructions.Length)]
+                let liveLocals = Set.union live siteUses |> expand flow
+                let pendingLocals, pendingFlow = pendingDetails invoke liveLocals flow
+
+                let cancellation =
+                    awaitCancellation block block.Instructions.Length invoke
+                    |> Option.defaultValue emptyCancellation
+
+                let invokeCancellation = invokeCancellation invoke
 
                 points.Add
                     { Point = point
                       BlockId = block.Id
                       InstructionIndex = block.Instructions.Length
                       InvokeBlockId = invoke
-                      LiveLocals = liveLocals
-                      PendingLiveLocals = pendingLocals invoke liveLocals
-                      Cancellation =
-                        awaitCancellation block block.Instructions.Length invoke
-                        |> Option.defaultValue emptyCancellation
-                      InvokeCancellation = invokeCancellation invoke }
+                      LiveLocals = liveLocals |> Set.toList
+                      PendingLiveLocals = pendingLocals |> Set.toList
+                      FrameClosureStores =
+                        frameClosureStores flow liveLocals cancellation pendingFlow pendingLocals invokeCancellation
+                      Cancellation = cancellation
+                      InvokeCancellation = invokeCancellation }
 
                 point <- point + 1
 
@@ -453,29 +803,43 @@ module internal MirAsync =
 
                     let siteUses = instructionValues instruction |> pendingUses
 
+                    let flow = flows[(block.Id, index)]
+
                     let liveLocals =
                         Set.union siteUses (Set.difference live (instructionDefs instruction))
-                        |> expandClosureDependencies
-                        |> Set.toList
+                        |> expand flow
+
+                    let pendingLocals, pendingFlow = pendingDetails invoke liveLocals flow
+
+                    let cancellation =
+                        awaitCancellation block index invoke |> Option.defaultValue emptyCancellation
+
+                    let invokeCancellation = invokeCancellation invoke
 
                     points.Add
                         { Point = point
                           BlockId = block.Id
                           InstructionIndex = index
                           InvokeBlockId = invoke
-                          LiveLocals = liveLocals
-                          PendingLiveLocals = pendingLocals invoke liveLocals
-                          Cancellation = awaitCancellation block index invoke |> Option.defaultValue emptyCancellation
-                          InvokeCancellation = invokeCancellation invoke }
+                          LiveLocals = liveLocals |> Set.toList
+                          PendingLiveLocals = pendingLocals |> Set.toList
+                          FrameClosureStores =
+                            frameClosureStores flow liveLocals cancellation pendingFlow pendingLocals invokeCancellation
+                          Cancellation = cancellation
+                          InvokeCancellation = invokeCancellation }
 
                     point <- point + 1
 
                 live <- Set.union (instructionUses instruction) (Set.difference live (instructionDefs instruction))
 
-        { AwaitPoints =
-            points
-            |> Seq.sortBy (fun point -> BlockId.value point.BlockId, point.InstructionIndex)
-            |> Seq.toList }
+        match planningError with
+        | Some problem -> Error problem
+        | None ->
+            Ok
+                { AwaitPoints =
+                    points
+                    |> Seq.sortBy (fun point -> BlockId.value point.BlockId, point.InstructionIndex)
+                    |> Seq.toList }
 
     let private cancellationSnapshotsComplete (function': MirFunction) (frame: MirFramePlan) =
         let blocks =
@@ -630,83 +994,154 @@ module internal MirAsync =
             && (point.InvokeCancellation |> Option.exists validPlan))
 
     let private closurePlacementValid (executions: Map<FunctionId, ExecutionKind>) (function': MirFunction) =
-        let cancellationLocals (plan: MirCancellationPlan) =
-            [ yield!
-                  plan.Actions
-                  |> List.collect (function
-                      | MirDeferredThunk(_, captures) -> captures |> List.map (fun (local, _, _, _) -> local)
-                      | MirStaticCleanup(local, _, _)
-                      | MirIntrinsicCleanup(local, _, _)
-                      | MirCallableCleanup(local, _) -> [ local ]
-                      | MirStaticPlaceCleanup(place, _)
-                      | MirIntrinsicPlaceCleanup(place, _)
-                      | MirCallablePlaceCleanup place -> [ place.Root ])
-              yield! plan.Reclaims |> List.map _.Root ]
-
-        let retained =
-            [ yield! function'.Parameters |> List.map _.LocalId
-              yield!
-                  function'.Frame
-                  |> Option.map _.AwaitPoints
-                  |> Option.defaultValue []
-                  |> List.collect (fun point ->
-                      [ yield! point.LiveLocals
-                        yield! point.PendingLiveLocals
-                        yield! cancellationLocals point.Cancellation
-                        yield!
-                            point.InvokeCancellation
-                            |> Option.map cancellationLocals
-                            |> Option.defaultValue [] ]) ]
+        let frameClosureStores =
+            function'.Frame
+            |> Option.map _.AwaitPoints
+            |> Option.defaultValue []
+            |> List.collect _.FrameClosureStores
             |> Set.ofList
+
+        let blocks =
+            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+        let successorsByBlock =
+            function'.Blocks
+            |> List.map (fun block -> block.Id, (block.Terminator |> Option.map successors |> Option.defaultValue []))
+            |> Map.ofList
+
+        let retiredLocals value =
+            let mutable retired = Set.empty
+
+            mapValue
+                (fun nested ->
+                    match nested.Kind with
+                    | MirTransfer(true, _, { Kind = MirLoadLocal local })
+                    | MirPass(_, Take, true, _, { Kind = MirLoadLocal local }) -> retired <- Set.add local retired
+                    | _ -> ()
+
+                    nested)
+                value
+            |> ignore
+
+            retired
+
+        let mutable generationVisits = 0
+
+        let generationRetiredBeforeReentry ((storeBlock, storeIndex) as store) =
+            match blocks[storeBlock].Instructions[storeIndex] with
+            | MirStoreLocal(target, { Kind = MirClosedThunk(_, _, _, _, cleanup) }) ->
+                let obligated = not cleanup.Actions.IsEmpty || not cleanup.Reclaims.IsEmpty
+                let pending = Stack<BlockId * int * Set<LocalId>>()
+                let visited = HashSet<BlockId * int * Set<LocalId>>()
+                let mutable valid = generationVisits < maxClosurePlanningDequeues
+                pending.Push(storeBlock, storeIndex + 1, Set.singleton target)
+
+                while valid && pending.Count > 0 do
+                    let blockId, index, aliases = pending.Pop()
+
+                    if Set.isEmpty aliases then
+                        ()
+                    elif (blockId, index) = store then
+                        valid <- false
+                    elif visited.Add(blockId, index, aliases) then
+                        generationVisits <- generationVisits + 1
+                        valid <- generationVisits <= maxClosurePlanningDequeues
+                        let block = blocks[blockId]
+
+                        if index < block.Instructions.Length then
+                            match block.Instructions[index] with
+                            | MirRetireLocal(local, _) -> pending.Push(blockId, index + 1, Set.remove local aliases)
+                            | MirStoreLocal(local, value) ->
+                                match movedLocal value with
+                                | Some source when Set.contains source aliases ->
+                                    pending.Push(
+                                        blockId,
+                                        index + 1,
+                                        aliases |> Set.remove source |> Set.remove local |> Set.add local
+                                    )
+                                | _ when obligated && Set.contains local aliases -> valid <- false
+                                | _ ->
+                                    pending.Push(
+                                        blockId,
+                                        index + 1,
+                                        Set.difference aliases (retiredLocals value) |> Set.remove local
+                                    )
+                            | MirStoreField(_, _, value) when
+                                not (Set.intersect aliases (retiredLocals value) |> Set.isEmpty)
+                                ->
+                                valid <- false
+                            | instruction ->
+                                let retired =
+                                    instructionValues instruction
+                                    |> List.fold (fun state value -> Set.union state (retiredLocals value)) Set.empty
+
+                                pending.Push(blockId, index + 1, Set.difference aliases retired)
+                        else
+                            let retired =
+                                block.Terminator
+                                |> Option.map terminatorValues
+                                |> Option.defaultValue []
+                                |> List.fold (fun state value -> Set.union state (retiredLocals value)) Set.empty
+
+                            let remaining = Set.difference aliases retired
+
+                            Map.tryFind blockId successorsByBlock
+                            |> Option.defaultValue []
+                            |> List.iter (fun successor -> pending.Push(successor, 0, remaining))
+
+                valid
+            | _ -> false
+
+        let repeatableStoresRejected =
+            frameClosureStores |> Set.forall generationRetiredBeforeReentry
 
         let retainedLayoutsValid =
             function'.Blocks
-            |> List.collect _.Instructions
-            |> List.choose (function
-                | MirStoreLocal(local, { Kind = MirClosedThunk(_, captures, _, _, _) }) when retained.Contains local ->
+            |> List.collect (fun block ->
+                block.Instructions
+                |> List.indexed
+                |> List.map (fun (index, instruction) -> block.Id, index, instruction))
+            |> List.forall (fun (block, index, instruction) ->
+                match instruction with
+                | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) when
+                    Set.contains (block, index) frameClosureStores
+                    ->
                     captures
-                    |> List.fold
-                        (fun signature (_, capture) ->
-                            match signature, capture.Kind with
-                            | Some current, MirPass(_, mode, _, _, _) -> Some((mode, capture.Type) :: current)
-                            | _ -> None)
-                        (Some [])
-                    |> Option.map (fun signature -> local, List.rev signature)
-                | _ -> None)
-            |> List.groupBy fst
-            |> List.forall (fun (_, layouts) -> layouts |> List.map snd |> List.distinct |> List.length = 1)
+                    |> List.forall (fun (_, capture) ->
+                        match capture.Kind with
+                        | MirPass _ -> true
+                        | _ -> false)
+                | _ -> true)
 
-        let rec containsRetainedCapturedClosure (value: MirValue) =
-            let many (values: MirValue list) =
-                values |> List.exists containsRetainedCapturedClosure
+        let containsRetainedCapturedClosure (value: MirValue) =
+            let pending = Stack<MirValue>()
+            let mutable found = false
+            let mutable work = 0
+            pending.Push value
 
-            match value.Kind with
-            | MirClosedThunk(_, captures, _, _, _) -> not captures.IsEmpty
-            // Direct calls complete before the current resume activation returns. Scoped
-            // callable checking prevents their arguments from escaping that call.
-            | MirCall _
-            | MirCallableCall _ -> false
-            | MirTransfer(_, _, nested)
-            | MirPass(_, _, _, _, nested)
-            | MirOpaquePack(_, nested)
-            | MirErasedPack(_, _, nested)
-            | MirUnary(_, nested)
-            | MirField(nested, _)
-            | MirCaseTest(nested, _)
-            | MirCasePayload(nested, _, _)
-            | MirAwait nested -> containsRetainedCapturedClosure nested
-            | MirInterfaceCall(_, _, _, values, _)
-            | MirFixedArrayValue values
-            | MirSumCase(_, _, values) -> many values
-            // Scoped spawn joins before its enclosing scope leaves this activation, so
-            // the closure environment remains live for the complete child lifetime.
-            | MirBinary(_, (MirScopeSpawn _ | MirThreadScopeSpawn _), _) -> false
-            | MirBinary(left, _, right) -> containsRetainedCapturedClosure left || containsRetainedCapturedClosure right
-            | MirProduct(_, fields) -> fields |> List.map snd |> many
-            | MirFixedArrayRepeat(nested, _) -> containsRetainedCapturedClosure nested
-            | _ -> false
+            while pending.Count > 0 && not found do
+                work <- work + 1
 
-        retainedLayoutsValid
+                if work > 1048576 then
+                    found <- true
+                else
+                    let current = pending.Pop()
+
+                    match current.Kind with
+                    | MirClosedThunk(_, captures, _, _, _) -> found <- not captures.IsEmpty
+                    // Direct calls complete before the current resume activation returns. Scoped
+                    // callable checking prevents their arguments from escaping that call.
+                    | MirCall _
+                    | MirCallableCall _ -> ()
+                    // Scoped spawn joins before its enclosing scope leaves this activation, so
+                    // the closure environment remains live for the complete child lifetime.
+                    | MirBinary(_, (MirScopeSpawn _ | MirThreadScopeSpawn _), _) -> ()
+                    | _ -> MirValue.children current |> List.iter pending.Push
+
+            found
+
+        repeatableStoresRejected
+        && retainedLayoutsValid
         && function'.Blocks
            |> List.forall (fun block ->
                let instructionsValid =
@@ -746,6 +1181,73 @@ module internal MirAsync =
                        |> Option.defaultValue []
                        |> List.forall (containsRetainedCapturedClosure >> not)))
 
+    let private emittedFrameClosureStoresValid (function': MirFunction) (frame: MirFramePlan) =
+        let blocks =
+            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+        let flows = closureFlows function' |> Result.toOption
+
+        let stores flow locals cancellation =
+            Set.union (Set.ofList locals) (cancellationLocals cancellation |> Set.ofList)
+            |> reachingClosureStores flow
+
+        let emptyCancellation =
+            { Origins = []
+              Actions = []
+              ReclaimOrigins = []
+              Reclaims = [] }
+
+        let expected =
+            flows
+            |> Option.map (fun flows ->
+                function'.Blocks
+                |> List.collect (fun block ->
+                    block.Instructions
+                    |> List.indexed
+                    |> List.choose (fun (index, instruction) ->
+                        match instruction with
+                        | MirSuspendPoint(point, invoke, locals, pending, cancellation, invokeCancellation) ->
+                            let currentFlow = flows[(block.Id, index)]
+
+                            let pendingFlow =
+                                invoke
+                                |> Option.map (fun invokeBlock ->
+                                    flows[(invokeBlock, blocks[invokeBlock].Instructions.Length)])
+                                |> Option.defaultValue currentFlow
+
+                            let sites =
+                                Set.union
+                                    (stores currentFlow locals cancellation)
+                                    (stores
+                                        pendingFlow
+                                        pending
+                                        (invokeCancellation |> Option.defaultValue emptyCancellation))
+                                |> Set.toList
+                                |> List.sortBy (fun (storeBlock, storeIndex) -> BlockId.value storeBlock, storeIndex)
+
+                            Some(point, sites)
+                        | _ -> None))
+                |> List.sortBy fst)
+            |> Option.defaultValue []
+
+        let planned =
+            frame.AwaitPoints
+            |> List.map (fun point -> point.Point, point.FrameClosureStores)
+            |> List.sortBy fst
+
+        let sitesAreClosureStores =
+            planned
+            |> List.collect snd
+            |> List.forall (fun (block, index) ->
+                blocks
+                |> Map.tryFind block
+                |> Option.bind (fun owner -> owner.Instructions |> List.tryItem index)
+                |> Option.exists (function
+                    | MirStoreLocal(_, { Kind = MirClosedThunk _ }) -> true
+                    | _ -> false))
+
+        flows.IsSome && planned = expected && sitesAreClosureStores
+
     let frameValid phase executions (function': MirFunction) =
         let invokeTargets =
             function'.Blocks
@@ -772,7 +1274,7 @@ module internal MirAsync =
         | (SemanticGeneric | Instantiated), _, None -> true
         | (SemanticGeneric | Instantiated), _, Some _ -> false
         | (Specialized | Primitive | CodegenReady), Direct, None -> true
-        | Specialized, Suspending, Some frame -> frame = plan function' && validInvokeLinks frame.AwaitPoints
+        | Specialized, Suspending, Some frame -> plan function' = Ok frame && validInvokeLinks frame.AwaitPoints
         | (Primitive | CodegenReady), Suspending, Some frame ->
             let planned =
                 frame.AwaitPoints
@@ -802,6 +1304,7 @@ module internal MirAsync =
                 |> List.forall id)
             && validInvokeLinks frame.AwaitPoints
             && cancellationPlansValid function' frame
+            && emittedFrameClosureStoresValid function' frame
             && closurePlacementValid executions function'
         | _ -> false
 
@@ -880,15 +1383,11 @@ module internal MirAsync =
             |> List.map (fun definition -> definition.TypeId, definition)
             |> Map.ofList
 
-        let exactDriveCarrier (function': MirFunction) =
-            match function'.CompilerPrimitive, function'.Parameters with
-            | Some DriveExecution, [ _; _; carrier; _; _ ] when
-                (function'.Parameters |> List.map _.Role) = [ Ordinary
-                                                              Ordinary
-                                                              Ordinary
-                                                              Ordinary
-                                                              StorageDestination ]
-                && (function'.Parameters |> List.map _.Mode) = [ Look; Look; Take; Look; Look ]
+        let exactRuntimeHostCarrier (function': MirFunction) =
+            match function'.ConcurrencyPrimitive, function'.Parameters with
+            | Some RuntimeHostEntry, [ _; carrier; _; _ ] when
+                (function'.Parameters |> List.map _.Role) = [ Ordinary; Ordinary; UsingCapability; StorageDestination ]
+                && (function'.Parameters |> List.map _.Mode) = [ Look; Take; Look; Look ]
                 ->
                 match Map.tryFind carrier.Type declaredTypesById with
                 | Some { Kind = MirCallable contract } when
@@ -898,7 +1397,8 @@ module internal MirAsync =
                 | _ -> None
             | _ -> None
 
-        let driveCallableTypes = functions |> List.choose exactDriveCarrier |> Set.ofList
+        let runtimeHostCallableTypes =
+            functions |> List.choose exactRuntimeHostCarrier |> Set.ofList
 
         let selectableCallableTypes =
             types
@@ -917,8 +1417,8 @@ module internal MirAsync =
                     |> List.choose (fun (index, parameter) ->
                         if
                             selectableCallableTypes.Contains parameter.Type
-                            && (driveCallableTypes.Contains parameter.Type
-                                || function'.CompilerPrimitive <> Some DriveExecution)
+                            && (runtimeHostCallableTypes.Contains parameter.Type
+                                || function'.ConcurrencyPrimitive <> Some RuntimeHostEntry)
                         then
                             Some(index, parameter.Type)
                         else
@@ -940,6 +1440,15 @@ module internal MirAsync =
                   |> List.collect _.Methods
                   |> List.map (fun method' -> method'.FunctionId, method'.Execution) ]
             |> Map.ofList
+
+        let mutable specializationProblem: string option = None
+        let mutable specializationWork = 0
+
+        let chargeSpecialization amount =
+            specializationWork <- specializationWork + amount
+
+            if specializationWork > maxClosurePlanningDequeues then
+                specializationProblem <- Some closurePlanningBudgetError
 
         let exactCallableExecutions =
             let functionsById =
@@ -964,7 +1473,7 @@ module internal MirAsync =
             let valueOccurrences =
                 Dictionary<TypeId, HashSet<Choice<FunctionId * int, FunctionId * TypeId>>>()
 
-            let authenticatedDriveDischargeUses = Dictionary<FunctionId, int>()
+            let authenticatedRuntimeDischargeUses = Dictionary<FunctionId, int>()
 
             let addObservation slot execution =
                 match observations.TryGetValue slot with
@@ -1002,33 +1511,69 @@ module internal MirAsync =
                     |> List.map (fun (local, values) -> local, (values |> List.map snd))
                     |> Map.ofList
 
-                let rec observe targetSlot visiting (value: MirValue) =
-                    match value.Kind with
-                    | MirClosedThunk(target, _, _, _, _)
-                    | MirFunctionAddress target ->
-                        match Map.tryFind target declaredExecutions with
-                        | Some execution -> addObservation targetSlot execution
-                        | None -> openProducers.Add targetSlot |> ignore
-                    | MirTransfer(_, _, nested)
-                    | MirPass(_, _, _, _, nested) -> observe targetSlot visiting nested
-                    | MirLoadLocal local when not (Set.contains local visiting) ->
-                        match Map.tryFind local stores with
-                        | Some values when not values.IsEmpty ->
-                            values |> List.iter (observe targetSlot (Set.add local visiting))
-                        | _ ->
-                            match Map.tryFind local parameterSlotsByLocal with
-                            | Some(sourceFunction, sourceIndex, sourceType) when
-                                selectableCallableTypes.Contains sourceType
-                                ->
-                                addForwarding targetSlot (parameterSlot sourceFunction sourceIndex)
-                            | _ -> openProducers.Add targetSlot |> ignore
-                    | _ -> openProducers.Add targetSlot |> ignore
+                exactRuntimeHostCarrier function'
+                |> Option.iter (fun bodyType ->
+                    stores
+                    |> Map.values
+                    |> Seq.collect id
+                    |> Seq.choose (fun value ->
+                        match value.Kind with
+                        | MirClosedThunk(target, _, _, _, _) -> Some target
+                        | _ -> None)
+                    |> Seq.filter (fun target ->
+                        carrierSlots target
+                        |> List.exists (fun (index, typeId) -> index = 0 && typeId = bodyType))
+                    |> Seq.iter (fun dischargeTarget ->
+                        match authenticatedRuntimeDischargeUses.TryGetValue dischargeTarget with
+                        | true, count -> authenticatedRuntimeDischargeUses[dischargeTarget] <- count + 1
+                        | false, _ -> authenticatedRuntimeDischargeUses[dischargeTarget] <- 1
 
-                let rec passIndex (value: MirValue) =
-                    match value.Kind with
-                    | MirPass(index, _, _, _, _) -> Some index
-                    | MirTransfer(_, _, nested) -> passIndex nested
-                    | _ -> None
+                        addForwarding (parameterSlot dischargeTarget 0) (parameterSlot function'.FunctionId 1)))
+
+                let observe targetSlot (root: MirValue) =
+                    let pending = Stack<MirValue>()
+                    let visitedLocals = HashSet<LocalId>()
+                    pending.Push root
+
+                    while pending.Count > 0 && specializationProblem.IsNone do
+                        chargeSpecialization 1
+                        let value = pending.Pop()
+
+                        match value.Kind with
+                        | MirClosedThunk(target, _, _, _, _)
+                        | MirFunctionAddress target ->
+                            match Map.tryFind target declaredExecutions with
+                            | Some execution -> addObservation targetSlot execution
+                            | None -> openProducers.Add targetSlot |> ignore
+                        | MirTransfer(_, _, nested)
+                        | MirPass(_, _, _, _, nested) -> pending.Push nested
+                        | MirLoadLocal local when visitedLocals.Add local ->
+                            match Map.tryFind local stores with
+                            | Some values when not values.IsEmpty -> values |> List.iter pending.Push
+                            | _ ->
+                                match Map.tryFind local parameterSlotsByLocal with
+                                | Some(sourceFunction, sourceIndex, sourceType) when
+                                    selectableCallableTypes.Contains sourceType
+                                    ->
+                                    addForwarding targetSlot (parameterSlot sourceFunction sourceIndex)
+                                | _ -> openProducers.Add targetSlot |> ignore
+                        | MirLoadLocal _ -> ()
+                        | _ -> openProducers.Add targetSlot |> ignore
+
+                let passIndex (value: MirValue) =
+                    let mutable current = value
+                    let mutable result = None
+                    let mutable searching = true
+
+                    while searching do
+                        match current.Kind with
+                        | MirPass(index, _, _, _, _) ->
+                            result <- Some index
+                            searching <- false
+                        | MirTransfer(_, _, nested) -> current <- nested
+                        | _ -> searching <- false
+
+                    result
 
                 let inspectCall target arguments =
                     Map.tryFind target callableCarriers
@@ -1036,41 +1581,9 @@ module internal MirAsync =
                         List.iter (fun (index, _) ->
                             arguments
                             |> List.tryFind (passIndex >> (=) (Some index))
-                            |> Option.iter (observe (parameterSlot target index) Set.empty))
+                            |> Option.iter (observe (parameterSlot target index)))
                     )
 
-                    let rec closedThunkTarget visiting (value: MirValue) =
-                        match value.Kind with
-                        | MirClosedThunk(target, _, _, _, _) -> Some target
-                        | MirPass(_, _, _, _, nested)
-                        | MirTransfer(_, _, nested) -> closedThunkTarget visiting nested
-                        | MirLoadLocal local when not (Set.contains local visiting) ->
-                            Map.tryFind local stores
-                            |> Option.bind (fun values ->
-                                values
-                                |> List.choose (closedThunkTarget (Set.add local visiting))
-                                |> List.distinct
-                                |> function
-                                    | [ target ] -> Some target
-                                    | _ -> None)
-                        | _ -> None
-
-                    Map.tryFind target functionsById
-                    |> Option.bind exactDriveCarrier
-                    |> Option.iter (fun bodyType ->
-                        arguments
-                        |> List.tryFind (passIndex >> (=) (Some 3))
-                        |> Option.bind (closedThunkTarget Set.empty)
-                        |> Option.iter (fun dischargeTarget ->
-                            if
-                                carrierSlots dischargeTarget
-                                |> List.exists (fun (index, typeId) -> index = 0 && typeId = bodyType)
-                            then
-                                match authenticatedDriveDischargeUses.TryGetValue dischargeTarget with
-                                | true, count -> authenticatedDriveDischargeUses[dischargeTarget] <- count + 1
-                                | false, _ -> authenticatedDriveDischargeUses[dischargeTarget] <- 1
-
-                                addForwarding (parameterSlot dischargeTarget 0) (parameterSlot target 2)))
 
                 let inspect (value: MirValue) =
                     match value.Kind with
@@ -1087,7 +1600,7 @@ module internal MirAsync =
                         | true, slots -> slots.Add slot |> ignore
                         | false, _ -> valueOccurrences[value.Type] <- HashSet [ slot ]
 
-                        observe slot Set.empty value
+                        observe slot value
 
                     value
 
@@ -1136,7 +1649,7 @@ module internal MirAsync =
 
             for KeyValue(target, uses) in closureUses do
                 let authenticated =
-                    match authenticatedDriveDischargeUses.TryGetValue target with
+                    match authenticatedRuntimeDischargeUses.TryGetValue target with
                     | true, count -> count = uses
                     | false, _ -> false
 
@@ -1168,31 +1681,6 @@ module internal MirAsync =
             |> List.collect _.Methods
             |> List.iter (fun method' -> markExternalCallableTypes method'.ParameterTypes method'.ResultType)
 
-            let mutable forwardingChanged = true
-
-            while forwardingChanged do
-                forwardingChanged <- false
-
-                for KeyValue(targetSlot, sourceSlots) in forwardedProducers do
-                    for sourceSlot in sourceSlots do
-                        match observations.TryGetValue sourceSlot with
-                        | true, sourceExecutions ->
-                            for execution in sourceExecutions do
-                                let targetExecutions =
-                                    match observations.TryGetValue targetSlot with
-                                    | true, executions -> executions
-                                    | false, _ ->
-                                        let executions = HashSet<ExecutionKind>()
-                                        observations[targetSlot] <- executions
-                                        executions
-
-                                if targetExecutions.Add execution then
-                                    forwardingChanged <- true
-                        | false, _ -> ()
-
-                        if openProducers.Contains sourceSlot && openProducers.Add targetSlot then
-                            forwardingChanged <- true
-
             for KeyValue(targetSlot, sourceSlots) in forwardedProducers do
                 if
                     sourceSlots
@@ -1202,6 +1690,63 @@ module internal MirAsync =
                         && not (forwardedProducers.ContainsKey sourceSlot))
                 then
                     openProducers.Add targetSlot |> ignore
+
+            let dependents =
+                let result =
+                    Dictionary<
+                        Choice<FunctionId * int, FunctionId * TypeId>,
+                        HashSet<Choice<FunctionId * int, FunctionId * TypeId>>
+                     >()
+
+                for KeyValue(targetSlot, sourceSlots) in forwardedProducers do
+                    for sourceSlot in sourceSlots do
+                        match result.TryGetValue sourceSlot with
+                        | true, targets -> targets.Add targetSlot |> ignore
+                        | false, _ -> result[sourceSlot] <- HashSet [ targetSlot ]
+
+                result
+
+            let pendingForwarding = Queue<Choice<FunctionId * int, FunctionId * TypeId>>()
+            let queuedForwarding = HashSet<Choice<FunctionId * int, FunctionId * TypeId>>()
+
+            let enqueueForwarding slot =
+                if queuedForwarding.Add slot then
+                    pendingForwarding.Enqueue slot
+
+            observations.Keys |> Seq.iter enqueueForwarding
+            openProducers |> Seq.iter enqueueForwarding
+
+            while pendingForwarding.Count > 0 && specializationProblem.IsNone do
+                let sourceSlot = pendingForwarding.Dequeue()
+                queuedForwarding.Remove sourceSlot |> ignore
+
+                match dependents.TryGetValue sourceSlot with
+                | true, targets ->
+                    chargeSpecialization targets.Count
+
+                    for targetSlot in targets do
+                        let mutable changed = false
+
+                        match observations.TryGetValue sourceSlot with
+                        | true, sourceExecutions ->
+                            let targetExecutions =
+                                match observations.TryGetValue targetSlot with
+                                | true, executions -> executions
+                                | false, _ ->
+                                    let executions = HashSet<ExecutionKind>()
+                                    observations[targetSlot] <- executions
+                                    executions
+
+                            for execution in sourceExecutions do
+                                changed <- targetExecutions.Add execution || changed
+                        | false, _ -> ()
+
+                        if openProducers.Contains sourceSlot then
+                            changed <- openProducers.Add targetSlot || changed
+
+                        if changed then
+                            enqueueForwarding targetSlot
+                | false, _ -> ()
 
             selectableCallableTypes
             |> Set.toList
@@ -1263,32 +1808,38 @@ module internal MirAsync =
         let fixedArraysById =
             fixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
 
-        let rec unsafeCrossing visiting typeId =
-            if Set.contains typeId visiting then
-                false
-            else
+        let crossingFacts =
+            Concurrency.crossingFacts (fun _ -> false) (fun typeId ->
                 match Map.tryFind typeId typesById, Map.tryFind typeId fixedArraysById with
-                | Some { NoSuspendRoot = true }, _ -> true
                 | Some definition, _ ->
-                    let nested = unsafeCrossing (Set.add typeId visiting)
+                    let noSend, noSuspend = definition.NoSendRoot, definition.NoSuspendRoot
+                    let fields = definition.Fields @ (definition.Cases |> List.collect _.Fields)
 
-                    let structural =
-                        match definition.Kind with
-                        | MirBox payload
-                        | MirList payload
-                        | MirOwnedArray payload
-                        | MirShared payload
-                        | MirWeak payload
-                        | MirAtomic payload
-                        | MirSmallList(payload, _, _)
-                        | MirOpaque payload -> nested payload
-                        | _ -> false
+                    match definition.Kind with
+                    | MirBox payload
+                    | MirList payload
+                    | MirOwnedArray payload
+                    | MirShared payload
+                    | MirWeak payload
+                    | MirSmallList(payload, _, _) -> Some(CrossingPayload(noSend, noSuspend, payload))
+                    | MirAtomic payload -> Some(CrossingAtomicPayload(noSend, noSuspend, payload))
+                    | MirView payload
+                    | MirSpan payload -> Some(CrossingSharePayload(noSend, noSuspend, payload))
+                    | MirMutView _
+                    | MirMutableSpan _
+                    | MirRawPointer _
+                    | MirCFunctionPointer _ -> Some(CrossingNone(noSend, noSuspend))
+                    | MirOpaque representation when fields.IsEmpty ->
+                        Some(CrossingPayload(noSend, noSuspend, representation))
+                    | _ -> Some(CrossingAggregate(noSend, noSuspend, fields |> List.map _.Type))
+                | None, Some array -> Some(CrossingPayload(false, false, array.ElementTypeId))
+                | _ -> None)
 
-                    structural
-                    || (definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                        |> List.exists (fun field -> nested field.Type))
-                | None, Some array -> unsafeCrossing (Set.add typeId visiting) array.ElementTypeId
-                | None, None -> false
+        let unsafeCrossingTypes =
+            HashSet<TypeId>(
+                Seq.append typesById.Keys fixedArraysById.Keys
+                |> Seq.filter (fun typeId -> crossingFacts typeId |> Set.contains NoSuspendRequired)
+            )
 
         let external = Dictionary<FunctionId, ExecutionKind>()
 
@@ -1300,7 +1851,7 @@ module internal MirAsync =
         |> List.iter (fun method' -> external[method'.FunctionId] <- method'.Execution)
 
         let calls (function': MirFunction) =
-            if function'.CompilerPrimitive = Some DriveExecution then
+            if function'.ConcurrencyPrimitive = Some RuntimeHostEntry then
                 []
             else
                 function'.Blocks
@@ -1362,7 +1913,7 @@ module internal MirAsync =
                   Ceiling = Inferred
                   Calls = calls function'
                   Intrinsic =
-                    if function'.CompilerPrimitive = Some DriveExecution then
+                    if function'.ConcurrencyPrimitive = Some RuntimeHostEntry then
                         Direct
                     else
                         callableInvocations function'
@@ -1370,7 +1921,8 @@ module internal MirAsync =
                             Execution.join
                             (function'.CompilerPrimitive
                              |> Option.map CompilerPrimitive.execution
-                             |> Option.defaultValue Direct) })
+                             |> Option.defaultValue Direct)
+                  EntersRuntimeHost = function'.ConcurrencyPrimitive = Some RuntimeHostEntry })
             |> Execution.infer external
             |> List.map (fun (functionId, execution, _) -> functionId, execution)
             |> Map.ofList
@@ -1409,72 +1961,96 @@ module internal MirAsync =
                     Error
                         $"MIR051 unresolved Selectable execution in function #{FunctionId.value function'.FunctionId}"
                 | Suspending ->
-                    let frame = plan function'
+                    plan function'
+                    |> Result.bind (fun frame ->
+                        let localTypes =
+                            Seq.append
+                                (function'.Parameters
+                                 |> Seq.map (fun parameter -> parameter.LocalId, parameter.Type))
+                                (function'.Blocks
+                                 |> Seq.collect _.Instructions
+                                 |> Seq.choose (function
+                                     | MirDeclareLocal(local, _, typeId) -> Some(local, typeId)
+                                     | _ -> None))
+                            |> Map.ofSeq
 
-                    let localTypes =
-                        Seq.append
-                            (function'.Parameters
-                             |> Seq.map (fun parameter -> parameter.LocalId, parameter.Type))
-                            (function'.Blocks
-                             |> Seq.collect _.Instructions
-                             |> Seq.choose (function
-                                 | MirDeclareLocal(local, _, typeId) -> Some(local, typeId)
-                                 | _ -> None))
-                        |> Map.ofSeq
-
-                    match
-                        frame.AwaitPoints
-                        |> List.tryPick (fun point ->
-                            (point.LiveLocals @ point.PendingLiveLocals)
-                            |> List.distinct
-                            |> List.tryFind (fun local ->
-                                Map.tryFind local localTypes |> Option.exists (unsafeCrossing Set.empty))
-                            |> Option.map (fun local -> point, local))
-                    with
-                    | Some(point, local) ->
-                        Error
-                            $"MIR052 local #{LocalId.value local} has a NoSuspend value across await point {point.Point}"
-                    | None -> Ok { function' with Frame = Some frame })
+                        match
+                            frame.AwaitPoints
+                            |> List.tryPick (fun point ->
+                                (point.LiveLocals @ point.PendingLiveLocals)
+                                |> List.distinct
+                                |> List.tryFind (fun local ->
+                                    Map.tryFind local localTypes |> Option.exists unsafeCrossingTypes.Contains)
+                                |> Option.map (fun local -> point, local))
+                        with
+                        | Some(point, local) ->
+                            Error
+                                $"MIR052 local #{LocalId.value local} has a NoSuspend value across await point {point.Point}"
+                        | None -> Ok { function' with Frame = Some frame }))
         |> List.fold
             (fun state next ->
                 state
                 |> Result.bind (fun values -> next |> Result.map (fun value -> value :: values)))
             (Ok [])
         |> Result.map (List.rev >> fun functions -> types, functions)
+        |> Result.bind (fun result ->
+            match specializationProblem with
+            | Some problem -> Error problem
+            | None -> Ok result)
 
     let primitive (functions: MirFunction list) =
         functions
         |> List.map (fun (function': MirFunction) ->
-            let frame =
+            let frameResult =
                 match function'.Execution with
-                | Direct -> None
-                | Suspending -> Some(plan function')
-                | Selectable -> function'.Frame
+                | Direct -> Ok None
+                | Suspending -> plan function' |> Result.map Some
+                | Selectable -> Ok function'.Frame
 
-            let points =
-                frame
-                |> Option.map _.AwaitPoints
-                |> Option.defaultValue []
-                |> List.map (fun point -> (point.BlockId, point.InstructionIndex), point)
-                |> Map.ofList
+            frameResult
+            |> Result.bind (fun frame ->
+                let points =
+                    frame
+                    |> Option.map _.AwaitPoints
+                    |> Option.defaultValue []
+                    |> List.map (fun point -> (point.BlockId, point.InstructionIndex), point)
+                    |> Map.ofList
 
-            match frame with
-            | Some planned when not (cancellationSnapshotsComplete function' planned) ->
-                Error $"MIR053 function #{FunctionId.value function'.FunctionId} lacks exact cancellation snapshots"
-            | Some planned when not (cancellationPlansValid function' planned) ->
-                Error $"MIR054 function #{FunctionId.value function'.FunctionId} has an invalid cancellation plan"
-            | _ ->
-                Ok
-                    { function' with
-                        Frame = frame
-                        Blocks =
-                            function'.Blocks
-                            |> List.map (fun block ->
-                                let instructions = ResizeArray<MirInstruction>()
+                match frame with
+                | Some planned when not (cancellationSnapshotsComplete function' planned) ->
+                    Error
+                        $"MIR053 function #{FunctionId.value function'.FunctionId} lacks exact cancellation snapshots"
+                | Some planned when not (cancellationPlansValid function' planned) ->
+                    Error $"MIR054 function #{FunctionId.value function'.FunctionId} has an invalid cancellation plan"
+                | _ ->
+                    Ok
+                        { function' with
+                            Frame = frame
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    let instructions = ResizeArray<MirInstruction>()
 
-                                block.Instructions
-                                |> List.iteri (fun index instruction ->
-                                    Map.tryFind (block.Id, index) points
+                                    block.Instructions
+                                    |> List.iteri (fun index instruction ->
+                                        Map.tryFind (block.Id, index) points
+                                        |> Option.iter (fun point ->
+                                            instructions.Add(
+                                                MirSuspendPoint(
+                                                    point.Point,
+                                                    point.InvokeBlockId,
+                                                    point.LiveLocals,
+                                                    point.PendingLiveLocals,
+                                                    point.Cancellation,
+                                                    point.InvokeCancellation
+                                                )
+                                            ))
+
+                                        match instruction with
+                                        | MirCancellationSnapshot _ -> ()
+                                        | _ -> instructions.Add(rewriteInstruction stripAwait instruction))
+
+                                    Map.tryFind (block.Id, block.Instructions.Length) points
                                     |> Option.iter (fun point ->
                                         instructions.Add(
                                             MirSuspendPoint(
@@ -1487,26 +2063,9 @@ module internal MirAsync =
                                             )
                                         ))
 
-                                    match instruction with
-                                    | MirCancellationSnapshot _ -> ()
-                                    | _ -> instructions.Add(rewriteInstruction stripAwait instruction))
-
-                                Map.tryFind (block.Id, block.Instructions.Length) points
-                                |> Option.iter (fun point ->
-                                    instructions.Add(
-                                        MirSuspendPoint(
-                                            point.Point,
-                                            point.InvokeBlockId,
-                                            point.LiveLocals,
-                                            point.PendingLiveLocals,
-                                            point.Cancellation,
-                                            point.InvokeCancellation
-                                        )
-                                    ))
-
-                                { block with
-                                    Instructions = instructions |> Seq.toList
-                                    Terminator = block.Terminator |> Option.map (rewriteTerminator stripAwait) }) })
+                                    { block with
+                                        Instructions = instructions |> Seq.toList
+                                        Terminator = block.Terminator |> Option.map (rewriteTerminator stripAwait) }) }))
         |> List.fold
             (fun state next ->
                 state

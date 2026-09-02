@@ -40,8 +40,8 @@ type MirUnaryOperator =
     | MirPointerTake
     | MirOwnedArrayAsPointer
     | MirPointerReinterpret
-    | MirViewFromRaw
-    | MirMutViewFromRaw
+    | MirViewFromRaw of UnsafeReconstructionEvidence
+    | MirMutViewFromRaw of UnsafeReconstructionEvidence
     | MirAssumeNonNull
     | MirOutTake
     | MirAssumeInit
@@ -108,8 +108,9 @@ type MirBinaryOperator =
     | MirPointerOffset
     | MirStringGetByteChecked
     | MirSpanPrefix
-    | MirSpanFromRaw
-    | MirMutableSpanFromRaw
+    | MirMutableSpanSplitAt
+    | MirSpanFromRaw of UnsafeReconstructionEvidence
+    | MirMutableSpanFromRaw of UnsafeReconstructionEvidence
     | MirSpanGetChecked
     | MirMutableSpanGetChecked
     | MirMutableSpanGetMutChecked
@@ -165,7 +166,7 @@ type MirValueKind =
     | MirErasedPack of TypeId * InterfaceId * MirValue
     | MirUnary of MirUnaryOperator * MirValue
     | MirBinary of MirValue * MirBinaryOperator * MirValue
-    | MirAtomicOperation of AtomicOperation * MirValue list
+    | MirAtomicOperation of AtomicOperation * AtomicSemanticPlan * MirValue list
     | MirProduct of TypeId * (FieldId * MirValue) list
     | MirFixedArrayValue of MirValue list
     | MirFixedArrayRepeat of MirValue * uint64
@@ -178,6 +179,31 @@ type MirValueKind =
     | MirAwait of MirValue
 
 and MirValue = { Kind: MirValueKind; Type: TypeId }
+
+[<RequireQualifiedAccess>]
+module internal MirValue =
+    let children (value: MirValue) =
+        match value.Kind with
+        | MirTransfer(_, _, nested)
+        | MirPass(_, _, _, _, nested)
+        | MirOpaquePack(_, nested)
+        | MirErasedPack(_, _, nested)
+        | MirUnary(_, nested)
+        | MirFixedArrayRepeat(nested, _)
+        | MirField(nested, _)
+        | MirCaseTest(nested, _)
+        | MirCasePayload(nested, _, _)
+        | MirAwait nested -> [ nested ]
+        | MirCall(_, values)
+        | MirInterfaceCall(_, _, _, values, _)
+        | MirAtomicOperation(_, _, values)
+        | MirFixedArrayValue values
+        | MirSumCase(_, _, values) -> values
+        | MirCallableCall(callable, values) -> callable :: values
+        | MirClosedThunk(_, captures, _, _, _)
+        | MirProduct(_, captures) -> captures |> List.map snd
+        | MirBinary(left, _, right) -> [ left; right ]
+        | _ -> []
 
 type MirCleanupAction =
     | MirDeferredThunk of FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list
@@ -278,6 +304,7 @@ type MirAwaitPoint =
       InvokeBlockId: BlockId option
       LiveLocals: LocalId list
       PendingLiveLocals: LocalId list
+      FrameClosureStores: (BlockId * int) list
       Cancellation: MirCancellationPlan
       InvokeCancellation: MirCancellationPlan option }
 
@@ -297,6 +324,7 @@ type MirFunction =
       Blocking: BlockingPolicy
       CompilerPrimitive: CompilerPrimitive option
       ConcurrencyPrimitive: ConcurrencyPrimitive option
+      RuntimeHostRoles: RuntimeHostSemanticRoles option
       RuntimeLinkRole: RuntimeLinkRole option
       Execution: ExecutionKind
       PublishedExecution: ExecutionKind
@@ -330,6 +358,7 @@ type MirTypeKind =
     | MirMutableSpan of TypeId
     | MirList of TypeId
     | MirSmallList of TypeId * TypeId * uint64
+    | MirSmallListIterator of TypeId
     | MirOwnedArray of TypeId
     | MirShared of TypeId
     | MirWeak of TypeId
@@ -496,6 +525,7 @@ type MirImportedFunction =
       MayPanic: bool
       MayTrap: bool
       Execution: ExecutionKind
+      AsyncAbiDigest: string option
       Relations: RelationDescriptor
       AccessSummary: AccessSummary }
 
@@ -543,12 +573,17 @@ type SourceMapProof =
         (FunctionId * BlockId * int) list *
         (FunctionId * LocalId) list *
         MirSourcePoint list *
+        (FunctionId * BlockId * int * UnsafeReconstructionEvidence) list *
+        (FunctionId * HirUnsafeCallSite) list *
         MirFunctionOrigin list *
         MirLocalOrigin list
 
 type UncheckedMir =
     { Phase: MirPhase
       ModuleName: string
+      AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
+      AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
+      OptionRoles: Map<TypeId, OptionSemanticRoles>
       MainFunctionId: FunctionId option
       CExports: (FunctionId * string) list
       RequireExecutableEntry: bool
@@ -569,6 +604,8 @@ type UncheckedMir =
       SourceBlocks: (FunctionId * BlockId * int) list
       SourceLocals: (FunctionId * LocalId) list
       SourcePoints: MirSourcePoint list
+      UnsafeEvidence: (FunctionId * BlockId * int * UnsafeReconstructionEvidence) list
+      UnsafeCalls: (FunctionId * HirUnsafeCallSite) list
       FunctionOrigins: MirFunctionOrigin list
       LocalOrigins: MirLocalOrigin list
       Functions: MirFunction list }
@@ -584,6 +621,27 @@ type NativeThreadTemplateAuthority =
       ScopeTypeTemplates: Set<TypeId>
       ScopeSpawnTypeTemplates: Set<TypeId> }
 
+type internal MirFfiAuthority =
+    { LinkName: string
+      Ffi: ImportedFfiBoundary
+      UnsafeCallerObligation: bool
+      OwnerTypeId: TypeId option
+      IsCleanup: bool
+      HasReceiver: bool
+      ParameterRoles: ParameterRole list
+      ParameterModes: PassingMode list
+      ParameterTypes: TypeId list
+      ResultType: TypeId
+      FailureType: TypeId option
+      Pure: bool
+      NoAlloc: bool
+      NonBlocking: bool
+      Effects: Set<EffectDomain>
+      Blocking: BlockingPolicy
+      MayPanic: bool
+      MayTrap: bool
+      Execution: ExecutionKind }
+
 type internal EventEffectAuthority =
     { I32: TypeId
       Rows: Map<FunctionId, BoundaryRelation list>
@@ -591,6 +649,12 @@ type internal EventEffectAuthority =
       ConcurrencyPrimitives: Map<FunctionId, ConcurrencyPrimitive option>
       ConcurrencySignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
       RuntimeLinks: Map<FunctionId, RuntimeLinkRole option>
+      RuntimeHostRoles: Map<FunctionId, RuntimeHostSemanticRoles>
+      OptionRoles: Map<TypeId, OptionSemanticRoles>
+      AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
+      AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
+      FfiImports: Map<FunctionId, MirFfiAuthority>
+      FunctionMetadata: Map<FunctionId, AccessSummary * (int * TakeFailureDisposition list) list>
       FunctionIds: Set<FunctionId>
       TemplateIds: Set<FunctionId>
       ApplicationIds: Set<FunctionId>
@@ -600,6 +664,9 @@ type internal EventEffectAuthority =
       NativeThreadTemplates: NativeThreadTemplateAuthority
       AssociatedAuthority: Map<InterfaceId, AssociatedEventAuthority>
       CleanupAuthority: Map<FunctionId, MirCleanupAuthorityEntry>
+      UnsafeFunctions: Set<FunctionId>
+      UnsafeCallableTypes: Set<TypeId>
+      UnsafeTargets: Map<FunctionId, Map<HirUnsafeCallTarget, int>>
       SourceBlocks: (FunctionId * BlockId * int) list
       SourceLocals: (FunctionId * LocalId) list
       SourcePoints: MirSourcePoint list

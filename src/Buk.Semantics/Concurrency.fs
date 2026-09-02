@@ -1,6 +1,14 @@
 namespace Buk.Semantics
 
+open System.Collections.Generic
 open Buk.Base
+
+type CrossingShape<'typeId> =
+    | CrossingPayload of noSendRoot: bool * noSuspendRoot: bool * payload: 'typeId
+    | CrossingSharePayload of noSendRoot: bool * noSuspendRoot: bool * payload: 'typeId
+    | CrossingAtomicPayload of noSendRoot: bool * noSuspendRoot: bool * payload: 'typeId
+    | CrossingAggregate of noSendRoot: bool * noSuspendRoot: bool * members: 'typeId list
+    | CrossingNone of noSendRoot: bool * noSuspendRoot: bool
 
 type LockOrderClassification =
     | DefiniteRecursion
@@ -22,6 +30,159 @@ type LockOrderAnalysis =
 
 [<RequireQualifiedAccess>]
 module Concurrency =
+    let crossingFacts isBuiltin tryShape =
+        let shapes = Dictionary<_, CrossingShape<_>>()
+        let membersByType = Dictionary<_, _ list>()
+        let parents = Dictionary<_, ResizeArray<_>>()
+        let results = Dictionary<_, Set<CrossingFact>>()
+        let mutable nodes = 0
+        let mutable edges = 0
+        let mutable work = 0
+
+        let applyRoots noSend noSuspend facts =
+            let facts =
+                if noSend then
+                    facts |> Set.remove SendRequired |> Set.add NoSendRequired
+                else
+                    facts
+
+            if noSuspend then Set.add NoSuspendRequired facts else facts
+
+        let shapeMembers =
+            function
+            | CrossingPayload(_, _, payload)
+            | CrossingSharePayload(_, _, payload)
+            | CrossingAtomicPayload(_, _, payload) -> [ payload ]
+            | CrossingAggregate(_, _, members) -> members |> List.distinct
+            | CrossingNone _ -> []
+
+        let optimistic =
+            function
+            | CrossingPayload(noSend, noSuspend, _) ->
+                Set.ofList [ SendRequired; ShareRequired ] |> applyRoots noSend noSuspend
+            | CrossingSharePayload(noSend, noSuspend, _) -> Set.singleton ShareRequired |> applyRoots noSend noSuspend
+            | CrossingAtomicPayload(noSend, noSuspend, _) ->
+                Set.ofList [ SendRequired; ShareRequired; SyncRequired ]
+                |> applyRoots noSend noSuspend
+            | CrossingAggregate(noSend, noSuspend, _) ->
+                Set.ofList [ SendRequired; ShareRequired ] |> applyRoots noSend noSuspend
+            | CrossingNone(noSend, noSuspend) -> Set.empty |> applyRoots noSend noSuspend
+
+        let evaluate typeId =
+            if isBuiltin typeId then
+                Set.ofList [ SendRequired; ShareRequired ]
+            else
+                let nested memberType =
+                    results.GetValueOrDefault(memberType, Set.empty)
+
+                match shapes[typeId] with
+                | CrossingPayload(noSend, noSuspend, payload) -> nested payload |> applyRoots noSend noSuspend
+                | CrossingSharePayload(noSend, noSuspend, payload) ->
+                    let payloadFacts = nested payload
+
+                    [ if payloadFacts.Contains ShareRequired then
+                          ShareRequired
+                      if payloadFacts.Contains NoSuspendRequired then
+                          NoSuspendRequired ]
+                    |> Set.ofList
+                    |> applyRoots noSend noSuspend
+                | CrossingAtomicPayload(noSend, noSuspend, payload) ->
+                    let payloadFacts = nested payload
+
+                    [ if payloadFacts.Contains SendRequired then
+                          yield! [ SendRequired; ShareRequired; SyncRequired ]
+                      if payloadFacts.Contains NoSendRequired then
+                          NoSendRequired
+                      if payloadFacts.Contains NoSuspendRequired then
+                          NoSuspendRequired ]
+                    |> Set.ofList
+                    |> applyRoots noSend noSuspend
+                | CrossingAggregate(noSend, noSuspend, members) ->
+                    let facts = members |> List.map nested
+
+                    [ if facts |> List.forall (Set.contains SendRequired) then
+                          SendRequired
+                      if facts |> List.forall (Set.contains ShareRequired) then
+                          ShareRequired
+                      if facts |> List.exists (Set.contains NoSendRequired) then
+                          NoSendRequired
+                      if facts |> List.exists (Set.contains NoSuspendRequired) then
+                          NoSuspendRequired ]
+                    |> Set.ofList
+                    |> applyRoots noSend noSuspend
+                | CrossingNone(noSend, noSuspend) -> Set.empty |> applyRoots noSend noSuspend
+
+        fun root ->
+            if not (results.ContainsKey root) then
+                let discovered = ResizeArray<_>()
+                let pending = Queue<_>()
+                pending.Enqueue root
+
+                while pending.Count > 0 do
+                    let typeId = pending.Dequeue()
+
+                    if not (results.ContainsKey typeId) && not (shapes.ContainsKey typeId) then
+                        nodes <- nodes + 1
+
+                        if nodes > 16384 then
+                            invalidOp "BND001 crossing-fact graph exceeds the admitted node budget"
+
+                        let shape =
+                            if isBuiltin typeId then
+                                CrossingNone(false, false)
+                            else
+                                tryShape typeId |> Option.defaultValue (CrossingNone(false, false))
+
+                        let members = if isBuiltin typeId then [] else shapeMembers shape
+                        shapes[typeId] <- shape
+                        membersByType[typeId] <- members
+                        discovered.Add typeId
+                        edges <- edges + members.Length
+
+                        if edges > 65536 then
+                            invalidOp "BND001 crossing-fact graph exceeds the admitted edge budget"
+
+                        for memberType in members do
+                            match parents.TryGetValue memberType with
+                            | true, values when not (values.Contains typeId) -> values.Add typeId
+                            | true, _ -> ()
+                            | false, _ -> parents[memberType] <- ResizeArray([ typeId ])
+
+                            if not (results.ContainsKey memberType) && not (shapes.ContainsKey memberType) then
+                                pending.Enqueue memberType
+
+                for typeId in discovered do
+                    results[typeId] <-
+                        if isBuiltin typeId then
+                            Set.ofList [ SendRequired; ShareRequired ]
+                        else
+                            optimistic shapes[typeId]
+
+                let queued = HashSet<_>(discovered)
+                let pending = Queue<_>(discovered)
+
+                while pending.Count > 0 do
+                    work <- work + 1
+
+                    if work > 1048576 then
+                        invalidOp "BND001 crossing-fact fixed point exceeds the admitted work budget"
+
+                    let typeId = pending.Dequeue()
+                    queued.Remove typeId |> ignore
+                    let facts = evaluate typeId
+
+                    if facts <> results[typeId] then
+                        results[typeId] <- facts
+
+                        match parents.TryGetValue typeId with
+                        | true, values ->
+                            for parent in values do
+                                if queued.Add parent then
+                                    pending.Enqueue parent
+                        | false, _ -> ()
+
+            results.GetValueOrDefault(root, Set.empty)
+
     let permitsChangedExclusiveReturn =
         function
         | MutexAcquire
@@ -55,12 +216,11 @@ module Concurrency =
         | RwLockWriteAcquire
         | RwLockScopedReadAcquire
         | RwLockScopedWriteAcquire -> true
-        | RuntimeHostRun
+        | RuntimeHostEntry
         | RuntimeScopeSpawn
         | LockGuardRelease
         | NativeThreadSpawn
         | NativeThreadJoin
-        | NativeThreadScope
         | NativeThreadScopeSpawn -> false
 
     let private scopedAcquire =
@@ -132,11 +292,59 @@ module Concurrency =
             |> Map.ofList
 
         let mutable localSummaries: Map<FunctionId, LockOrderSummary> = Map.empty
-        let edges = ResizeArray<FunctionId * Edge>()
-        let acquisitions = ResizeArray<FunctionId * LockPlace>()
-        let unknown = ResizeArray<LockOrderFinding>()
+        let edges = System.Collections.Generic.Dictionary<FunctionId, ResizeArray<Edge>>()
+
+        let acquisitions =
+            System.Collections.Generic.Dictionary<FunctionId, ResizeArray<LockPlace>>()
+
+        let unknown =
+            System.Collections.Generic.Dictionary<FunctionId, ResizeArray<LockOrderFinding>>()
+
+        let callers =
+            System.Collections.Generic.Dictionary<FunctionId, System.Collections.Generic.HashSet<FunctionId>>()
+
+        let maxFacts = 1048576
+        let maxWork = 8388608
+        let mutable factCount = 0
+        let mutable work = 0
+
+        let charge amount =
+            work <- work + amount
+
+            if work > maxWork then
+                invalidOp "BND001 lock-order analysis exceeds the admitted work budget"
+
+        let bucket (table: System.Collections.Generic.Dictionary<_, ResizeArray<_>>) key =
+            match table.TryGetValue key with
+            | true, values -> values
+            | _ ->
+                let values = ResizeArray()
+                table[key] <- values
+                values
+
+        let addFact (values: ResizeArray<_>) value =
+            charge 1
+            values.Add value
+            factCount <- factCount + 1
+
+            if factCount > maxFacts then
+                invalidOp "BND001 lock-order analysis exceeds the admitted fact budget"
 
         let analyzeFunction (function': BoundFunction) =
+            let functionEdges = bucket edges function'.FunctionId
+            let functionAcquisitions = bucket acquisitions function'.FunctionId
+            let functionUnknown = bucket unknown function'.FunctionId
+
+            factCount <-
+                factCount
+                - functionEdges.Count
+                - functionAcquisitions.Count
+                - functionUnknown.Count
+
+            functionEdges.Clear()
+            functionAcquisitions.Clear()
+            functionUnknown.Clear()
+
             let parameters =
                 function'.Parameters
                 |> List.indexed
@@ -164,15 +372,14 @@ module Concurrency =
                 | _ -> None
 
             let addAcquire (held: LockPlace list) (acquired: LockPlace) origin =
-                acquisitions.Add(function'.FunctionId, acquired)
+                addFact functionAcquisitions acquired
 
                 for owner in held do
-                    edges.Add(
-                        function'.FunctionId,
+                    addFact
+                        functionEdges
                         { Before = owner
                           After = acquired
                           Origin = origin }
-                    )
 
             let callPrimitive (value: BoundExpression) =
                 match value.Kind with
@@ -208,6 +415,17 @@ module Concurrency =
                 |> Option.orElseWith (fun () -> Map.tryFind target importedSummaries)
 
             let applySummary target arguments held origin =
+                if functions.ContainsKey target then
+                    let dependents =
+                        match callers.TryGetValue target with
+                        | true, values -> values
+                        | _ ->
+                            let values = System.Collections.Generic.HashSet<FunctionId>()
+                            callers[target] <- values
+                            values
+
+                    dependents.Add function'.FunctionId |> ignore
+
                 match summary target with
                 | Some value ->
                     for acquired in value.Acquisitions |> List.choose (instantiate arguments) do
@@ -216,16 +434,16 @@ module Concurrency =
                     for edge in value.Edges do
                         match instantiate arguments edge.Before, instantiate arguments edge.After with
                         | Some before, Some after ->
-                            edges.Add(
-                                function'.FunctionId,
+                            addFact
+                                functionEdges
                                 { Before = before
                                   After = after
                                   Origin = origin }
-                            )
                         | _ -> ()
 
                     if value.Unknown then
-                        unknown.Add
+                        addFact
+                            functionUnknown
                             { Classification = UnknownLockOrder
                               FunctionId = function'.FunctionId
                               Before = held |> List.tryHead |> Option.map renderPlace
@@ -242,6 +460,7 @@ module Concurrency =
                 | _ -> None
 
             let rec expression held (value: BoundExpression) =
+                charge 1
                 let nested values = values |> List.iter (expression held)
 
                 match value.Kind with
@@ -264,7 +483,8 @@ module Concurrency =
                             && not held.IsEmpty
                             && not (functions.ContainsKey target)
                         then
-                            unknown.Add
+                            addFact
+                                functionUnknown
                                 { Classification = UnknownLockOrder
                                   FunctionId = function'.FunctionId
                                   Before = held |> List.tryHead |> Option.map renderPlace
@@ -281,7 +501,8 @@ module Concurrency =
                             applySummary target (captures @ arguments) held value.Origin)
 
                     if not resolved && not held.IsEmpty then
-                        unknown.Add
+                        addFact
+                            functionUnknown
                             { Classification = UnknownLockOrder
                               FunctionId = function'.FunctionId
                               Before = held |> List.tryHead |> Option.map renderPlace
@@ -289,7 +510,7 @@ module Concurrency =
                               Origin = value.Origin }
                 | BoundClosedThunk(_, captures, _, _) -> captures |> List.map snd |> nested
                 | BoundBoxCreate(_, _, values)
-                | BoundAtomicOperation(_, values)
+                | BoundAtomicOperation(_, _, values)
                 | BoundSumCase(_, _, values) -> nested values
                 | BoundProduct(_, fields) -> fields |> List.map snd |> nested
                 | BoundInterfaceCall(_, _, _, _, _, values, _)
@@ -325,6 +546,8 @@ module Concurrency =
                 let scopedGuards = ResizeArray<LocalId>()
 
                 for statement in values do
+                    charge 1
+
                     match statement with
                     | BoundUse(_, local, _, value, _) ->
                         expression held value
@@ -387,51 +610,56 @@ module Concurrency =
                 )
             | _ -> None
 
-        let summarize () =
-            bound.Functions
-            |> List.map (fun function' ->
-                let functionEdges =
-                    edges
-                    |> Seq.choose (fun (functionId, edge) ->
-                        if functionId = function'.FunctionId then
-                            match boundaryPlace function' edge.Before, boundaryPlace function' edge.After with
-                            | Some before, Some after -> Some({ Before = before; After = after }: LockOrderEdge)
-                            | _ -> None
-                        else
-                            None)
-                    |> Seq.toList
+        let summarizeFunction (function': BoundFunction) =
+            let functionEdges =
+                bucket edges function'.FunctionId
+                |> Seq.choose (fun edge ->
+                    match boundaryPlace function' edge.Before, boundaryPlace function' edge.After with
+                    | Some before, Some after -> Some({ Before = before; After = after }: LockOrderEdge)
+                    | _ -> None)
+                |> Seq.toList
 
-                let functionAcquisitions =
-                    acquisitions
-                    |> Seq.choose (fun (functionId, acquired) ->
-                        if functionId = function'.FunctionId then
-                            boundaryPlace function' acquired
-                        else
-                            None)
-                    |> Seq.toList
+            let functionAcquisitions =
+                bucket acquisitions function'.FunctionId
+                |> Seq.choose (boundaryPlace function')
+                |> Seq.toList
 
-                let functionUnknown =
-                    unknown |> Seq.exists (fun finding -> finding.FunctionId = function'.FunctionId)
+            LockOrderSummary.create functionAcquisitions functionEdges ((bucket unknown function'.FunctionId).Count > 0)
 
-                function'.FunctionId, LockOrderSummary.create functionAcquisitions functionEdges functionUnknown)
-            |> Map.ofList
+        let pending = System.Collections.Generic.Queue<FunctionId>()
+        let queued = System.Collections.Generic.HashSet<FunctionId>()
 
-        let mutable converged = false
-        let mutable iteration = 0
+        let enqueue functionId =
+            if queued.Add functionId then
+                pending.Enqueue functionId
 
-        while not converged && iteration <= bound.Functions.Length do
-            edges.Clear()
-            acquisitions.Clear()
-            unknown.Clear()
-            bound.Functions |> List.iter analyzeFunction
-            let next = summarize ()
-            converged <- next = localSummaries
-            localSummaries <- next
-            iteration <- iteration + 1
+        bound.Functions |> List.iter (_.FunctionId >> enqueue)
+
+        while pending.Count > 0 do
+            charge 1
+            let functionId = pending.Dequeue()
+            queued.Remove functionId |> ignore
+            let function' = functions[functionId]
+            analyzeFunction function'
+            let next = summarizeFunction function'
+
+            if Map.tryFind functionId localSummaries <> Some next then
+                localSummaries <- Map.add functionId next localSummaries
+
+                match callers.TryGetValue functionId with
+                | true, dependents -> dependents |> Seq.iter enqueue
+                | _ -> ()
+
+        let edgeFacts =
+            edges
+            |> Seq.collect (fun pair -> pair.Value |> Seq.map (fun edge -> pair.Key, edge))
+            |> Seq.toList
+
+        let unknownFacts = unknown |> Seq.collect _.Value |> Seq.toList
 
         let findings = ResizeArray<LockOrderFinding>()
 
-        for functionId, edge in edges do
+        for functionId, edge in edgeFacts do
             if edge.Before = edge.After then
                 findings.Add
                     { Classification = DefiniteRecursion
@@ -440,12 +668,18 @@ module Concurrency =
                       After = Some(renderPlace edge.After)
                       Origin = edge.Origin }
 
-        for functionId, functionEdges in edges |> Seq.groupBy fst do
+        for functionId, functionEdges in edgeFacts |> Seq.groupBy fst do
             let edgeValues =
                 functionEdges
                 |> Seq.map snd
                 |> Seq.distinctBy (fun edge -> edge.Before, edge.After)
                 |> Seq.toList
+
+            let adjacency =
+                System.Collections.Generic.Dictionary<LockPlace, ResizeArray<LockPlace>>()
+
+            for edge in edgeValues do
+                (bucket adjacency edge.Before).Add edge.After
 
             let reaches start target =
                 let pending = System.Collections.Generic.Stack<LockPlace>()
@@ -454,14 +688,15 @@ module Concurrency =
                 let mutable found = false
 
                 while pending.Count > 0 && not found do
+                    charge 1
                     let current = pending.Pop()
 
                     if current = target then
                         found <- true
                     elif visited.Add current then
-                        edgeValues
-                        |> List.filter (fun edge -> edge.Before = current)
-                        |> List.iter (fun edge -> pending.Push edge.After)
+                        match adjacency.TryGetValue current with
+                        | true, next -> next |> Seq.iter pending.Push
+                        | _ -> ()
 
                 found
 
@@ -483,6 +718,6 @@ module Concurrency =
                           After = Some(renderPlace edge.After)
                           Origin = edge.Origin }
 
-        { Findings = (findings |> Seq.toList) @ (unknown |> Seq.toList) |> List.distinct
-          EdgeCount = edges.Count
+        { Findings = (findings |> Seq.toList) @ unknownFacts |> List.distinct
+          EdgeCount = edgeFacts.Length
           Summaries = localSummaries }

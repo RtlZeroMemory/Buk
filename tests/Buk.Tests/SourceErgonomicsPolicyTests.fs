@@ -149,13 +149,13 @@ type SourceErgonomicsPolicyTests() =
             prefix
             + "func Consume(take Result[Token,E] outcome): Token fails E { return try outcome; } func Reuse(Result[i32,E] outcome): i32 fails E { let first = try outcome; return first + match outcome { .Ok(value) => value, .Err(_) => 0, }; } export func Main(): i32 { return 42; }"
 
-        Helpers.codegenReadySource valid |> ignore
+        Helpers.codegenReadyKernelFixture valid |> ignore
 
         let reused =
             prefix
             + "func Bad(take Result[Token,E] outcome): i32 fails E { let token = try outcome; return token.Value + match outcome { .Ok(value) => value.Value, .Err(_) => 0, }; } export func Main(): i32 { return 42; }"
 
-        match Helpers.bind reused with
+        match Helpers.bindKernelFixture (Helpers.semanticContext ()) reused with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
         | Ok _ -> failwith "try did not consume MoveOnly Result"
 
@@ -163,7 +163,7 @@ type SourceErgonomicsPolicyTests() =
             prefix
             + "func Bad(Result[Token,E] outcome): Token fails E { return try outcome; } export func Main(): i32 { return 42; }"
 
-        match Helpers.bind borrowed with
+        match Helpers.bindKernelFixture (Helpers.semanticContext ()) borrowed with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM207")
         | Ok _ -> failwith "try consumed a borrowed Result"
 

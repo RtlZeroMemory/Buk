@@ -4,11 +4,32 @@ open System
 open System.Diagnostics
 open System.IO
 open System.Text
+open System.Text.RegularExpressions
 open Buk.Base
 open Buk.Mir
 open Buk.Project
 open Buk.Semantics
 open Buk.SourceSyntax
+
+[<AttributeUsage(AttributeTargets.Method, AllowMultiple = true)>]
+type HostileTestIdAttribute(id: string) =
+    inherit Attribute()
+    member _.Id = id
+
+[<AttributeUsage(AttributeTargets.Method, AllowMultiple = true)>]
+type PrimitiveEvidenceAttribute(familyId: string, dimension: string, testId: string, identity: string) =
+    inherit Attribute()
+    member _.FamilyId = familyId
+    member _.Dimension = dimension
+    member _.TestId = testId
+    member _.Identity = identity
+
+[<AttributeUsage(AttributeTargets.Method, AllowMultiple = true)>]
+type PrimitiveFamilyEvidenceAttribute(familyId: string, dimension: string, testId: string) =
+    inherit Attribute()
+    member _.FamilyId = familyId
+    member _.Dimension = dimension
+    member _.TestId = testId
 
 module internal Helpers =
     let get =
@@ -17,19 +38,22 @@ module internal Helpers =
         | Error problem -> failwithf "expected success, got %A" problem
 
     let syncAuthorityPackages =
-        [ "Buk.Std.Sync"
+        [ "Buk.Std.Kernel"
+          "Buk.Std.Sync"
           "Buk.Std.Sys.Sync.Mutex"
           "Buk.Std.Sys.Sync.RwLock"
           "Buk.Std.Sys.Threading" ]
 
     let runtimeAuthorityPackages =
         [ yield! syncAuthorityPackages
+          "Buk.Std.Memory"
           "Buk.Std.Runtime"
           "Buk.Std.Sys.Scheduling"
           "Buk.Std.Sys.Time" ]
 
     let platformAuthorityPackages =
-        [ "Buk.Std.Sys.Arguments"
+        [ "Buk.Std.Kernel"
+          "Buk.Std.Sys.Arguments"
           "Buk.Std.Sys.Console"
           "Buk.Std.Sys.Environment"
           "Buk.Std.Sys.Files"
@@ -45,6 +69,17 @@ module internal Helpers =
 
     let semanticContext () = SemanticContext.create ()
 
+    let canonicalStdAuthority package =
+        [ yield! AuthenticatedTypeIdentity.all |> List.map AuthenticatedTypeIdentity.stableKey
+          yield!
+              AuthenticatedProtocolIdentity.all
+              |> List.map AuthenticatedProtocolIdentity.stableKey
+          yield!
+              BuiltinProtocolIdentity.all
+              |> List.map (fst >> BuiltinProtocolIdentity.stableKey) ]
+        |> Set.ofList
+        |> fun semantics -> Ffi.grantCanonicalStd true package semantics "test canonical authority"
+
     let i32 context = (SemanticContext.builtins context).I32
     let builtins context = SemanticContext.builtins context
 
@@ -53,6 +88,13 @@ module internal Helpers =
 
         parse text
         |> Binding.bindModule context
+        |> Result.bind (EntryPoint.validateExecutable (builtins context))
+
+    let bindKernelFixture context (text: string) =
+        text.Replace("module Main;", "module Std.Kernel;")
+        |> parse
+        |> Binding.bindPackageModule "Buk.Std.Kernel" None None (canonicalStdAuthority "Buk.Std.Kernel") context
+        |> Result.map (fun module' -> { module' with Name = "Main" })
         |> Result.bind (EntryPoint.validateExecutable (builtins context))
 
     let canonical = "module Main;\n\nexport func Main(): i32\n{\n    return 42;\n}\n"
@@ -96,6 +138,39 @@ module internal Helpers =
         |> Result.bind Pipeline.codegenReady
         |> get
 
+    let codegenReadyPackageSource packageName text =
+        let context = semanticContext ()
+
+        parse text
+        |> Binding.bindPackageModule packageName None None None context
+        |> Result.map (fun module' -> { module' with Name = "Main" })
+        |> Result.bind (EntryPoint.validateExecutable (builtins context))
+        |> get
+        |> Hir.lower
+        |> Hir.verify (builtins context)
+        |> get
+        |> Pipeline.lower (builtins context)
+        |> Pipeline.instantiate
+        |> Result.bind Pipeline.specialize
+        |> Result.bind Pipeline.primitive
+        |> Result.bind Pipeline.codegenReady
+        |> get
+
+    let codegenReadyKernelFixture text =
+        let context = semanticContext ()
+
+        bindKernelFixture context text
+        |> get
+        |> Hir.lower
+        |> Hir.verify (builtins context)
+        |> get
+        |> Pipeline.lower (builtins context)
+        |> Pipeline.instantiate
+        |> Result.bind Pipeline.specialize
+        |> Result.bind Pipeline.primitive
+        |> Result.bind Pipeline.codegenReady
+        |> get
+
     let target = Target.admittedHost () |> get
 
     let rec repositoryRoot directory =
@@ -125,7 +200,7 @@ module internal Helpers =
         File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
         root
 
-    let tempSourcePackage (source: string) =
+    let tempNamedSourcePackage packageName (source: string) =
         let root =
             Path.Combine(Path.GetTempPath(), "buk-test-" + Guid.NewGuid().ToString("N"))
 
@@ -133,12 +208,81 @@ module internal Helpers =
 
         File.WriteAllText(
             Path.Combine(root, "buk.toml"),
-            "[package]\nname = \"test\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+            $"[package]\nname = \"{packageName}\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
         )
 
         File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
 
         root
+
+    let tempSourcePackage source = tempNamedSourcePackage "test" source
+
+    let tempKernelSourcePackage (source: string) =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-kernel-test-" + Guid.NewGuid().ToString("N"))
+
+        let app = Path.Combine(root, "App")
+        let kernel = Path.Combine(root, "Std.Kernel")
+        let memory = Path.Combine(root, "Std.Memory")
+        let includeMemory = source.Contains("BoundsError")
+        Directory.CreateDirectory(Path.Combine(app, "src")) |> ignore
+        Directory.CreateDirectory(Path.Combine(kernel, "src")) |> ignore
+
+        let repository = repositoryRoot AppContext.BaseDirectory
+        File.Copy(Path.Combine(repository, "lib", "Std.Kernel", "buk.toml"), Path.Combine(kernel, "buk.toml"))
+
+        File.Copy(
+            Path.Combine(repository, "lib", "Std.Kernel", "src", "kernel.buk"),
+            Path.Combine(kernel, "src", "kernel.buk")
+        )
+
+        if includeMemory then
+            Directory.CreateDirectory(Path.Combine(memory, "src")) |> ignore
+            File.Copy(Path.Combine(repository, "lib", "Std.Memory", "buk.toml"), Path.Combine(memory, "buk.toml"))
+
+            File.Copy(
+                Path.Combine(repository, "lib", "Std.Memory", "src", "memory.buk"),
+                Path.Combine(memory, "src", "memory.buk")
+            )
+
+        let declarations =
+            [ @"\s*union\s+Option\[T\]\s*\{\s*None\s*,\s*Some\(T\)\s*\}"
+              @"\s*union\s+Result\[T\s*,\s*E\]\s*\{\s*Ok\(T\)\s*,\s*Err\(E\)\s*\}"
+              @"\s*union\s+Never\s*\{\s*\}"
+              @"\s*enum\s+CapacityError\s*\{\s*Full\s*\}"
+              @"\s*enum\s+BoundsError\s*\{\s*OutOfBounds\s*\}"
+              @"\s*struct\s+Rejected\[T\s*,\s*E\]\s*\{\s*T\s+Value\s*;\s*E\s+Error\s*;\s*\}" ]
+
+        let source =
+            declarations
+            |> List.fold (fun current pattern -> Regex.Replace(current, pattern, " ")) source
+            |> fun current ->
+                current.Replace(
+                    "module Main;",
+                    if includeMemory then
+                        "module Main; import Std.Kernel.{CapacityError, Never, Option, Rejected, Result}; import Std.Memory.{BoundsError};"
+                    else
+                        "module Main; import Std.Kernel.{CapacityError, Never, Option, Rejected, Result};"
+                )
+
+        File.WriteAllText(
+            Path.Combine(app, "buk.toml"),
+            "[package]\nname = \"test\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nkernel = { path = \"../Std.Kernel\" }\n"
+            + if includeMemory then
+                  "memory = { path = \"../Std.Memory\" }\n"
+              else
+                  ""
+        )
+
+        File.WriteAllText(Path.Combine(app, "src", "main.buk"), source)
+
+        Buk.Compiler.Service.grantResolvedAuthority
+            (Path.Combine(app, "buk.toml"))
+            ([ "Buk.Std.Kernel" ] @ if includeMemory then [ "Buk.Std.Memory" ] else [])
+        |> get
+        |> ignore
+
+        app
 
     let tempManifest (text: string) =
         let root =

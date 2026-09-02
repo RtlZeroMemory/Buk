@@ -21,7 +21,8 @@ type private RawProvenanceFact =
 
 type private ProvenanceState =
     { Facts: Map<Place, RawProvenanceFact>
-      Live: Set<LocalId> }
+      Live: Set<LocalId>
+      Lost: Set<Place> }
 
 module internal Provenance =
     let verifyFunction
@@ -132,7 +133,8 @@ module internal Provenance =
         incoming.Add(
             entry,
             { Facts = Map.empty
-              Live = function'.Parameters |> List.map _.LocalId |> Set.ofList }
+              Live = function'.Parameters |> List.map _.LocalId |> Set.ofList
+              Lost = Set.empty }
         )
 
         queue.Enqueue entry
@@ -146,7 +148,8 @@ module internal Provenance =
                     { Facts =
                         known.Facts
                         |> Map.filter (fun place fact -> Map.tryFind place state.Facts = Some fact)
-                      Live = Set.intersect known.Live state.Live }
+                      Live = Set.intersect known.Live state.Live
+                      Lost = Set.union known.Lost state.Lost }
 
                 if shared <> known then
                     incoming[target] <- shared
@@ -261,58 +264,101 @@ module internal Provenance =
                 | _ -> None
 
             let validateReconstruction (value: MirValue) =
+                let asserted proof (evidence: UnsafeReconstructionEvidence) =
+                    function'.UnsafeCallerObligation
+                    && evidence.Reason.Trim().Length > 0
+                    && evidence.AssertedProofClasses.Contains proof
+
+                let assertedFact
+                    (evidence: UnsafeReconstructionEvidence)
+                    (pointer: MirValue)
+                    (requiredExtent: MirValue)
+                    =
+                    match pointerKind pointer.Type, rawPath pointer with
+                    | Some(kind, payload), Some backing when
+                        asserted ProvenanceProof evidence && not (state.Lost.Contains backing)
+                        ->
+                        Some
+                            { Identity = identity pointer
+                              PointerKind = kind
+                              Pointee = payload
+                              Extent =
+                                if asserted ExtentProof evidence then
+                                    Some requiredExtent
+                                else
+                                    None
+                              Backing = Some backing
+                              Initialized = asserted InitializationProof evidence
+                              Aligned = asserted AlignmentProof evidence }
+                    | _ -> None
+
                 let rec validate (candidate: MirValue) =
                     let validateMany (values: MirValue list) = values |> List.tryPick validate
 
                     match candidate.Kind with
-                    | MirUnary((MirViewFromRaw | MirMutViewFromRaw as operation), pointer) ->
-                        match factFor pointer with
-                        | None when function'.UnsafeCallerObligation -> None
+                    | MirUnary((MirViewFromRaw evidence | MirMutViewFromRaw evidence as operation), pointer) ->
+                        let requiredExtent =
+                            { Kind = MirUnsignedConstant 1UL
+                              Type = builtins.USize }
+
+                        let fact =
+                            factFor pointer
+                            |> Option.orElseWith (fun () -> assertedFact evidence pointer requiredExtent)
+
+                        match fact with
                         | None -> Some "MIR083 raw reconstruction is missing provenance"
                         | Some fact when
                             fact.Backing
                             |> Option.forall (fun backing -> not (state.Live.Contains backing.Root))
                             ->
                             Some "MIR083 raw reconstruction is missing backing"
-                        | Some fact when not fact.Initialized ->
+                        | Some fact when not fact.Initialized && not (asserted InitializationProof evidence) ->
                             Some "MIR083 raw reconstruction is missing initialization"
-                        | Some fact when not fact.Aligned && not function'.UnsafeCallerObligation ->
+                        | Some fact when not fact.Aligned && not (asserted AlignmentProof evidence) ->
                             Some "MIR083 raw reconstruction is missing alignment"
-                        | Some fact when operation = MirMutViewFromRaw && fact.PointerKind <> MutablePointer ->
+                        | Some fact when
+                            (match operation with
+                             | MirMutViewFromRaw _ -> true
+                             | _ -> false)
+                            && fact.PointerKind <> MutablePointer
+                            ->
                             Some "MIR083 raw reconstruction is missing change access"
                         | Some fact when
-                            not (
-                                extentCovers
-                                    fact.Extent
-                                    { Kind = MirUnsignedConstant 1UL
-                                      Type = builtins.USize }
-                            )
-                            && not function'.UnsafeCallerObligation
+                            not (extentCovers fact.Extent requiredExtent)
+                            && not (asserted ExtentProof evidence)
                             ->
                             Some "MIR083 raw reconstruction is missing extent"
                         | _ -> None
-                    | MirBinary(pointer, (MirSpanFromRaw | MirMutableSpanFromRaw as operation), count) ->
-                        match factFor pointer with
-                        | None when function'.UnsafeCallerObligation -> None
+                    | MirBinary(pointer, (MirSpanFromRaw evidence | MirMutableSpanFromRaw evidence as operation), count) ->
+                        let fact =
+                            factFor pointer
+                            |> Option.orElseWith (fun () -> assertedFact evidence pointer count)
+
+                        match fact with
                         | None -> Some "MIR083 raw reconstruction is missing provenance"
                         | Some fact when
                             fact.Backing
                             |> Option.forall (fun backing -> not (state.Live.Contains backing.Root))
                             ->
                             Some "MIR083 raw reconstruction is missing backing"
-                        | Some fact when not fact.Initialized ->
+                        | Some fact when not fact.Initialized && not (asserted InitializationProof evidence) ->
                             Some "MIR083 raw reconstruction is missing initialization"
-                        | Some fact when not fact.Aligned && not function'.UnsafeCallerObligation ->
+                        | Some fact when not fact.Aligned && not (asserted AlignmentProof evidence) ->
                             Some "MIR083 raw reconstruction is missing alignment"
-                        | Some fact when operation = MirMutableSpanFromRaw && fact.PointerKind <> MutablePointer ->
+                        | Some fact when
+                            (match operation with
+                             | MirMutableSpanFromRaw _ -> true
+                             | _ -> false)
+                            && fact.PointerKind <> MutablePointer
+                            ->
                             Some "MIR083 raw reconstruction is missing change access"
-                        | Some fact when not (extentCovers fact.Extent count) && not function'.UnsafeCallerObligation ->
+                        | Some fact when not (extentCovers fact.Extent count) && not (asserted ExtentProof evidence) ->
                             Some "MIR083 raw reconstruction is missing extent"
                         | _ -> validateMany [ pointer; count ]
                     | MirCall(_, values)
                     | MirInterfaceCall(_, _, _, values, _)
                     | MirSumCase(_, _, values)
-                    | MirAtomicOperation(_, values)
+                    | MirAtomicOperation(_, _, values)
                     | MirFixedArrayValue values -> validateMany values
                     | MirClosedThunk(_, captures, _, _, _)
                     | MirProduct(_, captures) -> captures |> List.map snd |> validateMany
@@ -387,9 +433,18 @@ module internal Provenance =
                     | MirStoreLocal(local, value) ->
                         error <- validateReconstruction value
 
+                        let localPlace = { Root = local; Projections = [] }
+
+                        let losesProvenance =
+                            pointerKind value.Type |> Option.isSome && factFor value |> Option.isNone
+
                         state <-
                             { state with
-                                Facts = invalidateOverwrite local [] state.Facts }
+                                Facts = invalidateOverwrite local [] state.Facts
+                                Lost =
+                                    state.Lost
+                                    |> Set.filter (fun place -> place.Root <> local)
+                                    |> fun lost -> if losesProvenance then Set.add localPlace lost else lost }
 
                         let facts =
                             collect [] value Map.empty
@@ -405,7 +460,11 @@ module internal Provenance =
 
                         state <-
                             { state with
-                                Facts = invalidateOverwrite local projections state.Facts }
+                                Facts = invalidateOverwrite local projections state.Facts
+                                Lost =
+                                    state.Lost
+                                    |> Set.filter (fun place ->
+                                        place.Root <> local || not (startsWith projections place.Projections)) }
 
                         let facts =
                             collect [] value Map.empty
@@ -428,7 +487,8 @@ module internal Provenance =
                     | MirStorageReclaim(local, _) ->
                         state <-
                             { Facts = removeRoot local
-                              Live = Set.remove local state.Live }
+                              Live = Set.remove local state.Live
+                              Lost = state.Lost |> Set.filter (fun place -> place.Root <> local) }
                     | _ -> ()
 
             if error.IsNone then

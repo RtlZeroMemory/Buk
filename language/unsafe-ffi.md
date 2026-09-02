@@ -53,10 +53,12 @@ export unsafe func FromRaw(Ptr[Node] ptr): NodeView
 
 `trusted` is separate and more privileged. It admits semantic facts normal
 code cannot prove, but disables no ordinary checks and grants no implicit
-unsafe block. Only compiler-owned packages, Buk.Std.Kernel, Buk.Std.Sys,
-approved runtime/platform packages, or packages granted authority by the
-resolved build graph may declare trusted items. A package cannot self-grant.
-Truth and unsafe maps record every trusted declaration and grant provenance.
+unsafe block. A trusted declaration is admitted only when a signed
+resolved-authority receipt binds its exact package identity, declaration key,
+and primitive role. Canonical Std semantics use the same receipt path with an
+exact semantic-role set; package names and filesystem locations grant nothing.
+A package cannot self-grant. Truth and unsafe maps record every trusted
+declaration and grant provenance.
 
 ## Raw pointers and initialization
 

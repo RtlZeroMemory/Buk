@@ -93,4 +93,5 @@ type SourceFreeDependency =
         { Bundle: VerifiedBundle
           Cohort: string
           Context: SemanticContext
-          LocalDeclarations: Map<StableKey, RehydratedDeclarationId> }
+          LocalDeclarations: Map<StableKey, RehydratedDeclarationId>
+          AuthenticatedTypeKeys: Set<StableKey> }

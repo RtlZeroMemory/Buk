@@ -20,8 +20,8 @@ type BoundUnaryOperator =
     | BoundPointerTake
     | BoundOwnedArrayAsPointer
     | BoundPointerReinterpret
-    | BoundViewFromRaw
-    | BoundMutViewFromRaw
+    | BoundViewFromRaw of UnsafeReconstructionEvidence
+    | BoundMutViewFromRaw of UnsafeReconstructionEvidence
     | BoundAssumeNonNull
     | BoundOutTake
     | BoundAssumeInit
@@ -112,8 +112,9 @@ type BoundBinaryOperator =
     | BoundPointerOffset
     | BoundStringGetByteChecked
     | BoundSpanPrefix
-    | BoundSpanFromRaw
-    | BoundMutableSpanFromRaw
+    | BoundMutableSpanSplitAt
+    | BoundSpanFromRaw of UnsafeReconstructionEvidence
+    | BoundMutableSpanFromRaw of UnsafeReconstructionEvidence
     | BoundSpanGetChecked
     | BoundMutableSpanGetChecked
     | BoundMutableSpanGetMutChecked
@@ -180,7 +181,7 @@ and BoundExpressionKind =
     | BoundErasedPack of TypeId * InterfaceId * BoundExpression
     | BoundUnary of BoundUnaryOperator * BoundExpression
     | BoundBinary of BoundExpression * BoundBinaryOperator * BoundExpression
-    | BoundAtomicOperation of AtomicOperation * BoundExpression list
+    | BoundAtomicOperation of AtomicOperation * AtomicSemanticPlan * BoundExpression list
     | BoundProduct of TypeId * (FieldId * BoundExpression) list
     | BoundFixedArray of BoundExpression list
     | BoundFixedArrayRepeat of BoundExpression * uint64
@@ -248,7 +249,7 @@ type BoundBody =
       Statements: BoundStatement list }
 
 type ConcurrencyPrimitive =
-    | RuntimeHostRun
+    | RuntimeHostEntry
     | RuntimeScopeSpawn
     | MutexAcquire
     | MutexScopedAcquire
@@ -259,23 +260,19 @@ type ConcurrencyPrimitive =
     | LockGuardRelease
     | NativeThreadSpawn
     | NativeThreadJoin
-    | NativeThreadScope
     | NativeThreadScopeSpawn
 
 type RuntimeLinkRole =
     | NativeThreadStartSupport
     | NativeThreadJoinSupport
 
-type CompilerPrimitive =
-    | SuspendExecution
-    | DriveExecution
+type CompilerPrimitive = | SuspendExecution
 
 [<RequireQualifiedAccess>]
 module CompilerPrimitive =
     let execution =
         function
         | SuspendExecution -> Suspending
-        | DriveExecution -> Direct
 
 type BoundFunction =
     { FunctionId: FunctionId
@@ -298,6 +295,7 @@ type BoundFunction =
       CompilerPrimitive: CompilerPrimitive option
       ActualExecution: ExecutionKind
       PublishedExecution: ExecutionKind
+      EntersRuntimeHost: bool
       Relations: RelationDescriptor
       AccessSummary: AccessSummary
       Parameters: BoundParameter list
@@ -355,6 +353,8 @@ type ImportedFunction =
       MayTrap: bool
       ActualExecution: ExecutionKind
       Execution: ExecutionKind
+      EntersRuntimeHost: bool
+      AsyncAbiDigest: string option
       Relations: RelationDescriptor
       LockOrder: LockOrderSummary
       AccessSummary: AccessSummary }
@@ -374,7 +374,8 @@ type CallableContract =
       ParameterTypes: TypeId list
       ResultType: TypeId
       FailureType: TypeId option
-      Execution: ExecutionKind }
+      Execution: ExecutionKind
+      EntersRuntimeHost: bool }
 
 type SemanticTypeKind =
     | StructType
@@ -392,6 +393,7 @@ type SemanticTypeKind =
     | MutableSpanType of TypeId
     | ListType of TypeId
     | SmallListType of TypeId * TypeId * uint64
+    | SmallListIteratorType of TypeId
     | OwnedArrayType of TypeId
     | SharedType of TypeId
     | WeakType of TypeId
@@ -517,6 +519,7 @@ type SemanticInterfaceMethod =
       NoPanic: bool
       NoTrap: bool
       Execution: ExecutionKind
+      EntersRuntimeHost: bool
       Relations: RelationDescriptor
       AccessSummary: AccessSummary
       RelationApplications: AssociatedRelationApplication list
@@ -566,6 +569,8 @@ type BoundModule =
     { ModuleId: ModuleId
       Context: SemanticContext
       Name: string
+      AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
+      AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
       FileId: SourceFileId
       CExports: (FunctionId * string) list
       NativeDependencies: string list
@@ -612,42 +617,6 @@ type CompilerPrimitiveFunctionContract<'typeIdentity when 'typeIdentity: equalit
       PublishedExecution: ExecutionKind
       HasBody: bool }
 
-type DriveExecutionCallableContract<'typeIdentity when 'typeIdentity: equality> =
-    { UnsafeCallerObligation: bool
-      Scoped: bool
-      Escaping: bool
-      NoAlloc: bool
-      NonBlocking: bool
-      Effects: Set<EffectDomain>
-      Blocking: BlockingPolicy
-      NoPanic: bool
-      NoTrap: bool
-      Invocation: PassingMode
-      ParameterModes: PassingMode list
-      ParameterTypes: 'typeIdentity list
-      ResultType: 'typeIdentity
-      FailureType: 'typeIdentity option
-      Execution: ExecutionKind }
-
-type DriveExecutionStructuralContract<'typeIdentity when 'typeIdentity: equality> =
-    { Header: CompilerPrimitiveFunctionContract<'typeIdentity>
-      AllocatorIdentity: 'typeIdentity
-      AllocErrorIdentity: 'typeIdentity
-      I32Identity: 'typeIdentity
-      USizeIdentity: 'typeIdentity
-      UnitIdentity: 'typeIdentity
-      ConfigRepresentation: 'typeIdentity option
-      ConfigFields: 'typeIdentity list option
-      ConfigStorageFields: 'typeIdentity list option
-      RuntimeRepresentation: 'typeIdentity option
-      RuntimeFields: 'typeIdentity list option
-      FailureCasePayloads: 'typeIdentity list list option
-      CapacityCasePayloads: 'typeIdentity list list option
-      BodyCallable: DriveExecutionCallableContract<'typeIdentity> option
-      DischargeCallable: DriveExecutionCallableContract<'typeIdentity> option
-      InvokedFailureParameterType: 'typeIdentity option
-      BodyExecutionValid: bool }
-
 [<RequireQualifiedAccess>]
 module CompilerPrimitiveContract =
     let validSuspendExecution i32 (contract': CompilerPrimitiveFunctionContract<_>) =
@@ -670,78 +639,3 @@ module CompilerPrimitiveContract =
         && contract'.ActualExecution = Suspending
         && contract'.PublishedExecution = Suspending
         && contract'.HasBody
-
-    let validDriveExecution (contract': CompilerPrimitiveFunctionContract<_>) =
-        contract'.GenericArity = 3
-        && contract'.OwnerType.IsNone
-        && not contract'.IsCleanup
-        && not contract'.HasReceiver
-        && not contract'.UnsafeCallerObligation
-        && not contract'.CExported
-        && contract'.ParameterRoles = [ Ordinary; Ordinary; Ordinary; Ordinary; StorageDestination ]
-        && contract'.ParameterModes = [ Look; Look; Take; Look; Look ]
-        && contract'.ParameterTypes.Length = 5
-        && contract'.FailureType.IsSome
-        && not contract'.Pure
-        && not contract'.NoAlloc
-        && not contract'.NonBlocking
-        && contract'.Effects = (EffectDomain.all |> List.map fst |> Set.ofList)
-        && contract'.Blocking = BlockingUnknown
-        && contract'.ActualExecution = Direct
-        && contract'.PublishedExecution = Selectable
-        && contract'.HasBody
-
-    let validDriveExecutionStructure (contract': DriveExecutionStructuralContract<_>) =
-        match contract'.Header.ParameterTypes, contract'.Header.FailureType with
-        | [ config; runtime; body; discharge; allocator ], Some failure ->
-            validDriveExecution contract'.Header
-            && allocator = contract'.AllocatorIdentity
-            && contract'.ConfigRepresentation.IsSome
-            && contract'.ConfigFields = Some []
-            && contract'.ConfigStorageFields = Some(List.replicate 4 contract'.USizeIdentity)
-            && contract'.RuntimeRepresentation = Some config
-            && contract'.RuntimeFields = Some []
-            && (match contract'.FailureCasePayloads with
-                | Some [ [ start ]; [ failed ]; [ capacity ]; [ panicked ] ] ->
-                    start = contract'.AllocErrorIdentity
-                    && panicked = contract'.I32Identity
-                    && contract'.CapacityCasePayloads = Some [ []; [] ]
-                    && contract'.InvokedFailureParameterType = Some body
-                    && contract'.BodyExecutionValid
-                    && contract'.BodyCallable = Some
-                        { UnsafeCallerObligation = false
-                          Scoped = true
-                          Escaping = false
-                          NoAlloc = false
-                          NonBlocking = false
-                          Effects = EffectDomain.all |> List.map fst |> Set.ofList
-                          Blocking = BlockingUnknown
-                          NoPanic = false
-                          NoTrap = false
-                          Invocation = Take
-                          ParameterModes = [ Look ]
-                          ParameterTypes = [ runtime ]
-                          ResultType = contract'.Header.ResultType
-                          FailureType = Some failed
-                          Execution =
-                            contract'.BodyCallable
-                            |> Option.map _.Execution
-                            |> Option.defaultValue Selectable }
-                    && contract'.DischargeCallable = Some
-                        { UnsafeCallerObligation = false
-                          Scoped = true
-                          Escaping = false
-                          NoAlloc = true
-                          NonBlocking = false
-                          Effects = EffectDomain.all |> List.map fst |> Set.ofList
-                          Blocking = BlockingUnknown
-                          NoPanic = true
-                          NoTrap = true
-                          Invocation = Look
-                          ParameterModes = [ Take ]
-                          ParameterTypes = [ body ]
-                          ResultType = contract'.UnitIdentity
-                          FailureType = None
-                          Execution = Direct }
-                | _ -> false)
-        | _ -> false

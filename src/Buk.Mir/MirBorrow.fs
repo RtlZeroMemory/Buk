@@ -16,6 +16,7 @@ module internal MirBorrow =
         let applications =
             materializeFunctions builtins false body
             |> inferMaterializedRelations builtins typeDefinitions body
+            |> Result.defaultWith invalidOp
 
         let functions =
             body.Functions @ (body.FunctionTemplates |> List.map _.Function) @ applications
@@ -31,6 +32,11 @@ module internal MirBorrow =
                 interface'.Methods
                 |> List.map (fun method' -> method'.FunctionId, (interface'.InterfaceId, interface', method')))
             |> Map.ofList
+
+        let fixedArrays =
+            body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+        let crossingFacts = crossingFactsForType builtins typeDefinitions fixedArrays
 
         functions
         |> List.collect (fun function' ->
@@ -58,7 +64,8 @@ module internal MirBorrow =
                  |> List.map (fun application -> application.TypeId, application)
                  |> Map.ofList)
                 typeDefinitions
-                (body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList)
+                fixedArrays
+                crossingFacts
                 functionsById
                 (body.ImportedFunctions
                  |> List.map (fun imported -> imported.FunctionId, imported)

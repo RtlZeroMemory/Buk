@@ -26,7 +26,14 @@ type ExecutionEquation =
     { FunctionId: FunctionId
       Ceiling: ExecutionCeiling
       Calls: FunctionId list
-      Intrinsic: ExecutionKind }
+      Intrinsic: ExecutionKind
+      EntersRuntimeHost: bool }
+
+type ExecutionTelemetry =
+    { NodesVisited: int
+      EdgesVisited: int
+      SccCount: int
+      WorklistOperations: int }
 
 [<RequireQualifiedAccess>]
 module Execution =
@@ -59,36 +66,166 @@ module Execution =
 
     let crossingRequired execution = execution <> Direct
 
-    let infer (imports: IReadOnlyDictionary<FunctionId, ExecutionKind>) equations =
+    let private inferSummaries
+        (imports: IReadOnlyDictionary<FunctionId, ExecutionKind>)
+        (runtimeHostImports: IReadOnlyDictionary<FunctionId, bool>)
+        equations
+        =
         let ordered =
             equations |> List.sortBy (fun equation -> FunctionId.value equation.FunctionId)
 
-        let actual = Dictionary<FunctionId, ExecutionKind>()
+        let nodeByFunction =
+            ordered
+            |> List.mapi (fun index equation -> equation.FunctionId, index)
+            |> Map.ofList
 
-        for equation in ordered do
-            actual[equation.FunctionId] <- equation.Intrinsic
+        let graph =
+            ordered
+            |> List.map (fun equation ->
+                equation.Calls
+                |> List.choose (fun target -> Map.tryFind target nodeByFunction)
+                |> List.distinct
+                |> List.toArray)
+            |> List.toArray
 
-        let executionOf functionId =
-            match actual.TryGetValue functionId with
-            | true, execution -> execution
-            | _ ->
-                match imports.TryGetValue functionId with
-                | true, execution -> execution
-                | _ -> Direct
+        let reverse = Array.init ordered.Length (fun _ -> ResizeArray<int>())
 
-        let mutable changed = true
+        for source = 0 to graph.Length - 1 do
+            for target in graph[source] do
+                reverse[target].Add source
 
-        while changed do
-            changed <- false
+        // Iterative Kosaraju keeps inference bounded without a source-controlled call-stack.
+        let visited = Array.create ordered.Length false
+        let finish = ResizeArray<int>()
 
-            for equation in ordered do
-                let inferred =
-                    equation.Calls
-                    |> List.fold (fun state target -> join state (executionOf target)) equation.Intrinsic
+        for root = 0 to ordered.Length - 1 do
+            if not visited[root] then
+                let stack = Stack<int * bool>()
+                stack.Push(root, false)
 
-                if inferred <> actual[equation.FunctionId] then
-                    actual[equation.FunctionId] <- inferred
-                    changed <- true
+                while stack.Count > 0 do
+                    let node, expanded = stack.Pop()
 
-        ordered
-        |> List.map (fun equation -> equation.FunctionId, actual[equation.FunctionId], equation.Ceiling)
+                    if expanded then
+                        finish.Add node
+                    elif not visited[node] then
+                        visited[node] <- true
+                        stack.Push(node, true)
+
+                        for target in graph[node] do
+                            if not visited[target] then
+                                stack.Push(target, false)
+
+        let componentOf = Array.create ordered.Length -1
+        let mutable componentCount = 0
+
+        for finishIndex = finish.Count - 1 downto 0 do
+            let root = finish[finishIndex]
+
+            if componentOf[root] = -1 then
+                let stack = Stack<int>()
+                stack.Push root
+                componentOf[root] <- componentCount
+
+                while stack.Count > 0 do
+                    let node = stack.Pop()
+
+                    for source in reverse[node] do
+                        if componentOf[source] = -1 then
+                            componentOf[source] <- componentCount
+                            stack.Push source
+
+                componentCount <- componentCount + 1
+
+        let componentValues = Array.create componentCount Direct
+        let componentRuntimeHosts = Array.create componentCount false
+        let componentDependencies = Array.init componentCount (fun _ -> HashSet<int>())
+        let componentDependents = Array.init componentCount (fun _ -> HashSet<int>())
+
+        for node = 0 to ordered.Length - 1 do
+            let scc = componentOf[node]
+            let equation = ordered[node]
+            componentValues[scc] <- join componentValues[scc] equation.Intrinsic
+            componentRuntimeHosts[scc] <- componentRuntimeHosts[scc] || equation.EntersRuntimeHost
+
+            for target in equation.Calls do
+                match Map.tryFind target nodeByFunction with
+                | Some targetNode ->
+                    let dependency = componentOf[targetNode]
+
+                    if dependency <> scc && componentDependencies[scc].Add dependency then
+                        componentDependents[dependency].Add scc |> ignore
+                | None ->
+                    match imports.TryGetValue target with
+                    | true, execution -> componentValues[scc] <- join componentValues[scc] execution
+                    | _ -> ()
+
+                    match runtimeHostImports.TryGetValue target with
+                    | true, enters -> componentRuntimeHosts[scc] <- componentRuntimeHosts[scc] || enters
+                    | _ -> ()
+
+        let worklist = Queue<int>()
+        let queued = Array.create componentCount true
+
+        for scc = 0 to componentCount - 1 do
+            worklist.Enqueue scc
+
+        let mutable worklistOperations = 0
+
+        while worklist.Count > 0 do
+            let scc = worklist.Dequeue()
+            queued[scc] <- false
+            worklistOperations <- worklistOperations + 1
+
+            let inferred =
+                componentDependencies[scc]
+                |> Seq.fold (fun state dependency -> join state componentValues[dependency]) componentValues[scc]
+
+            let entersRuntimeHost =
+                componentDependencies[scc]
+                |> Seq.exists (fun dependency -> componentRuntimeHosts[dependency])
+                || componentRuntimeHosts[scc]
+
+            if
+                inferred <> componentValues[scc]
+                || entersRuntimeHost <> componentRuntimeHosts[scc]
+            then
+                componentValues[scc] <- inferred
+                componentRuntimeHosts[scc] <- entersRuntimeHost
+
+                for dependent in componentDependents[scc] do
+                    if not queued[dependent] then
+                        queued[dependent] <- true
+                        worklist.Enqueue dependent
+
+        let result =
+            ordered
+            |> List.mapi (fun index equation ->
+                equation.FunctionId,
+                componentValues[componentOf[index]],
+                equation.Ceiling,
+                componentRuntimeHosts[componentOf[index]])
+
+        result,
+        { NodesVisited = ordered.Length
+          EdgesVisited =
+            ordered
+            |> List.sumBy (fun equation -> equation.Calls |> List.distinct |> List.length)
+          SccCount = componentCount
+          WorklistOperations = worklistOperations }
+
+    let inferWithTelemetry (imports: IReadOnlyDictionary<FunctionId, ExecutionKind>) equations =
+        let runtimeHosts = Dictionary<FunctionId, bool>()
+        let summaries, telemetry = inferSummaries imports runtimeHosts equations
+
+        summaries
+        |> List.map (fun (id, execution, ceiling, _) -> id, execution, ceiling),
+        telemetry
+
+    let inferRuntimeHostEntries imports runtimeHostImports equations =
+        inferSummaries imports runtimeHostImports equations
+        |> fst
+        |> List.map (fun (id, _, _, enters) -> id, enters)
+
+    let infer imports equations =
+        inferWithTelemetry imports equations |> fst

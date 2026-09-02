@@ -1,0 +1,303 @@
+namespace Buk.Semantics
+
+open System.Collections.Generic
+open Buk.Base
+
+type OwnershipObligation =
+    | NoDispositionObligation
+    | CleanupObligation
+    | StorageReclaimObligation
+    | CallableEnvironmentObligation
+    | NestedObligation of OwnershipObligation list
+    | UnknownObligation
+
+type DispositionCopyShape<'typeId> =
+    | DispositionAggregate of moveOnlyRoot: bool * mustDropRoot: bool * members: 'typeId list
+    | DispositionStorageOwner
+    | DispositionFixedArray of length: uint64 * elementType: 'typeId
+
+type CleanupShape<'typeId> =
+    | CleanupAggregate of mustDropRoot: bool * members: 'typeId list
+    | CleanupFixedArray of length: uint64 * elementType: 'typeId
+
+[<RequireQualifiedAccess>]
+module OwnershipObligations =
+    let private maxNodes = 16384
+    let private maxEdges = 65536
+
+    let requiresCleanup tryShape root =
+        let seen = HashSet<_>()
+        let pending = Stack<_>()
+        let mutable nodes = 0
+        let mutable edges = 0
+        let mutable bounded = true
+        let mutable required = false
+        pending.Push root
+
+        while bounded && not required && pending.Count > 0 do
+            let typeId = pending.Pop()
+
+            if seen.Add typeId then
+                nodes <- nodes + 1
+                bounded <- nodes <= maxNodes
+
+                if bounded then
+                    match tryShape typeId with
+                    | Some(CleanupAggregate(true, _)) -> required <- true
+                    | Some(CleanupAggregate(false, members)) ->
+                        edges <- edges + members.Length
+                        bounded <- edges <= maxEdges
+
+                        if bounded then
+                            members |> List.iter pending.Push
+                    | Some(CleanupFixedArray(0UL, _))
+                    | None -> ()
+                    | Some(CleanupFixedArray(_, elementType)) ->
+                        edges <- edges + 1
+                        bounded <- edges <= maxEdges
+
+                        if bounded then
+                            pending.Push elementType
+
+        required || not bounded
+
+    let isDispositionCopy isBuiltin tryShape root =
+        let results = Dictionary<_, bool>()
+        let active = HashSet<_>()
+        let stack = Stack<_>()
+        let mutable nodes = 0
+        let mutable edges = 0
+        let mutable bounded = true
+        stack.Push(root, false, [])
+
+        while bounded && stack.Count > 0 do
+            let typeId, expanded, members = stack.Pop()
+
+            if expanded then
+                let result =
+                    members
+                    |> List.forall (fun memberType ->
+                        match results.TryGetValue memberType with
+                        | true, result -> result
+                        | _ -> active.Contains memberType)
+
+                active.Remove typeId |> ignore
+                results[typeId] <- result
+            elif results.ContainsKey typeId || active.Contains typeId then
+                ()
+            else
+                nodes <- nodes + 1
+                bounded <- nodes <= maxNodes
+
+                if bounded then
+                    if isBuiltin typeId then
+                        results[typeId] <- true
+                    else
+                        match tryShape typeId with
+                        | Some(DispositionAggregate(false, false, members)) ->
+                            edges <- edges + members.Length
+                            bounded <- edges <= maxEdges
+
+                            if bounded then
+                                active.Add typeId |> ignore
+                                stack.Push(typeId, true, members)
+
+                                members
+                                |> List.rev
+                                |> List.iter (fun memberType -> stack.Push(memberType, false, []))
+                        | Some(DispositionFixedArray(0UL, _)) -> results[typeId] <- true
+                        | Some(DispositionFixedArray(_, elementType)) ->
+                            edges <- edges + 1
+                            bounded <- edges <= maxEdges
+
+                            if bounded then
+                                active.Add typeId |> ignore
+                                stack.Push(typeId, true, [ elementType ])
+                                stack.Push(elementType, false, [])
+                        | _ -> results[typeId] <- false
+
+        bounded
+        && (match results.TryGetValue root with
+            | true, result -> result
+            | _ -> false)
+
+    let private combine obligations =
+        let required = obligations |> List.filter ((<>) NoDispositionObligation)
+
+        match required with
+        | [] -> NoDispositionObligation
+        | [ obligation ] -> obligation
+        | _ -> NestedObligation required
+
+    let classifyType (genericParameters: Set<TypeId>) (tryDefinition: TypeId -> SemanticTypeDefinition option) typeId =
+        let classified = Dictionary<TypeId, OwnershipObligation>()
+
+        let active = HashSet<TypeId>()
+        let stack = Stack<_>()
+        let mutable nodes = 0
+        let mutable edges = 0
+        let mutable bounded = true
+        stack.Push(typeId, false, NoDispositionObligation, [])
+
+        while bounded && stack.Count > 0 do
+            let current, expanded, representation, members = stack.Pop()
+
+            if expanded then
+                active.Remove current |> ignore
+
+                let obligations =
+                    members
+                    |> List.map (fun memberType ->
+                        match classified.TryGetValue memberType with
+                        | true, obligation -> obligation
+                        | _ -> UnknownObligation)
+
+                classified[current] <- combine (representation :: obligations)
+            elif classified.ContainsKey current || active.Contains current then
+                ()
+            elif genericParameters.Contains current then
+                classified[current] <- UnknownObligation
+            else
+                nodes <- nodes + 1
+                bounded <- nodes <= maxNodes
+
+                if bounded then
+                    match tryDefinition current with
+                    | None -> classified[current] <- UnknownObligation
+                    | Some definition when definition.MustDropRoot -> classified[current] <- CleanupObligation
+                    | Some definition ->
+                        let representation, representationMembers =
+                            match definition.Kind with
+                            | BoxType _
+                            | ListType _
+                            | OwnedArrayType _ -> StorageReclaimObligation, []
+                            | SharedType _
+                            | WeakType _ -> CleanupObligation, []
+                            | CallableType _ -> CallableEnvironmentObligation, []
+                            | SmallListType(payload, _, _)
+                            | OpaqueType payload -> NoDispositionObligation, [ payload ]
+                            | _ -> NoDispositionObligation, []
+
+                        let members =
+                            representationMembers
+                            @ (definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                               |> List.map _.Type)
+
+                        edges <- edges + members.Length
+                        bounded <- edges <= maxEdges
+
+                        if bounded then
+                            active.Add current |> ignore
+                            stack.Push(current, true, representation, members)
+
+                            members
+                            |> List.rev
+                            |> List.iter (fun memberType -> stack.Push(memberType, false, NoDispositionObligation, []))
+
+        if not bounded then
+            UnknownObligation
+        else
+            match classified.TryGetValue typeId with
+            | true, obligation -> obligation
+            | _ -> UnknownObligation
+
+    let resolveTakeFailureDispositions
+        normalizeDependency
+        (ownerTypes: Map<FunctionId * int, TypeId>)
+        (initial: Map<FunctionId * int, Set<TakeFailureDisposition>>)
+        (analyses: Map<FunctionId * int, Set<TakeFailureDisposition> * Set<FunctionId * int>>)
+        =
+        let nodeCount = analyses.Count
+
+        let edgeCount =
+            analyses
+            |> Seq.sumBy (fun (KeyValue(_, (_, dependencies))) -> dependencies.Count)
+
+        if nodeCount > maxNodes || edgeCount > maxEdges then
+            analyses |> Map.fold (fun state key _ -> Map.add key Set.empty state) initial
+        else
+            let summaries = Dictionary<_, Set<TakeFailureDisposition>>()
+            initial |> Map.iter (fun key values -> summaries[key] <- values)
+            analyses |> Map.iter (fun key (direct, _) -> summaries[key] <- direct)
+
+            let dependents = Dictionary<_, ResizeArray<_>>()
+
+            analyses
+            |> Map.iter (fun key (_, dependencies) ->
+                dependencies
+                |> Set.iter (fun dependency ->
+                    let dependency = normalizeDependency dependency
+
+                    match dependents.TryGetValue dependency with
+                    | true, values -> values.Add key
+                    | _ -> dependents[dependency] <- ResizeArray([ key ])))
+
+            let queue = Queue<_>(analyses |> Map.keys)
+            let queued = HashSet<_>(analyses |> Map.keys)
+            let mutable steps = 0
+            let maxSteps = maxNodes + maxEdges * 7
+            let mutable bounded = true
+
+            while bounded && queue.Count > 0 do
+                let key = queue.Dequeue()
+                queued.Remove key |> ignore
+                steps <- steps + 1
+                bounded <- steps <= maxSteps
+
+                if bounded then
+                    let direct, dependencies = analyses[key]
+                    let ownerType = ownerTypes[key]
+
+                    let resolved =
+                        dependencies
+                        |> Seq.fold
+                            (fun state dependency ->
+                                let dependency = normalizeDependency dependency
+
+                                match summaries.TryGetValue dependency with
+                                | true, dispositions ->
+                                    dispositions
+                                    |> Set.map (function
+                                        | Invoked _ -> Invoked ownerType
+                                        | disposition -> disposition)
+                                    |> Set.union state
+                                | _ -> state)
+                            direct
+
+                    match summaries.TryGetValue key with
+                    | true, known when known = resolved -> ()
+                    | _ ->
+                        summaries[key] <- resolved
+
+                        match dependents.TryGetValue key with
+                        | true, values ->
+                            values
+                            |> Seq.iter (fun dependent ->
+                                if queued.Add dependent then
+                                    queue.Enqueue dependent)
+                        | _ -> ()
+
+            if not bounded then
+                analyses |> Map.iter (fun key _ -> summaries[key] <- Set.empty)
+
+            summaries |> Seq.map (fun (KeyValue(key, value)) -> key, value) |> Map.ofSeq
+
+    let isNoopSafe = ((=) NoDispositionObligation)
+
+    let expressionIsNoopSafe
+        (genericParameters: Set<TypeId>)
+        (tryDefinition: TypeId -> SemanticTypeDefinition option)
+        expression
+        =
+        let rec safe visiting (expression: BoundExpression) =
+            match expression.Kind with
+            | BoundPass(_, (Look | Change), _, _, _) -> true
+            | BoundPass(_, Take, _, _, value)
+            | BoundTransfer(_, _, value) -> safe visiting value
+            | BoundClosedThunk(_, captures, _, _) ->
+                not (Set.contains expression.Type visiting)
+                && (captures |> List.forall (snd >> safe (Set.add expression.Type visiting)))
+            | BoundFunctionAddress _ -> true
+            | _ -> classifyType genericParameters tryDefinition expression.Type |> isNoopSafe
+
+        safe Set.empty expression

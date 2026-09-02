@@ -117,6 +117,44 @@ module BuiltinTypeIdentity =
         all
         |> List.tryPick (fun (identity, _) -> if stableKey identity = key then Some identity else None)
 
+    let arity =
+        function
+        | Box
+        | View
+        | MutView
+        | Span
+        | MutableSpan
+        | List
+        | SmallListIterator
+        | OwnedArray
+        | Shared
+        | Weak
+        | Atomic
+        | Ptr
+        | MutPtr
+        | NullablePtr
+        | NullableMutPtr
+        | Out
+        | OutPtr
+        | Uninit -> 1
+        | SmallList -> 2
+        | _ -> 0
+
+    let primitiveLayout pointerBits =
+        function
+        | I32
+        | U32
+        | AllocError -> Some(4UL, 4)
+        | I64 -> Some(8UL, 8)
+        | U8
+        | Bool -> Some(1UL, 1)
+        | U16 -> Some(2UL, 2)
+        | USize -> Some(uint64 (pointerBits / 8), pointerBits / 8)
+        | Unit -> Some(0UL, 1)
+        | StringView
+        | Allocator -> Some(uint64 (pointerBits / 4), pointerBits / 8)
+        | _ -> None
+
 type BuiltinProtocolIdentity =
     | Allocator
     | Iterator
@@ -148,3 +186,279 @@ module BuiltinProtocolIdentity =
 
     let is identity spelling = tryParse spelling = Some identity
     let allocatorInterfaceId = InterfaceId.create 0
+
+type AuthenticatedTypeIdentity =
+    | OptionType
+    | ResultType
+    | NeverType
+    | RejectedType
+    | CapacityErrorType
+    | BoundsErrorType
+    | LoadOrderType
+    | StoreOrderType
+    | RmwOrderType
+    | CompareFailureOrderType
+    | CompareExchangeType
+    | WeakCompareExchangeType
+
+type AuthenticatedTypeKind =
+    | AuthenticatedStruct
+    | AuthenticatedUnion
+    | AuthenticatedEnum
+
+type AuthenticatedTypeShape =
+    { GenericParameters: string list
+      Kind: AuthenticatedTypeKind
+      Fields: (string * int) list
+      Cases: (string * int list) list }
+
+[<RequireQualifiedAccess>]
+module AuthenticatedTypeIdentity =
+    let private owners =
+        [ OptionType, "Buk.Std.Kernel", "Std.Kernel", "Option"
+          ResultType, "Buk.Std.Kernel", "Std.Kernel", "Result"
+          NeverType, "Buk.Std.Kernel", "Std.Kernel", "Never"
+          RejectedType, "Buk.Std.Kernel", "Std.Kernel", "Rejected"
+          CapacityErrorType, "Buk.Std.Kernel", "Std.Kernel", "CapacityError"
+          BoundsErrorType, "Buk.Std.Memory", "Std.Memory", "BoundsError"
+          LoadOrderType, "Buk.Std.Sync", "Std.Sync", "LoadOrder"
+          StoreOrderType, "Buk.Std.Sync", "Std.Sync", "StoreOrder"
+          RmwOrderType, "Buk.Std.Sync", "Std.Sync", "RmwOrder"
+          CompareFailureOrderType, "Buk.Std.Sync", "Std.Sync", "CompareFailureOrder"
+          CompareExchangeType, "Buk.Std.Sync", "Std.Sync", "CompareExchange"
+          WeakCompareExchangeType, "Buk.Std.Sync", "Std.Sync", "WeakCompareExchange" ]
+
+    let tryLocal package moduleName name =
+        owners
+        |> List.tryPick (fun (identity, expectedPackage, expectedModule, expectedName) ->
+            if package = expectedPackage && moduleName = expectedModule && name = expectedName then
+                Some identity
+            else
+                None)
+
+    let tryStableKey key =
+        owners
+        |> List.tryPick (fun (identity, package, moduleName, name) ->
+            if key = $"{package}/{moduleName}/type/{name}" then
+                Some identity
+            else
+                None)
+
+    let all = owners |> List.map (fun (identity, _, _, _) -> identity)
+
+    let stableKey identity =
+        owners
+        |> List.pick (fun (candidate, package, moduleName, name) ->
+            if candidate = identity then
+                Some $"{package}/{moduleName}/type/{name}"
+            else
+                None)
+
+    let shape =
+        function
+        | OptionType ->
+            { GenericParameters = [ "T" ]
+              Kind = AuthenticatedUnion
+              Fields = []
+              Cases = [ "None", []; "Some", [ 0 ] ] }
+        | ResultType ->
+            { GenericParameters = [ "T"; "E" ]
+              Kind = AuthenticatedUnion
+              Fields = []
+              Cases = [ "Ok", [ 0 ]; "Err", [ 1 ] ] }
+        | NeverType ->
+            { GenericParameters = []
+              Kind = AuthenticatedUnion
+              Fields = []
+              Cases = [] }
+        | RejectedType ->
+            { GenericParameters = [ "T"; "E" ]
+              Kind = AuthenticatedStruct
+              Fields = [ "Value", 0; "Error", 1 ]
+              Cases = [] }
+        | CapacityErrorType ->
+            { GenericParameters = []
+              Kind = AuthenticatedEnum
+              Fields = []
+              Cases = [ "Full", [] ] }
+        | BoundsErrorType ->
+            { GenericParameters = []
+              Kind = AuthenticatedEnum
+              Fields = []
+              Cases = [ "OutOfBounds", [] ] }
+        | LoadOrderType ->
+            { GenericParameters = []
+              Kind = AuthenticatedEnum
+              Fields = []
+              Cases = [ "Relaxed", []; "Acquire", []; "SeqCst", [] ] }
+        | StoreOrderType ->
+            { GenericParameters = []
+              Kind = AuthenticatedEnum
+              Fields = []
+              Cases = [ "Relaxed", []; "Release", []; "SeqCst", [] ] }
+        | RmwOrderType ->
+            { GenericParameters = []
+              Kind = AuthenticatedEnum
+              Fields = []
+              Cases = [ "Relaxed", []; "Acquire", []; "Release", []; "AcqRel", []; "SeqCst", [] ] }
+        | CompareFailureOrderType ->
+            { GenericParameters = []
+              Kind = AuthenticatedEnum
+              Fields = []
+              Cases = [ "Relaxed", []; "Acquire", []; "SeqCst", [] ] }
+        | CompareExchangeType ->
+            { GenericParameters = [ "T" ]
+              Kind = AuthenticatedUnion
+              Fields = []
+              Cases = [ "Exchanged", [ 0 ]; "Mismatch", [ 0 ] ] }
+        | WeakCompareExchangeType ->
+            { GenericParameters = [ "T" ]
+              Kind = AuthenticatedUnion
+              Fields = []
+              Cases = [ "Exchanged", [ 0 ]; "Mismatch", [ 0 ]; "Spurious", [ 0 ] ] }
+
+type AuthenticatedProtocolIdentity =
+    | FromProtocol
+    | IteratorProtocol
+    | DischargeProtocol
+
+type OptionSemanticRoles =
+    { TypeId: TypeId
+      NoneCase: CaseId
+      SomeCase: CaseId
+      SomeField: FieldId }
+
+type RuntimeHostSemanticRoles =
+    { ConfigType: TypeId
+      ConfigRepresentationType: TypeId
+      ConfigRepresentationField: FieldId
+      WorkerCountField: FieldId
+      QueueCapacityField: FieldId
+      FrameCapacityField: FieldId
+      FrameBytesField: FieldId
+      RunErrorType: TypeId
+      StartErrorCase: CaseId
+      StartErrorField: FieldId
+      BodyErrorCase: CaseId
+      BodyErrorField: FieldId
+      CapacityErrorCase: CaseId
+      CapacityErrorField: FieldId
+      PanicErrorCase: CaseId
+      PanicErrorField: FieldId
+      CapacityErrorType: TypeId
+      FrameSlotsExhaustedCase: CaseId
+      FrameTooLargeCase: CaseId }
+
+[<RequireQualifiedAccess>]
+module OptionSemanticRoles =
+    let payloadPath =
+        (AuthenticatedTypeIdentity.shape OptionType).Cases
+        |> List.choose (fun (name, fields) -> if fields.Length = 1 then Some name else None)
+
+    let tryCreate typeId cases =
+        match cases |> List.groupBy (fun (name, _, _) -> name) |> Map.ofList with
+        | roles when roles.Count = 2 && roles.ContainsKey "None" && roles.ContainsKey "Some" ->
+            match roles["None"], roles["Some"] with
+            | [ _, noneCase, None ], [ _, someCase, Some someField ] ->
+                Some
+                    { TypeId = typeId
+                      NoneCase = noneCase
+                      SomeCase = someCase
+                      SomeField = someField }
+            | _ -> None
+        | _ -> None
+
+[<RequireQualifiedAccess>]
+module RuntimeHostSemanticRoles =
+    let private exact key expected rows =
+        let grouped = rows |> List.groupBy key |> Map.ofList
+
+        if
+            grouped.Count = List.length expected
+            && expected |> List.forall grouped.ContainsKey
+        then
+            expected
+            |> List.map (fun name -> grouped[name] |> List.tryExactlyOne)
+            |> List.fold
+                (fun state value ->
+                    state
+                    |> Option.bind (fun values -> value |> Option.map (fun row -> row :: values)))
+                (Some [])
+            |> Option.map List.rev
+        else
+            None
+
+    let tryCreate
+        configType
+        representationType
+        representationField
+        configFields
+        runErrorType
+        runErrorCases
+        capacityCases
+        =
+        match
+            exact fst [ "Workers"; "QueueCapacity"; "FrameCapacity"; "FrameBytes" ] configFields,
+            exact (fun (name, _, _) -> name) [ "Start"; "Body"; "Capacity"; "Panicked" ] runErrorCases,
+            exact (fun (name, _, _) -> name) [ "FrameSlotsExhausted"; "FrameTooLarge" ] capacityCases
+        with
+        | Some [ (_, workers); (_, queue); (_, frameCapacity); (_, frameBytes) ],
+          Some [ (_, startCase, Some(startField, _))
+                 (_, bodyCase, Some(bodyField, _))
+                 (_, capacityCase, Some(capacityField, capacityType))
+                 (_, panicCase, Some(panicField, _)) ],
+          Some [ (_, slotsCase, true); (_, tooLargeCase, true) ] ->
+            Some
+                { ConfigType = configType
+                  ConfigRepresentationType = representationType
+                  ConfigRepresentationField = representationField
+                  WorkerCountField = workers
+                  QueueCapacityField = queue
+                  FrameCapacityField = frameCapacity
+                  FrameBytesField = frameBytes
+                  RunErrorType = runErrorType
+                  StartErrorCase = startCase
+                  StartErrorField = startField
+                  BodyErrorCase = bodyCase
+                  BodyErrorField = bodyField
+                  CapacityErrorCase = capacityCase
+                  CapacityErrorField = capacityField
+                  PanicErrorCase = panicCase
+                  PanicErrorField = panicField
+                  CapacityErrorType = capacityType
+                  FrameSlotsExhaustedCase = slotsCase
+                  FrameTooLargeCase = tooLargeCase }
+        | _ -> None
+
+[<RequireQualifiedAccess>]
+module AuthenticatedProtocolIdentity =
+    let private owners =
+        [ FromProtocol, "Buk.Std.Kernel", "Std.Kernel", "From"
+          IteratorProtocol, "Buk.Std.Kernel", "Std.Kernel", "Iterator"
+          DischargeProtocol, "Buk.Std.Memory", "Std.Memory", "Discharge" ]
+
+    let tryLocal package moduleName name =
+        owners
+        |> List.tryPick (fun (identity, expectedPackage, expectedModule, expectedName) ->
+            if package = expectedPackage && moduleName = expectedModule && name = expectedName then
+                Some identity
+            else
+                None)
+
+    let tryStableKey key =
+        owners
+        |> List.tryPick (fun (identity, package, moduleName, name) ->
+            if key = $"{package}/{moduleName}/interface/{name}" then
+                Some identity
+            else
+                None)
+
+    let all = owners |> List.map (fun (identity, _, _, _) -> identity)
+
+    let stableKey identity =
+        owners
+        |> List.pick (fun (candidate, package, moduleName, name) ->
+            if candidate = identity then
+                Some $"{package}/{moduleName}/interface/{name}"
+            else
+                None)

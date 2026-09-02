@@ -247,6 +247,7 @@ type BindingKind =
 
 type StatementSyntax =
     | BindingStatement of BindingKind * Token option * TypeSyntax option * ExpressionSyntax * TextRange
+    | TupleBindingStatement of BindingKind * Token list * ExpressionSyntax * TextRange
     | AssignmentStatement of Token * ExpressionSyntax * TextRange
     | FieldAssignmentStatement of ExpressionSyntax * ExpressionSyntax * TextRange
     | ExpressionStatement of ExpressionSyntax * TextRange
@@ -660,6 +661,9 @@ module Parser =
         let interfaces = ResizeArray<InterfaceSyntax>()
         let conformances = ResizeArray<ConformanceSyntax>()
         let mutable position = 0
+        let maxNestingDepth = 128
+        let mutable nestingDepth = 0
+        let mutable nestingReported = false
 
         let current () =
             tokens[Math.Min(position, tokens.Length - 1)]
@@ -692,6 +696,51 @@ module Parser =
 
         let rangeFrom start =
             TextRange.create start (Math.Max(0, TextRange.finish (previous ()).Range - start))
+
+        let reportNesting () =
+            if not nestingReported then
+                diagnostics.Add
+                    { Id = "SYN188"
+                      Range = (current ()).Range
+                      Message = $"syntax nesting exceeds the admitted depth of {maxNestingDepth}" }
+
+                nestingReported <- true
+
+        let enterNesting () =
+            if nestingDepth >= maxNestingDepth then
+                reportNesting ()
+                false
+            else
+                nestingDepth <- nestingDepth + 1
+                true
+
+        let leaveNesting () = nestingDepth <- nestingDepth - 1
+
+        let admitConstructedDepth depth =
+            if depth >= maxNestingDepth then
+                reportNesting ()
+                false
+            else
+                true
+
+        let recoverUntil boundaries =
+            while not (at EndOfFile) && not (boundaries |> Set.contains (current ()).Kind) do
+                advance () |> ignore
+
+        let recoverBlock () =
+            let mutable depth = 0
+            let mutable finished = false
+
+            while not finished && not (at EndOfFile) do
+                match (current ()).Kind with
+                | LeftBrace ->
+                    depth <- depth + 1
+                    advance () |> ignore
+                | RightBrace ->
+                    advance () |> ignore
+
+                    if depth <= 1 then finished <- true else depth <- depth - 1
+                | _ -> advance () |> ignore
 
         let parseBracketItems () =
             let items = ResizeArray<BracketItemSyntax>()
@@ -832,6 +881,24 @@ module Parser =
             | value -> value, []
 
         let rec parseType () =
+            if enterNesting () then
+                try
+                    parseTypeCore ()
+                finally
+                    leaveNesting ()
+            else
+                let range = (current ()).Range
+
+                recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
+
+                { Boundary = NamedTypeSyntax
+                  Name = None
+                  Arguments = []
+                  Associated = None
+                  FixedArray = None
+                  Range = range }
+
+        and parseTypeCore () =
             let start = (current ()).Range.Start
 
             if at LeftBracket then
@@ -1112,12 +1179,18 @@ module Parser =
         and parseComparison () =
             let mutable left = parseSum ()
             let mutable running = true
+            let mutable depth = 0
 
             while running do
                 if at IsKeyword then
-                    let start = expressionStart left in
-                    advance () |> ignore
-                    left <- IsExpression(left, parsePattern (), rangeFrom start)
+                    if admitConstructedDepth depth then
+                        depth <- depth + 1
+                        let start = expressionStart left in
+                        advance () |> ignore
+                        left <- IsExpression(left, parsePattern (), rangeFrom start)
+                    else
+                        recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
+                        running <- false
                 else
                     let operator =
                         match (current ()).Kind with
@@ -1130,10 +1203,14 @@ module Parser =
                         | _ -> None
 
                     match operator with
-                    | Some operator ->
+                    | Some operator when admitConstructedDepth depth ->
+                        depth <- depth + 1
                         let start = expressionStart left in
                         advance () |> ignore
                         left <- BinaryExpression(left, operator, parseSum (), rangeFrom start)
+                    | Some _ ->
+                        recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
+                        running <- false
                     | None -> running <- false
 
             left
@@ -1141,10 +1218,12 @@ module Parser =
         and parseSum () =
             let mutable left = parseProduct ()
             let mutable running = true
+            let mutable depth = 0
 
             while running do
                 match (current ()).Kind with
-                | (Plus | Minus) as kind ->
+                | (Plus | Minus) as kind when admitConstructedDepth depth ->
+                    depth <- depth + 1
                     let start = expressionStart left
                     advance () |> ignore
 
@@ -1155,6 +1234,10 @@ module Parser =
                             parseProduct (),
                             rangeFrom start
                         )
+                | Plus
+                | Minus ->
+                    recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
+                    running <- false
                 | _ -> running <- false
 
             left
@@ -1162,6 +1245,7 @@ module Parser =
         and parseProduct () =
             let mutable left = parseUnary ()
             let mutable running = true
+            let mutable depth = 0
 
             while running do
                 let operator =
@@ -1172,15 +1256,31 @@ module Parser =
                     | _ -> None
 
                 match operator with
-                | Some operator ->
+                | Some operator when admitConstructedDepth depth ->
+                    depth <- depth + 1
                     let start = expressionStart left in
                     advance () |> ignore
                     left <- BinaryExpression(left, operator, parseUnary (), rangeFrom start)
+                | Some _ ->
+                    recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
+                    running <- false
                 | None -> running <- false
 
             left
 
         and parseUnary () =
+            if enterNesting () then
+                try
+                    parseUnaryCore ()
+                finally
+                    leaveNesting ()
+            else
+                let range = (current ()).Range
+
+                recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
+                InvalidExpression range
+
+        and parseUnaryCore () =
             if at FailKeyword || at AttemptKeyword || at TryKeyword || at AwaitKeyword then
                 let token = advance ()
 
@@ -1209,6 +1309,18 @@ module Parser =
                 parsePrimary ()
 
         and parsePattern () =
+            if enterNesting () then
+                try
+                    parsePatternCore ()
+                finally
+                    leaveNesting ()
+            else
+                let range = (current ()).Range
+
+                recoverUntil (Set.ofList [ FatArrow; Comma; RightParen; RightBrace ])
+                WildcardPattern range
+
+        and parsePatternCore () =
             let start = (current ()).Range.Start
 
             let payload () =
@@ -1338,12 +1450,21 @@ module Parser =
         and parsePrimary () =
             let mutable value = parseAtom ()
             let mutable running = true
+            let mutable depth = 0
 
             while running do
-                if at LeftBracket then
+                if
+                    (at LeftBracket || at LeftParen || at Dot || at LeftBrace)
+                    && not (admitConstructedDepth depth)
+                then
+                    recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
+                    running <- false
+                elif at LeftBracket then
+                    depth <- depth + 1
                     let start = expressionStart value
                     value <- BracketExpression(value, parseBracketItems (), rangeFrom start)
                 elif at LeftParen then
+                    depth <- depth + 1
                     let start = expressionStart value
                     advance () |> ignore
                     let arguments = ResizeArray<ExpressionSyntax>()
@@ -1373,6 +1494,7 @@ module Parser =
                     expect "SYN017" RightParen "expected ')' after arguments" |> ignore
                     value <- CallExpression(value, arguments |> Seq.toList, rangeFrom start)
                 elif at Dot then
+                    depth <- depth + 1
                     let start = expressionStart value
                     advance () |> ignore
 
@@ -1392,6 +1514,7 @@ module Parser =
                     match value with
                     | NameExpression _
                     | BracketExpression(NameExpression _, _, _) ->
+                        depth <- depth + 1
                         let start = expressionStart value
                         advance () |> ignore
                         let fields = ResizeArray<Token option * ExpressionSyntax>()
@@ -1589,6 +1712,16 @@ module Parser =
                 InvalidExpression token.Range
 
         let rec parseBlock () =
+            if enterNesting () then
+                try
+                    parseBlockCore ()
+                finally
+                    leaveNesting ()
+            else
+                recoverBlock ()
+                []
+
+        and parseBlockCore () =
             let statements = ResizeArray<StatementSyntax>()
             expect "SYN010" LeftBrace "expected '{'" |> ignore
 
@@ -1614,19 +1747,41 @@ module Parser =
                     else
                         Mutable
 
-                let name = expect "SYN020" Identifier "expected binding name"
+                if at LeftParen then
+                    advance () |> ignore
+                    let names = ResizeArray<Token>()
 
-                let annotation =
-                    if at Colon then
-                        advance () |> ignore
-                        Some(parseType ())
-                    else
-                        None
+                    while not (at RightParen) && not (at EndOfFile) do
+                        expect "SYN020" Identifier "expected tuple binding name"
+                        |> Option.iter names.Add
 
-                expect "SYN021" Equal "expected '=' in binding" |> ignore
-                let value = parseExpression ()
-                expect "SYN013" Semicolon "expected ';' after binding" |> ignore
-                BindingStatement(kind, name, annotation, value, rangeFrom start)
+                        if at Comma then
+                            advance () |> ignore
+                        elif not (at RightParen) then
+                            diagnostics.Add
+                                { Id = "SYN187"
+                                  Range = (current ()).Range
+                                  Message = "expected ',' in tuple binding" }
+
+                    expect "SYN018" RightParen "expected ')' after tuple binding" |> ignore
+                    expect "SYN021" Equal "expected '=' in binding" |> ignore
+                    let value = parseExpression ()
+                    expect "SYN013" Semicolon "expected ';' after binding" |> ignore
+                    TupleBindingStatement(kind, names |> Seq.toList, value, rangeFrom start)
+                else
+                    let name = expect "SYN020" Identifier "expected binding name"
+
+                    let annotation =
+                        if at Colon then
+                            advance () |> ignore
+                            Some(parseType ())
+                        else
+                            None
+
+                    expect "SYN021" Equal "expected '=' in binding" |> ignore
+                    let value = parseExpression ()
+                    expect "SYN013" Semicolon "expected ';' after binding" |> ignore
+                    BindingStatement(kind, name, annotation, value, rangeFrom start)
             | ReturnKeyword ->
                 advance () |> ignore
                 let value = if at Semicolon then None else Some(parseExpression ())

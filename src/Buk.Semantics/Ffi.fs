@@ -1,6 +1,7 @@
 namespace Buk.Semantics
 
 open System
+open Buk.Base
 open Buk.Project
 
 type CScalar =
@@ -64,6 +65,7 @@ type CAbiClassification =
 
 type UnsafeCategory =
     | FfiCall
+    | UnsafeCall
     | RawPointerDeref
     | RawPointerArithmetic
     | PointerReinterpret
@@ -80,14 +82,46 @@ type UnsafeCategory =
     | AssumeAlignment
     | UncheckedSimdIndex
 
+type UnsafeSiteId =
+    private | UnsafeSiteId of moduleName: string * declarationName: string * category: UnsafeCategory * range: TextRange
+
+[<RequireQualifiedAccess>]
+module UnsafeSiteId =
+    let create moduleName declarationName category range =
+        UnsafeSiteId(moduleName, declarationName, category, range)
+
+    let moduleName (UnsafeSiteId(moduleName, _, _, _)) = moduleName
+    let declarationName (UnsafeSiteId(_, declarationName, _, _)) = declarationName
+    let category (UnsafeSiteId(_, _, category, _)) = category
+    let range (UnsafeSiteId(_, _, _, range)) = range
+
+    let matches moduleName declarationName category range site =
+        site = UnsafeSiteId(moduleName, declarationName, category, range)
+
+type UnsafeProofClass =
+    | ProvenanceProof
+    | AlignmentProof
+    | ExtentProof
+    | InitializationProof
+
+type UnsafeReconstructionEvidence =
+    { Site: UnsafeSiteId
+      Reason: string
+      AssertedProofClasses: Set<UnsafeProofClass> }
+
 type UnsafeReason = private UnsafeReason of string
 
 type RawFfiAuthority = private RawFfiAuthority of package: string * modules: Set<string> * receipt: string
 
+type CanonicalStdAuthority =
+    private
+        { Package: string
+          Semantics: Set<string>
+          Receipt: string }
+
 type TrustedPrimitive =
     | TrustedSuspendExecution
-    | TrustedDriveExecution
-    | TrustedRuntimeHostRun
+    | TrustedRuntimeHostEntry
     | TrustedRuntimeScopeSpawn
     | TrustedMutexAcquire
     | TrustedMutexScopedAcquire
@@ -98,7 +132,6 @@ type TrustedPrimitive =
     | TrustedLockGuardRelease
     | TrustedNativeThreadSpawn
     | TrustedNativeThreadJoin
-    | TrustedNativeThreadScope
     | TrustedNativeThreadScopeSpawn
     | TrustedNativeThreadStartSupport
     | TrustedNativeThreadJoinSupport
@@ -107,8 +140,7 @@ type TrustedPrimitive =
 module TrustedPrimitive =
     let all =
         [ TrustedSuspendExecution, "suspend-execution"
-          TrustedDriveExecution, "drive-execution"
-          TrustedRuntimeHostRun, "runtime-host-run"
+          TrustedRuntimeHostEntry, "runtime-host-entry"
           TrustedRuntimeScopeSpawn, "runtime-scope-spawn"
           TrustedMutexAcquire, "mutex-acquire"
           TrustedMutexScopedAcquire, "mutex-scoped-acquire"
@@ -119,7 +151,6 @@ module TrustedPrimitive =
           TrustedLockGuardRelease, "lock-guard-release"
           TrustedNativeThreadSpawn, "thread-spawn"
           TrustedNativeThreadJoin, "thread-join"
-          TrustedNativeThreadScope, "thread-scope"
           TrustedNativeThreadScopeSpawn, "thread-scope-spawn"
           TrustedNativeThreadStartSupport, "native-thread-start-support"
           TrustedNativeThreadJoinSupport, "native-thread-join-support" ]
@@ -262,6 +293,7 @@ module Ffi =
     let unsafeCategoryName =
         function
         | FfiCall -> "ffi_call"
+        | UnsafeCall -> "unsafe_call"
         | RawPointerDeref -> "raw_pointer_deref"
         | RawPointerArithmetic -> "raw_pointer_arithmetic"
         | PointerReinterpret -> "pointer_reinterpret"
@@ -543,6 +575,28 @@ module Ffi =
 
     let authorizeModule package moduleName (RawFfiAuthority(owner, modules, _)) =
         owner = package && Set.contains moduleName modules
+
+    let grantCanonicalStd authenticated package semantics receipt =
+        if
+            authenticated
+            && not (Set.isEmpty semantics)
+            && not (String.IsNullOrWhiteSpace receipt)
+        then
+            Some
+                { Package = package
+                  Semantics = semantics
+                  Receipt = receipt }
+        else
+            None
+
+    let authorizeCanonicalStd package semantic authority =
+        authority.Package = package && Set.contains semantic authority.Semantics
+
+    let canonicalSemantics package authority =
+        if authority.Package = package then
+            Some authority.Semantics
+        else
+            None
 
     let trustedFunctionKey package moduleName functionName =
         $"{package}/{moduleName}/function/{functionName}"

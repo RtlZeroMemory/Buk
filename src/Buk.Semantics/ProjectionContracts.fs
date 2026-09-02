@@ -6,6 +6,10 @@ open System.Security.Cryptography
 open System.Text.RegularExpressions
 open Buk.Base
 
+[<RequireQualifiedAccess>]
+module ProjectionCohort =
+    let current = "buk-0.1|projection-8|generic-ir-4|relation-2|async-abi-1"
+
 type StableKey = private StableKey of string
 
 [<RequireQualifiedAccess>]
@@ -122,6 +126,7 @@ type InterfaceMethodContract =
       NoPanic: bool
       NoTrap: bool
       Execution: ExecutionContract
+      EntersRuntimeHost: bool
       Relations: ContentHash list
       Accesses: BoundaryAccess list
       RelationApplications: RelationApplicationContract list }
@@ -154,6 +159,7 @@ type FunctionContract =
       MayTrap: bool
       ActualExecution: ExecutionContract
       Execution: ExecutionContract
+      EntersRuntimeHost: bool
       CExported: bool
       Ffi: ImportedFfiBoundary option
       UnsafeCallerObligation: bool
@@ -246,7 +252,9 @@ type GenericDefinition =
       MayTrap: bool
       ActualExecution: ExecutionContract
       Execution: ExecutionContract
+      EntersRuntimeHost: bool
       Relations: ContentHash list
+      Accesses: BoundaryAccess list
       LockOrder: LockOrderSummary
       TakeFailureDispositions: (int * TakeFailureDispositionContract list) list
       Body: GenericHirNode list }
@@ -278,7 +286,9 @@ type TargetOverlay =
     { Hash: ContentHash
       Triple: string
       PointerBits: int
-      Layouts: (StableKey * LayoutContract) list }
+      Layouts: (StableKey * LayoutContract) list
+      AsyncAbis: (string * string) list
+      AsyncAbiAnchors: string list }
 
 type ToolingCompanion =
     { Hash: ContentHash

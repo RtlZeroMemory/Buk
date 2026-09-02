@@ -3,6 +3,10 @@
     <ProjectReference Include="..\Buk.Semantics\Buk.Semantics.fsproj" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Buk.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="MirDisjointness.fs" />
     <Compile Include="Relations.fs" />
     <Compile Include="MirModel.fs" />
     <Compile Include="Provenance.fs" />

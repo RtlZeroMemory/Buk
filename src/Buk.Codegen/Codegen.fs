@@ -8,257 +8,24 @@ open Buk.Project
 open Buk.Mir
 open Buk.Semantics
 
-type PlannedField =
-    { FieldId: FieldId
-      ElementIndex: uint32
-      Offset: int }
-
-type PlannedCase =
-    { CaseId: CaseId
-      Tag: int32
-      Fields: PlannedField list }
-
-type PlannedTypeRepresentation =
-    | PlannedAggregate
-    | PlannedPackedAggregate
-    | PlannedCUnion of alignmentCarrier: TypeId * trailingBytes: uint64
-    | PlannedFixedArray of TypeId * uint64
-    | PlannedAddress of TypeId
-    | PlannedAddressCount of TypeId
-    | PlannedBoxOwner
-    | PlannedListOwner
-    | PlannedErasedInterface
-    | PlannedCallable
-
-type PlannedTypeLayout =
-    { TypeId: TypeId
-      Representation: PlannedTypeRepresentation
-      Size: int
-      Alignment: int
-      Elements: TypeId list
-      TagElementIndex: uint32 option
-      TagOffset: int option
-      Fields: PlannedField list
-      Cases: PlannedCase list }
-
-type CapturedCapabilityLayout =
-    { TypeId: TypeId
-      Size: int
-      Alignment: int
-      ProviderWordIndex: uint32
-      ContextWordIndex: uint32 }
-
-type StorageOwnerLayout =
-    { TypeId: TypeId
-      FieldPath: uint32 list
-      BackingPointerIndex: uint32
-      CountIndex: uint32 option
-      CapacityIndex: uint32 option
-      ProviderWordIndex: uint32
-      ContextWordIndex: uint32
-      DischargeWordIndex: uint32 option
-      CursorIndex: uint32 option }
-
-type SystemAllocatorPlan =
-    { ProviderWord: uint64
-      Library: string
-      GetProcessHeapSymbol: string
-      AllocateSymbol: string
-      ResizeSymbol: string
-      FreeSymbol: string }
-
-type SharedControlBlockPlan =
-    { PayloadType: TypeId
-      Size: int
-      Alignment: int
-      StrongCountIndex: uint32
-      WeakCountIndex: uint32
-      ProviderWordIndex: uint32
-      ContextWordIndex: uint32
-      PayloadIndex: uint32 }
-
-type NativeThreadOutcomePlan =
-    { OutcomeType: TypeId
-      CompletedCase: CaseId
-      CompletedValueField: FieldId
-      FailedCase: CaseId
-      FailedErrorField: FieldId
-      PanickedCase: CaseId
-      PanickedReportField: FieldId }
-
-type NativeThreadHandlePlan =
-    { HandleType: TypeId
-      HandleStorageField: FieldId
-      StorageType: TypeId
-      NativeField: FieldId
-      StateField: FieldId
-      Outcome: NativeThreadOutcomePlan }
-
-type NativeThreadSpawnPlan =
-    { SpawnType: TypeId
-      WorkType: TypeId
-      StartedCase: CaseId
-      StartedHandleField: FieldId
-      NotStartedCase: CaseId
-      NotStartedFailureField: FieldId
-      FailureType: TypeId
-      FailureWorkField: FieldId
-      FailureErrorField: FieldId
-      HandleType: TypeId }
-
-type NativeThreadScopeSpawnPlan =
-    { ScopeType: TypeId
-      ScopeCapacityField: FieldId
-      ScopeAcceptedField: FieldId
-      SpawnType: TypeId
-      WorkType: TypeId
-      StartedCase: CaseId
-      StartedHandleField: FieldId
-      CapacityCase: CaseId
-      CapacityWorkField: FieldId
-      HandleType: TypeId }
-
-type NativeThreadRuntimePlan =
-    { StartFunctionId: FunctionId
-      JoinFunctionId: FunctionId
-      NativeHandleType: TypeId
-      StartResultType: TypeId
-      StartedCase: CaseId
-      StartedHandleField: FieldId
-      FailedCase: CaseId
-      FailedErrorField: FieldId
-      Handles: Map<TypeId, NativeThreadHandlePlan>
-      Spawns: Map<TypeId, NativeThreadSpawnPlan>
-      ScopeSpawns: Map<TypeId, NativeThreadScopeSpawnPlan> }
-
-type private RuntimeLinkFunction =
-    { Role: RuntimeLinkRole
-      FunctionId: FunctionId
-      OwnerTypeId: TypeId option
-      IsCleanup: bool
-      HasReceiver: bool
-      UnsafeCallerObligation: bool
-      CompilerPrimitive: CompilerPrimitive option
-      ConcurrencyPrimitive: ConcurrencyPrimitive option
-      Ffi: bool
-      ParameterRoles: ParameterRole list
-      ParameterModes: PassingMode list
-      ParameterTypes: TypeId list
-      ResultType: TypeId
-      FailureType: TypeId option
-      Execution: ExecutionKind }
-
-type private NativeThreadUse =
-    | NativeSpawnUse of spawnType: TypeId * workType: TypeId * resultType: TypeId * failureType: TypeId option
-    | NativeJoinUse of handleType: TypeId * outcomeType: TypeId * cleanupJoin: bool
-    | NativeScopeSpawnUse of
-        scopeType: TypeId *
-        spawnType: TypeId *
-        workType: TypeId *
-        resultType: TypeId *
-        failureType: TypeId option
-    | InvalidNativeThreadUse
-
-type LayoutPlan =
-    { TypeName: string
-      Size: int
-      Alignment: int
-      Target: TargetIdentity
-      CapturedCapabilities: CapturedCapabilityLayout list
-      StorageOwners: StorageOwnerLayout list
-      SharedControlBlocks: SharedControlBlockPlan list
-      SystemAllocator: SystemAllocatorPlan
-      Types: PlannedTypeLayout list }
-
-type AbiPlan =
-    { Symbol: string
-      ReturnType: string
-      CallingConvention: string
-      PanicExitCode: int32
-      NativeThread: NativeThreadRuntimePlan option
-      FunctionExits: PlannedFunctionExit list
-      ForeignFunctions: PlannedForeignFunction list
-      Target: TargetIdentity }
-
-and PlannedFunctionExit =
-    { FunctionId: FunctionId
-      SuccessType: TypeId
-      FailureType: TypeId option
-      MayPanic: bool
-      TagBits: int
-      SuccessTag: byte
-      FailureTag: byte option
-      PanicTag: byte option }
-
-and PlannedForeignFunction =
-    { FunctionId: FunctionId
-      Symbol: string
-      Convention: CCallingConvention
-      NativeDependency: string option
-      Parameters: CAbiClassification list
-      Return: CAbiClassification }
-
-type CodegenUnit =
-    { ModuleName: string
-      Mir: VerifiedCodegenReady
-      Builtins: BuiltinTypes
-      CExports: Map<FunctionId, string>
-      Layout: LayoutPlan
-      Abi: AbiPlan }
-
-type NativeInputKind =
-    | SystemLibrary
-    | StaticArchive
-    | ImportLibrary
-    | DynamicLibrary
-    | ObjectFile
-    | AppleFramework
-
-type NativeLinkInput =
-    { Dependency: string
-      Id: string
-      Kind: NativeInputKind
-      Path: string option
-      SdkName: string option
-      Identity: ContentHash }
-
-type NativeLinkItem =
-    | NativeInput of string
-    | NativeGroup of string list
-    | NativeWholeArchive of string
-
-type RuntimePayload =
-    { Id: string
-      SourcePath: string
-      Destination: string
-      Loader: string
-      Identity: ContentHash }
-
-type RuntimePackagePlan = { Payloads: RuntimePayload list }
-
-type LinkPlan =
-    { Target: TargetIdentity
-      LinkerPath: string
-      ObjectPaths: string list
-      OutputPath: string
-      EntrySymbol: string
-      NativeInputs: NativeLinkInput list
-      NativeOrder: NativeLinkItem list
-      Runtime: RuntimePackagePlan
-      SystemLibraryPaths: string list
-      SystemLibraryHashes: ContentHash list
-      Arguments: string list }
-
-type VerifiedLinkPlan = private VerifiedLinkPlan of LinkPlan
-
 [<RequireQualifiedAccess>]
 module Abi =
     let private alignUp value alignment =
-        ((value + alignment - 1) / alignment) * alignment
+        let aligned =
+            ((int64 value + int64 alignment - 1L) / int64 alignment) * int64 alignment
 
-    let private cScalarSizeAndAlignment target scalar =
-        Ffi.scalarLayout target scalar
-        |> Result.map (fun layout -> layout.CSize, layout.CAlignment)
+        if aligned > int64 Int32.MaxValue then
+            Error "ABI008 aggregate layout exceeds the admitted target layout range"
+        else
+            Ok(int aligned)
+
+    let private addSize left right =
+        let total = int64 left + int64 right
+
+        if total > int64 Int32.MaxValue then
+            Error "ABI008 aggregate layout exceeds the admitted target layout range"
+        else
+            Ok(int total)
 
     let private layoutTypes target builtins (mir: UncheckedMir) : Result<PlannedTypeLayout list, string> =
         let symbolicTypes =
@@ -269,92 +36,48 @@ module Abi =
                    |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
             )
 
-        let mutable symbolicChanged = true
+        let symbolicDependents = Dictionary<TypeId, ResizeArray<TypeId>>()
 
-        while symbolicChanged do
-            symbolicChanged <- false
+        let addSymbolicDependent source dependent =
+            match symbolicDependents.TryGetValue source with
+            | true, values -> values.Add dependent
+            | false, _ -> symbolicDependents[source] <- ResizeArray([ dependent ])
 
-            for application in mir.TypeApplications do
-                if application.Arguments |> List.exists symbolicTypes.Contains then
-                    symbolicChanged <- symbolicTypes.Add application.TypeId || symbolicChanged
+        for application in mir.TypeApplications do
+            application.Arguments
+            |> List.distinct
+            |> List.iter (fun argument -> addSymbolicDependent argument application.TypeId)
 
-            for array in mir.FixedArrays do
-                if symbolicTypes.Contains array.ElementTypeId then
-                    symbolicChanged <- symbolicTypes.Add array.TypeId || symbolicChanged
+        for array in mir.FixedArrays do
+            addSymbolicDependent array.ElementTypeId array.TypeId
+
+        let symbolicWork = Queue<TypeId>(symbolicTypes)
+
+        while symbolicWork.Count > 0 do
+            match symbolicDependents.TryGetValue(symbolicWork.Dequeue()) with
+            | true, dependents ->
+                for dependent in dependents do
+                    if symbolicTypes.Add dependent then
+                        symbolicWork.Enqueue dependent
+            | false, _ -> ()
 
         let concreteFixedArrays =
             mir.FixedArrays
             |> List.filter (fun array -> not (symbolicTypes.Contains array.TypeId))
 
-        let definitions =
-            mir.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
-
-        let fixedArrays =
-            concreteFixedArrays |> List.map (fun value -> value.TypeId, value) |> Map.ofList
-
         let layouts = Dictionary<TypeId, PlannedTypeLayout>()
         let visiting = HashSet<TypeId>()
 
-        let rec sizeAndAlignment (typeId: TypeId) : Result<int * int, string> =
-            if typeId = builtins.I32 then
-                Ok(4, 4)
-            elif typeId = builtins.I64 then
-                Ok(8, 8)
-            elif typeId = builtins.U8 then
-                Ok(1, 1)
-            elif typeId = builtins.U16 then
-                Ok(2, 2)
-            elif typeId = builtins.U32 then
-                Ok(4, 4)
-            elif typeId = builtins.USize then
-                Ok(8, 8)
-            elif typeId = builtins.Bool then
-                Ok(1, 1)
-            elif typeId = builtins.Unit then
-                Ok(0, 1)
-            elif typeId = builtins.StringView then
-                Ok(16, 8)
-            elif typeId = builtins.Allocator then
-                Ok(16, 8)
-            elif typeId = builtins.AllocError then
-                Ok(4, 4)
-            elif
-                typeId = builtins.CChar
-                || typeId = builtins.CSChar
-                || typeId = builtins.CUChar
-                || typeId = builtins.CBool
-            then
-                Ok(1, 1)
-            elif typeId = builtins.CShort || typeId = builtins.CUShort then
-                Ok(2, 2)
-            elif typeId = builtins.CInt || typeId = builtins.CUInt || typeId = builtins.CFloat then
-                Ok(4, 4)
-            elif typeId = builtins.CLong then
-                cScalarSizeAndAlignment target CScalar.CLong
-            elif typeId = builtins.CULong then
-                cScalarSizeAndAlignment target CScalar.CULong
-            elif typeId = builtins.CWChar then
-                cScalarSizeAndAlignment target CScalar.CWChar
-            elif
-                typeId = builtins.CLongLong
-                || typeId = builtins.CULongLong
-                || typeId = builtins.CSize
-                || typeId = builtins.CSSize
-                || typeId = builtins.CDouble
-            then
-                Ok(8, 8)
-            elif typeId = builtins.CVoid then
-                Ok(0, 1)
-            elif layouts.ContainsKey typeId then
-                let value = layouts[typeId]
-                Ok(value.Size, value.Alignment)
-            else
-                match Map.tryFind typeId definitions, Map.tryFind typeId fixedArrays with
-                | None, Some array -> planFixedArray array |> Result.map (fun value -> value.Size, value.Alignment)
-                | None, None -> Error "ABI002 layout references an unknown type"
-                | Some definition, _ -> plan definition |> Result.map (fun value -> value.Size, value.Alignment)
+        let sizeAndAlignment (typeId: TypeId) : Result<int * int, string> =
+            ValueLayout.tryBuiltin target builtins typeId
+            |> Result.bind (function
+                | Some layout -> Ok layout
+                | None when layouts.ContainsKey typeId ->
+                    let value = layouts[typeId]
+                    Ok(value.Size, value.Alignment)
+                | None -> Error "ABI002 layout references an unknown type")
 
-        and planFixedArray (array: MirFixedArray) : Result<PlannedTypeLayout, string> =
+        let planFixedArray (array: MirFixedArray) : Result<PlannedTypeLayout, string> =
             if layouts.ContainsKey array.TypeId then
                 Ok layouts[array.TypeId]
             elif not (visiting.Add array.TypeId) then
@@ -365,12 +88,14 @@ module Abi =
                     visiting.Remove array.TypeId |> ignore
                     Error error
                 | Ok(elementSize, alignment) ->
-                    let stride = alignUp elementSize alignment
-
-                    if stride <> 0 && array.Length > uint64 Int32.MaxValue / uint64 stride then
+                    match alignUp elementSize alignment with
+                    | Error error ->
+                        visiting.Remove array.TypeId |> ignore
+                        Error error
+                    | Ok stride when stride <> 0 && array.Length > uint64 Int32.MaxValue / uint64 stride ->
                         visiting.Remove array.TypeId |> ignore
                         Error "ABI008 fixed-array layout exceeds the admitted target layout range"
-                    else
+                    | Ok stride ->
                         let layout =
                             { TypeId = array.TypeId
                               Representation = PlannedFixedArray(array.ElementTypeId, array.Length)
@@ -386,7 +111,7 @@ module Abi =
                         visiting.Remove array.TypeId |> ignore
                         Ok layout
 
-        and plan (definition: MirTypeDefinition) : Result<PlannedTypeLayout, string> =
+        let plan (definition: MirTypeDefinition) : Result<PlannedTypeLayout, string> =
             if layouts.ContainsKey definition.TypeId then
                 Ok layouts[definition.TypeId]
             elif not (visiting.Add definition.TypeId) then
@@ -400,6 +125,7 @@ module Abi =
                     | MirEnum -> [ builtins.I32 ]
                     | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
                     | MirOpaque representation -> [ representation ]
+                    | MirSmallListIterator owner -> [ owner ]
                     | MirAtomic payload -> [ payload ]
                     | MirSmallList(_, storage, _) -> [ storage; builtins.USize; builtins.USize ]
                     | MirErasedInterface _ -> []
@@ -506,14 +232,18 @@ module Abi =
                             |> List.max
                             |> fun value -> alignUp value alignment
 
-                        if
+                        match size with
+                        | Error error ->
+                            visiting.Remove definition.TypeId |> ignore
+                            Error error
+                        | Ok _ when
                             packing.IsSome
                             && packing.Value <> 1
                             && values |> List.exists (fun (_, _, a) -> a > packing.Value)
-                        then
+                            ->
                             visiting.Remove definition.TypeId |> ignore
                             Error "ABI010 selected C packing is not implemented by the LLVM target owner"
-                        else
+                        | Ok size ->
                             let fields =
                                 members
                                 |> List.map (fun field ->
@@ -561,77 +291,87 @@ module Abi =
                                     | Some(PackedCRepresentation packing) -> min packing naturalAlignment
                                     | _ -> naturalAlignment
 
-                                offset <- alignUp offset elementAlignment
-                                offsets.Add offset
-                                offset <- offset + size
-                                alignment <- max alignment elementAlignment
+                                match alignUp offset elementAlignment with
+                                | Error value -> problem <- Some value
+                                | Ok aligned ->
+                                    match addSize aligned size with
+                                    | Error value -> problem <- Some value
+                                    | Ok next ->
+                                        offsets.Add aligned
+                                        offset <- next
+                                        alignment <- max alignment elementAlignment
 
                     match problem with
                     | Some value ->
                         visiting.Remove definition.TypeId |> ignore
                         Error value
                     | None ->
-                        let fields =
-                            definition.Fields
-                            |> List.mapi (fun index field ->
-                                { FieldId = field.FieldId
-                                  ElementIndex = uint32 index
-                                  Offset = offsets[index] })
-
-                        let mutable elementIndex = 1
-
-                        let cases =
-                            definition.Cases
-                            |> List.mapi (fun tag case ->
-                                let caseFields =
-                                    case.Fields
-                                    |> List.map (fun field ->
-                                        let index = elementIndex
-                                        elementIndex <- elementIndex + 1
-
-                                        { FieldId = field.FieldId
-                                          ElementIndex = uint32 index
-                                          Offset = offsets[index] })
-
-                                { CaseId = case.CaseId
-                                  Tag = int32 tag
-                                  Fields = caseFields })
-
-                        let packed =
-                            match definition.Representation with
-                            | Some(PackedCRepresentation packing) ->
-                                packing = 1
-                                && elements
-                                   |> List.exists (fun element ->
-                                       sizeAndAlignment element |> Result.exists (fun (_, a) -> a > 1))
-                            | _ -> false
-
-                        let unsupportedPacking =
-                            match definition.Representation with
-                            | Some(PackedCRepresentation packing) when packing <> 1 ->
-                                elements
-                                |> List.exists (fun element ->
-                                    sizeAndAlignment element |> Result.exists (fun (_, a) -> a > packing))
-                            | _ -> false
-
-                        if unsupportedPacking then
+                        match alignUp offset alignment with
+                        | Error value ->
                             visiting.Remove definition.TypeId |> ignore
-                            Error "ABI010 selected C packing is not implemented by the LLVM target owner"
-                        else
-                            let value: PlannedTypeLayout =
-                                { TypeId = definition.TypeId
-                                  Representation = if packed then PlannedPackedAggregate else PlannedAggregate
-                                  Size = alignUp offset alignment
-                                  Alignment = alignment
-                                  Elements = elements
-                                  TagElementIndex = if definition.Cases.IsEmpty then None else Some 0u
-                                  TagOffset = if definition.Cases.IsEmpty then None else Some offsets[0]
-                                  Fields = fields
-                                  Cases = cases }
+                            Error value
+                        | Ok finalSize ->
+                            let fields =
+                                definition.Fields
+                                |> List.mapi (fun index field ->
+                                    { FieldId = field.FieldId
+                                      ElementIndex = uint32 index
+                                      Offset = offsets[index] })
 
-                            visiting.Remove definition.TypeId |> ignore
-                            layouts.Add(definition.TypeId, value)
-                            Ok value
+                            let mutable elementIndex = 1
+
+                            let cases =
+                                definition.Cases
+                                |> List.mapi (fun tag case ->
+                                    let caseFields =
+                                        case.Fields
+                                        |> List.map (fun field ->
+                                            let index = elementIndex
+                                            elementIndex <- elementIndex + 1
+
+                                            { FieldId = field.FieldId
+                                              ElementIndex = uint32 index
+                                              Offset = offsets[index] })
+
+                                    { CaseId = case.CaseId
+                                      Tag = int32 tag
+                                      Fields = caseFields })
+
+                            let packed =
+                                match definition.Representation with
+                                | Some(PackedCRepresentation packing) ->
+                                    packing = 1
+                                    && elements
+                                       |> List.exists (fun element ->
+                                           sizeAndAlignment element |> Result.exists (fun (_, a) -> a > 1))
+                                | _ -> false
+
+                            let unsupportedPacking =
+                                match definition.Representation with
+                                | Some(PackedCRepresentation packing) when packing <> 1 ->
+                                    elements
+                                    |> List.exists (fun element ->
+                                        sizeAndAlignment element |> Result.exists (fun (_, a) -> a > packing))
+                                | _ -> false
+
+                            if unsupportedPacking then
+                                visiting.Remove definition.TypeId |> ignore
+                                Error "ABI010 selected C packing is not implemented by the LLVM target owner"
+                            else
+                                let value: PlannedTypeLayout =
+                                    { TypeId = definition.TypeId
+                                      Representation = if packed then PlannedPackedAggregate else PlannedAggregate
+                                      Size = finalSize
+                                      Alignment = alignment
+                                      Elements = elements
+                                      TagElementIndex = if definition.Cases.IsEmpty then None else Some 0u
+                                      TagOffset = if definition.Cases.IsEmpty then None else Some offsets[0]
+                                      Fields = fields
+                                      Cases = cases }
+
+                                visiting.Remove definition.TypeId |> ignore
+                                layouts.Add(definition.TypeId, value)
+                                Ok value
 
         let items =
             (mir.Types
@@ -650,6 +390,7 @@ module Abi =
                 | MirEnum -> [ builtins.I32 ]
                 | MirUnion -> builtins.I32 :: (definition.Cases |> List.collect _.Fields |> List.map _.Type)
                 | MirOpaque representation -> [ representation ]
+                | MirSmallListIterator owner -> [ owner ]
                 | MirAtomic payload -> [ payload ]
                 | MirSmallList(_, storage, _) -> [ storage; builtins.USize; builtins.USize ]
                 | MirFlagsEnum
@@ -717,45 +458,35 @@ module Abi =
             |> Result.map List.rev
 
     let private nativeThreadUses (body: UncheckedMir) =
-        let rec uses cleanupJoin (value: MirValue) =
-            let current =
+        let mutable work = 0
+
+        let uses cleanupJoin roots =
+            let pending = Stack<MirValue>()
+            let found = ResizeArray<NativeThreadUse>()
+            roots |> List.iter pending.Push
+
+            while pending.Count > 0 && work <= 1048576 do
+                work <- work + 1
+                let value = pending.Pop()
+
                 match value.Kind with
                 | MirUnary(MirThreadSpawn _, ({ Kind = MirClosedThunk(_, _, resultType, failureType, _) } as work)) ->
-                    [ NativeSpawnUse(value.Type, work.Type, resultType, failureType) ]
-                | MirUnary(MirThreadSpawn _, _) -> [ InvalidNativeThreadUse ]
-                | MirUnary(MirThreadJoin _, handle) -> [ NativeJoinUse(handle.Type, value.Type, cleanupJoin) ]
+                    found.Add(NativeSpawnUse(value.Type, work.Type, resultType, failureType))
+                | MirUnary(MirThreadSpawn _, _) -> found.Add InvalidNativeThreadUse
+                | MirUnary(MirThreadJoin _, handle) -> found.Add(NativeJoinUse(handle.Type, value.Type, cleanupJoin))
                 | MirBinary(scope,
                             MirThreadScopeSpawn _,
                             ({ Kind = MirClosedThunk(_, _, resultType, failureType, _) } as work)) ->
-                    [ NativeScopeSpawnUse(scope.Type, value.Type, work.Type, resultType, failureType) ]
-                | MirBinary(_, MirThreadScopeSpawn _, _) -> [ InvalidNativeThreadUse ]
-                | _ -> []
+                    found.Add(NativeScopeSpawnUse(scope.Type, value.Type, work.Type, resultType, failureType))
+                | MirBinary(_, MirThreadScopeSpawn _, _) -> found.Add InvalidNativeThreadUse
+                | _ -> ()
 
-            let many values =
-                values |> List.collect (uses cleanupJoin)
+                Pipeline.valueChildren value |> List.iter pending.Push
 
-            current
-            @ (match value.Kind with
-               | MirCall(_, values)
-               | MirInterfaceCall(_, _, _, values, _)
-               | MirAtomicOperation(_, values)
-               | MirFixedArrayValue values
-               | MirSumCase(_, _, values) -> many values
-               | MirCallableCall(callable, values) -> many (callable :: values)
-               | MirClosedThunk(_, captures, _, _, _)
-               | MirProduct(_, captures) -> captures |> List.map snd |> many
-               | MirTransfer(_, _, nested)
-               | MirPass(_, _, _, _, nested)
-               | MirOpaquePack(_, nested)
-               | MirErasedPack(_, _, nested)
-               | MirUnary(_, nested)
-               | MirField(nested, _)
-               | MirCaseTest(nested, _)
-               | MirCasePayload(nested, _, _)
-               | MirAwait nested
-               | MirFixedArrayRepeat(nested, _) -> uses cleanupJoin nested
-               | MirBinary(left, _, right) -> many [ left; right ]
-               | _ -> [])
+            if work > 1048576 then
+                [ InvalidNativeThreadUse ]
+            else
+                List.ofSeq found
 
         body.Functions
         |> List.collect (fun function' ->
@@ -768,7 +499,7 @@ module Abi =
                     function
                     | MirStoreLocal(_, value)
                     | MirStoreField(_, _, value)
-                    | MirEvaluate value -> uses cleanupJoin value
+                    | MirEvaluate value -> uses cleanupJoin [ value ]
                     | _ -> []
 
                 let terminator =
@@ -776,7 +507,7 @@ module Abi =
                     | Some(MirReturn value)
                     | Some(MirFail value)
                     | Some(MirBranch(value, _, _))
-                    | Some(MirTryResult(value, _, _, _, _)) -> uses cleanupJoin value
+                    | Some(MirTryResult(value, _, _, _, _)) -> uses cleanupJoin [ value ]
                     | Some(MirInvoke(_, values, _, _))
                     | Some(MirInvokeNoPanic(_, values, _))
                     | Some(MirInvokePanic(_, values, _, _))
@@ -786,17 +517,15 @@ module Abi =
                     | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
                     | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
                     | Some(MirBoxCreate(_, _, values, _, _))
-                    | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values |> List.collect (uses cleanupJoin)
-                    | Some(MirCallableInvoke(callable, values, _, _, _)) ->
-                        (callable :: values) |> List.collect (uses cleanupJoin)
+                    | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> uses cleanupJoin values
+                    | Some(MirCallableInvoke(callable, values, _, _, _)) -> uses cleanupJoin (callable :: values)
                     | Some(MirListReserve(left, right, _, _))
                     | Some(MirSystemListReserve(left, right, _, _))
                     | Some(MirSmallListAdd(left, right, _, _))
-                    | Some(MirCheckedBinary(left, _, right, _, _, _)) ->
-                        [ left; right ] |> List.collect (uses cleanupJoin)
+                    | Some(MirCheckedBinary(left, _, right, _, _, _)) -> uses cleanupJoin [ left; right ]
                     | Some(MirSmallListSet(receiver, index, value, _, _)) ->
-                        [ receiver; index; value ] |> List.collect (uses cleanupJoin)
-                    | Some(MirCheckedRefCount(_, value, _, _, _)) -> uses cleanupJoin value
+                        uses cleanupJoin [ receiver; index; value ]
+                    | Some(MirCheckedRefCount(_, value, _, _, _)) -> uses cleanupJoin [ value ]
                     | _ -> []
 
                 (block.Instructions |> List.collect instruction) @ terminator block.Terminator))
@@ -809,7 +538,7 @@ module Abi =
             let builtins = Pipeline.builtins mir
             let threadTemplates = Pipeline.nativeThreadTemplates mir
 
-            let mutable panicFunctions =
+            let panicFunctions =
                 body.Functions
                 |> List.choose (fun function' ->
                     if
@@ -824,39 +553,48 @@ module Abi =
                         Some function'.FunctionId
                     else
                         None)
-                |> Set.ofList
+                |> HashSet
 
-            let mutable changed = true
+            let panicDependents = Dictionary<FunctionId, ResizeArray<FunctionId>>()
+            let mutable panicEdges = 0
 
-            while changed do
-                let next =
-                    body.Functions
-                    |> List.fold
-                        (fun state function' ->
-                            if
-                                function'.Blocks
-                                |> List.exists (fun block ->
-                                    match block.Terminator with
-                                    | Some(MirInvokePanic(target, _, _, _))
-                                    | Some(MirInvokeFailurePanic(target, _, _, _, _)) ->
-                                        panicFunctions.Contains target
-                                    | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) ->
-                                        arguments
-                                        |> List.exists (fun argument ->
-                                            match argument.Kind with
-                                            | MirCall(target, _) -> panicFunctions.Contains target
-                                            | _ -> false)
-                                    | _ -> false)
-                            then
-                                Set.add function'.FunctionId state
-                            else
-                                state)
-                        panicFunctions
+            let addPanicDependent target caller =
+                panicEdges <- panicEdges + 1
 
-                changed <- next <> panicFunctions
-                panicFunctions <- next
+                match panicDependents.TryGetValue target with
+                | true, values -> values.Add caller
+                | false, _ -> panicDependents[target] <- ResizeArray([ caller ])
 
-            layoutTypes target builtins body
+            for function' in body.Functions do
+                for block in function'.Blocks do
+                    match block.Terminator with
+                    | Some(MirInvokePanic(target, _, _, _))
+                    | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> addPanicDependent target function'.FunctionId
+                    | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) ->
+                        arguments
+                        |> List.iter (fun argument ->
+                            match argument.Kind with
+                            | MirCall(target, _) -> addPanicDependent target function'.FunctionId
+                            | _ -> ())
+                    | _ -> ()
+
+            let panicWork = Queue<FunctionId>(panicFunctions)
+            let mutable panicDequeues = 0
+
+            while panicWork.Count > 0 && panicDequeues <= 1048576 do
+                panicDequeues <- panicDequeues + 1
+
+                match panicDependents.TryGetValue(panicWork.Dequeue()) with
+                | true, callers ->
+                    for caller in callers do
+                        if panicFunctions.Add caller then
+                            panicWork.Enqueue caller
+                | false, _ -> ()
+
+            (if panicEdges > 65536 || panicDequeues > 1048576 then
+                 Error "ABI011 panic ABI inference exceeded the bounded graph budget"
+             else
+                 layoutTypes target builtins body)
             |> Result.bind (fun layouts ->
                 let definitions =
                     body.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
@@ -1366,207 +1104,257 @@ module Abi =
                     layouts |> List.map (fun value -> value.TypeId, value) |> Map.ofList
 
                 let builtinSizeAndAlignment typeId =
-                    if
-                        typeId = builtins.I32
-                        || typeId = builtins.U32
-                        || typeId = builtins.AllocError
-                        || typeId = builtins.CInt
-                        || typeId = builtins.CUInt
-                        || typeId = builtins.CFloat
-                    then
-                        4, 4
-                    elif
-                        typeId = builtins.I64
-                        || typeId = builtins.USize
-                        || typeId = builtins.CLongLong
-                        || typeId = builtins.CULongLong
-                        || typeId = builtins.CSize
-                        || typeId = builtins.CSSize
-                        || typeId = builtins.CDouble
-                    then
-                        8, 8
-                    elif typeId = builtins.U16 || typeId = builtins.CShort || typeId = builtins.CUShort then
-                        2, 2
-                    elif typeId = builtins.CLong then
-                        cScalarSizeAndAlignment target CScalar.CLong |> Result.defaultWith invalidOp
-                    elif typeId = builtins.CULong then
-                        cScalarSizeAndAlignment target CScalar.CULong |> Result.defaultWith invalidOp
-                    elif typeId = builtins.CWChar then
-                        cScalarSizeAndAlignment target CScalar.CWChar |> Result.defaultWith invalidOp
-                    elif
-                        typeId = builtins.U8
-                        || typeId = builtins.Bool
-                        || typeId = builtins.CChar
-                        || typeId = builtins.CSChar
-                        || typeId = builtins.CUChar
-                        || typeId = builtins.CBool
-                    then
-                        1, 1
-                    elif typeId = builtins.Unit || typeId = builtins.CVoid then
-                        0, 1
-                    elif typeId = builtins.StringView || typeId = builtins.Allocator then
-                        16, 8
-                    else
+                    ValueLayout.tryBuiltin target builtins typeId
+                    |> Result.defaultWith invalidOp
+                    |> Option.defaultWith (fun () ->
                         let layout = Map.find typeId layoutsByType
-                        layout.Size, layout.Alignment
+                        layout.Size, layout.Alignment)
 
-                let rec storageOwner visiting typeId =
-                    if Set.contains typeId visiting then
-                        None
-                    else
-                        match Map.tryFind typeId definitions with
-                        | Some { Kind = MirBox _ } -> Some([], false)
-                        | Some { Kind = MirList _ }
-                        | Some { Kind = MirOwnedArray _ } -> Some([], true)
-                        | Some { Kind = MirStruct; Fields = [ field ] } ->
-                            storageOwner (Set.add typeId visiting) field.Type
-                            |> Option.bind (fun (path, isList) ->
-                                Map.tryFind typeId layoutsByType
-                                |> Option.bind (fun layout ->
-                                    layout.Fields
-                                    |> List.tryFind (fun candidate -> candidate.FieldId = field.FieldId)
-                                    |> Option.map (fun planned -> planned.ElementIndex :: path, isList)))
-                        | _ -> None
+                let storageOwnerCache = Dictionary<TypeId, (uint32 list * bool) option>()
 
-                nativeThreadPlan
-                |> Result.bind (fun nativeThread ->
-                    foreignFunctionsResult
-                    |> Result.map (fun foreignFunctions ->
-                        { ModuleName = body.ModuleName
-                          Mir = mir
-                          Builtins = builtins
-                          Layout =
-                            { TypeName = "i32"
-                              Size = 4
-                              Alignment = 4
-                              Target = target
-                              CapturedCapabilities =
-                                [ { TypeId = builtins.Allocator
-                                    Size = 16
-                                    Alignment = 8
-                                    ProviderWordIndex = 0u
-                                    ContextWordIndex = 1u } ]
-                              StorageOwners =
-                                layouts
-                                |> List.choose (fun layout ->
-                                    match storageOwner Set.empty layout.TypeId with
-                                    | Some(path, false) ->
-                                        Some
-                                            { TypeId = layout.TypeId
-                                              FieldPath = path
-                                              BackingPointerIndex = 0u
-                                              CountIndex = None
-                                              CapacityIndex = None
-                                              ProviderWordIndex = 1u
-                                              ContextWordIndex = 2u
-                                              DischargeWordIndex = None
-                                              CursorIndex = None }
-                                    | Some(path, true) ->
-                                        Some
-                                            { TypeId = layout.TypeId
-                                              FieldPath = path
-                                              BackingPointerIndex = 0u
-                                              CountIndex = Some 1u
-                                              CapacityIndex = Some 2u
-                                              ProviderWordIndex = 3u
-                                              ContextWordIndex = 4u
-                                              DischargeWordIndex = Some 5u
-                                              CursorIndex = Some 6u }
-                                    | _ -> None)
-                              SharedControlBlocks =
-                                body.Types
-                                |> List.choose (fun definition ->
-                                    match definition.Kind with
-                                    | MirShared payload
-                                    | MirWeak payload -> Some payload
-                                    | _ -> None)
-                                |> List.distinct
-                                |> List.map (fun payload ->
-                                    let payloadSize, payloadAlignment = builtinSizeAndAlignment payload
+                let storageOwner typeId =
+                    match storageOwnerCache.TryGetValue typeId with
+                    | true, cached -> Ok cached
+                    | false, _ ->
+                        let chain = ResizeArray<TypeId * uint32>()
+                        let visiting = HashSet<TypeId>()
+                        let mutable current = typeId
+                        let mutable result = None
+                        let mutable problem = None
+                        let mutable complete = false
 
-                                    let alignment = max 8 payloadAlignment
+                        while not complete do
+                            if chain.Count >= 256 then
+                                problem <- Some "ABI024 storage-owner nesting exceeds the admitted depth"
+                                complete <- true
+                            elif not (visiting.Add current) then
+                                problem <- Some "ABI003 recursive value layout"
+                                complete <- true
+                            else
+                                match storageOwnerCache.TryGetValue current with
+                                | true, Some(path, _) when chain.Count + path.Length > 256 ->
+                                    problem <- Some "ABI024 storage-owner nesting exceeds the admitted depth"
+                                    complete <- true
+                                | true, cached ->
+                                    result <- cached
+                                    complete <- true
+                                | false, _ ->
+                                    match Map.tryFind current definitions with
+                                    | Some { Kind = MirBox _ } ->
+                                        result <- Some([], false)
+                                        complete <- true
+                                    | Some { Kind = MirList _ }
+                                    | Some { Kind = MirOwnedArray _ } ->
+                                        result <- Some([], true)
+                                        complete <- true
+                                    | Some { Kind = MirStruct; Fields = [ field ] } ->
+                                        match Map.tryFind current layoutsByType with
+                                        | Some layout ->
+                                            match
+                                                layout.Fields
+                                                |> List.tryFind (fun candidate -> candidate.FieldId = field.FieldId)
+                                            with
+                                            | Some planned ->
+                                                chain.Add(current, planned.ElementIndex)
+                                                current <- field.Type
+                                            | None -> complete <- true
+                                        | None -> complete <- true
+                                    | _ -> complete <- true
 
+                        match problem with
+                        | Some error -> Error error
+                        | None ->
+                            for owner, elementIndex in chain |> Seq.rev do
+                                result <- result |> Option.map (fun (path, isList) -> elementIndex :: path, isList)
+                                storageOwnerCache[owner] <- result
+
+                            storageOwnerCache[typeId] <- result
+                            Ok result
+
+                let storageOwnersResult =
+                    layouts
+                    |> List.fold
+                        (fun state layout ->
+                            state
+                            |> Result.bind (fun owners ->
+                                storageOwner layout.TypeId
+                                |> Result.map (function
+                                    | Some(path, isList) ->
+                                        { TypeId = layout.TypeId
+                                          FieldPath = path
+                                          BackingPointerIndex = 0u
+                                          CountIndex = if isList then Some 1u else None
+                                          CapacityIndex = if isList then Some 2u else None
+                                          ProviderWordIndex = if isList then 3u else 1u
+                                          ContextWordIndex = if isList then 4u else 2u
+                                          DischargeWordIndex = if isList then Some 5u else None
+                                          CursorIndex = if isList then Some 6u else None }
+                                        :: owners
+                                    | None -> owners)))
+                        (Ok [])
+                    |> Result.map List.rev
+
+                let sharedControlBlocksResult =
+                    body.Types
+                    |> List.choose (fun definition ->
+                        match definition.Kind with
+                        | MirShared payload
+                        | MirWeak payload -> Some payload
+                        | _ -> None)
+                    |> List.distinct
+                    |> List.fold
+                        (fun state payload ->
+                            state
+                            |> Result.bind (fun values ->
+                                let payloadSize, payloadAlignment = builtinSizeAndAlignment payload
+                                let alignment = max 8 payloadAlignment
+
+                                alignUp 32 alignment
+                                |> Result.bind (fun offset -> addSize offset payloadSize)
+                                |> Result.bind (fun size -> alignUp size alignment)
+                                |> Result.map (fun size ->
                                     { PayloadType = payload
-                                      Size = alignUp (alignUp 32 alignment + payloadSize) alignment
+                                      Size = size
                                       Alignment = alignment
                                       StrongCountIndex = 0u
                                       WeakCountIndex = 1u
                                       ProviderWordIndex = 2u
                                       ContextWordIndex = 3u
-                                      PayloadIndex = 4u })
-                              SystemAllocator =
-                                match targetKind with
-                                | WindowsX64 ->
-                                    { ProviderWord = 1UL
-                                      Library = "kernel32.lib"
-                                      GetProcessHeapSymbol = "GetProcessHeap"
-                                      AllocateSymbol = "HeapAlloc"
-                                      ResizeSymbol = "HeapReAlloc"
-                                      FreeSymbol = "HeapFree" }
-                                | LinuxX64Llvm ->
-                                    { ProviderWord = 1UL
-                                      Library = "libc"
-                                      GetProcessHeapSymbol = ""
-                                      AllocateSymbol = "malloc"
-                                      ResizeSymbol = "realloc"
-                                      FreeSymbol = "free" }
-                              Types = layouts }
-                          Abi =
-                            { Symbol =
-                                match targetKind with
-                                | WindowsX64 -> "mainCRTStartup"
-                                | LinuxX64Llvm -> "main"
-                              ReturnType = "i32"
-                              CallingConvention =
-                                match targetKind with
-                                | WindowsX64 -> "win64"
-                                | LinuxX64Llvm -> "sysv64"
-                              PanicExitCode = 101
-                              NativeThread = nativeThread
-                              ForeignFunctions = foreignFunctions
-                              FunctionExits =
-                                (body.Functions
-                                 |> List.map (fun function' ->
-                                     let mayPanic = panicFunctions.Contains function'.FunctionId
+                                      PayloadIndex = 4u }
+                                    :: values)))
+                        (Ok [])
+                    |> Result.map List.rev
 
-                                     { FunctionId = function'.FunctionId
-                                       SuccessType = function'.ResultType
-                                       FailureType = function'.FailureType
-                                       MayPanic = mayPanic
-                                       TagBits = if mayPanic && function'.FailureType.IsSome then 8 else 1
-                                       SuccessTag = 0uy
-                                       FailureTag = function'.FailureType |> Option.map (fun _ -> 1uy)
-                                       PanicTag =
-                                         if mayPanic then
-                                             Some(if function'.FailureType.IsSome then 2uy else 1uy)
-                                         else
-                                             None }))
-                                @ (body.ImportedFunctions
-                                   |> List.map (fun function' ->
-                                       { FunctionId = function'.FunctionId
-                                         SuccessType = function'.ResultType
-                                         FailureType = function'.FailureType
-                                         MayPanic = function'.MayPanic
-                                         TagBits =
-                                           if function'.MayPanic && function'.FailureType.IsSome then
-                                               8
-                                           else
-                                               1
-                                         SuccessTag = 0uy
-                                         FailureTag = function'.FailureType |> Option.map (fun _ -> 1uy)
-                                         PanicTag =
-                                           if function'.MayPanic then
-                                               Some(if function'.FailureType.IsSome then 2uy else 1uy)
-                                           else
-                                               None }))
-                              Target = target }
-                          CExports = body.CExports |> Map.ofList })))
+                let finishPlan nativeThread foreignFunctions storageOwners sharedControlBlocks =
+                    let layoutPlan =
+                        { TypeName = "i32"
+                          Size = 4
+                          Alignment = 4
+                          Target = target
+                          CapturedCapabilities =
+                            [ { TypeId = builtins.Allocator
+                                Size = 16
+                                Alignment = 8
+                                ProviderWordIndex = 0u
+                                ContextWordIndex = 1u } ]
+                          StorageOwners = storageOwners
+                          SharedControlBlocks = sharedControlBlocks
+                          SystemAllocator =
+                            match targetKind with
+                            | WindowsX64 ->
+                                { ProviderWord = 1UL
+                                  Library = "kernel32.lib"
+                                  GetProcessHeapSymbol = "GetProcessHeap"
+                                  AllocateSymbol = "HeapAlloc"
+                                  ResizeSymbol = "HeapReAlloc"
+                                  FreeSymbol = "HeapFree" }
+                            | LinuxX64Llvm ->
+                                { ProviderWord = 1UL
+                                  Library = "libc"
+                                  GetProcessHeapSymbol = ""
+                                  AllocateSymbol = "malloc"
+                                  ResizeSymbol = "realloc"
+                                  FreeSymbol = "free" }
+                          Types = layouts }
+
+                    let abiPlan =
+                        { Symbol =
+                            match targetKind with
+                            | WindowsX64 -> "mainCRTStartup"
+                            | LinuxX64Llvm -> "main"
+                          ReturnType = "i32"
+                          CallingConvention =
+                            match targetKind with
+                            | WindowsX64 -> "win64"
+                            | LinuxX64Llvm -> "sysv64"
+                          PanicExitCode = 101
+                          NativeThread = nativeThread
+                          ForeignFunctions = foreignFunctions
+                          FunctionExits =
+                            (body.Functions
+                             |> List.map (fun function' ->
+                                 let mayPanic = panicFunctions.Contains function'.FunctionId
+
+                                 { FunctionId = function'.FunctionId
+                                   SuccessType = function'.ResultType
+                                   FailureType = function'.FailureType
+                                   MayPanic = mayPanic
+                                   TagBits = if mayPanic && function'.FailureType.IsSome then 8 else 1
+                                   SuccessTag = 0uy
+                                   FailureTag = function'.FailureType |> Option.map (fun _ -> 1uy)
+                                   PanicTag =
+                                     if mayPanic then
+                                         Some(if function'.FailureType.IsSome then 2uy else 1uy)
+                                     else
+                                         None }))
+                            @ (body.ImportedFunctions
+                               |> List.map (fun function' ->
+                                   { FunctionId = function'.FunctionId
+                                     SuccessType = function'.ResultType
+                                     FailureType = function'.FailureType
+                                     MayPanic = function'.MayPanic
+                                     TagBits =
+                                       if function'.MayPanic && function'.FailureType.IsSome then
+                                           8
+                                       else
+                                           1
+                                     SuccessTag = 0uy
+                                     FailureTag = function'.FailureType |> Option.map (fun _ -> 1uy)
+                                     PanicTag =
+                                       if function'.MayPanic then
+                                           Some(if function'.FailureType.IsSome then 2uy else 1uy)
+                                       else
+                                           None }))
+                          Target = target }
+
+                    RuntimePlan.plan target layoutPlan abiPlan mir
+                    |> Result.map (fun runtime ->
+                        { ModuleName = body.ModuleName
+                          Mir = mir
+                          Builtins = builtins
+                          Layout = layoutPlan
+                          Abi = abiPlan
+                          Runtime = runtime
+                          CExports = body.CExports |> Map.ofList })
+
+                nativeThreadPlan
+                |> Result.bind (fun nativeThread ->
+                    foreignFunctionsResult
+                    |> Result.bind (fun foreignFunctions ->
+                        storageOwnersResult
+                        |> Result.bind (fun storageOwners ->
+                            sharedControlBlocksResult
+                            |> Result.bind (finishPlan nativeThread foreignFunctions storageOwners)))))
 
     let verify unit = plan unit.Abi.Target unit.Mir = Ok unit
 
+type RuntimePayload =
+    { Id: string
+      SourcePath: string
+      Destination: string
+      Loader: string
+      Identity: ContentHash }
+
+type RuntimePackagePlan = { Payloads: RuntimePayload list }
+
+type LinkPlan =
+    { Target: TargetIdentity
+      LinkerPath: string
+      ObjectPaths: string list
+      OutputPath: string
+      EntrySymbol: string
+      NativeInputs: NativeLinkInput list
+      NativeOrder: NativeLinkItem list
+      Runtime: RuntimePackagePlan
+      SystemLibraryPaths: string list
+      SystemLibraryHashes: ContentHash list
+      Arguments: string list }
+
+type VerifiedLinkPlan = private VerifiedLinkPlan of LinkPlan
+
 [<RequireQualifiedAccess>]
 module LinkPlan =
-    let private canonicalRuntimePlan runtime =
+    let private canonicalRuntimePlan (runtime: RuntimePackagePlan) =
         runtime.Payloads
         |> List.fold
             (fun state payload ->
@@ -1581,7 +1369,7 @@ module LinkPlan =
             (Ok [])
         |> Result.map (fun payloads -> { Payloads = List.rev payloads })
 
-    let private runtimeDestinationsAreDisjoint plan =
+    let private runtimeDestinationsAreDisjoint (plan: LinkPlan) =
         let comparison =
             if plan.Target.Triple = "x86_64-pc-windows-msvc" then
                 StringComparison.OrdinalIgnoreCase
@@ -1695,7 +1483,7 @@ module LinkPlan =
     let private nativeArguments (target: TargetIdentity) (inputs: NativeLinkInput list) order =
         let byId = inputs |> List.map (fun input -> input.Id, input) |> Map.ofList
 
-        let inputArgument input =
+        let inputArgument (input: NativeLinkInput) =
             match input.Kind, input.Path, input.SdkName with
             | (StaticArchive | ImportLibrary | ObjectFile), Some path, None -> Ok(Path.GetFullPath path)
             | SystemLibrary, None, Some name when
@@ -1807,7 +1595,7 @@ module LinkPlan =
     let create target linkerPath objectPath outputPath usesSystemAllocator =
         createMany target linkerPath [ objectPath ] outputPath usesSystemAllocator
 
-    let verify plan =
+    let verify (plan: LinkPlan) =
         let linkerName = Path.GetFileName plan.LinkerPath
 
         let runtimeLibraries =

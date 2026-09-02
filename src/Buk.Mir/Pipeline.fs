@@ -2,6 +2,7 @@ namespace Buk.Mir
 
 [<RequireQualifiedAccess>]
 module Pipeline =
+    let valueChildren = MirValue.children
     let valueHasCheckedIndex = MirCore.valueHasCheckedIndex
     let blockHasCheckedIndex = MirCore.blockHasCheckedIndex
     let infer = MirCore.infer

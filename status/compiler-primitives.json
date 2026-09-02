@@ -1,55 +1,265 @@
 {
-  "schemaVersion": "buk.compiler-primitives.v1",
+  "schemaVersion": "buk.compiler-primitives.v5",
+  "requiredEvidenceDimensions": {
+    "irreducible": ["ordinary-lookalike-denial", "hir-forgery-denial", "mir-forgery-denial", "projection-forgery-denial", "registry-governance"],
+    "bootstrap-temporary": ["ordinary-lookalike-denial", "ungranted-denial", "signature-shape-denial", "hir-forgery-denial", "mir-forgery-denial", "projection-forgery-denial", "registry-governance", "removal-trigger-live"]
+  },
+  "semanticDecisionAdmissions": [
+    { "path": "src/Buk.Semantics/Builtins.fs", "line": "| roles when roles.Count = 2 && roles.ContainsKey \"None\" && roles.ContainsKey \"Some\" ->", "expression": "roles.ContainsKey \"None\"", "owner": "OptionSemanticRoles", "reason": "bind the authenticated Option case-role plan" },
+    { "path": "src/Buk.Semantics/Builtins.fs", "line": "| roles when roles.Count = 2 && roles.ContainsKey \"None\" && roles.ContainsKey \"Some\" ->", "expression": "roles.ContainsKey \"Some\"", "owner": "OptionSemanticRoles", "reason": "bind the authenticated Option case-role plan" },
+    { "path": "src/Buk.Semantics/Builtins.fs", "line": "match roles[\"None\"], roles[\"Some\"] with", "expression": "roles[\"None\"]", "owner": "OptionSemanticRoles", "reason": "extract the authenticated Option absence role" },
+    { "path": "src/Buk.Semantics/Builtins.fs", "line": "match roles[\"None\"], roles[\"Some\"] with", "expression": "roles[\"Some\"]", "owner": "OptionSemanticRoles", "reason": "extract the authenticated Option payload role" },
+    { "path": "src/Buk.Semantics/Binding.fs", "line": "if comparison = \"CompareExchange\" then", "expression": "comparison = \"CompareExchange\"", "owner": "AtomicSemantics", "reason": "select the authenticated strong compare-exchange result identity" },
+    { "path": "src/Buk.Semantics/Binding.fs", "line": "(if comparison = \"CompareExchange\" then", "expression": "comparison = \"CompareExchange\"", "owner": "AtomicSemantics", "reason": "select the authenticated strong compare-exchange operation" },
+    { "path": "src/Buk.Semantics/Binding.fs", "line": "_) when namespaceName.Text = \"C\" && typeName.Text = \"Size\" && methodName.Text = \"From\" ->", "expression": "namespaceName.Text = \"C\" && typeName.Text = \"Size\" && methodName.Text = \"From\"", "owner": "FfiBinding", "reason": "recognize the exact language-owned C.Size conversion surface before binding its authenticated identity" },
+    { "path": "src/Buk.Semantics/Builtins.fs", "line": "exact fst [ \"Workers\"; \"QueueCapacity\"; \"FrameCapacity\"; \"FrameBytes\" ] configFields,", "expression": "exact fst [ \"Workers\"", "owner": "RuntimeHostSemanticPlan", "reason": "authenticate the complete RuntimeHost configuration role set before assigning semantic roles" },
+    { "path": "src/Buk.Semantics/Builtins.fs", "line": "exact (fun (name, _, _) -> name) [ \"Start\"; \"Body\"; \"Capacity\"; \"Panicked\" ] runErrorCases,", "expression": "exact (fun (name, _, _) -> name) [ \"Start\"", "owner": "RuntimeHostSemanticPlan", "reason": "authenticate the complete RuntimeHost terminal-error role set before assigning semantic roles" },
+    { "path": "src/Buk.Semantics/Builtins.fs", "line": "exact (fun (name, _, _) -> name) [ \"FrameSlotsExhausted\"; \"FrameTooLarge\" ] capacityCases", "expression": "exact (fun (name, _, _) -> name) [ \"FrameSlotsExhausted\"", "owner": "RuntimeHostSemanticPlan", "reason": "authenticate the complete RuntimeHost capacity-error role set before assigning semantic roles" },
+    { "path": "src/Buk.Semantics/Builtins.fs", "line": "if package = expectedPackage && moduleName = expectedModule && name = expectedName then", "expression": "package = expectedPackage", "owner": "AuthenticatedSourceIdentity", "reason": "require the canonical package component when assigning an authenticated source identity" },
+    { "path": "src/Buk.Semantics/Builtins.fs", "line": "if package = expectedPackage && moduleName = expectedModule && name = expectedName then", "expression": "moduleName = expectedModule", "owner": "AuthenticatedSourceIdentity", "reason": "require the canonical module component when assigning an authenticated source identity" },
+    { "path": "src/Buk.Semantics/Builtins.fs", "line": "if package = expectedPackage && moduleName = expectedModule && name = expectedName then", "expression": "name = expectedName", "owner": "AuthenticatedSourceIdentity", "reason": "require the canonical declaration component when assigning an authenticated source identity" },
+    { "path": "src/Buk.Semantics/Builtins.fs", "line": "if key = $\"{package}/{moduleName}/type/{name}\" then", "expression": "key = $\"{package}/{moduleName}/type/{name}\"", "owner": "AuthenticatedTypeIdentity", "reason": "parse the exact canonical type stable-key schema owned by the authenticated type registry" },
+    { "path": "src/Buk.Semantics/Builtins.fs", "line": "if key = $\"{package}/{moduleName}/interface/{name}\" then", "expression": "key = $\"{package}/{moduleName}/interface/{name}\"", "owner": "AuthenticatedProtocolIdentity", "reason": "parse the exact canonical interface stable-key schema owned by the authenticated protocol registry" },
+    { "path": "src/Buk.Compiler/FfiBindgen.fs", "line": "Some(BuiltinProtocolIdentity.stableKey identity)", "expression": "BuiltinProtocolIdentity.stableKey", "owner": "FfiBindgen", "reason": "emit the canonical builtin protocol identity into generated bindings" },
+    { "path": "src/Buk.Compiler/FfiBindgen.fs", "line": "let semantic = BuiltinProtocolIdentity.stableKey identity", "expression": "BuiltinProtocolIdentity.stableKey", "owner": "FfiBindgen", "reason": "emit the canonical builtin protocol identity into generated bindings" },
+    { "path": "src/Buk.Compiler/Service.fs", "line": "BuiltinTypeIdentity.stableKey identity |> StableKey.create |> Result.toOption)", "expression": "BuiltinTypeIdentity.stableKey", "owner": "ProjectionRehydration", "reason": "recreate canonical builtin stable keys from typed identities" },
+    { "path": "src/Buk.Compiler/Service.fs", "line": "BuiltinTypeIdentity.stableKey identity, BuiltinTypes.id builtins identity)", "expression": "BuiltinTypeIdentity.stableKey", "owner": "ProjectionRehydration", "reason": "map canonical builtin stable keys to semantic-context IDs" },
+    { "path": "src/Buk.Compiler/Service.fs", "line": "let value = BuiltinTypeIdentity.stableKey identity", "expression": "BuiltinTypeIdentity.stableKey", "owner": "ProjectionRehydration", "reason": "mint a canonical builtin key from a typed identity" },
+    { "path": "src/Buk.Semantics/Builtins.fs", "line": "let stableKey identity = \"buk.builtin/\" + name identity", "expression": "\"buk.builtin/\"", "owner": "BuiltinTypeIdentity", "reason": "sole canonical builtin stable-key minting owner" },
+    { "path": "src/Buk.Semantics/Projection.fs", "line": "(BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.I32)", "expression": "BuiltinTypeIdentity.stableKey", "owner": "Projection", "reason": "construct the canonical projected i32 identity from its typed owner" },
+    { "path": "src/Buk.Semantics/Projection.fs", "line": "stable (BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Allocator)", "expression": "BuiltinTypeIdentity.stableKey", "owner": "Projection", "reason": "construct the canonical projected Allocator identity from its typed owner" },
+    { "path": "src/Buk.Semantics/Projection.fs", "line": "|> BuiltinProtocolIdentity.stableKey", "expression": "BuiltinProtocolIdentity.stableKey", "owner": "Projection", "reason": "construct canonical projected protocol identities from typed owners" },
+    { "path": "src/Buk.Semantics/Projection.fs", "line": "|> List.map (fun (identity, _) -> BuiltinTypes.id builtins identity, BuiltinTypeIdentity.stableKey identity)", "expression": "BuiltinTypeIdentity.stableKey", "owner": "Projection", "reason": "pair canonical builtin identities with semantic-context IDs" },
+    { "path": "src/Buk.Semantics/ProjectionEncoding.fs", "line": "|> List.map (fst >> BuiltinTypeIdentity.stableKey)", "expression": "BuiltinTypeIdentity.stableKey", "owner": "ProjectionEncoding", "reason": "encode canonical builtin identities from typed owners" },
+    { "path": "src/Buk.Compiler/FfiBindgen.fs", "line": ">> Option.map AuthenticatedProtocolIdentity.stableKey", "expression": "AuthenticatedProtocolIdentity.stableKey", "owner": "FfiBindgen", "reason": "emit an authenticated source protocol identity into generated bindings" },
+    { "path": "src/Buk.Compiler/FfiBindgen.fs", "line": ">> Option.map AuthenticatedTypeIdentity.stableKey", "expression": "AuthenticatedTypeIdentity.stableKey", "owner": "FfiBindgen", "reason": "emit an authenticated source type identity into generated bindings" },
+    { "path": "src/Buk.Compiler/Service.fs", "line": "[ yield! AuthenticatedTypeIdentity.all |> List.map AuthenticatedTypeIdentity.stableKey", "expression": "AuthenticatedTypeIdentity.stableKey", "owner": "ProjectionRehydration", "reason": "enumerate canonical authenticated source type identities during source-free rehydration" },
+    { "path": "src/Buk.Compiler/Service.fs", "line": "|> List.map AuthenticatedProtocolIdentity.stableKey ]", "expression": "AuthenticatedProtocolIdentity.stableKey", "owner": "ProjectionRehydration", "reason": "enumerate canonical authenticated source protocol identities during source-free rehydration" },
+    { "path": "src/Buk.Semantics/Binding.fs", "line": "&& canonicalStdAuthorizes (AuthenticatedProtocolIdentity.stableKey FromProtocol)", "expression": "AuthenticatedProtocolIdentity.stableKey", "owner": "AuthenticatedProtocolIdentity", "reason": "authorize the exact canonical From protocol identity" },
+    { "path": "src/Buk.Semantics/Binding.fs", "line": "|> Option.filter (AuthenticatedProtocolIdentity.stableKey >> canonicalStdAuthorizes)", "expression": "AuthenticatedProtocolIdentity.stableKey", "owner": "AuthenticatedProtocolIdentity", "reason": "admit only canonical-authority protocol identities" },
+    { "path": "src/Buk.Semantics/Binding.fs", "line": "|> Option.filter (AuthenticatedTypeIdentity.stableKey >> canonicalStdAuthorizes)", "expression": "AuthenticatedTypeIdentity.stableKey", "owner": "AuthenticatedTypeIdentity", "reason": "admit only canonical-authority source type identities" },
+    { "path": "src/Buk.Semantics/Builtins.fs", "line": "let stableKey identity = \"buk.protocol/\" + name identity", "expression": "\"buk.protocol/\"", "owner": "BuiltinProtocolIdentity", "reason": "sole canonical builtin protocol stable-key minting owner" },
+    { "path": "src/Buk.Semantics/Ffi.fs", "line": "let stableKey identity = \"buk.trusted/\" + name identity", "expression": "\"buk.trusted/\"", "owner": "TrustedPrimitive", "reason": "sole canonical trusted primitive stable-key minting owner" }
+  ],
   "primitiveFamilies": [
     {
+      "familyId": "scalar-types",
       "identities": ["buk.builtin/i32", "buk.builtin/i64", "buk.builtin/u8", "buk.builtin/u16", "buk.builtin/u32", "buk.builtin/usize", "buk.builtin/bool", "buk.builtin/Unit"],
+      "classification": "irreducible",
       "canonicalOwner": "Buk.Semantics.Builtins",
       "reason": "These are irreducible language scalar and unit identities used by typing, constant admission, ABI planning, and primitive lowering.",
+      "irreducibilityRationale": "Ordinary Buk cannot define target scalar identity, constant typing, or ABI layout at the layer that admits Buk programs.",
       "admittedPhases": ["syntax", "binding", "HIR", "MIR", "ABI", "LLVM", "projection"],
+      "verifierOwner": "Buk.Semantics.Hir and Buk.Mir.Pipeline",
+      "backendOwner": "Buk.Codegen.Abi and Buk.Backend.Llvm",
       "verifierRules": ["identity comes only from SemanticContext builtins", "layout and operations match the selected target"],
-      "hostileTests": ["SemanticTests compiler-owned scalar identity", "ProjectionTests hostile builtin identity"],
+      "hostileEvidence": [{
+        "dimensions": {
+          "ordinary-lookalike-denial": {"testId": "SEM-BUILTIN-LOOKALIKE", "representativeIdentities": ["buk.builtin/i64"]},
+          "hir-forgery-denial": {"testId": "HIR-BUILTIN-OWNER-FORGERY", "representativeIdentities": ["buk.builtin/i32"]},
+          "mir-forgery-denial": {"testId": "MIR-BUILTIN-OWNER-FORGERY", "representativeIdentities": ["buk.builtin/i32"]},
+          "projection-forgery-denial": {"testId": "PROJ-BUILTIN-IDENTITY-FORGERY", "representativeIdentities": ["buk.builtin/i32"]},
+          "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["buk.builtin/i32"]}
+        }
+      }],
       "projectionConsequences": "Projects the canonical buk.builtin identity and target-bound layout where required.",
+      "removalMilestone": null,
       "removalTrigger": null
     },
     {
+      "familyId": "storage-types",
       "identities": ["buk.builtin/StringView", "buk.builtin/Allocator", "buk.builtin/AllocError", "buk.builtin/Box", "buk.builtin/View", "buk.builtin/MutView", "buk.builtin/Span", "buk.builtin/MutableSpan", "buk.builtin/List", "buk.builtin/SmallList", "buk.builtin/SmallListIterator", "buk.builtin/OwnedArray", "buk.builtin/Shared", "buk.builtin/Weak", "buk.builtin/Atomic"],
+      "classification": "irreducible",
       "canonicalOwner": "Buk.Semantics.Builtins",
       "reason": "The current bootstrap compiler owns exact storage, backing, cleanup, crossing, or atomic semantics that ordinary Buk cannot yet fully define.",
+      "irreducibilityRationale": "These identities define language storage, address, ownership, and atomic contracts that must exist before ordinary Buk bodies can be verified.",
       "admittedPhases": ["binding", "HIR", "MIR", "ABI", "LLVM", "projection"],
+      "verifierOwner": "Buk.Semantics.Hir and Buk.Mir.Pipeline",
+      "backendOwner": "Buk.Codegen.Abi and Buk.Backend.Llvm",
       "verifierRules": ["identity comes only from SemanticContext builtins", "semantic operations retain exact owner and payload identities", "hostile HIR, MIR, and projection cannot mint a builtin"],
-      "hostileTests": ["MirVerifierTests builtin owner forgery", "ProjectionTests hostile compiler-known type", "SharedWeakTests hostile control plan"],
+      "hostileEvidence": [{
+        "dimensions": {
+          "ordinary-lookalike-denial": {"testId": "SEM-BUILTIN-LOOKALIKE", "representativeIdentities": ["buk.builtin/SmallList"]},
+          "hir-forgery-denial": {"testId": "HIR-BUILTIN-OWNER-FORGERY", "representativeIdentities": ["buk.builtin/Box"]},
+          "mir-forgery-denial": {"testId": "MIR-BUILTIN-OWNER-FORGERY", "representativeIdentities": ["buk.builtin/Box"]},
+          "projection-forgery-denial": {"testId": "PROJ-BUILTIN-IDENTITY-FORGERY", "representativeIdentities": ["buk.builtin/Box"]},
+          "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["buk.builtin/Box"]}
+        }
+      }],
       "projectionConsequences": "Projects canonical structural applications and the exact public storage, backing, cleanup, and crossing contract.",
-      "removalTrigger": "Remove each identity when the same semantics are expressible and verifiable as ordinary Buk plus admitted FFI, with its compiler operation family deleted atomically."
-    },
-    {
-      "identities": ["buk.builtin/C.Void", "buk.builtin/C.Char", "buk.builtin/C.SChar", "buk.builtin/C.UChar", "buk.builtin/C.Short", "buk.builtin/C.UShort", "buk.builtin/C.Int", "buk.builtin/C.UInt", "buk.builtin/C.Long", "buk.builtin/C.ULong", "buk.builtin/C.LongLong", "buk.builtin/C.ULongLong", "buk.builtin/C.Size", "buk.builtin/C.SSize", "buk.builtin/C.Float", "buk.builtin/C.Double", "buk.builtin/C.WChar", "buk.builtin/C.Bool", "buk.builtin/Ptr", "buk.builtin/MutPtr", "buk.builtin/NullablePtr", "buk.builtin/NullableMutPtr", "buk.builtin/Out", "buk.builtin/OutPtr", "buk.builtin/Uninit"],
-      "canonicalOwner": "Buk.Semantics.Ffi",
-      "reason": "Exact C scalar, pointer, out, and initialization identities are irreducible compiler and target-ABI semantics.",
-      "admittedPhases": ["binding", "HIR", "MIR", "FFI treaty", "ABI", "LLVM", "projection"],
-      "verifierRules": ["raw use requires authenticated FFI authority and unsafe reason", "C ABI classification matches the selected target", "initialization and ownership transitions are phase verified"],
-      "hostileTests": ["FfiTests hostile raw authority", "FfiTests exact C identities", "ProjectionTests hostile FFI projection"],
-      "projectionConsequences": "Projects exact symbolic C identity and target overlay without inferring safety from spelling or shape.",
+      "removalMilestone": null,
       "removalTrigger": null
     },
     {
-      "identities": ["buk.protocol/Allocator", "buk.protocol/Iterator", "buk.protocol/From", "buk.protocol/Result", "buk.protocol/Never", "buk.protocol/Rejected", "buk.protocol/Option"],
-      "canonicalOwner": "Buk.Semantics.Builtins",
-      "reason": "These compiler-prelude protocols currently participate in language-owned allocation, iteration, conversion, failure, disposition, and optional-value semantics.",
-      "admittedPhases": ["binding", "HIR", "MIR", "projection"],
-      "verifierRules": ["BuiltinProtocolIdentity is the sole compiler identity owner", "ordinary declarations cannot mint a protocol identity by numeric ID", "imported contracts are structurally verified before use"],
-      "hostileTests": ["SemanticTests compiler protocol lookalikes", "ProjectionTests hostile protocol contracts", "SourceErgonomicsPolicyTests canonical protocol paths"],
-      "projectionConsequences": "Projects the normalized public contract selected by the owning language operation; source spelling is diagnostic-only after binding.",
-      "removalTrigger": "Replace a protocol identity when ordinary nominal language semantics can express the operation without compiler participation, then delete its BuiltinProtocolIdentity case and inventory entry together."
+      "familyId": "ffi-types",
+      "identities": ["buk.builtin/C.Void", "buk.builtin/C.Char", "buk.builtin/C.SChar", "buk.builtin/C.UChar", "buk.builtin/C.Short", "buk.builtin/C.UShort", "buk.builtin/C.Int", "buk.builtin/C.UInt", "buk.builtin/C.Long", "buk.builtin/C.ULong", "buk.builtin/C.LongLong", "buk.builtin/C.ULongLong", "buk.builtin/C.Size", "buk.builtin/C.SSize", "buk.builtin/C.Float", "buk.builtin/C.Double", "buk.builtin/C.WChar", "buk.builtin/C.Bool", "buk.builtin/Ptr", "buk.builtin/MutPtr", "buk.builtin/NullablePtr", "buk.builtin/NullableMutPtr", "buk.builtin/Out", "buk.builtin/OutPtr", "buk.builtin/Uninit"],
+      "classification": "irreducible",
+      "canonicalOwner": "Buk.Semantics.Ffi",
+      "reason": "Exact C scalar, pointer, out, and initialization identities are irreducible compiler and target-ABI semantics.",
+      "irreducibilityRationale": "Ordinary Buk cannot define foreign calling convention identity, target C layout, or raw initialization transitions at the same layer.",
+      "admittedPhases": ["binding", "HIR", "MIR", "FFI treaty", "ABI", "LLVM", "projection"],
+      "verifierOwner": "Buk.Semantics.FfiTreaty, Buk.Semantics.Hir, and Buk.Mir.Pipeline",
+      "backendOwner": "Buk.Codegen.Abi and Buk.Backend.Llvm",
+      "verifierRules": ["raw use requires authenticated FFI authority and unsafe reason", "C ABI classification matches the selected target", "initialization and ownership transitions are phase verified"],
+      "hostileEvidence": [{
+        "dimensions": {
+          "ordinary-lookalike-denial": {"testId": "FFI-C-IDENTITY-EXACT", "representativeIdentities": ["buk.builtin/C.UInt"]},
+          "hir-forgery-denial": {"testId": "HIR-BUILTIN-OWNER-FORGERY", "representativeIdentities": ["buk.builtin/C.UInt"]},
+          "mir-forgery-denial": {"testId": "MIR-BUILTIN-OWNER-FORGERY", "representativeIdentities": ["buk.builtin/C.UInt"]},
+          "projection-forgery-denial": {"testId": "PROJ-BUILTIN-IDENTITY-FORGERY", "representativeIdentities": ["buk.builtin/C.UInt"]},
+          "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["buk.builtin/C.UInt"]}
+        }
+      }],
+      "projectionConsequences": "Projects exact symbolic C identity and target overlay without inferring safety from spelling or shape.",
+      "removalMilestone": null,
+      "removalTrigger": null
     },
     {
-      "identities": ["buk.trusted/suspend-execution", "buk.trusted/drive-execution", "buk.trusted/runtime-host-run", "buk.trusted/runtime-scope-spawn", "buk.trusted/mutex-acquire", "buk.trusted/mutex-scoped-acquire", "buk.trusted/rwlock-read-acquire", "buk.trusted/rwlock-write-acquire", "buk.trusted/rwlock-scoped-read-acquire", "buk.trusted/rwlock-scoped-write-acquire", "buk.trusted/lock-guard-release", "buk.trusted/thread-spawn", "buk.trusted/thread-join", "buk.trusted/thread-scope", "buk.trusted/thread-scope-spawn", "buk.trusted/native-thread-start-support", "buk.trusted/native-thread-join-support"],
+      "familyId": "semantic-support-types",
+      "identities": ["Buk.Std.Kernel/Std.Kernel/type/Option", "Buk.Std.Kernel/Std.Kernel/type/Result", "Buk.Std.Kernel/Std.Kernel/type/Never", "Buk.Std.Kernel/Std.Kernel/type/Rejected", "Buk.Std.Kernel/Std.Kernel/type/CapacityError", "Buk.Std.Memory/Std.Memory/type/BoundsError"],
+      "classification": "irreducible",
+      "canonicalOwner": "Buk.Semantics.AuthenticatedTypeIdentity",
+      "reason": "These canonical source types carry compiler-consumed option, failure, rejection, capacity, and bounds roles that ordinary lookalikes must not acquire.",
+      "irreducibilityRationale": "The bootstrap compiler must authenticate their exact package and declaration identities before their source-defined shapes can participate in language semantics.",
+      "admittedPhases": ["binding", "HIR", "MIR", "projection"],
+      "verifierOwner": "Buk.Semantics.Binding, Buk.Semantics.Hir, Buk.Mir.Pipeline, and Buk.Semantics.Projection",
+      "backendOwner": "none; semantic roles lower to authenticated IDs before code generation",
+      "verifierRules": ["canonical package authority binds each exact stable key", "ordinary same-named declarations receive no role", "HIR and MIR preserve the sealed identity map", "projection validates the canonical source shape"],
+      "hostileEvidence": [{
+        "dimensions": {
+          "ordinary-lookalike-denial": {"testId": "SEM-PRIM-SCALAR-AUTH", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/type/CapacityError"]},
+          "hir-forgery-denial": {"testId": "AUTHENTICATED-TYPE-PHASE-FORGERY", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/type/Option"]},
+          "mir-forgery-denial": {"testId": "AUTHENTICATED-TYPE-PHASE-FORGERY", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/type/Option"]},
+          "projection-forgery-denial": {"testId": "PROJ-AUTHENTICATED-TYPE-FORGERY", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/type/Option"]},
+          "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/type/Option"]}
+        }
+      }],
+      "projectionConsequences": "Projects the exact canonical source identity and verified role-bearing shape.",
+      "removalMilestone": null,
+      "removalTrigger": null
+    },
+    {
+      "familyId": "atomic-support-types",
+      "identities": ["Buk.Std.Sync/Std.Sync/type/LoadOrder", "Buk.Std.Sync/Std.Sync/type/StoreOrder", "Buk.Std.Sync/Std.Sync/type/RmwOrder", "Buk.Std.Sync/Std.Sync/type/CompareFailureOrder", "Buk.Std.Sync/Std.Sync/type/CompareExchange", "Buk.Std.Sync/Std.Sync/type/WeakCompareExchange"],
+      "classification": "irreducible",
+      "canonicalOwner": "Buk.Semantics.AtomicSemantics",
+      "reason": "Canonical source enums and result carriers provide the authenticated vocabulary for atomic ordering and compare-exchange results.",
+      "irreducibilityRationale": "Atomic IR orderings and result roles require exact source identities during bootstrap; ordinary same-shaped declarations cannot select them.",
+      "admittedPhases": ["binding", "HIR", "MIR", "LLVM", "projection"],
+      "verifierOwner": "Buk.Semantics.AtomicSemantics, Buk.Semantics.Hir, Buk.Mir.Pipeline, and Buk.Semantics.Projection",
+      "backendOwner": "Buk.Backend.Llvm consumes AtomicSemanticPlan values rather than source names",
+      "verifierRules": ["canonical package authority binds each exact stable key", "AtomicSemantics emits enum and result plans", "HIR and MIR preserve the sealed identity map", "LLVM receives normalized order and result IDs only"],
+      "hostileEvidence": [{
+        "dimensions": {
+          "ordinary-lookalike-denial": {"testId": "SEM-PRIM-SCALAR-AUTH", "representativeIdentities": ["Buk.Std.Sync/Std.Sync/type/LoadOrder"]},
+          "hir-forgery-denial": {"testId": "AUTHENTICATED-TYPE-PHASE-FORGERY", "representativeIdentities": ["Buk.Std.Sync/Std.Sync/type/LoadOrder"]},
+          "mir-forgery-denial": {"testId": "AUTHENTICATED-TYPE-PHASE-FORGERY", "representativeIdentities": ["Buk.Std.Sync/Std.Sync/type/LoadOrder"]},
+          "projection-forgery-denial": {"testId": "PROJ-AUTHENTICATED-TYPE-FORGERY", "representativeIdentities": ["Buk.Std.Sync/Std.Sync/type/LoadOrder"]},
+          "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["Buk.Std.Sync/Std.Sync/type/LoadOrder"]}
+        }
+      }],
+      "projectionConsequences": "Projects the canonical source identity; backend atomic lowering consumes authenticated semantic plans.",
+      "removalMilestone": null,
+      "removalTrigger": null
+    },
+    {
+      "familyId": "protocols",
+      "identities": ["buk.protocol/Allocator", "buk.protocol/Iterator", "buk.protocol/From", "buk.protocol/Result", "buk.protocol/Never", "buk.protocol/Rejected", "buk.protocol/Option", "Buk.Std.Kernel/Std.Kernel/interface/From", "Buk.Std.Kernel/Std.Kernel/interface/Iterator", "Buk.Std.Memory/Std.Memory/interface/Discharge"],
+      "classification": "irreducible",
+      "canonicalOwner": "Buk.Semantics.Builtins",
+      "reason": "These compiler-prelude protocols currently participate in language-owned allocation, iteration, conversion, failure, disposition, and optional-value semantics.",
+      "irreducibilityRationale": "The parser and binder require stable protocol identities before ordinary nominal declarations can be selected and checked.",
+      "admittedPhases": ["binding", "HIR", "MIR", "projection"],
+      "verifierOwner": "Buk.Semantics.Binding, Buk.Semantics.Hir, and Buk.Mir.Pipeline",
+      "backendOwner": "none; protocol spellings are lowered to IDs, enums, and plans before code generation",
+      "verifierRules": ["BuiltinProtocolIdentity is the sole compiler identity owner", "ordinary declarations cannot mint a protocol identity by numeric ID", "imported contracts are structurally verified before use"],
+      "hostileEvidence": [{
+        "dimensions": {
+          "ordinary-lookalike-denial": {"testId": "SEM-PROTOCOL-LOOKALIKE", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/interface/From"]},
+          "hir-forgery-denial": {"testId": "PROTOCOL-PHASE-FORGERY", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/interface/Iterator"]},
+          "mir-forgery-denial": {"testId": "PROTOCOL-PHASE-FORGERY", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/interface/Iterator"]},
+          "projection-forgery-denial": {"testId": "PROJ-PROTOCOL-FORGERY", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/interface/Iterator"]},
+          "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/interface/Iterator"]}
+        }
+      }],
+      "projectionConsequences": "Projects the normalized public contract selected by the owning language operation; source spelling is diagnostic-only after binding.",
+      "removalMilestone": null,
+      "removalTrigger": null
+    },
+    {
+      "familyId": "suspend-execution",
+      "identities": ["buk.trusted/suspend-execution"],
+      "classification": "irreducible",
       "canonicalOwner": "Buk.Semantics.Ffi.TrustedPrimitive",
-      "reason": "These bootstrap-only authenticated declarations currently bridge irreducible execution, containment, crossing, or native ABI transitions not yet expressible by ordinary Buk plus FFI.",
+      "reason": "SuspendExecution is the single irreducible continuation handoff admitted by the stackless async layer.",
+      "irreducibilityRationale": "Ordinary Buk cannot save a verified resume state and return control to the native scheduler without a lower-layer continuation operation.",
       "admittedPhases": ["authority grant", "binding", "HIR", "MIR", "CodegenReady", "LLVM", "projection"],
-      "verifierRules": ["the resolved compiler-owned package identity and declaration key must authenticate", "the declaration signature must match its exact primitive role", "no untrusted spelling selects a primitive", "only the role's admitted HIR and MIR operation reaches lowering"],
-      "hostileTests": ["FfiTests ungranted trusted declaration", "FfiTests trusted primitive signature", "MirVerifierTests forged primitive", "ProjectionTests hostile trusted fact"],
+      "verifierOwner": "Buk.Semantics.Binding, Buk.Semantics.Hir, and Buk.Mir.Pipeline",
+      "backendOwner": "Buk.Backend.Llvm continuation lowering",
+      "verifierRules": ["a signed resolved-authority receipt binds the exact package identity, declaration key, and primitive role", "the declaration signature must match its exact primitive role", "no path, package prefix, or untrusted spelling selects a primitive", "only the role's admitted HIR and MIR operation reaches lowering"],
+      "hostileEvidence": [{
+        "dimensions": {
+          "ordinary-lookalike-denial": {"testId": "ASYNC-ORDINARY-SUSPEND-LOOKALIKE", "representativeIdentities": ["buk.trusted/suspend-execution"]},
+          "hir-forgery-denial": {"testId": "MIR-SUSPEND-FORGERY", "representativeIdentities": ["buk.trusted/suspend-execution"]},
+          "mir-forgery-denial": {"testId": "MIR-SUSPEND-FORGERY", "representativeIdentities": ["buk.trusted/suspend-execution"]},
+          "projection-forgery-denial": {"testId": "PROJ-SUSPEND-FORGERY", "representativeIdentities": ["buk.trusted/suspend-execution"]},
+          "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["buk.trusted/suspend-execution"]}
+        }
+      }],
       "projectionConsequences": "Projects only verified semantic consequences; process-local authority and grants are never persisted as consumer trust.",
-      "removalTrigger": "Delete each trusted role when its final ordinary Buk plus FFI implementation lands; no compatibility declaration or alternate compiler path remains."
+      "removalMilestone": null,
+      "removalTrigger": null
+    },
+    {
+      "familyId": "runtime-host-entry",
+      "identities": ["buk.trusted/runtime-host-entry"],
+      "classification": "irreducible",
+      "canonicalOwner": "Buk.Codegen.RuntimePlan",
+      "reason": "Authenticates the exact RuntimeHost source adapter, generative-domain entry, and non-reentrant host boundary; scheduler policy is executable RuntimePlan code emitted by the backend-generic runtime-program emitter.",
+      "irreducibilityRationale": "The entry role must bind an ordinary source adapter to compiler-generated continuation query/initialize/resume entries and verified physical frames; the role itself contains no scheduler algorithm.",
+      "admittedPhases": ["authority grant", "binding", "HIR", "MIR", "CodegenReady", "RuntimePlan", "LLVM", "projection"],
+      "verifierOwner": "Buk.Codegen.RuntimePlan",
+      "backendOwner": "Buk.Backend.Llvm generic executable-runtime-program emitter",
+      "verifierRules": ["a signed resolved-authority receipt binds the exact package identity, declaration key, primitive role, four semantic parameter roles, and canonical source adapter", "RuntimePlan verifies typed values, dominance, blocks, config fields, typed terminal cases, allocation, queue, frame, cancellation, and entry ABI roles before LLVM", "LLVM consumes executable operations and verified IDs, encodings, layouts, and policy", "old scheduler spellings, mutated adapters, and forged program fields reject"],
+      "hostileEvidence": [{
+        "dimensions": {
+          "ordinary-lookalike-denial": {"testId": "ASYNC-RETIRED-SCHEDULER-SPELLING", "representativeIdentities": ["buk.trusted/runtime-host-entry"]},
+          "hir-forgery-denial": {"testId": "MIR-TRUSTED-FORGERY", "representativeIdentities": ["buk.trusted/runtime-host-entry"]},
+          "mir-forgery-denial": {"testId": "MIR-TRUSTED-FORGERY", "representativeIdentities": ["buk.trusted/runtime-host-entry"]},
+          "projection-forgery-denial": {"testId": "PROJ-RUNTIME-HOST-FORGERY", "representativeIdentities": ["buk.trusted/runtime-host-entry"]},
+          "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["buk.trusted/runtime-host-entry"]}
+        }
+      }],
+      "projectionConsequences": "Projects the authenticated host-entry and generative-domain summaries; runtime physical decisions remain target-bound RuntimePlan data.",
+      "removalMilestone": null,
+      "removalTrigger": null
+    },
+    {
+      "familyId": "trusted-runtime-bridges",
+      "identities": ["buk.trusted/runtime-scope-spawn", "buk.trusted/mutex-acquire", "buk.trusted/mutex-scoped-acquire", "buk.trusted/rwlock-read-acquire", "buk.trusted/rwlock-write-acquire", "buk.trusted/rwlock-scoped-read-acquire", "buk.trusted/rwlock-scoped-write-acquire", "buk.trusted/lock-guard-release", "buk.trusted/thread-spawn", "buk.trusted/thread-join", "buk.trusted/thread-scope-spawn", "buk.trusted/native-thread-start-support", "buk.trusted/native-thread-join-support"],
+      "classification": "bootstrap-temporary",
+      "canonicalOwner": "Buk.Semantics.Ffi.TrustedPrimitive",
+      "reason": "These authenticated bootstrap declarations bridge currently admitted runtime, synchronization, and native-thread seams while their ordinary Buk implementations are incomplete.",
+      "irreducibilityRationale": "Temporary only: the current source/runtime surface cannot yet express and verify every transition at the same layer.",
+      "admittedPhases": ["authority grant", "binding", "HIR", "MIR", "CodegenReady", "LLVM", "projection"],
+      "verifierOwner": "Buk.Semantics.Binding, Buk.Semantics.Hir, and Buk.Mir.Pipeline",
+      "backendOwner": "Buk.Backend.Llvm authenticated runtime and native bridge lowering",
+      "verifierRules": ["a signed resolved-authority receipt binds the exact package identity, declaration key, and primitive role", "the declaration signature must match its exact primitive role", "no path, package prefix, or untrusted spelling selects a primitive", "only the role's admitted HIR and MIR operation reaches lowering"],
+      "hostileEvidence": [{
+        "dimensions": {
+          "ordinary-lookalike-denial": {"testId": "FFI-TRUSTED-UNGRANTED", "representativeIdentities": ["buk.trusted/runtime-scope-spawn"]},
+          "ungranted-denial": {"testId": "FFI-TRUSTED-UNGRANTED", "representativeIdentities": ["buk.trusted/mutex-acquire"]},
+          "signature-shape-denial": {"testId": "FFI-TRUSTED-SIGNATURE", "representativeIdentities": ["buk.trusted/mutex-acquire"]},
+          "hir-forgery-denial": {"testId": "MIR-TRUSTED-FORGERY", "representativeIdentities": ["buk.trusted/mutex-acquire"]},
+          "mir-forgery-denial": {"testId": "MIR-TRUSTED-FORGERY", "representativeIdentities": ["buk.trusted/mutex-acquire"]},
+          "projection-forgery-denial": {"testId": "PROJ-TRUSTED-FORGERY", "representativeIdentities": ["buk.trusted/mutex-acquire"]},
+          "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["buk.trusted/mutex-acquire"]},
+          "removal-trigger-live": {"testId": "PRIMITIVE-INVENTORY-REMOVAL-TRIGGER", "representativeIdentities": ["buk.trusted/mutex-acquire"]}
+        }
+      }],
+      "projectionConsequences": "Projects only verified semantic consequences; process-local authority and grants are never persisted as consumer trust.",
+      "removalMilestone": "advanced-concurrency",
+      "removalTrigger": "Delete each trusted role when its ordinary Buk plus admitted FFI implementation lands; no compatibility declaration or alternate compiler path remains."
     }
   ]
 }

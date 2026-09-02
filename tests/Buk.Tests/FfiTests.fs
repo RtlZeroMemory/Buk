@@ -28,7 +28,9 @@ type FfiTests() =
 
         Binding.bindFfiModule "Buk.Tests" authority context tree
 
-    [<Fact>]
+    [<Fact;
+      HostileTestId("FFI-C-IDENTITY-EXACT");
+      PrimitiveFamilyEvidence("ffi-types", "ordinary-lookalike-denial", "FFI-C-IDENTITY-EXACT")>]
     member _.``C scalar identity and pointer family bind as compiler-owned types``() =
         let context = Helpers.semanticContext ()
 
@@ -44,6 +46,111 @@ type FfiTests() =
         Assert.Equal(builtins.CBool, external.ResultType)
         Assert.Equal<Set<EffectDomain>>(Set.singleton EffectDomain.Ffi, external.Effects)
         Assert.Equal(BlockingUnknown, external.Blocking)
+
+        let lookalike =
+            "@link(kernel32) module Main; struct UInt { u32 Value; } export extern unsafe func Beep(UInt frequency): i32; export func Main(): i32 { return 0; }"
+            |> Helpers.parse
+            |> bindFfiModule (Helpers.semanticContext ())
+
+        Assert.True(Result.isError lookalike)
+
+        let ffiIdentities =
+            [ CVoid
+              CChar
+              CSChar
+              CUChar
+              CShort
+              CUShort
+              CInt
+              CUInt
+              CLong
+              CULong
+              CLongLong
+              CULongLong
+              CSize
+              CSSize
+              CFloat
+              CDouble
+              CWChar
+              CBool
+              Ptr
+              MutPtr
+              NullablePtr
+              NullableMutPtr
+              Out
+              OutPtr
+              Uninit ]
+
+        for identity in ffiIdentities do
+            let spelling = BuiltinTypeIdentity.name identity
+
+            let source =
+                if identity = CVoid then
+                    $"@link(test) module Main; export extern unsafe func Probe(): {spelling}; export func Main(): i32 {{ return 0; }}"
+                else
+                    let typeName =
+                        if BuiltinTypeIdentity.arity identity = 0 then
+                            spelling
+                        else
+                            $"{spelling}[i32]"
+
+                    $"@link(test) module Main; export extern unsafe func Probe({typeName} value): i32; export func Main(): i32 {{ return 0; }}"
+
+            source
+            |> Helpers.parse
+            |> bindFfiModule (Helpers.semanticContext ())
+            |> Helpers.get
+            |> ignore
+
+    [<Fact; Trait("Category", "HIR"); Trait("Category", "MIR"); HostileTestId("FFI-PHASE-FORGERY")>]
+    member _.``authenticated FFI signature identity cannot be changed after binding``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            "@link(kernel32) module Main; export extern unsafe func Beep(C.UInt frequency): C.Bool; export func Main(): i32 { return 0; }"
+            |> Helpers.parse
+            |> bindFfiModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let forgedHir =
+            { hir with
+                ImportedFunctions =
+                    hir.ImportedFunctions
+                    |> List.map (fun imported ->
+                        if imported.Ffi.IsSome then
+                            { imported with
+                                ParameterTypes = [ builtins.U32 ] }
+                        else
+                            imported) }
+
+        match Hir.verify builtins forgedHir with
+        | Error message -> Assert.StartsWith("HIR055", message)
+        | Ok _ -> failwith "forged FFI signature reached verified HIR"
+
+        match Hir.extendPrimitiveAuthority forgedHir with
+        | Error message -> Assert.StartsWith("HIR055", message)
+        | Ok _ -> failwith "forged FFI signature re-minted HIR authority"
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        match
+            generic
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun body ->
+                { body with
+                    ImportedFunctions =
+                        body.ImportedFunctions
+                        |> List.map (fun imported ->
+                            if imported.Ffi.IsSome then
+                                { imported with
+                                    ParameterTypes = [ builtins.U32 ] }
+                            else
+                                imported) })
+        with
+        | Error message -> Assert.Contains("MIR063", message)
+        | Ok _ -> failwith "forged FFI signature reached verified MIR"
 
     [<Fact>]
     member _.``C declarations carry exact Ffi and Blocking classifications``() =
@@ -90,9 +197,11 @@ type FfiTests() =
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
 
-        let operation = Assert.Single program.Module.UnsafeOperations
-        Assert.Equal(FfiCall, operation.Category)
-        Assert.Equal("C declaration and linked definition agree", operation.Reason)
+        Assert.Equal(2, program.Module.UnsafeOperations.Length)
+
+        for operation in program.Module.UnsafeOperations do
+            Assert.Contains(operation.Category, [ UnsafeCall; FfiCall ])
+            Assert.Equal("C declaration and linked definition agree", operation.Reason)
 
         let codegen =
             program
@@ -1102,7 +1211,7 @@ name = "$SDK"
         assertStale nested "\n#define CHANGED 1"
         assertStale treaty "\n"
 
-    [<Fact>]
+    [<Fact; HostileTestId("FFI-RAW-AUTHORITY-FORGERY")>]
     member _.``RawFfi authority requires a compiler-signed matching generation receipt``() =
         let root =
             Path.Combine(Path.GetTempPath(), "buk-ffi-authority-" + Guid.NewGuid().ToString("N"))
@@ -1216,46 +1325,82 @@ name = "Kernel32.lib"
         let grant =
             System.Text.Json.JsonSerializer.Deserialize<ResolvedAuthorityGrant>(File.ReadAllText grantPath)
 
-        Assert.Equal("buk.resolved-authority.v2", grant.Schema)
+        Assert.Equal("buk.resolved-authority.v4", grant.Schema)
 
         { grant with
-            Schema = "buk.resolved-authority.v1" }
+            Schema = "buk.resolved-authority.v2" }
         |> System.Text.Json.JsonSerializer.Serialize
         |> fun value -> File.WriteAllText(grantPath, value)
 
         Assert.True((FfiBindgen.authenticateTrustedIn snapshot (dependencySnapshot "allowed")).IsNone)
 
     [<Fact; Trait("Category", "FFI")>]
-    member _.``compiler-owned Std authority requires the canonical package path``() =
-        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
-        let canonical = Path.Combine(repository, "lib", "Std.Sys.Console")
+    member _.``canonical semantic authority is receipt bound exact and path independent``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-canonical-authority-" + Guid.NewGuid().ToString("N"))
+
+        Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+
+        File.WriteAllText(
+            Path.Combine(root, "buk.toml"),
+            "[package]\nname = \"Buk.Std.Kernel\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Std.Kernel; export union Option[T] { None, Some(T) }"
+        )
+
         let target = Target.admittedHost () |> Helpers.get
 
-        let trusted =
-            Loader.load (Path.Combine(canonical, "buk.toml")) target "debug" "test"
+        let snapshot =
+            Loader.load (Path.Combine(root, "buk.toml")) target "debug" "test"
             |> Helpers.get
 
-        Assert.True((FfiBindgen.authenticate trusted).IsSome)
+        Assert.True((FfiBindgen.authenticateCanonicalStd snapshot).IsNone)
+
+        FfiBindgen.grantResolvedAuthority (Set.singleton "Buk.Std.Kernel") snapshot
+        |> Helpers.get
+        |> ignore
+
+        let authority = FfiBindgen.authenticateCanonicalStd snapshot |> Option.get
+        let optionType = AuthenticatedTypeIdentity.stableKey OptionType
+
+        let optionProtocol =
+            BuiltinProtocolIdentity.stableKey BuiltinProtocolIdentity.Option
+
+        let resultType = AuthenticatedTypeIdentity.stableKey ResultType
+
+        Assert.True(Ffi.authorizeCanonicalStd "Buk.Std.Kernel" optionType authority)
+        Assert.True(Ffi.authorizeCanonicalStd "Buk.Std.Kernel" optionProtocol authority)
+        Assert.False(Ffi.authorizeCanonicalStd "Buk.Std.Kernel" resultType authority)
 
         let copied =
             Path.Combine(Path.GetTempPath(), "buk-counterfeit-std-authority-" + Guid.NewGuid().ToString("N"))
 
         Directory.CreateDirectory(Path.Combine(copied, "src")) |> ignore
-        File.Copy(Path.Combine(canonical, "buk.toml"), Path.Combine(copied, "buk.toml"))
+        Directory.CreateDirectory(Path.Combine(copied, ".buk")) |> ignore
+        File.Copy(Path.Combine(root, "buk.toml"), Path.Combine(copied, "buk.toml"))
+        File.Copy(Path.Combine(root, "src", "main.buk"), Path.Combine(copied, "src", "main.buk"))
 
-        let source =
-            if OperatingSystem.IsWindows() then
-                "windows.buk"
-            else
-                "linux.buk"
+        File.Copy(
+            Path.Combine(root, ".buk", "resolved-authority.grant.json"),
+            Path.Combine(copied, ".buk", "resolved-authority.grant.json")
+        )
 
-        File.Copy(Path.Combine(canonical, "src", source), Path.Combine(copied, "src", source))
-
-        let counterfeit =
+        let relocated =
             Loader.load (Path.Combine(copied, "buk.toml")) target "debug" "test"
             |> Helpers.get
 
-        Assert.True((FfiBindgen.authenticate counterfeit).IsNone)
+        Assert.True((FfiBindgen.authenticateCanonicalStd relocated).IsSome)
+
+        File.AppendAllText(Path.Combine(copied, "src", "main.buk"), "\n// stale identity")
+
+        let stale =
+            Loader.load (Path.Combine(copied, "buk.toml")) target "debug" "test"
+            |> Helpers.get
+
+        Assert.True((FfiBindgen.authenticateCanonicalStd stale).IsNone)
 
     [<Fact; Trait("Category", "Async"); Trait("Category", "FFI")>]
     member _.``trusted suspension authority is exact and stale grants fail closed``() =
@@ -1316,7 +1461,7 @@ root = "src"
         Assert.Equal(Some TrustedSuspendExecution, Ffi.trustedPrimitive "trusted_runtime" renamed changedAuthority)
         Assert.True((Ffi.trustedPrimitive "trusted_runtime" park changedAuthority).IsNone)
 
-    [<Fact; Trait("Category", "Async"); Trait("Category", "Semantics")>]
+    [<Fact; Trait("Category", "Async"); Trait("Category", "Semantics"); HostileTestId("FFI-SUSPEND-UNGRANTED")>]
     member _.``trusted suspension declaration requires exact resolved authority``() =
         let package = "trusted_runtime"
 
@@ -1326,7 +1471,7 @@ root = "src"
         match
             source
             |> Helpers.parse
-            |> Binding.bindPackageModule package None None (Helpers.semanticContext ())
+            |> Binding.bindPackageModule package None None None (Helpers.semanticContext ())
         with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM306")
         | Ok _ -> failwith "ungranted trusted declaration was admitted"
@@ -1341,12 +1486,12 @@ root = "src"
         let bound =
             source
             |> Helpers.parse
-            |> Binding.bindPackageModule package None (Some authority) (Helpers.semanticContext ())
+            |> Binding.bindPackageModule package None (Some authority) None (Helpers.semanticContext ())
             |> Helpers.get
 
         Assert.Equal(Some SuspendExecution, bound.Functions |> List.exactlyOne |> _.CompilerPrimitive)
 
-    [<Fact; Trait("Category", "Async"); Trait("Category", "Semantics")>]
+    [<Fact; Trait("Category", "Async"); Trait("Category", "Semantics"); HostileTestId("FFI-SUSPEND-SIGNATURE")>]
     member _.``trusted suspension declaration rejects malformed structural neighbors``() =
         let package = "trusted_runtime"
 
@@ -1369,12 +1514,19 @@ root = "src"
             match
                 source
                 |> Helpers.parse
-                |> Binding.bindPackageModule package None (Some authority) (Helpers.semanticContext ())
+                |> Binding.bindPackageModule package None (Some authority) None (Helpers.semanticContext ())
             with
             | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM306")
             | Ok _ -> failwithf "malformed suspension primitive was admitted: %s" source
 
-    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Semantics")>]
+    [<Fact;
+      Trait("Category", "AdvancedConcurrency");
+      Trait("Category", "Semantics");
+      HostileTestId("FFI-TRUSTED-UNGRANTED");
+      HostileTestId("FFI-TRUSTED-SIGNATURE");
+      PrimitiveFamilyEvidence("trusted-runtime-bridges", "ordinary-lookalike-denial", "FFI-TRUSTED-UNGRANTED");
+      PrimitiveFamilyEvidence("trusted-runtime-bridges", "ungranted-denial", "FFI-TRUSTED-UNGRANTED");
+      PrimitiveFamilyEvidence("trusted-runtime-bridges", "signature-shape-denial", "FFI-TRUSTED-SIGNATURE")>]
     member _.``trusted member authority is exact and same-spelling methods stay ordinary``() =
         let package = "trusted_sync"
 
@@ -1390,7 +1542,7 @@ root = "src"
         let bound =
             source
             |> Helpers.parse
-            |> Binding.bindPackageModule package None (Some authority) (Helpers.semanticContext ())
+            |> Binding.bindPackageModule package None (Some authority) None (Helpers.semanticContext ())
             |> Helpers.get
 
         let primitive name =
@@ -1409,6 +1561,26 @@ root = "src"
                 | _ -> failwithf "same-spelling calls gained a compiler primitive: %A" expression
             | _ -> failwithf "same-spelling calls did not remain ordinary: %A" expression
         | statements -> failwithf "same-spelling calls gained a compiler primitive: %A" statements
+
+        for primitive, spelling in TrustedPrimitive.all do
+            let package = "trusted_invalid"
+
+            let source =
+                $"module Trusted.Invalid; @trusted({spelling}) export func Fake[T](T value): T {{ return value; }} export func Main(): i32 {{ return 42; }}"
+
+            let declaration = Ffi.trustedFunctionKey package "Trusted.Invalid" "Fake"
+
+            let granted =
+                Ffi.grantTrusted true package (Map.ofList [ declaration, primitive ]) "test hostile receipt"
+                |> Helpers.get
+
+            let bind authority =
+                source
+                |> Helpers.parse
+                |> Binding.bindPackageModule package None authority None (Helpers.semanticContext ())
+
+            Assert.True(bind None |> Result.isError, $"ungranted trusted primitive {spelling} was admitted")
+            Assert.True(bind (Some granted) |> Result.isError, $"malformed trusted primitive {spelling} was admitted")
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``forged thread intrinsic requires authenticated function authority``() =
@@ -1431,7 +1603,7 @@ root = "src"
         let bound =
             source
             |> Helpers.parse
-            |> Binding.bindPackageModule package None (Some authority) context
+            |> Binding.bindPackageModule package None (Some authority) None context
             |> Helpers.get
 
         let main = bound.Functions |> List.find (_.Name >> (=) "Main")
@@ -1513,7 +1685,7 @@ root = "src"
         let bound =
             source
             |> Helpers.parse
-            |> Binding.bindPackageModule package None (Some authority) context
+            |> Binding.bindPackageModule package None (Some authority) None context
             |> Helpers.get
 
         let main = bound.Functions |> List.find (_.Name >> (=) "Main")

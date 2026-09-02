@@ -26,6 +26,21 @@ type SemanticFoundationTests() =
         + "export func Main(): i32 { let answer = Compute(6); return answer; }\n"
 
     [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``authenticated atomic case roles survive declaration reordering``() =
+        let relaxed, acquire, sequential =
+            CaseId.create 91, CaseId.create 92, CaseId.create 93
+
+        let roles =
+            AtomicSemantics.authenticateCases
+                LoadOrderType
+                [ "SeqCst", sequential; "Relaxed", relaxed; "Acquire", acquire ]
+            |> Option.get
+
+        Assert.Equal(AtomicOrderRole AtomicRelaxed, roles[relaxed])
+        Assert.Equal(AtomicOrderRole AtomicAcquire, roles[acquire])
+        Assert.Equal(AtomicOrderRole AtomicSequentiallyConsistent, roles[sequential])
+
+    [<Fact; Trait("Category", "SemanticCore")>]
     member _.``structural tuples infer project fields pattern-match and execute natively``() =
         let source =
             "module Main; func First[T](take (T, i32) pair): T { return match pair { (value, _) => value, }; } export func Main(): i32 { let pair = (40, 2); return First(take pair) + 2; }"
@@ -134,6 +149,222 @@ type SemanticFoundationTests() =
             | other -> failwithf "expected SEM315, found %A" other
 
     [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``default noop rejects storage and reference-count obligations``() =
+        let prefix =
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } "
+
+        for owner in
+            [ "Box[i32]"
+              "List[i32]"
+              "OwnedArray[i32]"
+              "Shared[i32]"
+              "Weak[i32]"
+              "[Box[i32]; 1]"
+              "[List[i32]; 1]"
+              "[OwnedArray[i32]; 1]"
+              "[Shared[i32]; 1]" ] do
+            let source =
+                prefix
+                + $"func Bad(take {owner} value, using Cleanup[{owner}] cleanup): i32 {{ cleanup.Cleanup(take value); return 42; }} func Probe(take {owner} value): i32 {{ return Bad(take value); }} export func Main(): i32 {{ return 42; }}"
+
+            match Helpers.bind source with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM144")
+            | Ok _ -> failwith $"{owner} reached a no-op consuming provider"
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``copy-only diamond cleanup classification is bounded``() =
+        let wrappers =
+            [ yield "struct Leaf { i32 Value; }"
+              for index in 1..28 do
+                  yield $"struct Node{index} {{ Node{index - 1} Left; Node{index - 1} Right; }}" ]
+            |> String.concat " "
+            |> fun declarations -> declarations.Replace("Node0", "Leaf")
+
+        let source =
+            $"module Main; {wrappers} func Echo(Node28 value): Node28 {{ return value; }} func Drop(take Node28 value) {{ return; }} export func Main(): i32 {{ return 42; }}"
+
+        Helpers.codegenReadySource source |> ignore
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``crossing facts solve recursive owned type fixed points``() =
+        let scalar = TypeId.create 1000
+        let node = TypeId.create 1001
+        let nodeBox = TypeId.create 1002
+        let left = TypeId.create 1003
+        let right = TypeId.create 1004
+        let leftBox = TypeId.create 1005
+        let rightBox = TypeId.create 1006
+        let visits = System.Collections.Generic.Dictionary<TypeId, int>()
+
+        let facts =
+            Concurrency.crossingFacts ((=) scalar) (fun value ->
+                visits[value] <-
+                    match visits.TryGetValue value with
+                    | true, count -> count + 1
+                    | false, _ -> 1
+
+                match value with
+                | value when value = node -> Some(CrossingAggregate(false, false, [ nodeBox ]))
+                | value when value = nodeBox -> Some(CrossingPayload(false, false, node))
+                | value when value = left -> Some(CrossingAggregate(false, false, [ rightBox ]))
+                | value when value = rightBox -> Some(CrossingPayload(false, false, right))
+                | value when value = right -> Some(CrossingAggregate(false, false, [ leftBox ]))
+                | value when value = leftBox -> Some(CrossingPayload(false, false, left))
+                | _ -> None)
+
+        for typeId in [ node; nodeBox; left; right; leftBox; rightBox ] do
+            Assert.Contains(SendRequired, facts typeId)
+            Assert.Contains(ShareRequired, facts typeId)
+            Assert.DoesNotContain(SyncRequired, facts typeId)
+
+        for _ in 1..1024 do
+            facts node |> ignore
+            facts left |> ignore
+
+        Assert.All(visits.Values, fun count -> Assert.Equal(1, count))
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``semantic containment fails deterministically at its cumulative work ceiling``() =
+        let nodes = [ 0..2047 ]
+
+        let contains =
+            SemanticTypeGraph.containment nodes (fun node -> if node = 0 then [] else [ node - 1 ])
+
+        Assert.True(contains 0 2047)
+
+        let problem =
+            Assert.Throws<InvalidOperationException>(fun () ->
+                for needle in 1..1024 do
+                    contains needle 2047 |> ignore)
+
+        Assert.Equal("BND001 semantic type containment exceeds the admitted work budget", problem.Message)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``value cycle classification includes mutual cycles and their wrappers``() =
+        let source =
+            "module Main; struct A { B Value; } struct B { A Value; } struct Outer { A Value; } export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics ->
+            Assert.Equal(
+                3,
+                diagnostics
+                |> List.filter (fun diagnostic -> diagnostic.Id = "SEM044")
+                |> List.length
+            )
+        | Ok _ -> failwith "mutual recursive value layouts were admitted"
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
+    member _.``default noop substitutes generic and structural payload shapes``() =
+        let prefix =
+            "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } struct Pair[T] { T Value; } func Through[T](take T value, using Cleanup[T] cleanup): i32 { cleanup.Cleanup(take value); return 42; } "
+
+        let admitted =
+            prefix
+            + "func PairProbe(take Pair[i32] value): i32 { return Through[Pair[i32]](take value); } func TupleProbe(take (i32, bool) value): i32 { return Through(take value); } func ViewProbe(take View[i32] value): i32 { return Through[View[i32]](take value); } func SpanProbe(take Span[i32] value): i32 { return Through[Span[i32]](take value); } func AtomicProbe(take Atomic[i32] value): i32 { return Through[Atomic[i32]](take value); } func ArrayProbe(take [i32; 1] value): i32 { return Through[[i32; 1]](take value); } func EmptyOwnerArrayProbe(take [Box[i32]; 0] value): i32 { return Through[[Box[i32]; 0]](take value); } export func Main(): i32 { return 42; }"
+
+        match Helpers.bind admitted with
+        | Ok _ -> ()
+        | Error diagnostics -> failwithf "obligation-free structural payload was rejected: %A" diagnostics
+
+        for rejected in
+            [ prefix
+              + "func Bad(take Pair[Box[i32]] value): i32 { return Through[Pair[Box[i32]]](take value); } export func Main(): i32 { return 42; }"
+              prefix
+              + "func BadArray(take [Box[i32]; 1] value): i32 { return Through[[Box[i32]; 1]](take value); } export func Main(): i32 { return 42; }" ] do
+            match Helpers.bind rejected with
+            | Error diagnostics ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM144" || diagnostic.Id = "SEM150")
+            | Ok _ -> failwith "structural substitution erased a Box ownership obligation"
+
+    [<Fact;
+      Trait("Category", "SemanticCore");
+      Trait("Category", "Architecture");
+      HostileTestId("SEM-PRIM-SCALAR-AUTH");
+      HostileTestId("SEM-PROTOCOL-LOOKALIKE");
+      PrimitiveFamilyEvidence("semantic-support-types", "ordinary-lookalike-denial", "SEM-PRIM-SCALAR-AUTH");
+      PrimitiveFamilyEvidence("atomic-support-types", "ordinary-lookalike-denial", "SEM-PRIM-SCALAR-AUTH");
+      PrimitiveFamilyEvidence("protocols", "ordinary-lookalike-denial", "SEM-PROTOCOL-LOOKALIKE")>]
+    member _.``ordinary lookalike support types never acquire compiler semantics``() =
+        let hostile =
+            [ "module Main; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Ignore() { return; } export func Main(): i32 { var values = SmallList[i32, 1].Create(); values.Add(42) catch { _ => Ignore(), }; return 0; }",
+              "SEM206"
+              "module Main; enum LoadOrder { Relaxed, Acquire, SeqCst } export func Main(): i32 { let value = Atomic[i32].Create(42); return value.Load(LoadOrder.SeqCst); }",
+              "SEM302"
+              "module Main; interface From[S] { func From(S value): Self; } export func Main(): i32 { return 42; }",
+              "SEM108" ]
+
+        for source, expected in hostile do
+            match Helpers.bind source with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+            | Ok _ -> failwith $"ordinary lookalike reached {expected} semantics"
+
+        let renderType identity =
+            let shape = AuthenticatedTypeIdentity.shape identity
+
+            let name =
+                AuthenticatedTypeIdentity.stableKey identity |> _.Split('/') |> Array.last
+
+            let genericParameters =
+                match shape.GenericParameters with
+                | [] -> ""
+                | values -> "[" + String.concat "," values + "]"
+
+            let typeAt index = shape.GenericParameters[index]
+
+            let fields =
+                shape.Fields
+                |> List.map (fun (field, index) -> $"{typeAt index} {field};")
+                |> String.concat " "
+
+            let cases =
+                shape.Cases
+                |> List.map (fun (caseName, indices) ->
+                    match indices with
+                    | [] -> caseName
+                    | values -> caseName + "(" + (values |> List.map typeAt |> String.concat ",") + ")")
+                |> String.concat ", "
+
+            match shape.Kind with
+            | AuthenticatedStruct -> $"struct {name}{genericParameters} {{ {fields} }}"
+            | AuthenticatedUnion -> $"union {name}{genericParameters} {{ {cases} }}"
+            | AuthenticatedEnum -> $"enum {name} {{ {cases} }}"
+
+        for identity in AuthenticatedTypeIdentity.all do
+            let source =
+                $"module Main; {renderType identity} export func Main(): i32 {{ return 42; }}"
+
+            match Helpers.bind source with
+            | Error _ -> ()
+            | Ok program -> Assert.False(program.Module.AuthenticatedTypes.ContainsKey identity)
+
+        let protocolLookalikes =
+            [ "Allocator", "interface Allocator { func Allocate(self): i32; }"
+              "Iterator", "interface Iterator { func Next(change self): i32; }"
+              "From", "interface From[S] { func From(S value): Self; }"
+              "Result", "interface Result { func Value(self): i32; }"
+              "Never", "interface Never { func Value(self): i32; }"
+              "Rejected", "interface Rejected { func Value(self): i32; }"
+              "Option", "interface Option { func Value(self): i32; }"
+              "Discharge",
+              "@default_noop interface Discharge[T] { func Discharge(take T value) [noalloc, no_panic, no_trap]; }" ]
+            |> Map.ofList
+
+        let protocolNames =
+            [ yield! BuiltinProtocolIdentity.all |> List.map snd
+              yield!
+                  AuthenticatedProtocolIdentity.all
+                  |> List.map (AuthenticatedProtocolIdentity.stableKey >> _.Split('/') >> Array.last) ]
+
+        for name in protocolNames do
+            let declaration = protocolLookalikes[name]
+            let source = $"module Main; {declaration} export func Main(): i32 {{ return 42; }}"
+
+            match Helpers.bind source with
+            | Error _ -> ()
+            | Ok program -> Assert.Empty program.Module.AuthenticatedProtocols
+
+    [<Fact; Trait("Category", "SemanticCore")>]
     member _.``generic lexical conformance matches nested callable contracts exactly``() =
         let positive =
             "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } type Work[R,E] = scoped noalloc no_panic no_trap func take(): R fails E suspends; enum Provider { Value } conform[T] Provider to Cleanup[Work[T,T]] { func Cleanup(take Work[T,T] value) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } func Through[T](take Work[T,T] value, using Cleanup[Work[T,T]] cleanup): i32 { cleanup.Cleanup(take value); return 42; } func Forward[T](take Work[T,T] value, using Provider provider): i32 { return Through[T](take value); } export func Main(): i32 { let provider = Provider.Value; let work: Work[i32,i32] = || 1; return Forward[i32](take work, provider: provider); }"
@@ -165,6 +396,21 @@ type SemanticFoundationTests() =
         match Helpers.bind ownedDefault with
         | Error diagnostics -> Assert.Equal("SEM144", diagnostics.Head.Id)
         | Ok _ -> failwith "an owned callable environment reached the default-noop provider"
+
+        let storedDefaults =
+            [ "capture-free", "let work: Work = || 1; return Through(take work);"
+              "Look-only", "let value = 1; let work: Work = [value] || value; return Through(take work);"
+              "Copy Take", "let value = 1; let work: Work = [take value] || value; return Through(take work);" ]
+
+        for name, body in storedDefaults do
+            let source =
+                "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } type Work = scoped noalloc no_panic no_trap func take(): i32; func Through(take Work value, using Cleanup[Work] cleanup): i32 { cleanup.Cleanup(take value); return 42; } func Stored(): i32 { "
+                + body
+                + " } export func Main(): i32 { return Stored(); }"
+
+            match Helpers.bind source with
+            | Ok _ -> ()
+            | Error diagnostics -> failwithf "%s stored callable lost exact no-op evidence: %A" name diagnostics
 
         let overlapping =
             "module Main; @default_noop interface Cleanup[T] { func Cleanup(take T value) [noalloc, no_panic, no_trap]; } type Work[R,E] = scoped func take(): R fails E suspends; enum Provider { Value } conform[T] Provider to Cleanup[Work[T,T]] { func Cleanup(take Work[T,T] value) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } conform[U] Provider to Cleanup[Work[i32,U]] { func Cleanup(take Work[i32,U] value) [noalloc, no_panic, no_trap] { let discard: scoped noalloc no_panic no_trap func take(): i32 = [take value] || 0; discard(); return; } } export func Main(): i32 { return 42; }"
@@ -235,6 +481,18 @@ type SemanticFoundationTests() =
 
         Assert.Equal(42, Helpers.run captureFree.ExecutablePath)
 
+        let captureFreeAliasRoot =
+            Helpers.tempSourcePackage (
+                prefix
+                + "export func Main(): i32 { let first: Work = || 1; let second: Work = first; return Invoke(take second); }"
+            )
+
+        let captureFreeAlias =
+            Service.build (Path.Combine(captureFreeAliasRoot, "buk.toml")) (Path.Combine(captureFreeAliasRoot, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run captureFreeAlias.ExecutablePath)
+
         let lookCapturedRoot =
             Helpers.tempSourcePackage (
                 prefix
@@ -267,7 +525,11 @@ type SemanticFoundationTests() =
             prefix
             + "func Owned(take Resource resource): i32 { let answer = Invoke([take resource] || Consume(take resource)); return answer; } func Free(): i32 { return Invoke(|| 1); } export func Main(): i32 { return Free(); }"
 
-        for rejected in [ freeThenOwned; ownedThenFree ] do
+        let ownedAlias =
+            prefix
+            + "func Owned(take Resource resource): i32 { let first: Work = [take resource] || Consume(take resource); let second: Work = first; return Invoke(take second); } export func Main(): i32 { return Owned(take Resource { Value: 1 }); }"
+
+        for rejected in [ freeThenOwned; ownedThenFree; ownedAlias ] do
             let rejectedRoot = Helpers.tempSourcePackage rejected
 
             match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
@@ -581,7 +843,7 @@ type SemanticFoundationTests() =
             + "func Data(): i32 { let stored: Result[i32,CheckError] = attempt Check(-1); return match stored { .Ok(value) => value, .Err(_) => 42, }; }\n"
             + "export func Main(): i32 { let propagated = Propagate() catch { .Bad(code) => code, }; let attempted = AttemptIt() catch { .Bad(code) => code, }; return propagated + CatchIt() + attempted + Data() - 126; }\n"
 
-        let root = Helpers.tempSourcePackage source
+        let root = Helpers.tempKernelSourcePackage source
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -625,7 +887,7 @@ type SemanticFoundationTests() =
             + "func ConditionFail(): i32 fails E { if (fail E.Bad) == 0 { return 0; } return 0; } "
             + "export func Main(): i32 { var count = 0; let temporary = Temporary(change count) catch { .Bad => 0, }; let assigned = attempt AssignFail(); let failure = match assigned { .Ok(_) => 0, .Err(_) => 1, }; let nestedAssigned = attempt AssignNestedFail(); let nestedFailure = match nestedAssigned { .Ok(_) => 0, .Err(_) => 1, }; let condition = attempt ConditionFail(); let conditionFailure = match condition { .Ok(_) => 0, .Err(_) => 1, }; let crossAssigned = attempt CrossAssign(); let crossFailure = match crossAssigned { .Ok(_) => 0, .Err(_) => 1, }; let diverged = attempt CatchDiverges(); let divergedFailure = match diverged { .Ok(_) => 0, .Err(_) => 1, }; let product: Result[S,E] = attempt ProductFail(); let productFailure = match product { .Ok(_) => 0, .Err(_) => 1, }; let sum: Result[U,E] = attempt SumFail(); let sumFailure = match sum { .Ok(_) => 0, .Err(_) => 1, }; var cross = 0; if CrossCatch() { cross = 1; } return Nested() + temporary + count + failure + CatchFail() + Composite() + CatchTry() + AttemptFail() + nestedFailure + conditionFailure + AttemptContext() + crossFailure + divergedFailure + productFailure + sumFailure + InferredCatch() + cross - 57; }"
 
-        let root = Helpers.tempSourcePackage source
+        let root = Helpers.tempKernelSourcePackage source
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -636,9 +898,8 @@ type SemanticFoundationTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``typed failure selects one direct nominal From edge``() =
         let source =
-            "module Main; "
+            "module Main; import Std.Kernel.{From}; "
             + "union Low { Bad(i32) } union High { Low(Low) } union Result[T,E] { Ok(T), Err(E) } "
-            + "interface From[S] { func From(S value): Self; } "
             + "conform High to From[Low] { func From(Low value): High { return High.Low(value); } } "
             + "func LowCall(): i32 fails Low { fail Low.Bad(42); } "
             + "func HighCall(): i32 fails High { return LowCall(); } "
@@ -646,7 +907,7 @@ type SemanticFoundationTests() =
             + "func TryConvert(): i32 fails High { let stored: Result[i32,Low] = attempt LowCall(); return try stored; } "
             + "export func Main(): i32 { let converted = HighCall() catch { .Low(_) => 42, }; let native = NativeCatch() catch { .Low(_) => 0, }; let tried = TryConvert() catch { .Low(_) => 42, }; return converted + native + tried - 84; }"
 
-        let root = Helpers.tempSourcePackage source
+        let root = Helpers.tempKernelSourcePackage source
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -700,8 +961,12 @@ type SemanticFoundationTests() =
         Assert.Equal(101, Helpers.run boom.ExecutablePath)
 
         let conversionPanic =
-            build
-                "module Main; union Low { Bad } union High { Low(Low) } interface From[S] { func From(S value): Self; } conform High to From[Low] { func From(Low value): High { panic; } } func LowCall(): i32 fails Low { fail Low.Bad; } func HighCall(): i32 fails High { return LowCall(); } export func Main(): i32 { return HighCall() catch { .Low(_) => 42, }; }"
+            let root =
+                Helpers.tempKernelSourcePackage
+                    "module Main; import Std.Kernel.{From}; union Low { Bad } union High { Low(Low) } conform High to From[Low] { func From(Low value): High { panic; } } func LowCall(): i32 fails Low { fail Low.Bad; } func HighCall(): i32 fails High { return LowCall(); } export func Main(): i32 { return HighCall() catch { .Low(_) => 42, }; }"
+
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
 
         Assert.Equal(101, Helpers.run conversionPanic.ExecutablePath)
 
@@ -745,8 +1010,16 @@ type SemanticFoundationTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("call ptr @HeapAlloc", artifact.LlvmText)
-        Assert.Contains("call i32 @HeapFree", artifact.LlvmText)
+
+        Assert.Contains(
+            (if OperatingSystem.IsWindows() then
+                 "@HeapAlloc"
+             else
+                 "@malloc"),
+            artifact.LlvmText
+        )
+
+        Assert.Contains((if OperatingSystem.IsWindows() then "@HeapFree" else "@free"), artifact.LlvmText)
         Assert.Contains("storage_is_balanced", artifact.LlvmText)
 
         let ready = Helpers.codegenReadySource source
@@ -763,7 +1036,14 @@ type SemanticFoundationTests() =
 
         let plan = Abi.plan Helpers.target ready |> Helpers.get
         Assert.Single plan.Layout.StorageOwners |> ignore
-        Assert.Equal("kernel32.lib", plan.Layout.SystemAllocator.Library)
+
+        Assert.Equal(
+            (if OperatingSystem.IsWindows() then
+                 "kernel32.lib"
+             else
+                 "libc"),
+            plan.Layout.SystemAllocator.Library
+        )
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``in: Allocator resolves explicit and lexical destinations``() =
@@ -1503,6 +1783,41 @@ type MustDropUseTests() =
         let verified = Hir.verify builtins hir |> Helpers.get
         verified |> Pipeline.lower builtins |> ignore
 
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``fallible Take treats only elementwise Copy SmallList as Copy``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let copy =
+            "module Main; union E { Bad } func Reject(take SmallList[i32, 4] values): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+
+        let reject = copy.Module.Functions |> List.find (_.Name >> (=) "Reject")
+        Assert.Empty reject.TakeFailureDispositions
+
+        copy
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> Pipeline.instantiate
+        |> Result.bind Pipeline.specialize
+        |> Result.bind Pipeline.primitive
+        |> Result.bind Pipeline.codegenReady
+        |> Helpers.get
+        |> ignore
+
+        [ "module Main; union E { Bad } @move_only struct Token { i32 Value; } func Reject(take SmallList[Token, 4] values): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }"
+          "module Main; union E { Bad } @move_only opaque Token: i32 { } func Reject(take Token value): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }"
+          "module Main; union E { Bad } opaque Owner: OwnedArray[i32] { } func Reject(take Owner value): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }" ]
+        |> List.iter (fun nonCopy ->
+            match Helpers.bind nonCopy with
+            | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM174")
+            | Ok _ -> failwith "a non-Copy aggregate was admitted as Copy")
+
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Bad(take R value): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; union E { Bad } func Bad[T](take T value): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }")>]
@@ -1642,7 +1957,7 @@ type MustDropUseTests() =
                             function') }
 
         Assert.Equal(
-            Error "MIR057 invalid fallible Take disposition",
+            Error "MIR063 boundary event effect authority mismatch",
             Pipeline.tryAdmitSemanticGenericUnchecked forgeMir semantic
         )
 

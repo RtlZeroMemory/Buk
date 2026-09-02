@@ -23,6 +23,10 @@ bounded frame/queue configuration; executable startup never synthesizes a
 hidden scheduler or allocator. Source-free and library functions may remain
 Suspending.
 
+RuntimeHost entry is non-reentrant in the current runtime. A Suspending resume
+path may not reach another authenticated RuntimeHost entry, including through
+Direct helpers; top-level Direct entry remains valid.
+
 Direct `for` selects a Direct Next. `await for` accepts Direct, Suspending, or
 unresolved Selectable Next, selects the viable path, and specializes away for a
 Direct producer. There is one iterator protocol.

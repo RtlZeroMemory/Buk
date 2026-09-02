@@ -1,0 +1,172 @@
+namespace Buk.Semantics
+
+open System.Collections.Generic
+
+[<RequireQualifiedAccess>]
+module SemanticTypeGraph =
+    let private maxNodes = 16384
+    let private maxEdges = 65536
+    let private maxWork = 1048576L
+
+    let private reverseGraph roots children =
+        let roots = roots |> Set.ofSeq
+
+        if roots.Count > maxNodes then
+            invalidOp "BND001 semantic type graph exceeds the admitted node budget"
+
+        let parents = Dictionary<_, ResizeArray<_>>()
+        let mutable edges = 0
+
+        for root in roots do
+            let dependencies =
+                children root |> Seq.filter roots.Contains |> Seq.distinct |> Seq.toArray
+
+            edges <- edges + dependencies.Length
+
+            if edges > maxEdges then
+                invalidOp "BND001 semantic type graph exceeds the admitted edge budget"
+
+            for dependency in dependencies do
+                match parents.TryGetValue dependency with
+                | true, values -> values.Add root
+                | false, _ -> parents[dependency] <- ResizeArray([ root ])
+
+        roots, parents, edges
+
+    let typesReaching roots children seeds =
+        let roots, parents, _ = reverseGraph roots children
+        let reached = HashSet<_>(seeds |> Seq.filter roots.Contains)
+        let pending = Queue<_>(reached)
+
+        while pending.Count > 0 do
+            match parents.TryGetValue(pending.Dequeue()) with
+            | true, values ->
+                for parent in values do
+                    if reached.Add parent then
+                        pending.Enqueue parent
+            | false, _ -> ()
+
+        reached |> Set.ofSeq
+
+    let containment roots children =
+        let roots, parents, edges = reverseGraph roots children
+        let closures = Dictionary<_, HashSet<_>>()
+        let mutable work = int64 edges
+
+        fun needle typeId ->
+            if needle = typeId then
+                true
+            else
+                let closure =
+                    match closures.TryGetValue needle with
+                    | true, values -> values
+                    | false, _ ->
+                        let values = HashSet<_>()
+                        let pending = Queue<_>()
+
+                        if roots.Contains needle then
+                            values.Add needle |> ignore
+                            pending.Enqueue needle
+
+                        while pending.Count > 0 do
+                            work <- work + 1L
+
+                            if work > maxWork then
+                                invalidOp "BND001 semantic type containment exceeds the admitted work budget"
+
+                            match parents.TryGetValue(pending.Dequeue()) with
+                            | true, values' ->
+                                for parent in values' do
+                                    work <- work + 1L
+
+                                    if work > maxWork then
+                                        invalidOp "BND001 semantic type containment exceeds the admitted work budget"
+
+                                    if values.Add parent then
+                                        pending.Enqueue parent
+                            | false, _ -> ()
+
+                        closures[needle] <- values
+                        values
+
+                closure.Contains typeId
+
+    let typesReachingCycles roots children =
+        let roots = roots |> Set.ofSeq
+
+        if roots.Count > maxNodes then
+            invalidOp "BND001 semantic type graph exceeds the admitted node budget"
+        else
+            let outgoing = Dictionary<_, int>()
+            let parents = Dictionary<_, ResizeArray<_>>()
+            let mutable edges = 0
+            let mutable bounded = true
+
+            for root in roots do
+                let dependencies =
+                    children root |> Seq.filter roots.Contains |> Seq.distinct |> Seq.toArray
+
+                edges <- edges + dependencies.Length
+                bounded <- bounded && edges <= maxEdges
+                outgoing[root] <- dependencies.Length
+
+                for dependency in dependencies do
+                    match parents.TryGetValue dependency with
+                    | true, values -> values.Add root
+                    | false, _ -> parents[dependency] <- ResizeArray([ root ])
+
+            if not bounded then
+                invalidOp "BND001 semantic type graph exceeds the admitted edge budget"
+            else
+                let remaining = HashSet<_>(roots)
+
+                let pending =
+                    Queue<_>(
+                        outgoing
+                        |> Seq.choose (fun entry -> if entry.Value = 0 then Some entry.Key else None)
+                    )
+
+                while pending.Count > 0 do
+                    let completed = pending.Dequeue()
+
+                    if remaining.Remove completed then
+                        match parents.TryGetValue completed with
+                        | true, values ->
+                            for parent in values do
+                                outgoing[parent] <- outgoing[parent] - 1
+
+                                if outgoing[parent] = 0 then
+                                    pending.Enqueue parent
+                        | false, _ -> ()
+
+                remaining |> Set.ofSeq
+
+    let tryMatchPairs
+        (charge: unit -> unit)
+        (parameters: Set<'Type>)
+        (children: 'Type -> 'Type -> ('Type * 'Type) list option)
+        (pairs: ('Type * 'Type) list)
+        =
+        let pending = Stack<'Type * 'Type>(pairs)
+        let visited = HashSet<'Type * 'Type>()
+        let mutable bindings = Map.empty<'Type, 'Type>
+        let mutable matched = true
+
+        while matched && pending.Count > 0 do
+            charge ()
+            let expected, found = pending.Pop()
+
+            if parameters.Contains expected then
+                match Map.tryFind expected bindings with
+                | Some bound -> matched <- bound = found
+                | None -> bindings <- Map.add expected found bindings
+            elif expected = found || not (visited.Add((expected, found))) then
+                ()
+            else
+                match children expected found with
+                | Some nested ->
+                    for pair in List.rev nested do
+                        pending.Push pair
+                | None -> matched <- false
+
+        if matched then Some bindings else None

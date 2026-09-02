@@ -331,6 +331,7 @@ type BorrowRelationTests() =
           ChangeReservations = reservations
           Accesses = accesses
           DisjointPlaces = []
+          AffineFacts = []
           DisjointLoans = []
           SharedStrongClaims = []
           SharedLoanBackings = []
@@ -363,6 +364,116 @@ type BorrowRelationTests() =
         |> Result.bind Pipeline.specialize
         |> Result.bind Pipeline.primitive
         |> Result.bind Pipeline.codegenReady
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``bounded affine disjointness proves only finite checked forms``() =
+        let left = AffineLocal(LocalId.create 1)
+        let right = AffineLocal(LocalId.create 2)
+
+        let distinct, distinctTelemetry =
+            MirDisjointness.proveDistinct [ AffineNotEqual(left, right) ] left right
+
+        Assert.True distinct
+        Assert.Equal(1, distinctTelemetry.AffineQueries)
+
+        let ranges, rangeTelemetry =
+            MirDisjointness.proveRanges
+                []
+                { Start = left
+                  EndExclusive = AffineLocalPlusConstant(LocalId.create 1, 4L) }
+                { Start = AffineLocalPlusConstant(LocalId.create 1, 4L)
+                  EndExclusive = AffineLocalPlusConstant(LocalId.create 1, 7L) }
+
+        Assert.True ranges
+        Assert.InRange(rangeTelemetry.ProofDepth, 1, 2)
+
+        let unknown, _ = MirDisjointness.proveDistinct [] left right
+
+        let invalid, _ =
+            MirDisjointness.proveRanges
+                []
+                { Start = AffineConstant System.UInt64.MaxValue
+                  EndExclusive = AffineConstant 0UL }
+                { Start = AffineConstant 0UL
+                  EndExclusive = AffineConstant 1UL }
+
+        Assert.False unknown
+        Assert.False invalid
+
+        let mid = AffineLocal(LocalId.create 3)
+        let count = AffineLocal(LocalId.create 4)
+
+        let splitFacts =
+            [ AffineLessOrEqual(AffineConstant 0UL, mid); AffineLessOrEqual(mid, count) ]
+
+        let split, _ =
+            MirDisjointness.proveRanges
+                splitFacts
+                { Start = AffineConstant 0UL
+                  EndExclusive = mid }
+                { Start = mid; EndExclusive = count }
+
+        Assert.True split
+
+        let _, cutoff =
+            MirDisjointness.proveDistinct (List.replicate 129 (AffineEqual(left, left))) left right
+
+        Assert.Equal(1, cutoff.CutoffCount)
+
+        let cutoffInput =
+            input
+                [ 0; 1 ]
+                [ 0, 1 ]
+                [ { Loan = loan 10
+                    Origin = origin 10
+                    Place = place 10 [ AffineIndexProjection left ]
+                    Kind = ExclusiveLoan
+                    Point = point 0 }
+                  { Loan = loan 11
+                    Origin = origin 11
+                    Place = place 10 [ AffineIndexProjection right ]
+                    Kind = ExclusiveLoan
+                    Point = point 0 } ]
+                [ loan 10, point 1; loan 11, point 1 ]
+                []
+                []
+                []
+                []
+                []
+                []
+
+        let cutoffSolution =
+            Relations.solve
+                { cutoffInput with
+                    AffineFacts = [ point 0, AffineCutoff; point 1, AffineCutoff ] }
+
+        Assert.NotEmpty cutoffSolution.Errors
+        Assert.True(cutoffSolution.Telemetry.CutoffCount > 0)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``relation solver rejects quadratic retained fact inputs before allocation``() =
+        let hostile =
+            input
+                [ 0..1499 ]
+                []
+                [ for index in 0..1499 ->
+                      { Loan = loan index
+                        Origin = origin index
+                        Place = place index []
+                        Kind = SharedLoan
+                        Point = point 0 } ]
+                []
+                []
+                []
+                []
+                []
+                []
+                []
+
+        let problem =
+            Assert.Throws<System.InvalidOperationException>(fun () -> Relations.solve hostile |> ignore)
+
+        Assert.Equal("BND001 relation solving exceeds the admitted input/fact budget", problem.Message)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``crossing evidence is closed and requirements fail closed``() =
@@ -561,10 +672,9 @@ type BorrowRelationTests() =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
 
-        Helpers.parse
+        Helpers.bindKernelFixture
+            context
             "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; let left = holder.Values.GetMutChecked(0); let right = holder.Values.GetMutChecked(1); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; }"
-        |> Binding.bindModule context
-        |> Result.bind (EntryPoint.validateExecutable builtins)
         |> Helpers.get
         |> Hir.lower
         |> Hir.verify builtins
@@ -574,10 +684,40 @@ type BorrowRelationTests() =
         |> Helpers.get
         |> ignore
 
-        Helpers.parse
+        let adjacent =
+            Helpers.bindKernelFixture
+                context
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadAdjacent(change Holder holder, usize index): i32 { let left = holder.Values.GetMutChecked(index); let right = holder.Values.GetMutChecked(index + 1); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadAdjacent(change holder, 0); }"
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        adjacent
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        let nonlinearIndices =
+            Helpers.bindKernelFixture
+                context
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadNonlinear(change Holder holder, usize index): i32 { let left = holder.Values.GetMutChecked(index); let right = holder.Values.GetMutChecked(index * 2); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadNonlinear(change holder, 0); }"
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        match nonlinearIndices with
+        | Error problem when problem.Contains("missing: distinct bounded indices") -> ()
+        | Error problem -> failwith $"wrong nonlinear-index proof failure: {problem}"
+        | Ok _ -> failwith "nonlinear indices minted an unproven disjointness fact"
+
+        Helpers.bindKernelFixture
+            context
             "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } view struct SplitView { MutView[Cell] Left; MutView[Cell] Right; } func SplitBoth(change Holder holder): SplitView [pure, noalloc, borrows(result.Left, holder), backed_by(result.Left, holder), borrows(result.Right, holder), backed_by(result.Right, holder), disjoint(result.Left, result.Right)] { let left = match holder.Values.GetMutChecked(0) { .None => panic, .Some(value) => value, }; let right = match holder.Values.GetMutChecked(1) { .None => panic, .Some(value) => value, }; return SplitView { Left: left, Right: right }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; let split = SplitBoth(change holder); return split.Left.Value + split.Right.Value; }"
-        |> Binding.bindModule context
-        |> Result.bind (EntryPoint.validateExecutable builtins)
         |> Helpers.get
         |> Hir.lower
         |> Hir.verify builtins
@@ -588,10 +728,9 @@ type BorrowRelationTests() =
         |> ignore
 
         let forgedSplit =
-            Helpers.parse
+            Helpers.bindKernelFixture
+                context
                 "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } view struct SplitView { MutView[Cell] Left; MutView[Cell] Right; } func SplitBoth(change Holder holder): SplitView [pure, noalloc, borrows(result.Left, holder), backed_by(result.Left, holder), borrows(result.Right, holder), backed_by(result.Right, holder), disjoint(result.Left, result.Right)] { let left = match holder.Values.GetMutChecked(0) { .None => panic, .Some(value) => value, }; let right = match holder.Values.GetMutChecked(0) { .None => panic, .Some(value) => value, }; return SplitView { Left: left, Right: right }; } export func Main(): i32 { return 42; }"
-            |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
@@ -607,10 +746,9 @@ type BorrowRelationTests() =
         | Ok _ -> failwith "declared Disjoint minted overlapping exclusive results"
 
         let dynamicIndices =
-            Helpers.parse
+            Helpers.bindKernelFixture
+                context
                 "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadBoth(change Holder holder, usize leftIndex, usize rightIndex): i32 { let left = holder.Values.GetMutChecked(leftIndex); let right = holder.Values.GetMutChecked(rightIndex); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadBoth(change holder, 0, 1); }"
-            |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
@@ -622,6 +760,106 @@ type BorrowRelationTests() =
         | Error problem when problem.Contains("missing: distinct bounded indices") -> ()
         | Error problem -> failwith $"wrong dynamic-index proof failure: {problem}"
         | Ok _ -> failwith "dynamic indices minted an unproven disjointness fact"
+
+        Helpers.bindKernelFixture
+            context
+            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadDistinct(change Holder holder, usize leftIndex, usize rightIndex): i32 { if leftIndex == rightIndex { return 0; } let left = holder.Values.GetMutChecked(leftIndex); let right = holder.Values.GetMutChecked(rightIndex); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { var holder = Holder { Values: [Cell { Value: 20 }, Cell { Value: 22 }] }; return ReadDistinct(change holder, 0, 1); }"
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+        |> ignore
+
+        let changedIndex =
+            Helpers.bindKernelFixture
+                context
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func Set(usize next, change usize value) { value = next; } func ReadDistinct(change Holder holder, change usize leftIndex, usize rightIndex): i32 { if leftIndex == rightIndex { return 0; } Set(value: change leftIndex, next: rightIndex); let left = holder.Values.GetMutChecked(leftIndex); let right = holder.Values.GetMutChecked(rightIndex); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        match changedIndex with
+        | Error problem when problem.Contains("missing: distinct bounded indices") -> ()
+        | Error problem -> failwith $"wrong changed-index proof failure: {problem}"
+        | Ok _ -> failwith "a Change call left stale affine disjointness facts live"
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``MutableSpan SplitAtMut creates checked disjoint mutable halves``() =
+        let source =
+            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func Write(MutView[Cell] item, i32 value): i32 { item.Value = value; return item.Value; } export func Main(): i32 { var values: [Cell; 2] = [Cell { Value: 1 }, Cell { Value: 2 }]; var span = values.AsMutableSpan(); let (left, right) = span.SplitAtMut(1); let first = left.GetMutChecked(0); let second = right.GetMutChecked(0); let changedLeft = match first { .None => 0, .Some(item) => Write(item, 20), }; let changedRight = match second { .None => 0, .Some(item) => Write(item, 22), }; return changedLeft + changedRight; }"
+
+        let context = Helpers.semanticContext ()
+
+        let hir = Helpers.bindKernelFixture context source |> Helpers.get |> Hir.lower
+
+        let verified =
+            match Hir.verify (Helpers.builtins context) hir with
+            | Ok verified -> verified
+            | Error problem -> failwith $"{problem}\n{hir}"
+
+        let generic = Pipeline.lower (Helpers.builtins context) verified
+        let mutable lowered = None
+
+        generic
+        |> Pipeline.tryAdmitSemanticGenericUnchecked (fun body ->
+            lowered <- Some body
+            body)
+        |> Helpers.get
+
+        Assert.Contains(
+            lowered.Value.Functions |> List.collect _.Blocks,
+            fun block ->
+                match block.Terminator with
+                | Some(MirCheckedBinary(_, MirMutableSpanSplitAt, _, _, _, _)) -> true
+                | _ -> false
+        )
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains("span_split_in_bounds", artifact.LlvmText)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``MutableSpan SplitAtMut consumes its source and supports nested partitions``() =
+        let context = Helpers.semanticContext ()
+
+        match
+            Helpers.bindKernelFixture
+                context
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } export func Main(): i32 { var values: [Cell; 2] = [Cell { Value: 1 }, Cell { Value: 2 }]; var span = values.AsMutableSpan(); let (left, right) = span.SplitAtMut(1); let alias = span.GetMutChecked(0); return 42; }"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM117")
+        | Ok _ -> failwith "SplitAtMut left its source span available"
+
+        let source =
+            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func Write(MutView[Cell] item, i32 value): i32 { item.Value = value; return item.Value; } func Change(change MutableSpan[Cell] span, i32 value): i32 { return match span.GetMutChecked(0) { .None => 0, .Some(item) => Write(item, value), }; } export func Main(): i32 { var values: [Cell; 4] = [Cell { Value: 1 }, Cell { Value: 2 }, Cell { Value: 3 }, Cell { Value: 4 }]; var span = values.AsMutableSpan(); let (left, right) = span.SplitAtMut(2); let (first, second) = left.SplitAtMut(1); let (third, fourth) = right.SplitAtMut(1); return Change(change first, 9) + Change(change second, 10) + Change(change third, 11) + Change(change fourth, 12); }"
+
+        Helpers.bindKernelFixture context source
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify (Helpers.builtins context)
+        |> Helpers.get
+        |> Pipeline.lower (Helpers.builtins context)
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``authenticated Disjoint discharges conservative overlap and forged loan facts fail closed``() =
@@ -1073,13 +1311,13 @@ type BorrowRelationTests() =
     member _.``borrow explanation reports inferred presentation and normalized truth``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func Lend(Span[Cell] values): Option[View[Cell]] { return values.GetChecked(0); } export func Main(): i32 { return 42; }"
+                "module Main; struct Cell { i32 Value; } func Lend(Span[Cell] values): Span[Cell] { return values.Prefix(1); } export func Main(): i32 { return 42; }"
 
         let explanation =
             Service.explainBorrow (Path.Combine(root, "buk.toml")) |> Helpers.get
 
         Assert.Contains("inferred presentation:", explanation)
-        Assert.Contains("result.Some = .SharedFrom(parameter[0])", explanation)
+        Assert.Contains("result = .SharedFrom(parameter[0])", explanation)
         Assert.Contains("normalized truth:", explanation)
         Assert.Contains("source requirement:", explanation)
         Assert.Contains("none # body-bearing", explanation)
@@ -1088,6 +1326,22 @@ type BorrowRelationTests() =
     member _.``versioned semantic reports share facts tests and fingerprinted fixes``() =
         let source =
             "module Main; union E { Bad } union Never {} union Option[T] { None, Some(T) } enum Choice { A, B, C } struct Cell { i32 Value; } interface LegacyLens { func Shared(self): Self [borrows(result, self), backed_by(result, self)]; } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Cursor { i32 Value; func Next(change self): Option[i32] { return Option[i32].None; } } conform Cursor to Iterator { type Item = i32; type Error = Never; relation ItemRelation = .Independent; } func Lend(Span[Cell] values): Option[View[Cell]] [borrows(result.Some, values), backed_by(result.Some, values)] { return values.GetChecked(0); } func Identity[T](T value): T { return value; } func Fallible(take i32 value): i32 fails E { fail E.Bad; } func Forward(): i32 fails E { return Fallible(1) catch { error => fail error, }; } func UnitHelper() { return; } func Boolean(bool flag) { match flag { true => UnitHelper(), false => UnitHelper(), }; } func Merge(bool flag): i32 { var value = 0; if flag { value = 20; } else { value = 22; } return value; } func Ladder(Choice choice): i32 { if choice is .A { return 20; } else { if choice is .B { return 22; } else { return 0; } } } func Allocate(in: Allocator storage): i32 { return 0; } export func Main(): i32 { return Identity[i32](42); }"
+
+        let source =
+            source
+                .Replace(" union Never {}", "")
+                .Replace(
+                    "interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } ",
+                    "interface Iterator { type Item; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)]; } "
+                )
+                .Replace(
+                    "conform Cursor to Iterator { type Item = i32; type Error = Never; relation ItemRelation = .Independent; }",
+                    "conform Cursor to Iterator { type Item = i32; relation ItemRelation = .Independent; }"
+                )
+                .Replace(
+                    "func Lend(Span[Cell] values): Option[View[Cell]] [borrows(result.Some, values), backed_by(result.Some, values)] { return values.GetChecked(0); }",
+                    "func Lend(Span[Cell] values): Span[Cell] [borrows(result, values), backed_by(result, values)] { return values.Prefix(1); }"
+                )
 
         let root = Helpers.tempSourcePackage source
         let manifest = Path.Combine(root, "buk.toml")
@@ -1108,7 +1362,7 @@ type BorrowRelationTests() =
         Assert.Contains(check.Fixes, fun (fix: SemanticFixV1) -> fix.Id = "CAN005")
         Assert.Contains(check.Fixes, fun (fix: SemanticFixV1) -> fix.Id = "CAN006")
         Assert.Contains(check.Fixes, fun (fix: SemanticFixV1) -> fix.Id = "CAN007")
-        Assert.Equal(3, check.Fixes |> List.filter (fun fix -> fix.Id = "CAN008") |> List.length)
+        Assert.Equal(1, check.Fixes |> List.filter (fun fix -> fix.Id = "CAN008") |> List.length)
         Assert.Contains(check.Fixes, fun (fix: SemanticFixV1) -> fix.Id = "CAN009")
 
         let fixedSource =
@@ -1426,13 +1680,23 @@ type BorrowRelationTests() =
         )
 
         let forwardingSource =
-            "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } interface Iterator { type Item; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)]; } func Lend(Span[Cell] values): Option[View[Cell]] { return values.GetChecked(0); } struct Cursor { Span[Cell] Values; func Next(change self): Option[View[Cell]] { return Lend(self.Values); } } conform Cursor to Iterator { type Item = View[Cell]; relation ItemRelation = .Forwarded; } export func Main(): i32 { return 42; }"
+            "module Std.Kernel; union Never {} union Option[T] { None, Some(T) } struct Cell { i32 Value; } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } func Lend(Span[Cell] values): Option[View[Cell]] { return values.GetChecked(0); } struct Cursor { Span[Cell] Values; func Next(change self): Option[View[Cell]] { return Lend(self.Values); } } conform Cursor to Iterator { type Item = View[Cell]; relation ItemRelation = .Forwarded; } export func Main(): i32 { return 42; }"
+
+        let bindForwarding text =
+            text
+            |> Helpers.parse
+            |> Binding.bindPackageModule
+                "Buk.Std.Kernel"
+                None
+                None
+                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                context
+            |> Result.map (fun module' -> { module' with Name = "Main" })
+            |> Result.bind (EntryPoint.validateExecutable builtins)
 
         let forwarded =
             forwardingSource
-            |> Helpers.parse
-            |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> bindForwarding
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
@@ -1458,9 +1722,7 @@ type BorrowRelationTests() =
                 "conform Cursor to Iterator { type Item = View[Cell]; relation ItemRelation = .Forwarded; }",
                 "conform Cursor to Iterator;"
             )
-            |> Helpers.parse
-            |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> bindForwarding
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
@@ -1474,9 +1736,7 @@ type BorrowRelationTests() =
 
         let aliasedForwarded =
             forwardingSource.Replace("return Lend(self.Values);", "let yielded = Lend(self.Values); return yielded;")
-            |> Helpers.parse
-            |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> bindForwarding
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
@@ -1493,9 +1753,7 @@ type BorrowRelationTests() =
                 "func Next(change self): Option[View[Cell]]",
                 "func Next(change self): Option[View[Cell]] [borrows(result.Some, self.Values), backed_by(result.Some, self.Values), invalidated_by(result.Some, next_change(self.Values))]"
             )
-            |> Helpers.parse
-            |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> bindForwarding
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
@@ -1555,10 +1813,9 @@ type BorrowRelationTests() =
             | Ok _ -> failwith "invalid associated relation application reached HIR"
 
         let lending =
-            Helpers.parse
+            Helpers.bindKernelFixture
+                context
                 "module Main; union Never { } union Option[T] { None, Some(T) } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Counter { i32 Value; func Next(change Counter self): Option[i32] fails Never { return Option[i32].None; } } conform Counter to Iterator { type Item = i32; type Error = Never; relation ItemRelation = .Independent; } export func Main(): i32 { return 42; }"
-            |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
@@ -1762,17 +2019,18 @@ type BorrowRelationTests() =
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``Iterator conformance infers exact protocol facts from Next``() =
-        let context = Helpers.semanticContext ()
-        let builtins = Helpers.builtins context
-
         let infer relation next =
-            $"module Main; union Never {{}} union Option[T] {{ None, Some(T) }} struct Item {{ i32 Value; }} interface Iterator {{ type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; }} struct Cursor {{ Item Current; {next} }} conform Cursor to Iterator; export func Main(): i32 {{ return 42; }}"
-            |> Helpers.parse
-            |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable builtins)
-            |> Helpers.get
+            let context = Helpers.semanticContext ()
+
+            let bound =
+                Helpers.bindKernelFixture
+                    context
+                    $"module Main; union Never {{}} union Option[T] {{ None, Some(T) }} struct Item {{ i32 Value; }} interface Iterator {{ type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; }} struct Cursor {{ Item Current; {next} }} conform Cursor to Iterator; export func Main(): i32 {{ return 42; }}"
+                |> Helpers.get
+
+            bound
             |> Hir.lower
-            |> Hir.verify builtins
+            |> Hir.verify (Helpers.builtins context)
             |> Helpers.get
             |> Hir.value
             |> _.Conformances.Head.AssociatedRelations.Head
@@ -1796,8 +2054,10 @@ type BorrowRelationTests() =
             "func Next(change self): Option[Item] [relation result.Some = .ExclusiveUntilChange(self)] { return Option[Item].Some(self.Current); }"
 
         let fallible =
+            let context = Helpers.semanticContext ()
+
             "module Main; union Never {} union Option[T] { None, Some(T) } union StepError { Failed } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Cursor { i32 Value; func Next(change self): Option[i32] fails StepError { return Option[i32].Some(self.Value); } } conform Cursor to Iterator; export func Main(): i32 { return 42; }"
-            |> Helpers.bind
+            |> Helpers.bindKernelFixture context
             |> Helpers.get
 
         Assert.Equal(
@@ -1808,15 +2068,15 @@ type BorrowRelationTests() =
         let ambiguous =
             "module Main; union Never {} union Option[T] { None, Some(T) } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Cursor { func Next(change self): Option[i32] { return Option[i32].None; } func Next(change self): Option[bool] { return Option[bool].None; } } conform Cursor to Iterator; export func Main(): i32 { return 42; }"
 
-        match Helpers.bind ambiguous with
+        match Helpers.bindKernelFixture (Helpers.semanticContext ()) ambiguous with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM003")
         | Ok _ -> failwith "ambiguous Iterator Item was inferred"
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``inferred infallible Iterator survives the native pipeline``() =
         let root =
-            Helpers.tempSourcePackage
-                "module Main; union Never {} union Option[T] { None, Some(T) } interface Iterator { type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; } struct Counter { i32 Value; func Next(change self): Option[i32] { self.Value = self.Value + 1; return Option[i32].Some(self.Value); } } conform Counter to Iterator; export func Main(): i32 { var counter = Counter { Value: 41 }; let next = counter.Next(); return match next { .None => 0, .Some(value) => value, }; }"
+            Helpers.tempKernelSourcePackage
+                "module Main; import Std.Kernel.{Iterator}; struct Counter { i32 Value; func Next(change self): Option[i32] { self.Value = self.Value + 1; return Option[i32].Some(self.Value); } } conform Counter to Iterator; export func Main(): i32 { var counter = Counter { Value: 41 }; let next = counter.Next(); return match next { .None => 0, .Some(value) => value, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1946,9 +2206,7 @@ type BorrowRelationTests() =
         let source =
             "module Main; union Option[T] { None, Some(T) } func Read(Span[i32] values, usize index): Option[View[i32]] [borrows(result.Some, values), backed_by(result.Some, values)] { let count = values.Count(); return values.GetChecked(index); } func Mut(change MutableSpan[i32] values, usize index): Option[MutView[i32]] [borrows(result.Some, values), backed_by(result.Some, values), invalidated_by(result.Some, next_change(values))] { let count = values.Count(); let shared = values.AsSpan(); return values.GetMutChecked(index); } func ListRead(List[i32] values, usize index): Option[View[i32]] [borrows(result.Some, values), backed_by(result.Some, values), invalidated_by(result.Some, next_change(values))] { return values.GetChecked(index); } func ListShape(change List[i32] values): usize { let count = values.Count(); let capacity = values.Capacity(); let empty = values.IsEmpty(); let shared = values.AsSpan(); shared.Count(); let mutable = values.AsMutableSpan(); mutable.Count(); return count + capacity; } export func Main(): i32 { return 42; }"
 
-        Helpers.parse source
-        |> Binding.bindModule context
-        |> Result.bind (EntryPoint.validateExecutable builtins)
+        Helpers.bindKernelFixture context source
         |> Helpers.get
         |> Hir.lower
         |> Hir.verify builtins
@@ -1958,7 +2216,7 @@ type BorrowRelationTests() =
         |> Helpers.get
         |> ignore
 
-        let root = Helpers.tempSourcePackage source
+        let root = Helpers.tempKernelSourcePackage source
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1987,12 +2245,19 @@ type BorrowRelationTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
         Assert.Contains("list_capacity_value", artifact.LlvmText)
-        Assert.Contains("call i32 @HeapFree", artifact.LlvmText)
+
+        Assert.Contains(
+            (if System.OperatingSystem.IsWindows() then
+                 "@HeapFree"
+             else
+                 "@free"),
+            artifact.LlvmText
+        )
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``List AddReserved initializes address backed Span elements``() =
         let root =
-            Helpers.tempSourcePackage
+            Helpers.tempKernelSourcePackage
                 "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func Shape(Option[View[Cell]] item): i32 { return 0; } func Run(in: Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); let selected = span.GetChecked(1); return match selected { .None => 0, .Some(value) => value.Value, }; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
@@ -2006,7 +2271,7 @@ type BorrowRelationTests() =
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     member _.``List Reserve grows captured storage and preserves elements``() =
         let root =
-            Helpers.tempSourcePackage
+            Helpers.tempKernelSourcePackage
                 "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func Shape(Option[View[Cell]] item): i32 { return 0; } func Run(in: Allocator storage): i32 fails AllocError { var values = List[Cell].Create(1); values.AddReserved(Cell { Value: 20 }); values.Reserve(2); values.AddReserved(Cell { Value: 22 }); let first = values.GetChecked(0); let second = values.GetChecked(1); let left = match first { .None => 0, .Some(value) => value.Value, }; let right = match second { .None => 0, .Some(value) => value.Value, }; return left + right; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
@@ -2019,7 +2284,7 @@ type BorrowRelationTests() =
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     member _.``List Add grows through captured storage``() =
         let root =
-            Helpers.tempSourcePackage
+            Helpers.tempKernelSourcePackage
                 "module Main; union Option[T] { None, Some(T) } struct Rejected[T,E] { T Value; E Error; } struct Cell { i32 Value; } func Shape(Option[View[Cell]] item): i32 { return 0; } func Ignore() { return; } func Run(in: Allocator storage): i32 fails AllocError { var values = List[Cell].Create(1); values.Add(Cell { Value: 20 }) catch { _ => Ignore(), }; values.Add(Cell { Value: 22 }) catch { _ => Ignore(), }; let first = values.GetChecked(0); let second = values.GetChecked(1); let left = match first { .None => 0, .Some(value) => value.Value, }; let right = match second { .None => 0, .Some(value) => value.Value, }; return left + right; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
@@ -2038,7 +2303,7 @@ type BorrowRelationTests() =
             prefix
             + " func Run(in: Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 42 }); let item = values.GetChecked(0); let snapshot = match item { .None => 0, .Some(borrowed) => borrowed.Value, }; values.AddReserved(Cell { Value: 1 }); return snapshot; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
 
-        let acceptedRoot = Helpers.tempSourcePackage accepted
+        let acceptedRoot = Helpers.tempKernelSourcePackage accepted
 
         let artifact =
             Service.build (Path.Combine(acceptedRoot, "buk.toml")) (Path.Combine(acceptedRoot, "out"))
@@ -2050,7 +2315,7 @@ type BorrowRelationTests() =
             prefix
             + " func Run(in: Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 42 }); let item = values.GetChecked(0); values.AddReserved(Cell { Value: 1 }); return match item { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
 
-        let rejectedRoot = Helpers.tempSourcePackage rejected
+        let rejectedRoot = Helpers.tempKernelSourcePackage rejected
 
         match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
         | Error _ -> ()
@@ -2059,7 +2324,7 @@ type BorrowRelationTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``MutableSpan checked mutation writes original backing``() =
         let root =
-            Helpers.tempSourcePackage
+            Helpers.tempKernelSourcePackage
                 "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func MutableShape(Option[MutView[Cell]] item): i32 { return 0; } func SharedShape(Option[View[Cell]] item): i32 { return 0; } func Write(MutView[Cell] item): i32 { item.Value = 42; return item.Value; } func Run(in: Allocator storage): i32 fails AllocError { var values = List[Cell].Create(1); values.AddReserved(Cell { Value: 1 }); var span = values.AsMutableSpan(); let selected = span.GetMutChecked(0); let changed = match selected { .None => 0, .Some(borrowed) => Write(borrowed), }; let shared = values.GetChecked(0); return match shared { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
@@ -2072,7 +2337,7 @@ type BorrowRelationTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``source Span iterator lends address backed Views``() =
         let root =
-            Helpers.tempSourcePackage
+            Helpers.tempKernelSourcePackage
                 "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } interface Iterator { relation ItemRelation = .Independent; func Next(change self): Option[View[Cell]] [applies(Self.ItemRelation, result.Some, self)]; } func Lend(Span[Cell] values, usize index): Option[View[Cell]] { return values.GetChecked(index); } view struct CellSpanIterator { Span[Cell] Values; usize Index; func Next(change self): Option[View[Cell]] { let values = self.Values; let index = self.Index; self.Index = index + 1; return Lend(values, index); } } conform CellSpanIterator to Iterator { relation ItemRelation = .Forwarded; } func Run(in: Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); var iterator = CellSpanIterator { Values: span, Index: 0 }; let first = iterator.Next(); return match first { .None => 0, .Some(borrowed) => borrowed.Value, }; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
@@ -2084,7 +2349,7 @@ type BorrowRelationTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``Span Iter advances a stable shared cursor``() =
         let root =
-            Helpers.tempSourcePackage
+            Helpers.tempKernelSourcePackage
                 "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func Shape(Option[View[Cell]] item): i32 { return 0; } func Run(in: Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); let span = values.AsSpan(); var iterator = span.Iter(); let first = iterator.Next(); let second = iterator.Next(); let left = match first { .None => 0, .Some(item) => item.Value, }; let right = match second { .None => 0, .Some(item) => item.Value, }; return left + right; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
@@ -2097,7 +2362,7 @@ type BorrowRelationTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``MutableSpan Iter lends stable shared Views``() =
         let root =
-            Helpers.tempSourcePackage
+            Helpers.tempKernelSourcePackage
                 "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func Shape(Option[View[Cell]] item): i32 { return 0; } func Run(in: Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 42 }); var span = values.AsMutableSpan(); var iterator = span.Iter(); let first = iterator.Next(); let second = iterator.Next(); let left = match first { .None => 0, .Some(item) => item.Value, }; let right = match second { .None => 0, .Some(item) => item.Value, }; return left + right; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
@@ -2111,7 +2376,7 @@ type BorrowRelationTests() =
         let accepted =
             "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func MutableShape(Option[MutView[Cell]] item): i32 { return 0; } func SharedShape(Option[View[Cell]] item): i32 { return 0; } func Write(MutView[Cell] item, i32 value): i32 { item.Value = value; return item.Value; } func Run(in: Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 1 }); values.AddReserved(Cell { Value: 2 }); var span = values.AsMutableSpan(); var iterator = span.Mut(); let first = iterator.Next(); let changed = match first { .None => 0, .Some(item) => Write(item, 20), }; let second = iterator.Next(); let changedAgain = match second { .None => 0, .Some(item) => Write(item, 42), }; let shared = values.AsSpan(); let selected = shared.GetChecked(1); return match selected { .None => 0, .Some(item) => item.Value, }; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
 
-        let root = Helpers.tempSourcePackage accepted
+        let root = Helpers.tempKernelSourcePackage accepted
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -2125,7 +2390,7 @@ type BorrowRelationTests() =
                 "let second = iterator.Next(); let changed = match first { .None => 0, .Some(item) => Write(item, 20), };"
             )
 
-        let rejectedRoot = Helpers.tempSourcePackage rejected
+        let rejectedRoot = Helpers.tempKernelSourcePackage rejected
 
         match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
         | Error _ -> ()
@@ -2134,7 +2399,7 @@ type BorrowRelationTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``List Iter and Mut use the lending span cursors``() =
         let root =
-            Helpers.tempSourcePackage
+            Helpers.tempKernelSourcePackage
                 "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } func SharedShape(Option[View[Cell]] item): i32 { return 0; } func MutableShape(Option[MutView[Cell]] item): i32 { return 0; } func Write(MutView[Cell] item): i32 { item.Value = item.Value + 1; return item.Value; } func Run(in: Allocator storage): i32 fails AllocError { var values = List[Cell].Create(2); values.AddReserved(Cell { Value: 20 }); values.AddReserved(Cell { Value: 41 }); var shared = values.Iter(); let first = shared.Next(); let observed = match first { .None => 0, .Some(item) => item.Value, }; var mutable = values.Mut(); let second = mutable.Next(); let changed = match second { .None => 0, .Some(item) => Write(item), }; return observed + changed; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
 
         let artifact =
@@ -2152,20 +2417,27 @@ type BorrowRelationTests() =
             prefix
             + " func Run(in: Allocator storage): i32 fails AllocError { var values = List[i32].Create(3); values.AddReserved(20); values.AddReserved(22); var iterator = take values.IntoIter(); let first = iterator.Next(); let second = iterator.Next(); let end = iterator.Next(); let left = match first { .None => 0, .Some(item) => item, }; let right = match second { .None => 0, .Some(item) => item, }; let finished = match end { .None => 0, .Some(item) => item, }; return left + right + finished; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
 
-        let root = Helpers.tempSourcePackage accepted
+        let root = Helpers.tempKernelSourcePackage accepted
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("call i32 @HeapFree", artifact.LlvmText)
+
+        Assert.Contains(
+            (if System.OperatingSystem.IsWindows() then
+                 "@HeapFree"
+             else
+                 "@free"),
+            artifact.LlvmText
+        )
 
         let rejected =
             prefix
             + " func Run(in: Allocator storage): i32 fails AllocError { var values = List[i32].Create(1); var iterator = take values.IntoIter(); return values.Count(); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 1, }; }"
 
-        let rejectedRoot = Helpers.tempSourcePackage rejected
+        let rejectedRoot = Helpers.tempKernelSourcePackage rejected
 
         match Service.build (Path.Combine(rejectedRoot, "buk.toml")) (Path.Combine(rejectedRoot, "out")) with
         | Error _ -> ()

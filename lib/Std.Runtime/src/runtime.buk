@@ -174,7 +174,7 @@ type RuntimeHostBodyDischarge[C,R,E] = scoped noalloc no_panic no_trap func(take
 
 export struct RuntimeHost
 {
-    @trusted(runtime-host-run)
+    @trusted(runtime-host-entry)
     @generative(C)
     export func Run[C,R,E](
         RuntimeConfig config,
@@ -184,13 +184,9 @@ export struct RuntimeHost
     ): R fails RuntimeRunError[E]
     {
         let runtime = Runtime[C] { Value: config };
-        return await DriveExecution[C,R,E](
-            config,
-            runtime,
-            take body,
-            |take rejected| bodyDischarge.Discharge(take rejected),
-            in: storage,
-        );
+        let dischargeBody: RuntimeHostBodyDischarge[C,R,E] =
+            |take rejected| bodyDischarge.Discharge(take rejected);
+        return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), };
     }
 }
 
@@ -498,18 +494,6 @@ func DrainIoBytes(take OwnedArray[u8] bytes)
 func SuspendExecutionOnce(i32 value): i32
 {
     return value;
-}
-
-@trusted(drive-execution)
-func DriveExecution[C,R,E](
-    RuntimeConfig config,
-    Runtime[C] runtime,
-    take RuntimeHostBody[C,R,E] body,
-    RuntimeHostBodyDischarge[C,R,E] bodyDischarge,
-    in: Allocator storage,
-): R fails RuntimeRunError[E] suspends
-{
-    return (await body(runtime)) catch { error => fail RuntimeRunError[E].Body(error), };
 }
 
 export struct RuntimeMutexStartFailure[T]

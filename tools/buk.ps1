@@ -644,17 +644,26 @@ function Invoke-LinuxTest([string] $TestFilter) {
     if ($LASTEXITCODE -ne 0) { throw "linux image build failed with exit $LASTEXITCODE" }
 
     $mount = "$($script:RepositoryRoot):/workspace"
-    $common = @('run', '--rm', '--env', 'DOTNET_CLI_HOME=/tmp/dotnet', '--volume', 'buk-nuget:/tmp/dotnet/.nuget/packages', '--volume', $mount, '--workdir', '/workspace', $image, 'pwsh', './tools/buk.ps1')
+    $authorityPackages = @('Buk.Std.Kernel', 'Buk.Std.Memory', 'Buk.Std.Runtime', 'Buk.Std.Sync', 'Buk.Std.Sys.Scheduling', 'Buk.Std.Sys.Sync.Mutex', 'Buk.Std.Sys.Sync.RwLock', 'Buk.Std.Sys.Threading', 'Buk.Std.Sys.Time')
+    $common = @('run', '--rm', '--env', 'DOTNET_CLI_HOME=/tmp/dotnet', '--env', 'BUK_AUTHORITY_SIGNING_KEY=buk-linux-test-authority-v1', '--volume', 'buk-nuget:/tmp/dotnet/.nuget/packages', '--volume', $mount, '--workdir', '/workspace', $image, 'pwsh', './tools/buk.ps1')
 
-    foreach ($operation in @('restore', 'build')) {
-        & docker @common $operation
-        if ($LASTEXITCODE -ne 0) { throw "linux $operation failed with exit $LASTEXITCODE" }
+    try {
+        foreach ($operation in @('restore', 'build')) {
+            & docker @common $operation
+            if ($LASTEXITCODE -ne 0) { throw "linux $operation failed with exit $LASTEXITCODE" }
+        }
+
+        & docker @common 'ffi-authorize' '-Manifest' 'lib/Std.Runtime/buk.toml' '-Package' ($authorityPackages -join ',')
+        if ($LASTEXITCODE -ne 0) { throw "linux authority grant failed with exit $LASTEXITCODE" }
+
+        $arguments = @($common) + @('test')
+        if ($TestFilter) { $arguments += @('-Filter', $TestFilter) }
+        & docker @arguments
+        if ($LASTEXITCODE -ne 0) { throw "linux tests failed with exit $LASTEXITCODE" }
     }
-
-    $arguments = @($common) + @('test')
-    if ($TestFilter) { $arguments += @('-Filter', $TestFilter) }
-    & docker @arguments
-    if ($LASTEXITCODE -ne 0) { throw "linux tests failed with exit $LASTEXITCODE" }
+    finally {
+        Invoke-BukCompiler (@('authority', 'grant', 'lib/Std.Runtime/buk.toml') + $authorityPackages)
+    }
 }
 
 function Invoke-Step([string] $Step) {
@@ -758,7 +767,8 @@ try {
             if (-not $Manifest -or -not $Package) {
                 throw 'ffi-authorize requires -Manifest <buk.toml> -Package <name>[,<name>...]'
             }
-            Invoke-BukCompiler (@('authority', 'grant', $Manifest) + $Package)
+            $packages = $Package | ForEach-Object { $_ -split ',' } | Where-Object { $_ }
+            Invoke-BukCompiler (@('authority', 'grant', $Manifest) + $packages)
         }
         'concurrency-map' {
             if (-not $Manifest) { throw 'concurrency-map requires -Manifest <buk.toml>' }

@@ -293,13 +293,16 @@ partition/range, discriminant, internal-backing, raw-provenance, native, and
 source-free hostile evidence. Broader concurrency remains implementation-active
 and blocked on production async/runtime execution, the canonical Thread
 contract, and Channel's production capability-bound tuple-return implementation.
-ADV-CONC-003 supersedes the blocked execution tail of ADV-CONC-002. Its starting
-checkpoint is production-hardening work, not a validated milestone. Finite
-effects/Blocking, structural tuples, interface-typed lexical capabilities,
-scoped Runtime domain truth, and BORROW-FINISH provenance reconstruction are now
-implemented with executable evidence. Suspending state-machine lowering and
-Runtime scheduling, the canonical Thread and Channel surfaces, production
-Runtime containment, and source-free library artifacts remain incomplete.
+ADV-CONC-003 supersedes the blocked execution tail of ADV-CONC-002. Its Slice
+0-4 repair seal is production-hardening work, not completion of advanced Std
+async. Finite effects/Blocking, structural tuples, interface-typed lexical
+capabilities, scoped Runtime domain truth, BORROW-FINISH provenance and bounded
+affine proofs, stackless state-machine lowering, and the bounded single-worker
+RuntimeHost now have executable evidence. The host consumes a verified
+backend-independent physical/scheduler plan with authenticated async ABI
+identity; `DriveExecution` is retired. Broader worker topology, the canonical
+Thread and Channel surfaces, production Runtime containment, and source-free
+library artifacts remain incomplete.
 Channel is not on its frozen public surface and Beacon is absent. The Linux
 Docker compiler build is green, but its test lane is 584/608;
 the remaining 24 portability, ABI, and Windows-assumption failures are

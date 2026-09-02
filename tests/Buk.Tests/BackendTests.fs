@@ -140,13 +140,110 @@ type BackendTests() =
             llvm.Split('\n')
             |> Array.find (fun line -> line.Contains("%allocate_backing = call", StringComparison.Ordinal))
 
+        let windowsTarget: TargetIdentity =
+            { Triple = "x86_64-pc-windows-msvc"
+              DataLayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+              LinkerKind = "lld-link" }
+
         let linuxTarget: TargetIdentity =
             { Triple = "x86_64-unknown-linux-gnu"
               DataLayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
               LinkerKind = "clang" }
 
-        Assert.Contains($"i64 {windowsBytes}", allocationBytes Helpers.target)
+        Assert.Contains($"i64 {windowsBytes}", allocationBytes windowsTarget)
         Assert.Contains($"i64 {linuxBytes}", allocationBytes linuxTarget)
+
+    [<Theory; Trait("Category", "LLVM"); Trait("Category", "Async")>]
+    [<InlineData("C.Int", 4, 4)>]
+    [<InlineData("C.Long", 4, 8)>]
+    [<InlineData("C.WChar", 2, 4)>]
+    member _.``retained C scalars use target layout in async frames``
+        (scalar: string, windowsBytes: int, linuxBytes: int)
+        =
+        let source =
+            $"module Main; interface Waiter {{ func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; }} func Pause({scalar} value, erased Waiter waiter): {scalar} {{ let resumed = await waiter.Wait(); resumed; return value; }} export func Main(): i32 {{ return 42; }}"
+
+        let ready = Helpers.codegenReadySource source
+        let body = Pipeline.value ready
+        let builtins = Pipeline.builtins ready
+
+        let scalarType =
+            match scalar with
+            | "C.Int" -> builtins.CInt
+            | "C.Long" -> builtins.CLong
+            | "C.WChar" -> builtins.CWChar
+            | _ -> failwith "unexpected scalar"
+
+        let pause =
+            body.Functions
+            |> List.find (fun function' -> function'.Parameters |> List.exists (_.Type >> (=) scalarType))
+
+        let scalarLocal =
+            pause.Parameters |> List.find (_.Type >> (=) scalarType) |> _.LocalId
+
+        let retainedBytes target =
+            let unit = Abi.plan target ready |> Helpers.get
+
+            unit.Runtime.AsyncFunctions[pause.FunctionId].Fields
+            |> List.find (fun field -> field.Role = RetainedLocal scalarLocal)
+            |> _.Field.Size
+
+        let windowsTarget: TargetIdentity =
+            { Triple = "x86_64-pc-windows-msvc"
+              DataLayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+              LinkerKind = "lld-link" }
+
+        let linuxTarget: TargetIdentity =
+            { Triple = "x86_64-unknown-linux-gnu"
+              DataLayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+              LinkerKind = "clang" }
+
+        Assert.Equal(windowsBytes, retainedBytes windowsTarget)
+        Assert.Equal(linuxBytes, retainedBytes linuxTarget)
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``aggregate layouts reject admitted-range overflow``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; struct Huge { [u8; 1500000000] First; [u8; 1500000000] Second; } export func Main(): i32 { return 42; }"
+
+        match Abi.plan Helpers.target ready with
+        | Error problem -> Assert.Contains("ABI008", problem)
+        | Ok _ -> failwith "overflowing aggregate layout was admitted"
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``storage-owner nesting is iteratively bounded``() =
+        let wrappers =
+            [ yield "struct Wrapper0 { List[i32] Value; }"
+              for index in 1..256 do
+                  yield $"struct Wrapper{index} {{ Wrapper{index - 1} Value; }}" ]
+            |> String.concat " "
+
+        let ready =
+            Helpers.codegenReadySource $"module Main; {wrappers} export func Main(): i32 {{ return 42; }}"
+
+        match Abi.plan Helpers.target ready with
+        | Error problem -> Assert.Contains("ABI024", problem)
+        | Ok _ -> failwith "unbounded storage-owner nesting was admitted"
+
+    [<Fact; Trait("Category", "LLVM"); Trait("Category", "Architecture")>]
+    member _.``diamond cleanup emission is globally bounded``() =
+        let wrappers =
+            [ yield "struct Leaf { List[i32] Value; }"
+              for index in 1..15 do
+                  yield $"struct Node{index} {{ Node{index - 1} Left; Node{index - 1} Right; }}" ]
+            |> String.concat " "
+            |> fun declarations -> declarations.Replace("Node0", "Leaf")
+
+        let source =
+            $"module Main; {wrappers} func Drop(take Shared[Node15] value) {{ value.Release(); return; }} export func Main(): i32 {{ return 42; }}"
+
+        let unit =
+            Helpers.codegenReadySource source |> Abi.plan Helpers.target |> Helpers.get
+
+        match Backend.render unit with
+        | Error problem -> Assert.Contains("LLVM003", problem)
+        | Ok _ -> failwith "exponential cleanup emission was admitted"
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``ABI target policy fails closed``() =
@@ -183,13 +280,16 @@ type BackendTests() =
         let objectPath = Path.Combine(root, "main.obj")
         File.WriteAllBytes(objectPath, [| 0uy |])
 
+        let linker =
+            Helpers.executableOnPath (
+                if OperatingSystem.IsWindows() then
+                    "lld-link.exe"
+                else
+                    "clang"
+            )
+
         let plan =
-            LinkPlan.create
-                Helpers.target
-                (Helpers.executableOnPath "lld-link.exe")
-                objectPath
-                (Path.Combine(root, "main.exe"))
-                false
+            LinkPlan.create Helpers.target linker objectPath (Path.Combine(root, "main.exe")) false
 
         Assert.True(LinkPlan.verify plan |> Result.isOk)
         Assert.True(LinkPlan.verify { plan with Arguments = [] } |> Result.isError)
@@ -264,7 +364,17 @@ type SemanticClosureTests() =
     member _.``canonical Std Kernel source binds and runs through an executable package``() =
         let source = kernelSource ()
         let context = Helpers.semanticContext ()
-        let module' = source |> Helpers.parse |> Binding.bindModule context |> Helpers.get
+
+        let module' =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule
+                "Buk.Std.Kernel"
+                None
+                None
+                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                context
+            |> Helpers.get
 
         Assert.Equal("Std.Kernel", module'.Name)
 
@@ -293,10 +403,9 @@ type SemanticClosureTests() =
         Assert.Empty(RelationDescriptor.relations iterator.Methods.Head.Relations)
 
         let executableSource =
-            source.Replace("module Std.Kernel;", "module Main;")
-            + "\nexport func Main(): i32 { return Min(41, 42) + Max(1, 0); }\n"
+            "module Main; import Std.Kernel.{Max, Min}; export func Main(): i32 { return Min(41, 42) + Max(1, 0); }"
 
-        let root = Helpers.tempSourcePackage executableSource
+        let root = Helpers.tempKernelSourcePackage executableSource
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -312,9 +421,20 @@ type SemanticClosureTests() =
         let context = Helpers.semanticContext ()
 
         let bound =
-            $"module Main; {declarations} export func Main(): i32 {{ return 42; }}"
-            |> Helpers.parse
-            |> Binding.bindModule context
+            (if declarations.StartsWith("interface From", StringComparison.Ordinal) then
+                 $"module Std.Kernel; {declarations} export func Main(): i32 {{ return 42; }}"
+                 |> Helpers.parse
+                 |> Binding.bindPackageModule
+                     "Buk.Std.Kernel"
+                     None
+                     None
+                     (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                     context
+             else
+                 $"module Main; {declarations} export func Main(): i32 {{ return 42; }}"
+                 |> Helpers.parse
+                 |> Binding.bindModule context)
+            |> Result.map (fun module' -> { module' with Name = "Main" })
             |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
             |> Helpers.get
 
@@ -381,12 +501,24 @@ type SemanticClosureTests() =
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("func Value(): i32 { return 42; } func Escape(): scoped func(): i32 { return Value; }")>]
     [<InlineData("struct Holder { scoped func(): i32 Callback; }")>]
+    [<InlineData("type Work = scoped func(): i32; func Value(): i32 { return 42; } func Forward[T](take T value): T { return value; } func Escape(): Work { return Forward[Work](Value); }")>]
+    [<InlineData("type Work = scoped func(): i32; struct Holder[T] { T Callback; } func Hold(Work callback): Holder[Work] { return Holder[Work] { Callback: callback }; }")>]
+    [<InlineData("type Work = scoped func(): i32; func Value(): i32 { return 42; } struct Carrier { i32 Tag; func Forward[T](self, take T value): T { return value; } } func Escape(): Work { let carrier = Carrier { Tag: 0 }; return carrier.Forward[Work](Value); }")>]
     member _.``scoped callables cannot enter escaping positions``(declaration: string) =
         let source = $"module Main; {declaration} export func Main(): i32 {{ return 42; }}"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM299")
         | Ok _ -> failwith "scoped callable escaped its lexical boundary"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic interface application cannot return a scoped callable``() =
+        let source =
+            "module Main; type Work = scoped func(): i32; func Value(): i32 { return 42; } interface Carrier { func Forward[T](self, take T value): T; } func Use[C](C carrier): i32 requires C: Carrier { let work: Work = C.Forward[Work](carrier, Value); return work(); } export func Main(): i32 { return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM299")
+        | Ok _ -> failwith "generic interface application returned a scoped callable"
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``opaque interface return keeps one static implementer through native execution``() =
@@ -900,6 +1032,69 @@ type SemanticClosureTests() =
         with
         | Error problem -> Assert.Equal("MIR033 conflicting call authority", problem)
         | Ok() -> failwith "forged MIR erased borrow reached accepted semantics"
+
+    [<Fact; Trait("Category", "HIR"); Trait("Category", "MIR"); Trait("Category", "Architecture")>]
+    member _.``hidden interface Self rejects through aggregate fields``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let program =
+            "module Main; struct Inner { i32 Value; } struct Outer { Inner Value; } interface Reader { func Read(self): Outer [pure, noalloc, no_panic, no_trap]; } struct File { func Read(self): Outer [pure, noalloc, no_panic, no_trap] { return Outer { Value: Inner { Value: 1 } }; } } conform File to Reader; func Use(erased Reader reader): Outer { return reader.Read(); } export func Main(): i32 { return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let selfType = program.Interfaces |> List.exactlyOne |> _.SelfTypeId
+
+        let forgeHir (program: HirProgram) =
+            { program with
+                Types =
+                    program.Types
+                    |> List.map (fun definition ->
+                        if definition.Name = "Inner" then
+                            { definition with
+                                Fields = definition.Fields |> List.map (fun field -> { field with Type = selfType }) }
+                        else
+                            definition) }
+
+        match Hir.verify builtins (forgeHir program) with
+        | Error problem -> Assert.StartsWith("HIR052", problem)
+        | Ok _ -> failwith "aggregate-hidden interface Self reached verified HIR"
+
+        let generic =
+            program |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        match
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        Types =
+                            body.Types
+                            |> List.map (fun definition ->
+                                if definition.Name = "Inner" then
+                                    { definition with
+                                        Fields =
+                                            definition.Fields
+                                            |> List.map (fun field -> { field with Type = selfType }) }
+                                else
+                                    definition) })
+                generic
+        with
+        | Error problem -> Assert.StartsWith("MIR060", problem)
+        | Ok _ -> failwith "aggregate-hidden interface Self reached verified MIR"
+
+    [<Fact; Trait("Category", "Architecture")>]
+    member _.``semantic type containment follows cycle exits``() =
+        let children =
+            function
+            | "A" -> [ "B" ]
+            | "B" -> [ "A"; "Self" ]
+            | _ -> []
+
+        let contains = SemanticTypeGraph.containment (set [ "A"; "B"; "Self" ]) children
+        Assert.True(contains "Self" "A")
 
     [<Fact; Trait("Category", "HIR")>]
     member _.``HIR rejects forged opaque constructors and hidden storage``() =

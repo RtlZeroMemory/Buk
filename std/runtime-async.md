@@ -16,6 +16,8 @@ Runtime[C] or domain-bearing value escapes.
 Executable `Main` must be Direct after specialization. It calls RuntimeHost to
 run genuinely suspending work; process startup never supplies an implicit host,
 frame pool, queue, or storage policy.
+RuntimeHost entry is non-reentrant: code executing in a RuntimeHost resume
+context cannot enter another host, even through a Direct helper.
 The host captures `Discharge[RuntimeHostBody[C,R,E]]`: startup failure before invocation uses it, while invocation
 commits the callable owner. The no-op is inferred only for an
 obligation-free environment.
@@ -45,6 +47,10 @@ entire aligned `frameCapacity * frameBytes` pool followed by
 `queueCapacity * pointerBytes` ready-queue storage from the caller-selected
 `in:` storage. Size overflow or allocator failure is
 `RuntimeRunError.Start(AllocError)`.
+The current admitted targets require at most 8-byte retained-value alignment.
+The verified RuntimePrimitivePlan carries a 16-byte pool alignment ceiling;
+allocation base and every frame stride satisfy it, and CodegenReady rejects a
+larger Suspending frame with ABI018 before LLVM.
 Suspension never allocates: every state machine occupies one pool slot until it
 is terminal, and rescheduling reuses that slot. There is no hidden System
 fallback or retained native stack.

@@ -3,6 +3,9 @@
     <ProjectReference Include="..\Buk.Project\Buk.Project.fsproj" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Buk.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="Diagnostics.fs" />
     <Compile Include="Query.fs" />
     <Compile Include="Builtins.fs" />
@@ -10,7 +13,10 @@
     <Compile Include="Effects.fs" />
     <Compile Include="Ffi.fs" />
     <Compile Include="Execution.fs" />
+    <Compile Include="AtomicSemantics.fs" />
     <Compile Include="SemanticModel.fs" />
+    <Compile Include="SemanticTypeGraph.fs" />
+    <Compile Include="OwnershipObligations.fs" />
     <Compile Include="FfiTreaty.fs" />
     <Compile Include="ScopedRuntimeDomain.fs" />
     <Compile Include="Concurrency.fs" />

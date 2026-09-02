@@ -51,6 +51,8 @@ type PlaceProjection =
     | CaseFieldProjection of CaseId * FieldId
     | IndexProjection of int
     | RangeProjection of uint64 * uint64
+    | AffineIndexProjection of AffineValue
+    | AffineRangeProjection of AffineRange
 
 type Place =
     { Root: LocalId
@@ -153,6 +155,7 @@ type RelationInput =
       ChangeReservations: ChangeReservation list
       Accesses: Access list
       DisjointPlaces: (Place * Place) list
+      AffineFacts: (PointId * AffineFact) list
       DisjointLoans: (LoanId * LoanId) list
       SharedStrongClaims: SharedStrongClaim list
       SharedLoanBackings: (LoanId * BackingId) list
@@ -204,13 +207,39 @@ type RelationSolution =
       ReservedChanges: (LoanId * PointId) list
       ActiveChanges: (LoanId * PointId) list
       ConflictWitnesses: (RelationError * LoanId * PointId option) list
-      Errors: RelationError list }
+      Errors: RelationError list
+      Telemetry: RelationTelemetry }
+
+and RelationTelemetry =
+    { RelationCount: int
+      EdgeSensitiveFallbackCount: int
+      DisjointnessQueries: int
+      AffineProofQueries: int
+      ProofDepth: int
+      WorklistOperations: int
+      CutoffCount: int }
 
 [<RequireQualifiedAccess>]
 module Relations =
-    let placeOverlaps (left: Place) (right: Place) =
+    let private placeOverlapsWith facts (left: Place) (right: Place) =
+        let mutable affineQueries = 0
+        let mutable proofDepth = 0
+        let mutable worklistOperations = 0
+        let mutable cutoffCount = 0
+
+        let proved (result, telemetry: DisjointnessTelemetry) =
+            affineQueries <- affineQueries + telemetry.AffineQueries
+            proofDepth <- max proofDepth telemetry.ProofDepth
+            worklistOperations <- worklistOperations + telemetry.WorklistOperations
+            cutoffCount <- cutoffCount + telemetry.CutoffCount
+            result
+
         if left.Root <> right.Root then
-            false
+            false,
+            { AffineQueries = 0
+              ProofDepth = 0
+              WorklistOperations = 0
+              CutoffCount = 0 }
         else
             let rec overlaps left right =
                 match left, right with
@@ -233,12 +262,141 @@ module Relations =
                     start < finish && (uint64 index < start || uint64 index >= finish)
                     ->
                     false
+                | AffineIndexProjection leftIndex :: _, AffineIndexProjection rightIndex :: _ ->
+                    MirDisjointness.proveDistinct facts leftIndex rightIndex |> proved |> not
+                | AffineRangeProjection leftRange :: _, AffineRangeProjection rightRange :: _ ->
+                    MirDisjointness.proveRanges facts leftRange rightRange |> proved |> not
+                | AffineIndexProjection index :: _, AffineRangeProjection range :: _
+                | AffineRangeProjection range :: _, AffineIndexProjection index :: _ ->
+                    let endExclusive =
+                        match index with
+                        | AffineConstant value when value < System.UInt64.MaxValue -> AffineConstant(value + 1UL)
+                        | AffineLocal local -> AffineLocalPlusConstant(local, 1L)
+                        | AffineLocalPlusConstant(local, offset) when offset < System.Int64.MaxValue ->
+                            AffineLocalPlusConstant(local, offset + 1L)
+                        | _ -> index
+
+                    MirDisjointness.proveRanges
+                        facts
+                        { Start = index
+                          EndExclusive = endExclusive }
+                        range
+                    |> proved
+                    |> not
+                | IndexProjection index :: _, AffineIndexProjection affine :: _
+                | AffineIndexProjection affine :: _, IndexProjection index :: _ ->
+                    MirDisjointness.proveDistinct facts (AffineConstant(uint64 index)) affine
+                    |> proved
+                    |> not
+                | RangeProjection(start, finish) :: _, AffineRangeProjection range :: _
+                | AffineRangeProjection range :: _, RangeProjection(start, finish) :: _ when start <= finish ->
+                    MirDisjointness.proveRanges
+                        facts
+                        { Start = AffineConstant start
+                          EndExclusive = AffineConstant finish }
+                        range
+                    |> proved
+                    |> not
                 | leftHead :: leftTail, rightHead :: rightTail when leftHead = rightHead -> overlaps leftTail rightTail
                 | _ -> true
 
-            overlaps left.Projections right.Projections
+            let result = overlaps left.Projections right.Projections
+
+            result,
+            { AffineQueries = affineQueries
+              ProofDepth = proofDepth
+              WorklistOperations = worklistOperations
+              CutoffCount = cutoffCount }
+
+    let placeOverlaps left right = placeOverlapsWith [] left right |> fst
 
     let solve (input: RelationInput) =
+        let maxPoints = 32768
+        let maxEdges = 131072
+        let maxFacts = 2097152L
+        let maxWork = 8388608
+
+        let relationCount =
+            input.Loans.Length
+            + input.ChangeReservations.Length
+            + input.Accesses.Length
+            + input.DisjointPlaces.Length
+            + input.DisjointLoans.Length
+
+        let inputFactCount =
+            [ relationCount
+              input.Edges.Length
+              input.LoanUses.Length
+              input.LoanKills.Length
+              input.AffineFacts.Length
+              input.SharedStrongClaims.Length
+              input.SharedLoanBackings.Length
+              input.LoanCarriers.Length
+              input.CrossingEvidence.Length
+              input.CrossingDemands.Length
+              input.SuspensionDemands.Length
+              input.Backings.Length
+              input.PlaceBackings.Length
+              input.Invalidations.Length
+              input.RegionChildren.Length
+              input.Marks.Length
+              input.BackingsAfterMarks.Length
+              input.Rewinds.Length ]
+            |> List.sumBy int64
+
+        let retainedFactCeiling =
+            int64 input.Points.Length
+            * int64 (
+                input.Loans.Length
+                + input.ChangeReservations.Length
+                + input.SharedStrongClaims.Length
+            )
+
+        if
+            input.Points.Length > maxPoints
+            || input.Edges.Length > maxEdges
+            || inputFactCount > maxFacts
+            || retainedFactCeiling > maxFacts
+        then
+            invalidOp "BND001 relation solving exceeds the admitted input/fact budget"
+
+        let mutable worklistOperations = 0
+        let mutable disjointnessQueries = 0
+        let mutable affineProofQueries = 0
+        let mutable proofDepth = 0
+        let mutable cutoffCount = 0
+        let mutable edgeSensitiveFallbackCount = 0
+
+        let charge amount =
+            worklistOperations <- worklistOperations + amount
+
+            if worklistOperations > maxWork then
+                invalidOp "BND001 relation solving exceeds the admitted work budget"
+
+        let factsByPoint =
+            input.AffineFacts
+            |> List.groupBy fst
+            |> List.map (fun (point, facts) -> point, facts |> List.map snd)
+            |> Map.ofList
+
+        let factsAt point =
+            Map.tryFind point factsByPoint |> Option.defaultValue []
+
+        let placeOverlapsAt point left right =
+            disjointnessQueries <- disjointnessQueries + 1
+            let facts = factsAt point
+
+            let overlaps, telemetry = placeOverlapsWith facts left right
+            affineProofQueries <- affineProofQueries + telemetry.AffineQueries
+            proofDepth <- max proofDepth telemetry.ProofDepth
+            charge telemetry.WorklistOperations
+            cutoffCount <- cutoffCount + telemetry.CutoffCount
+
+            if telemetry.AffineQueries > 0 then
+                edgeSensitiveFallbackCount <- edgeSensitiveFallbackCount + 1
+
+            overlaps
+
         let points = input.Points |> Set.ofList
         let successors = Dictionary<PointId, ResizeArray<PointId>>()
         let predecessors = Dictionary<PointId, ResizeArray<PointId>>()
@@ -259,6 +417,7 @@ module Relations =
             starts |> Seq.iter pending.Enqueue
 
             while pending.Count > 0 do
+                charge 1
                 let point = pending.Dequeue()
 
                 if points.Contains point && reached.Add point && not (blocked point) then
@@ -287,11 +446,31 @@ module Relations =
                 else
                     Some(left, right))
 
+        let placePairKey (left: Place) (right: Place) =
+            if LocalId.value left.Root <= LocalId.value right.Root then
+                left.Root, right.Root
+            else
+                right.Root, left.Root
+
+        let disjointByRoots = Dictionary<LocalId * LocalId, ResizeArray<Place * Place>>()
+
+        for left, right in disjoint do
+            let key = placePairKey left right
+
+            match disjointByRoots.TryGetValue key with
+            | true, values -> values.Add(left, right)
+            | _ -> disjointByRoots[key] <- ResizeArray([ left, right ])
+
         let provenDisjoint left right =
-            disjoint
-            |> List.exists (fun (first, second) ->
-                (contains first left && contains second right)
-                || (contains first right && contains second left))
+            match disjointByRoots.TryGetValue(placePairKey left right) with
+            | true, candidates ->
+                candidates
+                |> Seq.exists (fun (first, second) ->
+                    charge 1
+
+                    (contains first left && contains second right)
+                    || (contains first right && contains second left))
+            | _ -> false
 
         let disjointLoans =
             input.DisjointLoans
@@ -306,9 +485,17 @@ module Relations =
                 else
                     Some(left, right))
 
+        let loanPair left right =
+            if LoanId.value left <= LoanId.value right then
+                left, right
+            else
+                right, left
+
+        let disjointLoanPairs =
+            disjointLoans |> Seq.map (fun (left, right) -> loanPair left right) |> HashSet
+
         let provenDisjointLoans left right =
-            disjointLoans
-            |> List.exists (fun (first, second) -> (first = left && second = right) || (first = right && second = left))
+            disjointLoanPairs.Contains(loanPair left right)
 
         input.Edges
         |> List.collect (fun (source, target) -> [ source; target ])
@@ -363,7 +550,9 @@ module Relations =
             let uses = Map.tryFind issue.Loan usesByLoan |> Option.defaultValue Set.empty
             let forward = reachable successors [ issue.Point ] kills.Contains
             let backward = reachable predecessors uses kills.Contains
-            live[issue.Loan] <- Set.difference (Set.intersect forward backward) kills
+            let livePoints = Set.difference (Set.intersect forward backward) kills
+            charge livePoints.Count
+            live[issue.Loan] <- livePoints
             kinds[issue.Loan] <- issue.Kind, issue.Place
 
             uses
@@ -409,9 +598,15 @@ module Relations =
                 errors.Add(CompletionWithoutActivation reservation.Loan)
             | _ -> ()
 
-            reserved[reservation.Loan] <- Set.difference (Set.difference reservationReach activationReach) completion
-            active[reservation.Loan] <- Set.difference activationReach completion
-            live[reservation.Loan] <- Set.difference reservationReach completion
+            let reservedPoints =
+                Set.difference (Set.difference reservationReach activationReach) completion
+
+            let activePoints = Set.difference activationReach completion
+            let livePoints = Set.difference reservationReach completion
+            charge (reservedPoints.Count + activePoints.Count + livePoints.Count)
+            reserved[reservation.Loan] <- reservedPoints
+            active[reservation.Loan] <- activePoints
+            live[reservation.Loan] <- livePoints
             kinds[reservation.Loan] <- ExclusiveLoan, reservation.Place)
 
         let state loan point =
@@ -444,6 +639,7 @@ module Relations =
                 | true, reached -> reached
                 | _ ->
                     let reached = reachable successors [ source ] (fun _ -> false)
+                    charge reached.Count
                     reachableFrom[source] <- reached
                     reached
 
@@ -554,6 +750,8 @@ module Relations =
             claimsChanged <- false
 
             for point in reachablePoints do
+                charge 1
+
                 let incomingClaims =
                     if entryPoints.Contains point then
                         Set.empty
@@ -576,6 +774,8 @@ module Relations =
                     |> Option.defaultValue []
                     |> List.fold (fun state claim -> Set.remove claim.Claim state) atPoint
 
+                charge (incomingClaims.Count + atPoint.Count + afterPoint.Count)
+
                 if claimState[point] <> atPoint || claimOut[point] <> afterPoint then
                     claimState[point] <- atPoint
                     claimOut[point] <- afterPoint
@@ -592,12 +792,37 @@ module Relations =
             if not (allLoanIds.Contains loan) then
                 errors.Add(UnknownLoan loan))
 
+        let claimsByBacking = Dictionary<BackingId, ResizeArray<SharedClaimId>>()
+
+        for claim in sharedClaims do
+            match claimsByBacking.TryGetValue claim.Backing with
+            | true, claims -> claims.Add claim.Claim
+            | _ -> claimsByBacking[claim.Backing] <- ResizeArray([ claim.Claim ])
+
+        let liveClaimsByBacking = Dictionary<PointId * BackingId, int>()
+        let dischargedLiveClaims = Dictionary<PointId * BackingId * Place, int>()
+
+        for KeyValue(point, liveClaims) in claimState do
+            for KeyValue(backing, claims) in claimsByBacking do
+                charge claims.Count
+                let count = claims |> Seq.filter liveClaims.Contains |> Seq.length
+
+                if count > 0 then
+                    liveClaimsByBacking[(point, backing)] <- count
+
+            for claim in Map.tryFind point claimsDischargedAt |> Option.defaultValue [] do
+                if liveClaims.Contains claim.Claim then
+                    let key = point, claim.Backing, claim.Place
+
+                    let count =
+                        match dischargedLiveClaims.TryGetValue key with
+                        | true, value -> value
+                        | _ -> 0
+
+                    dischargedLiveClaims[key] <- count + 1
+
         let liveStrongClaim backing point =
-            match claimState.TryGetValue point with
-            | true, liveClaims ->
-                sharedClaims
-                |> List.exists (fun claim -> claim.Backing = backing && liveClaims.Contains claim.Claim)
-            | _ -> false
+            liveClaimsByBacking.ContainsKey(point, backing)
 
         input.SuspensionDemands
         |> List.iter (fun demand ->
@@ -637,29 +862,26 @@ module Relations =
                         errors.Add(MissingRetainedSuspensionBacking(demand.Point, demand.Place)))
 
         let releaseHasSurvivingClaim loan (access: Access) =
-            match Map.tryFind loan sharedLoanBackings, claimState.TryGetValue access.Point with
-            | Some backing, (true, liveClaims) ->
+            match Map.tryFind loan sharedLoanBackings with
+            | Some backing ->
                 let released =
-                    sharedClaims
-                    |> List.filter (fun claim ->
-                        claim.Backing = backing
-                        && claim.Place = access.Place
-                        && claim.DischargedAt = Some access.Point)
-                    |> List.map _.Claim
-                    |> Set.ofList
+                    match dischargedLiveClaims.TryGetValue((access.Point, backing, access.Place)) with
+                    | true, count -> count
+                    | _ -> 0
 
-                not released.IsEmpty
-                && sharedClaims
-                   |> List.exists (fun claim ->
-                       claim.Backing = backing
-                       && not (released.Contains claim.Claim)
-                       && liveClaims.Contains claim.Claim)
+                let live =
+                    match liveClaimsByBacking.TryGetValue((access.Point, backing)) with
+                    | true, count -> count
+                    | _ -> 0
+
+                released > 0 && live > released
             | _ -> false
 
         for index = 0 to orderedLoans.Length - 1 do
             let left = orderedLoans[index]
 
             for rightIndex = index + 1 to orderedLoans.Length - 1 do
+                charge 1
                 let right = orderedLoans[rightIndex]
 
                 if live.ContainsKey left && live.ContainsKey right then
@@ -667,43 +889,46 @@ module Relations =
                     let rightKind, rightPlace = kinds[right]
 
                     if
-                        placeOverlaps leftPlace rightPlace
-                        && not (provenDisjoint leftPlace rightPlace)
+                        not (provenDisjoint leftPlace rightPlace)
                         && not (provenDisjointLoans left right)
                         && canCoexist left right
                     then
-                        Set.intersect live[left] live[right]
+                        let coexistence = Set.intersect live[left] live[right]
+                        charge coexistence.Count
+
+                        coexistence
                         |> Set.iter (fun point ->
-                            let leftReserved, leftActive = state left point
-                            let rightReserved, rightActive = state right point
+                            if placeOverlapsAt point leftPlace rightPlace then
+                                let leftReserved, leftActive = state left point
+                                let rightReserved, rightActive = state right point
 
-                            let leftIssuedExclusive = leftKind = ExclusiveLoan && not leftReserved
-                            let rightIssuedExclusive = rightKind = ExclusiveLoan && not rightReserved
+                                let leftIssuedExclusive = leftKind = ExclusiveLoan && not leftReserved
+                                let rightIssuedExclusive = rightKind = ExclusiveLoan && not rightReserved
 
-                            let passive kind =
-                                kind = BackingLoan
-                                || kind = InvalidationLoan
-                                || kind = NextChangeRetentionLoan
-                                || kind = ResetInvalidationLoan
-                                || kind = ResetRetentionLoan
-                                || kind = GenerationBoundLoan
-                                || kind = RewindInvalidationLoan
-                                || kind = RewindRetentionLoan
-                                || kind = ReleaseInvalidationLoan
-                                || kind = ReleaseRetentionLoan
+                                let passive kind =
+                                    kind = BackingLoan
+                                    || kind = InvalidationLoan
+                                    || kind = NextChangeRetentionLoan
+                                    || kind = ResetInvalidationLoan
+                                    || kind = ResetRetentionLoan
+                                    || kind = GenerationBoundLoan
+                                    || kind = RewindInvalidationLoan
+                                    || kind = RewindRetentionLoan
+                                    || kind = ReleaseInvalidationLoan
+                                    || kind = ReleaseRetentionLoan
 
-                            if
-                                (leftActive && not (passive rightKind))
-                                || (rightActive && not (passive leftKind))
-                                || (leftReserved && rightReserved)
-                                || (leftReserved && rightIssuedExclusive)
-                                || (rightReserved && leftIssuedExclusive)
-                                || (not leftReserved
-                                    && not rightReserved
-                                    && ((leftKind = ExclusiveLoan && not (passive rightKind))
-                                        || (rightKind = ExclusiveLoan && not (passive leftKind))))
-                            then
-                                errors.Add(ConflictingLoans(point, left, right)))
+                                if
+                                    (leftActive && not (passive rightKind))
+                                    || (rightActive && not (passive leftKind))
+                                    || (leftReserved && rightReserved)
+                                    || (leftReserved && rightIssuedExclusive)
+                                    || (rightReserved && leftIssuedExclusive)
+                                    || (not leftReserved
+                                        && not rightReserved
+                                        && ((leftKind = ExclusiveLoan && not (passive rightKind))
+                                            || (rightKind = ExclusiveLoan && not (passive leftKind))))
+                                then
+                                    errors.Add(ConflictingLoans(point, left, right)))
 
         input.Accesses
         |> List.iter (fun access ->
@@ -712,12 +937,14 @@ module Relations =
 
             orderedLoans
             |> List.iter (fun loan ->
+                charge 1
+
                 if live.ContainsKey loan && live[loan].Contains access.Point then
                     let kind, place = kinds[loan]
                     let reserved', active' = state loan access.Point
 
                     let conflict =
-                        placeOverlaps place access.Place
+                        placeOverlapsAt access.Point place access.Place
                         && not (provenDisjoint place access.Place)
                         && (match access.Kind with
                             | ReadAccess -> active' || (kind = ExclusiveLoan && not reserved')
@@ -822,6 +1049,7 @@ module Relations =
             let mutable found = false
 
             while pending.Count > 0 && not found do
+                charge 1
                 let region = pending.Dequeue()
 
                 if reached.Add region then
@@ -861,9 +1089,17 @@ module Relations =
                 errors.Add(InvalidMark mark)
             | _ -> ())
 
+        let backingsByMark =
+            input.BackingsAfterMarks
+            |> List.groupBy snd
+            |> List.map (fun (mark, values) -> mark, (values |> List.map fst |> Set.ofList))
+            |> Map.ofList
+
         let invalidate point invalidatedBackings =
             orderedLoans
             |> List.iter (fun loan ->
+                charge 1
+
                 if live.ContainsKey loan && live[loan].Contains point then
                     let _, place = kinds[loan]
 
@@ -881,10 +1117,12 @@ module Relations =
                 (backings
                  |> Map.values
                  |> Seq.exists (fun fact ->
+                     charge 1
                      fact.Region = invalidation.Region && fact.Generation = invalidation.Generation))
                 || (marks
                     |> Map.values
                     |> Seq.exists (fun fact ->
+                        charge 1
                         fact.Region = invalidation.Region && fact.Generation = invalidation.Generation))
 
             if not generationKnown then
@@ -894,6 +1132,8 @@ module Relations =
                 backings
                 |> Map.toSeq
                 |> Seq.choose (fun (backing, fact) ->
+                    charge 1
+
                     if
                         (fact.Region = invalidation.Region && fact.Generation = invalidation.Generation)
                         || (fact.Region <> invalidation.Region
@@ -917,6 +1157,8 @@ module Relations =
                 let stale =
                     input.Invalidations
                     |> List.exists (fun invalidation ->
+                        charge 1
+
                         ((mark.Region = invalidation.Region && mark.Generation = invalidation.Generation)
                          || (mark.Region <> invalidation.Region
                              && descendsFrom mark.Region invalidation.Region))
@@ -925,10 +1167,7 @@ module Relations =
                 if stale then
                     errors.Add(InvalidMark rewind.Mark)
 
-                let seeds =
-                    input.BackingsAfterMarks
-                    |> List.choose (fun (backing, candidate) -> if candidate = rewind.Mark then Some backing else None)
-                    |> Set.ofList
+                let seeds = Map.tryFind rewind.Mark backingsByMark |> Option.defaultValue Set.empty
 
                 let seedRegions =
                     seeds
@@ -939,10 +1178,14 @@ module Relations =
                     backings
                     |> Map.toSeq
                     |> Seq.choose (fun (backing, fact) ->
+                        charge 1
+
                         if
                             seeds.Contains backing
                             || (seedRegions
-                                |> Set.exists (fun region -> fact.Region <> region && descendsFrom fact.Region region))
+                                |> Set.exists (fun region ->
+                                    charge 1
+                                    fact.Region <> region && descendsFrom fact.Region region))
                         then
                             Some backing
                         else
@@ -966,6 +1209,7 @@ module Relations =
             let mutable found = None
 
             while pending.Count > 0 && found.IsNone do
+                charge 1
                 let point = pending.Dequeue()
 
                 if points.Contains point && reached.Add point && not (kills.Contains point) then
@@ -994,4 +1238,12 @@ module Relations =
           ReservedChanges = pairs reserved
           ActiveChanges = pairs active
           ConflictWitnesses = conflictWitnesses
-          Errors = finalErrors }
+          Errors = finalErrors
+          Telemetry =
+            { RelationCount = relationCount
+              EdgeSensitiveFallbackCount = edgeSensitiveFallbackCount
+              DisjointnessQueries = disjointnessQueries
+              AffineProofQueries = affineProofQueries
+              ProofDepth = proofDepth
+              WorklistOperations = worklistOperations
+              CutoffCount = cutoffCount } }
