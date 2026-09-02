@@ -304,7 +304,7 @@ identity; `DriveExecution` is retired. Broader worker topology, the canonical
 Thread and Channel surfaces, production Runtime containment, and source-free
 library artifacts remain incomplete.
 Channel is not on its frozen public surface and Beacon is absent. The Linux
-Docker compiler build is green, but its test lane is 584/608;
+Docker compiler build is green, but its test lane is 746/761;
 the remaining 24 portability, ABI, and Windows-assumption failures are
 nonterminal evidence and do not validate the Linux product lane.
 The earlier checkpoint claims and their correction are recorded in

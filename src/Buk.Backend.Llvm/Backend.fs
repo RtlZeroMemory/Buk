@@ -8,6 +8,58 @@ open Buk.Mir
 open LLVMSharp.Interop
 
 module internal LlvmLowering =
+    type private StructuredOutcomeShape =
+        { TypeId: TypeId
+          CompletedCase: CaseId
+          CompletedField: FieldId
+          FailedCase: CaseId
+          FailedField: FieldId
+          FailureType: TypeId
+          PanickedCase: CaseId
+          PanickedField: FieldId
+          PanicReportType: TypeId }
+
+    type private StructuredScopeShape =
+        { ResultType: TypeId
+          RepresentationType: TypeId
+          RepresentationField: FieldId
+          EventType: TypeId
+          BodyEventCase: CaseId
+          BodyEventField: FieldId
+          ChildEventCase: CaseId
+          ChildEventField: FieldId
+          ChildRecordType: TypeId
+          ChildIndexField: FieldId
+          ChildOutcomeField: FieldId
+          RejectedEventCase: CaseId
+          RejectedEventField: FieldId
+          RejectedRecordType: TypeId
+          RejectedIndexField: FieldId
+          RejectedErrorField: FieldId
+          StartErrorType: TypeId
+          AllocationErrorCase: CaseId
+          AllocationErrorField: FieldId
+          PlatformErrorCase: CaseId
+          PlatformErrorField: FieldId
+          ScopeType: TypeId
+          ScopeCapacityField: FieldId
+          ScopeAcceptedField: FieldId
+          ScopeStateField: FieldId
+          Outcome: StructuredOutcomeShape }
+
+    type private StructuredChildShape =
+        { SpawnType: TypeId
+          StartedCase: CaseId
+          NotStartedCase: CaseId
+          NotStartedField: FieldId
+          NotStartedType: TypeId
+          NotStartedWorkField: FieldId
+          NotStartedErrorField: FieldId
+          CapacityCase: CaseId
+          CapacityField: FieldId
+          CapacityType: TypeId
+          CapacityWorkField: FieldId }
+
     let private initialization =
         lazy
             LLVM.InitializeX86TargetInfo()
@@ -36,6 +88,18 @@ module internal LlvmLowering =
                     llvmModule.Target <- unit.Abi.Target.Triple
                     llvmModule.DataLayout <- unit.Abi.Target.DataLayout
 
+                    let providedNativeThreadAbiAnchor =
+                        unit.Abi.NativeThread
+                        |> Option.map (fun plan -> "__buk_native_thread_abi_" + plan.AbiDigest)
+
+                    unit.Abi.NativeThread
+                    |> Option.iter (fun plan ->
+                        let mutable identity =
+                            llvmModule.AddGlobal(context.Int8Type, "__buk_native_thread_abi_" + plan.AbiDigest)
+
+                        identity.IsGlobalConstant <- true
+                        identity.Initializer <- LLVMValueRef.CreateConstInt(context.Int8Type, 0UL, false))
+
                     providedAsyncAbiAnchor
                     |> Option.iter (fun symbol ->
                         let mutable asyncAbiAnchor = llvmModule.AddGlobal(context.Int8Type, symbol)
@@ -44,7 +108,9 @@ module internal LlvmLowering =
 
                     let requiredAsyncAbiAnchors =
                         requiredAsyncAbiAnchors
-                        |> List.filter (fun required -> providedAsyncAbiAnchor <> Some required)
+                        |> List.filter (fun required ->
+                            providedAsyncAbiAnchor <> Some required
+                            && providedNativeThreadAbiAnchor <> Some required)
                         |> List.distinct
 
                     if not requiredAsyncAbiAnchors.IsEmpty then
@@ -58,7 +124,7 @@ module internal LlvmLowering =
                         let requirementType = LLVMTypeRef.CreateArray2(pointerType, uint64 required.Length)
 
                         let mutable requirements =
-                            llvmModule.AddGlobal(requirementType, "__buk_async_abi_requirements")
+                            llvmModule.AddGlobal(requirementType, "__buk_abi_requirements")
 
                         requirements.Linkage <- LLVMLinkage.LLVMPrivateLinkage
                         requirements.IsGlobalConstant <- true
@@ -1819,13 +1885,19 @@ module internal LlvmLowering =
                                         result
                                         (LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 constant), false))
                                 | ConstantSemanticI32(result, typeId, constant) ->
-                                    define
-                                        result
-                                        (LLVMValueRef.CreateConstInt(
-                                            runtimePhysicalType (RuntimeValue typeId),
-                                            uint64 (uint32 constant),
-                                            false
-                                        ))
+                                    let value =
+                                        LLVMValueRef.CreateConstInt(context.Int32Type, uint64 (uint32 constant), false)
+
+                                    match Map.tryFind typeId mirTypes with
+                                    | Some { Kind = MirOpaque representation } when representation = unit.Builtins.I32 ->
+                                        builder.BuildInsertValue(
+                                            (llvmType typeId).Undef,
+                                            value,
+                                            0u,
+                                            "runtime_program_semantic_i32"
+                                        )
+                                        |> define result
+                                    | _ -> define result value
                                 | ConstantU64(result, constant) ->
                                     define result (LLVMValueRef.CreateConstInt(context.Int64Type, constant, false))
                                 | ConstantByte(result, constant) ->
@@ -2957,6 +3029,190 @@ module internal LlvmLowering =
                     let mirFunctions =
                         mir.Functions |> List.map (fun value -> value.FunctionId, value) |> Map.ofList
 
+                    let structuredOutcomeShape typeId =
+                        match mirTypes[typeId] with
+                        | { Kind = MirUnion
+                            Cases = [ completed; failed; panicked ] } ->
+                            match completed.Fields, failed.Fields, panicked.Fields with
+                            | [ completedField ], [ failedField ], [ panickedField ] ->
+                                { TypeId = typeId
+                                  CompletedCase = completed.CaseId
+                                  CompletedField = completedField.FieldId
+                                  FailedCase = failed.CaseId
+                                  FailedField = failedField.FieldId
+                                  FailureType = failedField.Type
+                                  PanickedCase = panicked.CaseId
+                                  PanickedField = panickedField.FieldId
+                                  PanicReportType = panickedField.Type }
+                            | _ -> invalidOp "verified structured outcome has malformed cases"
+                        | _ -> invalidOp "verified structured outcome is not a three-case union"
+
+                    let structuredScopeShape resultType bodyType =
+                        let representationType, representationField =
+                            match mirTypes[resultType] with
+                            | { Kind = MirOpaque representation
+                                Fields = [ field ] } -> representation, field.FieldId
+                            | _ -> invalidOp "verified structured scope result is not an opaque owner"
+
+                        let eventType =
+                            match mirTypes[representationType].Kind with
+                            | MirList payload -> payload
+                            | _ -> invalidOp "verified structured scope result is not backed by List"
+
+                        let bodyEvent, childEvent, rejectedEvent =
+                            match mirTypes[eventType] with
+                            | { Kind = MirUnion
+                                Cases = [ bodyEvent; childEvent; rejectedEvent ] } ->
+                                bodyEvent, childEvent, rejectedEvent
+                            | _ -> invalidOp "verified structured scope event contract is malformed"
+
+                        let single (case': MirCaseDefinition) detail =
+                            match case'.Fields with
+                            | [ field ] -> field
+                            | _ -> invalidOp $"verified structured scope {detail} event is malformed"
+
+                        let bodyField = single bodyEvent "body"
+                        let childField = single childEvent "child"
+                        let rejectedField = single rejectedEvent "rejected"
+
+                        let childIndex, childOutcome =
+                            match mirTypes[childField.Type] with
+                            | { Kind = MirStruct
+                                Fields = [ index; outcome ] } when index.Type = unit.Builtins.USize -> index, outcome
+                            | _ -> invalidOp "verified structured child event payload is malformed"
+
+                        let rejectedIndex, rejectedError =
+                            match mirTypes[rejectedField.Type] with
+                            | { Kind = MirStruct
+                                Fields = [ index; error ] } when index.Type = unit.Builtins.USize -> index, error
+                            | _ -> invalidOp "verified structured rejection event payload is malformed"
+
+                        let allocation, platform =
+                            match mirTypes[rejectedError.Type] with
+                            | { Kind = MirUnion
+                                Cases = [ allocation; platform ] } -> allocation, platform
+                            | _ -> invalidOp "verified structured start error is malformed"
+
+                        let allocationField = single allocation "allocation"
+                        let platformField = single platform "platform"
+
+                        if
+                            allocationField.Type <> unit.Builtins.AllocError
+                            || platformField.Type <> unit.Builtins.I32
+                        then
+                            invalidOp "verified structured start error payloads are malformed"
+
+                        let scopeType =
+                            match mirTypes[bodyType].Kind with
+                            | MirCallable { ParameterModes = [ Change ]
+                                            ParameterTypes = [ scopeType ] } -> scopeType
+                            | _ -> invalidOp "verified structured body callable is malformed"
+
+                        let capacityField, acceptedField, stateField =
+                            match mirTypes[scopeType] with
+                            | { Kind = MirViewStruct
+                                Fields = [ capacity; accepted; state ] } when
+                                capacity.Type = unit.Builtins.USize && accepted.Type = unit.Builtins.USize
+                                ->
+                                capacity, accepted, state
+                            | _ -> invalidOp "verified structured scope carrier is malformed"
+
+                        { ResultType = resultType
+                          RepresentationType = representationType
+                          RepresentationField = representationField
+                          EventType = eventType
+                          BodyEventCase = bodyEvent.CaseId
+                          BodyEventField = bodyField.FieldId
+                          ChildEventCase = childEvent.CaseId
+                          ChildEventField = childField.FieldId
+                          ChildRecordType = childField.Type
+                          ChildIndexField = childIndex.FieldId
+                          ChildOutcomeField = childOutcome.FieldId
+                          RejectedEventCase = rejectedEvent.CaseId
+                          RejectedEventField = rejectedField.FieldId
+                          RejectedRecordType = rejectedField.Type
+                          RejectedIndexField = rejectedIndex.FieldId
+                          RejectedErrorField = rejectedError.FieldId
+                          StartErrorType = rejectedError.Type
+                          AllocationErrorCase = allocation.CaseId
+                          AllocationErrorField = allocationField.FieldId
+                          PlatformErrorCase = platform.CaseId
+                          PlatformErrorField = platformField.FieldId
+                          ScopeType = scopeType
+                          ScopeCapacityField = capacityField.FieldId
+                          ScopeAcceptedField = acceptedField.FieldId
+                          ScopeStateField = stateField.FieldId
+                          Outcome = structuredOutcomeShape bodyField.Type }
+
+                    let structuredChildShape spawnType workType startErrorType =
+                        let started, notStarted, capacity =
+                            match mirTypes[spawnType] with
+                            | { Kind = MirUnion
+                                Cases = [ started; notStarted; capacity ] } -> started, notStarted, capacity
+                            | _ -> invalidOp "verified structured child result is malformed"
+
+                        if not started.Fields.IsEmpty then
+                            invalidOp "verified structured child Started case carries a value"
+
+                        let single (case': MirCaseDefinition) detail =
+                            match case'.Fields with
+                            | [ field ] -> field
+                            | _ -> invalidOp $"verified structured child {detail} case is malformed"
+
+                        let notStartedField = single notStarted "NotStarted"
+                        let capacityField = single capacity "Capacity"
+
+                        let failureWork, failureError =
+                            match mirTypes[notStartedField.Type] with
+                            | { Kind = MirStruct
+                                Fields = [ work; error ] } when work.Type = workType && error.Type = startErrorType ->
+                                work, error
+                            | _ -> invalidOp "verified structured child start failure is malformed"
+
+                        let capacityWork =
+                            match mirTypes[capacityField.Type] with
+                            | { Kind = MirStruct; Fields = [ work ] } when work.Type = workType -> work
+                            | _ -> invalidOp "verified structured child capacity failure is malformed"
+
+                        { SpawnType = spawnType
+                          StartedCase = started.CaseId
+                          NotStartedCase = notStarted.CaseId
+                          NotStartedField = notStartedField.FieldId
+                          NotStartedType = notStartedField.Type
+                          NotStartedWorkField = failureWork.FieldId
+                          NotStartedErrorField = failureError.FieldId
+                          CapacityCase = capacity.CaseId
+                          CapacityField = capacityField.FieldId
+                          CapacityType = capacityField.Type
+                          CapacityWorkField = capacityWork.FieldId }
+
+                    let structuredScopeShapeFor scopeType =
+                        [ yield!
+                              mir.Functions
+                              |> List.choose (fun function' ->
+                                  if function'.ConcurrencyPrimitive = Some Buk.Semantics.StructuredCallbackScope then
+                                      match function'.Parameters |> List.map _.Type with
+                                      | [ _; bodyType; _; _ ] ->
+                                          Some(structuredScopeShape function'.ResultType bodyType)
+                                      | _ -> None
+                                  else
+                                      None)
+                          yield!
+                              mir.ImportedFunctions
+                              |> List.choose (fun function' ->
+                                  if function'.ConcurrencyPrimitive = Some Buk.Semantics.StructuredCallbackScope then
+                                      match function'.ParameterTypes with
+                                      | [ _; bodyType; _; _ ] ->
+                                          Some(structuredScopeShape function'.ResultType bodyType)
+                                      | _ -> None
+                                  else
+                                      None) ]
+                        |> List.filter (_.ScopeType >> (=) scopeType)
+                        |> List.distinct
+                        |> List.tryExactlyOne
+                        |> Option.defaultWith (fun () ->
+                            invalidOp "verified structured child has no unique enclosing scope contract")
+
                     let nativeThreadPlan () =
                         unit.Abi.NativeThread
                         |> Option.defaultWith (fun () ->
@@ -2971,12 +3227,6 @@ module internal LlvmLowering =
                         (nativeThreadPlan ()).Spawns
                         |> Map.tryFind typeId
                         |> Option.defaultWith (fun () -> invalidOp "verified native Thread spawn lacks its ABI plan")
-
-                    let nativeThreadScopeSpawnPlan typeId =
-                        (nativeThreadPlan ()).ScopeSpawns
-                        |> Map.tryFind typeId
-                        |> Option.defaultWith (fun () ->
-                            invalidOp "verified native Thread scope spawn lacks its ABI plan")
 
                     let nativeThreadSumCase typeId caseId fields payload name =
                         let tagged =
@@ -3044,9 +3294,119 @@ module internal LlvmLowering =
                         builder.BuildUnreachable() |> ignore
                         builder.PositionAtEnd joined
 
+                    let structuredSlotTypes scopeType outcomeType =
+                        let workType =
+                            [ yield!
+                                  mir.Functions
+                                  |> List.choose (fun function' ->
+                                      if function'.ConcurrencyPrimitive = Some Buk.Semantics.StructuredChildStart then
+                                          match function'.Parameters |> List.map _.Type with
+                                          | [ candidateScope; work ] when candidateScope = scopeType -> Some work
+                                          | _ -> None
+                                      else
+                                          None)
+                              yield!
+                                  mir.ImportedFunctions
+                                  |> List.choose (fun function' ->
+                                      if function'.ConcurrencyPrimitive = Some Buk.Semantics.StructuredChildStart then
+                                          match function'.ParameterTypes with
+                                          | [ candidateScope; work ] when candidateScope = scopeType -> Some work
+                                          | _ -> None
+                                      else
+                                          None) ]
+                            |> List.distinct
+                            |> List.tryExactlyOne
+
+                        let environmentType =
+                            context.GetStructType(
+                                [| yield llvmType outcomeType
+                                   match workType with
+                                   | Some work -> yield llvmType work
+                                   | None -> () |],
+                                false
+                            )
+
+                        let alignUp value alignment =
+                            if alignment <= 1UL then
+                                value
+                            else
+                                ((value + alignment - 1UL) / alignment) * alignment
+
+                        let captureEnvironments =
+                            mir.Functions
+                            |> List.collect _.Blocks
+                            |> List.collect _.Instructions
+                            |> List.choose (function
+                                | MirStoreLocal(_, value)
+                                | MirStoreField(_, _, value)
+                                | MirEvaluate value -> Some value
+                                | _ -> None)
+                            |> List.choose (fun value ->
+                                match value.Kind with
+                                | MirBinary({ Type = candidateScope },
+                                            MirStructuredChildStart _,
+                                            { Kind = MirClosedThunk(_, captures, _, _, _) }) when
+                                    candidateScope = scopeType
+                                    ->
+                                    let fields =
+                                        captures
+                                        |> List.map (fun (_, capture) ->
+                                            match capture.Kind with
+                                            | MirPass(_, (Look | Change), _, _, _) -> pointerType, 8UL, 8UL
+                                            | MirPass(_, _, _, _, passed) ->
+                                                let layout = layoutsByType[passed.Type]
+                                                llvmType passed.Type, uint64 layout.Size, uint64 layout.Alignment
+                                            | _ -> invalidOp "verified structured child capture has no passing mode")
+
+                                    let size, alignment =
+                                        fields
+                                        |> List.fold
+                                            (fun (offset, maximum) (_, size, alignment) ->
+                                                alignUp offset alignment + size, max maximum alignment)
+                                            (0UL, 1UL)
+
+                                    Some(
+                                        context.GetStructType(
+                                            fields |> List.map (fun (type', _, _) -> type') |> List.toArray,
+                                            false
+                                        ),
+                                        alignUp size alignment
+                                    )
+                                | _ -> None)
+
+                        let captureBytes = captureEnvironments |> List.map snd |> List.fold max 0UL
+
+                        let captureStorageType =
+                            context.GetStructType(
+                                [| yield!
+                                       captureEnvironments
+                                       |> List.map (fun (environment, _) -> LLVMTypeRef.CreateArray2(environment, 0UL))
+                                   yield LLVMTypeRef.CreateArray2(context.Int8Type, captureBytes) |],
+                                false
+                            )
+
+                        let nativeType = llvmType (nativeThreadPlan ()).NativeHandleType
+
+                        let slotType =
+                            context.GetStructType(
+                                [| context.Int32Type
+                                   nativeType
+                                   LLVMTypeRef.CreateArray2(environmentType, 0UL)
+                                   environmentType
+                                   captureStorageType |],
+                                false
+                            )
+
+                        let headerType =
+                            context.GetStructType([| pointerType; LLVMTypeRef.CreateArray2(slotType, 0UL) |], false)
+
+                        slotType, headerType, environmentType, workType
+
                     let mutable invokeSlots = Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
                     let mutable nativeThreadThunkIndex = 0
+                    let mutable currentFunctionId = None
                     let callableAdapters = Dictionary<FunctionId * TypeId, LLVMValueRef>()
+                    let structuredEventDischarges = Dictionary<TypeId, LLVMValueRef>()
                     let stringLiterals = Dictionary<string, LLVMValueRef>(StringComparer.Ordinal)
 
                     let stringLiteral (bytes: byte array) =
@@ -3661,6 +4021,590 @@ module internal LlvmLowering =
                         | MirUnitConstant -> LLVMValueRef.CreateConstNamedStruct(unitType, [||])
                         | MirLoadLocal local ->
                             builder.BuildLoad2(llvmType value.Type, locals[local], $"load_{LocalId.value local}")
+                        | MirStructuredCallbackScope(_, [ capacityValue; bodyValue; dischargeValue; storageValue ]) ->
+                            let shape = structuredScopeShape value.Type bodyValue.Type
+                            let capacity = emitValue locals capacityValue
+                            let bodyCallable = emitValue locals bodyValue
+                            let bodyDischarge = emitValue locals dischargeValue
+                            let allocator = emitValue locals storageValue
+
+                            let provider =
+                                builder.BuildExtractValue(
+                                    allocator,
+                                    unit.Layout.CapturedCapabilities.Head.ProviderWordIndex,
+                                    "structured_allocator_provider"
+                                )
+
+                            let contextWord =
+                                builder.BuildExtractValue(
+                                    allocator,
+                                    unit.Layout.CapturedCapabilities.Head.ContextWordIndex,
+                                    "structured_allocator_context"
+                                )
+
+                            let slotType, headerType, _, _ =
+                                structuredSlotTypes shape.ScopeType shape.Outcome.TypeId
+
+                            let targetData =
+                                LLVMTargetDataRef.FromStringRepresentation(unit.Layout.Target.DataLayout)
+
+                            let eventSize = targetData.ABISizeOfType(llvmType shape.EventType)
+                            let slotSize = targetData.ABISizeOfType slotType
+                            let headerSize = targetData.ABISizeOfType headerType
+                            LLVM.DisposeTargetData targetData
+                            let one = LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false)
+
+                            let eventCount, eventCountOverflow =
+                                unsignedChecked "llvm.uadd.with.overflow.i64" capacity one "structured_event_count"
+
+                            let eventBytes, eventBytesOverflow =
+                                unsignedChecked
+                                    "llvm.umul.with.overflow.i64"
+                                    eventCount
+                                    (LLVMValueRef.CreateConstInt(context.Int64Type, eventSize, false))
+                                    "structured_event_bytes"
+
+                            let childBytes, childBytesOverflow =
+                                unsignedChecked
+                                    "llvm.umul.with.overflow.i64"
+                                    capacity
+                                    (LLVMValueRef.CreateConstInt(context.Int64Type, slotSize, false))
+                                    "structured_child_bytes"
+
+                            let scopeBytes, scopeBytesOverflow =
+                                unsignedChecked
+                                    "llvm.uadd.with.overflow.i64"
+                                    childBytes
+                                    (LLVMValueRef.CreateConstInt(context.Int64Type, headerSize, false))
+                                    "structured_scope_bytes"
+
+                            let invalidSize =
+                                builder.BuildOr(
+                                    builder.BuildOr(eventCountOverflow, eventBytesOverflow, "structured_event_overflow"),
+                                    builder.BuildOr(childBytesOverflow, scopeBytesOverflow, "structured_scope_overflow"),
+                                    "structured_size_overflow"
+                                )
+
+                            let allocationFailure =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_allocation_failure")
+
+                            let allocateEvents =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_allocate_events")
+
+                            builder.BuildCondBr(invalidSize, allocationFailure, allocateEvents) |> ignore
+                            builder.PositionAtEnd allocateEvents
+
+                            let eventBacking =
+                                allocatorAllocate provider contextWord eventBytes "structured_events"
+
+                            let allocateScope =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_allocate_scope")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntNE,
+                                    eventBacking,
+                                    LLVMValueRef.CreateConstNull(pointerType),
+                                    "structured_events_allocated"
+                                ),
+                                allocateScope,
+                                allocationFailure
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd allocateScope
+
+                            let scopeBacking =
+                                allocatorAllocate provider contextWord scopeBytes "structured_scope"
+
+                            let invokeBody =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_invoke_body")
+
+                            let reclaimEvents =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_reclaim_events")
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntNE,
+                                    scopeBacking,
+                                    LLVMValueRef.CreateConstNull(pointerType),
+                                    "structured_scope_allocated"
+                                ),
+                                invokeBody,
+                                reclaimEvents
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd reclaimEvents
+                            allocatorReclaim provider contextWord eventBacking "structured_events_rejected"
+                            builder.BuildBr allocationFailure |> ignore
+
+                            builder.PositionAtEnd allocationFailure
+
+                            let dischargeContract =
+                                match mirTypes[dischargeValue.Type].Kind with
+                                | MirCallable contract -> contract
+                                | _ -> invalidOp "verified structured body discharge is not callable"
+
+                            let dischargeFunction =
+                                builder.BuildExtractValue(bodyDischarge, 0u, "structured_discharge_function")
+
+                            let dischargeEnvironment =
+                                builder.BuildExtractValue(bodyDischarge, 1u, "structured_discharge_environment")
+
+                            let dischargeType =
+                                LLVMTypeRef.CreateFunction(
+                                    callableExitTypes[dischargeValue.Type],
+                                    [| pointerType; llvmType bodyValue.Type |],
+                                    false
+                                )
+
+                            if
+                                dischargeContract.ParameterModes <> [ Take ]
+                                || dischargeContract.ParameterTypes <> [ bodyValue.Type ]
+                            then
+                                invalidOp "verified structured body discharge contract is malformed"
+
+                            builder.BuildCall2(
+                                dischargeType,
+                                builder.BuildPointerCast(dischargeFunction, pointerType, "structured_discharge_target"),
+                                [| dischargeEnvironment; bodyCallable |],
+                                "structured_discharge"
+                            )
+                            |> ignore
+
+                            let enclosing =
+                                currentFunctionId
+                                |> Option.defaultWith (fun () -> invalidOp "structured scope has no enclosing function")
+
+                            let enclosingExit = exits[enclosing]
+
+                            if enclosingExit.FailureType <> Some unit.Builtins.AllocError then
+                                invalidOp "verified structured scope allocation failure has no AllocError exit"
+
+                            let failure =
+                                builder.BuildInsertValue(
+                                    builder.BuildInsertValue(
+                                        exitTypes[enclosing].Undef,
+                                        tagValue enclosingExit (enclosingExit.FailureTag |> Option.get),
+                                        0u,
+                                        "structured_failure_tag"
+                                    ),
+                                    LLVMValueRef.CreateConstInt(context.Int32Type, 1UL, false),
+                                    2u,
+                                    "structured_allocation_error"
+                                )
+
+                            builder.BuildRet failure |> ignore
+                            builder.PositionAtEnd invokeBody
+
+                            let header =
+                                builder.BuildPointerCast(
+                                    scopeBacking,
+                                    LLVMTypeRef.CreatePointer(headerType, 0u),
+                                    "structured_header"
+                                )
+
+                            builder.BuildStore(
+                                eventBacking,
+                                builder.BuildStructGEP2(headerType, header, 0u, "structured_events_address")
+                            )
+                            |> ignore
+
+                            let mutable scope = (llvmType shape.ScopeType).Undef
+
+                            scope <-
+                                builder.BuildInsertValue(
+                                    scope,
+                                    capacity,
+                                    fieldIndexes[shape.ScopeCapacityField],
+                                    "structured_scope_capacity"
+                                )
+
+                            scope <-
+                                builder.BuildInsertValue(
+                                    scope,
+                                    zero64,
+                                    fieldIndexes[shape.ScopeAcceptedField],
+                                    "structured_scope_accepted"
+                                )
+
+                            scope <-
+                                builder.BuildInsertValue(
+                                    scope,
+                                    scopeBacking,
+                                    fieldIndexes[shape.ScopeStateField],
+                                    "structured_scope_state"
+                                )
+
+                            let scopeAddress =
+                                builder.BuildAlloca(llvmType shape.ScopeType, "structured_scope_value")
+
+                            builder.BuildStore(scope, scopeAddress) |> ignore
+
+                            let bodyContract =
+                                match mirTypes[bodyValue.Type].Kind with
+                                | MirCallable contract -> contract
+                                | _ -> invalidOp "verified structured body is not callable"
+
+                            let bodyFunction =
+                                builder.BuildExtractValue(bodyCallable, 0u, "structured_body_function")
+
+                            let bodyEnvironment =
+                                builder.BuildExtractValue(bodyCallable, 1u, "structured_body_environment")
+
+                            let bodyPhysicalType =
+                                LLVMTypeRef.CreateFunction(
+                                    callableExitTypes[bodyValue.Type],
+                                    [| pointerType; pointerType |],
+                                    false
+                                )
+
+                            if
+                                bodyContract.ParameterModes <> [ Change ]
+                                || bodyContract.ParameterTypes <> [ shape.ScopeType ]
+                            then
+                                invalidOp "verified structured body contract is malformed"
+
+                            let called =
+                                builder.BuildCall2(
+                                    bodyPhysicalType,
+                                    builder.BuildPointerCast(bodyFunction, pointerType, "structured_body_target"),
+                                    [| bodyEnvironment; scopeAddress |],
+                                    "structured_body"
+                                )
+
+                            let bodyTag = builder.BuildExtractValue(called, 0u, "structured_body_tag")
+                            let bodySuccess = builder.BuildExtractValue(called, 1u, "structured_body_success")
+
+                            let bodyFailure =
+                                if bodyContract.FailureType.IsSome then
+                                    Some(builder.BuildExtractValue(called, 2u, "structured_body_failure"))
+                                else
+                                    None
+
+                            let mutable bodyOutcome =
+                                nativeThreadSumCase
+                                    shape.Outcome.TypeId
+                                    shape.Outcome.CompletedCase
+                                    [ shape.Outcome.CompletedField ]
+                                    [ bodySuccess ]
+                                    "structured_body_completed"
+
+                            bodyFailure
+                            |> Option.iter (fun failed ->
+                                bodyOutcome <-
+                                    builder.BuildSelect(
+                                        builder.BuildICmp(
+                                            LLVMIntPredicate.LLVMIntEQ,
+                                            bodyTag,
+                                            LLVMValueRef.CreateConstInt(context.Int8Type, 1UL, false),
+                                            "structured_body_failed"
+                                        ),
+                                        nativeThreadSumCase
+                                            shape.Outcome.TypeId
+                                            shape.Outcome.FailedCase
+                                            [ shape.Outcome.FailedField ]
+                                            [ failed ]
+                                            "structured_body_failure",
+                                        bodyOutcome,
+                                        "structured_body_terminal_failure"
+                                    ))
+
+                            if not bodyContract.NoPanic then
+                                let panicTag = if bodyContract.FailureType.IsSome then 2UL else 1UL
+
+                                bodyOutcome <-
+                                    builder.BuildSelect(
+                                        builder.BuildICmp(
+                                            LLVMIntPredicate.LLVMIntEQ,
+                                            bodyTag,
+                                            LLVMValueRef.CreateConstInt(context.Int8Type, panicTag, false),
+                                            "structured_body_panicked"
+                                        ),
+                                        nativeThreadSumCase
+                                            shape.Outcome.TypeId
+                                            shape.Outcome.PanickedCase
+                                            [ shape.Outcome.PanickedField ]
+                                            [ LLVMValueRef.CreateConstNull(llvmType shape.Outcome.PanicReportType) ]
+                                            "structured_body_panic",
+                                        bodyOutcome,
+                                        "structured_body_terminal_panic"
+                                    )
+
+                            let bodyEvent =
+                                nativeThreadSumCase
+                                    shape.EventType
+                                    shape.BodyEventCase
+                                    [ shape.BodyEventField ]
+                                    [ bodyOutcome ]
+                                    "structured_body_event"
+
+                            let eventPointer =
+                                builder.BuildPointerCast(
+                                    eventBacking,
+                                    LLVMTypeRef.CreatePointer(llvmType shape.EventType, 0u),
+                                    "structured_events_typed"
+                                )
+
+                            builder.BuildStore(
+                                bodyEvent,
+                                builder.BuildGEP2(
+                                    llvmType shape.EventType,
+                                    eventPointer,
+                                    [| zero64 |],
+                                    "structured_body_event_address"
+                                )
+                            )
+                            |> ignore
+
+                            let scopeAfterBody =
+                                builder.BuildLoad2(
+                                    llvmType shape.ScopeType,
+                                    scopeAddress,
+                                    "structured_scope_after_body"
+                                )
+
+                            let accepted =
+                                builder.BuildExtractValue(
+                                    scopeAfterBody,
+                                    fieldIndexes[shape.ScopeAcceptedField],
+                                    "structured_scope_final_count"
+                                )
+
+                            let slots =
+                                builder.BuildPointerCast(
+                                    builder.BuildStructGEP2(headerType, header, 1u, "structured_slots"),
+                                    LLVMTypeRef.CreatePointer(slotType, 0u),
+                                    "structured_slots_typed"
+                                )
+
+                            let loopEntry = builder.InsertBlock
+
+                            let joinCondition =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_join_condition")
+
+                            let joinSlot =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_join_slot")
+
+                            let skipSlot =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_join_skip")
+
+                            let joinNext =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_join_next")
+
+                            let joinedAll =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_joined_all")
+
+                            builder.BuildBr joinCondition |> ignore
+                            builder.PositionAtEnd joinCondition
+                            let index = builder.BuildPhi(context.Int64Type, "structured_join_index")
+                            index.AddIncoming([| zero64 |], [| loopEntry |], 1u)
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, index, accepted, "structured_join_more"),
+                                joinSlot,
+                                joinedAll
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd joinSlot
+                            let slot = builder.BuildGEP2(slotType, slots, [| index |], "structured_join_slot")
+
+                            let lifecycle =
+                                builder.BuildLoad2(
+                                    context.Int32Type,
+                                    builder.BuildStructGEP2(slotType, slot, 0u, "structured_lifecycle_address"),
+                                    "structured_lifecycle"
+                                )
+
+                            builder.BuildCondBr(
+                                builder.BuildICmp(
+                                    LLVMIntPredicate.LLVMIntEQ,
+                                    lifecycle,
+                                    LLVMValueRef.CreateConstInt(context.Int32Type, 1UL, false),
+                                    "structured_child_started"
+                                ),
+                                skipSlot,
+                                joinNext
+                            )
+                            |> ignore
+
+                            builder.PositionAtEnd skipSlot
+
+                            let native =
+                                builder.BuildLoad2(
+                                    llvmType (nativeThreadPlan ()).NativeHandleType,
+                                    builder.BuildStructGEP2(slotType, slot, 1u, "structured_native_address"),
+                                    "structured_native"
+                                )
+
+                            joinNativeThread native "structured_join"
+
+                            let environment =
+                                builder.BuildStructGEP2(slotType, slot, 3u, "structured_join_environment")
+
+                            let outcome =
+                                builder.BuildLoad2(
+                                    llvmType shape.Outcome.TypeId,
+                                    builder.BuildPointerCast(
+                                        environment,
+                                        LLVMTypeRef.CreatePointer(llvmType shape.Outcome.TypeId, 0u),
+                                        "structured_outcome_address"
+                                    ),
+                                    "structured_child_outcome"
+                                )
+
+                            let childRecord =
+                                builder.BuildInsertValue(
+                                    builder.BuildInsertValue(
+                                        (llvmType shape.ChildRecordType).Undef,
+                                        index,
+                                        fieldIndexes[shape.ChildIndexField],
+                                        "structured_child_index"
+                                    ),
+                                    outcome,
+                                    fieldIndexes[shape.ChildOutcomeField],
+                                    "structured_child_outcome"
+                                )
+
+                            let childEvent =
+                                nativeThreadSumCase
+                                    shape.EventType
+                                    shape.ChildEventCase
+                                    [ shape.ChildEventField ]
+                                    [ childRecord ]
+                                    "structured_child_event"
+
+                            let childEventIndex = builder.BuildAdd(index, one, "structured_child_event_index")
+
+                            builder.BuildStore(
+                                childEvent,
+                                builder.BuildGEP2(
+                                    llvmType shape.EventType,
+                                    eventPointer,
+                                    [| childEventIndex |],
+                                    "structured_child_event_address"
+                                )
+                            )
+                            |> ignore
+
+                            builder.BuildBr joinNext |> ignore
+
+                            builder.PositionAtEnd joinNext
+                            let next = builder.BuildAdd(index, one, "structured_join_next_index")
+                            let loopTail = builder.InsertBlock
+                            builder.BuildBr joinCondition |> ignore
+                            index.AddIncoming([| next |], [| loopTail |], 1u)
+                            builder.PositionAtEnd joinedAll
+                            allocatorReclaim provider contextWord scopeBacking "structured_scope_complete"
+
+                            let eventDischargeWord =
+                                if dischargeTypes.Contains shape.EventType then
+                                    let discharge =
+                                        match structuredEventDischarges.TryGetValue shape.EventType with
+                                        | true, discharge -> discharge
+                                        | false, _ ->
+                                            let functionType =
+                                                LLVMTypeRef.CreateFunction(
+                                                    unitType,
+                                                    [| llvmType shape.EventType |],
+                                                    false
+                                                )
+
+                                            let mutable function' =
+                                                llvmModule.AddFunction(
+                                                    $"buk_structured_event_discharge_{TypeId.value shape.EventType}",
+                                                    functionType
+                                                )
+
+                                            function'.Linkage <- LLVMLinkage.LLVMPrivateLinkage
+                                            let parent = builder.InsertBlock
+                                            builder.PositionAtEnd(context.AppendBasicBlock(function', "entry"))
+                                            dischargeOwnedValue shape.EventType (function'.GetParam(0u))
+
+                                            builder.BuildRet(LLVMValueRef.CreateConstNamedStruct(unitType, [||]))
+                                            |> ignore
+
+                                            builder.PositionAtEnd parent
+                                            structuredEventDischarges.Add(shape.EventType, function')
+                                            function'
+
+                                    builder.BuildPtrToInt(discharge, context.Int64Type, "structured_event_discharge")
+                                else
+                                    zero64
+
+                            let ownerLayout =
+                                unit.Layout.StorageOwners
+                                |> List.find (fun owner -> owner.TypeId = shape.RepresentationType)
+
+                            let finalCount = builder.BuildAdd(accepted, one, "structured_event_final_count")
+                            let mutable events = (llvmType shape.RepresentationType).Undef
+
+                            events <-
+                                builder.BuildInsertValue(
+                                    events,
+                                    eventBacking,
+                                    ownerLayout.BackingPointerIndex,
+                                    "structured_events_backing"
+                                )
+
+                            events <-
+                                builder.BuildInsertValue(
+                                    events,
+                                    finalCount,
+                                    ownerLayout.CountIndex.Value,
+                                    "structured_events_count"
+                                )
+
+                            events <-
+                                builder.BuildInsertValue(
+                                    events,
+                                    eventCount,
+                                    ownerLayout.CapacityIndex.Value,
+                                    "structured_events_capacity"
+                                )
+
+                            events <-
+                                builder.BuildInsertValue(
+                                    events,
+                                    provider,
+                                    ownerLayout.ProviderWordIndex,
+                                    "structured_events_provider"
+                                )
+
+                            events <-
+                                builder.BuildInsertValue(
+                                    events,
+                                    contextWord,
+                                    ownerLayout.ContextWordIndex,
+                                    "structured_events_context"
+                                )
+
+                            events <-
+                                builder.BuildInsertValue(
+                                    events,
+                                    eventDischargeWord,
+                                    ownerLayout.DischargeWordIndex.Value,
+                                    "structured_events_discharge"
+                                )
+
+                            events <-
+                                builder.BuildInsertValue(
+                                    events,
+                                    zero64,
+                                    ownerLayout.CursorIndex.Value,
+                                    "structured_events_cursor"
+                                )
+
+                            builder.BuildInsertValue(
+                                (llvmType value.Type).Undef,
+                                events,
+                                fieldIndexes[shape.RepresentationField],
+                                "structured_scope_outcome"
+                            )
+                        | MirStructuredCallbackScope _ ->
+                            invalidOp "verified structured callback scope has malformed operands"
                         | MirAtomicOperation(operation, plan, operands) ->
                             let ordering =
                                 function
@@ -5111,7 +6055,9 @@ module internal LlvmLowering =
                             result.AddIncoming([| selected; empty |], [| hasItemBlock; emptyBlock |], 2u)
                             result
                         | MirUnary(MirListNext, _) -> invalidOp "verified consuming iterator Next has no mutable local"
-                        | MirUnary(MirThreadSpawn _, ({ Kind = MirClosedThunk(target, captures, _, _, _) } as work)) ->
+                        | MirBinary(storageAllocator,
+                                    MirRetainedCallbackStart _,
+                                    ({ Kind = MirClosedThunk(target, captures, _, _, _) } as work)) ->
                             let spawn = nativeThreadSpawnPlan value.Type
                             let handle = nativeThreadHandlePlan spawn.HandleType
                             let outcome = handle.Outcome
@@ -5126,23 +6072,34 @@ module internal LlvmLowering =
 
                             let arguments = captures |> List.map captureArgument
                             let targetValue, targetType = functions[target]
+                            let allocator = emitValue locals storageAllocator
+
+                            let provider =
+                                builder.BuildExtractValue(
+                                    allocator,
+                                    unit.Layout.CapturedCapabilities.Head.ProviderWordIndex,
+                                    "thread_allocator_provider"
+                                )
+
+                            let contextWord =
+                                builder.BuildExtractValue(
+                                    allocator,
+                                    unit.Layout.CapturedCapabilities.Head.ContextWordIndex,
+                                    "thread_allocator_context"
+                                )
 
                             let environmentType =
                                 context.GetStructType(
-                                    [| yield llvmType outcome.OutcomeType; yield! arguments |> List.map _.TypeOf |],
+                                    [| yield llvmType outcome.OutcomeType
+                                       yield context.Int64Type
+                                       yield context.Int64Type
+                                       yield! arguments |> List.map _.TypeOf |],
                                     false
                                 )
 
-                            let heap =
-                                if windowsTarget then
-                                    builder.BuildCall2(getProcessHeapType, getProcessHeap, Array.empty, "thread_heap")
-                                else
-                                    LLVMValueRef.CreateConstIntToPtr(
-                                        LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
-                                        pointerType
-                                    )
+                            let environment =
+                                allocatorAllocate provider contextWord environmentType.SizeOf "thread_environment"
 
-                            let environment = allocateHeap heap environmentType.SizeOf "thread_environment"
                             let resultAddress = builder.BuildAlloca(llvmType value.Type, "thread_spawn_result")
 
                             let allocationReady =
@@ -5153,6 +6110,22 @@ module internal LlvmLowering =
 
                             let continuation =
                                 context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_spawn_continue")
+
+                            let allocationError =
+                                nativeThreadSumCase
+                                    spawn.StartErrorType
+                                    spawn.AllocationErrorCase
+                                    [ spawn.AllocationErrorField ]
+                                    [ LLVMValueRef.CreateConstInt(context.Int32Type, 1UL, false) ]
+                                    "thread_allocation_error"
+
+                            let platformError error =
+                                nativeThreadSumCase
+                                    spawn.StartErrorType
+                                    spawn.PlatformErrorCase
+                                    [ spawn.PlatformErrorField ]
+                                    [ error ]
+                                    "thread_platform_error"
 
                             let notStarted error =
                                 let failure =
@@ -5188,9 +6161,21 @@ module internal LlvmLowering =
                             |> ignore
 
                             builder.PositionAtEnd notAllocated
-                            builder.BuildStore(notStarted zero32, resultAddress) |> ignore
+                            builder.BuildStore(notStarted allocationError, resultAddress) |> ignore
                             builder.BuildBr continuation |> ignore
                             builder.PositionAtEnd allocationReady
+
+                            builder.BuildStore(
+                                provider,
+                                builder.BuildStructGEP2(environmentType, environment, 1u, "thread_provider")
+                            )
+                            |> ignore
+
+                            builder.BuildStore(
+                                contextWord,
+                                builder.BuildStructGEP2(environmentType, environment, 2u, "thread_context")
+                            )
+                            |> ignore
 
                             arguments
                             |> List.iteri (fun index argument ->
@@ -5199,7 +6184,7 @@ module internal LlvmLowering =
                                     builder.BuildStructGEP2(
                                         environmentType,
                                         environment,
-                                        uint32 (index + 1),
+                                        uint32 (index + 3),
                                         "thread_capture"
                                     )
                                 )
@@ -5229,7 +6214,7 @@ module internal LlvmLowering =
                                         builder.BuildStructGEP2(
                                             environmentType,
                                             callback.GetParam(0u),
-                                            uint32 (index + 1),
+                                            uint32 (index + 3),
                                             "thread_capture_address"
                                         ),
                                         "thread_capture_value"
@@ -5304,7 +6289,7 @@ module internal LlvmLowering =
                                             outcome.OutcomeType
                                             outcome.PanickedCase
                                             [ outcome.PanickedReportField ]
-                                            [ zero32 ]
+                                            [ LLVMValueRef.CreateConstNull(llvmType outcome.PanickedReportType) ]
                                             "thread_panicked",
                                         threadOutcome,
                                         "thread_terminal_panic"
@@ -5340,8 +6325,11 @@ module internal LlvmLowering =
                             builder.BuildCondBr(didStart, started, startFailed) |> ignore
 
                             builder.PositionAtEnd startFailed
-                            freeHeap heap environment
-                            builder.BuildStore(notStarted startError, resultAddress) |> ignore
+                            allocatorReclaim provider contextWord environment "thread_start_failure"
+
+                            builder.BuildStore(notStarted (platformError startError), resultAddress)
+                            |> ignore
+
                             builder.BuildBr continuation |> ignore
                             builder.PositionAtEnd started
 
@@ -5380,8 +6368,9 @@ module internal LlvmLowering =
                             builder.BuildBr continuation |> ignore
                             builder.PositionAtEnd continuation
                             builder.BuildLoad2(llvmType value.Type, resultAddress, "thread_spawn")
-                        | MirUnary(MirThreadSpawn _, _) -> invalidOp "verified Thread.Spawn lacks closed work"
-                        | MirUnary(MirThreadJoin _, operand) ->
+                        | MirBinary(_, MirRetainedCallbackStart _, _) ->
+                            invalidOp "verified retained callback start lacks closed work"
+                        | MirUnary(MirRetainedCallbackFinish _, operand) ->
                             let handle = nativeThreadHandlePlan operand.Type
                             let outcomeType = handle.Outcome.OutcomeType
                             let valueHandle = emitValue locals operand
@@ -5403,21 +6392,27 @@ module internal LlvmLowering =
 
                             let outcome = builder.BuildLoad2(llvmType outcomeType, state, "thread_outcome")
 
-                            let heap =
-                                if windowsTarget then
-                                    builder.BuildCall2(
-                                        getProcessHeapType,
-                                        getProcessHeap,
-                                        Array.empty,
-                                        "thread_state_heap"
-                                    )
-                                else
-                                    LLVMValueRef.CreateConstIntToPtr(
-                                        LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
-                                        pointerType
-                                    )
+                            let controlHeaderType =
+                                context.GetStructType(
+                                    [| llvmType outcomeType; context.Int64Type; context.Int64Type |],
+                                    false
+                                )
 
-                            freeHeap heap state
+                            let provider =
+                                builder.BuildLoad2(
+                                    context.Int64Type,
+                                    builder.BuildStructGEP2(controlHeaderType, state, 1u, "thread_provider"),
+                                    "thread_allocator_provider"
+                                )
+
+                            let contextWord =
+                                builder.BuildLoad2(
+                                    context.Int64Type,
+                                    builder.BuildStructGEP2(controlHeaderType, state, 2u, "thread_context"),
+                                    "thread_allocator_context"
+                                )
+
+                            allocatorReclaim provider contextWord state "thread_join"
 
                             if value.Type = unit.Builtins.Unit then
                                 dischargeOwnedValue outcomeType outcome
@@ -5498,150 +6493,170 @@ module internal LlvmLowering =
                             builder.BuildInsertValue((llvmType value.Type).Undef, owner, 0u, "array_into_iter")
                         | MirBinary(_, MirFixedArrayIndex, _) ->
                             invalidOp "nested checked fixed-array index reached LLVM emission"
-                        | MirBinary(scope,
-                                    MirThreadScopeSpawn _,
-                                    ({ Kind = MirClosedThunk(target, captures, _, _, _) } as work)) ->
-                            let scopeSpawn = nativeThreadScopeSpawnPlan value.Type
-                            let handle = nativeThreadHandlePlan scopeSpawn.HandleType
-                            let outcome = handle.Outcome
+                        | MirBinary(scope, MirStructuredChildStart _, work) ->
+                            let scopeShape = structuredScopeShapeFor scope.Type
+
+                            let slotType, headerType, environmentType, workType =
+                                structuredSlotTypes scope.Type scopeShape.Outcome.TypeId
+
+                            let workType =
+                                workType
+                                |> Option.defaultWith (fun () ->
+                                    invalidOp "verified structured child has no callable contract")
+
+                            let workContract =
+                                match mirTypes[workType].Kind with
+                                | MirCallable contract -> contract
+                                | _ -> invalidOp "verified structured child work is not callable"
+
+                            if
+                                work.Type <> workType
+                                || workContract.ParameterTypes <> []
+                                || workContract.ResultType <> unit.Builtins.Unit
+                                || workContract.FailureType <> Some scopeShape.Outcome.FailureType
+                            then
+                                invalidOp "verified structured child work has the wrong terminal contract"
+
+                            let child = structuredChildShape value.Type workType scopeShape.StartErrorType
                             let scopeAddress = addressOf locals scope
 
                             let scopeValue =
-                                builder.BuildLoad2(llvmType scope.Type, scopeAddress, "thread_scope")
+                                builder.BuildLoad2(llvmType scope.Type, scopeAddress, "structured_scope")
 
                             let capacity =
                                 builder.BuildExtractValue(
                                     scopeValue,
-                                    fieldIndexes[scopeSpawn.ScopeCapacityField],
-                                    "thread_scope_capacity"
+                                    fieldIndexes[scopeShape.ScopeCapacityField],
+                                    "structured_scope_capacity"
                                 )
 
                             let accepted =
                                 builder.BuildExtractValue(
                                     scopeValue,
-                                    fieldIndexes[scopeSpawn.ScopeAcceptedField],
-                                    "thread_scope_accepted"
+                                    fieldIndexes[scopeShape.ScopeAcceptedField],
+                                    "structured_scope_accepted"
                                 )
 
-                            let acceptedBlock =
-                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_scope_accepted")
+                            let state =
+                                builder.BuildExtractValue(
+                                    scopeValue,
+                                    fieldIndexes[scopeShape.ScopeStateField],
+                                    "structured_scope_state"
+                                )
 
-                            let capacityBlock =
-                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_scope_capacity_full")
+                            let resultAddress =
+                                builder.BuildAlloca(llvmType value.Type, "structured_child_result")
+
+                            let reserved =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_child_reserved")
+
+                            let exhausted =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_child_capacity")
 
                             let continuation =
-                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_scope_continue")
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_child_continue")
 
-                            let resultAddress = builder.BuildAlloca(llvmType value.Type, "thread_scope_result")
+                            let returnedWork () = emitValue locals work
 
                             let capacityResult () =
+                                let payload =
+                                    builder.BuildInsertValue(
+                                        (llvmType child.CapacityType).Undef,
+                                        returnedWork (),
+                                        fieldIndexes[child.CapacityWorkField],
+                                        "structured_capacity_work"
+                                    )
+
                                 nativeThreadSumCase
                                     value.Type
-                                    scopeSpawn.CapacityCase
-                                    [ scopeSpawn.CapacityWorkField ]
-                                    [ emitValue locals work ]
-                                    "thread_scope_capacity"
+                                    child.CapacityCase
+                                    [ child.CapacityField ]
+                                    [ payload ]
+                                    "structured_capacity"
 
                             builder.BuildCondBr(
                                 builder.BuildICmp(
                                     LLVMIntPredicate.LLVMIntULT,
                                     accepted,
                                     capacity,
-                                    "thread_scope_has_capacity"
+                                    "structured_child_has_capacity"
                                 ),
-                                acceptedBlock,
-                                capacityBlock
+                                reserved,
+                                exhausted
                             )
                             |> ignore
 
-                            builder.PositionAtEnd capacityBlock
+                            builder.PositionAtEnd exhausted
                             builder.BuildStore(capacityResult (), resultAddress) |> ignore
                             builder.BuildBr continuation |> ignore
-                            builder.PositionAtEnd acceptedBlock
+                            builder.PositionAtEnd reserved
+
+                            let nextAccepted =
+                                builder.BuildAdd(
+                                    accepted,
+                                    LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                    "structured_child_next"
+                                )
 
                             builder.BuildStore(
                                 builder.BuildInsertValue(
                                     scopeValue,
-                                    builder.BuildAdd(
-                                        accepted,
-                                        LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
-                                        "thread_scope_next"
-                                    ),
-                                    fieldIndexes[scopeSpawn.ScopeAcceptedField],
-                                    "thread_scope_updated"
+                                    nextAccepted,
+                                    fieldIndexes[scopeShape.ScopeAcceptedField],
+                                    "structured_scope_updated"
                                 ),
                                 scopeAddress
                             )
                             |> ignore
 
-                            let captureArgument (_, capture: MirValue) =
-                                match capture.Kind with
-                                | MirPass(_, Change, _, _, passed) -> addressOf locals passed
-                                | MirPass(_, _, _, _, passed) -> emitValue locals passed
-                                | _ -> invalidOp "verified Thread.Scope capture has no passing mode"
-
-                            let arguments = captures |> List.map captureArgument
-                            let targetValue, targetType = functions[target]
-
-                            let environmentType =
-                                context.GetStructType(
-                                    [| yield llvmType outcome.OutcomeType; yield! arguments |> List.map _.TypeOf |],
-                                    false
+                            let header =
+                                builder.BuildPointerCast(
+                                    state,
+                                    LLVMTypeRef.CreatePointer(headerType, 0u),
+                                    "structured_header"
                                 )
 
-                            let heap =
-                                if windowsTarget then
-                                    builder.BuildCall2(
-                                        getProcessHeapType,
-                                        getProcessHeap,
-                                        Array.empty,
-                                        "thread_scope_heap"
-                                    )
-                                else
-                                    LLVMValueRef.CreateConstIntToPtr(
-                                        LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
-                                        pointerType
-                                    )
+                            let slots =
+                                builder.BuildPointerCast(
+                                    builder.BuildStructGEP2(headerType, header, 1u, "structured_slots"),
+                                    LLVMTypeRef.CreatePointer(slotType, 0u),
+                                    "structured_slots_typed"
+                                )
 
-                            let environment =
-                                allocateHeap heap environmentType.SizeOf "thread_scope_environment"
+                            let slot = builder.BuildGEP2(slotType, slots, [| accepted |], "structured_slot")
 
-                            let allocationReady =
-                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_scope_allocated")
-
-                            let allocationFailed =
-                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_scope_allocation_failed")
-
-                            builder.BuildCondBr(
-                                builder.BuildICmp(
-                                    LLVMIntPredicate.LLVMIntNE,
-                                    environment,
-                                    LLVMValueRef.CreateConstNull(pointerType),
-                                    "thread_scope_environment_allocated"
-                                ),
-                                allocationReady,
-                                allocationFailed
+                            builder.BuildStore(
+                                LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false),
+                                builder.BuildStructGEP2(slotType, slot, 0u, "structured_lifecycle_initial")
                             )
                             |> ignore
 
-                            builder.PositionAtEnd allocationFailed
-                            builder.BuildStore(scopeValue, scopeAddress) |> ignore
-                            builder.BuildStore(capacityResult (), resultAddress) |> ignore
-                            builder.BuildBr continuation |> ignore
-                            builder.PositionAtEnd allocationReady
+                            let environmentStorage =
+                                builder.BuildStructGEP2(slotType, slot, 3u, "structured_environment")
 
-                            arguments
-                            |> List.iteri (fun index argument ->
-                                builder.BuildStore(
-                                    argument,
-                                    builder.BuildStructGEP2(
-                                        environmentType,
-                                        environment,
-                                        uint32 (index + 1),
-                                        "thread_scope_capture"
-                                    )
+                            let environment =
+                                builder.BuildPointerCast(
+                                    environmentStorage,
+                                    LLVMTypeRef.CreatePointer(environmentType, 0u),
+                                    "structured_environment_typed"
                                 )
-                                |> ignore)
+
+                            let previousEnvironment = closureEnvironment
+
+                            closureEnvironment <-
+                                Some(builder.BuildStructGEP2(slotType, slot, 4u, "structured_capture_environment"))
+
+                            let storedWork =
+                                try
+                                    returnedWork ()
+                                finally
+                                    closureEnvironment <- previousEnvironment
+
+                            builder.BuildStore(
+                                storedWork,
+                                builder.BuildStructGEP2(environmentType, environment, 1u, "structured_work_address")
+                            )
+                            |> ignore
 
                             nativeThreadThunkIndex <- nativeThreadThunkIndex + 1
 
@@ -5653,112 +6668,103 @@ module internal LlvmLowering =
                                 )
 
                             let callback =
-                                llvmModule.AddFunction(
-                                    "buk_thread_scope_" + string nativeThreadThunkIndex,
-                                    callbackType
-                                )
+                                llvmModule.AddFunction($"buk_structured_child_{nativeThreadThunkIndex}", callbackType)
 
                             let parentBlock = builder.InsertBlock
-                            let callbackEntry = context.AppendBasicBlock(callback, "entry")
-                            builder.PositionAtEnd callbackEntry
+                            builder.PositionAtEnd(context.AppendBasicBlock(callback, "entry"))
 
-                            let callbackArguments =
-                                arguments
-                                |> List.mapi (fun index argument ->
-                                    builder.BuildLoad2(
-                                        argument.TypeOf,
-                                        builder.BuildStructGEP2(
-                                            environmentType,
-                                            callback.GetParam(0u),
-                                            uint32 (index + 1),
-                                            "thread_scope_capture_address"
-                                        ),
-                                        "thread_scope_capture_value"
-                                    ))
-                                |> List.toArray
+                            let callbackEnvironment =
+                                builder.BuildPointerCast(
+                                    callback.GetParam(0u),
+                                    LLVMTypeRef.CreatePointer(environmentType, 0u),
+                                    "structured_callback_environment"
+                                )
+
+                            let callbackWork =
+                                builder.BuildLoad2(
+                                    llvmType workType,
+                                    builder.BuildStructGEP2(
+                                        environmentType,
+                                        callbackEnvironment,
+                                        1u,
+                                        "structured_callback_work_address"
+                                    ),
+                                    "structured_callback_work"
+                                )
+
+                            let workFunction =
+                                builder.BuildExtractValue(callbackWork, 0u, "structured_work_function")
+
+                            let workEnvironment =
+                                builder.BuildExtractValue(callbackWork, 1u, "structured_work_environment")
+
+                            let workPhysicalType =
+                                LLVMTypeRef.CreateFunction(callableExitTypes[workType], [| pointerType |], false)
 
                             let called =
-                                builder.BuildCall2(targetType, targetValue, callbackArguments, "thread_scope_work")
+                                builder.BuildCall2(
+                                    workPhysicalType,
+                                    builder.BuildPointerCast(workFunction, pointerType, "structured_work_target"),
+                                    [| workEnvironment |],
+                                    "structured_work"
+                                )
 
-                            let targetExit = exits[target]
+                            let tag = builder.BuildExtractValue(called, 0u, "structured_work_tag")
+                            let completedValue = builder.BuildExtractValue(called, 1u, "structured_work_result")
+                            let failureValue = builder.BuildExtractValue(called, 2u, "structured_work_failure")
 
-                            let completedValue, failureValue, panicked =
-                                if targetExit.FailureTag.IsNone && not targetExit.MayPanic then
-                                    called, None, None
-                                else
-                                    let tag = builder.BuildExtractValue(called, 0u, "thread_scope_work_tag")
-                                    let completed = builder.BuildExtractValue(called, 1u, "thread_scope_work_result")
-
-                                    let failure =
-                                        targetExit.FailureTag
-                                        |> Option.map (fun failureTag ->
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntEQ,
-                                                tag,
-                                                tagValue targetExit failureTag,
-                                                "thread_scope_work_failed"
-                                            ),
-                                            builder.BuildExtractValue(called, 2u, "thread_scope_work_failure"))
-
-                                    let panic =
-                                        targetExit.PanicTag
-                                        |> Option.map (fun panicTag ->
-                                            builder.BuildICmp(
-                                                LLVMIntPredicate.LLVMIntEQ,
-                                                tag,
-                                                tagValue targetExit panicTag,
-                                                "thread_scope_work_panicked"
-                                            ))
-
-                                    completed, failure, panic
-
-                            let mutable threadOutcome =
+                            let mutable terminal =
                                 nativeThreadSumCase
-                                    outcome.OutcomeType
-                                    outcome.CompletedCase
-                                    [ outcome.CompletedValueField ]
+                                    scopeShape.Outcome.TypeId
+                                    scopeShape.Outcome.CompletedCase
+                                    [ scopeShape.Outcome.CompletedField ]
                                     [ completedValue ]
-                                    "thread_scope_completed"
+                                    "structured_child_completed"
 
-                            match failureValue with
-                            | Some(condition, failed) ->
-                                threadOutcome <-
-                                    builder.BuildSelect(
-                                        condition,
-                                        nativeThreadSumCase
-                                            outcome.OutcomeType
-                                            outcome.FailedCase
-                                            [ outcome.FailedErrorField ]
-                                            [ failed ]
-                                            "thread_scope_failed",
-                                        threadOutcome,
-                                        "thread_scope_terminal_failure"
-                                    )
-                            | None -> ()
+                            terminal <-
+                                builder.BuildSelect(
+                                    builder.BuildICmp(
+                                        LLVMIntPredicate.LLVMIntEQ,
+                                        tag,
+                                        LLVMValueRef.CreateConstInt(context.Int8Type, 1UL, false),
+                                        "structured_work_failed"
+                                    ),
+                                    nativeThreadSumCase
+                                        scopeShape.Outcome.TypeId
+                                        scopeShape.Outcome.FailedCase
+                                        [ scopeShape.Outcome.FailedField ]
+                                        [ failureValue ]
+                                        "structured_child_failed",
+                                    terminal,
+                                    "structured_child_terminal_failure"
+                                )
 
-                            match panicked with
-                            | Some condition ->
-                                threadOutcome <-
+                            if not workContract.NoPanic then
+                                terminal <-
                                     builder.BuildSelect(
-                                        condition,
+                                        builder.BuildICmp(
+                                            LLVMIntPredicate.LLVMIntEQ,
+                                            tag,
+                                            LLVMValueRef.CreateConstInt(context.Int8Type, 2UL, false),
+                                            "structured_work_panicked"
+                                        ),
                                         nativeThreadSumCase
-                                            outcome.OutcomeType
-                                            outcome.PanickedCase
-                                            [ outcome.PanickedReportField ]
-                                            [ zero32 ]
-                                            "thread_scope_panicked",
-                                        threadOutcome,
-                                        "thread_scope_terminal_panic"
+                                            scopeShape.Outcome.TypeId
+                                            scopeShape.Outcome.PanickedCase
+                                            [ scopeShape.Outcome.PanickedField ]
+                                            [ LLVMValueRef.CreateConstNull(llvmType scopeShape.Outcome.PanicReportType) ]
+                                            "structured_child_panicked",
+                                        terminal,
+                                        "structured_child_terminal_panic"
                                     )
-                            | None -> ()
 
                             builder.BuildStore(
-                                threadOutcome,
+                                terminal,
                                 builder.BuildStructGEP2(
                                     environmentType,
-                                    callback.GetParam(0u),
+                                    callbackEnvironment,
                                     0u,
-                                    "thread_scope_outcome"
+                                    "structured_child_outcome"
                                 )
                             )
                             |> ignore
@@ -5770,59 +6776,124 @@ module internal LlvmLowering =
 
                             builder.PositionAtEnd parentBlock
 
-                            let didStart, native, _ =
-                                startNativeThread callback environment "thread_scope_start"
+                            let didStart, native, startError =
+                                startNativeThread callback environment "structured_child_start"
 
                             let started =
-                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_scope_started")
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_child_started")
 
-                            let startFailed =
-                                context.AppendBasicBlock(builder.InsertBlock.Parent, "thread_scope_start_failed")
+                            let rejected =
+                                context.AppendBasicBlock(builder.InsertBlock.Parent, "structured_child_rejected")
 
-                            builder.BuildCondBr(didStart, started, startFailed) |> ignore
+                            builder.BuildCondBr(didStart, started, rejected) |> ignore
 
-                            builder.PositionAtEnd startFailed
-                            freeHeap heap environment
-                            builder.BuildStore(scopeValue, scopeAddress) |> ignore
-                            builder.BuildStore(capacityResult (), resultAddress) |> ignore
-                            builder.BuildBr continuation |> ignore
-                            builder.PositionAtEnd started
+                            builder.PositionAtEnd rejected
 
-                            let storage =
+                            let platformError =
+                                nativeThreadSumCase
+                                    scopeShape.StartErrorType
+                                    scopeShape.PlatformErrorCase
+                                    [ scopeShape.PlatformErrorField ]
+                                    [ startError ]
+                                    "structured_platform_error"
+
+                            let rejectedRecord =
                                 builder.BuildInsertValue(
                                     builder.BuildInsertValue(
-                                        (llvmType handle.StorageType).Undef,
-                                        native,
-                                        fieldIndexes[handle.NativeField],
-                                        "thread_scope_storage_native"
+                                        (llvmType scopeShape.RejectedRecordType).Undef,
+                                        accepted,
+                                        fieldIndexes[scopeShape.RejectedIndexField],
+                                        "structured_rejected_index"
                                     ),
-                                    environment,
-                                    fieldIndexes[handle.StateField],
-                                    "thread_scope_storage_state"
+                                    platformError,
+                                    fieldIndexes[scopeShape.RejectedErrorField],
+                                    "structured_rejected_error"
                                 )
 
-                            let threadHandle =
+                            let rejectedEvent =
+                                nativeThreadSumCase
+                                    scopeShape.EventType
+                                    scopeShape.RejectedEventCase
+                                    [ scopeShape.RejectedEventField ]
+                                    [ rejectedRecord ]
+                                    "structured_rejected_event"
+
+                            let events =
+                                builder.BuildLoad2(
+                                    pointerType,
+                                    builder.BuildStructGEP2(headerType, header, 0u, "structured_events_address"),
+                                    "structured_events"
+                                )
+
+                            let eventIndex =
+                                builder.BuildAdd(
+                                    accepted,
+                                    LLVMValueRef.CreateConstInt(context.Int64Type, 1UL, false),
+                                    "structured_event_index"
+                                )
+
+                            builder.BuildStore(
+                                rejectedEvent,
+                                builder.BuildGEP2(
+                                    llvmType scopeShape.EventType,
+                                    builder.BuildPointerCast(
+                                        events,
+                                        LLVMTypeRef.CreatePointer(llvmType scopeShape.EventType, 0u),
+                                        "structured_events_typed"
+                                    ),
+                                    [| eventIndex |],
+                                    "structured_rejected_event_address"
+                                )
+                            )
+                            |> ignore
+
+                            let failure =
                                 builder.BuildInsertValue(
-                                    (llvmType handle.HandleType).Undef,
-                                    storage,
-                                    fieldIndexes[handle.HandleStorageField],
-                                    "thread_scope_handle"
+                                    builder.BuildInsertValue(
+                                        (llvmType child.NotStartedType).Undef,
+                                        storedWork,
+                                        fieldIndexes[child.NotStartedWorkField],
+                                        "structured_rejected_work"
+                                    ),
+                                    platformError,
+                                    fieldIndexes[child.NotStartedErrorField],
+                                    "structured_rejected_platform"
                                 )
 
                             builder.BuildStore(
                                 nativeThreadSumCase
                                     value.Type
-                                    scopeSpawn.StartedCase
-                                    [ scopeSpawn.StartedHandleField ]
-                                    [ threadHandle ]
-                                    "thread_scope_started",
+                                    child.NotStartedCase
+                                    [ child.NotStartedField ]
+                                    [ failure ]
+                                    "structured_not_started",
                                 resultAddress
                             )
                             |> ignore
 
                             builder.BuildBr continuation |> ignore
+
+                            builder.PositionAtEnd started
+
+                            builder.BuildStore(native, builder.BuildStructGEP2(slotType, slot, 1u, "structured_native"))
+                            |> ignore
+
+                            builder.BuildStore(
+                                LLVMValueRef.CreateConstInt(context.Int32Type, 1UL, false),
+                                builder.BuildStructGEP2(slotType, slot, 0u, "structured_lifecycle")
+                            )
+                            |> ignore
+
+                            builder.BuildStore(
+                                nativeThreadSumCase value.Type child.StartedCase [] [] "structured_started",
+                                resultAddress
+                            )
+                            |> ignore
+
+                            builder.BuildBr continuation |> ignore
+
                             builder.PositionAtEnd continuation
-                            builder.BuildLoad2(llvmType value.Type, resultAddress, "thread_scope_spawn")
+                            builder.BuildLoad2(llvmType value.Type, resultAddress, "structured_child_result")
                         | MirBinary(scope,
                                     MirScopeSpawn _,
                                     ({ Kind = MirClosedThunk(target, captures, _, _, _) } as work)) ->
@@ -6005,7 +7076,11 @@ module internal LlvmLowering =
                                 outcome <-
                                     builder.BuildSelect(
                                         condition,
-                                        sumCase outcomeType panickedCase [ zero32 ] "panicked",
+                                        sumCase
+                                            outcomeType
+                                            panickedCase
+                                            [ LLVMValueRef.CreateConstNull(llvmType panickedCase.Fields.Head.Type) ]
+                                            "panicked",
                                         outcome,
                                         "scope_terminal_panic"
                                     )
@@ -6478,6 +7553,8 @@ module internal LlvmLowering =
                             | MirMultiply
                             | MirDivide
                             | MirRemainder -> invalidOp "checked arithmetic remained nested at LLVM emission"
+                            | MirStructuredChildStart _ ->
+                                invalidOp "structured child start reached generic binary emission"
                             | MirEqual -> builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, left, right, "eq")
                             | MirNotEqual -> builder.BuildICmp(LLVMIntPredicate.LLVMIntNE, left, right, "ne")
                             | MirLess ->
@@ -6554,8 +7631,9 @@ module internal LlvmLowering =
                             | MirListAddReserved -> invalidOp "verified List.AddReserved missed intrinsic lowering"
                             | MirSmallListRemove -> invalidOp "verified SmallList.Remove missed intrinsic lowering"
                             | MirSmallListDrain -> invalidOp "verified SmallList.Drain missed intrinsic lowering"
+                            | MirRetainedCallbackStart _ ->
+                                invalidOp "verified retained callback start missed intrinsic lowering"
                             | MirScopeSpawn _ -> invalidOp "verified Scope.Spawn missed intrinsic lowering"
-                            | MirThreadScopeSpawn _ -> invalidOp "verified Thread.Scope.Spawn missed native lowering"
                         | MirProduct(typeId, fields) ->
                             fields
                             |> List.fold
@@ -7062,6 +8140,7 @@ module internal LlvmLowering =
                             builder.BuildUnreachable() |> ignore
 
                     for function' in mir.Functions do
+                        currentFunctionId <- Some function'.FunctionId
                         invokeSlots <- Dictionary<BlockId, LLVMValueRef * LLVMValueRef>()
                         let functionValue, _ = functions[function'.FunctionId]
                         let suspending = function'.Execution = Buk.Semantics.Suspending

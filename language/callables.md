@@ -110,3 +110,11 @@ synchronization and ownership-discharge boundaries. `no_panic` excludes the
 controlled safe-language exit; `no_trap` excludes abrupt fatal termination.
 They participate in satisfaction, inference, projection, and diagnostics;
 ordinary Direct alone implies none of them.
+
+A retained one-shot foreign callback materializes its concrete target,
+environment fields, and static cleanup plan into the explicitly selected stable
+storage before the retaining call returns. The public callable parameter remains
+nonescaping; retention is an authenticated operation performed by the callee.
+The materialized environment never points at the caller's temporary closure
+object, and allocation failure returns the uncommitted callable owner when the
+retaining API promises ownership return.

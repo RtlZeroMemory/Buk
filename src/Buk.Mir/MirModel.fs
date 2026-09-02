@@ -88,8 +88,7 @@ type MirUnaryOperator =
     | MirSmallListIntoIter
     | MirSmallListAsSpan
     | MirSmallListAsMutableSpan
-    | MirThreadSpawn of FunctionId
-    | MirThreadJoin of FunctionId
+    | MirRetainedCallbackFinish of FunctionId
 
 type MirBinaryOperator =
     | MirAdd
@@ -122,8 +121,9 @@ type MirBinaryOperator =
     | MirListAddReserved
     | MirSmallListRemove
     | MirSmallListDrain
+    | MirRetainedCallbackStart of FunctionId
     | MirScopeSpawn of FunctionId
-    | MirThreadScopeSpawn of FunctionId
+    | MirStructuredChildStart of FunctionId
 
 type MirClosureCleanupAction =
     | MirClosureDeferredThunk of FunctionId * (FieldId * PassingMode * TypeId) list
@@ -167,6 +167,7 @@ type MirValueKind =
     | MirUnary of MirUnaryOperator * MirValue
     | MirBinary of MirValue * MirBinaryOperator * MirValue
     | MirAtomicOperation of AtomicOperation * AtomicSemanticPlan * MirValue list
+    | MirStructuredCallbackScope of FunctionId * MirValue list
     | MirProduct of TypeId * (FieldId * MirValue) list
     | MirFixedArrayValue of MirValue list
     | MirFixedArrayRepeat of MirValue * uint64
@@ -197,6 +198,7 @@ module internal MirValue =
         | MirCall(_, values)
         | MirInterfaceCall(_, _, _, values, _)
         | MirAtomicOperation(_, _, values)
+        | MirStructuredCallbackScope(_, values)
         | MirFixedArrayValue values
         | MirSumCase(_, _, values) -> values
         | MirCallableCall(callable, values) -> callable :: values
@@ -617,9 +619,7 @@ type internal AssociatedEventAuthority =
 type NativeThreadTemplateAuthority =
     { SpawnTypeTemplates: Set<TypeId>
       HandleTypeTemplates: Set<TypeId>
-      OutcomeTypeTemplates: Set<TypeId>
-      ScopeTypeTemplates: Set<TypeId>
-      ScopeSpawnTypeTemplates: Set<TypeId> }
+      OutcomeTypeTemplates: Set<TypeId> }
 
 type internal MirFfiAuthority =
     { LinkName: string

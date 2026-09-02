@@ -487,9 +487,10 @@ module internal ProjectionCodec =
         | Some RwLockScopedReadAcquire -> "rwlock-scoped-read-acquire"
         | Some RwLockScopedWriteAcquire -> "rwlock-scoped-write-acquire"
         | Some LockGuardRelease -> "lock-guard-release"
-        | Some NativeThreadSpawn -> "thread-spawn"
-        | Some NativeThreadJoin -> "thread-join"
-        | Some NativeThreadScopeSpawn -> "thread-scope-spawn"
+        | Some RetainedCallbackStart -> "retained-callback-start"
+        | Some RetainedCallbackFinish -> "retained-callback-finish"
+        | Some StructuredCallbackScope -> "structured-callback-scope"
+        | Some StructuredChildStart -> "structured-child-start"
 
     let decodeConcurrencyPrimitive =
         function
@@ -503,22 +504,23 @@ module internal ProjectionCodec =
         | "rwlock-scoped-read-acquire" -> Ok(Some RwLockScopedReadAcquire)
         | "rwlock-scoped-write-acquire" -> Ok(Some RwLockScopedWriteAcquire)
         | "lock-guard-release" -> Ok(Some LockGuardRelease)
-        | "thread-spawn" -> Ok(Some NativeThreadSpawn)
-        | "thread-join" -> Ok(Some NativeThreadJoin)
-        | "thread-scope-spawn" -> Ok(Some NativeThreadScopeSpawn)
+        | "retained-callback-start" -> Ok(Some RetainedCallbackStart)
+        | "retained-callback-finish" -> Ok(Some RetainedCallbackFinish)
+        | "structured-callback-scope" -> Ok(Some StructuredCallbackScope)
+        | "structured-child-start" -> Ok(Some StructuredChildStart)
         | _ -> Error(Malformed "BKI156 invalid concurrency primitive")
 
     let encodeRuntimeLinkRole =
         function
         | None -> "-"
-        | Some NativeThreadStartSupport -> "native-thread-start"
-        | Some NativeThreadJoinSupport -> "native-thread-join"
+        | Some ForeignThreadStartSupport -> "foreign-thread-start"
+        | Some ForeignThreadJoinSupport -> "foreign-thread-join"
 
     let decodeRuntimeLinkRole =
         function
         | "-" -> Ok None
-        | "native-thread-start" -> Ok(Some NativeThreadStartSupport)
-        | "native-thread-join" -> Ok(Some NativeThreadJoinSupport)
+        | "foreign-thread-start" -> Ok(Some ForeignThreadStartSupport)
+        | "foreign-thread-join" -> Ok(Some ForeignThreadJoinSupport)
         | _ -> Error(Malformed "BKI157 invalid runtime link role")
 
     let encodeDeclarations (values: DeclarationContract list) =
@@ -2653,7 +2655,7 @@ module internal ProjectionCodec =
                                                        not (
                                                            Regex.IsMatch(
                                                                symbol,
-                                                               "^__buk_async_abi_[0-9a-f]{64}$",
+                                                               "^__buk_(?:async|native_thread)_abi_[0-9a-f]{64}$",
                                                                RegexOptions.CultureInvariant
                                                            )
                                                        ))

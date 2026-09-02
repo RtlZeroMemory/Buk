@@ -280,9 +280,9 @@ type MirTests() =
               RwLockScopedReadAcquire
               RwLockScopedWriteAcquire
               LockGuardRelease
-              NativeThreadSpawn
-              NativeThreadJoin
-              NativeThreadScopeSpawn ]
+              RetainedCallbackStart
+              RetainedCallbackFinish
+              StructuredChildStart ]
 
         for primitive in concurrencyPrimitives do
             Hir.verify
@@ -295,7 +295,7 @@ type MirTests() =
                                 ConcurrencyPrimitive = Some primitive }) }
             |> assertSemanticAuthorityRejected
 
-        for role in [ NativeThreadStartSupport; NativeThreadJoinSupport ] do
+        for role in [ ForeignThreadStartSupport; ForeignThreadJoinSupport ] do
             Hir.verify
                 builtins
                 { hir with
@@ -323,7 +323,7 @@ type MirTests() =
             | Error message -> Assert.Contains("MIR063", message)
             | Ok _ -> failwith "forged concurrency primitive reached specialization"
 
-        for role in [ NativeThreadStartSupport; NativeThreadJoinSupport ] do
+        for role in [ ForeignThreadStartSupport; ForeignThreadJoinSupport ] do
             match
                 Pipeline.tryAdmitSemanticGenericUnchecked
                     (fun body ->

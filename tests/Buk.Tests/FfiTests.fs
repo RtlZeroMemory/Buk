@@ -419,6 +419,140 @@ type FfiTests() =
         | Ok _ -> Assert.Fail("expected raw extraction reason")
 
     [<Fact; Trait("Category", "HIR"); Trait("Category", "MIR"); Trait("Category", "FFI")>]
+    member _.``Raw reconstruction proof evidence is isolated to its semantic operation site``() =
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+
+        let hir =
+            "module Main; unsafe func Rebuild(Ptr[i32] first, Ptr[i32] second): i32 { unsafe \"the caller proves both pointers each name one initialized aligned readable element\" { let firstValue = View.FromRaw(first); let secondValue = View.FromRaw(second); return firstValue + secondValue; } } export func Main(): i32 { return 0; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let rec reconstructionEvidence statements =
+            statements
+            |> List.collect (function
+                | HirLocalDeclaration(_, _, { Kind = HirUnary(HirViewFromRaw evidence, _) }, _) -> [ evidence ]
+                | HirIf(_, yes, no, _) -> reconstructionEvidence yes @ reconstructionEvidence no
+                | HirWhile(_, body, _)
+                | HirLoop(body, _)
+                | HirAwaitFor(body, _)
+                | HirBlock(body, _) -> reconstructionEvidence body
+                | _ -> [])
+
+        let evidence =
+            hir.Bodies
+            |> List.find (fun body -> body.Name = "Rebuild")
+            |> _.Statements
+            |> reconstructionEvidence
+
+        let first, second = evidence[0], evidence[1]
+
+        let forgeHir replacement =
+            let mutable ordinal = 0
+
+            let rec statements values =
+                values
+                |> List.map (function
+                    | HirLocalDeclaration(local,
+                                          mutable',
+                                          ({ Kind = HirUnary(HirViewFromRaw current, operand) } as value),
+                                          origin) ->
+                        ordinal <- ordinal + 1
+
+                        if ordinal = 2 then
+                            HirLocalDeclaration(
+                                local,
+                                mutable',
+                                { value with
+                                    Kind = HirUnary(HirViewFromRaw(replacement current), operand) },
+                                origin
+                            )
+                        else
+                            HirLocalDeclaration(local, mutable', value, origin)
+                    | HirIf(condition, yes, no, origin) -> HirIf(condition, statements yes, statements no, origin)
+                    | HirWhile(condition, body, origin) -> HirWhile(condition, statements body, origin)
+                    | HirLoop(body, origin) -> HirLoop(statements body, origin)
+                    | HirAwaitFor(body, origin) -> HirAwaitFor(statements body, origin)
+                    | HirBlock(body, origin) -> HirBlock(statements body, origin)
+                    | statement -> statement)
+
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.Name = "Rebuild" then
+                            { body with
+                                Statements = statements body.Statements }
+                        else
+                            body) }
+
+        let rejectsHir replacement =
+            match forgeHir replacement |> Hir.verify builtins with
+            | Error problem -> Assert.Contains("HIR083", problem)
+            | Ok _ -> Assert.Fail("raw reconstruction evidence crossed semantic operation sites")
+
+        rejectsHir (fun current -> { current with Site = first.Site })
+
+        rejectsHir (fun current ->
+            { current with
+                AssertedProofClasses = Set.singleton ProvenanceProof })
+
+        rejectsHir (fun current ->
+            { current with
+                AssertedProofClasses = Set.singleton ExtentProof })
+
+        let secondRange = UnsafeSiteId.range second.Site
+
+        rejectsHir (fun current ->
+            { current with
+                Site =
+                    UnsafeSiteId.create
+                        (UnsafeSiteId.moduleName current.Site)
+                        (UnsafeSiteId.declarationName current.Site)
+                        (UnsafeSiteId.category current.Site)
+                        { secondRange with
+                            Start = secondRange.Start + 1 } })
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let forgeMir (body: UncheckedMir) =
+            let mutable ordinal = 0
+
+            let rewrite (value: MirValue) =
+                match value.Kind with
+                | MirUnary(MirViewFromRaw _, operand) ->
+                    ordinal <- ordinal + 1
+
+                    if ordinal = 2 then
+                        { value with
+                            Kind = MirUnary(MirViewFromRaw first, operand) }
+                    else
+                        value
+                | _ -> value
+
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirStoreLocal(local, value) -> MirStoreLocal(local, rewrite value)
+                                                | instruction -> instruction) }) }) }
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic with
+        | Error problem -> Assert.Contains("unsafe", problem)
+        | Ok _ -> Assert.Fail("MIR raw reconstruction evidence crossed semantic operation sites")
+
+    [<Fact; Trait("Category", "HIR"); Trait("Category", "MIR"); Trait("Category", "FFI")>]
     member _.``Raw view reconstruction preserves authenticated provenance only``() =
         let compile source =
             let context = Helpers.semanticContext ()
@@ -1526,7 +1660,8 @@ root = "src"
       HostileTestId("FFI-TRUSTED-SIGNATURE");
       PrimitiveFamilyEvidence("trusted-runtime-bridges", "ordinary-lookalike-denial", "FFI-TRUSTED-UNGRANTED");
       PrimitiveFamilyEvidence("trusted-runtime-bridges", "ungranted-denial", "FFI-TRUSTED-UNGRANTED");
-      PrimitiveFamilyEvidence("trusted-runtime-bridges", "signature-shape-denial", "FFI-TRUSTED-SIGNATURE")>]
+      PrimitiveFamilyEvidence("trusted-runtime-bridges", "signature-shape-denial", "FFI-TRUSTED-SIGNATURE");
+      PrimitiveFamilyEvidence("retained-foreign-callbacks", "ordinary-lookalike-denial", "FFI-TRUSTED-UNGRANTED")>]
     member _.``trusted member authority is exact and same-spelling methods stay ordinary``() =
         let package = "trusted_sync"
 
@@ -1582,21 +1717,27 @@ root = "src"
             Assert.True(bind None |> Result.isError, $"ungranted trusted primitive {spelling} was admitted")
             Assert.True(bind (Some granted) |> Result.isError, $"malformed trusted primitive {spelling} was admitted")
 
-    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    [<Fact;
+      Trait("Category", "AdvancedConcurrency");
+      Trait("Category", "HIR");
+      Trait("Category", "MIR");
+      HostileTestId("RETAINED-CALLBACK-PHASE-FORGERY");
+      PrimitiveFamilyEvidence("retained-foreign-callbacks", "hir-forgery-denial", "RETAINED-CALLBACK-PHASE-FORGERY");
+      PrimitiveFamilyEvidence("retained-foreign-callbacks", "mir-forgery-denial", "RETAINED-CALLBACK-PHASE-FORGERY")>]
     member _.``forged thread intrinsic requires authenticated function authority``() =
         let context = Helpers.semanticContext ()
         let builtins = SemanticContext.builtins context
         let package = "counterfeit"
 
         let source =
-            "module Counterfeit; @move_only export opaque ThreadHandle: i32 { export func Create(): ThreadHandle { return ThreadHandle { Value: 42 }; } @trusted(thread-join) export func Join(take self): i32; export func Ordinary(take self): i32 { return self.Value; } } export func Main(): i32 { let handle = ThreadHandle.Create(); handle.Ordinary(); return 42; }"
+            "module Counterfeit; @move_only export opaque ThreadHandle: i32 { export func Create(): ThreadHandle { return ThreadHandle { Value: 42 }; } @trusted(retained-callback-finish) export func Join(take self): i32; export func Ordinary(take self): i32 { return self.Value; } } export func Main(): i32 { let handle = ThreadHandle.Create(); handle.Ordinary(); return 42; }"
 
         let authority =
             Ffi.grantTrusted
                 true
                 package
                 (Map.ofList
-                    [ Ffi.trustedMemberKey package "Counterfeit" "ThreadHandle" "Join", TrustedNativeThreadJoin ])
+                    [ Ffi.trustedMemberKey package "Counterfeit" "ThreadHandle" "Join", TrustedRetainedCallbackFinish ])
                 "test receipt"
             |> Helpers.get
 
@@ -1615,7 +1756,7 @@ root = "src"
             | HirExpressionStatement(({ Kind = HirCall(target, _, _, [ operand ]) } as call), origin) ->
                 HirExpressionStatement(
                     { call with
-                        Kind = HirUnary(HirThreadJoin target, operand) },
+                        Kind = HirUnary(HirRetainedCallbackFinish target, operand) },
                     origin
                 )
             | value -> value
@@ -1655,7 +1796,11 @@ root = "src"
 
                                                         MirEvaluate
                                                             { call with
-                                                                Kind = MirUnary(MirThreadJoin target, operand) }
+                                                                Kind =
+                                                                    MirUnary(
+                                                                        MirRetainedCallbackFinish target,
+                                                                        operand
+                                                                    ) }
                                                     | instruction -> instruction) }) }
                         else
                             function') }
@@ -1674,13 +1819,13 @@ root = "src"
                 true
                 package
                 (Map.ofList
-                    [ Ffi.trustedMemberKey package "Trusted.Thread" "Thread" "Spawn", TrustedNativeThreadSpawn
-                      Ffi.trustedMemberKey package "Trusted.Thread" "ThreadHandle" "Join", TrustedNativeThreadJoin ])
+                    [ Ffi.trustedMemberKey package "Trusted.Thread" "Thread" "Spawn", TrustedRetainedCallbackStart
+                      Ffi.trustedMemberKey package "Trusted.Thread" "ThreadHandle" "Join", TrustedRetainedCallbackFinish ])
                 "test receipt"
             |> Helpers.get
 
         let source =
-            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(thread-join) export func Join(take self): ThreadOutcome[T,E]; } export struct ThreadStartFailure[W] { W Work; i32 Error; } export union ThreadSpawn[T,E,W] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[W]), } export opaque Thread: i32 { @trusted(thread-spawn) export func Spawn[T,E,W](take W work): ThreadSpawn[T,E,W]; } struct ThreadPayload { i32 Value; } struct ThreadFailure { i32 Code; } func ThreadWork(): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: 7 }; } func ThreadExercise(): i32 fails ThreadFailure { Thread.Spawn(|| ThreadWork()); return 20; } export func Main(): i32 { return 42; }"
+            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(retained-callback-finish) export func Join(take self): ThreadOutcome[T,E]; } type ThreadWork[T,E] = scoped func take(): T fails E; @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E] { ThreadWork[T,E] Work; i32 Error; } @move_only @must_drop @no_suspend export union ThreadSpawn[T,E] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[T,E]), } export opaque Thread: i32 { @trusted(retained-callback-start) export func Spawn[T,E](func take work(): T fails E, in: Allocator storage): ThreadSpawn[T,E]; } struct ThreadPayload { i32 Value; } struct ThreadFailure { i32 Code; } func ThreadWork(): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: 7 }; } func Invoke(func take work(): ThreadPayload fails ThreadFailure): i32 fails ThreadFailure { return work().Value; } func Recover(take ThreadStartFailure[ThreadPayload,ThreadFailure] failure): i32 { return Invoke(take failure.Work) catch { _ => 0, }; } func ThreadExercise(in: Allocator storage): i32 fails ThreadFailure { return match Thread.Spawn(|| ThreadWork(), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, .Failed(error) => fail error, .Panicked(_) => 0, }, .NotStarted(failure) => Recover(take failure), }; } export func Main(): i32 { return 42; }"
 
         let bound =
             source

@@ -271,7 +271,7 @@ export struct CallableBox
 }
 
 export enum CancellationReason { Requested, ParentFailed, DeadlineElapsed }
-export opaque PanicReport;
+export opaque PanicReport: i32 { }
 export union CancellationOutcome[T]
 {
     Completed(T),
@@ -824,6 +824,11 @@ export union ThreadOutcome[T,E]
     Failed(E),
     Panicked(PanicReport),
 }
+export union ThreadStartError
+{
+    Allocation(AllocError),
+    Platform(i32),
+}
 @must_drop
 export union ThreadSpawn[T,E]
 {
@@ -857,7 +862,10 @@ export struct ThreadHandle[T,E]
 }
 export struct Thread
 {
-    export func Spawn[T,E](func take work(): T fails E): ThreadSpawn[T,E] [uses(Thread)];
+    export func Spawn[T,E](
+        func take work(): T fails E,
+        in: Allocator storage,
+    ): ThreadSpawn[T,E] [uses(Thread)];
     export type ScopeBody[E] = scoped func take(change ThreadScope[E]) fails E;
     export func Scope[E](usize capacity,
         take ScopeBody[E] body, using Discharge[ScopeBody[E]] bodyDischarge,

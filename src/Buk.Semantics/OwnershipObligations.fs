@@ -259,6 +259,7 @@ module OwnershipObligations =
                                     dispositions
                                     |> Set.map (function
                                         | Invoked _ -> Invoked ownerType
+                                        | EnvironmentDischarged _ -> EnvironmentDischarged ownerType
                                         | disposition -> disposition)
                                     |> Set.union state
                                 | _ -> state)

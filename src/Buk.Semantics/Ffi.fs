@@ -130,11 +130,12 @@ type TrustedPrimitive =
     | TrustedRwLockScopedReadAcquire
     | TrustedRwLockScopedWriteAcquire
     | TrustedLockGuardRelease
-    | TrustedNativeThreadSpawn
-    | TrustedNativeThreadJoin
-    | TrustedNativeThreadScopeSpawn
-    | TrustedNativeThreadStartSupport
-    | TrustedNativeThreadJoinSupport
+    | TrustedRetainedCallbackStart
+    | TrustedRetainedCallbackFinish
+    | TrustedForeignThreadStartSupport
+    | TrustedForeignThreadJoinSupport
+    | TrustedStructuredCallbackScope
+    | TrustedStructuredChildStart
 
 [<RequireQualifiedAccess>]
 module TrustedPrimitive =
@@ -149,11 +150,12 @@ module TrustedPrimitive =
           TrustedRwLockScopedReadAcquire, "rwlock-scoped-read-acquire"
           TrustedRwLockScopedWriteAcquire, "rwlock-scoped-write-acquire"
           TrustedLockGuardRelease, "lock-guard-release"
-          TrustedNativeThreadSpawn, "thread-spawn"
-          TrustedNativeThreadJoin, "thread-join"
-          TrustedNativeThreadScopeSpawn, "thread-scope-spawn"
-          TrustedNativeThreadStartSupport, "native-thread-start-support"
-          TrustedNativeThreadJoinSupport, "native-thread-join-support" ]
+          TrustedRetainedCallbackStart, "retained-callback-start"
+          TrustedRetainedCallbackFinish, "retained-callback-finish"
+          TrustedForeignThreadStartSupport, "foreign-thread-start-support"
+          TrustedForeignThreadJoinSupport, "foreign-thread-join-support"
+          TrustedStructuredCallbackScope, "structured-callback-scope"
+          TrustedStructuredChildStart, "structured-child-start" ]
 
     let tryParse name =
         all

@@ -4,6 +4,9 @@ module Std.Kernel;
 // Never is the empty value domain.
 export union Never { }
 
+// InternalAbi containment constructs reports; normal source cannot forge one.
+export opaque PanicReport: i32 { }
+
 // Optional data and typed outcome data are distinct from failure control.
 export union Option[T] { None, Some(T) }
 export union Result[T,E] { Ok(T), Err(E) }

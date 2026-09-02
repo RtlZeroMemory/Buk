@@ -1135,7 +1135,7 @@ module internal MirAsync =
                     | MirCallableCall _ -> ()
                     // Scoped spawn joins before its enclosing scope leaves this activation, so
                     // the closure environment remains live for the complete child lifetime.
-                    | MirBinary(_, (MirScopeSpawn _ | MirThreadScopeSpawn _), _) -> ()
+                    | MirBinary(_, MirScopeSpawn _, _) -> ()
                     | _ -> MirValue.children current |> List.iter pending.Push
 
             found

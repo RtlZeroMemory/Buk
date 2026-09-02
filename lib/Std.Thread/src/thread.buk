@@ -1,14 +1,20 @@
 module Std.Thread;
 
 import Std.Sys.Threading.{JoinThread, NativeThreadHandle, NativeThreadStart, StartThread};
-
-export enum ScopePolicy { CollectAll }
+import Std.Kernel.{PanicReport};
+import Std.Memory.{Discharge};
 
 export union ThreadOutcome[T,E]
 {
     Completed(T),
     Failed(E),
-    Panicked(i32),
+    Panicked(PanicReport),
+}
+
+export union ThreadStartError
+{
+    Allocation(AllocError),
+    Platform(i32),
 }
 
 struct ThreadStorage
@@ -19,73 +25,105 @@ struct ThreadStorage
 
 @move_only @must_drop export opaque ThreadHandle[T,E]: ThreadStorage
 {
-    @trusted(thread-join)
+    @trusted(retained-callback-finish)
     export func Join(take self): ThreadOutcome[T,E] [noalloc, no_panic, no_trap];
-
-    @cleanup @trusted(thread-join)
-    func Abandon(take self);
 }
 
-export struct ThreadStartFailure[W]
+type ThreadWork[T,E] = scoped func take(): T fails E;
+
+@move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E]
 {
-    W Work;
-    i32 Error;
+    ThreadWork[T,E] Work;
+    ThreadStartError Error;
 }
 
-export union ThreadSpawn[T,E,W]
+@move_only @must_drop @no_suspend export union ThreadSpawn[T,E]
 {
     Started(ThreadHandle[T,E]),
-    NotStarted(ThreadStartFailure[W]),
+    NotStarted(ThreadStartFailure[T,E]),
 }
 
 export opaque Thread: i32
 {
-    @trusted(thread-spawn)
-    export func Spawn[T,E,W](take W work): ThreadSpawn[T,E,W];
-}
+    @trusted(retained-callback-start)
+    export func Spawn[T,E](func take work(): T fails E, in: Allocator storage): ThreadSpawn[T,E];
 
-export union ScopeSpawn[T,E,W]
-{
-    Started(ThreadHandle[T,E]),
-    Capacity(W),
-}
-
-@move_only @must_drop export struct ScopeOutcome
-{
-    usize Joined;
-
-    export func Count(self): usize
+    export func Scope[E](
+        usize capacity,
+        take ThreadScopeBody[E] body,
+        using Discharge[ThreadScopeBody[E]] bodyDischarge,
+        in: Allocator storage,
+    ): ThreadScopeOutcome[E] fails AllocError
     {
-        return self.Joined;
-    }
-
-    @cleanup export func Abandon(take self)
-    {
+        let dischargeBody: ThreadScopeBodyDischarge[E] =
+            |take rejected| bodyDischarge.Discharge(take rejected);
+        return RunStructuredScope[E](capacity, take body, take dischargeBody);
     }
 }
 
-@move_only @must_drop export struct Scope[E]
+type ThreadScopeWork[E] = scoped func take() fails E;
+export type ThreadScopeBody[E] = scoped func take(change ThreadScope[E]) fails E;
+type ThreadScopeBodyDischarge[E] = scoped noalloc no_panic no_trap func(take ThreadScopeBody[E]);
+
+@move_only @must_drop @no_suspend export struct ScopedStartFailure[E]
 {
-    ScopePolicy Policy;
+    ThreadScopeWork[E] Work;
+    ThreadStartError Error;
+}
+
+@move_only @must_drop @no_suspend export struct ScopedCapacityFailure[E]
+{
+    ThreadScopeWork[E] Work;
+}
+
+@move_only @must_drop @no_suspend export union ScopedSpawn[E]
+{
+    Started,
+    NotStarted(ScopedStartFailure[E]),
+    Capacity(ScopedCapacityFailure[E]),
+}
+
+export union ThreadScopeEvent[E]
+{
+    Body(ThreadOutcome[Unit,E]),
+    Child(ThreadScopeChildEvent[E]),
+    StartRejected(ThreadScopeStartRejected),
+}
+
+@move_only @must_drop export struct ThreadScopeChildEvent[E]
+{
+    usize Index;
+    ThreadOutcome[Unit,E] Outcome;
+}
+
+export struct ThreadScopeStartRejected
+{
+    usize Index;
+    ThreadStartError Error;
+}
+
+@move_only @must_drop export opaque ThreadScopeOutcome[E]: List[ThreadScopeEvent[E]]
+{
+    export func IntoEvents(take self): List[ThreadScopeEvent[E]]
+    {
+        return take self.Value;
+    }
+}
+
+export view struct ThreadScope[E]
+{
     usize Capacity;
     usize Accepted;
+    NullableMutPtr[C.Void] State;
 
-    export func Create(usize capacity): Scope[E]
-    {
-        return Scope[E] { Policy: ScopePolicy.CollectAll, Capacity: capacity, Accepted: 0 };
-    }
-
-    @trusted(thread-scope-spawn)
-    export func Spawn[T,W](change self, take W work): ScopeSpawn[T,E,W];
-
-    export func Finish(take self): ScopeOutcome
-    {
-        let joined = self.Accepted;
-        self.Abandon();
-        return ScopeOutcome { Joined: joined };
-    }
-
-    @cleanup export func Abandon(take self)
-    {
-    }
+    @trusted(structured-child-start)
+    export func Spawn(change self, func take work() fails E): ScopedSpawn[E];
 }
+
+@trusted(structured-callback-scope)
+func RunStructuredScope[E](
+    usize capacity,
+    take ThreadScopeBody[E] body,
+    take ThreadScopeBodyDischarge[E] bodyDischarge,
+    in: Allocator storage,
+): ThreadScopeOutcome[E] fails AllocError;

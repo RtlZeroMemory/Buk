@@ -630,6 +630,92 @@ type BorrowRelationTests() =
         Assert.Empty composite.Errors
 
     [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``affine disjointness accepts only authenticated no-wrap addition``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.bindKernelFixture
+                context
+                "module Main; union Option[T] { None, Some(T) } struct Cell { i32 Value; } struct Holder { [Cell; 2] Values; } func ReadAdjacent(change Holder holder, usize index): i32 { let left = holder.Values.GetMutChecked(index); let right = holder.Values.GetMutChecked(index + 1); return match left { .None => 0, .Some(leftValue) => match right { .None => 0, .Some(rightValue) => leftValue.Value + rightValue.Value, }, }; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable admitted = None
+
+        generic
+        |> Pipeline.tryAdmitSemanticGenericUnchecked (fun body ->
+            admitted <- Some body
+            body)
+        |> Helpers.get
+        |> ignore
+
+        let raw = admitted.Value
+
+        let checkedAdd =
+            raw.Functions
+            |> List.collect _.Blocks
+            |> List.pick (fun block ->
+                match block.Terminator with
+                | Some(MirCheckedBinary(left, MirAdd, right, resultType, success, panic)) ->
+                    Some(block.Id, left, right, resultType, success, panic)
+                | _ -> None)
+
+        let predecessor, left, right, resultType, success, panic = checkedAdd
+
+        let forgeTerminator replacement (body: UncheckedMir) =
+            let mutable changed = false
+
+            let functions =
+                body.Functions
+                |> List.map (fun function' ->
+                    { function' with
+                        Blocks =
+                            function'.Blocks
+                            |> List.map (fun block ->
+                                { block with
+                                    Terminator =
+                                        if block.Id = predecessor then
+                                            changed <- true
+                                            replacement block.Terminator
+                                        else
+                                            block.Terminator }) })
+
+            Assert.True(changed)
+            { body with Functions = functions }
+
+        let uncheckedAdd _ =
+            Some(
+                MirBranch(
+                    { Kind = MirBinary(left, MirAdd, right)
+                      Type = resultType },
+                    success,
+                    panic
+                )
+            )
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked (forgeTerminator uncheckedAdd) generic with
+        | Error _ -> ()
+        | Ok _ -> failwith "forged unchecked usize addition minted affine disjointness"
+
+        let panicResult _ =
+            Some(MirCheckedBinary(left, MirAdd, right, resultType, panic, success))
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked (forgeTerminator panicResult) generic with
+        | Error _ -> ()
+        | Ok _ -> failwith "checked usize panic edge minted affine disjointness"
+
+        Assert.Contains(raw.Functions |> List.collect _.Blocks, fun block -> block.Id = success && block.Id <> panic)
+
+        Assert.Contains(
+            raw.Functions |> List.collect _.Blocks,
+            fun block -> block.Id = panic && block.Terminator = Some MirPanic
+        )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
     member _.``overlap is field-sensitive but roots overlap every projection``() =
         let left = place 1 [ FieldProjection(FieldId.create 1) ]
         let right = place 1 [ FieldProjection(FieldId.create 2) ]

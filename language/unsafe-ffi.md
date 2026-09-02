@@ -153,6 +153,12 @@ uses an upstream C API or a small audited `extern "C"` shim that catches
 exceptions and exposes explicit handles/status. Direct C++ and unstable Rust
 ABIs are rejected.
 
+A retained one-shot callback invoked by an arbitrary foreign thread uses an
+authenticated target ABI plan. Its context is caller-selected stable Buk
+storage, typed failure is written to the supplied completion target, Panic is
+contained by InternalAbi, and Trap remains fatal. The trampoline is generic FFI
+machinery; it owns no Thread scheduling or lifecycle policy.
+
 Safe wrappers expose narrow scoped raw access only for implementation. Detach
 is consuming unsafe transfer:
 

@@ -241,7 +241,7 @@ module RuntimePlan =
         successType
         failureType
         allocErrorType
-        i32Type
+        panicReportType
         (roles: RuntimeHostSemanticRoles)
         parameterModes
         parameterTypes
@@ -542,7 +542,7 @@ module RuntimePlan =
                 Terminator = Return(ReturnValue failureExit) }
               { Id = blockId 16
                 Operations =
-                  [ ConstantI32(panicCode, 1)
+                  [ ConstantSemanticI32(panicCode, panicReportType, 1)
                     ConstructCase(panicError, roles.RunErrorType, roles.PanicErrorCase, [ panicCode ])
                     ConstructFunctionExit(panicExit, functionId, RuntimeProgramFailure, panicError) ]
                 Terminator = Return(ReturnValue panicExit) }
@@ -785,7 +785,13 @@ module RuntimePlan =
             | ConstantU64 _
             | ConstantByte _
             | NullPointer _ -> ()
-            | ConstantSemanticI32(_, typeId, 1) when typeId = builtins.AllocError -> ()
+            | ConstantSemanticI32(_, typeId, 1) when
+                typeId = builtins.AllocError
+                || (match Map.tryFind typeId types with
+                    | Some { Kind = MirOpaque representation } -> representation = builtins.I32
+                    | _ -> false)
+                ->
+                ()
             | ConstantSemanticI32 _ -> invalid "constructs a non-canonical semantic integer"
             | ZeroValue _ -> invalid "zero-initializes a semantic carrier without construction"
             | AllocateScheduler _ -> ()
@@ -1121,6 +1127,12 @@ module RuntimePlan =
 
         let types = body.Types |> List.map (fun item -> item.TypeId, item) |> Map.ofList
 
+        let representedAsI32 typeId =
+            typeId = builtins.I32
+            || (match Map.tryFind typeId types with
+                | Some { Kind = MirOpaque representation } -> representation = builtins.I32
+                | _ -> false)
+
         let fixedArrays =
             body.FixedArrays |> List.map (fun item -> item.TypeId, item) |> Map.ofList
 
@@ -1313,6 +1325,11 @@ module RuntimePlan =
                         ->
                         let byId = cases |> List.map (fun case' -> case'.CaseId, case') |> Map.ofList
 
+                        let panicPayloadType =
+                            match Map.tryFind semanticRoles.PanicErrorCase byId with
+                            | Some { Fields = [ field ] } when representedAsI32 field.Type -> field.Type
+                            | _ -> invalid "typed runtime Panic outcome is not represented by i32"
+
                         let roleCases: (RuntimeRunErrorRole * CaseId * FieldId * TypeId) list =
                             [ StartError,
                               semanticRoles.StartErrorCase,
@@ -1323,7 +1340,7 @@ module RuntimePlan =
                               semanticRoles.CapacityErrorCase,
                               semanticRoles.CapacityErrorField,
                               semanticRoles.CapacityErrorType
-                              PanicError, semanticRoles.PanicErrorCase, semanticRoles.PanicErrorField, builtins.I32 ]
+                              PanicError, semanticRoles.PanicErrorCase, semanticRoles.PanicErrorField, panicPayloadType ]
 
                         if
                             cases.Length = 4
@@ -1472,7 +1489,7 @@ module RuntimePlan =
                         (bodyContract.FailureType
                          |> Option.defaultWith (fun () -> invalid "body callable does not expose a failure type"))
                         builtins.AllocError
-                        builtins.I32
+                        (runErrorCases |> List.find (_.Role >> (=) PanicError) |> _.PayloadType)
                         semanticRoles
                         bodyContract.ParameterModes
                         bodyContract.ParameterTypes })

@@ -139,7 +139,8 @@ type NativeThreadOutcomePlan =
       FailedCase: CaseId
       FailedErrorField: FieldId
       PanickedCase: CaseId
-      PanickedReportField: FieldId }
+      PanickedReportField: FieldId
+      PanickedReportType: TypeId }
 
 type NativeThreadHandlePlan =
     { HandleType: TypeId
@@ -159,22 +160,16 @@ type NativeThreadSpawnPlan =
       FailureType: TypeId
       FailureWorkField: FieldId
       FailureErrorField: FieldId
-      HandleType: TypeId }
-
-type NativeThreadScopeSpawnPlan =
-    { ScopeType: TypeId
-      ScopeCapacityField: FieldId
-      ScopeAcceptedField: FieldId
-      SpawnType: TypeId
-      WorkType: TypeId
-      StartedCase: CaseId
-      StartedHandleField: FieldId
-      CapacityCase: CaseId
-      CapacityWorkField: FieldId
+      StartErrorType: TypeId
+      AllocationErrorCase: CaseId
+      AllocationErrorField: FieldId
+      PlatformErrorCase: CaseId
+      PlatformErrorField: FieldId
       HandleType: TypeId }
 
 type NativeThreadRuntimePlan =
-    { StartFunctionId: FunctionId
+    { AbiDigest: string
+      StartFunctionId: FunctionId
       JoinFunctionId: FunctionId
       NativeHandleType: TypeId
       StartResultType: TypeId
@@ -183,8 +178,7 @@ type NativeThreadRuntimePlan =
       FailedCase: CaseId
       FailedErrorField: FieldId
       Handles: Map<TypeId, NativeThreadHandlePlan>
-      Spawns: Map<TypeId, NativeThreadSpawnPlan>
-      ScopeSpawns: Map<TypeId, NativeThreadScopeSpawnPlan> }
+      Spawns: Map<TypeId, NativeThreadSpawnPlan> }
 
 type private RuntimeLinkFunction =
     { Role: RuntimeLinkRole
@@ -206,12 +200,7 @@ type private RuntimeLinkFunction =
 type private NativeThreadUse =
     | NativeSpawnUse of spawnType: TypeId * workType: TypeId * resultType: TypeId * failureType: TypeId option
     | NativeJoinUse of handleType: TypeId * outcomeType: TypeId * cleanupJoin: bool
-    | NativeScopeSpawnUse of
-        scopeType: TypeId *
-        spawnType: TypeId *
-        workType: TypeId *
-        resultType: TypeId *
-        failureType: TypeId option
+    | NativeStructuredUse
     | InvalidNativeThreadUse
 
 type LayoutPlan =

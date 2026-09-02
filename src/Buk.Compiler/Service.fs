@@ -1506,10 +1506,20 @@ module Service =
 
                             let asyncSymbols = value.AsyncAbis |> List.map fst
 
+                            let asyncAnchors =
+                                value.AsyncAbiAnchors
+                                |> List.filter (_.StartsWith("__buk_async_abi_", StringComparison.Ordinal))
+
+                            let nativeThreadAnchors =
+                                value.AsyncAbiAnchors
+                                |> List.filter (_.StartsWith("__buk_native_thread_abi_", StringComparison.Ordinal))
+
                             let invalidAsyncCoverage =
                                 Set.ofList asyncSymbols <> requiredAsyncAbis
                                 || (List.distinct asyncSymbols |> List.length) <> asyncSymbols.Length
-                                || value.AsyncAbiAnchors.Length <> 1
+                                || asyncAnchors.Length <> 1
+                                || nativeThreadAnchors.Length > 1
+                                || asyncAnchors.Length + nativeThreadAnchors.Length <> value.AsyncAbiAnchors.Length
 
                             if value.PointerBits <> 64 then
                                 Error(
@@ -1563,14 +1573,21 @@ module Service =
                     | None ->
                         let asyncAbiAnchors = overlays |> List.collect _.AsyncAbiAnchors |> List.distinct
 
-                        Ok(
-                            Projection.targetOverlayWithAsyncContracts
-                                target.Triple
-                                64
-                                (layouts |> List.map (fun (key, values) -> key, values.Head))
-                                (asyncAbis |> List.map (fun (symbol, values) -> symbol, values.Head |> snd))
-                                asyncAbiAnchors
-                        ))
+                        let nativeThreadAnchors =
+                            asyncAbiAnchors
+                            |> List.filter (_.StartsWith("__buk_native_thread_abi_", StringComparison.Ordinal))
+
+                        if nativeThreadAnchors.Length > 1 then
+                            Error(VerificationFailed "BKI503 native Thread ABI digests disagree")
+                        else
+                            Ok(
+                                Projection.targetOverlayWithAsyncContracts
+                                    target.Triple
+                                    64
+                                    (layouts |> List.map (fun (key, values) -> key, values.Head))
+                                    (asyncAbis |> List.map (fun (symbol, values) -> symbol, values.Head |> snd))
+                                    asyncAbiAnchors
+                            ))
 
         overlay
         |> Result.mapError DependencyFailure
@@ -5432,14 +5449,13 @@ module Service =
                                   None) ]
                     |> List.distinct
 
-                Ok(
-                    Projection.targetOverlayWithAsyncContracts
-                        snapshot.Target.Triple
-                        64
-                        layouts
-                        asyncAbis
-                        [ Projection.asyncAbiAnchor projection.Package unit.Runtime.AsyncAbiDigest ]
-                ))
+                let abiAnchors =
+                    [ yield Projection.asyncAbiAnchor projection.Package unit.Runtime.AsyncAbiDigest
+                      match unit.Abi.NativeThread with
+                      | Some native -> yield Projection.nativeThreadAbiAnchor native.AbiDigest
+                      | None -> () ]
+
+                Ok(Projection.targetOverlayWithAsyncContracts snapshot.Target.Triple 64 layouts asyncAbis abiAnchors))
 
     let private compileLeafLibrary root signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) =
         let context = SemanticContext.create ()

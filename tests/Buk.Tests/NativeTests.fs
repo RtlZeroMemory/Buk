@@ -148,11 +148,12 @@ type NativeTests() =
         let source =
             if OperatingSystem.IsWindows() then
                 """module Main;
-import Std.Sys.Threading.{JoinThread, NativeThreadHandle, NativeThreadStart, StartThread};
-@export(.C) export func Worker(NullableMutPtr[C.Void] context): u32 [noalloc, no_panic, no_trap] { return 42; }
+import Std.Sys.Threading.{CurrentThreadId, JoinThread, NativeThreadHandle, NativeThreadStart, StartThread};
+@callconv(.WinApi) @export(.C) export func Worker(NullableMutPtr[C.Void] context): u32 [noalloc, no_panic, no_trap] { return 42; }
 func Joined(take NativeThreadHandle handle): i32 { if JoinThread(take handle) { return 42; } return 0; }
 export func Main(): i32
 {
+    if CurrentThreadId() == 0 { return 1; }
     unsafe "the exported callback and null context remain valid until the joined thread returns"
     {
         return match StartThread(Worker, NullableMutPtr[C.Void].Null())
@@ -165,11 +166,12 @@ export func Main(): i32
 """
             else
                 """module Main;
-import Std.Sys.Threading.{JoinThread, NativeThreadHandle, NativeThreadStart, StartThread};
+import Std.Sys.Threading.{CurrentThreadId, JoinThread, NativeThreadHandle, NativeThreadStart, StartThread};
 @export(.C) export func Worker(NullableMutPtr[C.Void] context): NullableMutPtr[C.Void] [noalloc, no_panic, no_trap] { return NullableMutPtr[C.Void].Null(); }
 func Joined(take NativeThreadHandle handle): i32 { if JoinThread(take handle) { return 42; } return 0; }
 export func Main(): i32
 {
+    if CurrentThreadId() == 0 { return 1; }
     unsafe "the exported callback and null context remain valid until the joined thread returns"
     {
         return match StartThread(Worker, NullableMutPtr[C.Void].Null())

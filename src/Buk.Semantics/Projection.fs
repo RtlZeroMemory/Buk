@@ -1512,7 +1512,12 @@ module Projection =
                                 match
                                     BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey)
                                 with
-                                | Some(BuiltinTypeIdentity.Shared | BuiltinTypeIdentity.Weak) -> true
+                                | Some BuiltinTypeIdentity.List
+                                | Some BuiltinTypeIdentity.SmallList
+                                | Some BuiltinTypeIdentity.SmallListIterator
+                                | Some BuiltinTypeIdentity.OwnedArray
+                                | Some BuiltinTypeIdentity.Shared
+                                | Some BuiltinTypeIdentity.Weak -> true
                                 | _ -> false
                                 ->
                                 Some owner
@@ -1625,7 +1630,7 @@ module Projection =
                         && receiver Take
                         && function'.IsCleanup
                         && function'.Parameters.Length = 1
-                    | Some NativeThreadJoin ->
+                    | Some RetainedCallbackFinish ->
                         common
                         && receiver Take
                         && function'.Parameters.Length = 1
@@ -1633,13 +1638,27 @@ module Projection =
                             || (BuiltinTypeIdentity.tryParseStableKey (StableKey.value function'.ResultType) = Some
                                     BuiltinTypeIdentity.Unit
                                 && function'.FailureType.IsNone))
-                    | Some NativeThreadSpawn ->
+                    | Some RetainedCallbackStart ->
                         common
                         && memberDeclaration
                         && not function'.HasReceiver
                         && not function'.IsCleanup
-                    | Some RuntimeScopeSpawn
-                    | Some NativeThreadScopeSpawn -> common && receiver Change && not function'.IsCleanup
+                    | Some RuntimeScopeSpawn -> common && receiver Change && not function'.IsCleanup
+                    | Some StructuredCallbackScope ->
+                        common
+                        && not memberDeclaration
+                        && not function'.HasReceiver
+                        && not function'.IsCleanup
+                        && (function'.Parameters |> List.map _.Role) = [ Ordinary
+                                                                         Ordinary
+                                                                         Ordinary
+                                                                         StorageDestination ]
+                        && (function'.Parameters |> List.map _.Mode) = [ Look; Take; Take; Look ]
+                    | Some StructuredChildStart ->
+                        common
+                        && receiver Change
+                        && not function'.IsCleanup
+                        && (function'.Parameters |> List.map _.Mode) = [ Change; Take ]
 
                 let generativeValid =
                     let owner = tryExactProjectedOwner typeOwnerKeys declaration
@@ -1682,9 +1701,9 @@ module Projection =
 
                     match function'.RuntimeLinkRole with
                     | None -> true
-                    | Some NativeThreadStartSupport ->
+                    | Some ForeignThreadStartSupport ->
                         common && (function'.Parameters |> List.map _.Mode) = [ Look; Look ]
-                    | Some NativeThreadJoinSupport ->
+                    | Some ForeignThreadJoinSupport ->
                         common
                         && (function'.Parameters |> List.map _.Mode) = [ Take ]
                         && BuiltinTypeIdentity.tryParseStableKey (StableKey.value function'.ResultType) = Some
@@ -3065,6 +3084,8 @@ module Projection =
         |> _.ToLowerInvariant()
         |> (+) "__buk_async_abi_"
 
+    let nativeThreadAbiAnchor digest = "__buk_native_thread_abi_" + digest
+
     let targetOverlayWithAsyncAbis triple pointerBits layouts asyncAbis =
         let digest =
             [ triple
@@ -4300,7 +4321,7 @@ module Projection =
                                         types.Add resultType |> ignore
                                         failureType |> Option.iter (fun typeId -> types.Add typeId |> ignore)
                                         captures |> List.iter (fun (_, value) -> nested value)
-                                    | BoundUnary((BoundThreadSpawn target | BoundThreadJoin target), value) ->
+                                    | BoundUnary(BoundRetainedCallbackFinish target, value) ->
                                         functions.Add target |> ignore
                                         nested value
                                     | BoundTransfer(_, _, value)
@@ -4313,6 +4334,9 @@ module Projection =
                                     | BoundAttempt(value, _, _, _, _) -> nested value
                                     | BoundAwait(_, value) -> nested value
                                     | BoundAtomicOperation(_, _, values) -> values |> List.iter nested
+                                    | BoundStructuredCallbackScope(functionId, values) ->
+                                        functions.Add functionId |> ignore
+                                        values |> List.iter nested
                                     | BoundCall(functionId, _, _, arguments) ->
                                         functions.Add functionId |> ignore
                                         arguments |> List.iter nested
@@ -4339,7 +4363,7 @@ module Projection =
                                         functions.Add functionId |> ignore
                                         arguments |> List.iter nested
                                     | BoundBinary(left,
-                                                  (BoundScopeSpawn target | BoundThreadScopeSpawn target),
+                                                  (BoundRetainedCallbackStart target | BoundScopeSpawn target | BoundStructuredChildStart target),
                                                   right) ->
                                         functions.Add target |> ignore
                                         nested left
@@ -4717,8 +4741,7 @@ module Projection =
                                         | HirSmallListIntoIter -> "small-list-into-iter"
                                         | HirSmallListAsSpan -> "small-list-as-span"
                                         | HirSmallListAsMutableSpan -> "small-list-as-mutable-span"
-                                        | HirThreadSpawn _ -> "thread-spawn"
-                                        | HirThreadJoin _ -> "thread-join"
+                                        | HirRetainedCallbackFinish _ -> "retained-callback-finish"
 
                                     let binary =
                                         function
@@ -4751,8 +4774,9 @@ module Projection =
                                         | HirListAddReserved -> "list-add-reserved"
                                         | HirSmallListRemove -> "small-list-remove"
                                         | HirSmallListDrain -> "small-list-drain"
+                                        | HirRetainedCallbackStart _ -> "retained-callback-start"
                                         | HirScopeSpawn _ -> "scope-spawn"
-                                        | HirThreadScopeSpawn _ -> "thread-scope-spawn"
+                                        | HirStructuredChildStart _ -> "structured-child-start"
 
                                     let failure =
                                         function
@@ -4873,6 +4897,13 @@ module Projection =
                                                         (string operation
                                                          :: (plan.Orders |> List.map AtomicSemantics.encodeOrder))
                                                         children))
+                                        | HirStructuredCallbackScope(target, operands) ->
+                                            functionKey target
+                                            |> Result.bind (fun targetKey ->
+                                                expressions operands
+                                                |> Result.bind (
+                                                    typed' "structured-callback-scope" [ targetKey ] [] [] []
+                                                ))
                                         | HirClosedThunk(target, captures, resultType, failureType) ->
                                             functionKey target
                                             |> Result.bind (fun targetKey ->
@@ -5118,8 +5149,7 @@ module Projection =
                                                             []
                                                             []
                                                             [ child ])))
-                                        | HirUnary((HirThreadSpawn target as operation), child)
-                                        | HirUnary((HirThreadJoin target as operation), child) ->
+                                        | HirUnary((HirRetainedCallbackFinish target as operation), child) ->
                                             functionKey target
                                             |> Result.bind (fun target ->
                                                 expression child
@@ -5155,12 +5185,19 @@ module Projection =
                                                 |> Result.bind (
                                                     typed' "binary.runtime-scope-spawn" [ target ] [] [] []
                                                 ))
-                                        | HirBinary(left, HirThreadScopeSpawn target, right) ->
+                                        | HirBinary(left, HirRetainedCallbackStart target, right) ->
                                             functionKey target
                                             |> Result.bind (fun target ->
                                                 expressions [ left; right ]
                                                 |> Result.bind (
-                                                    typed' "binary.thread-scope-spawn" [ target ] [] [] []
+                                                    typed' "binary.retained-callback-start" [ target ] [] [] []
+                                                ))
+                                        | HirBinary(left, HirStructuredChildStart target, right) ->
+                                            functionKey target
+                                            |> Result.bind (fun target ->
+                                                expressions [ left; right ]
+                                                |> Result.bind (
+                                                    typed' "binary.structured-child-start" [ target ] [] [] []
                                                 ))
                                         | HirBinary(left,
                                                     (HirSpanFromRaw evidence | HirMutableSpanFromRaw evidence as operation),
@@ -5694,9 +5731,8 @@ module Projection =
                                                 definition
                                                 body
                                                 (match template.Function.ConcurrencyPrimitive with
-                                                 | Some NativeThreadSpawn
-                                                 | Some NativeThreadJoin
-                                                 | Some NativeThreadScopeSpawn -> nativeThreadRuntimeClosure
+                                                 | Some RetainedCallbackStart
+                                                 | Some RetainedCallbackFinish -> nativeThreadRuntimeClosure
                                                  | _ -> [])
                                                 relationInputs
                                                 cohort
@@ -8587,17 +8623,29 @@ module Projection =
             |> List.exists (fun target ->
                 let symbols = target.AsyncAbis |> List.map fst
 
+                let validAnchor (symbol: string) =
+                    [ "__buk_async_abi_"; "__buk_native_thread_abi_" ]
+                    |> List.tryFind symbol.StartsWith
+                    |> Option.exists (fun prefix ->
+                        symbol.Length = prefix.Length + 64
+                        && symbol.Substring(prefix.Length)
+                           |> Seq.forall (fun value -> Uri.IsHexDigit value && not (Char.IsUpper value)))
+
+                let asyncAnchors =
+                    target.AsyncAbiAnchors
+                    |> List.filter (_.StartsWith("__buk_async_abi_", StringComparison.Ordinal))
+
+                let nativeThreadAnchors =
+                    target.AsyncAbiAnchors
+                    |> List.filter (_.StartsWith("__buk_native_thread_abi_", StringComparison.Ordinal))
+
                 Set.ofList symbols <> asyncSymbols
                 || List.distinct symbols |> List.length <> symbols.Length
-                || target.AsyncAbiAnchors.IsEmpty
+                || asyncAnchors.Length <> 1
+                || nativeThreadAnchors.Length > 1
                 || target.AsyncAbiAnchors.Length
                    <> (target.AsyncAbiAnchors |> List.distinct |> List.length)
-                || target.AsyncAbiAnchors
-                   |> List.exists (fun symbol ->
-                       symbol.Length <> 80
-                       || not (symbol.StartsWith("__buk_async_abi_", StringComparison.Ordinal))
-                       || symbol.Substring(16)
-                          |> Seq.exists (fun value -> not (Uri.IsHexDigit value) || Char.IsUpper value))
+                || target.AsyncAbiAnchors |> List.exists (validAnchor >> not)
                 || target.AsyncAbis
                    |> List.exists (fun (_, digest) ->
                        digest.Length <> 64
@@ -10474,20 +10522,26 @@ module Projection =
                                         )
                                     )))
                     | _ -> Error(VerificationFailed "BKI229 malformed generic HIR atomic operation")
-                | ("unary.thread-spawn" | "unary.thread-join" as kind), [ targetKey ], [], [], [], [ child ] ->
+                | "structured-callback-scope", [ targetKey ], [], [], [], operands ->
+                    required resolveFunction "structured callback scope primitive" targetKey
+                    |> Result.bind (fun target ->
+                        operands
+                        |> List.map expression
+                        |> collect
+                        |> Result.bind (fun operands -> finish (HirStructuredCallbackScope(target, operands))))
+                | "unary.retained-callback-finish", [ targetKey ], [], [], [], [ child ] ->
                     required resolveFunction "thread primitive" targetKey
                     |> Result.bind (fun target ->
                         expression child
-                        |> Result.bind (fun child ->
-                            finish (
-                                HirUnary(
-                                    (if kind = "unary.thread-spawn" then
-                                         HirThreadSpawn target
-                                     else
-                                         HirThreadJoin target),
-                                    child
-                                )
-                            )))
+                        |> Result.bind (fun child -> finish (HirUnary(HirRetainedCallbackFinish target, child))))
+                | "binary.retained-callback-start", [ targetKey ], [], [], [], [ storage; child ] ->
+                    required resolveFunction "retained callback primitive" targetKey
+                    |> Result.bind (fun target ->
+                        expression storage
+                        |> Result.bind (fun storage ->
+                            expression child
+                            |> Result.bind (fun child ->
+                                finish (HirBinary(storage, HirRetainedCallbackStart target, child)))))
                 | ("unary.view-from-raw" | "unary.mut-view-from-raw" as kind),
                   [],
                   [ start; length ],
@@ -10523,13 +10577,14 @@ module Projection =
                         |> Result.bind (fun left ->
                             expression right
                             |> Result.bind (fun right -> finish (HirBinary(left, HirScopeSpawn target, right)))))
-                | "binary.thread-scope-spawn", [ targetKey ], [], [], [], [ left; right ] ->
-                    required resolveFunction "thread primitive" targetKey
+                | "binary.structured-child-start", [ targetKey ], [], [], [], [ left; right ] ->
+                    required resolveFunction "structured child start primitive" targetKey
                     |> Result.bind (fun target ->
                         expression left
                         |> Result.bind (fun left ->
                             expression right
-                            |> Result.bind (fun right -> finish (HirBinary(left, HirThreadScopeSpawn target, right)))))
+                            |> Result.bind (fun right ->
+                                finish (HirBinary(left, HirStructuredChildStart target, right)))))
                 | ("binary.span-from-raw" | "binary.mutable-span-from-raw" as kind),
                   [],
                   [ start; length ],

@@ -68,8 +68,7 @@ type HirUnaryOperator =
     | HirSmallListIntoIter
     | HirSmallListAsSpan
     | HirSmallListAsMutableSpan
-    | HirThreadSpawn of FunctionId
-    | HirThreadJoin of FunctionId
+    | HirRetainedCallbackFinish of FunctionId
 
 type HirFailureConversion =
     | HirFailureIdentity
@@ -109,8 +108,9 @@ type HirBinaryOperator =
     | HirListAddReserved
     | HirSmallListRemove
     | HirSmallListDrain
+    | HirRetainedCallbackStart of FunctionId
     | HirScopeSpawn of FunctionId
-    | HirThreadScopeSpawn of FunctionId
+    | HirStructuredChildStart of FunctionId
 
 type HirPattern =
     | HirWildcard
@@ -158,6 +158,7 @@ and HirExpressionKind =
     | HirUnary of HirUnaryOperator * HirExpression
     | HirBinary of HirExpression * HirBinaryOperator * HirExpression
     | HirAtomicOperation of AtomicOperation * AtomicSemanticPlan * HirExpression list
+    | HirStructuredCallbackScope of FunctionId * HirExpression list
     | HirProduct of TypeId * (FieldId * HirExpression) list
     | HirFixedArray of HirExpression list
     | HirFixedArrayRepeat of HirExpression * uint64
@@ -1104,10 +1105,12 @@ module Hir =
             | BoundUnary(BoundSmallListAsSpan, operand) -> HirUnary(HirSmallListAsSpan, lowerExpression operand)
             | BoundUnary(BoundSmallListAsMutableSpan, operand) ->
                 HirUnary(HirSmallListAsMutableSpan, lowerExpression operand)
-            | BoundUnary(BoundThreadSpawn target, operand) -> HirUnary(HirThreadSpawn target, lowerExpression operand)
-            | BoundUnary(BoundThreadJoin target, operand) -> HirUnary(HirThreadJoin target, lowerExpression operand)
+            | BoundUnary(BoundRetainedCallbackFinish target, operand) ->
+                HirUnary(HirRetainedCallbackFinish target, lowerExpression operand)
             | BoundAtomicOperation(operation, plan, operands) ->
                 HirAtomicOperation(operation, plan, operands |> List.map lowerExpression)
+            | BoundStructuredCallbackScope(target, operands) ->
+                HirStructuredCallbackScope(target, operands |> List.map lowerExpression)
             | BoundBinary(left, operation, right) ->
                 let operation =
                     match operation with
@@ -1140,8 +1143,9 @@ module Hir =
                     | BoundListAddReserved -> HirListAddReserved
                     | BoundSmallListRemove -> HirSmallListRemove
                     | BoundSmallListDrain -> HirSmallListDrain
+                    | BoundRetainedCallbackStart target -> HirRetainedCallbackStart target
                     | BoundScopeSpawn target -> HirScopeSpawn target
-                    | BoundThreadScopeSpawn target -> HirThreadScopeSpawn target
+                    | BoundStructuredChildStart target -> HirStructuredChildStart target
 
                 HirBinary(lowerExpression left, operation, lowerExpression right)
             | BoundProduct(typeId, fields) ->
@@ -1647,6 +1651,7 @@ module Hir =
             | HirUnary(_, nested)
             | HirField(nested, _)
             | HirAwait(_, nested) -> expression nested
+            | HirStructuredCallbackScope(_, arguments) -> many arguments
             | HirCall(_, _, _, values)
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, _, _, values, _)
@@ -1906,20 +1911,27 @@ module Hir =
                     && (body.Parameters |> List.map _.Mode) = [ Take ]
                     && body.ResultType = builtins.Unit
                     && body.FailureType.IsNone
-                | Some NativeThreadSpawn ->
+                | Some RetainedCallbackStart ->
                     direct
                     && body.OwnerTypeId.IsSome
                     && not body.HasReceiver
                     && not body.IsCleanup
-                    && (body.Parameters |> List.map _.Mode) = [ Take ]
-                | Some NativeThreadJoin ->
+                    && (body.Parameters |> List.map _.Mode) = [ Take; Look ]
+                | Some RetainedCallbackFinish ->
                     direct
                     && body.OwnerTypeId.IsSome
                     && body.HasReceiver
                     && (body.Parameters |> List.map _.Mode) = [ Take ]
                     && (not body.IsCleanup
                         || (body.ResultType = builtins.Unit && body.FailureType.IsNone))
-                | Some NativeThreadScopeSpawn ->
+                | Some StructuredCallbackScope ->
+                    direct
+                    && primitiveTemplateIds.Contains body.FunctionId
+                    && body.OwnerTypeId.IsNone
+                    && not body.HasReceiver
+                    && not body.IsCleanup
+                    && (body.Parameters |> List.map _.Mode) = [ Look; Take; Take; Look ]
+                | Some StructuredChildStart ->
                     direct
                     && body.OwnerTypeId.IsSome
                     && body.HasReceiver
@@ -1929,18 +1941,23 @@ module Hir =
 
             let importedShape (function': HirImportedFunction) =
                 match function'.ConcurrencyPrimitive with
-                | Some NativeThreadSpawn ->
+                | Some RetainedCallbackStart ->
                     function'.OwnerTypeId.IsSome
                     && not function'.HasReceiver
                     && not function'.IsCleanup
-                    && function'.ParameterModes = [ Take ]
-                | Some NativeThreadJoin ->
+                    && function'.ParameterModes = [ Take; Look ]
+                | Some RetainedCallbackFinish ->
                     function'.OwnerTypeId.IsSome
                     && function'.HasReceiver
                     && function'.ParameterModes = [ Take ]
                     && (not function'.IsCleanup
                         || (function'.ResultType = builtins.Unit && function'.FailureType.IsNone))
-                | Some NativeThreadScopeSpawn ->
+                | Some StructuredCallbackScope ->
+                    function'.OwnerTypeId.IsNone
+                    && not function'.HasReceiver
+                    && not function'.IsCleanup
+                    && function'.ParameterModes = [ Look; Take; Take; Look ]
+                | Some StructuredChildStart ->
                     function'.OwnerTypeId.IsSome
                     && function'.HasReceiver
                     && not function'.IsCleanup
@@ -1955,7 +1972,7 @@ module Hir =
             let bodyShape (body: HirBody) =
                 match body.RuntimeLinkRole with
                 | None -> true
-                | Some NativeThreadStartSupport ->
+                | Some ForeignThreadStartSupport ->
                     body.CompilerPrimitive.IsNone
                     && body.ConcurrencyPrimitive.IsNone
                     && not (primitiveTemplateIds.Contains body.FunctionId)
@@ -1967,7 +1984,7 @@ module Hir =
                     && body.FailureType.IsNone
                     && (body.Parameters |> List.map _.Mode) = [ Look; Look ]
                     && not (cExports.ContainsKey body.FunctionId)
-                | Some NativeThreadJoinSupport ->
+                | Some ForeignThreadJoinSupport ->
                     body.CompilerPrimitive.IsNone
                     && body.ConcurrencyPrimitive.IsNone
                     && not (primitiveTemplateIds.Contains body.FunctionId)
@@ -1984,7 +2001,7 @@ module Hir =
             let importedShape (function': HirImportedFunction) =
                 match function'.RuntimeLinkRole with
                 | None -> true
-                | Some NativeThreadStartSupport ->
+                | Some ForeignThreadStartSupport ->
                     function'.Ffi.IsNone
                     && function'.ConcurrencyPrimitive.IsNone
                     && function'.OwnerTypeId.IsNone
@@ -1993,7 +2010,7 @@ module Hir =
                     && function'.Execution = Direct
                     && function'.FailureType.IsNone
                     && function'.ParameterModes = [ Look; Look ]
-                | Some NativeThreadJoinSupport ->
+                | Some ForeignThreadJoinSupport ->
                     function'.Ffi.IsNone
                     && function'.ConcurrencyPrimitive.IsNone
                     && function'.OwnerTypeId.IsNone
@@ -2936,6 +2953,7 @@ module Hir =
                     | HirBoxCreate(_, _, values)
                     | HirInterfaceCall(_, _, _, _, _, values, _)
                     | HirAtomicOperation(_, _, values)
+                    | HirStructuredCallbackScope(_, values)
                     | HirSumCase(_, _, values) -> values |> List.exists changesExpression
                     | HirCallableCall(callable, _, _, values) ->
                         changesExpression callable || (values |> List.exists changesExpression)
@@ -3030,6 +3048,7 @@ module Hir =
                     | HirAwait(_, value) -> outcome value
                     | HirBinary(left, _, right) -> strict [ left; right ]
                     | HirAtomicOperation(_, _, values) -> strict values
+                    | HirStructuredCallbackScope(_, values) -> strict values
                     | HirProduct(_, fields) -> fields |> List.map snd |> strict
                     | HirFixedArray values -> strict values
                     | HirFixedArrayRepeat(value, _) -> outcome value
@@ -5459,7 +5478,7 @@ module Hir =
                         | HirClosedThunk(_, captures, _, _) -> captures |> List.forall (snd >> expressionSafe)
                         | HirUnary((HirListDischargeRemaining | HirSmallListDischargeRemaining | HirSharedRelease | HirWeakRelease),
                                    _) -> false
-                        | HirUnary(HirThreadJoin _, _) -> false
+                        | HirUnary(HirRetainedCallbackFinish _, _) -> false
                         | HirBoxCreate(_, _, arguments)
                         | HirSumCase(_, _, arguments)
                         | HirFixedArray arguments -> many arguments
@@ -5576,12 +5595,14 @@ module Hir =
                             |> Option.defaultValue EffectFacts.unknown
 
                         EffectFacts.join (nested (callable :: arguments)) contract
-                    | HirUnary(HirThreadSpawn _, value) ->
-                        EffectFacts.join (expressionFacts value) (thread BlockingPolicy.NonBlocking)
-                    | HirUnary(HirThreadJoin _, value) ->
+                    | HirBinary(storage, HirRetainedCallbackStart _, value) ->
+                        EffectFacts.join (nested [ storage; value ]) (thread BlockingPolicy.NonBlocking)
+                    | HirUnary(HirRetainedCallbackFinish _, value) ->
                         EffectFacts.join (expressionFacts value) (thread BlockingPolicy.Blocking)
-                    | HirBinary(left, HirThreadScopeSpawn _, right) ->
-                        EffectFacts.join (nested [ left; right ]) (thread BlockingPolicy.Blocking)
+                    | HirBinary(left, HirStructuredChildStart _, right) ->
+                        EffectFacts.join (nested [ left; right ]) (thread BlockingPolicy.NonBlocking)
+                    | HirStructuredCallbackScope(_, arguments) ->
+                        EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
                     | HirAtomicOperation(_, _, arguments) ->
                         EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
                     | HirUnary((HirListDischargeRemaining | HirSmallListDischargeRemaining | HirSharedRelease | HirWeakRelease),
@@ -5893,6 +5914,24 @@ module Hir =
                     |> List.fold
                         (fun (dispositions, dependencies) _ -> Set.add Returned dispositions, dependencies)
                         (many values)
+                | HirStructuredCallbackScope(_, values) ->
+                    let dispositions, dependencies = many values
+
+                    values
+                    |> List.indexed
+                    |> List.choose (fun (index, value) ->
+                        match value.Kind with
+                        | HirPass(_, Take, true, _, { Kind = HirLocal local })
+                        | HirTransfer(true, _, { Kind = HirLocal local }) -> Some(index, local)
+                        | _ -> None)
+                    |> List.filter (snd >> (=) parameterLocal)
+                    |> List.fold
+                        (fun (dispositions, dependencies) (index, _) ->
+                            match index with
+                            | 1 -> Set.add (EnvironmentDischarged parameter.Type) dispositions, dependencies
+                            | 2 -> Set.add (Invoked parameter.Type) dispositions, dependencies
+                            | _ -> dispositions, dependencies)
+                        (dispositions, dependencies)
                 | HirFail(_, nested, _, HirPropagate _) -> analyzeExpression true nested
                 | HirFail(_, nested, _, HirCapture) -> analyzeExpression false nested
                 | HirTransfer(_, _, nested)
@@ -7251,6 +7290,7 @@ module Hir =
                 | HirCall(_, _, _, values)
                 | HirBoxCreate(_, _, values)
                 | HirInterfaceCall(_, _, _, _, _, values, _)
+                | HirStructuredCallbackScope(_, values)
                 | HirSumCase(_, _, values) -> many values
                 | HirBinary(left, _, right) -> containsTransfer left || containsTransfer right
                 | HirProduct(_, fields) -> fields |> List.exists (snd >> containsTransfer)
@@ -7277,6 +7317,7 @@ module Hir =
                 | HirCatch _
                 | HirAttempt _
                 | HirTryResult _ -> true
+                | HirStructuredCallbackScope _ -> true
                 | HirBinary(_, (HirDivide | HirRemainder | HirMutableSpanSplitAt), _) -> true
                 | HirTransfer(_, _, nested)
                 | HirOpaquePack(_, nested)
@@ -7330,11 +7371,22 @@ module Hir =
             | HirCall(_, _, _, values)
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, _, _, values, _) -> ordered values && all false values
+            | HirStructuredCallbackScope(_, [ capacity; body; discharge; storage ]) ->
+                ordered [ capacity; body; discharge; storage ]
+                && validTransferExpression cleanupOwner false capacity
+                && (match body.Kind with
+                    | HirTransfer(true, None, { Kind = HirLocal _ }) -> true
+                    | _ -> validTransferExpression cleanupOwner true body)
+                && (match discharge.Kind with
+                    | HirTransfer(true, None, { Kind = HirLocal _ }) -> true
+                    | _ -> validTransferExpression cleanupOwner true discharge)
+                && validTransferExpression cleanupOwner false storage
+            | HirStructuredCallbackScope _ -> false
             | HirSumCase(_, _, values) -> ordered values && all true values
             | HirClosedThunk(_, captures, _, _) ->
                 let values = captures |> List.map snd
                 ordered values && all true values
-            | HirUnary((HirListIntoIter | HirListDischargeRemaining | HirSmallListIntoIter | HirSmallListDischargeRemaining | HirSharedRelease | HirWeakRelease | HirThreadSpawn _ | HirThreadJoin _),
+            | HirUnary((HirListIntoIter | HirListDischargeRemaining | HirSmallListIntoIter | HirSmallListDischargeRemaining | HirSharedRelease | HirWeakRelease | HirRetainedCallbackFinish _),
                        value) -> validTransferExpression cleanupOwner true value
             | HirBinary(left, HirFixedArrayIntoIter, right) ->
                 validTransferExpression cleanupOwner true left
@@ -7342,7 +7394,10 @@ module Hir =
             | HirBinary(left, HirMutableSpanSplitAt, right) ->
                 validTransferExpression cleanupOwner true left
                 && validTransferExpression cleanupOwner false right
-            | HirBinary(left, (HirScopeSpawn _ | HirThreadScopeSpawn _), right) ->
+            | HirBinary(left, HirRetainedCallbackStart _, right) ->
+                validTransferExpression cleanupOwner false left
+                && validTransferExpression cleanupOwner true right
+            | HirBinary(left, (HirScopeSpawn _ | HirStructuredChildStart _), right) ->
                 validTransferExpression cleanupOwner false left
                 && validTransferExpression cleanupOwner true right
             | HirTransfer(_, _, value)
@@ -8656,27 +8711,37 @@ module Hir =
                         ->
                         verifyExpression locals operand
                     | _ -> Error "HIR058 invalid SmallList span construction"
-                | HirUnary(HirThreadSpawn primitiveTarget, operand) ->
+                | HirBinary(storage, HirRetainedCallbackStart primitiveTarget, operand) ->
                     let validSpawn =
                         hasConcurrencySignature
                             primitiveTarget
-                            NativeThreadSpawn
-                            [ Take ]
-                            [ operand.Type ]
+                            RetainedCallbackStart
+                            [ Take; Look ]
+                            [ operand.Type; storage.Type ]
                             expression.Type
                             None
 
                     match operand.Kind with
-                    | HirTransfer(true, _, { Kind = HirLocal _ }) when validSpawn -> verifyExpression locals operand
+                    | HirTransfer(true, _, { Kind = HirLocal _ }) when
+                        validSpawn && isAllocatorImplementation Set.empty storage.Type
+                        ->
+                        verifyExpression locals storage
+                        |> Result.bind (fun () -> verifyExpression locals operand)
                     | HirClosedThunk(target, captures, resultType, failureType) when
                         validSpawn
+                        && isAllocatorImplementation Set.empty storage.Type
                         && sendable Set.empty resultType
                         && (failureType |> Option.forall (sendable Set.empty))
                         && (Map.tryFind operand.Type typeDefinitions
-                            |> Option.exists (fun environment ->
-                                environment.Fields
-                                |> List.map (fun field -> field.FieldId, field.Type)
-                                |> (=) (captures |> List.map (fun (field, capture) -> field, capture.Type))))
+                            |> Option.exists (fun callable ->
+                                match callable.Kind with
+                                | HirCallable contract ->
+                                    contract.Invocation = Take
+                                    && contract.ParameterModes.IsEmpty
+                                    && contract.ParameterTypes.IsEmpty
+                                    && contract.ResultType = resultType
+                                    && contract.FailureType = Some(failureType |> Option.defaultValue builtins.Unit)
+                                | _ -> false))
                         && (captures
                             |> List.forall (fun (_, capture) ->
                                 match capture.Kind with
@@ -8689,20 +8754,22 @@ module Hir =
                                 && result = resultType
                                 && failure = failureType))
                         ->
-                        captures
-                        |> List.mapi (fun index (_, capture) ->
-                            match capture.Kind with
-                            | HirPass(parameterIndex, Take, true, _, passed) when parameterIndex = index ->
-                                verifyPassed Take capture.Type passed
-                            | _ -> Error "HIR078 invalid Thread.Spawn capture")
-                        |> List.tryFind Result.isError
-                        |> Option.defaultValue (Ok())
+                        verifyExpression locals storage
+                        |> Result.bind (fun () ->
+                            captures
+                            |> List.mapi (fun index (_, capture) ->
+                                match capture.Kind with
+                                | HirPass(parameterIndex, Take, true, _, passed) when parameterIndex = index ->
+                                    verifyPassed Take capture.Type passed
+                                | _ -> Error "HIR078 invalid Thread.Spawn capture")
+                            |> List.tryFind Result.isError
+                            |> Option.defaultValue (Ok()))
                     | _ -> Error "HIR078 invalid Thread.Spawn"
-                | HirUnary(HirThreadJoin primitiveTarget, operand) ->
+                | HirUnary(HirRetainedCallbackFinish primitiveTarget, operand) ->
                     if
                         hasConcurrencySignature
                             primitiveTarget
-                            NativeThreadJoin
+                            RetainedCallbackFinish
                             [ Take ]
                             [ operand.Type ]
                             expression.Type
@@ -8715,46 +8782,111 @@ module Hir =
                         verifyExpression locals operand
                     else
                         Error "HIR078 invalid ThreadHandle.Join"
-                | HirBinary(left, (HirScopeSpawn _ | HirThreadScopeSpawn _ as operation), right) ->
-                    let validRuntimeScope =
-                        match operation with
-                        | HirScopeSpawn primitiveTarget ->
-                            hasConcurrencySignature
-                                primitiveTarget
-                                RuntimeScopeSpawn
-                                [ Change; Take ]
-                                [ left.Type; right.Type ]
-                                expression.Type
-                                None
-                        | _ -> false
-
-                    let validThreadScope =
-                        match operation with
-                        | HirThreadScopeSpawn primitiveTarget ->
-                            hasConcurrencySignature
-                                primitiveTarget
-                                NativeThreadScopeSpawn
-                                [ Change; Take ]
-                                [ left.Type; right.Type ]
-                                expression.Type
-                                None
+                | HirBinary(left, HirStructuredChildStart primitiveTarget, right) ->
+                    let validPrimitive =
+                        match
+                            Map.tryFind primitiveTarget concurrencyPrimitiveRows,
+                            Map.tryFind primitiveTarget callSignatures
+                        with
+                        | Some StructuredChildStart, Some([ Change; Take ], [ scopeType; workType ], resultType, None) ->
+                            scopeType = left.Type
+                            && resultType = expression.Type
+                            && (match Map.tryFind workType typeDefinitions with
+                                | Some { Kind = HirCallable contract } ->
+                                    contract.Scoped
+                                    && contract.Invocation = Take
+                                    && contract.ParameterModes.IsEmpty
+                                    && contract.ParameterTypes.IsEmpty
+                                    && contract.ResultType = builtins.Unit
+                                    && (match right.Kind with
+                                        | HirClosedThunk(_, _, actualResult, actualFailure) ->
+                                            actualResult = contract.ResultType && actualFailure = contract.FailureType
+                                        | _ -> right.Type = workType)
+                                | _ -> false)
                         | _ -> false
 
                     match Map.tryFind left.Type applications, Map.tryFind expression.Type applications, right.Kind with
                     | Some scope, Some spawn, HirTransfer(true, _, { Kind = HirLocal _ }) when
-                        validThreadScope
+                        validPrimitive
                         && scope.Arguments.Length = 1
-                        && spawn.Arguments.Length >= 2
+                        && spawn.Arguments = scope.Arguments
                         && mutablePlace left
+                        && (Map.tryFind right.Type typeDefinitions
+                            |> Option.exists (fun definition ->
+                                match definition.Kind with
+                                | HirCallable contract ->
+                                    contract.Scoped
+                                    && contract.Invocation = Take
+                                    && contract.ParameterModes.IsEmpty
+                                    && contract.ParameterTypes.IsEmpty
+                                    && contract.ResultType = builtins.Unit
+                                    && contract.FailureType = Some scope.Arguments.Head
+                                | _ -> false))
                         ->
                         verifyExpression locals left
                         |> Result.bind (fun () -> verifyExpression locals right)
+                    | Some scope, Some spawn, HirClosedThunk(target, captures, resultType, failureType) when
+                        validPrimitive
+                        && scope.Arguments.Length = 1
+                        && spawn.Arguments = scope.Arguments
+                        && resultType = builtins.Unit
+                        && failureType = Some scope.Arguments.Head
+                        && sendable Set.empty scope.Arguments.Head
+                        && mutablePlace left
+                        && (Map.tryFind right.Type typeDefinitions
+                            |> Option.exists (fun definition ->
+                                match definition.Kind with
+                                | HirCallable contract ->
+                                    contract.Scoped
+                                    && contract.Invocation = Take
+                                    && contract.ParameterModes.IsEmpty
+                                    && contract.ParameterTypes.IsEmpty
+                                    && contract.ResultType = builtins.Unit
+                                    && contract.FailureType = failureType
+                                | _ -> false))
+                        && (Map.tryFind target callSignatures
+                            |> Option.exists (fun (modes, types, result, failure) ->
+                                modes = (captures
+                                         |> List.map (fun (_, capture) ->
+                                             match capture.Kind with
+                                             | HirPass(_, mode, _, _, _) -> mode
+                                             | _ -> Look))
+                                && types = (captures |> List.map (fun (_, capture) -> capture.Type))
+                                && result = resultType
+                                && failure = failureType))
+                        ->
+                        verifyExpression locals left
+                        |> Result.bind (fun () ->
+                            captures
+                            |> List.mapi (fun index (_, capture) ->
+                                match capture.Kind with
+                                | HirPass(parameterIndex, mode, retires, _, passed) when
+                                    parameterIndex = index
+                                    && (mode = Take || not retires)
+                                    && (mode <> Change || mutablePlaceOrScopedCallable passed)
+                                    ->
+                                    verifyPassed mode capture.Type passed
+                                | _ -> Error "HIR058 invalid structured child capture")
+                            |> List.tryFind Result.isError
+                            |> Option.defaultValue (Ok()))
+                    | _ -> Error "HIR058 invalid structured child start"
+                | HirBinary(left, HirScopeSpawn primitiveTarget, right) ->
+                    let validRuntimeScope =
+                        hasConcurrencySignature
+                            primitiveTarget
+                            RuntimeScopeSpawn
+                            [ Change; Take ]
+                            [ left.Type; right.Type ]
+                            expression.Type
+                            None
+
+                    match Map.tryFind left.Type applications, Map.tryFind expression.Type applications, right.Kind with
                     | Some scope, Some spawn, HirClosedThunk(target, captures, resultType, failureType) when
                         scope.Arguments.Length = 1
                         && spawn.Arguments = [ resultType; scope.Arguments.Head; right.Type ]
                         && sendable Set.empty resultType
                         && (failureType |> Option.forall (sendable Set.empty))
-                        && (validRuntimeScope || validThreadScope)
+                        && validRuntimeScope
                         && (Map.tryFind right.Type typeDefinitions
                             |> Option.exists (fun definition ->
                                 match definition.Kind with
@@ -9271,6 +9403,33 @@ module Hir =
                         ->
                         verifyExpression locals value
                     | _ -> Error "HIR032 invalid try Result edge"
+                | HirStructuredCallbackScope(primitiveTarget, operands) ->
+                    let validPrimitive =
+                        hasConcurrencySignature
+                            primitiveTarget
+                            StructuredCallbackScope
+                            [ Look; Take; Take; Look ]
+                            (operands |> List.map _.Type)
+                            expression.Type
+                            (Some builtins.AllocError)
+
+                    match operands with
+                    | [ capacity; body; discharge; storage ] when
+                        validPrimitive
+                        && capacity.Type = builtins.USize
+                        && isAllocatorImplementation Set.empty storage.Type
+                        ->
+                        let verifyConsumed (operand: HirExpression) =
+                            match operand.Kind with
+                            | HirTransfer(true, None, ({ Kind = HirLocal _ } as local)) -> verifyExpression locals local
+                            | _ -> Error "HIR078 invalid structured callback owner transfer"
+
+                        [ verifyExpression locals capacity
+                          verifyConsumed body
+                          verifyConsumed discharge
+                          verifyExpression locals storage ]
+                        |> List.fold (fun state next -> state |> Result.bind (fun () -> next)) (Ok())
+                    | _ -> Error "HIR078 invalid structured callback scope"
                 | HirAtomicOperation(operation, plan, operands) ->
                     let verifyOperands () =
                         operands
@@ -10822,17 +10981,34 @@ module Hir =
 
             found
 
+        let scopedCarrier typeId =
+            Map.tryFind typeId typeDefinitions
+            |> Option.exists (fun definition ->
+                definition.MoveOnlyRoot && definition.MustDropRoot && definition.NoSuspendRoot)
+
+        let retainedCallbackBoundary (body: HirBody) =
+            match body.Statements with
+            | [ HirReturn(_, value, _) ] ->
+                match value.Kind with
+                | HirBinary(_, (HirRetainedCallbackStart _ | HirStructuredChildStart _), _) -> true
+                | _ -> false
+            | _ -> false
+
         let invalidScopedCallableEscape =
             (programTypes
              |> List.exists (fun definition ->
                  not (closureEnvironmentOwners.Contains definition.TypeId)
+                 && not (scopedCarrier definition.TypeId)
                  && (definition.Fields @ (definition.Cases |> List.collect _.Fields)
                      |> List.exists (_.Type >> containsScopedCallable))))
-            || (allBodies |> List.exists (_.ResultType >> containsScopedCallable))
+            || (allBodies
+                |> List.exists (fun body ->
+                    containsScopedCallable body.ResultType && not (retainedCallbackBoundary body)))
             || (program.FunctionApplications
                 |> List.exists (fun application ->
                     effectiveBody application.FunctionId
-                    |> Option.exists (_.ResultType >> containsScopedCallable)))
+                    |> Option.exists (fun body ->
+                        containsScopedCallable body.ResultType && not (retainedCallbackBoundary body))))
 
         let invalidTypeDefinition definition =
             let allFields = definition.Fields @ (definition.Cases |> List.collect _.Fields)
@@ -11656,6 +11832,7 @@ module Hir =
             match value.Kind with
             | HirFunctionAddress target -> [ target ]
             | HirCall(target, _, _, arguments) -> target :: many arguments
+            | HirStructuredCallbackScope(target, arguments) -> target :: many arguments
             | HirClosedThunk(target, captures, _, _) -> target :: (captures |> List.map snd |> many)
             | HirInterfaceCall(_, _, _, _, _, arguments, _)
             | HirAtomicOperation(_, _, arguments)
@@ -11669,10 +11846,11 @@ module Hir =
             | HirIs(nested, _, _, _)
             | HirAttempt(nested, _, _, _, _)
             | HirAwait(_, nested) -> expression nested
-            | HirUnary((HirThreadSpawn target | HirThreadJoin target), nested) -> target :: expression nested
+            | HirUnary(HirRetainedCallbackFinish target, nested) -> target :: expression nested
             | HirUnary(_, nested) -> expression nested
-            | HirBinary(left, (HirScopeSpawn target | HirThreadScopeSpawn target), right) ->
-                target :: many [ left; right ]
+            | HirBinary(left,
+                        (HirRetainedCallbackStart target | HirScopeSpawn target | HirStructuredChildStart target),
+                        right) -> target :: many [ left; right ]
             | HirBinary(left, _, right)
             | HirCatch(left, _, right, _) -> many [ left; right ]
             | HirProduct(_, fields) -> fields |> List.map snd |> many
@@ -12002,6 +12180,9 @@ module Hir =
             | HirAtomicOperation(operation, _, operands) ->
                 let rendered = operands |> List.map expression |> String.concat ", "
                 $"atomic.{operation} ({rendered})"
+            | HirStructuredCallbackScope(target, operands) ->
+                let rendered = operands |> List.map expression |> String.concat ", "
+                $"structured-callback-scope#{FunctionId.value target} ({rendered})"
             | HirTransfer(retires, disarm, value) ->
                 let marker = if retires then "!" else ""
 

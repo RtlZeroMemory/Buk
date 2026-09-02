@@ -761,7 +761,8 @@ type ProjectionCoreTests() =
       HostileTestId("PROJ-SUSPEND-FORGERY");
       HostileTestId("PROJ-TRUSTED-FORGERY");
       PrimitiveFamilyEvidence("suspend-execution", "projection-forgery-denial", "PROJ-SUSPEND-FORGERY");
-      PrimitiveFamilyEvidence("trusted-runtime-bridges", "projection-forgery-denial", "PROJ-TRUSTED-FORGERY")>]
+      PrimitiveFamilyEvidence("trusted-runtime-bridges", "projection-forgery-denial", "PROJ-TRUSTED-FORGERY");
+      PrimitiveFamilyEvidence("retained-foreign-callbacks", "projection-forgery-denial", "PROJ-TRUSTED-FORGERY")>]
     member _.``authenticated primitive contracts round-trip and generic mismatches fail closed``() =
         let input = ProjectionFixture.input ()
 
@@ -1006,9 +1007,9 @@ type ProjectionCoreTests() =
                   RwLockScopedReadAcquire
                   RwLockScopedWriteAcquire
                   LockGuardRelease
-                  NativeThreadSpawn
-                  NativeThreadJoin
-                  NativeThreadScopeSpawn ]
+                  RetainedCallbackStart
+                  RetainedCallbackFinish
+                  StructuredChildStart ]
 
             for index, primitive in bridgePrimitives |> List.indexed do
                 let mismatched = lockCapsule primitive
@@ -1089,7 +1090,7 @@ type ProjectionCoreTests() =
                 { definition with
                     CompilerPrimitive = Some SuspendExecution })
 
-            for index, role in [ NativeThreadStartSupport; NativeThreadJoinSupport ] |> List.indexed do
+            for index, role in [ ForeignThreadStartSupport; ForeignThreadJoinSupport ] |> List.indexed do
                 rejectAuthorityMismatch $"runtime-link-mismatch-{index}" (fun definition ->
                     { definition with
                         RuntimeLinkRole = Some role })
@@ -1143,7 +1144,7 @@ type ProjectionCoreTests() =
 
             rejectUndeclaredNestedAuthority "nested-runtime-link-role" (fun definition ->
                 { definition with
-                    RuntimeLinkRole = Some NativeThreadStartSupport })
+                    RuntimeLinkRole = Some ForeignThreadStartSupport })
 
             rejectUndeclaredNestedAuthority "nested-runtime-host-entry" (fun definition ->
                 { definition with
@@ -4178,7 +4179,7 @@ export func Main(): i32 { return 42; }
                                         Shape =
                                             FunctionDeclaration
                                                 { function' with
-                                                    ConcurrencyPrimitive = Some NativeThreadScopeSpawn
+                                                    ConcurrencyPrimitive = Some StructuredChildStart
                                                     Accesses = [] } }
                                 | _ -> failwith "expected Primitive function contract"
                             else
@@ -4746,6 +4747,7 @@ export func Main(): i32 { return 42; }
                 Assert.NotEqual(0, link.ExitCode)
 
             let staleAnchor = "__buk_async_abi_" + String.replicate 64 "f"
+            let forgedNativeThreadAnchor = "__buk_native_thread_abi_" + String.replicate 64 "f"
 
             let staleConsumer =
                 Abi.plan host consumer.Mir
@@ -4765,6 +4767,13 @@ export func Main(): i32 { return 42; }
 
             linkFails "stale-projection-new-object" staleConsumer.ObjectBytes producerArtifact.ObjectBytes
             linkFails "new-projection-stale-object" consumer.Artifact.ObjectBytes staleProvider.ObjectBytes
+
+            let forgedNativeThreadConsumer =
+                Abi.plan host consumer.Mir
+                |> Result.bind (Backend.emitObjectWithAsyncAbiAnchors [ forgedNativeThreadAnchor ])
+                |> ProjectionFixture.get
+
+            linkFails "forged-native-thread-abi" forgedNativeThreadConsumer.ObjectBytes producerArtifact.ObjectBytes
 
             linkAndRun "consumer" consumer.Artifact.ObjectBytes 41
             linkAndRun "address" addressConsumer.Artifact.ObjectBytes 41

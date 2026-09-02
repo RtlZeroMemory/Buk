@@ -470,15 +470,15 @@ module Abi =
                 let value = pending.Pop()
 
                 match value.Kind with
-                | MirUnary(MirThreadSpawn _, ({ Kind = MirClosedThunk(_, _, resultType, failureType, _) } as work)) ->
-                    found.Add(NativeSpawnUse(value.Type, work.Type, resultType, failureType))
-                | MirUnary(MirThreadSpawn _, _) -> found.Add InvalidNativeThreadUse
-                | MirUnary(MirThreadJoin _, handle) -> found.Add(NativeJoinUse(handle.Type, value.Type, cleanupJoin))
-                | MirBinary(scope,
-                            MirThreadScopeSpawn _,
+                | MirBinary(_,
+                            MirRetainedCallbackStart _,
                             ({ Kind = MirClosedThunk(_, _, resultType, failureType, _) } as work)) ->
-                    found.Add(NativeScopeSpawnUse(scope.Type, value.Type, work.Type, resultType, failureType))
-                | MirBinary(_, MirThreadScopeSpawn _, _) -> found.Add InvalidNativeThreadUse
+                    found.Add(NativeSpawnUse(value.Type, work.Type, resultType, failureType))
+                | MirBinary(_, MirRetainedCallbackStart _, _) -> found.Add InvalidNativeThreadUse
+                | MirUnary(MirRetainedCallbackFinish _, handle) ->
+                    found.Add(NativeJoinUse(handle.Type, value.Type, cleanupJoin))
+                | MirStructuredCallbackScope _
+                | MirBinary(_, MirStructuredChildStart _, _) -> found.Add NativeStructuredUse
                 | _ -> ()
 
                 Pipeline.valueChildren value |> List.iter pending.Push
@@ -491,7 +491,8 @@ module Abi =
         body.Functions
         |> List.collect (fun function' ->
             let cleanupJoin =
-                function'.IsCleanup && function'.ConcurrencyPrimitive = Some NativeThreadJoin
+                function'.IsCleanup
+                && function'.ConcurrencyPrimitive = Some RetainedCallbackFinish
 
             function'.Blocks
             |> List.collect (fun block ->
@@ -656,8 +657,8 @@ module Abi =
                         let nativeLinks =
                             runtimeLinks
                             |> List.filter (fun function' ->
-                                function'.Role = NativeThreadStartSupport
-                                || function'.Role = NativeThreadJoinSupport)
+                                function'.Role = ForeignThreadStartSupport
+                                || function'.Role = ForeignThreadJoinSupport)
 
                         let one (values: Set<TypeId>) =
                             values |> Set.toList |> List.tryExactlyOne
@@ -668,29 +669,19 @@ module Abi =
                                 | NativeSpawnUse _ -> true
                                 | _ -> false)
 
-                        let hasScopeUse =
-                            nativeUses
-                            |> List.exists (function
-                                | NativeScopeSpawnUse _ -> true
-                                | _ -> false)
-
-                        let required needed values =
-                            if needed then one values else Some builtins.Unit
-
                         match
-                            required hasSpawnUse threadTemplates.SpawnTypeTemplates,
+                            (if hasSpawnUse then
+                                 one threadTemplates.SpawnTypeTemplates
+                             else
+                                 Some builtins.Unit),
                             one threadTemplates.HandleTypeTemplates,
                             one threadTemplates.OutcomeTypeTemplates,
-                            required hasScopeUse threadTemplates.ScopeTypeTemplates,
-                            required hasScopeUse threadTemplates.ScopeSpawnTypeTemplates,
-                            exact NativeThreadStartSupport,
-                            exact NativeThreadJoinSupport
+                            exact ForeignThreadStartSupport,
+                            exact ForeignThreadJoinSupport
                         with
                         | Some spawnTypeTemplate,
                           Some handleTypeTemplate,
                           Some outcomeTypeTemplate,
-                          Some scopeTypeTemplate,
-                          Some scopeSpawnTypeTemplate,
                           Some start,
                           Some join when nativeLinks.Length = 2 ->
                             let common (function': RuntimeLinkFunction) =
@@ -723,6 +714,12 @@ module Abi =
                                     && application.Concrete)
                                 |> List.tryExactlyOne
 
+                            let representedAsI32 typeId =
+                                typeId = builtins.I32
+                                || (match Map.tryFind typeId definitions with
+                                    | Some { Kind = MirOpaque representation } -> representation = builtins.I32
+                                    | _ -> false)
+
                             let outcomePlan resultType failureType =
                                 match instantiation outcomeTypeTemplate [ resultType; failureType ] with
                                 | Some application ->
@@ -733,7 +730,7 @@ module Abi =
                                         | [ completedValue ], [ failedError ], [ panickedReport ] when
                                             completedValue.Type = resultType
                                             && failedError.Type = failureType
-                                            && panickedReport.Type = builtins.I32
+                                            && representedAsI32 panickedReport.Type
                                             ->
                                             Ok
                                                 { OutcomeType = application.TypeId
@@ -742,7 +739,8 @@ module Abi =
                                                   FailedCase = failed.CaseId
                                                   FailedErrorField = failedError.FieldId
                                                   PanickedCase = panicked.CaseId
-                                                  PanickedReportField = panickedReport.FieldId }
+                                                  PanickedReportField = panickedReport.FieldId
+                                                  PanickedReportType = panickedReport.Type }
                                         | _ -> Error "ABI016 invalid native Thread outcome cases"
                                     | _ -> Error "ABI016 invalid native Thread outcome contract"
                                 | None -> Error "ABI016 invalid native Thread outcome instantiation"
@@ -778,13 +776,20 @@ module Abi =
                             let spawnPlan nativeHandleType spawnType workType resultType failureType =
                                 let failureType = defaultArg failureType builtins.Unit
 
+                                let sameCallable left right =
+                                    left = right
+                                    || (match Map.tryFind left definitions, Map.tryFind right definitions with
+                                        | Some { Kind = MirCallable left }, Some { Kind = MirCallable right } ->
+                                            left = right
+                                        | _ -> false)
+
                                 match Map.tryFind spawnType applications, Map.tryFind spawnType definitions with
                                 | Some application,
                                   Some { Kind = MirUnion
                                          Cases = [ started; notStarted ] } when
                                     application.TemplateTypeId = spawnTypeTemplate
                                     && application.Concrete
-                                    && application.Arguments = [ resultType; failureType; workType ]
+                                    && application.Arguments = [ resultType; failureType ]
                                     ->
                                     match started.Fields, notStarted.Fields with
                                     | [ startedHandle ], [ notStartedFailure ] ->
@@ -796,70 +801,44 @@ module Abi =
                                           Some { Kind = MirStruct
                                                  Fields = [ failureWork; failureError ] } when
                                             failureApplication.Concrete
-                                            && failureApplication.Arguments = [ workType ]
-                                            && failureWork.Type = workType
-                                            && failureError.Type = builtins.I32
+                                            && failureApplication.Arguments = [ resultType; failureType ]
+                                            && sameCallable failureWork.Type workType
                                             ->
-                                            handlePlan nativeHandleType resultType failureType startedHandle.Type
-                                            |> Result.map (fun handle ->
-                                                { SpawnType = spawnType
-                                                  WorkType = workType
-                                                  StartedCase = started.CaseId
-                                                  StartedHandleField = startedHandle.FieldId
-                                                  NotStartedCase = notStarted.CaseId
-                                                  NotStartedFailureField = notStartedFailure.FieldId
-                                                  FailureType = notStartedFailure.Type
-                                                  FailureWorkField = failureWork.FieldId
-                                                  FailureErrorField = failureError.FieldId
-                                                  HandleType = startedHandle.Type },
-                                                handle)
+                                            match Map.tryFind failureError.Type definitions with
+                                            | Some { Kind = MirUnion
+                                                     Cases = [ allocation; platform ] } ->
+                                                match allocation.Fields, platform.Fields with
+                                                | [ allocationError ], [ platformError ] when
+                                                    allocationError.Type = builtins.AllocError
+                                                    && platformError.Type = builtins.I32
+                                                    ->
+                                                    handlePlan
+                                                        nativeHandleType
+                                                        resultType
+                                                        failureType
+                                                        startedHandle.Type
+                                                    |> Result.map (fun handle ->
+                                                        { SpawnType = spawnType
+                                                          WorkType = workType
+                                                          StartedCase = started.CaseId
+                                                          StartedHandleField = startedHandle.FieldId
+                                                          NotStartedCase = notStarted.CaseId
+                                                          NotStartedFailureField = notStartedFailure.FieldId
+                                                          FailureType = notStartedFailure.Type
+                                                          FailureWorkField = failureWork.FieldId
+                                                          FailureErrorField = failureError.FieldId
+                                                          StartErrorType = failureError.Type
+                                                          AllocationErrorCase = allocation.CaseId
+                                                          AllocationErrorField = allocationError.FieldId
+                                                          PlatformErrorCase = platform.CaseId
+                                                          PlatformErrorField = platformError.FieldId
+                                                          HandleType = startedHandle.Type },
+                                                        handle)
+                                                | _ -> Error "ABI016 invalid native Thread start-error cases"
+                                            | _ -> Error "ABI016 invalid native Thread start-error contract"
                                         | _ -> Error "ABI016 invalid native Thread start-failure contract"
                                     | _ -> Error "ABI016 invalid native Thread spawn cases"
                                 | _ -> Error "ABI016 invalid native Thread spawn contract"
-
-                            let scopeSpawnPlan nativeHandleType scopeType spawnType workType resultType failureType =
-                                let failureType = defaultArg failureType builtins.Unit
-
-                                match
-                                    Map.tryFind scopeType applications,
-                                    Map.tryFind scopeType definitions,
-                                    Map.tryFind spawnType applications,
-                                    Map.tryFind spawnType definitions
-                                with
-                                | Some scopeApplication,
-                                  Some { Kind = MirStruct
-                                         MoveOnlyRoot = true
-                                         MustDropRoot = true
-                                         Fields = [ _; capacityField; acceptedField ] },
-                                  Some application,
-                                  Some { Kind = MirUnion
-                                         Cases = [ started; capacity ] } when
-                                    scopeApplication.TemplateTypeId = scopeTypeTemplate
-                                    && scopeApplication.Arguments = [ failureType ]
-                                    && scopeApplication.Concrete
-                                    && application.TemplateTypeId = scopeSpawnTypeTemplate
-                                    && application.Concrete
-                                    && capacityField.Type = builtins.USize
-                                    && acceptedField.Type = builtins.USize
-                                    && application.Arguments = [ resultType; failureType; workType ]
-                                    ->
-                                    match started.Fields, capacity.Fields with
-                                    | [ startedHandle ], [ capacityWork ] when capacityWork.Type = workType ->
-                                        handlePlan nativeHandleType resultType failureType startedHandle.Type
-                                        |> Result.map (fun handle ->
-                                            { ScopeType = scopeType
-                                              ScopeCapacityField = capacityField.FieldId
-                                              ScopeAcceptedField = acceptedField.FieldId
-                                              SpawnType = spawnType
-                                              WorkType = workType
-                                              StartedCase = started.CaseId
-                                              StartedHandleField = startedHandle.FieldId
-                                              CapacityCase = capacity.CaseId
-                                              CapacityWorkField = capacityWork.FieldId
-                                              HandleType = startedHandle.Type },
-                                            handle)
-                                    | _ -> Error "ABI016 invalid native Thread scope-spawn cases"
-                                | _ -> Error "ABI016 invalid native Thread scope-spawn contract"
 
                             let addExact key value values =
                                 match Map.tryFind key values with
@@ -872,7 +851,7 @@ module Abi =
                                 |> List.fold
                                     (fun state use' ->
                                         state
-                                        |> Result.bind (fun (handles, spawns, scopeSpawns) ->
+                                        |> Result.bind (fun (handles, spawns) ->
                                             match use' with
                                             | NativeSpawnUse(spawnType, workType, resultType, failureType) ->
                                                 spawnPlan nativeHandleType spawnType workType resultType failureType
@@ -880,7 +859,7 @@ module Abi =
                                                     addExact handle.HandleType handle handles
                                                     |> Result.bind (fun handles ->
                                                         addExact spawn.SpawnType spawn spawns
-                                                        |> Result.map (fun spawns -> handles, spawns, scopeSpawns)))
+                                                        |> Result.map (fun spawns -> handles, spawns)))
                                             | NativeJoinUse(handleType, outcomeType, cleanupJoin) ->
                                                 match Map.tryFind handleType applications with
                                                 | Some { TemplateTypeId = template
@@ -896,30 +875,12 @@ module Abi =
                                                             Error "ABI016 native Thread join outcome mismatch"
                                                         else
                                                             addExact handle.HandleType handle handles
-                                                            |> Result.map (fun handles ->
-                                                                handles, spawns, scopeSpawns))
+                                                            |> Result.map (fun handles -> handles, spawns))
                                                 | _ -> Error "ABI016 invalid native Thread join instantiation"
-                                            | NativeScopeSpawnUse(scopeType,
-                                                                  spawnType,
-                                                                  workType,
-                                                                  resultType,
-                                                                  failureType) ->
-                                                scopeSpawnPlan
-                                                    nativeHandleType
-                                                    scopeType
-                                                    spawnType
-                                                    workType
-                                                    resultType
-                                                    failureType
-                                                |> Result.bind (fun (scopeSpawn, handle) ->
-                                                    addExact handle.HandleType handle handles
-                                                    |> Result.bind (fun handles ->
-                                                        addExact scopeSpawn.SpawnType scopeSpawn scopeSpawns
-                                                        |> Result.map (fun scopeSpawns ->
-                                                            handles, spawns, scopeSpawns)))
+                                            | NativeStructuredUse -> Ok(handles, spawns)
                                             | InvalidNativeThreadUse ->
                                                 Error "ABI016 invalid native Thread carrier residue"))
-                                    (Ok(Map.empty, Map.empty, Map.empty))
+                                    (Ok(Map.empty, Map.empty))
 
                             match
                                 start.ParameterTypes, Map.tryFind start.ResultType definitions, join.ParameterTypes
@@ -941,22 +902,47 @@ module Abi =
                                 && failed.Fields.Head.Type = builtins.I32
                                 && joinHandleType = started.Fields.Head.Type
                                 && (match Map.tryFind callbackType definitions with
-                                    | Some { Kind = MirCFunctionPointer(C, [ parameter ], result) } ->
-                                        parameter = contextType
+                                    | Some { Kind = MirCFunctionPointer(convention, [ parameter ], result) } ->
+                                        convention = (match targetKind with
+                                                      | WindowsX64 -> WinApi
+                                                      | LinuxX64Llvm -> C)
+                                        && parameter = contextType
                                         && result = (match targetKind with
                                                      | WindowsX64 -> builtins.U32
                                                      | LinuxX64Llvm -> contextType)
                                     | _ -> false)
                                 && (match Map.tryFind joinHandleType definitions with
                                     | Some { Kind = MirOpaque _
-                                             MoveOnlyRoot = true
-                                             MustDropRoot = true } -> true
+                                             MoveOnlyRoot = true } -> true
                                     | _ -> false)
                                 ->
                                 highLevelPlans joinHandleType
-                                |> Result.map (fun (handles, spawns, scopeSpawns) ->
+                                |> Result.map (fun (handles, spawns) ->
+                                    let callbackConvention =
+                                        match targetKind with
+                                        | WindowsX64 -> "winapi"
+                                        | LinuxX64Llvm -> "c"
+
+                                    let abiDigest =
+                                        String.concat
+                                            "|"
+                                            [ "buk-native-thread-abi-v1"
+                                              ProjectionCohort.current
+                                              target.Triple
+                                              target.DataLayout
+                                              callbackConvention
+                                              "one-shot-retained-callback-v1"
+                                              "allocator-owned-control-v1"
+                                              "internalabi-panic-report-i32-v1"
+                                              "trap-fatal-process-v1"
+                                              "crossing-send-share-v1"
+                                              "structured-scope-slot-v2" ]
+                                        |> ContentHash.ofString
+                                        |> ContentHash.value
+
                                     Some
-                                        { StartFunctionId = start.FunctionId
+                                        { AbiDigest = abiDigest
+                                          StartFunctionId = start.FunctionId
                                           JoinFunctionId = join.FunctionId
                                           NativeHandleType = joinHandleType
                                           StartResultType = start.ResultType
@@ -965,8 +951,7 @@ module Abi =
                                           FailedCase = failed.CaseId
                                           FailedErrorField = failed.Fields.Head.FieldId
                                           Handles = handles
-                                          Spawns = spawns
-                                          ScopeSpawns = scopeSpawns })
+                                          Spawns = spawns })
                             | _ -> Error "ABI016 invalid native thread runtime-link contract"
                         | _ -> Error "ABI016 native thread runtime-link roles must be unique and paired"
 

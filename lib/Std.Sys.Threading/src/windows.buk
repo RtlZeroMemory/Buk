@@ -1,20 +1,16 @@
 @link(system)
 module Std.Sys.Threading;
 
-@callconv(.WinApi) export extern unsafe func CreateThread(NullablePtr[C.Void] security, C.Size stackSize, extern("c") unsafe func(NullableMutPtr[C.Void]): u32 entryPoint, NullableMutPtr[C.Void] context, u32 creationFlags, Out[u32] threadId): NullableMutPtr[C.Void] [noalloc, no_panic, no_trap];
+@callconv(.WinApi) export extern unsafe func CreateThread(NullablePtr[C.Void] security, C.Size stackSize, extern("winapi") unsafe func(NullableMutPtr[C.Void]): u32 entryPoint, NullableMutPtr[C.Void] context, u32 creationFlags, Out[u32] threadId): NullableMutPtr[C.Void] [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func WaitForSingleObject(NullableMutPtr[C.Void] handle, u32 milliseconds): u32 [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func CloseHandle(NullableMutPtr[C.Void] handle): i32 [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func GetLastError(): u32 [noalloc, no_panic, no_trap];
 @callconv(.WinApi) export extern unsafe func GetCurrentThreadId(): u32 [noalloc, no_panic, no_trap];
 
-struct NativeThreadStorage { NullableMutPtr[C.Void] Value; bool Joined; }
+struct NativeThreadStorage { NullableMutPtr[C.Void] Value; }
 
-@move_only @must_drop export opaque NativeThreadHandle: NativeThreadStorage
+@move_only export opaque NativeThreadHandle: NativeThreadStorage
 {
-    @cleanup func Close(take self)
-    {
-        if !self.Value.Joined { CompleteNativeThread(change self.Value); }
-    }
 }
 
 export union NativeThreadStart { Started(NativeThreadHandle), Failed(i32) }
@@ -23,20 +19,12 @@ func CompleteNativeThread(change NativeThreadStorage storage): bool
 {
     unsafe "an authenticated joinable Windows thread handle stays owned through wait and CloseHandle"
     {
-        loop
+        if WaitForSingleObject(storage.Value, 4294967295) != 0
         {
-            if WaitForSingleObject(storage.Value, 4294967295) == 0
-            {
-                loop
-                {
-                    if CloseHandle(storage.Value) != 0
-                    {
-                        storage.Joined = true;
-                        return true;
-                    }
-                }
-            }
+            trap;
         }
+        if CloseHandle(storage.Value) == 0 { trap; }
+        return true;
     }
 }
 
@@ -57,25 +45,23 @@ export func CurrentThreadId(): usize
     }
 }
 
-@trusted(native-thread-start-support)
-export func StartThread(extern("c") unsafe func(NullableMutPtr[C.Void]): u32 entryPoint, NullableMutPtr[C.Void] context): NativeThreadStart
+@trusted(foreign-thread-start-support)
+export func StartThread(extern("winapi") unsafe func(NullableMutPtr[C.Void]): u32 entryPoint, NullableMutPtr[C.Void] context): NativeThreadStart
 {
-    unsafe "CreateThread copies the callback and context before returning a joinable handle"
+    unsafe "the high-level owner keeps the callback context live until the created Windows thread terminates and is joined"
     {
         let threadId = Out[u32].Create();
         let handle = CreateThread(NullablePtr[C.Void].Null(), C.Size.From(0), entryPoint, context, 0, threadId);
         if !handle.IsNotNull() { return NativeThreadStart.Failed(ErrorCode(GetLastError())); }
         return NativeThreadStart.Started(NativeThreadHandle { Value: NativeThreadStorage {
-            Value: handle,
-            Joined: false
+            Value: handle
         } });
     }
 }
 
-@trusted(native-thread-join-support)
+@trusted(foreign-thread-join-support)
 export func JoinThread(take NativeThreadHandle handle): bool
 {
     let completed = CompleteNativeThread(change handle.Value);
-    handle.Close();
     return completed;
 }

@@ -5,14 +5,10 @@ export extern unsafe func pthread_create(Out[C.ULong] thread, NullablePtr[C.Void
 export extern unsafe func pthread_join(C.ULong thread, NullableMutPtr[NullableMutPtr[C.Void]] result): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func pthread_self(): C.ULong [noalloc, no_panic, no_trap];
 
-struct NativeThreadStorage { C.ULong Value; bool Joined; }
+struct NativeThreadStorage { C.ULong Value; }
 
-@move_only @must_drop export opaque NativeThreadHandle: NativeThreadStorage
+@move_only export opaque NativeThreadHandle: NativeThreadStorage
 {
-    @cleanup func Close(take self)
-    {
-        if !self.Value.Joined { CompleteNativeThread(change self.Value); }
-    }
 }
 
 export union NativeThreadStart { Started(NativeThreadHandle), Failed(i32) }
@@ -21,14 +17,8 @@ func CompleteNativeThread(change NativeThreadStorage storage): bool
 {
     unsafe "an authenticated joinable pthread_t must remain owned until pthread_join succeeds"
     {
-        loop
-        {
-            if pthread_join(storage.Value, NullableMutPtr[NullableMutPtr[C.Void]].Null()) == 0
-            {
-                storage.Joined = true;
-                return true;
-            }
-        }
+        if pthread_join(storage.Value, NullableMutPtr[NullableMutPtr[C.Void]].Null()) != 0 { trap; }
+        return true;
     }
 }
 
@@ -41,10 +31,10 @@ export func CurrentThreadId(): usize
     }
 }
 
-@trusted(native-thread-start-support)
+@trusted(foreign-thread-start-support)
 export func StartThread(extern("c") unsafe func(NullableMutPtr[C.Void]): NullableMutPtr[C.Void] entryPoint, NullableMutPtr[C.Void] context): NativeThreadStart
 {
-    unsafe "pthread_create copies the callback and context before returning a joinable pthread_t"
+    unsafe "the high-level owner keeps the callback context live until the created pthread terminates and is joined"
     {
         let thread = Out[C.ULong].Create();
         let error = pthread_create(thread, NullablePtr[C.Void].Null(), entryPoint, context);
@@ -53,16 +43,14 @@ export func StartThread(extern("c") unsafe func(NullableMutPtr[C.Void]): Nullabl
             return NativeThreadStart.Failed(error);
         }
         return NativeThreadStart.Started(NativeThreadHandle { Value: NativeThreadStorage {
-            Value: thread.Take(),
-            Joined: false
+            Value: thread.Take()
         } });
     }
 }
 
-@trusted(native-thread-join-support)
+@trusted(foreign-thread-join-support)
 export func JoinThread(take NativeThreadHandle handle): bool
 {
     let completed = CompleteNativeThread(change handle.Value);
-    handle.Close();
     return completed;
 }

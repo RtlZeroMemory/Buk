@@ -384,6 +384,7 @@ type SemanticClosureTests() =
               "Never"
               "Option"
               "Ordering"
+              "PanicReport"
               "Rejected"
               "Result" ],
             (module'.Types @ (module'.TypeTemplates |> List.map _.Definition))

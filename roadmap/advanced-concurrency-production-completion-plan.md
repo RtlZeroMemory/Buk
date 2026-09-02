@@ -498,6 +498,13 @@ through the existing solver.
 **Acceptance**: hostile crossing facts reject; native scoped/thread behavior is
 executable on Windows and Linux Docker; no child can outlive its owner safely.
 
+Slice 5 executable evidence: `ADVCONC003S5.thread-unscoped-native`,
+`ADVCONC003S5.thread-scope-native`, `ADVCONC003S5.thread-crossing`,
+`ADVCONC003S5.thread-panic-containment`, `ADVCONC003S5.thread-source-free`,
+`ADVCONC003S5.thread-abi-identity`,
+`ADVCONC003S5.thread-no-hidden-allocation`, and
+`ADVCONC003S5.thread-primitive-retirement`.
+
 ## Sprint 7 — Synchronization, atomics, and lock-order analysis
 
 **Goal**: finish the frozen blocking synchronization and atomic vertical.

@@ -337,17 +337,18 @@ module Binding =
                                         | TrustedRwLockScopedReadAcquire -> Some RwLockScopedReadAcquire
                                         | TrustedRwLockScopedWriteAcquire -> Some RwLockScopedWriteAcquire
                                         | TrustedLockGuardRelease -> Some LockGuardRelease
-                                        | TrustedNativeThreadSpawn -> Some NativeThreadSpawn
-                                        | TrustedNativeThreadJoin -> Some NativeThreadJoin
-                                        | TrustedNativeThreadScopeSpawn -> Some NativeThreadScopeSpawn
+                                        | TrustedRetainedCallbackStart -> Some RetainedCallbackStart
+                                        | TrustedRetainedCallbackFinish -> Some RetainedCallbackFinish
+                                        | TrustedStructuredCallbackScope -> Some StructuredCallbackScope
+                                        | TrustedStructuredChildStart -> Some StructuredChildStart
                                         | TrustedSuspendExecution
-                                        | TrustedNativeThreadStartSupport
-                                        | TrustedNativeThreadJoinSupport -> None)
+                                        | TrustedForeignThreadStartSupport
+                                        | TrustedForeignThreadJoinSupport -> None)
                                   RuntimeLinkRole =
                                     trusted
                                     |> Option.bind (function
-                                        | TrustedNativeThreadStartSupport -> Some NativeThreadStartSupport
-                                        | TrustedNativeThreadJoinSupport -> Some NativeThreadJoinSupport
+                                        | TrustedForeignThreadStartSupport -> Some ForeignThreadStartSupport
+                                        | TrustedForeignThreadJoinSupport -> Some ForeignThreadJoinSupport
                                         | _ -> None)
                                   CompilerPrimitive =
                                     trusted
@@ -638,11 +639,11 @@ module Binding =
             else
                 Ok()
 
-        let ensureNativeThreadOutcome range resultType failureType =
+        let ensureRetainedCallbackOutcome range resultType failureType =
             methods
             |> Map.values
             |> Seq.filter (fun target ->
-                target.ConcurrencyPrimitive = Some NativeThreadJoin
+                target.ConcurrencyPrimitive = Some RetainedCallbackFinish
                 && not target.IsCleanup
                 && target.GenericParameters.Length = 2)
             |> Seq.choose (fun target ->
@@ -1584,7 +1585,7 @@ module Binding =
                                 locals[closureParameter.Name.Text] <-
                                     { Id = payloadLocal
                                       Type = parameterType
-                                      Mutable = false
+                                      Mutable = parameterMode = Change
                                       Available = true
                                       Retirements = 0
                                       NoopEvidence = None
@@ -3992,7 +3993,15 @@ module Binding =
                     | Some { Kind = CallableType _ }, None ->
                         Error(diagnostic "SEM299" tree token.Range $"unknown callable '{token.Text}'")
                     | Some { Kind = CFunctionPointerType(convention, parameterTypes, resultType) }, Some target when
-                        convention = C
+                        convention = (if
+                                          target.Syntax.Attributes
+                                          |> List.exists (fun attribute ->
+                                              attribute.Text = "callconv(.WinApi)"
+                                              || attribute.Text = "callconv(WinApi)")
+                                      then
+                                          WinApi
+                                      else
+                                          C)
                         && target.CExported
                         && target.GenericParameters.IsEmpty
                         && target.ParameterRoles |> List.forall ((=) Ordinary)
@@ -5554,10 +5563,10 @@ module Binding =
                 | Some _, "Join", [] ->
                     resolveOwned methods true receiverType methodName
                     |> Result.bind (function
-                        | Some target when target.ConcurrencyPrimitive = Some NativeThreadJoin ->
+                        | Some target when target.ConcurrencyPrimitive = Some RetainedCallbackFinish ->
                             bindExpression (PassingExpression(Take, receiverSyntax, range))
                             |> Result.map (fun receiver ->
-                                { Kind = BoundUnary(BoundThreadJoin target.FunctionId, receiver)
+                                { Kind = BoundUnary(BoundRetainedCallbackFinish target.FunctionId, receiver)
                                   Type = target.ResultType
                                   Origin = range })
                         | Some target ->
@@ -5574,7 +5583,7 @@ module Binding =
                      |> Option.flatten
                      |> Option.exists (fun target ->
                          target.ConcurrencyPrimitive = Some RuntimeScopeSpawn
-                         || target.ConcurrencyPrimitive = Some NativeThreadScopeSpawn))
+                         || target.ConcurrencyPrimitive = Some StructuredChildStart))
                     && not locals[receiverName.Text].Mutable
                     ->
                     Error(diagnostic "SEM202" tree range "Scope.Spawn requires a mutable scope")
@@ -5584,7 +5593,7 @@ module Binding =
                     |> Option.flatten
                     |> Option.exists (fun target ->
                         target.ConcurrencyPrimitive = Some RuntimeScopeSpawn
-                        || target.ConcurrencyPrimitive = Some NativeThreadScopeSpawn)
+                        || target.ConcurrencyPrimitive = Some StructuredChildStart)
                     ->
                     bindExpression receiverSyntax
                     |> Result.bind (fun receiver ->
@@ -5608,28 +5617,56 @@ module Binding =
                                 | BoundClosedThunk(_, _, resultType, failureType) -> resultType, failureType
                                 | _ -> invalidOp "Scope.Spawn did not bind closed work"
 
-                            requireThreadOutcomeSend "Scope.Spawn" range resultType failureType
-                            |> Result.bind (fun () ->
-                                resolveOwnedGenericApplication receiverType methodName [ resultType; work.Type ])
-                            |> Result.bind (function
-                                | Some target when target.ConcurrencyPrimitive = Some NativeThreadScopeSpawn ->
+                            match resolveOwnedFunction true receiverType methodName with
+                            | Ok(Some target) when target.ConcurrencyPrimitive = Some StructuredChildStart ->
+                                let expectedWork =
+                                    target.ParameterTypes |> List.tryItem 1 |> Option.defaultValue work.Type
+
+                                if
+                                    (match target.ParameterTypes with
+                                     | [ scopeType; expectedWork ] ->
+                                         scopeType <> receiverType
+                                         || (match tryDefinition expectedWork with
+                                             | Some { Kind = CallableType contract } ->
+                                                 contract.ParameterTypes <> []
+                                                 || contract.ResultType <> resultType
+                                                 || contract.FailureType <> failureType
+                                             | _ -> true)
+                                     | _ -> true)
+                                then
+                                    Error(
+                                        diagnostic "SEM039" tree range "structured Scope.Spawn work contract differs"
+                                    )
+                                else
                                     Ok
-                                        { Kind = BoundBinary(receiver, BoundThreadScopeSpawn target.FunctionId, work)
+                                        { Kind =
+                                            BoundBinary(
+                                                receiver,
+                                                BoundStructuredChildStart target.FunctionId,
+                                                { work with Type = expectedWork }
+                                            )
                                           Type = target.ResultType
                                           Origin = range }
-                                | Some target when target.ConcurrencyPrimitive = Some RuntimeScopeSpawn ->
-                                    Ok
-                                        { Kind = BoundBinary(receiver, BoundScopeSpawn target.FunctionId, work)
-                                          Type = target.ResultType
-                                          Origin = range }
-                                | Some _
-                                | None -> Error(diagnostic "SEM039" tree range "missing trusted Scope.Spawn surface"))))
+                            | Ok _ ->
+                                requireThreadOutcomeSend "Scope.Spawn" range resultType failureType
+                                |> Result.bind (fun () ->
+                                    resolveOwnedGenericApplication receiverType methodName [ resultType; work.Type ])
+                                |> Result.bind (function
+                                    | Some target when target.ConcurrencyPrimitive = Some RuntimeScopeSpawn ->
+                                        Ok
+                                            { Kind = BoundBinary(receiver, BoundScopeSpawn target.FunctionId, work)
+                                              Type = target.ResultType
+                                              Origin = range }
+                                    | Some _
+                                    | None ->
+                                        Error(diagnostic "SEM039" tree range "missing trusted Scope.Spawn surface"))
+                            | Error problem -> Error problem))
                 | _ ->
                     match resolveOwned methods true receiverType methodName with
-                    | Ok(Some target) when target.ConcurrencyPrimitive = Some NativeThreadJoin ->
+                    | Ok(Some target) when target.ConcurrencyPrimitive = Some RetainedCallbackFinish ->
                         bindExpression (PassingExpression(Take, receiverSyntax, range))
                         |> Result.map (fun receiver ->
-                            { Kind = BoundUnary(BoundThreadJoin target.FunctionId, receiver)
+                            { Kind = BoundUnary(BoundRetainedCallbackFinish target.FunctionId, receiver)
                               Type = target.ResultType
                               Origin = range })
                     | Ok(Some target) when not target.GenericParameters.IsEmpty ->
@@ -5697,56 +5734,102 @@ module Binding =
                 | Error _ -> Error(diagnostic "SEM055" tree range "sum construction requires a sum type")
                 | Ok definition ->
                     match resolveOwned staticMethods false definition.TypeId caseName with
-                    | Ok(Some target) when target.ConcurrencyPrimitive = Some NativeThreadSpawn && arguments.Length = 1 ->
-                        bindRepeatedCallback
-                            range
-                            "Thread.Spawn"
-                            []
-                            None
-                            ambientFailureType
-                            true
-                            true
-                            false
-                            true
-                            false
-                            None
-                            false
-                            arguments
-                        |> Result.bind (fun work ->
-                            match work.Kind with
-                            | BoundClosedThunk(_, captures, resultType, failureType) when
-                                captures
-                                |> List.forall (fun (_, capture) ->
-                                    match capture.Kind with
-                                    | BoundPass(_, Take, true, _, passed) ->
-                                        crossingFacts passed.Type |> Set.contains SendRequired
-                                    | _ -> false)
-                                ->
-                                requireThreadOutcomeSend "Thread.Spawn" range resultType failureType
-                                |> Result.bind (fun () ->
-                                    ensureNativeThreadOutcome range resultType failureType
-                                    |> Result.bind (fun _ ->
-                                        specializeFunction
-                                            target
-                                            [ resultType
-                                              failureType |> Option.defaultValue builtins.Unit
-                                              work.Type ]
-                                        |> Result.map (fun specialized ->
-                                            { Kind = BoundUnary(BoundThreadSpawn specialized.FunctionId, work)
-                                              Type = specialized.ResultType
-                                              Origin = range })))
-                            | BoundClosedThunk(_, captures, _, _) when
-                                captures
-                                |> List.exists (fun (_, capture) ->
-                                    match capture.Kind with
-                                    | BoundPass(_, Take, true, _, passed) ->
-                                        crossingFacts passed.Type |> Set.contains SendRequired |> not
-                                    | _ -> false)
-                                ->
-                                Error(diagnostic "SEM297" tree range "Thread.Spawn capture does not prove Send")
-                            | BoundClosedThunk _ ->
-                                Error(diagnostic "SEM227" tree range "Thread.Spawn requires every capture to use take")
-                            | _ -> invalidOp "Thread.Spawn did not bind closed work")
+                    | Ok(Some target) when target.ConcurrencyPrimitive = Some RetainedCallbackStart ->
+                        match arguments with
+                        | [ workSyntax; LabeledExpression(label, storageSyntax, _) ] when label.Text = "in" ->
+                            bindRepeatedCallback
+                                range
+                                "Thread.Spawn"
+                                []
+                                None
+                                ambientFailureType
+                                true
+                                true
+                                false
+                                true
+                                false
+                                None
+                                false
+                                [ workSyntax ]
+                            |> Result.bind (fun work ->
+                                bindWithoutExpected bindExpression storageSyntax
+                                |> Result.bind (fun storage ->
+                                    if not (isAllocatorType Set.empty storage.Type) then
+                                        Error(
+                                            diagnostic
+                                                "SEM019"
+                                                tree
+                                                (expressionRange storageSyntax)
+                                                "Thread.Spawn storage destination is not an Allocator"
+                                        )
+                                    else
+                                        Ok storage)
+                                |> Result.bind (fun storage ->
+                                    match work.Kind with
+                                    | BoundClosedThunk(_, captures, resultType, failureType) when
+                                        captures
+                                        |> List.forall (fun (_, capture) ->
+                                            match capture.Kind with
+                                            | BoundPass(_, Take, true, _, passed) ->
+                                                crossingFacts passed.Type |> Set.contains SendRequired
+                                            | _ -> false)
+                                        ->
+                                        requireThreadOutcomeSend "Thread.Spawn" range resultType failureType
+                                        |> Result.bind (fun () ->
+                                            ensureRetainedCallbackOutcome range resultType failureType
+                                            |> Result.bind (fun _ ->
+                                                specializeFunction
+                                                    target
+                                                    [ resultType; failureType |> Option.defaultValue builtins.Unit ]
+                                                |> Result.bind (fun specialized ->
+                                                    match specialized.ParameterTypes with
+                                                    | callableType :: _ ->
+                                                        Ok
+                                                            { Kind =
+                                                                BoundBinary(
+                                                                    storage,
+                                                                    BoundRetainedCallbackStart
+                                                                        specialized.FunctionId,
+                                                                    { work with Type = callableType }
+                                                                )
+                                                              Type = specialized.ResultType
+                                                              Origin = range }
+                                                    | _ ->
+                                                        Error(
+                                                            diagnostic
+                                                                "SEM306"
+                                                                tree
+                                                                range
+                                                                "Thread.Spawn lacks its callable parameter"
+                                                        ))))
+                                    | BoundClosedThunk(_, captures, _, _) when
+                                        captures
+                                        |> List.exists (fun (_, capture) ->
+                                            match capture.Kind with
+                                            | BoundPass(_, Take, true, _, passed) ->
+                                                crossingFacts passed.Type |> Set.contains SendRequired |> not
+                                            | _ -> false)
+                                        ->
+                                        Error(
+                                            diagnostic "SEM297" tree range "Thread.Spawn capture does not prove Send"
+                                        )
+                                    | BoundClosedThunk _ ->
+                                        Error(
+                                            diagnostic
+                                                "SEM227"
+                                                tree
+                                                range
+                                                "Thread.Spawn requires every capture to use take"
+                                        )
+                                    | _ -> invalidOp "Thread.Spawn did not bind closed work"))
+                        | _ ->
+                            Error(
+                                diagnostic
+                                    "SEM018"
+                                    tree
+                                    range
+                                    "Thread.Spawn requires work and one explicit 'in:' storage destination"
+                            )
                     | Ok(Some target) when target.GenericParameters.IsEmpty -> bindCall caseName target arguments
                     | Ok(Some target) ->
                         bindInferredCall
@@ -6662,13 +6745,13 @@ module Binding =
                         else
                             resolveOwned methods true receiver.Type methodName
                             |> Result.bind (function
-                                | Some target when target.ConcurrencyPrimitive = Some NativeThreadJoin ->
+                                | Some target when target.ConcurrencyPrimitive = Some RetainedCallbackFinish ->
                                     bindOrdinaryTransfer
                                         receiver.Type
                                         None
                                         (PassingExpression(Take, receiverSyntax, range))
                                     |> Result.map (fun consumed ->
-                                        { Kind = BoundUnary(BoundThreadJoin target.FunctionId, consumed)
+                                        { Kind = BoundUnary(BoundRetainedCallbackFinish target.FunctionId, consumed)
                                           Type = target.ResultType
                                           Origin = range })
                                 | Some target ->
@@ -6684,9 +6767,7 @@ module Binding =
                         (resolveOwnedFunction true receiver.Type methodName
                          |> Result.toOption
                          |> Option.flatten
-                         |> Option.exists (fun target ->
-                             target.ConcurrencyPrimitive = Some RuntimeScopeSpawn
-                             || target.ConcurrencyPrimitive = Some NativeThreadScopeSpawn))
+                         |> Option.exists (fun target -> target.ConcurrencyPrimitive = Some RuntimeScopeSpawn))
                         && not (mutablePlace receiverSyntax)
                         ->
                         Error(diagnostic "SEM202" tree range "Scope.Spawn requires a mutable scope")
@@ -6694,9 +6775,7 @@ module Binding =
                         resolveOwnedFunction true receiver.Type methodName
                         |> Result.toOption
                         |> Option.flatten
-                        |> Option.exists (fun target ->
-                            target.ConcurrencyPrimitive = Some RuntimeScopeSpawn
-                            || target.ConcurrencyPrimitive = Some NativeThreadScopeSpawn)
+                        |> Option.exists (fun target -> target.ConcurrencyPrimitive = Some RuntimeScopeSpawn)
                         ->
                         bindRepeatedCallback
                             range
@@ -6722,11 +6801,6 @@ module Binding =
                             |> Result.bind (fun () ->
                                 resolveOwnedGenericApplication receiver.Type methodName [ resultType; work.Type ])
                             |> Result.bind (function
-                                | Some target when target.ConcurrencyPrimitive = Some NativeThreadScopeSpawn ->
-                                    Ok
-                                        { Kind = BoundBinary(receiver, BoundThreadScopeSpawn target.FunctionId, work)
-                                          Type = target.ResultType
-                                          Origin = range }
                                 | Some target when target.ConcurrencyPrimitive = Some RuntimeScopeSpawn ->
                                     Ok
                                         { Kind = BoundBinary(receiver, BoundScopeSpawn target.FunctionId, work)
@@ -6747,10 +6821,10 @@ module Binding =
                             | _ -> receiver.Type
 
                         match resolveOwned methods true methodOwner methodName with
-                        | Ok(Some target) when target.ConcurrencyPrimitive = Some NativeThreadJoin ->
+                        | Ok(Some target) when target.ConcurrencyPrimitive = Some RetainedCallbackFinish ->
                             bindOrdinaryTransfer receiver.Type None (PassingExpression(Take, receiverSyntax, range))
                             |> Result.map (fun consumed ->
-                                { Kind = BoundUnary(BoundThreadJoin target.FunctionId, consumed)
+                                { Kind = BoundUnary(BoundRetainedCallbackFinish target.FunctionId, consumed)
                                   Type = target.ResultType
                                   Origin = range })
                         | Ok(Some target) when not target.GenericParameters.IsEmpty ->
@@ -9258,19 +9332,28 @@ module Binding =
 
         let primitive =
             match header.ConcurrencyPrimitive, parameters with
-            | Some NativeThreadSpawn, [ work ] ->
+            | Some RetainedCallbackStart, [ work; storage ] ->
                 Ok
-                    { Kind = BoundUnary(BoundThreadSpawn header.FunctionId, transfer work)
+                    { Kind = BoundBinary(local storage, BoundRetainedCallbackStart header.FunctionId, transfer work)
                       Type = header.ResultType
                       Origin = header.Syntax.Range }
-            | Some NativeThreadJoin, [ handle ] ->
+            | Some RetainedCallbackFinish, [ handle ] ->
                 Ok
-                    { Kind = BoundUnary(BoundThreadJoin header.FunctionId, transfer handle)
+                    { Kind = BoundUnary(BoundRetainedCallbackFinish header.FunctionId, transfer handle)
                       Type = header.ResultType
                       Origin = header.Syntax.Range }
-            | Some NativeThreadScopeSpawn, [ scope; work ] ->
+            | Some StructuredCallbackScope, [ capacity; body; discharge; storage ] ->
                 Ok
-                    { Kind = BoundBinary(local scope, BoundThreadScopeSpawn header.FunctionId, transfer work)
+                    { Kind =
+                        BoundStructuredCallbackScope(
+                            header.FunctionId,
+                            [ local capacity; transfer body; transfer discharge; local storage ]
+                        )
+                      Type = header.ResultType
+                      Origin = header.Syntax.Range }
+            | Some StructuredChildStart, [ scope; work ] ->
+                Ok
+                    { Kind = BoundBinary(local scope, BoundStructuredChildStart header.FunctionId, transfer work)
                       Type = header.ResultType
                       Origin = header.Syntax.Range }
             | _ -> Error(diagnostic "SEM306" tree header.Syntax.Range "invalid declaration-only concurrency primitive")
@@ -12315,9 +12398,10 @@ module Binding =
                              attribute.Text = "trusted"
                              || attribute.Text.StartsWith("trusted(", StringComparison.Ordinal)))
                         && (match trusted with
-                            | Some TrustedNativeThreadSpawn
-                            | Some TrustedNativeThreadJoin
-                            | Some TrustedNativeThreadScopeSpawn -> true
+                            | Some TrustedRetainedCallbackStart
+                            | Some TrustedRetainedCallbackFinish
+                            | Some TrustedStructuredCallbackScope
+                            | Some TrustedStructuredChildStart -> true
                             | _ -> false)
 
                     if syntax.DeclarationOnly && not isExtern && not declarationOnlyPrimitive then
@@ -13377,6 +13461,11 @@ module Binding =
 
                 let currentDefinition typeId = tryObligationDefinition typeId
 
+                let scopedCarrier typeId =
+                    currentDefinition typeId
+                    |> Option.exists (fun definition ->
+                        definition.MoveOnlyRoot && definition.MustDropRoot && definition.NoSuspendRoot)
+
                 let scopedCallable typeId =
                     let pending = Stack<TypeId>()
                     let visited = HashSet<TypeId>()
@@ -13628,7 +13717,10 @@ module Binding =
                                                 template.FailureType
                                                 |> Option.map (substituteType substitution Set.empty) }
 
-                                    if scopedCallable application.ResultType then
+                                    if
+                                        scopedCallable application.ResultType
+                                        && not (template.Syntax.DeclarationOnly && scopedCarrier application.ResultType)
+                                    then
                                         Error(
                                             diagnostic
                                                 "SEM299"
@@ -14532,6 +14624,7 @@ module Binding =
                           erasedDefinitions
                           templateDefinitions.Values
                           applicationDefinitions.Values
+                          callableTypes
                           tupleTypes ]
                     |> Seq.map (fun definition -> definition.TypeId, definition)
                     |> Map.ofSeq
@@ -15036,7 +15129,7 @@ module Binding =
                                     && header.HasReceiver
                                     && header.IsCleanup
                                     && header.ParameterModes = [ Take ]
-                                | NativeThreadJoin ->
+                                | RetainedCallbackFinish ->
                                     common false
                                     && header.OwnerTypeId.IsSome
                                     && header.HasReceiver
@@ -15045,17 +15138,23 @@ module Binding =
                                             header.ResultType = builtins.Unit && header.FailureType.IsNone
                                         else
                                             true)
-                                | NativeThreadSpawn ->
+                                | RetainedCallbackStart ->
                                     common false
                                     && header.OwnerTypeId.IsSome
                                     && not header.HasReceiver
                                     && not header.IsCleanup
-                                | NativeThreadScopeSpawn ->
+                                | StructuredCallbackScope ->
+                                    common false
+                                    && header.OwnerTypeId.IsNone
+                                    && not header.HasReceiver
+                                    && not header.IsCleanup
+                                    && header.ParameterModes = [ Look; Take; Take; Look ]
+                                | StructuredChildStart ->
                                     common false
                                     && header.OwnerTypeId.IsSome
                                     && header.HasReceiver
                                     && not header.IsCleanup
-                                    && List.tryHead header.ParameterModes = Some Change)
+                                    && header.ParameterModes = [ Change; Take ])
 
                         let runtimeLinkShape role =
                             header.CompilerPrimitive.IsNone
@@ -15067,10 +15166,10 @@ module Binding =
                             && header.GenericParameters.IsEmpty
                             && header.FailureType.IsNone
                             && (match role with
-                                | NativeThreadStartSupport ->
+                                | ForeignThreadStartSupport ->
                                     header.ParameterRoles = [ Ordinary; Ordinary ]
                                     && header.ParameterModes = [ Look; Look ]
-                                | NativeThreadJoinSupport ->
+                                | ForeignThreadJoinSupport ->
                                     header.ParameterRoles = [ Ordinary ]
                                     && header.ParameterModes = [ Take ]
                                     && header.ResultType = builtins.Bool)
@@ -15133,7 +15232,7 @@ module Binding =
                     && cleanup.ResultType = builtins.Unit
                     && cleanup.FailureType.IsNone
                     && (not cleanup.Syntax.DeclarationOnly
-                        || cleanup.ConcurrencyPrimitive = Some NativeThreadJoin)
+                        || cleanup.ConcurrencyPrimitive = Some RetainedCallbackFinish)
 
                 for owner, values in cleanupGroups do
                     let values = values |> Seq.toList
@@ -15529,8 +15628,15 @@ module Binding =
 
                     found
 
+                let scopedCarrierFinal typeId =
+                    Map.tryFind typeId definitionsById
+                    |> Option.exists (fun definition ->
+                        definition.MoveOnlyRoot && definition.MustDropRoot && definition.NoSuspendRoot)
+
                 Seq.append headers functionApplicationsByKey.Values
-                |> Seq.filter (fun header -> scopedCallableFinal header.ResultType)
+                |> Seq.filter (fun header ->
+                    scopedCallableFinal header.ResultType
+                    && not (header.Syntax.DeclarationOnly && scopedCarrierFinal header.ResultType))
                 |> Seq.iter (fun header ->
                     errors.Add(
                         diagnostic
@@ -15571,12 +15677,18 @@ module Binding =
                     ))
 
                 Seq.append (allDefinitions |> Seq.map snd) applicationDefinitions.Values
-                |> Seq.collect (fun definition -> definition.Fields @ (definition.Cases |> List.collect _.Fields))
-                |> Seq.filter (_.Type >> scopedCallableFinal)
-                |> Seq.iter (fun field ->
-                    errors.Add(
-                        diagnostic "SEM299" tree field.Origin "scoped callable cannot escape into durable storage"
-                    ))
+                |> Seq.iter (fun definition ->
+                    if not (scopedCarrierFinal definition.TypeId) then
+                        definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                        |> List.filter (_.Type >> scopedCallableFinal)
+                        |> List.iter (fun field ->
+                            errors.Add(
+                                diagnostic
+                                    "SEM299"
+                                    tree
+                                    field.Origin
+                                    "scoped callable cannot escape into durable storage"
+                            )))
 
                 for header in headers |> Seq.filter _.CExported do
                     let effects = bindEffectNames header.Syntax.Effects
@@ -17121,10 +17233,10 @@ module Binding =
 
                         let bound =
                             match header.ConcurrencyPrimitive, header.Syntax.DeclarationOnly with
-                            | Some NativeThreadSpawn, true
-                            | Some NativeThreadJoin, true
-                            | Some NativeThreadScopeSpawn, true ->
-                                bindConcurrencyPrimitiveBody tree currentContext header
+                            | Some RetainedCallbackStart, true
+                            | Some RetainedCallbackFinish, true
+                            | Some StructuredCallbackScope, true
+                            | Some StructuredChildStart, true -> bindConcurrencyPrimitiveBody tree currentContext header
                             | _ -> bindOrdinaryBody ()
 
                         match bound with
@@ -18756,12 +18868,14 @@ module Binding =
                                             |> Option.defaultValue EffectFacts.unknown
 
                                         EffectFacts.join (nested (callable :: arguments)) contract
-                                    | BoundUnary(BoundThreadSpawn _, value) ->
-                                        EffectFacts.join (expressionFacts value) (thread BlockingPolicy.NonBlocking)
-                                    | BoundUnary(BoundThreadJoin _, value) ->
+                                    | BoundBinary(storage, BoundRetainedCallbackStart _, value) ->
+                                        EffectFacts.join (nested [ storage; value ]) (thread BlockingPolicy.NonBlocking)
+                                    | BoundUnary(BoundRetainedCallbackFinish _, value) ->
                                         EffectFacts.join (expressionFacts value) (thread BlockingPolicy.Blocking)
-                                    | BoundBinary(left, BoundThreadScopeSpawn _, right) ->
-                                        EffectFacts.join (nested [ left; right ]) (thread BlockingPolicy.Blocking)
+                                    | BoundBinary(left, BoundStructuredChildStart _, right) ->
+                                        EffectFacts.join (nested [ left; right ]) (thread BlockingPolicy.NonBlocking)
+                                    | BoundStructuredCallbackScope(_, arguments) ->
+                                        EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
                                     | BoundAtomicOperation(_, _, arguments) ->
                                         EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
                                     | BoundUnary((BoundListDischargeRemaining | BoundSmallListDischargeRemaining | BoundSharedRelease | BoundWeakRelease),
@@ -19284,6 +19398,25 @@ module Binding =
                                 |> List.filter (snd >> (=) parameter.LocalId)
                                 |> List.fold
                                     (fun (dispositions, dependencies) _ -> Set.add Returned dispositions, dependencies)
+                                    (dispositions, dependencies)
+                            | BoundStructuredCallbackScope(_, values) ->
+                                let dispositions, dependencies = many values
+
+                                values
+                                |> List.indexed
+                                |> List.choose (fun (index, value) ->
+                                    match value.Kind with
+                                    | BoundPass(_, Take, true, _, { Kind = BoundLocal local })
+                                    | BoundTransfer(true, _, { Kind = BoundLocal local }) -> Some(index, local)
+                                    | _ -> None)
+                                |> List.filter (snd >> (=) parameter.LocalId)
+                                |> List.fold
+                                    (fun (dispositions, dependencies) (index, _) ->
+                                        match index with
+                                        | 1 ->
+                                            Set.add (EnvironmentDischarged parameter.Type) dispositions, dependencies
+                                        | 2 -> Set.add (Invoked parameter.Type) dispositions, dependencies
+                                        | _ -> dispositions, dependencies)
                                     (dispositions, dependencies)
                             | BoundFail(_, nested, _, BoundPropagate _) -> analyzeExpression true nested
                             | BoundFail(_, nested, _, BoundCapture) -> analyzeExpression false nested

@@ -23,7 +23,8 @@ type CompilerPrimitiveInventoryTests() =
       PrimitiveFamilyEvidence("suspend-execution", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
       PrimitiveFamilyEvidence("runtime-host-entry", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
       PrimitiveFamilyEvidence("trusted-runtime-bridges", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE");
-      PrimitiveFamilyEvidence("trusted-runtime-bridges", "removal-trigger-live", "PRIMITIVE-INVENTORY-REMOVAL-TRIGGER")>]
+      PrimitiveFamilyEvidence("trusted-runtime-bridges", "removal-trigger-live", "PRIMITIVE-INVENTORY-REMOVAL-TRIGGER");
+      PrimitiveFamilyEvidence("retained-foreign-callbacks", "registry-governance", "PRIMITIVE-INVENTORY-GOVERNANCE")>]
     member _.``compiler primitive inventory exactly covers registered identities``() =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
@@ -371,6 +372,44 @@ type CompilerPrimitiveInventoryTests() =
                 |> Seq.toList)
 
         Assert.Empty pathSemanticSwitches
+
+    [<Fact>]
+    member _.``retired Thread behavioral compiler shims cannot return``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let roots =
+            [ "src/Buk.Semantics"
+              "src/Buk.Mir"
+              "src/Buk.Codegen"
+              "src/Buk.Backend.Llvm" ]
+
+        let forbidden =
+            [ "thread-spawn"
+              "thread-scope-spawn"
+              "native-thread-start-support"
+              "native-thread-join-support"
+              "MirThreadSpawn"
+              "MirThreadJoin"
+              "MirThreadScopeSpawn"
+              "thread_state_heap"
+              "thread_scope_heap" ]
+
+        let matches =
+            roots
+            |> List.collect (fun root ->
+                Directory.EnumerateFiles(Path.Combine(repository, root), "*.fs", SearchOption.AllDirectories)
+                |> Seq.collect (fun path ->
+                    let text = File.ReadAllText path
+
+                    forbidden
+                    |> Seq.choose (fun token ->
+                        if text.Contains(token, StringComparison.Ordinal) then
+                            Some(Path.GetRelativePath(repository, path), token)
+                        else
+                            None))
+                |> Seq.toList)
+
+        Assert.Empty matches
 
     [<Fact>]
     member _.``ownership classifiers and disposition propagation are bounded worklists``() =

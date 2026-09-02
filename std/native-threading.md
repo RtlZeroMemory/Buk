@@ -58,6 +58,20 @@ typed failures must cross back to the joiner. ThreadSpawn is Started(handle) or
 NotStarted { Work, Error }; OS creation failure returns the moved closure and
 all captures to the caller.
 
+`ThreadStartError` is the one start-failure domain:
+
+```buk
+union ThreadStartError
+{
+    Allocation(AllocError),
+    Platform(i32),
+}
+```
+
+Allocation reports failure to acquire the caller-selected callback/control
+storage. Platform carries the exact admitted OS start status normalized to its
+32-bit bit pattern. Both failures return the unstarted Work owner.
+
 ThreadHandle[T,E] is MoveOnly/MustDrop obligation-bearing. `Join(take self)` is
 Direct and Blocking, consumes the handle, and returns exactly one:
 
@@ -91,7 +105,7 @@ threading platform/trampoline/trap policy and public crossing contract; `.bki`
 never exposes OS handle layout.
 
 ```buk
-match Thread.Spawn([take state] || Run(take state))
+match Thread.Spawn([take state] || Run(take state), in: threads)
 {
     .Started(thread) => match thread.Join()
     {

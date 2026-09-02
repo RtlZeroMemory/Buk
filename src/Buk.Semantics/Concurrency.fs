@@ -219,9 +219,10 @@ module Concurrency =
         | RuntimeHostEntry
         | RuntimeScopeSpawn
         | LockGuardRelease
-        | NativeThreadSpawn
-        | NativeThreadJoin
-        | NativeThreadScopeSpawn -> false
+        | RetainedCallbackStart
+        | RetainedCallbackFinish
+        | StructuredCallbackScope
+        | StructuredChildStart -> false
 
     let private scopedAcquire =
         function

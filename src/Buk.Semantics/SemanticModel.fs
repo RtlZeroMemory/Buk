@@ -67,8 +67,7 @@ type BoundUnaryOperator =
     | BoundSmallListIntoIter
     | BoundSmallListAsSpan
     | BoundSmallListAsMutableSpan
-    | BoundThreadSpawn of FunctionId
-    | BoundThreadJoin of FunctionId
+    | BoundRetainedCallbackFinish of FunctionId
 
 type BoundFailureConversion =
     | BoundFailureIdentity
@@ -126,8 +125,9 @@ type BoundBinaryOperator =
     | BoundListAddReserved
     | BoundSmallListRemove
     | BoundSmallListDrain
+    | BoundRetainedCallbackStart of FunctionId
     | BoundScopeSpawn of FunctionId
-    | BoundThreadScopeSpawn of FunctionId
+    | BoundStructuredChildStart of FunctionId
 
 type BoundPattern =
     | BoundWildcard
@@ -182,6 +182,7 @@ and BoundExpressionKind =
     | BoundUnary of BoundUnaryOperator * BoundExpression
     | BoundBinary of BoundExpression * BoundBinaryOperator * BoundExpression
     | BoundAtomicOperation of AtomicOperation * AtomicSemanticPlan * BoundExpression list
+    | BoundStructuredCallbackScope of FunctionId * BoundExpression list
     | BoundProduct of TypeId * (FieldId * BoundExpression) list
     | BoundFixedArray of BoundExpression list
     | BoundFixedArrayRepeat of BoundExpression * uint64
@@ -258,13 +259,14 @@ type ConcurrencyPrimitive =
     | RwLockScopedReadAcquire
     | RwLockScopedWriteAcquire
     | LockGuardRelease
-    | NativeThreadSpawn
-    | NativeThreadJoin
-    | NativeThreadScopeSpawn
+    | RetainedCallbackStart
+    | RetainedCallbackFinish
+    | StructuredCallbackScope
+    | StructuredChildStart
 
 type RuntimeLinkRole =
-    | NativeThreadStartSupport
-    | NativeThreadJoinSupport
+    | ForeignThreadStartSupport
+    | ForeignThreadJoinSupport
 
 type CompilerPrimitive = | SuspendExecution
 

@@ -887,8 +887,9 @@ module internal MirTransforms =
                         values |> List.exists valueUsesNativeThread
 
                     match value.Kind with
-                    | MirUnary((MirThreadSpawn _ | MirThreadJoin _), _) -> true
-                    | MirBinary(_, MirThreadScopeSpawn _, _) -> true
+                    | MirUnary(MirRetainedCallbackFinish _, _) -> true
+                    | MirStructuredCallbackScope _ -> true
+                    | MirBinary(_, (MirRetainedCallbackStart _ | MirStructuredChildStart _), _) -> true
                     | MirCall(_, values)
                     | MirInterfaceCall(_, _, _, values, _)
                     | MirAtomicOperation(_, _, values)
@@ -1113,9 +1114,8 @@ module internal MirTransforms =
 
                 let semanticThreadCarrier (function': MirFunction) =
                     match function'.ConcurrencyPrimitive with
-                    | Some NativeThreadSpawn
-                    | Some NativeThreadJoin
-                    | Some NativeThreadScopeSpawn -> true
+                    | Some RetainedCallbackStart
+                    | Some RetainedCallbackFinish -> true
                     | _ -> false
 
                 let functions =

@@ -142,3 +142,9 @@ exact target/data layout. Native thread and synchronization ABI plans record OS
 handle/trampoline/TLS/Panic-containment/fatal-Trap mechanics without exposing them as public
 type identity. Instant/Duration use canonical seconds+nanos semantics even when
 their concrete target layout differs.
+
+NativeThreadAbi identity covers compiler/projection cohort, target and data
+layout, exact C/WinApi entry convention, retained-callback trampoline and
+control-record schemas, Panic containment, fatal Trap policy, public crossing
+contract, and bounded scope-slot schema. It hashes no process-local IDs and
+projects no HANDLE, pthread_t, or private context layout.

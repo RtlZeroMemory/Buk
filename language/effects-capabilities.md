@@ -26,6 +26,12 @@ Bodyless and audited boundaries publish ceilings:
 An implementation, default, closure, or specialization cannot exceed a
 declared ceiling.
 
+An audited safe platform wrapper may publish a semantic effect such as Thread
+while its exact implementation performs Ffi. Such translation requires resolved
+authority over the complete underlying operation set, is preserved source-free,
+and cannot be selected by package or function spelling. Unaccounted Ffi remains
+visible and ordinary packages cannot self-grant an adapter.
+
 A capability is nominal unforgeable authority. It is MoveOnly unless proven
 otherwise, created only by its owner, and passed through parameters, fields, or
 using bindings. It cannot live in ambient mutable global state.

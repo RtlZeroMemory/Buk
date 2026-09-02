@@ -236,14 +236,14 @@
     },
     {
       "familyId": "trusted-runtime-bridges",
-      "identities": ["buk.trusted/runtime-scope-spawn", "buk.trusted/mutex-acquire", "buk.trusted/mutex-scoped-acquire", "buk.trusted/rwlock-read-acquire", "buk.trusted/rwlock-write-acquire", "buk.trusted/rwlock-scoped-read-acquire", "buk.trusted/rwlock-scoped-write-acquire", "buk.trusted/lock-guard-release", "buk.trusted/thread-spawn", "buk.trusted/thread-join", "buk.trusted/thread-scope-spawn", "buk.trusted/native-thread-start-support", "buk.trusted/native-thread-join-support"],
+      "identities": ["buk.trusted/runtime-scope-spawn", "buk.trusted/mutex-acquire", "buk.trusted/mutex-scoped-acquire", "buk.trusted/rwlock-read-acquire", "buk.trusted/rwlock-write-acquire", "buk.trusted/rwlock-scoped-read-acquire", "buk.trusted/rwlock-scoped-write-acquire", "buk.trusted/lock-guard-release"],
       "classification": "bootstrap-temporary",
       "canonicalOwner": "Buk.Semantics.Ffi.TrustedPrimitive",
-      "reason": "These authenticated bootstrap declarations bridge currently admitted runtime, synchronization, and native-thread seams while their ordinary Buk implementations are incomplete.",
+      "reason": "These authenticated bootstrap declarations bridge currently admitted runtime and synchronization seams while their ordinary Buk implementations are incomplete.",
       "irreducibilityRationale": "Temporary only: the current source/runtime surface cannot yet express and verify every transition at the same layer.",
       "admittedPhases": ["authority grant", "binding", "HIR", "MIR", "CodegenReady", "LLVM", "projection"],
       "verifierOwner": "Buk.Semantics.Binding, Buk.Semantics.Hir, and Buk.Mir.Pipeline",
-      "backendOwner": "Buk.Backend.Llvm authenticated runtime and native bridge lowering",
+      "backendOwner": "Buk.Backend.Llvm authenticated runtime bridge lowering",
       "verifierRules": ["a signed resolved-authority receipt binds the exact package identity, declaration key, and primitive role", "the declaration signature must match its exact primitive role", "no path, package prefix, or untrusted spelling selects a primitive", "only the role's admitted HIR and MIR operation reaches lowering"],
       "hostileEvidence": [{
         "dimensions": {
@@ -260,6 +260,30 @@
       "projectionConsequences": "Projects only verified semantic consequences; process-local authority and grants are never persisted as consumer trust.",
       "removalMilestone": "advanced-concurrency",
       "removalTrigger": "Delete each trusted role when its ordinary Buk plus admitted FFI implementation lands; no compatibility declaration or alternate compiler path remains."
+    },
+    {
+      "familyId": "retained-foreign-callbacks",
+      "identities": ["buk.trusted/retained-callback-start", "buk.trusted/retained-callback-finish", "buk.trusted/foreign-thread-start-support", "buk.trusted/foreign-thread-join-support", "buk.trusted/structured-callback-scope", "buk.trusted/structured-child-start"],
+      "classification": "irreducible",
+      "canonicalOwner": "Buk.Semantics callable/concurrency boundary and Buk.Codegen native ABI planning",
+      "reason": "Authenticates explicit-storage one-shot retained callbacks, their consuming synchronization boundary, admitted native entry/join ABI, and bounded structured-child lifetime evidence without naming Std.Thread or implementing scheduler policy.",
+      "irreducibilityRationale": "Foreign callback trampolines, Panic containment, target calling convention, and the proof that a concurrent child is joined before a structured boundary returns cannot be expressed by ordinary source calls alone.",
+      "admittedPhases": ["authority grant", "binding", "HIR", "MIR", "CodegenReady", "LLVM", "projection"],
+      "verifierOwner": "Buk.Semantics.Binding, Buk.Semantics.Hir, Buk.Mir.Pipeline, and Buk.Codegen",
+      "backendOwner": "Buk.Backend.Llvm generic verified callable/native ABI emitter",
+      "verifierRules": ["resolved authority binds exact declaration keys and structural contracts", "retained work and terminal payloads satisfy crossing rules", "selected storage owns retained environments", "structured children use a bounded preallocated scope and are joined before return", "projection preserves the authenticated roles and callable contracts"],
+      "hostileEvidence": [{
+        "dimensions": {
+          "ordinary-lookalike-denial": {"testId": "FFI-TRUSTED-UNGRANTED", "representativeIdentities": ["buk.trusted/retained-callback-start"]},
+          "hir-forgery-denial": {"testId": "RETAINED-CALLBACK-PHASE-FORGERY", "representativeIdentities": ["buk.trusted/retained-callback-finish"]},
+          "mir-forgery-denial": {"testId": "RETAINED-CALLBACK-PHASE-FORGERY", "representativeIdentities": ["buk.trusted/retained-callback-finish"]},
+          "projection-forgery-denial": {"testId": "PROJ-TRUSTED-FORGERY", "representativeIdentities": ["buk.trusted/foreign-thread-start-support"]},
+          "registry-governance": {"testId": "PRIMITIVE-INVENTORY-GOVERNANCE", "representativeIdentities": ["buk.trusted/structured-callback-scope"]}
+        }
+      }],
+      "projectionConsequences": "Projects semantic callable, crossing, and structured-lifetime facts plus target ABI identity; private handles, context addresses, and control fields remain absent.",
+      "removalMilestone": null,
+      "removalTrigger": null
     }
   ]
 }

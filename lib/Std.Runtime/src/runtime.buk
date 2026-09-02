@@ -1,6 +1,6 @@
 module Std.Runtime;
 
-import Std.Kernel.{Option, Result};
+import Std.Kernel.{Option, PanicReport, Result};
 import Std.Memory.{Discharge};
 import Std.Sys.Sync.Mutex.{NativeMutex, NativeMutexAcquire};
 import Std.Sys.Time.{MonotonicFrequency, MonotonicTicks};
@@ -54,7 +54,7 @@ export union RuntimeRunError[E]
     Start(AllocError),
     Body(E),
     Capacity(RuntimeCapacityError),
-    Panicked(i32),
+    Panicked(PanicReport),
 }
 
 export enum RuntimeCapacityError
@@ -316,7 +316,7 @@ export union ChildOutcome[T,E]
     Completed(T),
     Failed(E),
     Cancelled(CancellationReason),
-    Panicked(i32),
+    Panicked(PanicReport),
 }
 
 @move_only @must_drop export opaque Child[T,E]: ChildOutcome[T,E]
