@@ -191,7 +191,7 @@ func Run(in: Allocator storage): i32 fails RiftError
     {
         return Usage();
     }
-    return match arguments.Get(1)
+    let result = match arguments.Get(1)
     {
         .None => Usage(),
         .Some(mode) => match arguments.GetPath(2)
@@ -204,6 +204,7 @@ func Run(in: Allocator storage): i32 fails RiftError
             },
         },
     };
+    return result;
 }
 
 func OperationalFailure(): i32

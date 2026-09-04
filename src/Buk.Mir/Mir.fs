@@ -10632,9 +10632,16 @@ module internal MirCore =
                         | _ -> []
                     | _ -> []
 
-                let unsafeSitesByTarget =
+                let remainingUnsafeOrigins =
                     body.UnsafeCalls
                     |> List.groupBy (fun (functionId, site) -> functionId, site.Target)
+                    |> List.map (fun (key, sites) ->
+                        key,
+                        ResizeArray(
+                            sites
+                            |> List.map (snd >> _.Origin)
+                            |> List.sortBy (fun origin -> origin.Start, origin.Length)
+                        ))
                     |> Map.ofList
 
                 let containsOrigin outer inner =
@@ -10642,27 +10649,24 @@ module internal MirCore =
                     && int64 inner.Start + int64 inner.Length <= int64 outer.Start + int64 outer.Length
 
                 let locateUnsafeCall functionId blockId index target =
-                    match Map.tryFind (functionId, blockId, index) sourcePointOrigins with
-                    | Some points ->
-                        match Map.tryFind (functionId, target) unsafeSitesByTarget with
-                        | Some sites ->
-                            sites
-                            |> List.choose (fun (_, site) ->
-                                if
-                                    points
-                                    |> List.exists (fun point ->
-                                        containsOrigin point.Origin site.Origin
-                                        || containsOrigin site.Origin point.Origin)
-                                then
-                                    Some site.Origin
-                                else
-                                    None)
-                            |> List.distinct
-                            |> function
-                                | [ origin ] -> Some(functionId, target, origin)
-                                | _ -> None
-                        | None -> None
-                    | None -> None
+                    match
+                        Map.tryFind (functionId, target) remainingUnsafeOrigins,
+                        Map.tryFind (functionId, blockId, index) sourcePointOrigins
+                    with
+                    | Some origins, Some points ->
+                        (origins
+                         |> Seq.tryFindIndex (fun origin -> points |> List.exists (fun point -> point.Origin = origin))
+                         |> Option.orElseWith (fun () ->
+                             origins
+                             |> Seq.tryFindIndex (fun origin ->
+                                 points
+                                 |> List.exists (fun point ->
+                                     containsOrigin point.Origin origin || containsOrigin origin point.Origin))))
+                        |> Option.map (fun originIndex ->
+                            let origin = origins[originIndex]
+                            origins.RemoveAt originIndex
+                            functionId, target, origin)
+                    | _ -> None
 
                 let actualUnsafeCallLocations =
                     (body.FunctionTemplates |> List.map _.Function) @ body.Functions
@@ -18870,12 +18874,21 @@ module internal MirCore =
             |> List.groupBy (fun (functionId, site) -> functionId, site.Target)
             |> List.map (fun (key, sites) ->
                 key,
-                Queue(
+                ResizeArray(
                     sites
                     |> List.map (fun (_, site) -> site.Origin)
                     |> List.sortBy (fun origin -> origin.Start, origin.Length)
                 ))
             |> Map.ofList
+
+        let sourcePointOrigins =
+            rawSourcePoints
+            |> List.groupBy (fun point -> point.FunctionId, point.BlockId, point.Index)
+            |> Map.ofList
+
+        let containsOrigin outer inner =
+            int64 outer.Start <= int64 inner.Start
+            && int64 inner.Start + int64 inner.Length <= int64 outer.Start + int64 outer.Length
 
         let unsafeTargetsInValue (root: MirValue) =
             let pending = Stack<MirValue>()
@@ -18910,18 +18923,31 @@ module internal MirCore =
         let authenticatedSourcePointSet = HashSet<MirSourcePoint>(rawSourcePoints)
 
         let authenticateLocation functionId blockId index target =
-            match Map.tryFind (functionId, target) expectedUnsafeOrigins with
-            | Some origins when origins.Count > 0 ->
-                let origin = origins.Dequeue()
+            match
+                Map.tryFind (functionId, target) expectedUnsafeOrigins,
+                Map.tryFind (functionId, blockId, index) sourcePointOrigins
+            with
+            | Some origins, points ->
+                (points
+                 |> Option.bind (fun points ->
+                     origins
+                     |> Seq.tryFindIndex (fun origin ->
+                         points
+                         |> List.exists (fun point ->
+                             containsOrigin point.Origin origin || containsOrigin origin point.Origin)))
+                 |> Option.orElseWith (fun () -> if origins.Count > 0 then Some 0 else None))
+                |> Option.iter (fun originIndex ->
+                    let origin = origins[originIndex]
+                    origins.RemoveAt originIndex
 
-                let point =
-                    { FunctionId = functionId
-                      BlockId = blockId
-                      Index = index
-                      Origin = origin }
+                    let point =
+                        { FunctionId = functionId
+                          BlockId = blockId
+                          Index = index
+                          Origin = origin }
 
-                if authenticatedSourcePointSet.Add point then
-                    authenticatedSourcePoints.Add point
+                    if authenticatedSourcePointSet.Add point then
+                        authenticatedSourcePoints.Add point)
             | _ -> ()
 
         let loweredFunctions =

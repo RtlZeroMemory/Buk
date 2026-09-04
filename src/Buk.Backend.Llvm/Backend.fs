@@ -2468,13 +2468,16 @@ module internal LlvmLowering =
                         match classification.Passing with
                         | Buk.Semantics.CAbiIgnore -> context.VoidType
                         | Buk.Semantics.CAbiIndirect _ -> pointerType
-                        | Buk.Semantics.CAbiDirect [ "integer" ] when aggregate ->
-                            match classification.Layout.CSize with
-                            | 1 -> context.Int8Type
-                            | 2 -> context.Int16Type
-                            | 4 -> context.Int32Type
-                            | 8 -> context.Int64Type
-                            | size -> invalidOp $"ABI013 unsupported direct aggregate width {size}"
+                        | Buk.Semantics.CAbiDirect classes when aggregate && classes |> List.forall ((=) "integer") ->
+                            classes
+                            |> List.mapi (fun index _ ->
+                                min 8 (classification.Layout.CSize - index * 8)
+                                |> (*) 8
+                                |> uint32
+                                |> context.GetIntType)
+                            |> function
+                                | [ lane ] -> lane
+                                | lanes -> context.GetStructType(List.toArray lanes, false)
                         | Buk.Semantics.CAbiDirect _ -> llvmType typeId
 
                     for function' in mir.Functions do

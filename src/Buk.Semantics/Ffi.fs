@@ -502,7 +502,7 @@ module Ffi =
             | Some path -> Error $"FFI009 type is not CAbiSafe: {path}"
             | None ->
                 layout target value
-                |> Result.map (fun layout ->
+                |> Result.map (fun valueLayout ->
                     let rec homogeneousFloating =
                         function
                         | CScalarValue CFloat -> Some(4, 1UL)
@@ -526,6 +526,20 @@ module Ffi =
 
                     let allFloating = homogeneousFloating value |> Option.isSome
 
+                    let hasUnalignedPackedField =
+                        match value with
+                        | CStructValue(_, PackedCRepresentation pack, fields) ->
+                            let mutable offset = 0
+
+                            fields
+                            |> List.exists (fun (_, field) ->
+                                let fieldLayout = layout target field |> Result.defaultWith invalidOp
+                                offset <- alignUp offset (min pack fieldLayout.CAlignment)
+                                let unaligned = offset % fieldLayout.CAlignment <> 0
+                                offset <- offset + fieldLayout.CSize
+                                unaligned)
+                        | _ -> false
+
                     let family = targetFamily target |> Result.defaultWith invalidOp
 
                     let passing =
@@ -535,24 +549,27 @@ module Ffi =
                         | CPointerValue _
                         | CFunctionPointerValue _ -> CAbiDirect [ "integer" ]
                         | _ when family = "windows-x64" ->
-                            if Set.contains layout.CSize (Set.ofList [ 1; 2; 4; 8 ]) then
+                            if Set.contains valueLayout.CSize (Set.ofList [ 1; 2; 4; 8 ]) then
                                 CAbiDirect [ "integer" ]
                             else
-                                CAbiIndirect layout.CAlignment
+                                CAbiIndirect valueLayout.CAlignment
                         | _ when family = "aarch64" && allFloating ->
                             let _, lanes = homogeneousFloating value |> Option.get
 
                             if lanes <= 4UL then
                                 CAbiDirect(List.replicate (int lanes) "floating")
                             else
-                                CAbiIndirect layout.CAlignment
-                        | _ when layout.CSize <= 16 ->
+                                CAbiIndirect valueLayout.CAlignment
+                        | _ when family = "sysv-x64" && hasUnalignedPackedField -> CAbiIndirect valueLayout.CAlignment
+                        | _ when valueLayout.CSize <= 16 ->
                             CAbiDirect(
-                                List.replicate ((layout.CSize + 7) / 8) (if allFloating then "floating" else "integer")
+                                List.replicate
+                                    ((valueLayout.CSize + 7) / 8)
+                                    (if allFloating then "floating" else "integer")
                             )
-                        | _ -> CAbiIndirect layout.CAlignment
+                        | _ -> CAbiIndirect valueLayout.CAlignment
 
-                    { Layout = layout
+                    { Layout = valueLayout
                       Passing = passing
                       Convention = convention })
 

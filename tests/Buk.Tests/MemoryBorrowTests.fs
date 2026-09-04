@@ -1,5 +1,6 @@
 namespace Buk.Tests
 
+open System
 open System.IO
 open System.Text
 open Buk.Base
@@ -2365,7 +2366,14 @@ type BorrowRelationTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("call ptr @HeapReAlloc", artifact.LlvmText)
+
+        let resizeCall =
+            if OperatingSystem.IsWindows() then
+                "call ptr @HeapReAlloc"
+            else
+                "call ptr @realloc"
+
+        Assert.Contains(resizeCall, artifact.LlvmText)
 
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     member _.``List Add grows through captured storage``() =
@@ -2378,7 +2386,14 @@ type BorrowRelationTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("call ptr @HeapReAlloc", artifact.LlvmText)
+
+        let resizeCall =
+            if OperatingSystem.IsWindows() then
+                "call ptr @HeapReAlloc"
+            else
+                "call ptr @realloc"
+
+        Assert.Contains(resizeCall, artifact.LlvmText)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``List mutation waits for checked View last use``() =

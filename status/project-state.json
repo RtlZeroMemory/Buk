@@ -20,7 +20,6 @@
     "std.async-core remains incomplete beyond the admitted bounded single-worker RuntimeHost: Scope/Child, Operation/ExternalCompleter, Select/DrainSet, BlockingExecutor, runtime synchronization, Supervisor, and ServiceHandle are not production-complete",
     "language/modules-packages.md permits only executable deployment ZIPs and excludes source-free library products; the library artifact, trust, native companion, declared-file/license, lock identity, and hostile verification contract is unspecified",
     "Channel is not on its frozen Runtime[C] plus Discharge[T] plus tuple-return public surface and its production suspension/cancellation/ownership races are incomplete",
-    "the Linux Docker compiler build is green but the test lane is 746/761, so portable publication remains red",
     "Beacon concurrency dogfood is absent"
   ],
   "features": {

@@ -1055,11 +1055,12 @@ func Run(in: Allocator storage): i32 fails AllocError
     if !Equals(arguments, 4, "trail\\") { return 0; }
     if !Equals(arguments, 5, "&|<>") { return 0; }
     if !Equals(repeated, 2, "two words") { return 0; }
-    return match arguments.Get(6)
+    let result = match arguments.Get(6)
     {
         .None => 0,
         .Some(value) => UnicodeResult(value),
     };
+    return result;
 }
 
 export func Main(in: Allocator storage): i32
@@ -2544,8 +2545,11 @@ export func Main(in: Allocator storage): i32
                 "bin",
                 "Release",
                 "net10.0",
-                "win-x64",
-                "bukc.exe"
+                (if OperatingSystem.IsWindows() then
+                     "win-x64"
+                 else
+                     "linux-x64"),
+                (if OperatingSystem.IsWindows() then "bukc.exe" else "bukc")
             )
 
         let start =

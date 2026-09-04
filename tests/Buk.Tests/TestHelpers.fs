@@ -303,3 +303,22 @@ module internal Helpers =
         Environment.GetEnvironmentVariable("PATH").Split(Path.PathSeparator)
         |> Array.map (fun directory -> Path.Combine(directory, name))
         |> Array.find File.Exists
+
+    let nativeCCompiler () =
+        executableOnPath (if OperatingSystem.IsWindows() then "clang.exe" else "clang")
+
+    let nativeLinker () =
+        executableOnPath (
+            if OperatingSystem.IsWindows() then
+                "lld-link.exe"
+            else
+                "clang"
+        )
+
+    let nativeCCompileArguments source output =
+        [ if OperatingSystem.IsWindows() then
+              yield "--target=x86_64-pc-windows-msvc"
+          yield "-c"
+          yield source
+          yield "-o"
+          yield output ]

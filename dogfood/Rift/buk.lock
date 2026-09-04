@@ -10,8 +10,8 @@
       "version": "0.1.0",
       "manifest": "buk.toml",
       "manifestHash": "accd5c5241b9b42f7211806cd84ae172df22f41052f965fce633acf76a5b1f2a",
-      "sourceHash": "4c1154f7280de9757315a017c33f8452db3ab42aa44b3a3f1b721c3a1dd8b371",
-      "identity": "67521fc2d1d4aabca050ae1843846b5aac654b6e65b429fc8759675bc9181226",
+      "sourceHash": "54083da05c53a2eec8fb00384cf1b70df39178620e76fb9d009952467b6b41c7",
+      "identity": "d0203da35813f958e78c5dc845b821d65a35feb45dcf101b79e2503b1e3adb44",
       "dependencies": [
         {
           "alias": "json",

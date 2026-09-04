@@ -1287,12 +1287,12 @@ module Hir =
                   |> List.map (fun method' -> method'.FunctionId, (method'.Effects, method'.Blocking)) ]
             |> Map.ofList
 
-        let unsafeCallSites functionName statements =
+        let unsafeCallSites statements =
             let reasons = Dictionary<TextRange, string>()
 
             program.Module.UnsafeOperations
             |> List.iter (fun operation ->
-                if operation.Category = UnsafeCall && operation.EnclosingDeclaration = functionName then
+                if operation.Category = UnsafeCall then
                     reasons[operation.Origin] <- operation.Reason)
 
             let rec statementExpressions =
@@ -1373,7 +1373,7 @@ module Hir =
               TakeFailureDispositions = function'.TakeFailureDispositions
               ResultType = function'.ResultType
               FailureType = function'.FailureType
-              UnsafeCalls = unsafeCallSites function'.Name statements
+              UnsafeCalls = unsafeCallSites statements
               Statements = statements
               Origin = function'.Origin }
 

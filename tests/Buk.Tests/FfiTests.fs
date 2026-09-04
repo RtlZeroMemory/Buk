@@ -1171,7 +1171,7 @@ type FfiTests() =
         let plan =
             LinkPlan.createManyWithNative
                 (Target.admittedHost () |> Helpers.get)
-                (Helpers.executableOnPath "lld-link.exe")
+                (Helpers.nativeLinker ())
                 [ objectPath ]
                 (Path.Combine(root, "main.exe"))
                 false
@@ -1356,11 +1356,25 @@ name = "$SDK"
         let header = Path.Combine(root, "vendor", "basic.h")
         File.Copy(Path.Combine(repository, "tests", "fixtures", "ffi", "basic.h"), header)
         let output = Path.Combine(root, "src", "Basic.buk")
-        FfiBindgen.generate header "Basic.Raw" "basic" output |> Helpers.get |> ignore
+        let target = Target.admittedHost () |> Helpers.get
+        let sdkName = if OperatingSystem.IsWindows() then "Kernel32.lib" else "c"
+
+        FfiBindgen.generateConfigured
+            { Target = target.Triple
+              ClangPath = "clang"
+              IncludeRoots = []
+              Defines = []
+              ClangOptions = [] }
+            header
+            "Basic.Raw"
+            "basic"
+            output
+        |> Helpers.get
+        |> ignore
 
         File.WriteAllText(
             Path.Combine(root, "buk.toml"),
-            """[package]
+            $"""[package]
 name = "basic_raw"
 kind = "library"
 root = "src"
@@ -1372,17 +1386,17 @@ raw_ffi_modules = ["Basic.Raw"]
 [native.basic]
 headers = ["vendor/basic.h"]
 
-[native.basic.targets."x86_64-pc-windows-msvc"]
-order = [{ input = "kernel32" }]
+[native.basic.targets."{target.Triple}"]
+order = [{{ input = "system" }}]
 
-[native.basic.targets."x86_64-pc-windows-msvc".inputs.kernel32]
+[native.basic.targets."{target.Triple}".inputs.system]
 kind = "system-library"
-name = "Kernel32.lib"
+name = "{sdkName}"
 """
         )
 
         let snapshot =
-            Loader.load (Path.Combine(root, "buk.toml")) (Target.admittedHost () |> Helpers.get) "debug" "test"
+            Loader.load (Path.Combine(root, "buk.toml")) target "debug" "test"
             |> Helpers.get
 
         Assert.True((FfiBindgen.authenticate snapshot).IsSome)
@@ -1907,16 +1921,19 @@ root = "src"
             |> ContentHash.value
             |> fun hash -> "sha256:" + hash
 
+        let target = Target.admittedHost () |> Helpers.get
+        let sdkName = if OperatingSystem.IsWindows() then "Kernel32.lib" else "c"
+
         File.WriteAllText(
             Path.Combine(root, "vendor", "basic.treaty.json"),
-            $"""{{"schemaVersion":"buk.ffi-treaty.v1","symbol":"identity_slice","target":"x86_64-pc-windows-msvc","facts":[{{"kind":"parameter-nullability","parameter":0,"value":"nonnull","evidence":{{"kind":"header","anchor":"basic","authority":"clang","identity":"{identity}"}}}},{{"kind":"result-nullability","value":"nonnull","evidence":{{"kind":"header","anchor":"basic","authority":"clang","identity":"{identity}"}}}},{{"kind":"result-ownership","value":"borrowed","evidence":{{"kind":"header","anchor":"basic","authority":"clang","identity":"{identity}"}}}},{{"kind":"borrowed-backing","value":"values","evidence":{{"kind":"treaty","anchor":"basic","authority":"audit","identity":"{identity}"}}}},{{"kind":"result-pointer-provenance","backing":0,"length":1,"evidence":{{"kind":"treaty","anchor":"basic","authority":"audit","identity":"{identity}"}}}},{{"kind":"blocking","value":"nonblocking","evidence":{{"kind":"header","anchor":"basic","authority":"clang","identity":"{identity}"}}}}]}}"""
+            $"""{{"schemaVersion":"buk.ffi-treaty.v1","symbol":"identity_slice","target":"{target.Triple}","facts":[{{"kind":"parameter-nullability","parameter":0,"value":"nonnull","evidence":{{"kind":"header","anchor":"basic","authority":"clang","identity":"{identity}"}}}},{{"kind":"result-nullability","value":"nonnull","evidence":{{"kind":"header","anchor":"basic","authority":"clang","identity":"{identity}"}}}},{{"kind":"result-ownership","value":"borrowed","evidence":{{"kind":"header","anchor":"basic","authority":"clang","identity":"{identity}"}}}},{{"kind":"borrowed-backing","value":"values","evidence":{{"kind":"treaty","anchor":"basic","authority":"audit","identity":"{identity}"}}}},{{"kind":"result-pointer-provenance","backing":0,"length":1,"evidence":{{"kind":"treaty","anchor":"basic","authority":"audit","identity":"{identity}"}}}},{{"kind":"blocking","value":"nonblocking","evidence":{{"kind":"header","anchor":"basic","authority":"clang","identity":"{identity}"}}}}]}}"""
         )
 
         let manifest = Path.Combine(root, "buk.toml")
 
         File.WriteAllText(
             manifest,
-            """[package]
+            $"""[package]
 name = "basic_raw"
 kind = "executable"
 root = "src"
@@ -1930,12 +1947,12 @@ raw_ffi_modules = ["Main"]
 headers = ["vendor/basic.h"]
 treaties = ["vendor/basic.treaty.json"]
 
-[native.basic.targets."x86_64-pc-windows-msvc"]
-order = [{ input = "kernel32" }]
+[native.basic.targets."{target.Triple}"]
+order = [{{ input = "system" }}]
 
-[native.basic.targets."x86_64-pc-windows-msvc".inputs.kernel32]
+[native.basic.targets."{target.Triple}".inputs.system]
 kind = "system-library"
-name = "Kernel32.lib"
+name = "{sdkName}"
 """
         )
 
@@ -2075,12 +2092,12 @@ name = "Kernel32.lib"
             child.WaitForExit()
             Assert.True(child.ExitCode = 0, error)
 
-        run (Helpers.executableOnPath "clang.exe") [ "--target=x86_64-pc-windows-msvc"; "-c"; cSource; "-o"; cObject ]
+        run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
 
         let plan =
             LinkPlan.createMany
                 (Target.admittedHost () |> Helpers.get)
-                (Helpers.executableOnPath "lld-link.exe")
+                (Helpers.nativeLinker ())
                 [ bukObject; cObject ]
                 executable
                 false
@@ -2138,7 +2155,10 @@ name = "Kernel32.lib"
 
             File.WriteAllText(
                 cSource,
-                "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static int allocations; static int cleanups; void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; (void)bytes; allocations += 1; return (void*)0; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; } void mark_cleanup(void) { cleanups += 1; } int cleanup_count(void) { return cleanups; } int allocation_count(void) { return allocations; }"
+                if OperatingSystem.IsWindows() then
+                    "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static int allocations; static int cleanups; void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; (void)bytes; allocations += 1; return (void*)0; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; return 1; } void mark_cleanup(void) { cleanups += 1; } int cleanup_count(void) { return cleanups; } int allocation_count(void) { return allocations; }"
+                else
+                    "typedef unsigned long size_t; static int allocations; static int cleanups; void* malloc(size_t bytes) { (void)bytes; allocations += 1; return (void*)0; } void* realloc(void* value, size_t bytes) { (void)value; (void)bytes; return (void*)0; } void free(void* value) { (void)value; } void mark_cleanup(void) { cleanups += 1; } int cleanup_count(void) { return cleanups; } int allocation_count(void) { return allocations; }"
             )
 
             let run tool arguments =
@@ -2151,14 +2171,12 @@ name = "Kernel32.lib"
                 child.WaitForExit()
                 Assert.True(child.ExitCode = 0, error)
 
-            run
-                (Helpers.executableOnPath "clang.exe")
-                [ "--target=x86_64-pc-windows-msvc"; "-c"; cSource; "-o"; cObject ]
+            run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
 
             let plan =
                 LinkPlan.createMany
                     (Target.admittedHost () |> Helpers.get)
-                    (Helpers.executableOnPath "lld-link.exe")
+                    (Helpers.nativeLinker ())
                     [ bukObject; cObject ]
                     executable
                     false
@@ -2226,11 +2244,11 @@ name = "Kernel32.lib"
             child.WaitForExit()
             Assert.True(child.ExitCode = 0, error)
 
-        run (Helpers.executableOnPath "clang.exe") [ "--target=x86_64-pc-windows-msvc"; "-c"; cSource; "-o"; cObject ]
+        run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
 
         LinkPlan.createMany
             (Target.admittedHost () |> Helpers.get)
-            (Helpers.executableOnPath "lld-link.exe")
+            (Helpers.nativeLinker ())
             [ bukObject; cObject ]
             executable
             false
@@ -2300,11 +2318,11 @@ name = "Kernel32.lib"
             child.WaitForExit()
             Assert.True(child.ExitCode = 0, error)
 
-        run (Helpers.executableOnPath "clang.exe") [ "--target=x86_64-pc-windows-msvc"; "-c"; cSource; "-o"; cObject ]
+        run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
 
         LinkPlan.createMany
             (Target.admittedHost () |> Helpers.get)
-            (Helpers.executableOnPath "lld-link.exe")
+            (Helpers.nativeLinker ())
             [ bukObject; cObject ]
             executable
             false
@@ -2370,11 +2388,11 @@ name = "Kernel32.lib"
             child.WaitForExit()
             Assert.True(child.ExitCode = 0, error)
 
-        run (Helpers.executableOnPath "clang.exe") [ "--target=x86_64-pc-windows-msvc"; "-c"; cSource; "-o"; cObject ]
+        run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
 
         LinkPlan.createMany
             (Target.admittedHost () |> Helpers.get)
-            (Helpers.executableOnPath "lld-link.exe")
+            (Helpers.nativeLinker ())
             [ bukObject; cObject ]
             executable
             false
@@ -2419,14 +2437,25 @@ name = "Kernel32.lib"
         for directory in [ rawRoot; safeRoot; appRoot ] do
             Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
 
+        let target = Target.admittedHost () |> Helpers.get
+
+        let symbol =
+            if OperatingSystem.IsWindows() then
+                "GetCurrentProcessId"
+            else
+                "getpid"
+
+        let resultType = if OperatingSystem.IsWindows() then "C.UInt" else "i32"
+        let sdkName = if OperatingSystem.IsWindows() then "Kernel32.lib" else "c"
+
         File.WriteAllText(
             Path.Combine(rawRoot, "src", "main.buk"),
-            "@link(kernel32) module Basic.Raw; export extern unsafe func GetCurrentProcessId(): C.UInt; export func Marker(): i32 { return 0; }"
+            $"@link(system) module Basic.Raw; export extern unsafe func {symbol}(): {resultType}; export func Marker(): i32 {{ return 0; }}"
         )
 
         File.WriteAllText(
             Path.Combine(rawRoot, "buk.toml"),
-            """[package]
+            $"""[package]
 name = "raw_pkg"
 kind = "library"
 root = "src"
@@ -2435,20 +2464,20 @@ root = "src"
 raw_ffi = "audited"
 raw_ffi_modules = ["Basic.Raw"]
 
-[native.kernel32]
+[native.system]
 
-[native.kernel32.targets."x86_64-pc-windows-msvc"]
-order = [{ input = "kernel32" }]
+[native.system.targets."{target.Triple}"]
+order = [{{ input = "system" }}]
 
-[native.kernel32.targets."x86_64-pc-windows-msvc".inputs.kernel32]
+[native.system.targets."{target.Triple}".inputs.system]
 kind = "system-library"
-name = "Kernel32.lib"
+name = "{sdkName}"
 """
         )
 
         File.WriteAllText(
             Path.Combine(safeRoot, "src", "main.buk"),
-            "module Basic.Safe; import Basic.Raw.{GetCurrentProcessId}; export func ProcessId(): C.UInt { unsafe \"Windows process API is linked by the authenticated raw package\" { return GetCurrentProcessId(); } }"
+            $"module Basic.Safe; import Basic.Raw.{{{symbol}}}; export func ProcessId(): {resultType} {{ unsafe \"the process API is linked by the authenticated raw package\" {{ return {symbol}(); }} }}"
         )
 
         File.WriteAllText(
