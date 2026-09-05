@@ -5644,7 +5644,10 @@ module internal MirCore =
                         |> Option.exists (fun definition -> definition.Kind = MirErasedInterface interfaceId))
                     ->
                     verify nested
-                | MirUnary(MirNegate, operand) when value.Type = builtins.I32 && operand.Type = builtins.I32 ->
+                | MirUnary(MirNegate, operand) when
+                    (value.Type = builtins.I32 || value.Type = builtins.I64)
+                    && operand.Type = value.Type
+                    ->
                     verify operand
                 | MirUnary(MirNot, operand) when value.Type = builtins.Bool && operand.Type = builtins.Bool ->
                     verify operand
@@ -14601,6 +14604,7 @@ module internal MirCore =
 
                             let rec hasUncheckedOperation (value: MirValue) =
                                 (match value.Kind with
+                                 | MirUnary(MirNegate, _) -> true
                                  | MirBinary(_, operation, _) -> requiresCheckedTerminator operation
                                  | _ -> false)
                                 || (MirValue.children value |> List.exists hasUncheckedOperation)
@@ -17902,7 +17906,11 @@ module internal MirCore =
                     let predecessor = block.Id
 
                     let zero =
-                        { Kind = MirInt32Constant 0
+                        { Kind =
+                            if expression.Type = builtins.I64 then
+                                MirInt64Constant 0L
+                            else
+                                MirInt32Constant 0
                           Type = expression.Type }
 
                     block.Terminator <-

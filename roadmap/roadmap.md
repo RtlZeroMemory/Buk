@@ -13,22 +13,34 @@ scope. The [executor goal](autonomous-product-execution-goal.md) implements one
 coherent slice, obtains independent adversarial reviews, validates, publishes,
 then selects the next eligible slice. It is not one giant unpublished rewrite.
 
-`CORE-EXPR-001` is the settled publication candidate under `semantic-panic-trap`.
+`CORE-EXPR-001` was published as `0f63ffa83f5d226d0d4b54598b33027e709a8111`
+under `semantic-panic-trap`, with three clear independent reviews and 791 passing
+Windows tests plus the profile's HIR/MIR/LLVM and native smoke lanes.
 The existing Binding/HIR, MIR and LLVM owners preserve source-order operand
 values, generic Copy snapshots and logical borrowing places. AddReserved overflow
 enters controlled Panic and discharges its incoming resource before caller cleanup;
 ordinary Add evaluates its payload before reservation. Focused Windows x64 native
 values/traces, hostile HIR/MIR checks and source-free consumers pass. Fresh resource
 prefixes without proven exit disposition are rejected; this is not partial-resource
-construction closure. Terminal S3 and harness publication remain the checkpoint.
+construction closure.
 
-After publication, `CORE-NEG-001` is next under `semantic-panic-trap`: complete
-ordinary signed-width negation through the existing syntax, Binding/HIR, MIR,
-LLVM and projection owners. Acceptance is native value/minimum-overflow cleanup,
-unsigned rejection, malformed-IR rejection and source-free parity for each admitted
-signed width. This depends on the CORE-EXPR control/cleanup checkpoint. Boolean and
-nominal comparison operators, the const evaluator and runtime completion remain
-separate; `ADV-CONC-003-S5` obligations remain open.
+`CORE-NEG-001` is the settled publication candidate under `semantic-panic-trap`.
+The existing Binding/HIR and MIR owners preserve admitted `i32`/`i64` negation
+width, observe Copy views and lower to typed checked subtraction. Direct signed
+minimum literals require no arithmetic workaround; positive out-of-range and
+below-minimum literals remain rejected. Focused native values, minimum-overflow
+LIFO cleanup, unsigned rejection, hostile HIR/MIR and source-free parity pass.
+This does not admit new numeric widths or peer inference for unary literals.
+Terminal S3 and harness publication remain the checkpoint.
+
+After publication, `CORE-BOOL-001` is next under `semantic-panic-trap`: complete
+ordinary not/and/or with short-circuit evaluation and `is` binding dominance
+through existing syntax, Binding/HIR, MIR and projection owners. Acceptance is
+native Boolean values, skipped side effects/failure/Panic/ownership transfers,
+successful-pattern scope, negative dominance checks and source-free parity.
+It depends on the published expression/control and signed-negation checkpoints.
+Nominal comparison, the const evaluator and runtime completion remain separate;
+`ADV-CONC-003-S5` obligations remain open.
 
 | Priority | Deliverable and meaningful boundary | Depends on / reason for this order | Existing plan work |
 | --- | --- | --- | --- |

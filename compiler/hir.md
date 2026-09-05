@@ -27,7 +27,7 @@ HIR preserves meaning needed downstream:
 - compiler-owned CapturedCapabilityRef operands and plans for selected
   allocator/capability capture, never ambient capability lookup;
 - Fail, Catch, Attempt, TryResult;
-- ordinary integer add/subtract/multiply/divide/remainder as checked semantic
+- ordinary signed negation and integer add/subtract/multiply/divide/remainder as checked semantic
   operators that contribute `MayPanic`; wrapping or saturating behavior requires
   a distinct named operation;
 - UseBinding and consuming finalization;

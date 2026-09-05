@@ -15,6 +15,178 @@ type CheckedArithmeticTests() =
         |> Helpers.get
 
     [<Theory; Trait("Category", "Native")>]
+    [<InlineData("i32")>]
+    [<InlineData("i64")>]
+    member _.``signed negation preserves operand width and values``(width: string) =
+        let minimum =
+            if width = "i64" then
+                "9223372036854775808"
+            else
+                "2147483648"
+
+        let maximum =
+            if width = "i64" then
+                "9223372036854775807"
+            else
+                "2147483647"
+
+        let artifact =
+            build
+                $"module Main; func Negate({width} value): {width} {{ return -value; }} func Literal(): {width} {{ return -42; }} func Minimum(): {width} {{ return -{minimum}; }} export func Main(): i32 {{ let value: {width} = 42; if Negate(value) != Literal() {{ return 1; }} if Negate(Literal()) != value {{ return 2; }} let zero: {width} = 0; if Negate(zero) != zero {{ return 3; }} let maximum: {width} = {maximum}; if Minimum() + maximum != -1 {{ return 4; }} return 42; }}"
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "Native")>]
+    [<InlineData("i32")>]
+    [<InlineData("i64")>]
+    member _.``signed negation observes Copy views``(width: string) =
+        let root =
+            Helpers.tempKernelSourcePackage
+                $"module Main; func Negate(View[{width}] value): {width} {{ return -value; }} func Run(in: Allocator storage): i32 fails AllocError {{ var value = Box[{width}].Create(-42); if Negate(value.Get()) == 42 {{ return 42; }} return 1; }} export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}; }}"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("i32", "2147483648")>]
+    [<InlineData("i64", "9223372036854775808")>]
+    [<InlineData("i32", "-2147483649")>]
+    [<InlineData("i64", "-9223372036854775809")>]
+    member _.``signed literal boundaries reject out of range values``(width: string, literal: string) =
+        match
+            Helpers.bind
+                $"module Main; func Invalid(): {width} {{ return {literal}; }} export func Main(): i32 {{ return 42; }}"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM006")
+        | Ok _ -> failwith "out-of-range signed literal was admitted"
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``signed negation verifies width and dedicated Panic control``() =
+        let source =
+            "module Main; export func Negate(i64 value): i64 { return -value; } export func Main(): i32 { return 42; }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let mutable changed = false
+
+        let forgedHir =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirReturn(local, ({ Kind = HirUnary(HirNegate, operand) } as value), origin) ->
+                                        changed <- true
+
+                                        HirReturn(
+                                            local,
+                                            { value with
+                                                Kind =
+                                                    HirUnary(
+                                                        HirNegate,
+                                                        { operand with
+                                                            Kind = HirInt32Constant 1
+                                                            Type = builtins.I32 }
+                                                    ) },
+                                            origin
+                                        )
+                                    | statement -> statement) }) }
+
+        match Hir.verify builtins forgedHir with
+        | Error _ -> ()
+        | Ok _ -> failwith "mixed-width negation reached MIR"
+
+        Assert.True(changed)
+
+        let verified = Helpers.codegenReadySource source
+
+        for raw in [ false; true ] do
+            let mutable changed = false
+
+            let verified =
+                if raw then
+                    Helpers.codegenReadySource
+                        "module Main; export func Value(i64 value): i64 { if value == 0 { panic; } return value; } export func Main(): i32 { return 42; }"
+                else
+                    verified
+
+            let forge (body: UncheckedMir) =
+                { body with
+                    Functions =
+                        body.Functions
+                        |> List.map (fun function' ->
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Terminator =
+                                                block.Terminator
+                                                |> Option.map (function
+                                                    | MirCheckedBinary(zero,
+                                                                       MirSubtract,
+                                                                       operand,
+                                                                       resultType,
+                                                                       success,
+                                                                       panic) ->
+                                                        changed <- true
+
+                                                        MirCheckedBinary(
+                                                            { zero with Kind = MirInt32Constant 0 },
+                                                            MirSubtract,
+                                                            operand,
+                                                            resultType,
+                                                            success,
+                                                            panic
+                                                        )
+                                                    | MirReturn({ Kind = MirLoadLocal _ } as value) when raw ->
+                                                        changed <- true
+
+                                                        MirReturn
+                                                            { value with
+                                                                Kind = MirUnary(MirNegate, value) }
+                                                    | terminator -> terminator) }) }) }
+
+            match Pipeline.tryAdmitCodegenReadyUnchecked forge verified with
+            | Error problem ->
+                if raw then
+                    Assert.Contains("MIR015", problem)
+                else
+                    Assert.DoesNotContain("MIR064", problem)
+            | Ok _ -> failwith "malformed negation reached codegen"
+
+            Assert.True(changed)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("u8")>]
+    [<InlineData("u16")>]
+    [<InlineData("u32")>]
+    [<InlineData("usize")>]
+    [<InlineData("bool")>]
+    member _.``negation rejects non signed operands``(typeName: string) =
+        match
+            Helpers.bind
+                $"module Main; func Invalid({typeName} value): {typeName} {{ return -value; }} export func Main(): i32 {{ return 42; }}"
+        with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM016")
+        | Ok _ -> failwith "non-signed negation was admitted"
+
+    [<Theory; Trait("Category", "Native")>]
     [<InlineData("let values = [Mark(change x), x + 1]; if values[0] != 42 { return 1; } if values[1] != 43 { return 2; }")>]
     [<InlineData("let values = [x, Mark(change x)]; if values[0] != 41 { return 1; } if values[1] != 42 { return 2; }")>]
     [<InlineData("let values = (Mark(change x), x + 1); if values.0 != 42 { return 1; } if values.1 != 43 { return 2; }")>]

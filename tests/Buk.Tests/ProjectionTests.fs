@@ -3834,6 +3834,8 @@ export func Main(): i32 { return 42; }
             modelSource
             + """
 func MarkSnapshot(change i32 value): i32 { value = value + 1; return value; }
+export func Negate32(i32 value): i32 { return -value; }
+export func Negate64(i64 value): i64 { return -value; }
 func ReplaceSnapshot[T](change T current, T next): i32 { current = next; return 1 + 1; }
 func SelectSnapshot[T](T first, i32 ignored): T { return first; }
 export func Earlier[T](T initial, T next): T
@@ -4820,9 +4822,23 @@ export func Snapshot[T](T ignored): i32
 
             let snapshot = input.Declarations |> List.find (_.Name >> (=) "Snapshot")
             let earlier = input.Declarations |> List.find (_.Name >> (=) "Earlier")
+            let negate32 = input.Declarations |> List.find (_.Name >> (=) "Negate32")
+            let negate64 = input.Declarations |> List.find (_.Name >> (=) "Negate64")
 
             for stem, source, required, expected in
-                [ "snapshots",
+                [ "negation",
+                  "module Main; export func Main(): i32 { let wide: i64 = -42; if Negate64(wide) != 42 { return 1; } return Negate32(-42); }",
+                  [ negate32.DeclarationKey; negate64.DeclarationKey ],
+                  42
+                  "negation-minimum32",
+                  "module Main; export func Main(): i32 { return Negate32(-2147483648); }",
+                  [ negate32.DeclarationKey ],
+                  101
+                  "negation-minimum64",
+                  "module Main; export func Main(): i32 { let minimum: i64 = -9223372036854775808; let ignored = Negate64(minimum); return 0; }",
+                  [ negate64.DeclarationKey ],
+                  101
+                  "snapshots",
                   "module Main; export func Main(): i32 { if Earlier(41, 42) != 41 { return 1; } if Earlier(false, true) { return 2; } if Snapshot(1) != 42 { return 3; } return Snapshot(true); }",
                   [ snapshot.DeclarationKey; earlier.DeclarationKey ],
                   42

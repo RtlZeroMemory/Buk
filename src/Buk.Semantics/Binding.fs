@@ -2354,6 +2354,14 @@ module Binding =
                 | MemberExpression(receiver, Some _, _) -> mutableSyntax receiver
                 | _ -> false
 
+            let readCopyView (value: BoundExpression) =
+                match tryDefinition value.Type with
+                | Some { Kind = ViewType payload } when isCopy Set.empty payload ->
+                    { Kind = BoundUnary(BoundViewRead, value)
+                      Type = payload
+                      Origin = value.Origin }
+                | _ -> value
+
             let binary (leftSyntax: ExpressionSyntax) operator (rightSyntax: ExpressionSyntax) =
                 let isInteger typeId =
                     typeId = builtins.I32
@@ -2371,14 +2379,6 @@ module Binding =
                         | Some { Kind = ViewType payload } when isCopy Set.empty payload && isInteger payload ->
                             Some payload
                         | _ -> None
-
-                let readCopyView (value: BoundExpression) =
-                    match tryDefinition value.Type with
-                    | Some { Kind = ViewType payload } when isCopy Set.empty payload ->
-                        { Kind = BoundUnary(BoundViewRead, value)
-                          Type = payload
-                          Origin = value.Origin }
-                    | _ -> value
 
                 let left, right =
                     match expectedType with
@@ -4358,14 +4358,33 @@ module Binding =
                                       Type = okField.Type
                                       Origin = range })))
             | UnaryExpression(Negate, operand, _) ->
-                match bindExpected builtins.I32 bindExpression operand with
-                | Ok operand when operand.Type = builtins.I32 ->
+                let typeId = expectedType |> Option.defaultValue builtins.I32
+
+                let minimumLiteral =
+                    match operand with
+                    | IntegerExpression token ->
+                        match UInt64.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
+                        | true, 2147483648UL when typeId = builtins.I32 -> Some(BoundInt32Constant Int32.MinValue)
+                        | true, 9223372036854775808UL when typeId = builtins.I64 ->
+                            Some(BoundInt64Constant Int64.MinValue)
+                        | _ -> None
+                    | _ -> None
+
+                match minimumLiteral with
+                | Some constant ->
                     Ok
-                        { Kind = BoundUnary(BoundNegate, operand)
-                          Type = builtins.I32
+                        { Kind = constant
+                          Type = typeId
                           Origin = range }
-                | Ok _ -> Error(diagnostic "SEM016" tree range "negation requires i32")
-                | Error problem -> Error problem
+                | None ->
+                    match bindExpression operand |> Result.map readCopyView with
+                    | Ok operand when operand.Type = builtins.I32 || operand.Type = builtins.I64 ->
+                        Ok
+                            { Kind = BoundUnary(BoundNegate, operand)
+                              Type = operand.Type
+                              Origin = range }
+                    | Ok _ -> Error(diagnostic "SEM016" tree range "negation requires a signed integer")
+                    | Error problem -> Error problem
             | UnaryExpression(Not, operand, _) ->
                 match bindExpected builtins.Bool bindExpression operand with
                 | Ok operand when operand.Type = builtins.Bool ->

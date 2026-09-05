@@ -2013,6 +2013,14 @@ export func Main(): i32
 }
                  """)
 
+        let negationPanics =
+            [ for width, minimum in [ "i32", "2147483648"; "i64", "9223372036854775808" ] do
+                  yield
+                      buildTool
+                          ("negation-panic-" + width)
+                          (common
+                           + $"func Negate({width} value): {width} {{ return -value; }} export func Main(): i32 {{ use guard = Resource {{ Marker: 85 }}; defer {{ WriteMarker(68); }} let minimum: {width} = -{minimum}; let ignored = Negate(minimum); return 0; }}") ]
+
         let failureSource =
             """
 enum E { Bad }
@@ -2407,6 +2415,10 @@ export func Main(): i32
         Assert.Equal("HG", panicOutput)
         Assert.Equal((101, "U"), run arithmeticUse.ExecutablePath)
         Assert.Equal((101, "D"), run arithmeticDefer.ExecutablePath)
+
+        for artifact in negationPanics do
+            Assert.Equal((101, "DU"), run artifact.ExecutablePath)
+
         let listPanicCode, listPanicOutput = run listPanic.ExecutablePath
         Assert.NotEqual(0, listPanicCode)
         Assert.Equal("BA", listPanicOutput)

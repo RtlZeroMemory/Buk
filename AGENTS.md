@@ -23,7 +23,7 @@ ratified [compiler-first order](roadmap/roadmap.md), with rationale in
 [the product plan](roadmap/buk-long-term-design-improvements-plan.md).
 The [autonomous executor goal](roadmap/autonomous-product-execution-goal.md)
 is a series of bounded slices, each reviewed, validated, committed and pushed
-before selecting the next. CORE-EXPR-001 is scheduled next; runtime obligations
+before selecting the next. The roadmap and project state own the next slice; runtime obligations
 remain incomplete. The restricted-if candidate retains its human evidence gate.
 
 - Bound each implementation slice and preserve the ratified design. A long-running

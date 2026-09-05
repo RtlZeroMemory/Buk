@@ -8349,7 +8349,10 @@ module Hir =
                             |> List.tryFind Result.isError
                             |> Option.defaultValue (Ok())
                     | _ -> Error "HIR024 invalid interface call signature"
-                | HirUnary(HirNegate, operand) when expression.Type = builtins.I32 && operand.Type = builtins.I32 ->
+                | HirUnary(HirNegate, operand) when
+                    (expression.Type = builtins.I32 || expression.Type = builtins.I64)
+                    && operand.Type = expression.Type
+                    ->
                     verifyExpression locals operand
                 | HirUnary(HirNot, operand) when expression.Type = builtins.Bool && operand.Type = builtins.Bool ->
                     verifyExpression locals operand

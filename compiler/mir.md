@@ -81,6 +81,9 @@ branches Result data back to failure. Typed failure is not immediately lowered
 to a tag.
 
 Ordinary integer arithmetic remains `MirCheckedBinary` through CodegenReady.
+Signed negation uses same-width zero minus the operand, with the same checked
+Panic continuation. A raw nested `MirNegate` is rejected by the shared admission
+guard, including when nested inside another checked operation's operands.
 Add/subtract/multiply lower through LLVM overflow intrinsics; divide and
 remainder branch around zero and signed MIN/-1 before the raw operation. Every
 invalid edge enters the ordinary Panic continuation and its expanded cleanup.
