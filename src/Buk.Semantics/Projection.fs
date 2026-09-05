@@ -18,7 +18,6 @@ module Projection =
     let typeConstructorKey = ProjectionCodec.typeConstructorKey
     let tryParseFixedArrayLength = ProjectionCodec.tryParseFixedArrayLength
     let codeSymbol = ProjectionCodec.codeSymbol
-    let packageFunctionSymbols = ProjectionCodec.packageFunctionSymbols
     let realizedFixedArrayKeys = ProjectionCodec.realizedFixedArrayKeys
 
     let genericFunctionApplicationKey (templateKey: StableKey) (argumentKeys: StableKey list) =
@@ -3677,9 +3676,10 @@ module Projection =
                             invalidOp "BND001 projection stable type shape exceeds the admitted work budget"
 
                     let conformanceKey (conformance: SemanticConformance) =
-                        match Map.tryFind conformance.InterfaceId interfaceKeys with
-                        | None -> Error(VerificationFailed "BKI212 conformance interface has no stable owner")
-                        | Some interfaceKey ->
+                        match conformance.DeclarationKey, Map.tryFind conformance.InterfaceId interfaceKeys with
+                        | Some imported, _ -> stable imported
+                        | None, None -> Error(VerificationFailed "BKI212 conformance interface has no stable owner")
+                        | None, Some interfaceKey ->
                             if conformance.Parameters.IsEmpty then
                                 resolveType conformance.TargetTypeId
                                 |> Result.bind (fun target ->
@@ -3998,6 +3998,16 @@ module Projection =
                                             Map.add application.FunctionId contract.ApplicationKey keys
                                         | None -> keys)
                                     baseFunctionKeys
+
+                            let emittedSymbols =
+                                boundModule.Functions
+                                |> List.map (fun function' ->
+                                    function'.FunctionId,
+                                    if function'.CExported then
+                                        function'.Name
+                                    else
+                                        codeSymbol functionKeys[function'.FunctionId])
+                                |> Map.ofList
 
                             Ok conformanceKeys
                             |> Result.bind (fun conformanceKeys ->
@@ -5616,7 +5626,8 @@ module Projection =
                                                                   Body = projectedBody })))))))
 
                                 let exportedTypeIds =
-                                    [ yield! boundModule.Types |> List.filter _.Exported |> List.map _.TypeId
+                                    [ yield! builtinTypes |> List.map fst
+                                      yield! boundModule.Types |> List.filter _.Exported |> List.map _.TypeId
                                       yield!
                                           boundModule.TypeTemplates
                                           |> List.filter _.Definition.Exported
@@ -6000,10 +6011,9 @@ module Projection =
                                                                             then
                                                                                 None
                                                                             else
-                                                                                Some(
-                                                                                    codeSymbol
-                                                                                        functionKeys[function'.FunctionId]
-                                                                                ) }))))))
+                                                                                Map.tryFind
+                                                                                    function'.FunctionId
+                                                                                    emittedSymbols }))))))
                                             |> collect
 
                                         functionDeclarations
@@ -7315,8 +7325,13 @@ module Projection =
                                                         let publicConformances =
                                                             conformances
                                                             |> List.filter (fun conformance ->
-                                                                exportedTypeOwners.Contains
+                                                                (exportedTypeOwners.Contains
                                                                     conformance.TargetTypeKey
+                                                                 || (BuiltinTypeIdentity.tryParseStableKey (
+                                                                         StableKey.value
+                                                                             conformance.TargetTypeKey
+                                                                     )
+                                                                     |> Option.isSome))
                                                                 && exportedKeys.Contains
                                                                     conformance.InterfaceKey
                                                                 && not (
@@ -8438,7 +8453,7 @@ module Projection =
                                                         match projectionProblem with
                                                         | Some problem -> Error problem
                                                         | None ->
-                                                            Ok
+                                                            Ok(
                                                                 { Package = package
                                                                   Cohort = cohort
                                                                   Declarations = publicDeclarations
@@ -8453,9 +8468,11 @@ module Projection =
                                                                   Generics = generics
                                                                   Targets = targets
                                                                   Tooling = tooling
-                                                                  Native = native }))))))))))))
+                                                                  Native = native },
+                                                                emittedSymbols
+                                                            )))))))))))))
 
-    let projectModuleWithClosure
+    let projectModuleWithClosureAndSymbols
         externalDeclarations
         externalGenerics
         externalRelations
@@ -8571,6 +8588,35 @@ module Projection =
                 targets
                 tooling
                 native
+
+    let projectModuleWithClosure
+        externalDeclarations
+        externalGenerics
+        externalRelations
+        externalTypeApplications
+        package
+        cohort
+        builtins
+        boundModule
+        verified
+        targets
+        tooling
+        native
+        =
+        projectModuleWithClosureAndSymbols
+            externalDeclarations
+            externalGenerics
+            externalRelations
+            externalTypeApplications
+            package
+            cohort
+            builtins
+            boundModule
+            verified
+            targets
+            tooling
+            native
+        |> Result.map fst
 
     let projectModule package cohort builtins boundModule verified targets tooling native =
         projectModuleWithClosure [] [] [] [] package cohort builtins boundModule verified targets tooling native

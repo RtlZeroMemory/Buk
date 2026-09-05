@@ -35,11 +35,22 @@ HIR preserves meaning needed downstream:
 - ordinary signed negation and integer add/subtract/multiply/divide/remainder as checked semantic
   operators that contribute `MayPanic`; wrapping or saturating behavior requires
   a distinct named operation;
+- nominal comparison as an ordinary authenticated Eq.Equals or Ord.Compare
+  interface call, with Look operands evaluated once. Inequality negates Equals;
+  relational operators test the one Compare result against canonical Ordering
+  cases. Only exact nominal conformance or finite generic prerequisite evidence
+  authorizes dispatch; same-name interfaces and opaque representations do not;
+- contextual nullary `.Case` expressions as ordinary sum construction. A return,
+  initializer or argument may supply its exact sum type; match subjects and
+  receivers cannot inherit an unrelated enclosing result type;
 - UseBinding and consuming finalization;
 - products, sums, native fixed-array construction/repeat/index/element places,
   patterns, typed Take product update with source retirement, unchanged-field
   transfer, replacement obligations and origins, If/Match, match-arm conditions,
   and surviving-edge CFG refinements after Never-producing branches;
+- consistent incoming MustDrop/fallible-Take availability across continuing
+  If/Match/Catch paths. Divergent arms contribute no normal successor; actual
+  Panic/Fail checks retain their obligations without a synthetic post-exit return;
 - fixed-array partial-initialization state/disposition sufficient to prove every
   initialized resource prefix on failure/Panic before publication; no raw
   MaybeUninit surface or hidden element destruction is introduced;

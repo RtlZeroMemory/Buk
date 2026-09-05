@@ -88,6 +88,11 @@ branches Result data back to failure. Typed failure is not immediately lowered
 to a tag.
 
 Ordinary integer arithmetic remains `MirCheckedBinary` through CodegenReady.
+Nominal comparisons reuse interface-call specialization and the existing
+success/failure/Panic continuations; Ordering tests use ordinary sum tests and
+Boolean negation. Primitive Boolean ordering uses unsigned i1 predicates, so
+false precedes true. No comparison-specific call or backend dispatch route exists.
+
 Signed negation uses same-width zero minus the operand, with the same checked
 Panic continuation. A raw nested `MirNegate` is rejected by the shared admission
 guard, including when nested inside another checked operation's operands.

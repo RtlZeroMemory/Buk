@@ -7447,6 +7447,7 @@ module internal LlvmLowering =
 
                             let unsigned =
                                 left.Type = unit.Builtins.U8
+                                || left.Type = unit.Builtins.Bool
                                 || left.Type = unit.Builtins.U16
                                 || left.Type = unit.Builtins.U32
                                 || left.Type = unit.Builtins.USize

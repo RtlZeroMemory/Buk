@@ -2719,6 +2719,7 @@ module Service =
 
                             let imported: SemanticConformance =
                                 { ConformanceId = conformanceId
+                                  DeclarationKey = Some(StableKey.value conformance.ConformanceKey)
                                   ParentConformanceId =
                                     conformance.ParentConformanceKey
                                     |> Option.bind (fun parent -> Map.tryFind parent importedConformanceIds)
@@ -3424,13 +3425,7 @@ module Service =
                      else
                          match package with
                          | None -> Error []
-                         | Some package ->
-                             Projection.packageFunctionSymbols package bound
-                             |> Result.mapError (fun _ -> [])
-                             |> Result.bind (fun symbols ->
-                                 librarySymbols <- symbols
-
-                                 Ok { Module = bound; Main = None }))
+                         | Some _ -> Ok { Module = bound; Main = None })
                     |> Result.mapError ConsumerDiagnostics
                     |> Result.map (fun program -> program, importedHirTemplates, importedHirApplications))
                 |> Result.bind (fun (program, importedHirTemplates, importedHirApplications) ->
@@ -4428,6 +4423,37 @@ module Service =
                 |> Result.bind (fun hir ->
                     let generic = Pipeline.lower builtins hir
 
+                    let localTypeNames =
+                        (compiledBound.Value.Types |> List.map _.Name)
+                        @ (compiledBound.Value.TypeTemplates |> List.map _.Definition.Name)
+                        |> Set.ofList
+
+                    let projectionBound =
+                        { compiledBound.Value with
+                            TypeTemplates =
+                                ((importedTypeTemplates
+                                  |> List.filter (fun template ->
+                                      not (localTypeNames.Contains template.Definition.Name))
+                                  |> List.map (fun template ->
+                                      { template with
+                                          Definition =
+                                              { template.Definition with
+                                                  Exported = false } }))
+                                 @ compiledBound.Value.TypeTemplates)
+                                |> List.distinctBy _.Definition.TypeId
+                            TypeApplications =
+                                ((importedTypeApplications |> List.filter _.Concrete)
+                                 @ compiledBound.Value.TypeApplications)
+                                |> List.distinctBy _.TypeId
+                            FixedArrays =
+                                (importedFixedArrays @ compiledBound.Value.FixedArrays)
+                                |> List.distinctBy _.TypeId
+                            ImportedFunctions = importedFunctions |> List.distinctBy _.FunctionId
+                            ImportedFunctionTemplates =
+                                projectionImportedFunctions
+                                |> List.map _.Function
+                                |> List.distinctBy _.FunctionId }
+
                     (match Pipeline.instantiate generic with
                      | Error problem when problem = "MIR061 conflicting imported boundary relation" ->
                          match borrowDiagnostics |> Option.map (fun diagnostics -> diagnostics generic) with
@@ -4473,45 +4499,38 @@ module Service =
                                         Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
                                     |> Option.defaultValue unit.Runtime.AsyncAbiSymbol
 
-                                Backend.emitLibraryObjectWithAsyncAbiAnchors
-                                    librarySymbols
-                                    provided
-                                    targetOverlay.AsyncAbiAnchors
-                                    unit)
+                                match package with
+                                | None -> Error "library emission requires a package identity"
+                                | Some package ->
+                                    Projection.projectModuleWithClosureAndSymbols
+                                        compilation.Contracts
+                                        compilation.Generics
+                                        compilation.Relations
+                                        (compilation.TypeApplications
+                                         @ (dependencies
+                                            |> List.collect (snd >> _.Bundle >> Projection.typeApplications))
+                                         |> List.distinctBy _.TypeKey)
+                                        package
+                                        projectionCohort
+                                        builtins
+                                        projectionBound
+                                        hir
+                                        []
+                                        None
+                                        None
+                                    |> Result.mapError (sprintf "%A")
+                                    |> Result.bind (fun (_, symbols) ->
+                                        librarySymbols <- symbols
+
+                                        Backend.emitLibraryObjectWithAsyncAbiAnchors
+                                            symbols
+                                            provided
+                                            targetOverlay.AsyncAbiAnchors
+                                            unit))
                         |> Result.mapError ConsumerVerification
                         |> Result.map (fun artifact ->
-                            let localTypeNames =
-                                (compiledBound.Value.Types |> List.map _.Name)
-                                @ (compiledBound.Value.TypeTemplates |> List.map _.Definition.Name)
-                                |> Set.ofList
-
-                            let projectionBound =
-                                { compiledBound.Value with
-                                    TypeTemplates =
-                                        ((importedTypeTemplates
-                                          |> List.filter (fun template ->
-                                              not (localTypeNames.Contains template.Definition.Name))
-                                          |> List.map (fun template ->
-                                              { template with
-                                                  Definition =
-                                                      { template.Definition with
-                                                          Exported = false } }))
-                                         @ compiledBound.Value.TypeTemplates)
-                                        |> List.distinctBy _.Definition.TypeId
-                                    TypeApplications =
-                                        ((importedTypeApplications |> List.filter _.Concrete)
-                                         @ compiledBound.Value.TypeApplications)
-                                        |> List.distinctBy _.TypeId
-                                    FixedArrays =
-                                        (importedFixedArrays @ compiledBound.Value.FixedArrays)
-                                        |> List.distinctBy _.TypeId
-                                    ImportedFunctions = importedFunctions |> List.distinctBy _.FunctionId
-                                    ImportedFunctionTemplates =
-                                        projectionImportedFunctions
-                                        |> List.map _.Function
-                                        |> List.distinctBy _.FunctionId }
-
                             { Bound = compiledBound.Value
+                              FunctionSymbols = librarySymbols
                               ProjectionBound = projectionBound
                               ProjectionDeclarations = compilation.Contracts
                               ProjectionGenerics = compilation.Generics
@@ -5491,9 +5510,21 @@ module Service =
                         Abi.plan snapshot.Target mir
                         |> Result.mapError InfrastructureFailure
                         |> Result.bind (fun unit ->
-                            Projection.packageFunctionSymbols package bound
+                            Projection.projectModuleWithClosureAndSymbols
+                                []
+                                []
+                                []
+                                []
+                                package
+                                cohort
+                                builtins
+                                bound
+                                hir
+                                []
+                                None
+                                (ffiNativeCompanion package bound)
                             |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
-                            |> Result.bind (fun symbols ->
+                            |> Result.bind (fun (preliminary, symbols) ->
                                 Backend.emitLibraryObjectWithAsyncAbiAnchors
                                     symbols
                                     (Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
@@ -5503,44 +5534,38 @@ module Service =
                                 |> Result.bind (fun artifact ->
                                     let native = ffiNativeCompanion package bound
 
-                                    let preliminary =
-                                        projectPackageInterface package cohort builtins bound [] None native
+                                    projectionTarget snapshot builtins bound unit symbols preliminary
+                                    |> Result.bind (fun target ->
+                                        let bundlePath =
+                                            Path.Combine(outputRoot, snapshot.Manifest.Name + ".bki")
+
+                                        let objectPath =
+                                            Path.Combine(
+                                                outputRoot,
+                                                snapshot.Manifest.Name
+                                                + if snapshot.Target.Triple = "x86_64-pc-windows-msvc" then
+                                                      ".obj"
+                                                  else
+                                                      ".o"
+                                            )
+
+                                        emitPackageInterface
+                                            signer
+                                            bundlePath
+                                            package
+                                            cohort
+                                            builtins
+                                            bound
+                                            [ target ]
+                                            None
+                                            native
                                         |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
+                                        |> Result.bind (fun _ ->
+                                            File.WriteAllBytes(objectPath, artifact.ObjectBytes)
 
-                                    preliminary
-                                    |> Result.bind (fun preliminary ->
-                                        projectionTarget snapshot builtins bound unit symbols preliminary
-                                        |> Result.bind (fun target ->
-                                            let bundlePath =
-                                                Path.Combine(outputRoot, snapshot.Manifest.Name + ".bki")
-
-                                            let objectPath =
-                                                Path.Combine(
-                                                    outputRoot,
-                                                    snapshot.Manifest.Name
-                                                    + if snapshot.Target.Triple = "x86_64-pc-windows-msvc" then
-                                                          ".obj"
-                                                      else
-                                                          ".o"
-                                                )
-
-                                            emitPackageInterface
-                                                signer
-                                                bundlePath
-                                                package
-                                                cohort
-                                                builtins
-                                                bound
-                                                [ target ]
-                                                None
-                                                native
+                                            loadSourceFreeDependency trust package cohort bundlePath
                                             |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
-                                            |> Result.bind (fun _ ->
-                                                File.WriteAllBytes(objectPath, artifact.ObjectBytes)
-
-                                                loadSourceFreeDependency trust package cohort bundlePath
-                                                |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
-                                                |> Result.map (fun dependency -> dependency, objectPath, mir)))))))))))
+                                            |> Result.map (fun dependency -> dependency, objectPath, mir))))))))))
 
     let private importedDeclarations
         (root: WorkspaceSnapshot)
@@ -5758,16 +5783,13 @@ module Service =
                         Abi.plan snapshot.Target compilation.Mir
                         |> Result.mapError InfrastructureFailure
                         |> Result.bind (fun unit ->
-                            Projection.packageFunctionSymbols package compilation.Bound
-                            |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
-                            |> Result.bind (fun symbols ->
-                                projectionTarget
-                                    snapshot
-                                    (SemanticContext.builtins compilation.Bound.Context)
-                                    compilation.Bound
-                                    unit
-                                    symbols
-                                    preliminary)
+                            projectionTarget
+                                snapshot
+                                (SemanticContext.builtins compilation.Bound.Context)
+                                compilation.Bound
+                                unit
+                                compilation.FunctionSymbols
+                                preliminary
                             |> Result.bind (fun target ->
                                 let bundlePath = Path.Combine(outputRoot, snapshot.Manifest.Name + ".bki")
 

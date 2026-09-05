@@ -546,6 +546,7 @@ type SemanticInterface =
 
 type SemanticConformance =
     { ConformanceId: ConformanceId
+      DeclarationKey: string option
       ParentConformanceId: ConformanceId option
       Parameters: SemanticGenericParameter list
       TargetTypeId: TypeId

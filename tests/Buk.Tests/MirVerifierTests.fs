@@ -101,7 +101,13 @@ type MirTests() =
               AuthenticatedProtocolIdentity.IteratorProtocol
               "Buk.Std.Memory",
               "module Std.Memory; @default_noop export interface Discharge[T] { func Discharge(take T value) [noalloc, no_panic, no_trap]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
-              AuthenticatedProtocolIdentity.DischargeProtocol ]
+              AuthenticatedProtocolIdentity.DischargeProtocol
+              "Buk.Std.Kernel",
+              "module Std.Kernel; export interface Eq { func Equals(self, Self other): bool [pure, noalloc]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
+              AuthenticatedProtocolIdentity.EqProtocol
+              "Buk.Std.Kernel",
+              "module Std.Kernel; export enum Ordering { Less, Equal, Greater } export interface Eq { func Equals(self, Self other): bool [pure, noalloc]; } export interface Ord requires Self: Eq { func Compare(self, Self other): Ordering [pure, noalloc]; } interface Counterfeit { func Value(self): i32; } export func Probe(): i32 { return 0; }",
+              AuthenticatedProtocolIdentity.OrdProtocol ]
 
         for package, source, identity in cases do
             let context = Helpers.semanticContext ()

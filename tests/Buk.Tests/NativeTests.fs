@@ -2035,6 +2035,17 @@ export func Main(): i32
 
                   yield artifact, expected ]
 
+        let comparisonPanics =
+            [ for name, operation in [ "equal", "=="; "not-equal", "!="; "less-equal", "<="; "greater-equal", ">=" ] do
+                  yield
+                      buildTool
+                          ("comparison-panic-" + name)
+                          (common.Replace(
+                              "import Std.Kernel.{CapacityError, Option, Rejected};",
+                              "import Std.Kernel.{CapacityError, Eq, Ord, Ordering, Option, Rejected};"
+                           )
+                           + $"struct Key {{ i32 Value; func Equals(self, Key other): bool {{ panic; }} func Compare(self, Key other): Ordering {{ panic; }} }} conform Key to Eq; conform Key to Ord; export func Main(): i32 {{ use guard = Resource {{ Marker: 85 }}; defer {{ WriteMarker(68); }} let first = Key {{ Value: 1 }}; let second = Key {{ Value: 2 }}; let ignored = first {operation} second; return 0; }}") ]
+
         let failureSource =
             """
 enum E { Bad }
@@ -2435,6 +2446,9 @@ export func Main(): i32
 
         for artifact, expected in booleanOwnership do
             Assert.Equal(expected, run artifact.ExecutablePath)
+
+        for artifact in comparisonPanics do
+            Assert.Equal((101, "DU"), run artifact.ExecutablePath)
 
         let listPanicCode, listPanicOutput = run listPanic.ExecutablePath
         Assert.NotEqual(0, listPanicCode)

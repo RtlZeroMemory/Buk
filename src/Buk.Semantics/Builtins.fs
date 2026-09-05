@@ -194,6 +194,7 @@ type AuthenticatedTypeIdentity =
     | RejectedType
     | CapacityErrorType
     | BoundsErrorType
+    | OrderingType
     | LoadOrderType
     | StoreOrderType
     | RmwOrderType
@@ -221,6 +222,7 @@ module AuthenticatedTypeIdentity =
           RejectedType, "Buk.Std.Kernel", "Std.Kernel", "Rejected"
           CapacityErrorType, "Buk.Std.Kernel", "Std.Kernel", "CapacityError"
           BoundsErrorType, "Buk.Std.Memory", "Std.Memory", "BoundsError"
+          OrderingType, "Buk.Std.Kernel", "Std.Kernel", "Ordering"
           LoadOrderType, "Buk.Std.Sync", "Std.Sync", "LoadOrder"
           StoreOrderType, "Buk.Std.Sync", "Std.Sync", "StoreOrder"
           RmwOrderType, "Buk.Std.Sync", "Std.Sync", "RmwOrder"
@@ -286,6 +288,11 @@ module AuthenticatedTypeIdentity =
               Kind = AuthenticatedEnum
               Fields = []
               Cases = [ "OutOfBounds", [] ] }
+        | OrderingType ->
+            { GenericParameters = []
+              Kind = AuthenticatedEnum
+              Fields = []
+              Cases = [ "Less", []; "Equal", []; "Greater", [] ] }
         | LoadOrderType ->
             { GenericParameters = []
               Kind = AuthenticatedEnum
@@ -321,6 +328,8 @@ type AuthenticatedProtocolIdentity =
     | FromProtocol
     | IteratorProtocol
     | DischargeProtocol
+    | EqProtocol
+    | OrdProtocol
 
 type OptionSemanticRoles =
     { TypeId: TypeId
@@ -435,7 +444,9 @@ module AuthenticatedProtocolIdentity =
     let private owners =
         [ FromProtocol, "Buk.Std.Kernel", "Std.Kernel", "From"
           IteratorProtocol, "Buk.Std.Kernel", "Std.Kernel", "Iterator"
-          DischargeProtocol, "Buk.Std.Memory", "Std.Memory", "Discharge" ]
+          DischargeProtocol, "Buk.Std.Memory", "Std.Memory", "Discharge"
+          EqProtocol, "Buk.Std.Kernel", "Std.Kernel", "Eq"
+          OrdProtocol, "Buk.Std.Kernel", "Std.Kernel", "Ord" ]
 
     let tryLocal package moduleName name =
         owners

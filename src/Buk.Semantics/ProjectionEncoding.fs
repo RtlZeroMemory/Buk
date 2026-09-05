@@ -136,53 +136,6 @@ module internal ProjectionCodec =
         "buk_"
         + (StableKey.value declarationKey |> hashText |> ContentHash.value).Substring(0, 32)
 
-    let packageFunctionSymbols package (boundModule: BoundModule) =
-        let prefix = StableKey.value package + "/" + boundModule.Name
-
-        let applications =
-            boundModule.FunctionApplications |> List.map _.FunctionId |> Set.ofList
-
-        let types =
-            [ yield! boundModule.Types
-              yield! boundModule.TypeTemplates |> List.map _.Definition ]
-            |> List.map (fun value -> value.TypeId, value.Name)
-            |> Map.ofList
-
-        let symbolOwners =
-            boundModule.Functions
-            |> List.map (fun function' ->
-                let value =
-                    match function'.OwnerTypeId |> Option.bind (fun typeId -> Map.tryFind typeId types) with
-                    | Some owner -> $"{prefix}/type/{owner}/member/{function'.Name}"
-                    | None -> $"{prefix}/function/{function'.Name}"
-
-                function'.FunctionId, value)
-
-        let duplicateOwners =
-            symbolOwners
-            |> List.countBy snd
-            |> List.choose (fun (value, count) -> if count > 1 then Some value else None)
-            |> Set.ofList
-
-        boundModule.Functions
-        |> List.map (fun function' ->
-            if function'.CExported then
-                Ok(function'.FunctionId, function'.Name)
-            else
-                let value = symbolOwners |> List.find (fst >> (=) function'.FunctionId) |> snd
-
-                let value =
-                    if applications.Contains function'.FunctionId || duplicateOwners.Contains value then
-                        $"{value}/application/{FunctionId.value function'.FunctionId}"
-                    else
-                        value
-
-                StableKey.create value
-                |> Result.mapError Malformed
-                |> Result.map (fun key -> function'.FunctionId, codeSymbol key))
-        |> collect
-        |> Result.map Map.ofList
-
     let canonicalRows (rows: string list) =
         rows
         |> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))

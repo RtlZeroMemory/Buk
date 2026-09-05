@@ -221,6 +221,7 @@ and ExpressionSyntax =
     | StringExpression of Token
     | BooleanExpression of Token * bool
     | NameExpression of Token
+    | CaseExpression of Token option * TextRange
     | PassingExpression of PassingMode * ExpressionSyntax * TextRange
     | FailExpression of ExpressionSyntax * TextRange
     | CatchExpression of ExpressionSyntax * MatchArmSyntax list * TextRange
@@ -629,6 +630,7 @@ module Parser =
         | StringExpression token
         | BooleanExpression(token, _)
         | NameExpression token -> token.Range.Start
+        | CaseExpression(_, range)
         | PassingExpression(_, _, range)
         | FailExpression(_, range)
         | CatchExpression(_, _, range)
@@ -1632,6 +1634,10 @@ module Parser =
             | Identifier ->
                 advance () |> ignore
                 NameExpression token
+            | Dot ->
+                let start = (advance ()).Range.Start
+                let name = expect "SYN020" Identifier "expected case name after '.'"
+                CaseExpression(name, rangeFrom start)
             | PanicKeyword ->
                 advance () |> ignore
                 PanicExpression token.Range

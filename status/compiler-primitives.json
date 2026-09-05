@@ -116,10 +116,10 @@
     },
     {
       "familyId": "semantic-support-types",
-      "identities": ["Buk.Std.Kernel/Std.Kernel/type/Option", "Buk.Std.Kernel/Std.Kernel/type/Result", "Buk.Std.Kernel/Std.Kernel/type/Never", "Buk.Std.Kernel/Std.Kernel/type/Rejected", "Buk.Std.Kernel/Std.Kernel/type/CapacityError", "Buk.Std.Memory/Std.Memory/type/BoundsError"],
+      "identities": ["Buk.Std.Kernel/Std.Kernel/type/Option", "Buk.Std.Kernel/Std.Kernel/type/Result", "Buk.Std.Kernel/Std.Kernel/type/Never", "Buk.Std.Kernel/Std.Kernel/type/Rejected", "Buk.Std.Kernel/Std.Kernel/type/CapacityError", "Buk.Std.Kernel/Std.Kernel/type/Ordering", "Buk.Std.Memory/Std.Memory/type/BoundsError"],
       "classification": "irreducible",
       "canonicalOwner": "Buk.Semantics.AuthenticatedTypeIdentity",
-      "reason": "These canonical source types carry compiler-consumed option, failure, rejection, capacity, and bounds roles that ordinary lookalikes must not acquire.",
+      "reason": "These canonical source types carry compiler-consumed option, failure, rejection, comparison, capacity, and bounds roles that ordinary lookalikes must not acquire.",
       "irreducibilityRationale": "The bootstrap compiler must authenticate their exact package and declaration identities before their source-defined shapes can participate in language semantics.",
       "admittedPhases": ["binding", "HIR", "MIR", "projection"],
       "verifierOwner": "Buk.Semantics.Binding, Buk.Semantics.Hir, Buk.Mir.Pipeline, and Buk.Semantics.Projection",
@@ -164,15 +164,15 @@
     },
     {
       "familyId": "protocols",
-      "identities": ["buk.protocol/Allocator", "buk.protocol/Iterator", "buk.protocol/From", "buk.protocol/Result", "buk.protocol/Never", "buk.protocol/Rejected", "buk.protocol/Option", "Buk.Std.Kernel/Std.Kernel/interface/From", "Buk.Std.Kernel/Std.Kernel/interface/Iterator", "Buk.Std.Memory/Std.Memory/interface/Discharge"],
+      "identities": ["buk.protocol/Allocator", "buk.protocol/Iterator", "buk.protocol/From", "buk.protocol/Result", "buk.protocol/Never", "buk.protocol/Rejected", "buk.protocol/Option", "Buk.Std.Kernel/Std.Kernel/interface/From", "Buk.Std.Kernel/Std.Kernel/interface/Iterator", "Buk.Std.Kernel/Std.Kernel/interface/Eq", "Buk.Std.Kernel/Std.Kernel/interface/Ord", "Buk.Std.Memory/Std.Memory/interface/Discharge"],
       "classification": "irreducible",
       "canonicalOwner": "Buk.Semantics.Builtins",
-      "reason": "These compiler-prelude protocols currently participate in language-owned allocation, iteration, conversion, failure, disposition, and optional-value semantics.",
+      "reason": "These compiler-prelude and authenticated source protocols participate in language-owned allocation, iteration, comparison, conversion, failure, disposition, and optional-value semantics.",
       "irreducibilityRationale": "The parser and binder require stable protocol identities before ordinary nominal declarations can be selected and checked.",
       "admittedPhases": ["binding", "HIR", "MIR", "projection"],
       "verifierOwner": "Buk.Semantics.Binding, Buk.Semantics.Hir, and Buk.Mir.Pipeline",
       "backendOwner": "none; protocol spellings are lowered to IDs, enums, and plans before code generation",
-      "verifierRules": ["BuiltinProtocolIdentity is the sole compiler identity owner", "ordinary declarations cannot mint a protocol identity by numeric ID", "imported contracts are structurally verified before use"],
+      "verifierRules": ["BuiltinProtocolIdentity and AuthenticatedProtocolIdentity own disjoint protocol identity families", "ordinary declarations cannot mint a protocol identity by numeric ID", "imported contracts are structurally verified before use"],
       "hostileEvidence": [{
         "dimensions": {
           "ordinary-lookalike-denial": {"testId": "SEM-PROTOCOL-LOOKALIKE", "representativeIdentities": ["Buk.Std.Kernel/Std.Kernel/interface/From"]},

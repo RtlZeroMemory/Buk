@@ -342,6 +342,9 @@ type SemanticFoundationTests() =
             [ "Allocator", "interface Allocator { func Allocate(self): i32; }"
               "Iterator", "interface Iterator { func Next(change self): i32; }"
               "From", "interface From[S] { func From(S value): Self; }"
+              "Eq", "interface Eq { func Equals(self, Self other): bool [pure, noalloc]; }"
+              "Ord",
+              "enum Ordering { Less, Equal, Greater } interface Eq { func Equals(self, Self other): bool [pure, noalloc]; } interface Ord requires Self: Eq { func Compare(self, Self other): Ordering [pure, noalloc]; }"
               "Result", "interface Result { func Value(self): i32; }"
               "Never", "interface Never { func Value(self): i32; }"
               "Rejected", "interface Rejected { func Value(self): i32; }"
@@ -2206,6 +2209,115 @@ type MustDropUseTests() =
         match Helpers.bind program with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM169")
         | Ok _ -> failwith "asymmetric resource ownership reached HIR"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("if flag { Consume(take token); }")>]
+    [<InlineData("let ignored = match flag { true => Consume(take token), false => true, };")>]
+    [<InlineData("let ignored = Maybe() catch { .Bad => Consume(take token), };")>]
+    member _.``control joins preserve incoming Take failure disposition``(body: string) =
+        let program =
+            $"module Main; @move_only struct Token {{ i32 Value; }} enum E {{ Bad }} func Consume(take Token token): bool {{ return true; }} func Maybe(): bool fails E {{ return true; }} func Run(take Token token, bool flag): bool fails E {{ {body} fail E.Bad; }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind program with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM169")
+        | Ok _ -> failwith "control join hid an incoming failure obligation"
+
+    [<Theory; Trait("Category", "HIR")>]
+    [<InlineData(false, false)>]
+    [<InlineData(true, false)>]
+    [<InlineData(false, true)>]
+    [<InlineData(true, true)>]
+    member _.``HIR joins reject forged incoming ownership loss``(useMatch: bool, mustDrop: bool) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let declaration =
+            if mustDrop then
+                "@must_drop struct Token { i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } }"
+            else
+                "@move_only struct Token { i32 Value; }"
+
+        let cleanup = if mustDrop then "token.Close();" else ""
+
+        let body =
+            if useMatch then
+                "let ignored = match flag { true => Consume(take token), false => Consume(take token), };"
+            else
+                "if flag { Consume(take token); } else { Consume(take token); }"
+
+        let hir =
+            Helpers.parse
+                $"module Main; {declaration} enum E {{ Bad }} func Consume(take Token token): bool {{ {cleanup} return true; }} func Run(take Token token, bool flag): bool fails E {{ {body} fail E.Bad; }} export func Main(): i32 {{ return 42; }}"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let mutable changed = false
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirIf(condition, yes, no, origin) ->
+                                        changed <- true
+                                        HirIf(condition, [], no, origin)
+                                    | HirLocalDeclaration(local,
+                                                          mutable',
+                                                          ({ Kind = HirMatch(subject,
+                                                                             subjectLocal,
+                                                                             first :: rest,
+                                                                             resultLocal) } as value),
+                                                          origin) ->
+                                        changed <- true
+
+                                        let first =
+                                            { first with
+                                                Value =
+                                                    { first.Value with
+                                                        Kind = HirBooleanConstant true } }
+
+                                        HirLocalDeclaration(
+                                            local,
+                                            mutable',
+                                            { value with
+                                                Kind = HirMatch(subject, subjectLocal, first :: rest, resultLocal) },
+                                            origin
+                                        )
+                                    | statement -> statement) }) }
+
+        Assert.True(changed)
+
+        match Hir.verify builtins forged with
+        | Error message -> Assert.Contains("HIR046", message)
+        | Ok _ -> failwith "forged control join hid an incoming obligation"
+
+    [<Theory; Trait("Category", "MIR")>]
+    [<InlineData("if flag { Consume(take token); } else { Consume(take token); } fail E.Bad;")>]
+    [<InlineData("if flag { return true; } Consume(take token); fail E.Bad;")>]
+    [<InlineData("let ignored = match flag { true => Consume(take token), false => Consume(take token), }; fail E.Bad;")>]
+    [<InlineData("let ignored = match flag { true => Consume(take token), false => panic, }; fail E.Bad;")>]
+    [<InlineData("let ignored = match flag { true => panic, false => Consume(take token), }; fail E.Bad;")>]
+    member _.``control joins retain only normal incoming ownership successors``(body: string) =
+        Helpers.codegenReadySource
+            $"module Main; @move_only struct Token {{ i32 Value; }} enum E {{ Bad }} func Consume(take Token token): bool {{ return true; }} func Run(take Token token, bool flag): bool fails E {{ {body} }} export func Main(): i32 {{ return 42; }}"
+        |> ignore
+
+    [<Theory; Trait("Category", "MIR")>]
+    [<InlineData("panic", "panic")>]
+    [<InlineData("panic", "trap")>]
+    [<InlineData("trap", "panic")>]
+    [<InlineData("trap", "trap")>]
+    member _.``terminal match arms do not invent a normal owner exit``(first: string, second: string) =
+        Helpers.codegenReadySource
+            $"module Main; @must_drop struct Token {{ i32 Value; @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{ return; }} }} func Consume(take Token token): bool {{ token.Close(); return true; }} func Run(take Token token, bool flag): bool {{ return match flag {{ true => match Consume(take token) {{ true => {first}, false => {first}, }}, false => match Consume(take token) {{ true => {second}, false => {second}, }}, }}; }} export func Main(): i32 {{ return 42; }}"
+        |> ignore
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``Panic runs static cleanup and Trap bypasses it``() =

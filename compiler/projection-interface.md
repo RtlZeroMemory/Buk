@@ -43,6 +43,16 @@ and destructuring facts; opaque representations do not.
 Exported inherent functions project as ordinary members of their single owning
 type. No extension/reopening block identity is projected.
 
+Native library emission consumes the function-symbol map produced by this same
+verified projection pass after canonical conformance and application keys are
+resolved. Advertised symbols and emitted symbols therefore share one identity
+owner; emission does not reconstruct names or numeric suffixes. Imported
+conformances retain their producer declaration keys through semantic rehydration
+and subsequent projection, including private generic closure. Conformances to
+public interfaces on compiler-owned primitive types remain public despite those
+types having no exported source declaration. Exact member-owner and native-symbol
+verification still applies.
+
 Native fixed-array `[T; N]` is a structural semantic type identity whose
 canonical projection contains the projected canonical element type T and the
 normalized compile-time `usize` N. Source aliases do not perturb that identity:

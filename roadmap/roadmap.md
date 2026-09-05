@@ -34,7 +34,9 @@ below-minimum literals remain rejected. Focused native values, minimum-overflow
 LIFO cleanup, unsigned rejection, hostile HIR/MIR and source-free parity pass.
 This does not admit new numeric widths or peer inference for unary literals.
 
-`CORE-BOOL-001` is the publication candidate under `semantic-panic-trap`.
+`CORE-BOOL-001` was published as `bb6c9a4d6b3f2ae65039df379bf2a2dbef0a8fed`
+under `semantic-panic-trap`, with three clear independent reviews, 832 passing
+Windows tests and the required HIR/MIR/LLVM/native smoke lanes.
 Canonical not/and/or use the existing syntax, Binding/HIR and projection owners
 and ordinary MIR branches. Focused Windows x64 evidence covers Boolean values,
 skipped/executed effects, typed failure, Panic and resource transfer, nested `is`
@@ -44,16 +46,37 @@ parser budgets and conditional-await plan verification pass. This is not actual
 suspension evidence. Unary `!` was removed and first-party sources migrated;
 Linux source migration does not establish Linux execution.
 
-Next is `CORE-CMP-001`: nominal Eq/Ord through the existing conformance, operator,
-HIR/MIR and projection owners, with native dispatch/evaluation-order and
-source-free parity, hostile contract checks and rejected nonconformance. Its
-prerequisites are the published expression/negation slices and this Boolean
-control slice. First reproduce the review's pre-existing If/Match incoming-Take
-join concerns; any confirmed disposition defect must be repaired in the shared
-control owners before comparison acceptance relies on them. These sibling joins
-are not claimed repaired by CORE-BOOL-001. Derivation, the ordinary const
-evaluator, resource-prefix closure, artifact trust, and runtime completion remain
-separate; `ADV-CONC-003-S5` obligations and the restricted-if human gate stay open.
+`CORE-CMP-001` is the settled candidate under `semantic-panic-trap`, pending
+independent final review and terminal publication. Authenticated nominal Eq/Ord
+use existing interface calls, with Look ownership, one evaluation per operand,
+typed-failure/Panic continuation and canonical Ordering tests. Std.Kernel supplies
+ordinary Eq/Ord conformances for the admitted i32/i64/u8/u16/u32/usize/bool subset.
+Nullary `.Case` expressions use an exact contextual sum type; no receiver or match
+subject inference comes from an unrelated result. Native Boolean ordering places
+false before true. The shared control owners repair reproduced If/Match/Catch
+incoming-Take joins and omit synthetic exits after all-divergent match arms.
+
+Focused Windows x64 evidence passes 135 comparison/Boolean/ownership tests and
+49 projection/native-cleanup/dogfood tests. Source-free consumers use real producer
+bundles after producer source deletion. Imported conformance keys survive
+reprojection, and emission consumes the canonical projection symbol map; the
+independent name/numeric-suffix symbol reconstruction was deleted. Exact authority,
+contract, member-owner and symbol checks remain active. This is bounded comparison
+parity, not completion of library artifact transport/trust or a fresh compiler
+process qualification. Derivation, new numeric widths, payload-case inference,
+resource-prefix closure, runtime obligations and the restricted-if human gate
+remain separate.
+
+After publication, `CORE-RESOURCE-001` is next under `semantic-panic-trap`:
+close one bounded partial/resource operation through the existing
+OwnershipObligations, MIR and backend owners. Its prerequisites are the published
+expression/control/operator slices. Start from current fail-closed construction
+prefix evidence and zero-capacity/rejected insertion neighbors; require exact
+success, typed-failure and Panic disposition traces, hostile IR checks and native
+source-free parity before admitting a new path. Preserve explicit Discharge policy,
+no hidden recursive resource destruction, and zero-sized logical places. Do not
+include the separate evaluator, broad layout-budget or runtime work merely because
+those obligations share collections.
 
 | Priority | Deliverable and meaningful boundary | Depends on / reason for this order | Existing plan work |
 | --- | --- | --- | --- |

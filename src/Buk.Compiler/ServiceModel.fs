@@ -73,6 +73,7 @@ type SourceFreeConsumerFailure =
 
 type SourceFreeConsumerCompilation =
     { Bound: BoundModule
+      FunctionSymbols: Map<FunctionId, string>
       ProjectionBound: BoundModule
       ProjectionDeclarations: DeclarationContract list
       ProjectionGenerics: GenericCapsule list

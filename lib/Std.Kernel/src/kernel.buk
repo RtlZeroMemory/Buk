@@ -33,6 +33,111 @@ export interface Ord requires Self: Eq
     func Compare(self, Self other): Ordering [pure, noalloc];
 }
 
+conform i32 to Eq
+{
+    func Equals(self, i32 other): bool { return self == other; }
+}
+
+conform i32 to Ord
+{
+    func Compare(self, i32 other): Ordering
+    {
+        if self < other { return .Less; }
+        if self > other { return .Greater; }
+        return .Equal;
+    }
+}
+
+conform i64 to Eq
+{
+    func Equals(self, i64 other): bool { return self == other; }
+}
+
+conform i64 to Ord
+{
+    func Compare(self, i64 other): Ordering
+    {
+        if self < other { return .Less; }
+        if self > other { return .Greater; }
+        return .Equal;
+    }
+}
+
+conform u8 to Eq
+{
+    func Equals(self, u8 other): bool { return self == other; }
+}
+
+conform u8 to Ord
+{
+    func Compare(self, u8 other): Ordering
+    {
+        if self < other { return .Less; }
+        if self > other { return .Greater; }
+        return .Equal;
+    }
+}
+
+conform u16 to Eq
+{
+    func Equals(self, u16 other): bool { return self == other; }
+}
+
+conform u16 to Ord
+{
+    func Compare(self, u16 other): Ordering
+    {
+        if self < other { return .Less; }
+        if self > other { return .Greater; }
+        return .Equal;
+    }
+}
+
+conform u32 to Eq
+{
+    func Equals(self, u32 other): bool { return self == other; }
+}
+
+conform u32 to Ord
+{
+    func Compare(self, u32 other): Ordering
+    {
+        if self < other { return .Less; }
+        if self > other { return .Greater; }
+        return .Equal;
+    }
+}
+
+conform usize to Eq
+{
+    func Equals(self, usize other): bool { return self == other; }
+}
+
+conform usize to Ord
+{
+    func Compare(self, usize other): Ordering
+    {
+        if self < other { return .Less; }
+        if self > other { return .Greater; }
+        return .Equal;
+    }
+}
+
+conform bool to Eq
+{
+    func Equals(self, bool other): bool { return self == other; }
+}
+
+conform bool to Ord
+{
+    func Compare(self, bool other): Ordering
+    {
+        if self < other { return .Less; }
+        if self > other { return .Greater; }
+        return .Equal;
+    }
+}
+
 // Direct and suspending iteration share this single colorless protocol.
 export interface Iterator
 {

@@ -4662,10 +4662,30 @@ export func Snapshot[T](T ignored): i32
                 |> Binding.bindModule producerContext
                 |> ProjectionFixture.get
 
-            let producerMir =
+            let producerHir =
                 Hir.lower { Module = producerBound; Main = None }
                 |> Hir.verifyLibrary (SemanticContext.builtins producerContext)
                 |> ProjectionFixture.get
+
+            let producerSymbols package =
+                Projection.projectModuleWithClosureAndSymbols
+                    []
+                    []
+                    []
+                    []
+                    package
+                    ProjectionFixture.cohort
+                    (SemanticContext.builtins producerContext)
+                    producerBound
+                    producerHir
+                    []
+                    None
+                    None
+                |> ProjectionFixture.get
+                |> snd
+
+            let producerMir =
+                producerHir
                 |> Pipeline.lower (SemanticContext.builtins producerContext)
                 |> Pipeline.instantiate
                 |> Result.bind Pipeline.specialize
@@ -4675,12 +4695,7 @@ export func Snapshot[T](T ignored): i32
 
             let producerLlvm =
                 Abi.plan host producerMir
-                |> Result.bind (
-                    Backend.renderLibrary (
-                        Projection.packageFunctionSymbols ProjectionFixture.package producerBound
-                        |> ProjectionFixture.get
-                    )
-                )
+                |> Result.bind (Backend.renderLibrary (producerSymbols ProjectionFixture.package))
                 |> ProjectionFixture.get
 
             let consumerLlvm =
@@ -4692,9 +4707,7 @@ export func Snapshot[T](T ignored): i32
             Assert.Contains($"@{identitySymbol}", producerLlvm)
             Assert.Contains($"@{identitySymbol}", consumerLlvm)
 
-            let otherSymbols =
-                Projection.packageFunctionSymbols (ProjectionFixture.key "other") producerBound
-                |> ProjectionFixture.get
+            let otherSymbols = producerSymbols (ProjectionFixture.key "other")
 
             let otherLlvm =
                 Abi.plan host producerMir
@@ -4708,8 +4721,7 @@ export func Snapshot[T](T ignored): i32
                 Abi.plan host producerMir
                 |> Result.bind (
                     Backend.emitLibraryObjectWithAsyncAbiAnchors
-                        (Projection.packageFunctionSymbols ProjectionFixture.package producerBound
-                         |> ProjectionFixture.get)
+                        (producerSymbols ProjectionFixture.package)
                         target.AsyncAbiAnchors.Head
                         []
                 )
@@ -4792,8 +4804,7 @@ export func Snapshot[T](T ignored): i32
                 Abi.plan host producerMir
                 |> Result.bind (
                     Backend.emitLibraryObjectWithAsyncAbiAnchors
-                        (Projection.packageFunctionSymbols ProjectionFixture.package producerBound
-                         |> ProjectionFixture.get)
+                        (producerSymbols ProjectionFixture.package)
                         staleAnchor
                         []
                 )

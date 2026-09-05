@@ -35,6 +35,7 @@
     <Compile Include="BackendTests.fs" />
     <Compile Include="CheckedArithmeticTests.fs" />
     <Compile Include="BooleanTests.fs" />
+    <Compile Include="ComparisonTests.fs" />
     <Compile Include="MemoryBorrowTests.fs" />
     <Compile Include="NativeTests.fs" />
     <Compile Include="ProjectionTests.fs" />

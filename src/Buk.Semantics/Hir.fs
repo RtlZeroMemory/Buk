@@ -10066,6 +10066,12 @@ module Hir =
             | HirTryResult _ -> false
             | _ -> false
 
+        let joinOwnership required left right =
+            if Set.intersect required left <> Set.intersect required right then
+                Error "HIR046 incoming ownership differs across control-flow join"
+            else
+                Ok(Set.intersect left right)
+
         let rec ownershipExpression
             (required: Set<LocalId>)
             (locals: Map<LocalId, TypeId * bool>)
@@ -10274,10 +10280,8 @@ module Hir =
                     |> Result.bind (fun after ->
                         if expressionStops right then
                             Ok initial
-                        elif Set.intersect required initial <> Set.intersect required after then
-                            Error "HIR046 incoming ownership differs across short-circuit join"
                         else
-                            Ok(Set.intersect initial after)))
+                            joinOwnership required initial after))
             | HirBinary(left, _, right) ->
                 ownershipExpression required locals available left
                 |> Result.bind (fun available -> ownershipExpression required locals available right)
@@ -10332,22 +10336,30 @@ module Hir =
                                     Error "HIR027 match condition retires a pattern or outer local"
                                 else
                                     ownershipExpression required valueLocals afterCondition arm.Value
-                                    |> Result.map (Set.intersect outer))))
+                                    |> Result.map (fun after ->
+                                        if
+                                            expressionStops arm.Value
+                                            || (arm.Condition |> Option.exists expressionStops)
+                                        then
+                                            None
+                                        else
+                                            Some(Set.intersect outer after)))))
                     |> List.fold
                         (fun state arm ->
                             state
                             |> Result.bind (fun joined ->
                                 arm
-                                |> Result.map (fun available ->
-                                    Some(
-                                        joined
-                                        |> Option.map (Set.intersect available)
-                                        |> Option.defaultValue available
-                                    ))))
+                                |> Result.bind (function
+                                    | None -> Ok joined
+                                    | Some available ->
+                                        match joined with
+                                        | None -> Ok(Some available)
+                                        | Some previous ->
+                                            joinOwnership required previous available |> Result.map Some)))
                         (Ok(None: Set<LocalId> option))
                     |> Result.bind (function
                         | Some available -> Ok available
-                        | None -> Error "HIR027 match has no ownership exit"))
+                        | None -> Ok initial))
             | HirFail(_, value, _, HirPropagate _) ->
                 ownershipExpression required locals available value
                 |> Result.bind (fun available ->
@@ -10697,24 +10709,7 @@ module Hir =
                         |> Result.map (fun available -> locals, available)
                     | HirExpressionStatement(value, _) ->
                         ownershipExpression required locals available value
-                        |> Result.bind (fun available ->
-                            if
-                                (match value.Kind with
-                                 | HirTrap -> false
-                                 | _ -> expressionStops value)
-                                && not (
-                                    Set.intersect
-                                        (required
-                                         |> Set.filter (fun local ->
-                                             Map.tryFind local locals
-                                             |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId)))
-                                        available
-                                    |> Set.isEmpty
-                                )
-                            then
-                                Error "HIR046 MustDrop parameter escapes a controlled exit"
-                            else
-                                Ok(locals, available))
+                        |> Result.map (fun available -> locals, available)
                     | HirReturn(_, value, _) ->
                         ownershipExpression required locals available value
                         |> Result.bind (fun available ->
@@ -10724,7 +10719,10 @@ module Hir =
                                     Map.tryFind local locals
                                     |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId))
 
-                            if not (Set.intersect mustDropRequired available |> Set.isEmpty) then
+                            if
+                                not (expressionStops value)
+                                && not (Set.intersect mustDropRequired available |> Set.isEmpty)
+                            then
                                 Error "HIR046 MustDrop parameter escapes return"
                             else
                                 Ok(locals, available))
@@ -10738,15 +10736,18 @@ module Hir =
                             verifyOwnershipStatements required conditionLocals trueAvailable yes
                             |> Result.bind (fun (_, afterTrue) ->
                                 verifyOwnershipStatements required locals afterCondition no
-                                |> Result.map (fun (_, afterFalse) ->
+                                |> Result.bind (fun (_, afterFalse) ->
                                     let after =
                                         match ownershipSequenceStops yes, ownershipSequenceStops no with
-                                        | true, false -> afterFalse
-                                        | false, true -> afterTrue
-                                        | false, false -> Set.intersect afterTrue afterFalse
-                                        | true, true -> afterCondition
+                                        | true, false -> Ok afterFalse
+                                        | false, true -> Ok afterTrue
+                                        | false, false -> joinOwnership required afterTrue afterFalse
+                                        | true, true -> Ok afterCondition
 
-                                    locals, Set.intersect after (locals |> Map.toSeq |> Seq.map fst |> Set.ofSeq))))
+                                    after
+                                    |> Result.map (fun after ->
+                                        locals,
+                                        Set.intersect after (locals |> Map.toSeq |> Seq.map fst |> Set.ofSeq)))))
                     | HirWhile(condition, body, _) ->
                         ownershipExpression required locals available condition
                         |> Result.bind (fun afterCondition ->
