@@ -179,7 +179,7 @@ constraint model produce the stable visible requirement set.
 ```buk
 let requirements =
     target.Fields()
-        .Where(|field| !field.HasMetadata[Wire.Skip]())
+        .Where(|field| not field.HasMetadata[Wire.Skip]())
         .Map(|field|
             requirement field.Type(): BinaryCodec
                 because field

@@ -4745,6 +4745,8 @@ module Projection =
 
                                     let binary =
                                         function
+                                        | HirAnd -> "and"
+                                        | HirOr -> "or"
                                         | HirAdd -> "add"
                                         | HirSubtract -> "subtract"
                                         | HirMultiply -> "multiply"
@@ -10128,6 +10130,8 @@ module Projection =
 
         let binary =
             function
+            | "and" -> Some HirAnd
+            | "or" -> Some HirOr
             | "add" -> Some HirAdd
             | "subtract" -> Some HirSubtract
             | "multiply" -> Some HirMultiply

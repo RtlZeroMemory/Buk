@@ -51,7 +51,7 @@ export func CurrentProcessArguments(): NativeArguments
     {
         let count = Out[u32].Create();
         let values = CommandLineToArgvW(GetCommandLineW(), count);
-        if !values.IsNotNull()
+        if not values.IsNotNull()
         {
             return NativeArguments { Value: NativeArgumentsValue { Values: values, Count: 0 } };
         }

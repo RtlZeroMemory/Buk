@@ -35,7 +35,7 @@ export opaque OsStringView: NativeTextView
                 .None => false,
                 .Some(byte) => NativeCodeUnitEqualsByte(self.Value, index, byte),
             };
-            if !equal
+            if not equal
             {
                 return false;
             }
@@ -267,7 +267,7 @@ struct ChildProcessState
 
     @cleanup export func Close(take self)
     {
-        if !self.Value.Completed { CloseProcess(self.Value.Handle); }
+        if not self.Value.Completed { CloseProcess(self.Value.Handle); }
     }
 }
 
@@ -444,7 +444,7 @@ func DirectoryPattern(Path path, in: Allocator storage): Path fails AllocError
             .None => false,
             .Some(value) => IsPathSeparator(value),
         };
-        if !separator
+        if not separator
         {
             units.AddReserved(92);
         }
@@ -545,7 +545,7 @@ export opaque DirectoryEntry: DirectoryEntryValue
             {
                 fail FileError.Native(next.Error);
             }
-            if !next.HasValue
+            if not next.HasValue
             {
                 return false;
             }
@@ -560,7 +560,7 @@ export opaque DirectoryEntry: DirectoryEntryValue
 
     export func Next(change self): Option[DirectoryEntry] fails FileError
     {
-        if !self.Advance()
+        if not self.Advance()
         {
             return Option[DirectoryEntry].None;
         }
@@ -600,7 +600,7 @@ export func JoinEntry(Path parent, DirectoryEntry entry, in: Allocator storage):
             .None => false,
             .Some(value) => IsPathSeparator(value),
         };
-        if !separator
+        if not separator
         {
             units.AddReserved(92);
         }
@@ -687,7 +687,7 @@ export enum Output
 
     export func Write(self, StringView text) fails ConsoleError
     {
-        if !WriteStandardOutput(text)
+        if not WriteStandardOutput(text)
         {
             fail ConsoleError.WriteFailed;
         }
@@ -695,7 +695,7 @@ export enum Output
 
     export func WriteBytes(self, Span[u8] bytes) fails ConsoleError
     {
-        if !WriteStandardOutputBytes(bytes)
+        if not WriteStandardOutputBytes(bytes)
         {
             fail ConsoleError.WriteFailed;
         }
@@ -720,7 +720,7 @@ export enum ErrorOutput
 
     export func Write(self, StringView text) fails ConsoleError
     {
-        if !WriteStandardError(text)
+        if not WriteStandardError(text)
         {
             fail ConsoleError.WriteFailed;
         }

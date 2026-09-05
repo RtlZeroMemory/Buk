@@ -20,7 +20,7 @@ export opaque NativeRwLock: NativeRwLockStorage
         unsafe "malloc returns suitably aligned storage for one target-owned pthread_rwlock_t"
         {
             let allocated = malloc(C.Size.From(56));
-            if !allocated.IsNotNull() { return NativeRwLockCreate.Failed(-12); }
+            if not allocated.IsNotNull() { return NativeRwLockCreate.Failed(-12); }
             let address = allocated.AssumeNonNull().Reinterpret[u8]();
             let error = pthread_rwlock_init(address, NullablePtr[C.Void].Null());
             if error != 0

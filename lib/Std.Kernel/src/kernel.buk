@@ -89,7 +89,7 @@ func TextMatchesAt(StringView text, StringView value, usize start): bool
                 .Some(actualByte) => expectedByte == actualByte,
             },
         };
-        if !equal
+        if not equal
         {
             return false;
         }

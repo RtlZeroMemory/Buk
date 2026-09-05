@@ -12,7 +12,7 @@ export func ExpectEqual(i32 actual, i32 expected) fails TestError
 
 export func Expect(bool condition) fails TestError
 {
-    if !condition
+    if not condition
     {
         fail TestError.NotEqual;
     }

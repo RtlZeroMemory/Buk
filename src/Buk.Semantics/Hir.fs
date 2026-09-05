@@ -79,6 +79,8 @@ type HirCallFailure =
     | HirCapture
 
 type HirBinaryOperator =
+    | HirAnd
+    | HirOr
     | HirAdd
     | HirSubtract
     | HirMultiply
@@ -1114,6 +1116,8 @@ module Hir =
             | BoundBinary(left, operation, right) ->
                 let operation =
                     match operation with
+                    | BoundAnd -> HirAnd
+                    | BoundOr -> HirOr
                     | BoundAdd -> HirAdd
                     | BoundSubtract -> HirSubtract
                     | BoundMultiply -> HirMultiply
@@ -8355,7 +8359,7 @@ module Hir =
                     ->
                     verifyExpression locals operand
                 | HirUnary(HirNot, operand) when expression.Type = builtins.Bool && operand.Type = builtins.Bool ->
-                    verifyExpression locals operand
+                    verifyCondition locals expression |> Result.map ignore
                 | HirUnary(HirUSizeFromU8, operand) when expression.Type = builtins.USize && operand.Type = builtins.U8 ->
                     verifyExpression locals operand
                 | HirUnary(HirUSizeFromU32, operand) when
@@ -9161,6 +9165,7 @@ module Hir =
                         verifyExpression locals left
                         |> Result.bind (fun () -> verifyExpression locals right)
                     | _ -> Error "HIR060 invalid raw pointer offset"
+                | HirBinary(_, (HirAnd | HirOr), _) -> verifyCondition locals expression |> Result.map ignore
                 | HirBinary(left, operation, right) ->
                     let integer typeId =
                         typeId = builtins.I32
@@ -9315,19 +9320,7 @@ module Hir =
                                 |> Result.bind (fun armLocals ->
                                     match arm.Condition with
                                     | Some condition when condition.Type = builtins.Bool ->
-                                        match condition.Kind with
-                                        | HirIs(conditionSubject, conditionLocal, conditionPattern, resultLocal) when
-                                            conditionLocal <> resultLocal
-                                            && not (isBox conditionSubject.Type)
-                                            && not (Map.containsKey conditionLocal armLocals)
-                                            && not (Map.containsKey resultLocal armLocals)
-                                            ->
-                                            verifyExpression armLocals conditionSubject
-                                            |> Result.bind (fun () ->
-                                                verifyPattern conditionSubject.Type armLocals conditionPattern)
-                                        | HirIs _ -> Error "HIR018 invalid match condition"
-                                        | _ ->
-                                            verifyExpression armLocals condition |> Result.map (fun () -> armLocals)
+                                        verifyCondition armLocals condition
                                     | Some _ -> Error "HIR018 invalid match condition"
                                     | None -> Ok armLocals)
                                 |> Result.bind (fun resultLocals -> verifyExpression resultLocals arm.Value))
@@ -9582,6 +9575,29 @@ module Hir =
                     verifyExpression locals value
                 | _ -> Error $"HIR003 malformed expression {expression.Kind}"
 
+        and verifyCondition locals (condition: HirExpression) =
+            if condition.Type <> builtins.Bool then
+                Error "HIR018 invalid condition type"
+            else
+                match condition.Kind with
+                | HirBinary(left, HirAnd, right) ->
+                    verifyCondition locals left
+                    |> Result.bind (fun successLocals -> verifyCondition successLocals right)
+                | HirBinary(left, HirOr, right) ->
+                    verifyCondition locals left
+                    |> Result.bind (fun _ -> verifyCondition locals right)
+                    |> Result.map (fun _ -> locals)
+                | HirUnary(HirNot, operand) -> verifyCondition locals operand |> Result.map (fun _ -> locals)
+                | HirIs(subject, subjectLocal, pattern, resultLocal) when
+                    not (isBox subject.Type)
+                    && subjectLocal <> resultLocal
+                    && not (Map.containsKey subjectLocal locals)
+                    && not (Map.containsKey resultLocal locals)
+                    ->
+                    verifyExpression locals subject
+                    |> Result.bind (fun () -> verifyPattern subject.Type locals pattern)
+                | _ -> verifyExpression locals condition |> Result.map (fun () -> locals)
+
         let rec expressionRoot (expression: HirExpression) =
             match expression.Kind with
             | HirLocal local -> Some local
@@ -9683,19 +9699,6 @@ module Hir =
                 | HirCatch(value, _, handler, _) -> containsLocal value || containsLocal handler
                 | HirAwait(_, value) -> containsLocal value
                 | _ -> false
-
-            let verifyCondition (condition: HirExpression) =
-                match condition.Kind with
-                | HirIs(subject, subjectLocal, pattern, resultLocal) when
-                    condition.Type = builtins.Bool
-                    && not (isBox subject.Type)
-                    && subjectLocal <> resultLocal
-                    && not (Map.containsKey subjectLocal locals)
-                    && not (Map.containsKey resultLocal locals)
-                    ->
-                    verifyExpression locals subject
-                    |> Result.bind (fun () -> verifyPattern subject.Type locals pattern)
-                | _ -> verifyExpression locals condition |> Result.map (fun () -> locals)
 
             let rec fieldRoot (expression: HirExpression) =
                 match expression.Kind with
@@ -9807,7 +9810,7 @@ module Hir =
                     | HirIf(condition, whenTrue, whenFalse, origin) when
                         validOrigin origin && condition.Type = builtins.Bool
                         ->
-                        verifyCondition condition
+                        verifyCondition locals condition
                         |> Result.bind (fun trueLocals ->
                             verifyStatements resultType failureType trueLocals loopDepth whenTrue
                             |> Result.map ignore)
@@ -9815,7 +9818,7 @@ module Hir =
                             verifyStatements resultType failureType locals loopDepth whenFalse
                             |> Result.map (fun _ -> locals))
                     | HirWhile(condition, body, origin) when validOrigin origin && condition.Type = builtins.Bool ->
-                        verifyCondition condition
+                        verifyCondition locals condition
                         |> Result.bind (fun bodyLocals ->
                             verifyStatements resultType failureType bodyLocals (loopDepth + 1) body
                             |> Result.map (fun _ -> locals))
@@ -10046,6 +10049,7 @@ module Hir =
             | HirUnary(_, operand)
             | HirField(operand, _)
             | HirIs(operand, _, _, _) -> expressionStops operand
+            | HirBinary(left, (HirAnd | HirOr), _) -> expressionStops left
             | HirBinary(left, _, right) -> expressionStops left || expressionStops right
             | HirCall(_, _, _, arguments)
             | HirBoxCreate(_, _, arguments)
@@ -10250,6 +10254,30 @@ module Hir =
             | HirBinary(left, HirListAddReserved, right) ->
                 ownershipExpression required locals available left
                 |> Result.bind (fun available -> arguments [ right ] |> Result.map (fun next -> next))
+            | HirBinary(left, (HirAnd | HirOr as operation), right) ->
+                ownershipExpression required locals available left
+                |> Result.bind (fun initial ->
+                    let rightLocals =
+                        if operation = HirAnd then
+                            verifyCondition locals left |> Result.defaultValue locals
+                        else
+                            locals
+
+                    let introduced =
+                        rightLocals
+                        |> Map.toSeq
+                        |> Seq.map fst
+                        |> Set.ofSeq
+                        |> Set.filter (fun local -> not (Map.containsKey local locals))
+
+                    ownershipExpression required rightLocals (Set.union initial introduced) right
+                    |> Result.bind (fun after ->
+                        if expressionStops right then
+                            Ok initial
+                        elif Set.intersect required initial <> Set.intersect required after then
+                            Error "HIR046 incoming ownership differs across short-circuit join"
+                        else
+                            Ok(Set.intersect initial after)))
             | HirBinary(left, _, right) ->
                 ownershipExpression required locals available left
                 |> Result.bind (fun available -> ownershipExpression required locals available right)
@@ -10284,25 +10312,18 @@ module Hir =
                                 | Some condition ->
                                     ownershipExpression required armLocals armAvailable condition
                                     |> Result.bind (fun available ->
-                                        match condition.Kind with
-                                        | HirIs(conditionSubject, _, conditionPattern, _) ->
-                                            verifyPattern conditionSubject.Type armLocals conditionPattern
-                                            |> Result.map (fun conditionLocals ->
-                                                let conditionLocalIds =
-                                                    conditionLocals |> Map.toSeq |> Seq.map fst |> Set.ofSeq
+                                        verifyCondition armLocals condition
+                                        |> Result.map (fun conditionLocals ->
+                                            let conditionLocalIds =
+                                                conditionLocals |> Map.toSeq |> Seq.map fst |> Set.ofSeq
 
-                                                let addedConditionLocals =
-                                                    Set.difference conditionLocalIds armLocalIds
-
-                                                Set.union available addedConditionLocals)
-                                        | _ -> Ok available)
+                                            Set.union available (Set.difference conditionLocalIds armLocalIds)))
                                 | None -> Ok armAvailable
 
                             let valueLocals =
                                 match arm.Condition with
-                                | Some { Kind = HirIs(conditionSubject, _, conditionPattern, _) } ->
-                                    verifyPattern conditionSubject.Type armLocals conditionPattern
-                                    |> Result.defaultValue armLocals
+                                | Some condition ->
+                                    verifyCondition armLocals condition |> Result.defaultValue armLocals
                                 | _ -> armLocals
 
                             afterCondition
@@ -10458,6 +10479,15 @@ module Hir =
             | HirUnary(_, value)
             | HirField(value, _)
             | HirIs(value, _, _, _) -> verifyCleanupExpression state value
+            | HirBinary(left, (HirAnd | HirOr), right) ->
+                verifyCleanupExpression state left
+                |> Result.bind (fun initial ->
+                    verifyCleanupExpression initial right
+                    |> Result.bind (fun after ->
+                        if expressionStops right || initial = after then
+                            Ok initial
+                        else
+                            Error "HIR047 short-circuit conditionally disarms cleanup"))
             | HirBinary(left, _, right) ->
                 verifyCleanupExpression state left
                 |> Result.bind (fun state -> verifyCleanupExpression state right)
@@ -10701,11 +10731,7 @@ module Hir =
                     | HirIf(condition, yes, no, _) ->
                         ownershipExpression required locals available condition
                         |> Result.bind (fun afterCondition ->
-                            let conditionLocals =
-                                match condition.Kind with
-                                | HirIs(subject, _, pattern, _) ->
-                                    verifyPattern subject.Type locals pattern |> Result.defaultValue locals
-                                | _ -> locals
+                            let conditionLocals = verifyCondition locals condition |> Result.defaultValue locals
 
                             let trueAvailable = admitIntroducedLocals conditionLocals afterCondition
 
@@ -10727,11 +10753,7 @@ module Hir =
                             if not (Set.isSubset available afterCondition) then
                                 Error "HIR027 loop condition retires outer local"
                             else
-                                let conditionLocals =
-                                    match condition.Kind with
-                                    | HirIs(subject, _, pattern, _) ->
-                                        verifyPattern subject.Type locals pattern |> Result.defaultValue locals
-                                    | _ -> locals
+                                let conditionLocals = verifyCondition locals condition |> Result.defaultValue locals
 
                                 let bodyAvailable = admitIntroducedLocals conditionLocals afterCondition
 

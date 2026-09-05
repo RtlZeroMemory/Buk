@@ -27,6 +27,11 @@ HIR preserves meaning needed downstream:
 - compiler-owned CapturedCapabilityRef operands and plans for selected
   allocator/capability capture, never ambient capability lookup;
 - Fail, Catch, Attempt, TryResult;
+- typed `not`/`and`/`or`, with one condition verifier for expressions, If,
+  While and match-arm conditions. Only a successful conjunction exports fresh
+  `is` bindings; disjunction and negation are proof barriers. Continuing
+  short-circuit paths must agree on required incoming ownership and armed
+  cleanup; a diverging RHS contributes no normal-successor state;
 - ordinary signed negation and integer add/subtract/multiply/divide/remainder as checked semantic
   operators that contribute `MayPanic`; wrapping or saturating behavior requires
   a distinct named operation;

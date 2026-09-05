@@ -11,9 +11,9 @@
   "designFreeze": "complete",
   "currentPhase": 8,
   "currentLane": "advanced-power",
-  "activeGoal": "CORE-NEG-001",
+  "activeGoal": "CORE-BOOL-001",
   "rootProfile": "semantic-panic-trap",
-  "nextGoal": "CORE-BOOL-001",
+  "nextGoal": "CORE-CMP-001",
   "nextGoalProfile": "semantic-panic-trap",
   "blockers": [
     "std.async-core remains incomplete beyond the admitted bounded single-worker RuntimeHost: Scope/Child, Operation/ExternalCompleter, Select/DrainSet, BlockingExecutor, runtime synchronization, Supervisor, and ServiceHandle are not production-complete",

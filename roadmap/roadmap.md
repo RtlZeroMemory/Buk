@@ -24,23 +24,36 @@ values/traces, hostile HIR/MIR checks and source-free consumers pass. Fresh reso
 prefixes without proven exit disposition are rejected; this is not partial-resource
 construction closure.
 
-`CORE-NEG-001` is the settled publication candidate under `semantic-panic-trap`.
+`CORE-NEG-001` was published as `d9f57bebbcac98e3fdbbd9c791ba34ca83f47c03`
+under `semantic-panic-trap`, with three clear independent reviews, 805 passing
+Windows tests and the required HIR/MIR/LLVM/native smoke lanes.
 The existing Binding/HIR and MIR owners preserve admitted `i32`/`i64` negation
 width, observe Copy views and lower to typed checked subtraction. Direct signed
 minimum literals require no arithmetic workaround; positive out-of-range and
 below-minimum literals remain rejected. Focused native values, minimum-overflow
 LIFO cleanup, unsigned rejection, hostile HIR/MIR and source-free parity pass.
 This does not admit new numeric widths or peer inference for unary literals.
-Terminal S3 and harness publication remain the checkpoint.
 
-After publication, `CORE-BOOL-001` is next under `semantic-panic-trap`: complete
-ordinary not/and/or with short-circuit evaluation and `is` binding dominance
-through existing syntax, Binding/HIR, MIR and projection owners. Acceptance is
-native Boolean values, skipped side effects/failure/Panic/ownership transfers,
-successful-pattern scope, negative dominance checks and source-free parity.
-It depends on the published expression/control and signed-negation checkpoints.
-Nominal comparison, the const evaluator and runtime completion remain separate;
-`ADV-CONC-003-S5` obligations remain open.
+`CORE-BOOL-001` is the publication candidate under `semantic-panic-trap`.
+Canonical not/and/or use the existing syntax, Binding/HIR and projection owners
+and ordinary MIR branches. Focused Windows x64 evidence covers Boolean values,
+skipped/executed effects, typed failure, Panic and resource transfer, nested `is`
+dominance in values/If/While/match conditions, Copy views and source-free parity.
+Hostile HIR and source checks reject conditional loss of incoming ownership;
+parser budgets and conditional-await plan verification pass. This is not actual
+suspension evidence. Unary `!` was removed and first-party sources migrated;
+Linux source migration does not establish Linux execution.
+
+Next is `CORE-CMP-001`: nominal Eq/Ord through the existing conformance, operator,
+HIR/MIR and projection owners, with native dispatch/evaluation-order and
+source-free parity, hostile contract checks and rejected nonconformance. Its
+prerequisites are the published expression/negation slices and this Boolean
+control slice. First reproduce the review's pre-existing If/Match incoming-Take
+join concerns; any confirmed disposition defect must be repaired in the shared
+control owners before comparison acceptance relies on them. These sibling joins
+are not claimed repaired by CORE-BOOL-001. Derivation, the ordinary const
+evaluator, resource-prefix closure, artifact trust, and runtime completion remain
+separate; `ADV-CONC-003-S5` obligations and the restricted-if human gate stay open.
 
 | Priority | Deliverable and meaningful boundary | Depends on / reason for this order | Existing plan work |
 | --- | --- | --- | --- |

@@ -50,7 +50,7 @@ export opaque OsStringView: NativeOsStringView
                 .None => false,
                 .Some(expected) => NativeByteEquals(self.Value, index, expected),
             };
-            if !equal { return false; }
+            if not equal { return false; }
             index = index + 1;
         }
         return true;
@@ -300,7 +300,7 @@ struct ChildProcessState
 
     @cleanup export func Close(take self)
     {
-        if !self.Value.Completed { CloseProcess(self.Value.Handle); }
+        if not self.Value.Completed { CloseProcess(self.Value.Handle); }
     }
 }
 
@@ -469,8 +469,8 @@ func Advance(change DirectoryState state): bool fails FileError
     {
         let next = FindNextFile(state.Handle);
         if next.Error != 0 { fail FileError.Native(next.Error); }
-        if !next.HasValue { return false; }
-        if !IsDotEntry(next.Data)
+        if not next.HasValue { return false; }
+        if not IsDotEntry(next.Data)
         {
             state.Data = next.Data;
             return true;
@@ -494,7 +494,7 @@ func Advance(change DirectoryState state): bool fails FileError
 
     export func Next(change self): Option[DirectoryEntry] fails FileError
     {
-        if !Advance(change self.Value) { return Option[DirectoryEntry].None; }
+        if not Advance(change self.Value) { return Option[DirectoryEntry].None; }
         let count = FindNameLength(self.Value.Data);
         let directory = FindDataIsDirectory(self.Value.Data);
         let reparsePoint = FindDataIsReparsePoint(self.Value.Data);
@@ -527,7 +527,7 @@ export func JoinEntry(Path parent, DirectoryEntry entry, in: Allocator storage):
     {
         let last = parent.Value.GetChecked(count - 1);
         let separator = match last { .None => false, .Some(value) => value == 47, };
-        if !separator { bytes.AddReserved(47); }
+        if not separator { bytes.AddReserved(47); }
     }
     let name = entry.Value.Name;
     for byte in name { bytes.AddReserved(byte); }
@@ -575,12 +575,12 @@ export enum Output
 
     export func Write(self, StringView text) fails ConsoleError
     {
-        if !WriteStandardOutput(text) { fail ConsoleError.WriteFailed; }
+        if not WriteStandardOutput(text) { fail ConsoleError.WriteFailed; }
     }
 
     export func WriteBytes(self, Span[u8] bytes) fails ConsoleError
     {
-        if !WriteStandardOutputBytes(bytes) { fail ConsoleError.WriteFailed; }
+        if not WriteStandardOutputBytes(bytes) { fail ConsoleError.WriteFailed; }
     }
 
     export func WriteBoolean(self, bool value) fails ConsoleError
@@ -595,6 +595,6 @@ export enum ErrorOutput
 
     export func Write(self, StringView text) fails ConsoleError
     {
-        if !WriteStandardError(text) { fail ConsoleError.WriteFailed; }
+        if not WriteStandardError(text) { fail ConsoleError.WriteFailed; }
     }
 }

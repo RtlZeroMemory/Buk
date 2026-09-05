@@ -180,11 +180,11 @@ func PublishOnceStorage[T](take OnceStorage[T] storage, take T value): OnceStora
     {
         let current = CurrentThreadId();
         if self.Value.Initializer.Load(LoadOrder.Acquire) == current { panic; }
-        if !AcquireNativeMutex(self.Value.Native) { trap; }
+        if not AcquireNativeMutex(self.Value.Native) { trap; }
         var native = self.Value.Native;
         defer { native.Unlock(); }
 
-        if !(self.Value.State is .Ready(_))
+        if not (self.Value.State is .Ready(_))
         {
             self = Once[T] { Value: BeginOnceStorage[T](take self.Value) };
             self.Value.Initializer.Store(current, StoreOrder.Release);
@@ -252,7 +252,7 @@ func ExtractMutex[T](take MutexStorage[T] storage): InnerState[T]
     let poisoned = storage.Poisoned;
     unsafe "the consumed mutex storage invalidates its native state before transferring the payload"
     {
-        if !storage.Native.CloseInPlace() { trap; }
+        if not storage.Native.CloseInPlace() { trap; }
     }
     if poisoned { return InnerState[T].Poisoned(take storage.Value); }
     return InnerState[T].Healthy(take storage.Value);
@@ -285,7 +285,7 @@ func ExtractMutex[T](take MutexStorage[T] storage): InnerState[T]
 
     @trusted(mutex-scoped-acquire) export func WithLock[R,E](change self, func callback(change T): R fails E [nonblocking]): R fails E
     {
-        if !AcquirePoisonableMutex(change self.Value.Poisoned, self.Value.Native) { trap; }
+        if not AcquirePoisonableMutex(change self.Value.Poisoned, self.Value.Native) { trap; }
         defer { self.Value.Native.Unlock(); }
 
         if self.Value.Poisoned { panic; }
@@ -297,10 +297,10 @@ func ExtractMutex[T](take MutexStorage[T] storage): InnerState[T]
 
     @trusted(mutex-acquire) export func Lock(change self): MutexGuard[T]
     {
-        if !AcquirePoisonableMutex(change self.Value.Poisoned, self.Value.Native) { trap; }
+        if not AcquirePoisonableMutex(change self.Value.Poisoned, self.Value.Native) { trap; }
         if self.Value.Poisoned
         {
-            if !self.Value.Native.Unlock() { trap; }
+            if not self.Value.Native.Unlock() { trap; }
             panic;
         }
         return MutexGuard[T] { Native: self.Value.Native, Protected: self.Value.Value };
@@ -308,7 +308,7 @@ func ExtractMutex[T](take MutexStorage[T] storage): InnerState[T]
 
     export func Repair[R,E](change self, func repair(change T): R fails E [nonblocking]): R fails E
     {
-        if !AcquirePoisonableMutex(change self.Value.Poisoned, self.Value.Native) { trap; }
+        if not AcquirePoisonableMutex(change self.Value.Poisoned, self.Value.Native) { trap; }
         defer { self.Value.Native.Unlock(); }
 
         self.Value.Poisoned = true;
@@ -387,7 +387,7 @@ func ExtractRwLock[T](take RwLockStorage[T] storage): InnerState[T]
     let poisoned = storage.Poisoned;
     unsafe "the consumed rwlock storage invalidates its native state before transferring the payload"
     {
-        if !storage.Native.CloseInPlace() { trap; }
+        if not storage.Native.CloseInPlace() { trap; }
     }
     if poisoned { return InnerState[T].Poisoned(take storage.Value); }
     return InnerState[T].Healthy(take storage.Value);
@@ -420,7 +420,7 @@ func ExtractRwLock[T](take RwLockStorage[T] storage): InnerState[T]
 
     @trusted(rwlock-scoped-read-acquire) export func WithRead[R,E](change self, func callback(T): R fails E [nonblocking]): R fails E
     {
-        if !self.Value.Native.ReadLock() { trap; }
+        if not self.Value.Native.ReadLock() { trap; }
         defer { self.Value.Native.ReadUnlock(); }
 
         if self.Value.Poisoned { panic; }
@@ -429,7 +429,7 @@ func ExtractRwLock[T](take RwLockStorage[T] storage): InnerState[T]
 
     @trusted(rwlock-scoped-write-acquire) export func WithWrite[R,E](change self, func callback(change T): R fails E [nonblocking]): R fails E
     {
-        if !self.Value.Native.WriteLock() { trap; }
+        if not self.Value.Native.WriteLock() { trap; }
         defer { self.Value.Native.WriteUnlock(); }
 
         if self.Value.Poisoned { panic; }
@@ -441,7 +441,7 @@ func ExtractRwLock[T](take RwLockStorage[T] storage): InnerState[T]
 
     @trusted(rwlock-read-acquire) export func ReadLock(change self): ReadGuard[T]
     {
-        if !self.Value.Native.ReadLock() { trap; }
+        if not self.Value.Native.ReadLock() { trap; }
         if self.Value.Poisoned
         {
             self.Value.Native.ReadUnlock();
@@ -452,7 +452,7 @@ func ExtractRwLock[T](take RwLockStorage[T] storage): InnerState[T]
 
     @trusted(rwlock-write-acquire) export func WriteLock(change self): WriteGuard[T]
     {
-        if !self.Value.Native.WriteLock() { trap; }
+        if not self.Value.Native.WriteLock() { trap; }
         if self.Value.Poisoned
         {
             self.Value.Native.WriteUnlock();
@@ -463,7 +463,7 @@ func ExtractRwLock[T](take RwLockStorage[T] storage): InnerState[T]
 
     export func Repair[R,E](change self, func repair(change T): R fails E [nonblocking]): R fails E
     {
-        if !self.Value.Native.WriteLock() { trap; }
+        if not self.Value.Native.WriteLock() { trap; }
         defer { self.Value.Native.WriteUnlock(); }
 
         self.Value.Poisoned = true;

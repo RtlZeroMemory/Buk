@@ -52,7 +52,7 @@ export func StartThread(extern("winapi") unsafe func(NullableMutPtr[C.Void]): u3
     {
         let threadId = Out[u32].Create();
         let handle = CreateThread(NullablePtr[C.Void].Null(), C.Size.From(0), entryPoint, context, 0, threadId);
-        if !handle.IsNotNull() { return NativeThreadStart.Failed(ErrorCode(GetLastError())); }
+        if not handle.IsNotNull() { return NativeThreadStart.Failed(ErrorCode(GetLastError())); }
         return NativeThreadStart.Started(NativeThreadHandle { Value: NativeThreadStorage {
             Value: handle
         } });

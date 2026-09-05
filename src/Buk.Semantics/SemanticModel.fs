@@ -96,6 +96,8 @@ type AtomicOperation =
     | AtomicCompareExchangeWeak
 
 type BoundBinaryOperator =
+    | BoundAnd
+    | BoundOr
     | BoundAdd
     | BoundSubtract
     | BoundMultiply

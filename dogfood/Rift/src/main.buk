@@ -44,7 +44,7 @@ func SameBytes(Span[u8] left, Span[u8] right, usize count): bool
                 .Some(rightByte) => leftByte == rightByte,
             },
         };
-        if !equal
+        if not equal
         {
             return false;
         }
@@ -70,7 +70,7 @@ func CompareFiles(Path left, Path right): bool fails FileError
         {
             return false;
         }
-        if !SameBytes(leftBuffer.AsSpan(), rightBuffer.AsSpan(), leftCount)
+        if not SameBytes(leftBuffer.AsSpan(), rightBuffer.AsSpan(), leftCount)
         {
             return false;
         }
@@ -101,7 +101,7 @@ func CompareEntry(Path leftParent, DirectoryEntry leftEntry, Path rightParent, i
     use rightEntries = Directory.Open(rightParent);
     for rightEntry in rightEntries
     {
-        if !leftEntry.SameName(rightEntry)
+        if not leftEntry.SameName(rightEntry)
         {
             continue;
         }
@@ -132,7 +132,7 @@ func CompareDirectories(Path left, Path right, in: Allocator storage): bool fail
     use leftEntries = Directory.Open(left);
     for leftEntry in leftEntries
     {
-        if !CompareEntry(left, leftEntry, right)
+        if not CompareEntry(left, leftEntry, right)
         {
             return false;
         }

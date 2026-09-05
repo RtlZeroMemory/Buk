@@ -234,7 +234,7 @@ func Report(Span[Mark] impacted) fails ConsoleError
         };
         if selected
         {
-            if !first { output.Write(" "); }
+            if not first { output.Write(" "); }
             WriteNode(output, index);
             first = false;
         }
@@ -284,7 +284,7 @@ func LoadEdges(Args arguments, change List[Edge] edges): bool
             .None => Option[Edge].None,
             .Some(value) => EdgeArgument(value),
         };
-        if !AppendParsedEdge(change edges, parsed)
+        if not AppendParsedEdge(change edges, parsed)
         {
             return false;
         }
@@ -330,7 +330,7 @@ func Run(in: Allocator storage): i32 fails WeaveError
     if arguments.Count() < 2 { return Usage(); }
     let root = Root(arguments);
     var edges = List[Edge].Create(arguments.Count());
-    if !LoadEdges(arguments, change edges) { return Usage(); }
+    if not LoadEdges(arguments, change edges) { return Usage(); }
     return match root
     {
         .None => Usage(),

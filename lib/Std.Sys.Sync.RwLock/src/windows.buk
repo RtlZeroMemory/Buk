@@ -19,7 +19,7 @@ export opaque NativeRwLock: NativeRwLockStorage
         unsafe "the process heap returns suitably aligned storage for one pointer-sized SRWLOCK"
         {
             let allocated = HeapAlloc(GetProcessHeap(), 8, C.Size.From(8));
-            if !allocated.IsNotNull() { return NativeRwLockCreate.Failed(8); }
+            if not allocated.IsNotNull() { return NativeRwLockCreate.Failed(8); }
             let address = allocated.AssumeNonNull().Reinterpret[i64]();
             InitializeSRWLock(address);
             return NativeRwLockCreate.Created(

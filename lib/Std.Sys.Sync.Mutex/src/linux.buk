@@ -28,7 +28,7 @@ export opaque NativeMutex: NativeMutexStorage
         unsafe "malloc returns suitably aligned storage for one target-owned pthread_mutex_t"
         {
             let allocated = malloc(C.Size.From(40));
-            if !allocated.IsNotNull() { return NativeMutexCreate.Failed(-12); }
+            if not allocated.IsNotNull() { return NativeMutexCreate.Failed(-12); }
             let address = allocated.AssumeNonNull().Reinterpret[u8]();
             let error = pthread_mutex_init(address, NullablePtr[C.Void].Null());
             if error != 0

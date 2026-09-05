@@ -39,6 +39,9 @@ type TokenKind =
     | UseKeyword
     | TrueKeyword
     | FalseKeyword
+    | NotKeyword
+    | AndKeyword
+    | OrKeyword
     | StructKeyword
     | ViewKeyword
     | EnumKeyword
@@ -84,7 +87,6 @@ type TokenKind =
     | Percent
     | Equal
     | EqualEqual
-    | Bang
     | BangEqual
     | Less
     | LessEqual
@@ -174,6 +176,8 @@ type UnaryOperator =
     | Not
 
 type BinaryOperator =
+    | And
+    | Or
     | Add
     | Subtract
     | Multiply
@@ -418,6 +422,9 @@ module Lexer =
         | "use" -> UseKeyword
         | "true" -> TrueKeyword
         | "false" -> FalseKeyword
+        | "not" -> NotKeyword
+        | "and" -> AndKeyword
+        | "or" -> OrKeyword
         | "struct" -> StructKeyword
         | "view" -> ViewKeyword
         | "enum" -> EnumKeyword
@@ -584,7 +591,9 @@ module Lexer =
                 | '=' -> pair EqualEqual Equal
                 | '<' -> pair LessEqual Less
                 | '>' -> pair GreaterEqual Greater
-                | '!' -> pair BangEqual Bang
+                | '!' when index < text.Length && text[index] = '=' ->
+                    index <- index + 1
+                    addToken BangEqual start index
                 | '|' -> addSingle Pipe start
                 | _ ->
                     addSingle Invalid start
@@ -1166,7 +1175,7 @@ module Parser =
             arms |> Seq.toList
 
         and parseCatch () =
-            let left = parseComparison ()
+            let left = parseLogicalOr ()
 
             if at CatchKeyword then
                 let start = expressionStart left
@@ -1175,6 +1184,43 @@ module Parser =
                 CatchExpression(left, parseMatchArms "SYN081" "expected '}' after catch", rangeFrom start)
             else
                 left
+
+        and parseLogicalOr () =
+            parseLogical parseLogicalAnd OrKeyword Or
+
+        and parseLogicalAnd () =
+            parseLogical parseEquality AndKeyword And
+
+        and parseLogical next token operator =
+            let mutable left = next ()
+            let mutable depth = 0
+
+            while at token do
+                if admitConstructedDepth depth then
+                    depth <- depth + 1
+                    let start = expressionStart left
+                    advance () |> ignore
+                    left <- BinaryExpression(left, operator, next (), rangeFrom start)
+                else
+                    recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
+
+            left
+
+        and parseEquality () =
+            let mutable left = parseComparison ()
+            let mutable depth = 0
+
+            while at EqualEqual || at BangEqual do
+                if admitConstructedDepth depth then
+                    depth <- depth + 1
+                    let start = expressionStart left
+                    let operator = if at EqualEqual then EqualTo else NotEqualTo
+                    advance () |> ignore
+                    left <- BinaryExpression(left, operator, parseComparison (), rangeFrom start)
+                else
+                    recoverUntil (Set.ofList [ Semicolon; Comma; RightParen; RightBracket; RightBrace ])
+
+            left
 
         and parseComparison () =
             let mutable left = parseSum ()
@@ -1194,8 +1240,6 @@ module Parser =
                 else
                     let operator =
                         match (current ()).Kind with
-                        | EqualEqual -> Some EqualTo
-                        | BangEqual -> Some NotEqualTo
                         | Less -> Some LessThan
                         | LessEqual -> Some LessThanOrEqual
                         | Greater -> Some GreaterThan
@@ -1303,7 +1347,7 @@ module Parser =
                 PassingExpression(mode, parseUnary (), rangeFrom token.Range.Start)
             elif at Minus then
                 let start = (advance ()).Range.Start in UnaryExpression(Negate, parseUnary (), rangeFrom start)
-            elif at Bang then
+            elif at NotKeyword then
                 let start = (advance ()).Range.Start in UnaryExpression(Not, parseUnary (), rangeFrom start)
             else
                 parsePrimary ()

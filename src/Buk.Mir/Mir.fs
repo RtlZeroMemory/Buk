@@ -17113,6 +17113,60 @@ module internal MirCore =
 
             lowered
 
+        and lowerCondition (block: BlockDraft) (expression: HirExpression) success failure =
+            match expression.Kind with
+            | HirBinary(left, (HirAnd | HirOr as operation), right) ->
+                let next = createBlock ()
+
+                let leftTrue, leftFalse =
+                    if operation = HirAnd then
+                        lowerCondition block left next.Id failure
+                    else
+                        lowerCondition block left success next.Id
+
+                let rightTrue, rightFalse =
+                    if (if operation = HirAnd then leftTrue else leftFalse) then
+                        lowerCondition next right success failure
+                    else
+                        next.Terminator <- Some MirUnreachable
+                        false, false
+
+                if operation = HirAnd then
+                    rightTrue, (leftFalse || rightFalse)
+                else
+                    (leftTrue || rightTrue), rightFalse
+            | HirUnary(HirNot, operand) ->
+                let yes, no = lowerCondition block operand failure success
+                no, yes
+            | HirIs(subjectExpression, subjectLocal, pattern, _) ->
+                let ending, subject = lowerExpression block subjectExpression
+
+                if ending.Terminator.IsSome then
+                    false, false
+                else
+                    let subject = observePatternSubject ending subjectLocal subject
+                    let matched = createBlock ()
+                    branchPattern ending subject pattern matched.Id failure
+                    bindPattern true false matched subject pattern
+                    matched.Terminator <- Some(MirGoto success)
+
+                    let rec canFail =
+                        function
+                        | HirWildcard
+                        | HirBinding _ -> false
+                        | HirProductPattern(_, fields) -> fields |> List.exists (snd >> canFail)
+                        | _ -> true
+
+                    true, canFail pattern
+            | _ ->
+                let ending, condition = lowerExpression block expression
+
+                if ending.Terminator.IsSome then
+                    false, false
+                else
+                    ending.Terminator <- Some(MirBranch(condition, success, failure))
+                    true, true
+
         and lowerExpressionRaw (block: BlockDraft) (expression: HirExpression) : BlockDraft * MirValue =
             let result kind =
                 block, { Kind = kind; Type = expression.Type }
@@ -18170,6 +18224,31 @@ module internal MirCore =
                 block,
                 { Kind = MirStructuredCallbackScope(target, operands)
                   Type = expression.Type }
+            | HirBinary(_, (HirAnd | HirOr), _) ->
+                let local = allocateLocal ()
+                addSourceInstruction expression.Origin block (MirDeclareLocal(local, false, builtins.Bool))
+                let yes, no, joined = createBlock (), createBlock (), createBlock ()
+
+                let mayTrue, mayFalse = lowerCondition block expression yes.Id no.Id
+
+                if mayTrue then
+                    addSourceInstruction expression.Origin yes (MirStoreLocal(local, boolValue true))
+                    yes.Terminator <- Some(MirGoto joined.Id)
+                else
+                    yes.Terminator <- Some MirUnreachable
+
+                if mayFalse then
+                    addSourceInstruction expression.Origin no (MirStoreLocal(local, boolValue false))
+                    no.Terminator <- Some(MirGoto joined.Id)
+                else
+                    no.Terminator <- Some MirUnreachable
+
+                if not mayTrue && not mayFalse then
+                    joined.Terminator <- Some MirUnreachable
+
+                joined,
+                { Kind = MirLoadLocal local
+                  Type = builtins.Bool }
             | HirBinary(left, operation, right) ->
                 let leftOrigin = left.Origin
                 let block, left = lowerExpression block left
@@ -18204,6 +18283,8 @@ module internal MirCore =
 
                 let operation =
                     match operation with
+                    | HirAnd
+                    | HirOr -> invalidOp "short-circuit operation escaped condition lowering"
                     | HirAdd -> MirAdd
                     | HirSubtract -> MirSubtract
                     | HirMultiply -> MirMultiply
@@ -18521,7 +18602,7 @@ module internal MirCore =
                         if retireOwner then
                             retirePatternOwner target owner pattern
 
-                    let lowerPreview preview target value =
+                    let lowerPreview preview target value success failure =
                         let previous = patternPreview
 
                         patternPreview <-
@@ -18529,7 +18610,7 @@ module internal MirCore =
                             |> Map.fold (fun state local projected -> Map.add local projected state) previous
 
                         try
-                            lowerExpression target value
+                            lowerCondition target value success failure
                         finally
                             patternPreview <- previous
 
@@ -18548,29 +18629,13 @@ module internal MirCore =
                             | Some conditionExpression ->
                                 let valueBlock = createBlock ()
 
-                                match conditionExpression.Kind with
-                                | HirIs(subjectExpression, conditionLocal, pattern, _) ->
-                                    let conditionEnd, conditionSubject = lowerPreview preview armBlock subjectExpression
-
-                                    if conditionEnd.Terminator.IsNone then
-                                        let conditionSubject =
-                                            observePatternSubject conditionEnd conditionLocal conditionSubject
-
-                                        branchPattern conditionEnd conditionSubject pattern valueBlock.Id nextTest.Id
-                                        commitPattern valueBlock arm.Pattern
-                                        bindPattern true false valueBlock conditionSubject pattern
-                                    else
-                                        valueBlock.Terminator <- Some MirUnreachable
-                                | _ ->
-                                    let conditionEnd, condition = lowerPreview preview armBlock conditionExpression
-
-                                    if conditionEnd.Terminator.IsNone then
-                                        conditionEnd.Terminator <-
-                                            Some(MirBranch(condition, valueBlock.Id, nextTest.Id))
-
-                                        commitPattern valueBlock arm.Pattern
-                                    else
-                                        valueBlock.Terminator <- Some MirUnreachable
+                                if
+                                    lowerPreview preview armBlock conditionExpression valueBlock.Id nextTest.Id
+                                    |> fst
+                                then
+                                    commitPattern valueBlock arm.Pattern
+                                else
+                                    valueBlock.Terminator <- Some MirUnreachable
 
                                 valueBlock
 
@@ -18626,6 +18691,7 @@ module internal MirCore =
             | HirField(nested, _)
             | HirIs(nested, _, _, _)
             | HirFixedArrayRepeat(nested, _) -> disarmedCleanups nested
+            | HirBinary(left, (HirAnd | HirOr), _) -> disarmedCleanups left
             | HirBinary(left, _, right) -> disarmedCleanups left @ disarmedCleanups right
             | HirProduct(_, fields) -> fields |> List.collect (snd >> disarmedCleanups)
             | HirMatch(subject, _, arms, _) -> disarmedCleanups subject
@@ -18733,28 +18799,16 @@ module internal MirCore =
                         let trueBlock, falseBlock, joinBlock =
                             createBlock (), createBlock (), createBlock ()
 
-                        let mutable conditionContinues = true
+                        let mayTrue, mayFalse =
+                            lowerCondition block conditionExpression trueBlock.Id falseBlock.Id
 
-                        match conditionExpression.Kind with
-                        | HirIs(subjectExpression, subjectLocal, pattern, _) ->
-                            let conditionEnd, subject = lowerExpression block subjectExpression
+                        if not mayTrue then
+                            trueBlock.Terminator <- Some MirUnreachable
 
-                            if conditionEnd.Terminator.IsSome then
-                                conditionContinues <- false
-                            else
-                                let subject = observePatternSubject conditionEnd subjectLocal subject
+                        if not mayFalse then
+                            falseBlock.Terminator <- Some MirUnreachable
 
-                                branchPattern conditionEnd subject pattern trueBlock.Id falseBlock.Id
-                                bindPattern true false trueBlock subject pattern
-                        | _ ->
-                            let conditionEnd, condition = lowerExpression block conditionExpression
-
-                            if conditionEnd.Terminator.IsSome then
-                                conditionContinues <- false
-                            else
-                                conditionEnd.Terminator <- Some(MirBranch(condition, trueBlock.Id, falseBlock.Id))
-
-                        if not conditionContinues then
+                        if not mayTrue && not mayFalse then
                             trueBlock.Terminator <- Some MirUnreachable
                             falseBlock.Terminator <- Some MirUnreachable
                             joinBlock.Terminator <- Some MirUnreachable
@@ -18762,7 +18816,7 @@ module internal MirCore =
                         else
                             let trueEnd, _ =
                                 lowerStatements
-                                    (Some trueBlock)
+                                    (if mayTrue then Some trueBlock else None)
                                     breakTarget
                                     continueTarget
                                     conditionActive.Length
@@ -18771,7 +18825,7 @@ module internal MirCore =
 
                             let falseEnd, _ =
                                 lowerStatements
-                                    (Some falseBlock)
+                                    (if mayFalse then Some falseBlock else None)
                                     breakTarget
                                     continueTarget
                                     conditionActive.Length
@@ -18796,35 +18850,25 @@ module internal MirCore =
 
                         block.Terminator <- Some(MirGoto conditionBlock.Id)
 
-                        let mutable conditionContinues = true
+                        let mayTrue, mayFalse =
+                            lowerCondition conditionBlock conditionExpression bodyBlock.Id exitBlock.Id
 
-                        match conditionExpression.Kind with
-                        | HirIs(subjectExpression, subjectLocal, pattern, _) ->
-                            let conditionEnd, subject = lowerExpression conditionBlock subjectExpression
+                        if not mayTrue then
+                            bodyBlock.Terminator <- Some MirUnreachable
 
-                            if conditionEnd.Terminator.IsSome then
-                                conditionContinues <- false
-                            else
-                                let subject = observePatternSubject conditionEnd subjectLocal subject
+                        let mayExit = mayFalse || (mayTrue && List.exists containsBreakForCurrentLoop body)
 
-                                branchPattern conditionEnd subject pattern bodyBlock.Id exitBlock.Id
-                                bindPattern true false bodyBlock subject pattern
-                        | _ ->
-                            let conditionEnd, condition = lowerExpression conditionBlock conditionExpression
+                        if not mayExit then
+                            exitBlock.Terminator <- Some MirUnreachable
 
-                            if conditionEnd.Terminator.IsSome then
-                                conditionContinues <- false
-                            else
-                                conditionEnd.Terminator <- Some(MirBranch(condition, bodyBlock.Id, exitBlock.Id))
-
-                        if not conditionContinues then
+                        if not mayTrue && not mayFalse then
                             bodyBlock.Terminator <- Some MirUnreachable
                             exitBlock.Terminator <- Some MirUnreachable
                             None, active
                         else
                             match
                                 lowerStatements
-                                    (Some bodyBlock)
+                                    (if mayTrue then Some bodyBlock else None)
                                     (Some(exitBlock.Id, active.Length))
                                     (Some(conditionBlock.Id, active.Length))
                                     active.Length
@@ -18835,7 +18879,7 @@ module internal MirCore =
                             | Some ending -> ending.Terminator <- Some(MirGoto conditionBlock.Id)
                             | None -> ()
 
-                            Some exitBlock, active
+                            (if mayExit then Some exitBlock else None), active
                     | HirLoop(body, _) ->
                         let bodyBlock, exitBlock = createBlock (), createBlock ()
                         let exits = body |> List.exists containsBreakForCurrentLoop

@@ -86,7 +86,7 @@ type SourceSyntaxTests() =
         let nestedType depth =
             String.replicate depth "[" + "i32" + String.replicate depth "; 1]"
 
-        let nestedUnary depth = String.replicate depth "!" + "false"
+        let nestedUnary depth = String.replicate depth "not " + "false"
 
         let binaryChain depth =
             String.concat " + " (List.replicate (depth + 1) "1")
@@ -103,9 +103,14 @@ type SourceSyntaxTests() =
             + String.replicate depth "} "
 
         let sources depth =
+            let conjunction = String.concat " and " (List.replicate (depth + 1) "true")
+            let disjunction = String.concat " or " (List.replicate (depth + 1) "false")
+
             [ $"module Main; struct Value {{ {nestedType depth} Item; }} export func Main(): i32 {{ return 42; }}"
               $"module Main; export func Main(): i32 {{ return {nestedUnary depth}; }}"
               $"module Main; export func Main(): i32 {{ return {binaryChain depth}; }}"
+              $"module Main; export func Main(): i32 {{ return {conjunction}; }}"
+              $"module Main; export func Main(): i32 {{ return {disjunction}; }}"
               $"module Main; func Probe(i32 value): i32 {{ return {postfixChain depth}; }} export func Main(): i32 {{ return 42; }}"
               $"module Main; export func Main(): i32 {{ return match (0, 0) {{ {nestedPattern depth} => 42, }}; }}"
               $"module Main; export func Main(): i32 {{ {nestedBlocks depth} return 42; }}" ]

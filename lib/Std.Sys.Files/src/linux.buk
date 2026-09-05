@@ -116,7 +116,7 @@ export func OpenDirectory(Ptr[u8] path): NativeFindResult
     unsafe "the terminated path stays live for POSIX opendir"
     {
         let directory = opendir(path.Reinterpret[C.Char]());
-        if !directory.IsNotNull()
+        if not directory.IsNotNull()
         {
             return NativeFindResult { Handle: NativeFindHandle { Value: directory }, Error: ErrorNumber() };
         }
@@ -130,7 +130,7 @@ export func FindNextFile(NativeFindHandle handle): NativeNextResult
     {
         __errno_location().Write(0);
         let entry = readdir(handle.Value.AssumeNonNull());
-        if !entry.IsNotNull()
+        if not entry.IsNotNull()
         {
             return NativeNextResult { HasValue: false, Error: ErrorNumber(), Data: EmptyFindData() };
         }

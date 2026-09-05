@@ -953,15 +953,18 @@ module Binding =
             |> List.map _.LocalId
             |> Set.ofList
 
+        let requiresIncomingDisposition failureEdge (parameter: BoundParameter) =
+            parameter.Mode = Take
+            && (isMustDrop Set.empty parameter.Type
+                || (failureEdge
+                    && ambientFailureType.IsSome
+                    && not (isCopy Set.empty parameter.Type)))
+
         let validateMustDropExit failureEdge range =
             if not header.IsCleanup then
                 parameters
                 |> List.filter (fun parameter ->
-                    parameter.Mode = Take
-                    && (isMustDrop Set.empty parameter.Type
-                        || (failureEdge
-                            && ambientFailureType.IsSome
-                            && not (isCopy Set.empty parameter.Type)))
+                    requiresIncomingDisposition failureEdge parameter
                     && not (deferredLocals.Contains parameter.LocalId)
                     && (locals.Values
                         |> Seq.exists (fun local -> local.Id = parameter.LocalId && local.Available)))
@@ -1435,6 +1438,7 @@ module Binding =
             | BoundField(operand, _)
             | BoundIs(operand, _, _, _)
             | BoundAwait(_, operand) -> expressionDiverges operand
+            | BoundBinary(left, (BoundAnd | BoundOr), _) -> expressionDiverges left
             | BoundBinary(left, _, right) -> expressionDiverges left || expressionDiverges right
             | BoundCall(_, _, _, arguments)
             | BoundInterfaceCall(_, _, _, _, _, arguments, _)
@@ -1449,6 +1453,14 @@ module Binding =
             | BoundAttempt _
             | BoundTryResult _ -> false
             | _ -> false
+
+        let readCopyView (value: BoundExpression) =
+            match tryDefinition value.Type with
+            | Some { Kind = ViewType payload } when isCopy Set.empty payload ->
+                { Kind = BoundUnary(BoundViewRead, value)
+                  Type = payload
+                  Origin = value.Origin }
+            | _ -> value
 
         let rec bindRepeatedCallback
             (range: TextRange)
@@ -2345,6 +2357,98 @@ module Binding =
                   Type = builtins.Unit
                   Origin = range })
 
+        and bindCondition syntax : Result<BoundExpression, Diagnostic> =
+            let range = expressionRange syntax
+
+            match syntax with
+            | BinaryExpression(leftSyntax, (And | Or as operation), rightSyntax, _) ->
+                let outer = localNames ()
+
+                bindCondition leftSyntax
+                |> Result.bind (fun left ->
+                    let initial = availability outer
+                    let initialUses = armedUses
+
+                    if operation = Or then
+                        restoreLocals outer
+
+                    let right = bindCondition rightSyntax
+
+                    if operation = Or || Result.isError right then
+                        restoreLocals outer
+
+                    right
+                    |> Result.bind (fun right ->
+                        if expressionDiverges right then
+                            restoreAvailability initial
+                            armedUses <- initialUses
+                        else
+                            if
+                                armedUses <> initialUses
+                                || (initial
+                                    |> Map.exists (fun name available ->
+                                        available <> locals[name].Available
+                                        && (isMustDrop Set.empty locals[name].Type
+                                            || locals[name].CallableEnvironmentObligation
+                                            || (not header.IsCleanup
+                                                && parameters
+                                                   |> List.exists (fun parameter ->
+                                                       requiresIncomingDisposition true parameter
+                                                       && parameter.LocalId = locals[name].Id)))))
+                            then
+                                errors.Add(
+                                    diagnostic
+                                        "SEM169"
+                                        tree
+                                        range
+                                        "resource ownership differs across short-circuit join"
+                                )
+
+                            initial
+                            |> Map.iter (fun name available ->
+                                locals[name].Available <- available && locals[name].Available)
+
+                        if left.Type <> builtins.Bool || right.Type <> builtins.Bool then
+                            Error(diagnostic "SEM021" tree range "condition must be bool")
+                        else
+                            Ok
+                                { Kind = BoundBinary(left, (if operation = And then BoundAnd else BoundOr), right)
+                                  Type = builtins.Bool
+                                  Origin = range }))
+            | UnaryExpression(Not, operand, _) ->
+                let before = localNames ()
+                let bound = bindCondition operand
+                restoreLocals before
+
+                bound
+                |> Result.bind (fun operand ->
+                    if operand.Type <> builtins.Bool then
+                        Error(diagnostic "SEM016" tree range "logical negation requires bool")
+                    else
+                        Ok
+                            { Kind = BoundUnary(BoundNot, operand)
+                              Type = builtins.Bool
+                              Origin = range })
+            | IsExpression(subjectSyntax, patternSyntax, _) ->
+                bindWithoutExpected bindExpression subjectSyntax
+                |> Result.bind (fun subject ->
+                    if isNonCopyViewField subject then
+                        Error(diagnostic "SEM206" tree range "non-Copy View field cannot bind an owning pattern")
+                    elif isBox subject.Type then
+                        Error(diagnostic "SEM153" tree range "Box pattern subject requires owner provenance")
+                    else
+                        bindPattern subject.Type true patternSyntax
+                        |> Result.map (fun pattern ->
+                            let subjectLocal, next = SemanticContext.addLocal context
+                            context <- next
+                            let resultLocal, next = SemanticContext.addLocal context
+                            context <- next
+
+                            { Kind = BoundIs(subject, subjectLocal, pattern, resultLocal)
+                              Type = builtins.Bool
+                              Origin = range }))
+            | _ -> bindExpected builtins.Bool bindExpression syntax |> Result.map readCopyView
+
         and bindExpression (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
             let range = expressionRange syntax
 
@@ -2353,14 +2457,6 @@ module Binding =
                 | NameExpression name when locals.ContainsKey name.Text -> locals[name.Text].Mutable
                 | MemberExpression(receiver, Some _, _) -> mutableSyntax receiver
                 | _ -> false
-
-            let readCopyView (value: BoundExpression) =
-                match tryDefinition value.Type with
-                | Some { Kind = ViewType payload } when isCopy Set.empty payload ->
-                    { Kind = BoundUnary(BoundViewRead, value)
-                      Type = payload
-                      Origin = value.Origin }
-                | _ -> value
 
             let binary (leftSyntax: ExpressionSyntax) operator (rightSyntax: ExpressionSyntax) =
                 let isInteger typeId =
@@ -4385,15 +4481,12 @@ module Binding =
                               Origin = range }
                     | Ok _ -> Error(diagnostic "SEM016" tree range "negation requires a signed integer")
                     | Error problem -> Error problem
-            | UnaryExpression(Not, operand, _) ->
-                match bindExpected builtins.Bool bindExpression operand with
-                | Ok operand when operand.Type = builtins.Bool ->
-                    Ok
-                        { Kind = BoundUnary(BoundNot, operand)
-                          Type = builtins.Bool
-                          Origin = range }
-                | Ok _ -> Error(diagnostic "SEM016" tree range "logical negation requires bool")
-                | Error problem -> Error problem
+            | UnaryExpression(Not, _, _)
+            | BinaryExpression(_, (And | Or), _, _) ->
+                let before = localNames ()
+                let bound = bindCondition syntax
+                restoreLocals before
+                bound
             | BinaryExpression(left, operator, right, _) -> binary left operator right
             | CallExpression(BracketExpression(MemberExpression(receiverSyntax, Some methodName, _), [ targetType ], _),
                              [],
@@ -7387,42 +7480,7 @@ module Binding =
                         match bindPattern subject.Type true arm.Pattern with
                         | Error problem -> errors.Add problem
                         | Ok pattern ->
-                            let bindArmCondition syntax =
-                                match syntax with
-                                | IsExpression(conditionSubjectSyntax, conditionPatternSyntax, _) ->
-                                    match bindExpression conditionSubjectSyntax with
-                                    | Error problem -> Error problem
-                                    | Ok conditionSubject when isNonCopyViewField conditionSubject ->
-                                        Error(
-                                            diagnostic
-                                                "SEM206"
-                                                tree
-                                                (expressionRange syntax)
-                                                "non-Copy View field cannot bind an owning pattern"
-                                        )
-                                    | Ok conditionSubject when isBox conditionSubject.Type ->
-                                        Error(
-                                            diagnostic
-                                                "SEM153"
-                                                tree
-                                                (expressionRange syntax)
-                                                "Box pattern subject requires owner provenance"
-                                        )
-                                    | Ok conditionSubject ->
-                                        bindPattern conditionSubject.Type true conditionPatternSyntax
-                                        |> Result.map (fun conditionPattern ->
-                                            let subjectLocal, next = SemanticContext.addLocal context
-                                            context <- next
-                                            let resultLocal, next = SemanticContext.addLocal context
-                                            context <- next
-
-                                            { Kind =
-                                                BoundIs(conditionSubject, subjectLocal, conditionPattern, resultLocal)
-                                              Type = builtins.Bool
-                                              Origin = expressionRange syntax })
-                                | _ -> bindExpected builtins.Bool bindExpression syntax
-
-                            let condition = arm.Condition |> Option.map bindArmCondition
+                            let condition = arm.Condition |> Option.map bindCondition
                             let afterCondition = availability outer
 
                             if
@@ -8071,40 +8129,6 @@ module Binding =
                     match definition.Kind with
                     | CallableType contract -> contract.Invocation = Take
                     | _ -> false)
-
-            let bindCondition syntax =
-                match syntax with
-                | IsExpression(subjectSyntax, patternSyntax, _) ->
-                    match bindExpression subjectSyntax with
-                    | Error problem -> Error problem
-                    | Ok subject when isNonCopyViewField subject ->
-                        Error(
-                            diagnostic
-                                "SEM206"
-                                tree
-                                (expressionRange syntax)
-                                "non-Copy View field cannot bind an owning pattern"
-                        )
-                    | Ok subject when isBox subject.Type ->
-                        Error(
-                            diagnostic
-                                "SEM153"
-                                tree
-                                (expressionRange syntax)
-                                "Box pattern subject requires owner provenance"
-                        )
-                    | Ok subject ->
-                        bindPattern subject.Type true patternSyntax
-                        |> Result.map (fun pattern ->
-                            let subjectLocal, next = SemanticContext.addLocal context
-                            context <- next
-                            let resultLocal, next = SemanticContext.addLocal context
-                            context <- next
-
-                            { Kind = BoundIs(subject, subjectLocal, pattern, resultLocal)
-                              Type = builtins.Bool
-                              Origin = expressionRange syntax })
-                | _ -> bindExpected builtins.Bool bindExpression syntax
 
             match statement with
             | UnsafeStatement(reason, body, range) ->

@@ -30,6 +30,13 @@ generic snapshot is restricted to a local observation in SemanticGeneric. The ex
 for Copy instantiations and removes the temporary for non-Copy Look aliases.
 Every snapshot reaching CodegenReady has a proven Copy type.
 
+Source `and`/`or` lower through ordinary CFG branches, never eager binary
+evaluation. The shared condition lowerer routes If, While, match-arm conditions
+and Boolean values, carrying successful `is` bindings only to dominated edges.
+Value expressions use ordinary result locals, assigned only on reachable normal
+successors. A Never RHS creates no invented value or join assignment. Existing
+ownership, cleanup, borrowing and async verification apply to these branches.
+
 SemanticGeneric retains resolved generic operations, typed success/failure/
 Panic continuations, logical use obligations, ownership/loans/provenance,
 StorageReclaim plans, allocator/storage identity and CapturedCapabilityRef

@@ -3836,6 +3836,15 @@ export func Main(): i32 { return 42; }
 func MarkSnapshot(change i32 value): i32 { value = value + 1; return value; }
 export func Negate32(i32 value): i32 { return -value; }
 export func Negate64(i64 value): i64 { return -value; }
+union BooleanMaybe { None, Some(i32) }
+export func BooleanProof[T](T ignored): i32
+{
+    let value = BooleanMaybe.Some(42);
+    if value is .Some(item) and (item > 0 or item < -10) { return item; }
+    return 0;
+}
+export func BooleanAnd(bool value): bool { return value and panic; }
+export func BooleanOr(bool value): bool { return value or panic; }
 func ReplaceSnapshot[T](change T current, T next): i32 { current = next; return 1 + 1; }
 func SelectSnapshot[T](T first, i32 ignored): T { return first; }
 export func Earlier[T](T initial, T next): T
@@ -4824,9 +4833,26 @@ export func Snapshot[T](T ignored): i32
             let earlier = input.Declarations |> List.find (_.Name >> (=) "Earlier")
             let negate32 = input.Declarations |> List.find (_.Name >> (=) "Negate32")
             let negate64 = input.Declarations |> List.find (_.Name >> (=) "Negate64")
+            let booleanProof = input.Declarations |> List.find (_.Name >> (=) "BooleanProof")
+            let booleanAnd = input.Declarations |> List.find (_.Name >> (=) "BooleanAnd")
+            let booleanOr = input.Declarations |> List.find (_.Name >> (=) "BooleanOr")
 
             for stem, source, required, expected in
-                [ "negation",
+                [ "boolean-short-circuit",
+                  "module Main; export func Main(): i32 { if BooleanAnd(false) { return 1; } if not BooleanOr(true) { return 2; } return BooleanProof(1); }",
+                  [ booleanProof.DeclarationKey
+                    booleanAnd.DeclarationKey
+                    booleanOr.DeclarationKey ],
+                  42
+                  "boolean-and-panic",
+                  "module Main; export func Main(): i32 { let ignored = BooleanAnd(true); return 0; }",
+                  [ booleanAnd.DeclarationKey ],
+                  101
+                  "boolean-or-panic",
+                  "module Main; export func Main(): i32 { let ignored = BooleanOr(false); return 0; }",
+                  [ booleanOr.DeclarationKey ],
+                  101
+                  "negation",
                   "module Main; export func Main(): i32 { let wide: i64 = -42; if Negate64(wide) != 42 { return 1; } return Negate32(-42); }",
                   [ negate32.DeclarationKey; negate64.DeclarationKey ],
                   42

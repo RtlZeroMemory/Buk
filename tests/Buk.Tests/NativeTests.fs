@@ -647,7 +647,7 @@ export func Main(): i32
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{CompareExchange, CompareFailureOrder, LoadOrder, RmwOrder, StoreOrder, WeakCompareExchange}; export func Main(): i32 { if !Atomic[i32].IsAlwaysLockFree() { return 0; } let counter = Atomic[i32].Create(1); let first = counter.Load(LoadOrder.Acquire); counter.Store(20, StoreOrder.Release); let added = counter.FetchAdd(2, RmwOrder.AcqRel); let exchanged = counter.Exchange(40, RmwOrder.SeqCst); let strong = counter.CompareExchange(40, 42, RmwOrder.SeqCst, CompareFailureOrder.Acquire); let weak = counter.CompareExchangeWeak(99, 0, RmwOrder.Acquire, CompareFailureOrder.Acquire); let strongValue = match strong { .Exchanged(value) => value, .Mismatch(value) => 0, }; let weakValue = match weak { .Exchanged(value) => 0, .Mismatch(value) => value, .Spurious(value) => value, }; return first + added + exchanged + strongValue + weakValue + counter.Load(LoadOrder.SeqCst) - 125; }"
+            "module Main; import Std.Sync.{CompareExchange, CompareFailureOrder, LoadOrder, RmwOrder, StoreOrder, WeakCompareExchange}; export func Main(): i32 { if not Atomic[i32].IsAlwaysLockFree() { return 0; } let counter = Atomic[i32].Create(1); let first = counter.Load(LoadOrder.Acquire); counter.Store(20, StoreOrder.Release); let added = counter.FetchAdd(2, RmwOrder.AcqRel); let exchanged = counter.Exchange(40, RmwOrder.SeqCst); let strong = counter.CompareExchange(40, 42, RmwOrder.SeqCst, CompareFailureOrder.Acquire); let weak = counter.CompareExchangeWeak(99, 0, RmwOrder.Acquire, CompareFailureOrder.Acquire); let strongValue = match strong { .Exchanged(value) => value, .Mismatch(value) => 0, }; let weakValue = match weak { .Exchanged(value) => 0, .Mismatch(value) => value, .Spurious(value) => value, }; return first + added + exchanged + strongValue + weakValue + counter.Load(LoadOrder.SeqCst) - 125; }"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages
@@ -1049,12 +1049,12 @@ func Run(in: Allocator storage): i32 fails AllocError
     use repeated = Args.Current();
     if arguments.Count() != 7 { return 0; }
     if repeated.Count() != arguments.Count() { return 0; }
-    if !Equals(arguments, 1, "") { return 0; }
-    if !Equals(arguments, 2, "two words") { return 0; }
-    if !Equals(arguments, 3, "a\"b") { return 0; }
-    if !Equals(arguments, 4, "trail\\") { return 0; }
-    if !Equals(arguments, 5, "&|<>") { return 0; }
-    if !Equals(repeated, 2, "two words") { return 0; }
+    if not Equals(arguments, 1, "") { return 0; }
+    if not Equals(arguments, 2, "two words") { return 0; }
+    if not Equals(arguments, 3, "a\"b") { return 0; }
+    if not Equals(arguments, 4, "trail\\") { return 0; }
+    if not Equals(arguments, 5, "&|<>") { return 0; }
+    if not Equals(repeated, 2, "two words") { return 0; }
     let result = match arguments.Get(6)
     {
         .None => 0,
@@ -1134,7 +1134,7 @@ func Run(in: Allocator storage): i32 fails LauncherError
     if second != 42 { return 0; }
 
     let missingRejected = MissingFails(RequiredPath(arguments, 2)) catch { _ => true, };
-    if !missingRejected { return 0; }
+    if not missingRejected { return 0; }
     return 42;
 }
 
@@ -2021,6 +2021,20 @@ export func Main(): i32
                           (common
                            + $"func Negate({width} value): {width} {{ return -value; }} export func Main(): i32 {{ use guard = Resource {{ Marker: 85 }}; defer {{ WriteMarker(68); }} let minimum: {width} = -{minimum}; let ignored = Negate(minimum); return 0; }}") ]
 
+        let booleanOwnership =
+            [ for operation, left, expected in
+                  [ "and", "false", (42, "DU")
+                    "and", "true", (101, "CUD")
+                    "or", "true", (42, "DU")
+                    "or", "false", (101, "CUD") ] do
+                  let artifact =
+                      buildTool
+                          ($"boolean-ownership-{operation}-{left}")
+                          (common
+                           + $"func Consume(take Resource value): bool {{ WriteMarker(67); value.Close(); return true; }} export func Main(): i32 {{ use guard = Resource {{ Marker: 85 }}; defer {{ WriteMarker(68); }} let ignored = {left} {operation} match Consume(take guard) {{ true => panic, false => panic, }}; return 42; }}")
+
+                  yield artifact, expected ]
+
         let failureSource =
             """
 enum E { Bad }
@@ -2418,6 +2432,9 @@ export func Main(): i32
 
         for artifact in negationPanics do
             Assert.Equal((101, "DU"), run artifact.ExecutablePath)
+
+        for artifact, expected in booleanOwnership do
+            Assert.Equal(expected, run artifact.ExecutablePath)
 
         let listPanicCode, listPanicOutput = run listPanic.ExecutablePath
         Assert.NotEqual(0, listPanicCode)
