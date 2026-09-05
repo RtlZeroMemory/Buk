@@ -1233,6 +1233,7 @@ module RuntimePlan =
                     function'.Blocks
                     |> List.collect _.Instructions
                     |> List.choose (function
+                        | MirSnapshotLocal(local, { Kind = MirClosedThunk(_, _, _, _, _) })
                         | MirStoreLocal(local, { Kind = MirClosedThunk(_, _, _, _, _) }) ->
                             Map.tryFind local localTypes
                             |> Option.bind (fun typeId ->
@@ -1375,6 +1376,7 @@ module RuntimePlan =
                     function'.Blocks
                     |> List.collect _.Instructions
                     |> List.choose (function
+                        | MirSnapshotLocal(local, value)
                         | MirStoreLocal(local, value) -> Some(local, value)
                         | _ -> None)
                     |> List.groupBy fst
@@ -1707,6 +1709,7 @@ module RuntimePlan =
                     |> List.map (fun (index, instruction) -> block.Id, index, instruction))
                 |> List.choose (fun (block, index, instruction) ->
                     match instruction with
+                    | MirSnapshotLocal(local, { Kind = MirClosedThunk(_, captures, _, _, _) })
                     | MirStoreLocal(local, { Kind = MirClosedThunk(_, captures, _, _, _) }) when
                         Set.contains (block, index) frameClosureStores
                         ->

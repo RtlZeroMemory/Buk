@@ -1341,6 +1341,15 @@ module Binding =
             match expression.Kind with
             | BoundTransfer _
             | BoundPass(_, Take, true, _, _) -> true
+            | BoundPass(_, Take, false, _, value) when isMustDrop Set.empty value.Type -> true
+            | BoundCall _
+            | BoundCallableCall _
+            | BoundProduct _
+            | BoundFixedArray _
+            | BoundFixedArrayRepeat _
+            | BoundSumCase _
+            | BoundBoxCreate _
+            | BoundInterfaceCall _ when isMustDrop Set.empty expression.Type -> true
             | BoundTransfer(_, _, value)
             | BoundOpaquePack(_, value)
             | BoundErasedPack(_, _, value)
@@ -1353,6 +1362,7 @@ module Binding =
             | BoundBoxCreate(_, _, values)
             | BoundInterfaceCall(_, _, _, _, _, values, _)
             | BoundSumCase(_, _, values) -> any values
+            | BoundCallableCall(callable, _, _, values) -> any (callable :: values)
             | BoundBinary(left, _, right) -> containsTransfer left || containsTransfer right
             | BoundProduct(_, fields) -> fields |> List.exists (snd >> containsTransfer)
             | BoundFixedArray values -> any values
@@ -1377,10 +1387,11 @@ module Binding =
             | BoundTrap
             | BoundFail _
             | BoundCall _
+            | BoundCallableCall _
             | BoundBoxCreate _
             | BoundInterfaceCall _ -> true
             | BoundBinary(_,
-                          (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundListAddReserved),
+                          (BoundAdd | BoundSubtract | BoundMultiply | BoundDivide | BoundRemainder | BoundListAddReserved | BoundSpanPrefix | BoundMutableSpanSplitAt | BoundFixedArrayIndex),
                           _) -> true
             | BoundUnary(BoundNegate, _) -> true
             | BoundTransfer(_, _, value)
@@ -18727,8 +18738,10 @@ module Binding =
                                     | BoundFixedArray arguments -> many arguments
                                     | BoundListReserve(receiver, capacity, _) ->
                                         expressionSafe receiver && expressionSafe capacity
-                                    | BoundListAdd(_, receiver, value, _, _, _, _) ->
-                                        expressionSafe receiver && expressionSafe value
+                                    | BoundListAdd(smallList, receiver, value, _, _, _, _) ->
+                                        (not requireNoPanic || smallList)
+                                        && expressionSafe receiver
+                                        && expressionSafe value
                                     | BoundSmallListSet(receiver, index, value, _, _, _, _) ->
                                         expressionSafe receiver && expressionSafe index && expressionSafe value
                                     | BoundTransfer(_, _, nested)
@@ -18754,8 +18767,8 @@ module Binding =
                                                 && operation <> BoundRemainder
                                                 && operation <> BoundSpanPrefix
                                                 && operation <> BoundMutableSpanSplitAt
-                                                && operation <> BoundFixedArrayIndex))
-                                        && (not requireNoTrap || operation <> BoundListAddReserved)
+                                                && operation <> BoundFixedArrayIndex
+                                                && operation <> BoundListAddReserved))
                                     | BoundProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
                                     | BoundFixedArrayRepeat(value, _) -> expressionSafe value
                                     | BoundMatch(subject, _, arms, _) ->

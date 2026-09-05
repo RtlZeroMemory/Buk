@@ -196,6 +196,10 @@ module SemanticContext =
         { context with
             NextType = max context.NextType (TypeId.value typeId + 1) }
 
+    let reserveLocalsThrough localId context =
+        { context with
+            NextLocal = max context.NextLocal (LocalId.value localId + 1) }
+
     let merge left right =
         { left with
             NextModule = max left.NextModule right.NextModule

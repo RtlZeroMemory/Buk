@@ -498,6 +498,7 @@ module Abi =
             |> List.collect (fun block ->
                 let instruction =
                     function
+                    | MirSnapshotLocal(_, value)
                     | MirStoreLocal(_, value)
                     | MirStoreField(_, _, value)
                     | MirEvaluate value -> uses cleanupJoin [ value ]

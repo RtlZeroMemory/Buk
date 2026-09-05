@@ -21,6 +21,15 @@ necessary ordered values and verifies their edge/disposition facts. Arrays,
 tuples, products and calls use this same invariant; the backend cannot repair
 order or choose Panic versus Trap from a method name.
 
+`MirSnapshotLocal` evaluates a compiler-created operand temporary once while
+retaining its original argument place for boundary borrowing contracts. Ordinary
+reads use the stored value; a source-authored binding uses `MirStoreLocal` and
+keeps its normal detached-value semantics. Snapshot destinations are immutable
+and have one definition after their declaration in the same block. An unresolved
+generic snapshot is restricted to a local observation in SemanticGeneric. The existing instantiation owner retains storage
+for Copy instantiations and removes the temporary for non-Copy Look aliases.
+Every snapshot reaching CodegenReady has a proven Copy type.
+
 SemanticGeneric retains resolved generic operations, typed success/failure/
 Panic continuations, logical use obligations, ownership/loans/provenance,
 StorageReclaim plans, allocator/storage identity and CapturedCapabilityRef
@@ -77,6 +86,13 @@ remainder branch around zero and signed MIN/-1 before the raw operation. Every
 invalid edge enters the ordinary Panic continuation and its expanded cleanup.
 Only authenticated proof may remove a check; there is no parallel unchecked
 lowering for an admitted ordinary operator.
+
+`List.AddReserved` also uses `MirCheckedBinary`: exhausted reservation enters
+controlled Panic, discharges an incoming resource payload once, and then follows
+caller cleanup. It never substitutes Trap. Raw checked operations inside values,
+missing snapshot initialization, and malformed success/Panic edges are rejected
+before backend emission. Partial resource construction before a later exiting
+operand remains fail-closed until its separate construction obligation is met.
 
 Ordinary Branch plus Return, Fail, Break/Continue CFG edges, Panic, Trap, and
 other Never-producing terminators own divergence. MIR has no standalone Guard

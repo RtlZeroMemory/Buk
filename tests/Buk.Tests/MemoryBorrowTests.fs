@@ -3303,6 +3303,27 @@ type BorrowRelationTests() =
         | Ok _ -> ()
         | Error problem -> failwith $"exclusive downgrade rejected: {problem}"
 
+        downgraded
+            .Replace("let exclusive =", "var exclusive =")
+            .Replace("export func Main", "func Touch(change TestView source) { return; } export func Main")
+            .Replace("return shared.Value;", "Touch(change exclusive); return shared.Value;")
+        |> assertConflict
+
+        downgraded
+            .Replace("export func Main", "func Edit(change Cell source) { source.Value = 0; } export func Main")
+            .Replace("return shared.Value;", "Edit(change cell); return shared.Value;")
+        |> assertConflict
+
+        match
+            downgraded
+                .Replace("export func Main", "func Edit(change Cell source) { source.Value = 0; } export func Main")
+                .Replace("return shared.Value;", "let value = shared.Value; Edit(change cell); return value;")
+            |> lower
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        with
+        | Ok _ -> ()
+        | Error problem -> failwith $"exclusive parent rejected after shared last use: {problem}"
+
         "module Main; view struct TestView { i32 Value; } struct Cell { i32 Value; } func Borrow(Cell source): TestView [borrows(result, source)] { return TestView { Value: source.Value }; } func Forward(Cell source): TestView [borrows(result, source.Value)] { return Borrow(source); } export func Main(): i32 { return 42; }"
         |> assertConflict
 

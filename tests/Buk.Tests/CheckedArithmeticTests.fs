@@ -14,6 +14,115 @@ type CheckedArithmeticTests() =
         Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
         |> Helpers.get
 
+    [<Theory; Trait("Category", "Native")>]
+    [<InlineData("let values = [Mark(change x), x + 1]; if values[0] != 42 { return 1; } if values[1] != 43 { return 2; }")>]
+    [<InlineData("let values = [x, Mark(change x)]; if values[0] != 41 { return 1; } if values[1] != 42 { return 2; }")>]
+    [<InlineData("let values = (Mark(change x), x + 1); if values.0 != 42 { return 1; } if values.1 != 43 { return 2; }")>]
+    [<InlineData("let values = (x, Mark(change x)); if values.0 != 41 { return 1; } if values.1 != 42 { return 2; }")>]
+    [<InlineData("let values = [Set(change x), x + 1]; if values[0] != 42 { return 1; } if values[1] != 43 { return 2; }")>]
+    [<InlineData("let values = (Token { Value: Set(change x) }, x + 1); if values.0.Value != 42 { return 1; } if values.1 != 43 { return 2; }")>]
+    [<InlineData("let values = (Token { Value: x }, Mark(change x)); if values.0.Value != 41 { return 1; } if values.1 != 42 { return 2; }")>]
+    [<InlineData("if First(41, 42) != 41 { return 1; }")>]
+    [<InlineData("if Borrow(Token { Value: 41 }) != 2 { return 1; }")>]
+    [<InlineData("if FieldFirst(41, 42) != 41 { return 1; }")>]
+    [<InlineData("let values = Pair { First: Mark(change x), Second: x + 1 }; if values.First != 42 { return 1; } if values.Second != 43 { return 2; }")>]
+    [<InlineData("let values = Pair { First: x, Second: Mark(change x) }; if values.First != 41 { return 1; } if values.Second != 42 { return 2; }")>]
+    [<InlineData("if Check(Mark(change x), x + 1, 42, 43) != 42 { return 3; }")>]
+    [<InlineData("if Check(x, Mark(change x), 41, 42) != 42 { return 3; }")>]
+    [<InlineData("if TakeFirst(x, Mark(change x)) != 42 { return 3; }")>]
+    [<InlineData("if x + Mark(change x) != 83 { return 3; }")>]
+    [<InlineData("if Generic(1) != 42 { return 3; } if Generic(true) != 42 { return 4; }")>]
+    [<InlineData("let first = Mark(change x); let second = x + 1; if Check(first, second, 42, 43) != 42 { return 3; }")>]
+    [<InlineData("let first = x; let second = Mark(change x); if Check(first, second, 41, 42) != 42 { return 3; }")>]
+    member _.``expression operands preserve source order and snapshots``(body: string) =
+        let artifact =
+            build
+                $"""module Main;
+struct Pair {{ i32 First; i32 Second; }}
+@move_only struct Token {{ i32 Value; }}
+struct Holder[T] {{ T Value; }}
+func ReplaceField[T](change Holder[T] current, T next): i32 {{ current = Holder[T] {{ Value: next }}; return 1 + 1; }}
+func FieldFirst[T](T initial, T next): T
+{{
+    var current = Holder[T] {{ Value: initial }};
+    return Select(current.Value, ReplaceField(change current, next));
+}}
+func Replace[T](change T current, T next): i32 {{ current = next; return 1 + 1; }}
+func Select[T](T first, i32 ignored): T {{ return first; }}
+func Observe[T](T first, i32 second): i32 {{ return second; }}
+func Borrow[T](T value): i32 {{ return Observe(value, 1 + 1); }}
+func First[T](T initial, T next): T
+{{
+    var current = initial;
+    return Select(current, Replace(change current, next));
+}}
+func Mark(change i32 x): i32 {{ x = x + 1; return x; }}
+func Set(change i32 x): i32 [noalloc, no_panic, no_trap] {{ x = 42; return x; }}
+func TakeFirst(take i32 first, i32 second): i32
+{{
+    if first != 41 {{ return 1; }}
+    if second != 42 {{ return 2; }}
+    return 42;
+}}
+func Generic[T](T unused): i32
+{{
+    var x = 41;
+    let values = [x, Mark(change x)];
+    if values[0] != 41 {{ return 1; }}
+    if values[1] != 42 {{ return 2; }}
+    return 42;
+}}
+func Check(i32 first, i32 second, i32 expectedFirst, i32 expectedSecond): i32
+{{
+    if first != expectedFirst {{ return 1; }}
+    if second != expectedSecond {{ return 2; }}
+    return 42;
+}}
+export func Main(): i32 {{ var x = 41; {body} return 42; }}
+"""
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "Native")>]
+    [<InlineData(0)>]
+    [<InlineData(1)>]
+    member _.``Copy collection operands snapshot before later mutation``(collection: int) =
+        let sources =
+            [ "module Main; func Select([i32; 1] first, i32 ignored): i32 { return first[0]; } func Mutate(change [i32; 1] values): i32 { values = [42]; return 0 + 0; } export func Main(): i32 { var values = [41]; let first = Select(values, Mutate(change values)); if first != 41 { return 1; } if values[0] != 42 { return 2; } return 42; }"
+              "module Main; func Ignore() { return; } func Select(SmallList[i32, 1] first, i32 ignored): usize { return first.Count(); } func Mutate(change SmallList[i32, 1] values): i32 { values.Add(42) catch { _ => Ignore(), }; return 0 + 0; } export func Main(): i32 { var values = SmallList[i32, 1].Create(); let first = Select(values, Mutate(change values)); if first != 0 { return 1; } if values.Count() != 1 { return 2; } return 42; }" ]
+
+        let root = Helpers.tempKernelSourcePackage sources[collection]
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``Copy intrinsic receivers precede their later operands``() =
+        let root =
+            Helpers.tempKernelSourcePackage
+                "module Main; union Option[T] { None, Some(T) } func Index(change StringView text): usize { text = \"B\"; return 0 + 0; } func Read(): Option[u8] { var text = \"A\"; return text.GetByteChecked(Index(change text)); } func CheckByte(u8 byte): i32 { if byte == 65 { return 42; } return 1; } export func Main(): i32 { return match Read() { .None => 0, .Some(byte) => CheckByte(byte), }; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``List Add evaluates its payload before reservation``() =
+        let root =
+            Helpers.tempKernelSourcePackage
+                "module Main; func Probe(List[i32] values): i32 [noalloc, no_panic, no_trap] { if values.Capacity() == 0 { return 42; } return 1; } func Ignore(Rejected[i32,AllocError] failure) { return; } func Run(in: Allocator storage): i32 fails AllocError { var values = List[i32].Create(0); values.Add(Probe(values)) catch { failure => Ignore(failure), }; return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "Native")>]
     member _.``ordinary integer operators are checked across admitted widths``() =
         let source =
@@ -54,6 +163,17 @@ type CheckedArithmeticTests() =
         Assert.Equal(101, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``reserved append permits no trap but exceeds no panic``() =
+        let source ceiling =
+            $"module Main; func Append(change List[i32] values) [{ceiling}] {{ values.AddReserved(42); }} export func Main(): i32 {{ return 42; }}"
+
+        Helpers.bind (source "noalloc, no_trap") |> Helpers.get |> ignore
+
+        match Helpers.bind (source "noalloc, no_panic, no_trap") with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM309")
+        | Ok _ -> failwith "reservation overflow exceeded a no_panic ceiling"
+
+    [<Fact; Trait("Category", "SemanticCore")>]
     member _.``no panic ceiling rejects ordinary checked arithmetic``() =
         let source =
             "module Main; interface Safe { func Value(self): i32 [noalloc, no_panic, no_trap]; } struct Bad { func Value(self): i32 { return 40 + 2; } } conform Bad to Safe; export func Main(): i32 { return 42; }"
@@ -61,6 +181,272 @@ type CheckedArithmeticTests() =
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM191")
         | Ok _ -> failwith "checked arithmetic exceeded a no_panic ceiling"
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``generic operand snapshots reject malformed definitions``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let verified =
+            Helpers.parse
+                "module Main; func Observe[T](T value, i32 ignored): i32 { return 42; } func Run[T](T value): i32 { return Observe(value, 1 + 1); } export func Main(): i32 { return Run(41); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        for malformed in [ 0; 1; 2 ] do
+            let mutable changed = false
+
+            let forge (body: UncheckedMir) =
+                { body with
+                    FunctionTemplates =
+                        body.FunctionTemplates
+                        |> List.map (fun template ->
+                            { template with
+                                Function =
+                                    { template.Function with
+                                        Blocks =
+                                            template.Function.Blocks
+                                            |> List.map (fun block ->
+                                                { block with
+                                                    Instructions =
+                                                        block.Instructions
+                                                        |> List.map (function
+                                                            | MirSnapshotLocal(local, value) when
+                                                                not changed
+                                                                && (template.Parameters
+                                                                    |> List.exists (fun parameter ->
+                                                                        parameter.TypeId = value.Type))
+                                                                ->
+                                                                changed <- true
+
+                                                                match malformed with
+                                                                | 0 ->
+                                                                    MirSnapshotLocal(
+                                                                        local,
+                                                                        { value with Kind = MirLoadLocal local }
+                                                                    )
+                                                                | 1 ->
+                                                                    MirSnapshotLocal(
+                                                                        local,
+                                                                        { value with
+                                                                            Kind =
+                                                                                MirCall(
+                                                                                    template.Function.FunctionId,
+                                                                                    []
+                                                                                ) }
+                                                                    )
+                                                                | _ -> MirDeclareLocal(local, false, value.Type)
+                                                            | instruction -> instruction) }) } }) }
+
+            match Pipeline.tryAdmitSemanticGenericUnchecked forge verified with
+            | Error problem -> Assert.DoesNotContain("MIR064", problem)
+            | Ok _ -> failwith "malformed generic snapshot was admitted"
+
+            Assert.True(changed)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``operand snapshots must be initialized before their use``() =
+        let verified =
+            Helpers.codegenReadySource
+                "module Main; func Mark(change i32 x): i32 { x = x + 1; return x; } export func Main(): i32 { var x = 41; let values = (x, Mark(change x)); return values.0; }"
+
+        let mutable removed = false
+
+        let forge (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirSnapshotLocal(local, ({ Kind = MirLoadLocal _ } as value)) when
+                                                    not removed
+                                                    && not (
+                                                        body.SourceLocals
+                                                        |> List.contains (function'.FunctionId, local)
+                                                    )
+                                                    ->
+                                                    removed <- true
+                                                    MirEvaluate value
+                                                | instruction -> instruction) }) }) }
+
+        match Pipeline.tryAdmitCodegenReadyUnchecked forge verified with
+        | Error problem -> Assert.DoesNotContain("MIR064", problem)
+        | Ok _ -> failwith "uninitialized operand snapshot reached codegen"
+
+        Assert.True(removed)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``operand snapshot declarations precede initialization in CodegenReady``() =
+        let verified =
+            Helpers.codegenReadySource
+                "module Main; func Observe(i32 first, i32 second) [noalloc, no_panic, no_trap] { return; } func Run(i32 value): i32 { Observe(value, 1); return 42; } export func Main(): i32 { return Run(41); }"
+
+        let mutable changed = false
+
+        let rec reorder instructions =
+            match instructions with
+            | (MirDeclareLocal(local, _, _) as declaration) :: (MirSnapshotLocal(target, _) as snapshot) :: use' :: rest when
+                local = target && not changed
+                ->
+                changed <- true
+                snapshot :: use' :: declaration :: rest
+            | instruction :: rest -> instruction :: reorder rest
+            | [] -> []
+
+        let forge (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions = reorder block.Instructions }) }) }
+
+        match Pipeline.tryAdmitCodegenReadyUnchecked forge verified with
+        | Error problem -> Assert.DoesNotContain("MIR064", problem)
+        | Ok _ -> failwith "snapshot initialized before declaration reached codegen"
+
+        Assert.True(changed)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``reservation append requires mutable receiver authority``() =
+        let source =
+            "module Main; func Append(in: Allocator storage) fails AllocError { var values = List[i32].Create(1); values.AddReserved(42); } export func Main(): i32 { return 42; }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let mutable hirChanged = false
+
+        let forgedHir =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirLocalDeclaration(local, true, value, origin) ->
+                                        hirChanged <- true
+                                        HirLocalDeclaration(local, false, value, origin)
+                                    | statement -> statement) }) }
+
+        match Hir.verify builtins forgedHir with
+        | Error _ -> ()
+        | Ok _ -> failwith "immutable reservation receiver reached MIR"
+
+        Assert.True(hirChanged)
+        let mutable mirChanged = false
+
+        let forge (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.map (function
+                                                | MirDeclareLocal(local, true, typeId) ->
+                                                    mirChanged <- true
+                                                    MirDeclareLocal(local, false, typeId)
+                                                | instruction -> instruction) }) }) }
+
+        match
+            Helpers.codegenReadySource source
+            |> Pipeline.tryAdmitCodegenReadyUnchecked forge
+        with
+        | Error problem -> Assert.DoesNotContain("MIR064", problem)
+        | Ok _ -> failwith "immutable reservation receiver reached codegen"
+
+        Assert.True(mirChanged)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``reservation append requires dedicated checked Panic control``() =
+        let verified =
+            Helpers.codegenReadySource
+                "module Main; export func Append(change List[i32] values) { values.AddReserved(42); } export func Main(): i32 { return 42; }"
+
+        let ready = Pipeline.value verified
+
+        Assert.Contains(
+            ready.Functions |> List.collect _.Blocks,
+            fun block ->
+                match block.Terminator with
+                | Some(MirCheckedBinary(_, MirListAddReserved, _, _, _, _)) -> true
+                | _ -> false
+        )
+
+        for raw in [ false; true ] do
+            let forge (body: UncheckedMir) =
+                { body with
+                    Functions =
+                        body.Functions
+                        |> List.map (fun function' ->
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Terminator =
+                                                block.Terminator
+                                                |> Option.map (function
+                                                    | MirCheckedBinary(left,
+                                                                       MirListAddReserved,
+                                                                       right,
+                                                                       resultType,
+                                                                       success,
+                                                                       _) ->
+                                                        if raw then
+                                                            MirReturn
+                                                                { Kind = MirBinary(left, MirListAddReserved, right)
+                                                                  Type = resultType }
+                                                        else
+                                                            MirCheckedBinary(
+                                                                left,
+                                                                MirListAddReserved,
+                                                                right,
+                                                                resultType,
+                                                                success,
+                                                                success
+                                                            )
+                                                    | terminator -> terminator) }) }) }
+
+            match Pipeline.tryAdmitCodegenReadyUnchecked forge verified with
+            | Error problem ->
+                Assert.DoesNotContain("MIR064", problem)
+
+                if raw then
+                    Assert.Contains("checked operation requires a checked terminator", problem)
+            | Ok _ -> failwith "reservation append lost its dedicated Panic edge"
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``checked arithmetic Panic runs armed use and defer cleanup``() =

@@ -233,6 +233,8 @@ module internal MirTransforms =
         let instruction =
             function
             | MirDeclareLocal(local, mutable', typeId) -> Ok(MirDeclareLocal(local, mutable', eraseType typeId))
+            | MirSnapshotLocal(local, stored) ->
+                value stored |> Result.map (fun stored -> MirSnapshotLocal(local, stored))
             | MirStoreLocal(local, stored) -> value stored |> Result.map (fun stored -> MirStoreLocal(local, stored))
             | MirStoreField(local, path, stored) ->
                 value stored
@@ -770,6 +772,7 @@ module internal MirTransforms =
                     | MirDeclareLocal(_, _, typeId)
                     | MirRetireLocal(_, typeId)
                     | MirStorageReclaim(_, typeId) -> concreteId typeId
+                    | MirSnapshotLocal(_, value)
                     | MirStoreLocal(_, value)
                     | MirEvaluate value -> concreteValue value
                     | MirStoreField(_, path, value) -> (path |> List.forall (fst >> concreteId)) && concreteValue value
@@ -913,6 +916,7 @@ module internal MirTransforms =
 
                 let instructionTargets =
                     function
+                    | MirSnapshotLocal(_, value)
                     | MirStoreLocal(_, value)
                     | MirStoreField(_, _, value)
                     | MirEvaluate value -> valueTargets value
@@ -953,6 +957,7 @@ module internal MirTransforms =
 
                 let instructionUsesNativeThread =
                     function
+                    | MirSnapshotLocal(_, value)
                     | MirStoreLocal(_, value)
                     | MirStoreField(_, _, value)
                     | MirEvaluate value -> valueUsesNativeThread value
@@ -1603,6 +1608,7 @@ module internal MirTransforms =
                         [ yield!
                               block.Instructions
                               |> List.collect (function
+                                  | MirSnapshotLocal(_, value)
                                   | MirStoreLocal(_, value)
                                   | MirStoreField(_, _, value)
                                   | MirEvaluate value -> [ value ]
@@ -2067,13 +2073,6 @@ module internal MirTransforms =
                         stack,
                         { value with
                             Kind = MirClosedThunk(target, List.rev captures, resultType, failureType, cleanup) }
-                    | MirBinary(left, MirListAddReserved, right) ->
-                        let stack, left = rewriteValue false stack left
-                        let stack, right = rewriteValue true stack right
-
-                        stack,
-                        { value with
-                            Kind = MirBinary(left, MirListAddReserved, right) }
                     | MirBinary(left, MirFixedArrayIntoIter, right) ->
                         let stack, left = rewriteValue true stack left
                         let stack, right = rewriteValue false stack right
@@ -2266,7 +2265,7 @@ module internal MirTransforms =
                         stack, Some(MirSmallListSet(receiver, index, value, success, failure))
                     | Some(MirCheckedBinary(left, operation, right, resultType, success, panic)) ->
                         let stack, left = rewriteValue false stack left
-                        let stack, right = rewriteValue false stack right
+                        let stack, right = rewriteValue (operation = MirListAddReserved) stack right
                         stack, Some(MirCheckedBinary(left, operation, right, resultType, success, panic))
                     | Some(MirCheckedRefCount(operation, operand, resultType, success, panic)) ->
                         let stack, operand = rewriteValue false stack operand
@@ -2388,6 +2387,7 @@ module internal MirTransforms =
                                     Some(
                                         $"MIR049 cleanup run exceeds active stack in bb{BlockId.value block.Id}: requested {cleanupIds}, active {stack}, terminator {block.Terminator}"
                                     )
+                            | MirSnapshotLocal(local, value)
                             | MirStoreLocal(local, value) ->
                                 let precommit = stack
                                 let next, value = rewriteValue true stack value
@@ -2406,7 +2406,11 @@ module internal MirTransforms =
                                         )
                                     )
 
-                                instructions.Add(MirStoreLocal(local, value))
+                                instructions.Add(
+                                    match instruction with
+                                    | MirSnapshotLocal _ -> MirSnapshotLocal(local, value)
+                                    | _ -> MirStoreLocal(local, value)
+                                )
                             | MirStoreField(local, path, value) ->
                                 let precommit = stack
                                 let next, value = rewriteValue false stack value
@@ -2645,6 +2649,7 @@ module internal MirTransforms =
 
                         match instruction with
                         | MirDeclareLocal(local, _, _) -> available <- Set.remove local available
+                        | MirSnapshotLocal(local, value)
                         | MirStoreLocal(local, value) ->
                             available <- retirements available value
 
@@ -2962,6 +2967,7 @@ module internal MirTransforms =
 
         let instructionValues =
             function
+            | MirSnapshotLocal(_, value)
             | MirStoreLocal(_, value)
             | MirStoreField(_, _, value)
             | MirEvaluate value -> [ value ]

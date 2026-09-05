@@ -3830,6 +3830,27 @@ export func Main(): i32 { return 42; }
         let modelSource =
             "module Model.Core; export union E { Bad } @must_drop export struct Resource { i32 Value; @cleanup export func Close(take self) [noalloc, no_panic, no_trap] { return; } func Dispose(take self): i32 fails E { self.Close(); fail E.Bad; } } export interface Disposer { func Dispose(take self): i32 fails E; } export interface Counter { func Bump(change self) [access change self]; } conform Resource to Disposer { } export struct Cell { i32 Value; func Value(self): i32 { return self.Value; } } export struct Pair[T,U] { T Left; U Right; } export struct GenericCell[T] { T Value; } export struct Wrapper[T] { GenericCell[T] Inner; } struct Wrapped { i32 Value; } interface Marker { func Value(self): i32; } conform Cell to Marker { } export func Identity(i32 value): i32 { return value; } export func PairSeed(Pair[i32,bool] value): i32 { if value.Right { return value.Left; } return 0; } export func WrapperSeed(Wrapper[i32] value): i32 { return value.Inner.Value; } export func Unwrap[T](Wrapper[T] value): T { return value.Inner.Value; } export func Empty[T](): GenericCell[T] { panic; } export func DisposeThenFail(take Resource value): i32 fails E { value.Close(); fail E.Bad; } export func CopyTake[T](take i32 value, T marker): i32 fails E { fail E.Bad; } export func CopyArray[T](take [i32; 1] value, T marker): i32 fails E { fail E.Bad; } export func EmptyOwnedArray[T](take [Box[i32]; 0] value, T marker): i32 fails E { fail E.Bad; } export func Read(i32 value): i32 fails E { if value == 0 { fail E.Bad; } if value == 1 { panic; } return value; } export func Divide(i32 value): i32 { return 42 / value; } export func AddReserved(change List[i32] values) { values.AddReserved(42); } export func Map[T](T value): i32 requires T: Marker { let wrapped = Wrapped { Value: T.Value(value) }; if wrapped.Value == 0 { return 0; } return wrapped.Value; } export func Guard[T](T value, i32 flag): i32 fails E requires T: Marker { if flag == 0 { fail E.Bad; } if flag == 1 { panic; } return T.Value(value); } export func Forward[T](take Resource value, T ignored): i32 fails E { value.Close(); fail E.Bad; } export func Borrow(View[Cell] value): View[Cell] [borrows(result, value), backed_by(result, value)] { return value; } export func BorrowFallible(View[Cell] value, i32 flag): View[Cell] [borrows(result, value), backed_by(result, value)] { if flag == 0 { panic; } return value; } export func Shared(View[Cell] value): i32 { return value.Value; } export func Exclusive(MutView[Cell] value): i32 { return value.Value; } export func Slice(Span[Cell] value): i32 { if value.Count() == 1 { return 42; } return 0; } export func Mutable(MutableSpan[Cell] value): i32 { if value.Count() == 1 { return 42; } return 0; } export interface Valued { type Item; func Value(self): i32; } conform Cell to Valued { type Item = i32; } export view struct TestView { i32 Value; } export struct State { Cell Config; i32 Counter; export func Primitive(change self, take i32 work) { return; } } export func BumpState(change State value) { value.Counter = value.Counter + 1; } export func BumpGeneric[T](change State value, T ignored) [access change value.Counter] { value.Counter = value.Counter + 1; } export func NoopState(change State value) { return; } export interface StatePartition { func Separate(change State value) [disjoint(value.Config, value.Counter)]; } export interface Iterator { relation ItemRelation = .Independent; func Next(change self): TestView [applies(Self.ItemRelation, result, self)]; } export struct Cursor { TestView Current; func Next(change self): TestView [borrows(result, self), backed_by(result, self), invalidated_by(result, next_change(self))] { return self.Current; } } conform Cursor to Iterator { relation ItemRelation = .ExclusiveLend; }"
 
+        let modelSource =
+            modelSource
+            + """
+func MarkSnapshot(change i32 value): i32 { value = value + 1; return value; }
+func ReplaceSnapshot[T](change T current, T next): i32 { current = next; return 1 + 1; }
+func SelectSnapshot[T](T first, i32 ignored): T { return first; }
+export func Earlier[T](T initial, T next): T
+{
+    var current = initial;
+    return SelectSnapshot(current, ReplaceSnapshot(change current, next));
+}
+export func Snapshot[T](T ignored): i32
+{
+    var x = 41;
+    let values = (x, MarkSnapshot(change x));
+    if values.0 != 41 { return 1; }
+    if values.1 != 42 { return 2; }
+    return 42;
+}
+"""
+
         let bound =
             Text.admit (SourceFileId.create 1) (Encoding.UTF8.GetBytes modelSource)
             |> ProjectionFixture.get
@@ -3869,6 +3890,7 @@ export func Main(): i32 { return 42; }
                 let layout =
                     match StableKey.value application.TemplateKey with
                     | "buk.builtin/Box" -> { Size = 24; Alignment = 8 }
+                    | "buk.builtin/List" -> { Size = 56; Alignment = 8 }
                     | "buk.builtin/Span"
                     | "buk.builtin/MutableSpan" -> { Size = 16; Alignment = 8 }
                     | value when value.EndsWith("/type/Pair", StringComparison.Ordinal) -> { Size = 8; Alignment = 4 }
@@ -4118,7 +4140,8 @@ export func Main(): i32 { return 42; }
             Assert.True(read.MayPanic)
             Assert.True(divide.MayPanic)
             Assert.False(divide.MayTrap)
-            Assert.True(addReserved.MayTrap)
+            Assert.True(addReserved.MayPanic)
+            Assert.False(addReserved.MayTrap)
         | _ -> failwith "expected callable exit contracts"
 
         let cursorContract =
@@ -4794,6 +4817,29 @@ export func Main(): i32 { return 42; }
 
             linkedRead 4 "failure" 0 42
             linkedRead 5 "panic" 1 101
+
+            let snapshot = input.Declarations |> List.find (_.Name >> (=) "Snapshot")
+            let earlier = input.Declarations |> List.find (_.Name >> (=) "Earlier")
+
+            for stem, source, required, expected in
+                [ "snapshots",
+                  "module Main; export func Main(): i32 { if Earlier(41, 42) != 41 { return 1; } if Earlier(false, true) { return 2; } if Snapshot(1) != 42 { return 3; } return Snapshot(true); }",
+                  [ snapshot.DeclarationKey; earlier.DeclarationKey ],
+                  42
+                  "reservation-panic",
+                  "module Main; func Run(in: Allocator storage): i32 fails AllocError { var values = List[i32].Create(0); AddReserved(change values); return 0; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }",
+                  [ addReservedContract.DeclarationKey ],
+                  101 ] do
+                let compiled =
+                    Service.compileSourceFreeConsumer
+                        host
+                        (SourceFileId.create 31)
+                        (Encoding.UTF8.GetBytes source)
+                        required
+                        dependency
+                    |> ProjectionFixture.get
+
+                linkAndRun stem compiled.Artifact.ObjectBytes expected
 
             Assert.False(File.Exists sourcePath)
         finally

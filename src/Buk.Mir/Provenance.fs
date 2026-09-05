@@ -430,6 +430,7 @@ module internal Provenance =
             for instruction in block.Instructions do
                 if error.IsNone then
                     match instruction with
+                    | MirSnapshotLocal(local, value)
                     | MirStoreLocal(local, value) ->
                         error <- validateReconstruction value
 

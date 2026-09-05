@@ -1,0 +1,22 @@
+{
+  "schema": "buk.lock.v2",
+  "target": "x86_64-pc-windows-msvc",
+  "profile": "release",
+  "toolchain": "dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+  "root": "native-spine-basic",
+  "packages": [
+    {
+      "name": "native-spine-basic",
+      "version": "0.1.0",
+      "manifest": "buk.toml",
+      "manifestHash": "58defc15a8117f339b0497217590441f4139f4e8f6e2e286f6c9fef27d151e65",
+      "sourceHash": "88747dd9dcc571309f1625b983590a709707c5cd8a502c4daaec223deb9bad28",
+      "identity": "4926721e5f9fdd85472f808c30cb4914ac490d3667d2845b63fa066ef9129bfb",
+      "dependencies": [],
+      "nativeInputs": [],
+      "nativeResources": [],
+      "nativeOrder": [],
+      "runtime": []
+    }
+  ]
+}

@@ -13,10 +13,22 @@ scope. The [executor goal](autonomous-product-execution-goal.md) implements one
 coherent slice, obtains independent adversarial reviews, validates, publishes,
 then selects the next eligible slice. It is not one giant unpublished rewrite.
 
-`ADV-CONC-003-S5` remains the last entered checkpoint. `CORE-EXPR-001` is the
-mandatory next compiler prerequisite, selected in project-state.nextGoal.
-On starting it, the executor updates activeGoal/profile atomically and clears
-the nextGoal fields; it does not mark the interrupted runtime work complete.
+`CORE-EXPR-001` is the settled publication candidate under `semantic-panic-trap`.
+The existing Binding/HIR, MIR and LLVM owners preserve source-order operand
+values, generic Copy snapshots and logical borrowing places. AddReserved overflow
+enters controlled Panic and discharges its incoming resource before caller cleanup;
+ordinary Add evaluates its payload before reservation. Focused Windows x64 native
+values/traces, hostile HIR/MIR checks and source-free consumers pass. Fresh resource
+prefixes without proven exit disposition are rejected; this is not partial-resource
+construction closure. Terminal S3 and harness publication remain the checkpoint.
+
+After publication, `CORE-NEG-001` is next under `semantic-panic-trap`: complete
+ordinary signed-width negation through the existing syntax, Binding/HIR, MIR,
+LLVM and projection owners. Acceptance is native value/minimum-overflow cleanup,
+unsigned rejection, malformed-IR rejection and source-free parity for each admitted
+signed width. This depends on the CORE-EXPR control/cleanup checkpoint. Boolean and
+nominal comparison operators, the const evaluator and runtime completion remain
+separate; `ADV-CONC-003-S5` obligations remain open.
 
 | Priority | Deliverable and meaningful boundary | Depends on / reason for this order | Existing plan work |
 | --- | --- | --- | --- |

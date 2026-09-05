@@ -233,6 +233,7 @@ type internal MirCleanupAuthorityEntry =
 type MirInstruction =
     | MirDeclareLocal of LocalId * bool * TypeId
     | MirStoreLocal of LocalId * MirValue
+    | MirSnapshotLocal of LocalId * MirValue
     | MirStoreField of LocalId * (TypeId * FieldId) list * MirValue
     | MirEvaluate of MirValue
     | MirRegisterCleanup of CleanupId * MirCleanupAction

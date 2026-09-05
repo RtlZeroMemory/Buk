@@ -5371,7 +5371,10 @@ module Hir =
                         | HirSumCase(_, _, arguments)
                         | HirFixedArray arguments -> many arguments
                         | HirListReserve(receiver, capacity, _) -> expressionSafe receiver && expressionSafe capacity
-                        | HirListAdd(_, receiver, value, _, _, _, _) -> expressionSafe receiver && expressionSafe value
+                        | HirListAdd(smallList, receiver, value, _, _, _, _) ->
+                            (not requireNoPanic || smallList)
+                            && expressionSafe receiver
+                            && expressionSafe value
                         | HirSmallListSet(receiver, index, value, _, _, _, _) ->
                             expressionSafe receiver && expressionSafe index && expressionSafe value
                         | HirTransfer(_, _, nested)
@@ -5402,8 +5405,8 @@ module Hir =
                                     && operation <> HirRemainder
                                     && operation <> HirSpanPrefix
                                     && operation <> HirMutableSpanSplitAt
-                                    && operation <> HirFixedArrayIndex))
-                            && (not requireNoTrap || operation <> HirListAddReserved)
+                                    && operation <> HirFixedArrayIndex
+                                    && operation <> HirListAddReserved))
                         | HirProduct(_, fields) -> fields |> List.forall (snd >> expressionSafe)
                         | HirFixedArrayRepeat(value, _) -> expressionSafe value
                         | HirMatch(subject, _, arms, _) ->
@@ -7281,6 +7284,15 @@ module Hir =
                 match value.Kind with
                 | HirTransfer _
                 | HirPass(_, Take, true, _, _) -> true
+                | HirPass(_, Take, false, _, passed) when isMustDrop Set.empty passed.Type -> true
+                | HirCall _
+                | HirCallableCall _
+                | HirProduct _
+                | HirFixedArray _
+                | HirFixedArrayRepeat _
+                | HirSumCase _
+                | HirBoxCreate _
+                | HirInterfaceCall _ when isMustDrop Set.empty value.Type -> true
                 | HirOpaquePack(_, nested)
                 | HirErasedPack(_, _, nested)
                 | HirPass(_, _, _, _, nested)
@@ -7292,6 +7304,7 @@ module Hir =
                 | HirInterfaceCall(_, _, _, _, _, values, _)
                 | HirStructuredCallbackScope(_, values)
                 | HirSumCase(_, _, values) -> many values
+                | HirCallableCall(callable, _, _, values) -> many (callable :: values)
                 | HirBinary(left, _, right) -> containsTransfer left || containsTransfer right
                 | HirProduct(_, fields) -> fields |> List.exists (snd >> containsTransfer)
                 | HirFixedArray values -> values |> List.exists containsTransfer
@@ -7311,6 +7324,7 @@ module Hir =
                 | HirTrap
                 | HirFail _
                 | HirCall _
+                | HirCallableCall _
                 | HirBoxCreate _
                 | HirInterfaceCall _
                 | HirMatch _
@@ -7318,7 +7332,10 @@ module Hir =
                 | HirAttempt _
                 | HirTryResult _ -> true
                 | HirStructuredCallbackScope _ -> true
-                | HirBinary(_, (HirDivide | HirRemainder | HirMutableSpanSplitAt), _) -> true
+                | HirBinary(_,
+                            (HirAdd | HirSubtract | HirMultiply | HirDivide | HirRemainder | HirMutableSpanSplitAt | HirListAddReserved | HirSpanPrefix | HirFixedArrayIndex),
+                            _) -> true
+                | HirUnary(HirNegate, _) -> true
                 | HirTransfer(_, _, nested)
                 | HirOpaquePack(_, nested)
                 | HirErasedPack(_, _, nested)
@@ -9115,7 +9132,12 @@ module Hir =
                 | HirBinary(left, HirListAddReserved, right) ->
                     match Map.tryFind left.Type typeDefinitions, right.Kind with
                     | Some { Kind = HirList payload }, HirPass(0, Take, _, _, passed) when
-                        right.Type = payload && passed.Type = payload && expression.Type = builtins.Unit
+                        right.Type = payload
+                        && passed.Type = payload
+                        && expression.Type = builtins.Unit
+                        && (placeRoot left
+                            |> Option.bind (fun local -> Map.tryFind local locals)
+                            |> Option.exists snd)
                         ->
                         verifyExpression locals left
                         |> Result.bind (fun () -> verifyExpression locals passed)
@@ -11968,6 +11990,15 @@ module Hir =
             match expression.Kind with
             | HirPanic -> true, false, []
             | HirTrap -> false, true, []
+            | HirListAdd(smallList, receiver, value, _, _, _, failure) ->
+                let panic, trap, calls = many [ receiver; value ]
+
+                let calls =
+                    match failure with
+                    | HirPropagate(HirFailureFrom target) -> target :: calls
+                    | _ -> calls
+
+                panic || not smallList, trap, calls
             | HirCall(target, _, failure, arguments) ->
                 let panic, trap, calls = many arguments
 
@@ -12041,8 +12072,9 @@ module Hir =
                 || operation = HirRemainder
                 || operation = HirSpanPrefix
                 || operation = HirMutableSpanSplitAt
-                || operation = HirFixedArrayIndex,
-                trap || operation = HirListAddReserved,
+                || operation = HirFixedArrayIndex
+                || operation = HirListAddReserved,
+                trap,
                 calls
             | HirBoxCreate(_, _, values) -> many values
             | HirProduct(_, fields) -> fields |> List.map snd |> many

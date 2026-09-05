@@ -2054,6 +2054,117 @@ export func Main(in: Allocator storage): i32
 }
                  """)
 
+        let reservationPanic =
+            buildTool
+                "reservation-panic"
+                (common
+                 + """
+func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails AllocError
+{
+    use guard = Resource { Marker: 85 };
+    defer { WriteMarker(68); }
+    use items = List[Resource].Create(1);
+    items.AddReserved(Resource { Marker: 65 });
+    use incoming = Resource { Marker: 66 };
+    items.AddReserved(take incoming);
+    return 0;
+}
+export func Main(in: Allocator storage): i32
+{
+    let policy = ResourceDischarge.Policy;
+    return Run(policy: policy) catch { _ => 0, };
+}
+                 """)
+
+        let deliberateTrap =
+            buildTool
+                "reservation-trap-neighbor"
+                (common
+                 + """
+export func Main(): i32
+{
+    use guard = Resource { Marker: 85 };
+    defer { WriteMarker(68); }
+    trap;
+}
+                 """)
+
+        let operandExitTools =
+            [ for panics in [ false; true ] do
+                  for shape in
+                      [ "array"
+                        "tuple"
+                        "call"
+                        "take"
+                        "fresh"
+                        "callable-exit"
+                        "callable-producer"
+                        "literal-producer"
+                        "bounds-exit"
+                        "move" ] do
+                      let body =
+                          match shape with
+                          | "array" -> "let values = [First(), Later()];"
+                          | "tuple" -> "let values = (First(), Later());"
+                          | "call" -> "let value = Pair(First(), Later());"
+                          | "take" -> "let value = Consume(take guard, Later());"
+                          | "fresh" -> "let value = Consume(MakeResource(), Later());"
+                          | "callable-exit" ->
+                              "let later: func(): i32 fails E = Later; let value = Consume(MakeResource(), later());"
+                          | "callable-producer" ->
+                              "let maker: func(): Resource [noalloc, no_panic, no_trap] = MakeResource; use value = (maker(), Later()).0;"
+                          | "literal-producer" -> "use value = (Resource { Marker: 66 }, Later()).0;"
+                          | "bounds-exit" ->
+                              "let values = [42]; let index: usize = 1; use value = (MakeResource(), values[index]).0;"
+                          | _ -> "let value = ConsumeMove(Make(), Later());"
+
+                      let exit = if panics then "panic;" else "fail E.Bad;"
+
+                      let source =
+                          common
+                          + $"""
+enum E {{ Bad }}
+@move_only struct Payload {{ i32 Value; }}
+func Make(): Payload [noalloc, no_panic, no_trap]
+{{
+    WriteMarker(67);
+    return Payload {{ Value: 42 }};
+}}
+func First(): i32 [noalloc, no_panic, no_trap] {{ WriteMarker(67); return 42; }}
+func MakeResource(): Resource [noalloc, no_panic, no_trap] {{ WriteMarker(67); return Resource {{ Marker: 66 }}; }}
+func Later(): i32 fails E {{ WriteMarker(70); {exit} }}
+func Pair(i32 first, i32 second): i32 {{ return first; }}
+func Consume(take Resource value, i32 second): i32 {{ value.Close(); return second; }}
+func ConsumeMove(Payload value, i32 second): i32 {{ return value.Value; }}
+func Run(): i32 fails E
+{{
+    use guard = Resource {{ Marker: 85 }};
+    defer {{ WriteMarker(68); }}
+    {body}
+    return 0;
+}}
+export func Main(): i32 {{ return Run() catch {{ .Bad => 42, }}; }}
+"""
+
+                      if
+                          List.contains
+                              shape
+                              [ "take"
+                                "fresh"
+                                "callable-exit"
+                                "callable-producer"
+                                "literal-producer"
+                                "bounds-exit" ]
+                      then
+                          match tryBuildTool ($"operand-{shape}-{panics}") source with
+                          | Error(UserDiagnostics diagnostics) ->
+                              Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM173")
+                          | Error problem -> failwithf "unexpected owning argument rejection for %s: %A" shape problem
+                          | Ok _ -> failwithf "unentered owning argument was accepted for %s" shape
+                      else
+                          let artifact = buildTool ($"operand-{shape}-{panics}") source
+                          yield panics, shape, artifact ]
+
         let listAdd =
             buildTool
                 "list-add"
@@ -2276,6 +2387,16 @@ export func Main(): i32
         Assert.Equal((42, "IKJ"), run forCleanup.ExecutablePath)
         Assert.Equal((42, "HG"), run failure.ExecutablePath)
         Assert.Equal((42, "BA"), run listReturn.ExecutablePath)
+        Assert.Equal((101, "BADU"), run reservationPanic.ExecutablePath)
+        let trapCode, trapOutput = run deliberateTrap.ExecutablePath
+        Assert.NotEqual(0, trapCode)
+        Assert.NotEqual(101, trapCode)
+        Assert.Equal("", trapOutput)
+
+        for panics, shape, artifact in operandExitTools do
+            let expectedTrace = if shape = "take" then "FDU" else "CFDU"
+            Assert.Equal(((if panics then 101 else 42), expectedTrace), run artifact.ExecutablePath)
+
         Assert.Equal((42, "A"), run listAdd.ExecutablePath)
         Assert.Equal((42, "BA"), run listFailure.ExecutablePath)
         Assert.Equal((42, "ACB"), run listPartial.ExecutablePath)
@@ -2441,7 +2562,7 @@ export func Main(in: Allocator storage): i32
             Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]
-    member _.``List AddReserved reservation violation traps safely``() =
+    member _.``List AddReserved reservation violation enters controlled Panic``() =
         let root =
             Helpers.tempSourcePackage
                 """module Main;
@@ -2462,7 +2583,7 @@ export func Main(in: Allocator storage): i32
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
-        Assert.NotEqual(0, Helpers.run artifact.ExecutablePath)
+        Assert.Equal(101, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     member _.``owned collections reclaim nested storage owners``() =

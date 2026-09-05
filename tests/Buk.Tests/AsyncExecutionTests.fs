@@ -844,7 +844,7 @@ type AsyncExecutionTests() =
 
         let generic =
             Helpers.parse
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { i32 Value; } func Cross(Guard guard, erased Waiter waiter): i32 { return guard.Value + await waiter.Wait(); } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { i32 Value; } func Cross(Guard guard, erased Waiter waiter): i32 { return await waiter.Wait() + guard.Value; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1069,7 +1069,7 @@ type AsyncExecutionTests() =
 
         let generic =
             Helpers.parse
-                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { i32 Value; } func Cross([Guard; 1] guards, erased Waiter waiter): i32 { return guards[0].Value + await waiter.Wait(); } export func Main(): i32 { return 42; }"
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } @no_suspend struct Guard { i32 Value; } func Cross([Guard; 1] guards, erased Waiter waiter): i32 { return await waiter.Wait() + guards[0].Value; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1081,6 +1081,13 @@ type AsyncExecutionTests() =
         match generic |> Pipeline.instantiate |> Result.bind Pipeline.specialize with
         | Error message -> Assert.StartsWith("MIR052 local #", message)
         | Ok _ -> failwith "NoSuspend fixed-array payload crossed await"
+
+    [<Fact; Trait("Category", "Async"); Trait("Category", "Architecture")>]
+    member _.``NoSuspend scalar observations completed before await do not cross suspension``() =
+        for parameters, observation in [ "Guard guard", "guard.Value"; "[Guard; 1] guards", "guards[0].Value" ] do
+            Helpers.codegenReadySource
+                $"module Main; interface Waiter {{ func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; }} @no_suspend struct Guard {{ i32 Value; }} func Cross({parameters}, erased Waiter waiter): i32 {{ return {observation} + await waiter.Wait(); }} export func Main(): i32 {{ return 42; }}"
+            |> ignore
 
     [<Fact; Trait("Category", "Async"); Trait("Category", "Architecture")>]
     member _.``NoSuspend propagates through struct and union wrappers across await``() =
