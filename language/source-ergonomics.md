@@ -1,12 +1,10 @@
 # Buk Normal-Source Ergonomics
 
-**Status:** design-cemented target for the mandatory post-Phase-5 ergonomics
-reconciliation. The active Phase-5 goal continues against the currently
-implemented source surface and must not be interrupted to implement this
-breaking source migration. After Phase 5 closes, the reconciliation gate in
-[roadmap/ergonomics-reconciliation.md](../roadmap/ergonomics-reconciliation.md)
-migrates the compiler, Std, Rift, projection, diagnostics, and canonical owners
-before Phase 6 may begin.
+**Status:** canonical source doctrine after the validated Phase-5R
+[reconciliation](../roadmap/ergonomics-reconciliation.md). Designed examples
+are not executable support claims; capability ledgers and receipts own that
+distinction. The ratified [product plan](../roadmap/buk-long-term-design-improvements-plan.md)
+and [roadmap](../roadmap/roadmap.md) schedule remaining completion work.
 
 This document owns the cross-cutting normal-source target: storage-destination
 parameter role, canonical control-flow division, rare relation presentation,
@@ -18,11 +16,17 @@ power.
 
 The governing objective is:
 
-> **Maximal semantic power, minimal normal-source entropy.**
+> **Minimum total reasoning burden for the capability a program requires.**
 
 Ordinary Buk source should state domain intent, authority, meaningful cost, and
 ownership. The compiler and `.bki` carry proof machinery and uniquely derivable
 conclusions.
+
+Retain principal local inference and optional deliberate public ceilings.
+Equal inferred public facts preserve PublicContractHash; changed guarantees
+must be explained by API diff. Body/codegen dependencies invalidate separately.
+The [restricted-if experiment](control-patterns.md#restricted-conditional-expression-experiment)
+is ratified with an admission gate; it does not change current production style.
 
 ## Non-negotiable power preservation
 
@@ -450,8 +454,8 @@ finalization such as commit/stop/close semantics.
 Direct sinks remain distinct from materialization:
 
 ```buk
-Json.Write(value, change sink);          // no owned intermediate
-let text = Json.Serialize(value, in: arena); // new owned materialization
+Json.Write(value, change sink, limits: limits); // no owned intermediate
+let text = Json.Serialize(value, limits: limits, in: arena);
 ```
 
 ## 7. From-conformance boilerplate is a derive-stage target

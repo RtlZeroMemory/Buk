@@ -13,6 +13,20 @@ and a real native debugger. Explain/maps render compiler facts. Conformance
 calls services directly. No adapter owns a parser, loader, binder, semantic
 cache, or artifact truth.
 
+Supported-form/API discovery reports only the active compiler/cohort surface.
+Reserved design examples never become available APIs by document lookup.
+Compilation checks and execution of declared tests are separate results;
+the test command must execute assertions and report failures truthfully.
+
+Canonical repairs bind snapshot, exact file identities/fingerprints, diagnostic
+cause, preconditions, replacements and expected public-contract effect.
+Separate proven equivalent edits from choices requiring program intent.
+Begin with single-file atomic application: reject stale/overlapping edits,
+stage replacements, apply at the stated scope, then recheck through the same
+service. Invalid transactions change no file. Multi-file transactions are
+admitted only for a real fix, with interruption recovery and exact scope.
+No AI-specific analyzer, parser, cache or repair semantics is introduced.
+
 Planned surfaces include:
 
     buk check

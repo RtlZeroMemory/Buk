@@ -6,6 +6,52 @@ match-arm conditions, pattern binding, and control-flow joins.
 Use match for exhaustive partitioning, is for one refutable pattern, and if for
 a Boolean condition. Buk has no standalone guard statement.
 
+## Restricted conditional-expression experiment
+
+Evaluation of this candidate is ratified on 2026-09-05; source admission is
+conditional on the readability gate below. Until it passes, the grammar and
+production source retain statement `if` and value-producing `match`.
+
+```buk
+// Candidate syntax, not an implemented-source example.
+let label = if equal { "equal" } else { "different" };
+let limit = if small { 16 } else if medium { 64 } else { 256 };
+```
+
+The candidate has exactly these rules:
+
+1. Value-position `if` requires `else`; each braced value branch contains one
+   expression, without a terminating semicolon or preceding statements.
+2. `else if` recursively extends the conditional. Conditions and branch values
+   otherwise use ordinary expressions.
+3. Evaluate the condition once and only the selected branch. Use existing match
+   joins for type, Never, ownership, loans, failure, effects and execution;
+   expected-type `.Case` uses the same rules.
+4. Introduce no new value/failure conversion, anonymous failure union,
+   common-base search or ownership mechanism. Existing single-direct-From
+   typed-failure propagation is unchanged.
+5. Statement `if` remains statement control. General blocks acquire no tail
+   values; multi-statement function bodies retain explicit return.
+6. A completed if/else-if chain is a primary expression. Ordinary postfix and
+   outer `catch` after its final brace apply to the whole chain; a catch inside
+   a branch remains local. Parentheses remain optional grouping.
+7. Lower through existing joins with source origins; add no MIR execution family.
+
+Compare at least three real Boolean value-selection sites against match with
+unfamiliar readers, including ownership/failure behavior. Record comprehension
+errors and time, including negative results. Admit only with clear readability
+benefit and no worse semantic comprehension. Otherwise retain the existing
+grammar. Admission atomically updates grammar, source doctrine, formatting,
+diagnostics and examples; equivalent user code gains no subjective warnings.
+
+Acceptance covers selected-branch traces, Never, expected types, direct From,
+Take/partial cleanup, escaping loans, await, else-if postfix/catch scope,
+malformed/missing else, formatter idempotence and source-free contract equality.
+Reject statement lists in value branches. No general tail blocks, ternary,
+`then`, or second guard family accompanies this experiment.
+
+## Current control and refinement
+
     let kind = match byte
     {
         b'0'..=b'9'               => .Digit,

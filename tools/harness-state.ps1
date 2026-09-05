@@ -1,0 +1,513 @@
+# Internal state/evidence helpers. tools/buk.ps1 is the only command entry point.
+$script:HarnessCommands = [System.Collections.Generic.List[object]]::new()
+$script:TestEvidence = [System.Collections.Generic.List[object]]::new()
+
+function Invoke-HarnessGit([string[]] $GitArguments, [string] $IndexFile) {
+    $start = [Diagnostics.ProcessStartInfo]::new('git')
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
+    foreach ($name in @('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES')) {
+        if (-not $script:HarnessFixture -and $start.Environment[$name]) { throw "unsupported ambient Git routing: $name" }
+        $null = $start.Environment.Remove($name)
+    }
+    if ($script:HarnessFixture) {
+        $start.Environment['GIT_CONFIG_NOSYSTEM'] = '1'
+        $start.Environment['GIT_CONFIG_GLOBAL'] = ''
+        $null = $start.Environment.Remove('GIT_CONFIG_COUNT')
+        $null = $start.Environment.Remove('GIT_CONFIG_PARAMETERS')
+        $start.ArgumentList.Add('-c'); $start.ArgumentList.Add('commit.gpgSign=false')
+        $start.ArgumentList.Add('-c'); $start.ArgumentList.Add('init.templateDir=')
+    }
+    foreach ($argument in @('-C', $script:RepositoryRoot, '-c', 'core.excludesFile=') + $GitArguments) {
+        $start.ArgumentList.Add($argument)
+    }
+    if ($IndexFile) { $start.Environment['GIT_INDEX_FILE'] = $IndexFile }
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+        $process.WaitForExit()
+        $text = $stdout.GetAwaiter().GetResult()
+        $errorText = $stderr.GetAwaiter().GetResult()
+        if ($process.ExitCode -ne 0) { throw "git $($GitArguments[0]) failed ($($process.ExitCode)): $errorText" }
+        return $text
+    }
+    finally { $process.Dispose() }
+}
+
+function Add-HarnessCommand([string] $Executable, [string[]] $Arguments) {
+    $script:HarnessCommands.Add([ordered]@{
+        executable = $Executable; arguments = $Arguments
+        startedUtc = [DateTimeOffset]::UtcNow.ToString('O')
+    })
+}
+
+function Write-HarnessJson([string] $Path, $Value) {
+    $parent = Split-Path -Parent $Path
+    New-Item -ItemType Directory -Force -Path $parent | Out-Null
+    $temporary = Join-Path $parent ([IO.Path]::GetFileName($Path) + '.' + [guid]::NewGuid().ToString('N'))
+    try {
+        [IO.File]::WriteAllText($temporary, ($Value | ConvertTo-Json -Depth 40), [Text.UTF8Encoding]::new($false))
+        [IO.File]::Move($temporary, $Path, $true)
+    }
+    finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary } }
+}
+
+function Get-JsonIdentity($Value) {
+    $bytes = [Text.Encoding]::UTF8.GetBytes(($Value | ConvertTo-Json -Depth 40 -Compress))
+    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+}
+
+function Get-ProspectiveTree {
+    $flags = (Invoke-HarnessGit @('ls-files', '-v', '-z')).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)
+    if (@($flags | Where-Object { $_[0] -cmatch '[a-zS]' }).Count -gt 0) { throw 'unsupported assume-unchanged/skip-worktree index flags; restore ordinary index tracking before settlement' }
+    $directory = Join-Path $script:RepositoryRoot '.buk/indexes'
+    New-Item -ItemType Directory -Force -Path $directory | Out-Null
+    $temporary = Join-Path $directory ([guid]::NewGuid().ToString('N'))
+    try {
+        $indexPath = (Invoke-HarnessGit @('rev-parse', '--path-format=absolute', '--git-path', 'index')).Trim()
+        if (Test-Path -LiteralPath $indexPath) { Copy-Item -LiteralPath $indexPath -Destination $temporary }
+        else { $null = Invoke-HarnessGit @('read-tree', 'HEAD') $temporary }
+        $null = Invoke-HarnessGit @('add', '--all', '--', '.') $temporary
+        return (Invoke-HarnessGit @('write-tree') $temporary).Trim()
+    }
+    finally {
+        foreach ($path in @($temporary, ($temporary + '.lock'))) {
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
+        }
+    }
+}
+
+function Get-HarnessIdentity {
+    return [ordered]@{
+        baseIdentity = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+        trackedContentDigest = Get-TrackedContentDigest
+        treeIdentity = Get-ProspectiveTree
+    }
+}
+
+function Assert-SameIdentity($Expected, $Actual) {
+    foreach ($field in @('baseIdentity', 'trackedContentDigest', 'treeIdentity')) {
+        if ($Expected.$field -ne $Actual.$field) { throw "settled identity changed: $field" }
+    }
+}
+
+function Get-BuildOutputs {
+    $paths = @(
+        foreach ($directory in @('src', 'tests')) {
+            Get-ChildItem -LiteralPath (Join-Path $script:RepositoryRoot $directory) -File -Recurse |
+                Where-Object { $_.FullName -match '[\\/]bin[\\/]Release[\\/]' } |
+                ForEach-Object { [IO.Path]::GetRelativePath($script:RepositoryRoot, $_.FullName).Replace('\', '/') }
+        }
+    )
+    if ($paths.Count -eq 0) { throw 'Release outputs are missing' }
+    return [ordered]@{ paths = $paths; digest = Get-TrackedContentDigest $paths }
+}
+
+function Test-BuildStamp($Stamp, [string] $InputIdentity, [string] $ToolchainIdentity, $Outputs) {
+    return $null -ne $Stamp -and $Stamp.schemaVersion -eq 'buk.build.v1' -and
+        $Stamp.inputIdentity -eq $InputIdentity -and $Stamp.toolchainIdentity -eq $ToolchainIdentity -and
+        $Stamp.outputIdentity -eq $Outputs.digest -and $Outputs.paths.Count -gt 0
+}
+
+function Invoke-VerifiedReleaseBuild([string] $Workspace) {
+    $stampPath = Join-Path $script:RepositoryRoot '.buk/build/release.json'
+    if (Test-Path -LiteralPath $stampPath) { Remove-Item -LiteralPath $stampPath }
+    $inputIdentity = Get-TrackedContentDigest
+    $toolchainIdentity = Get-JsonIdentity (Get-ToolchainReceipt)
+    Invoke-WorkspaceCommand restore -LockedRestore
+    # A changed-content build cannot refresh a stamp using timestamp-only reuse.
+    $arguments = @('build', $Workspace, '--configuration', 'Release', '--no-restore', '-t:Rebuild')
+    Add-HarnessCommand 'dotnet' $arguments
+    & dotnet @arguments
+    if ($LASTEXITCODE -ne 0) { throw 'Release rebuild failed; no build stamp was issued' }
+    if ($inputIdentity -ne (Get-TrackedContentDigest)) { throw 'build inputs changed during Release rebuild' }
+    if ($toolchainIdentity -ne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'build toolchain changed during Release rebuild' }
+    $outputs = Get-BuildOutputs
+    Write-HarnessJson $stampPath ([ordered]@{
+        schemaVersion = 'buk.build.v1'; inputIdentity = $inputIdentity
+        toolchainIdentity = $toolchainIdentity; outputIdentity = $outputs.digest
+        timestampUtc = [DateTimeOffset]::UtcNow.ToString('O')
+    })
+}
+
+function Ensure-ReleaseBuild {
+    $stampPath = Join-Path $script:RepositoryRoot '.buk/build/release.json'
+    $stamp = $null
+    $outputs = $null
+    try {
+        if (Test-Path -LiteralPath $stampPath) { $stamp = Read-Json $stampPath }
+        $outputs = Get-BuildOutputs
+    }
+    catch { $stamp = $null }
+    if (Test-BuildStamp $stamp (Get-TrackedContentDigest) (Get-JsonIdentity (Get-ToolchainReceipt)) $outputs) { return }
+    Write-Host 'BUILD required: Release input/toolchain/output identity is absent or stale'
+    Invoke-VerifiedReleaseBuild (Assert-ImplementationWorkspace)
+}
+
+function Read-TestEvidence([string] $Directory, [string] $TestFilter, [string[]] $ReportPaths) {
+    $files = @(if ($ReportPaths) { $ReportPaths | ForEach-Object { Get-Item -LiteralPath $_ } } else { Get-ChildItem -LiteralPath $Directory -Filter '*.trx' -File -Recurse })
+    if ($files.Count -eq 0) { throw 'test run produced no fresh TRX results' }
+    $executed = 0L; $passed = 0L; $skipped = 0L
+    $reports = @(
+        foreach ($file in $files) {
+            try { [xml] $result = Get-Content -LiteralPath $file.FullName -Raw }
+            catch { throw "malformed TRX result '$($file.Name)'" }
+            $summary = $result.TestRun.ResultSummary
+            $counters = $summary.Counters
+            if (-not $counters -or $summary.outcome -notin @('Completed', 'Passed')) { throw 'TRX result is incomplete or failed' }
+            foreach ($name in @('total', 'executed', 'passed', 'failed', 'error', 'aborted', 'timeout', 'notExecuted')) {
+                if ($counters.$name -notmatch '^\d+$') { throw "TRX counter '$name' is missing or invalid" }
+            }
+            if ([long]$counters.executed -eq 0 -or [long]$counters.passed -ne [long]$counters.executed -or
+                [long]$counters.failed -ne 0 -or [long]$counters.error -ne 0 -or
+                [long]$counters.aborted -ne 0 -or [long]$counters.timeout -ne 0) {
+                throw 'TRX must contain executed passing tests and no failed/error/aborted/timed-out tests'
+            }
+            $testResults = @($result.TestRun.Results.UnitTestResult)
+            if ($testResults.Count -ne [long]$counters.total -or
+                [long]$counters.total -ne ([long]$counters.executed + [long]$counters.notExecuted) -or
+                @($testResults | Where-Object outcome -EQ 'NotExecuted').Count -ne [long]$counters.notExecuted -or
+                @($testResults | Where-Object outcome -EQ 'Passed').Count -ne [long]$counters.passed -or
+                @($testResults | Where-Object { $_.outcome -notin @('Passed', 'NotExecuted') }).Count -gt 0) {
+                throw 'TRX test results disagree with counters'
+            }
+            $executed += [long]$counters.executed
+            $passed += [long]$counters.passed
+            $skipped += [long]$counters.notExecuted
+            [ordered]@{ path = [IO.Path]::GetRelativePath($script:RepositoryRoot, $file.FullName).Replace('\', '/'); sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant(); passedTests = @($testResults | Where-Object outcome -EQ 'Passed' | ForEach-Object testName) }
+        }
+    )
+    return [ordered]@{ filter = $TestFilter; executed = $executed; passed = $passed; skipped = $skipped; reports = $reports }
+}
+
+function Assert-ReceiptTestEvidence($Results) {
+    foreach ($step in $Results) {
+        if ($step.step -in @('tests', 'hir-verifier', 'mir-verifier', 'llvm-verifier', 'dogfood', 'linux-native') -and -not $step.tests) { throw "receipt missing test evidence for '$($step.step)'" }
+        if ($null -eq $step.tests) { continue }
+        foreach ($test in @($step.tests)) {
+            if ($null -eq $test) { throw 'receipt test evidence contains a null entry' }
+            if (@($test.reports).Count -eq 0) { throw 'receipt test reports are missing' }
+            $paths = @(foreach ($report in $test.reports) {
+                $path = Join-Path $script:RepositoryRoot $report.path
+                if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $report.sha256) { throw 'receipt TRX report is missing or changed' }
+                $path
+            })
+            $actual = Read-TestEvidence '' $test.filter $paths
+            if ($test.executed -ne $actual.executed -or $test.passed -ne $actual.passed -or $test.skipped -ne $actual.skipped -or
+                (Get-JsonIdentity @($test.reports)) -ne (Get-JsonIdentity @($actual.reports))) { throw 'receipt test evidence disagrees with TRX' }
+            if ($step.step -eq 'linux-native' -and (-not $test.imageIdentity -or -not $test.toolchain -or
+                $test.toolchainIdentity -ne (Get-JsonIdentity $test.toolchain))) { throw 'receipt Linux execution identity is missing or inconsistent' }
+        }
+    }
+}
+
+function Read-ReviewEvidence([string] $Path, [string] $SelectedProfile, $Identity) {
+    if (-not $Path) { throw 'S3 requires -ReviewReport <settled review JSON>; obtain identity with the identity command' }
+    $review = Read-Json $Path
+    if ($review.schemaVersion -ne 'buk.review.v1' -or $review.profile -ne $SelectedProfile) { throw 'review schema/profile mismatch' }
+    Assert-SameIdentity $Identity $review
+    if (-not $review.goal -or @($review.reviews).Count -lt 3) { throw 'review requires a goal and at least three independent subagent reports' }
+    $reviewers = @($review.reviews.reviewer | Sort-Object -Unique)
+    if ($reviewers.Count -lt 3) { throw 'review requires three distinct reviewer identities' }
+    $lenses = @($review.reviews.lenses | ForEach-Object { $_ })
+    $required = @('correctness', 'architecture')
+    $changed = (Invoke-HarnessGit @('diff', '--name-only', '-z', $Identity.baseIdentity, $Identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)
+    if ($null -eq $review.paths -or @($changed).Count -eq 0 -or
+        @((Compare-Object -CaseSensitive -ReferenceObject @($changed) -DifferenceObject @($review.paths))).Count -gt 0) {
+        throw 'review paths must name the complete changed tree, including pre-existing changes and deletions'
+    }
+    if (@($changed | Where-Object { $_ -match '(^|/)AGENTS\.md$|^AI\.md$|^language/|^std/|^dogfood/|\.buk$|buk-code-standards|source-ergonomics|design-improvements' }).Count -gt 0) { $required += 'buk-source-ergonomics' }
+    if (@($changed | Where-Object { $_ -match '^tools/|^development/(agent-workflow|validation-policy)' }).Count -gt 0) { $required += 'harness' }
+    foreach ($lens in $required) { if ($lens -notin $lenses) { throw "review missing required lens '$lens'" } }
+    if ($null -eq $review.unresolvedConfirmedFindings -or @($review.unresolvedConfirmedFindings).Count -ne 0) { throw 'review has unresolved confirmed findings or omits their disposition' }
+    $reports = @(
+        foreach ($entry in $review.reviews) {
+            if (-not $entry.reviewer -or $entry.verdict -ne 'clear' -or -not $entry.report) { throw 'review report is not cleared' }
+            $reportPath = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot $entry.report))
+            if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf) -or (Get-Item -LiteralPath $reportPath).Length -eq 0) { throw 'review report is missing or empty' }
+            [ordered]@{ reviewer = $entry.reviewer; lenses = $entry.lenses; report = $entry.report; sha256 = (Get-FileHash -LiteralPath $reportPath -Algorithm SHA256).Hash.ToLowerInvariant() }
+        }
+    )
+    return [ordered]@{ goal = $review.goal; attestation = [IO.Path]::GetFullPath($Path); sha256 = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant(); reports = $reports; requiredLenses = $required }
+}
+
+function Get-TruthClaims($Identity) {
+    foreach ($path in @('status/language-capabilities.json', 'status/stdlib-capabilities.json', 'status/project-state.json')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $script:RepositoryRoot $path))) { continue }
+        $current = Read-Json (Join-Path $script:RepositoryRoot $path)
+        $previous = $null
+        try { $previous = Invoke-HarnessGit @('show', "$($Identity.baseIdentity):$path") | ConvertFrom-Json -Depth 100 } catch { }
+        if ($path -like '*project-state*') {
+            $rows = @($current.features.PSObject.Properties | ForEach-Object { [pscustomobject]@{ id = $_.Name; state = $_.Value; evidence = @() } })
+            $oldRows = @($previous.features.PSObject.Properties | ForEach-Object { [pscustomobject]@{ id = $_.Name; state = $_.Value; evidence = @() } })
+        } else { $rows = @($current.capabilities); $oldRows = @($previous.capabilities) }
+        foreach ($row in $rows) {
+            $old = $oldRows | Where-Object id -CEQ $row.id | Select-Object -First 1
+            if ($row.state -in @('implemented', 'validated') -and $row.state -ne $old.state) {
+                [ordered]@{ path = $path; id = $row.id; claim = "state:$($row.state)" }
+            }
+            foreach ($evidence in @($row.evidence)) {
+                if ($null -ne $evidence -and $evidence -cnotin @($old.evidence)) { [ordered]@{ path = $path; id = $row.id; claim = "evidence:$evidence" } }
+            }
+        }
+    }
+}
+
+function Assert-TruthEvidence($Identity, $Review, $Results) {
+    $claims = @(Get-TruthClaims $Identity)
+    if ($claims.Count -eq 0) { return }
+    $attestation = Read-Json $Review.attestation
+    $passed = @($Results | ForEach-Object tests | ForEach-Object reports | ForEach-Object passedTests)
+    foreach ($claim in $claims) {
+        $mapping = @($attestation.evidenceClaims | Where-Object { $_.path -ceq $claim.path -and $_.id -ceq $claim.id -and $_.claim -ceq $claim.claim })
+        if ($mapping.Count -ne 1 -or -not $mapping[0].tests -or @($mapping[0].tests | Where-Object { $_ -cnotin $passed }).Count -gt 0) {
+            throw "truth claim requires exact passing S3 test names: $($claim.path) $($claim.id) $($claim.claim)"
+        }
+    }
+}
+
+function Assert-ReviewFiles($Evidence) {
+    if ((Get-FileHash -LiteralPath $Evidence.attestation -Algorithm SHA256).Hash.ToLowerInvariant() -ne $Evidence.sha256) { throw 'review attestation changed' }
+    foreach ($report in $Evidence.reports) {
+        $path = Join-Path $script:RepositoryRoot $report.report
+        if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $report.sha256) { throw 'review report changed' }
+    }
+}
+
+function Invoke-ReviewedPublish([string] $ReceiptPath, [string] $CommitMessage) {
+    if (-not $ReceiptPath -or -not $CommitMessage) { throw 'publish requires -Receipt <S3 JSON> -Message <commit message>' }
+    $receipt = Read-Json $ReceiptPath
+    if ($receipt.schemaVersion -ne 'buk.validation-receipt.v2' -or $receipt.result -ne 'passed') { throw 'publish requires a successful reviewed v2 receipt' }
+    $profiles = Read-Json (Join-Path $script:RepositoryRoot 'development/agent-workflow-profiles.json')
+    $selectedProfile = $profiles.profiles.($receipt.profile)
+    if (-not $selectedProfile -or $selectedProfile.implemented -ne $true -or
+        (Get-JsonIdentity @($receipt.executedStepIds)) -ne (Get-JsonIdentity @($selectedProfile.rootSteps)) -or
+        @($receipt.results).Count -ne @($selectedProfile.rootSteps).Count -or
+        @($receipt.results | Where-Object result -NE 'passed').Count -gt 0 -or
+        (Get-JsonIdentity @($receipt.results.step)) -ne (Get-JsonIdentity @($selectedProfile.rootSteps))) { throw 'receipt does not contain the exact successful profile steps' }
+    if ($receipt.profileIdentity -ne (Get-JsonIdentity $profiles.profiles.($receipt.profile))) { throw 'receipt profile changed' }
+    if ($receipt.toolchainIdentity -ne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'receipt toolchain changed' }
+    Assert-ReceiptTestEvidence $receipt.results
+    Assert-ReviewFiles $receipt.review
+    $null = Read-ReviewEvidence $receipt.review.attestation $receipt.profile $receipt
+    Assert-TruthEvidence $receipt $receipt.review $receipt.results
+    if ((Invoke-HarnessGit @('branch', '--show-current')).Trim() -ne 'main') { throw 'publication requires local main' }
+    foreach ($state in @('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply')) {
+        $path = (Invoke-HarnessGit @('rev-parse', '--path-format=absolute', '--git-path', $state)).Trim()
+        if (Test-Path -LiteralPath $path) { throw "unfinished Git operation: $state" }
+    }
+    $current = Get-HarnessIdentity
+    if ($current.trackedContentDigest -ne $receipt.trackedContentDigest -or $current.treeIdentity -ne $receipt.treeIdentity) { throw 'publication content differs from reviewed receipt' }
+    $head = $current.baseIdentity
+    $isRetry = $head -ne $receipt.baseIdentity
+    if ($isRetry) {
+        $parent = (Invoke-HarnessGit @('rev-parse', 'HEAD^')).Trim()
+        $tree = (Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim()
+        if ($parent -ne $receipt.baseIdentity -or $tree -ne $receipt.treeIdentity) { throw 'HEAD is neither receipt base nor its exact publication commit' }
+    }
+    $fetchUrls = @((Invoke-HarnessGit @('remote', 'get-url', '--all', 'origin')).Trim().Split("`n"))
+    $pushUrls = @((Invoke-HarnessGit @('remote', 'get-url', '--push', '--all', 'origin')).Trim().Split("`n"))
+    if ($fetchUrls.Count -ne 1 -or $pushUrls.Count -ne 1 -or $fetchUrls[0] -cne $pushUrls[0]) { throw 'publication requires one identical origin fetch/push destination; reconcile distinct URLs explicitly before publication' }
+    $null = Invoke-HarnessGit @('fetch', 'origin', 'refs/heads/main')
+    $remote = (Invoke-HarnessGit @('rev-parse', 'FETCH_HEAD')).Trim()
+    if ($remote -eq $head -and $isRetry) { Write-Host "PUBLISHED $head (already remote)"; return }
+    if ($remote -ne $receipt.baseIdentity) { throw 'origin/main advanced; reconcile without force, then review and validate the changed result' }
+    if (-not $isRetry) {
+        $null = Invoke-HarnessGit @('add', '--all', '--', '.')
+        if ((Invoke-HarnessGit @('write-tree')).Trim() -ne $receipt.treeIdentity) { throw 'staged tree differs from reviewed tree' }
+        $null = Invoke-HarnessGit @('commit', '-m', $CommitMessage)
+        $head = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+    }
+    if ((Invoke-HarnessGit @('rev-parse', 'HEAD^{tree}')).Trim() -ne $receipt.treeIdentity -or
+        (Invoke-HarnessGit @('rev-parse', 'HEAD^')).Trim() -ne $receipt.baseIdentity) { throw 'commit hook changed the reviewed publication tree/base' }
+    if ((Get-TrackedContentDigest) -ne $receipt.trackedContentDigest -or (Get-ProspectiveTree) -ne $receipt.treeIdentity) { throw 'worktree changed before push; preserve the local commit and reconcile' }
+    try {
+        $null = Invoke-HarnessGit @('push', 'origin', "${head}:refs/heads/main")
+        $remoteTip = (Invoke-HarnessGit @('ls-remote', '--exit-code', 'origin', 'refs/heads/main')).Split("`t")[0].Trim()
+        if ($remoteTip -ne $head) { throw 'remote tip does not equal publication commit' }
+    }
+    catch { throw "local reviewed commit $head is preserved; publication is unconfirmed. Retry publish with the same receipt after resolving the transport/remote condition. $($_.Exception.Message)" }
+    Write-Host "PUBLISHED $head"
+}
+
+function Assert-HarnessRejects([string] $Name, [string] $Expected, [scriptblock] $Action) {
+    $reason = $null
+    try { & $Action | Out-Null } catch { $reason = $_.Exception.Message }
+    if (-not $reason -or $reason -notlike "*$Expected*") { throw "harness case '$Name' expected '$Expected', got '$reason'" }
+}
+
+function Test-HarnessState {
+    $script:HarnessFixture = $true
+    # These synthetic inputs test harness rejection only, never Buk capability evidence.
+    $originalRoot = $script:RepositoryRoot
+    $temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) ('buk-harness-state-' + [guid]::NewGuid().ToString('N'))
+    $remoteRoot = Join-Path ([IO.Path]::GetTempPath()) ('buk-harness-remote-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $temporaryRoot | Out-Null
+    try {
+        $script:RepositoryRoot = $temporaryRoot
+        $null = Invoke-HarnessGit @('init', '--initial-branch=main')
+        $null = Invoke-HarnessGit @('config', 'user.name', 'Buk harness self-test')
+        $null = Invoke-HarnessGit @('config', 'user.email', 'harness@example.invalid')
+        $null = Invoke-HarnessGit @('config', 'core.autocrlf', 'false')
+        [IO.File]::WriteAllText((Join-Path $temporaryRoot '.gitignore'), ".buk/`n")
+        [IO.File]::WriteAllText((Join-Path $temporaryRoot 'seed.txt'), 'seed')
+        $null = Invoke-HarnessGit @('add', '--all')
+        $null = Invoke-HarnessGit @('commit', '-m', 'Seed harness test')
+        $null = Invoke-HarnessGit @('init', '--bare', $remoteRoot)
+        $null = Invoke-HarnessGit @('remote', 'add', 'origin', $remoteRoot)
+        $null = Invoke-HarnessGit @('push', 'origin', 'HEAD:refs/heads/main')
+
+        $unicodePath = 'данные with spaces.txt'
+        [IO.File]::WriteAllText((Join-Path $temporaryRoot $unicodePath), 'first')
+        if ($unicodePath -notin @(Get-ProspectiveTrackedFiles)) { throw 'NUL path enumeration omitted Unicode/spaces' }
+        $before = Get-TrackedContentDigest
+        $sourcePath = Join-Path $temporaryRoot $unicodePath
+        $mtime = (Get-Item -LiteralPath $sourcePath).LastWriteTimeUtc
+        [IO.File]::WriteAllText($sourcePath, 'other')
+        (Get-Item -LiteralPath $sourcePath).LastWriteTimeUtc = $mtime
+        if ((Get-TrackedContentDigest) -eq $before) { throw 'same-mtime content change escaped identity' }
+        $stamp = [pscustomobject]@{ schemaVersion = 'buk.build.v1'; inputIdentity = 'input'; toolchainIdentity = 'sdk'; outputIdentity = 'binary' }
+        $outputs = [pscustomobject]@{ paths = @('compiler.dll'); digest = 'binary' }
+        if (-not (Test-BuildStamp $stamp 'input' 'sdk' $outputs)) { throw 'matching build stamp rejected' }
+        foreach ($scenario in @('source', 'toolchain', 'binary', 'missing', 'failed')) {
+            $inputId = if ($scenario -eq 'source') { 'changed' } else { 'input' }
+            $toolId = if ($scenario -eq 'toolchain') { 'changed' } else { 'sdk' }
+            $out = if ($scenario -eq 'missing') { $null } elseif ($scenario -eq 'binary') { [pscustomobject]@{ paths = @('compiler.dll'); digest = 'changed' } } else { $outputs }
+            $candidate = if ($scenario -eq 'failed') { $null } else { $stamp }
+            if (Test-BuildStamp $candidate $inputId $toolId $out) { throw "stale build stamp accepted: $scenario" }
+        }
+        $originalTree = Get-ProspectiveTree
+        foreach ($flag in @('assume-unchanged', 'skip-worktree')) {
+            $null = Invoke-HarnessGit @('update-index', "--$flag", 'seed.txt')
+            Assert-HarnessRejects 'hidden index changes' 'unsupported assume-unchanged/skip-worktree' { Get-ProspectiveTree }
+            $null = Invoke-HarnessGit @('update-index', "--no-$flag", 'seed.txt')
+        }
+        $null = Invoke-HarnessGit @('update-index', '--chmod=+x', 'seed.txt')
+        if ((Get-ProspectiveTree) -eq $originalTree) { throw 'Git mode change escaped tree identity' }
+        Remove-Item -LiteralPath (Join-Path $temporaryRoot 'seed.txt')
+        if ((Get-ProspectiveTree) -eq $originalTree) { throw 'Git deletion escaped tree identity' }
+
+        $trxDirectory = Join-Path $temporaryRoot '.buk/trx'
+        New-Item -ItemType Directory -Path $trxDirectory | Out-Null
+        Assert-HarnessRejects 'missing TRX' 'no fresh TRX' { Read-TestEvidence $trxDirectory '' }
+        $trxPath = Join-Path $trxDirectory 'test.trx'
+        [IO.File]::WriteAllText($trxPath, '<bad')
+        Assert-HarnessRejects 'malformed TRX' 'malformed TRX' { Read-TestEvidence $trxDirectory '' }
+        $passing = '<TestRun><Results><UnitTestResult testName="fixture.passes" outcome="Passed" /></Results><ResultSummary outcome="Completed"><Counters total="1" executed="1" passed="1" failed="0" error="0" aborted="0" timeout="0" notExecuted="0" /></ResultSummary></TestRun>'
+        [IO.File]::WriteAllText($trxPath, $passing)
+        if ((Read-TestEvidence $trxDirectory 'fixture').executed -ne 1) { throw 'fresh passing TRX rejected' }
+        [IO.File]::WriteAllText($trxPath, $passing.Replace('executed="1"', 'executed="0"').Replace('passed="1"', 'passed="0"'))
+        Assert-HarnessRejects 'empty/all-skipped TRX' 'executed passing tests' { Read-TestEvidence $trxDirectory '' }
+        [IO.File]::WriteAllText($trxPath, $passing.Replace('failed="0"', 'failed="1"'))
+        Assert-HarnessRejects 'failed TRX' 'executed passing tests' { Read-TestEvidence $trxDirectory '' }
+        [IO.File]::WriteAllText($trxPath, $passing.Replace('outcome="Passed"', 'outcome="Failed"'))
+        Assert-HarnessRejects 'counter-only fake pass' 'disagree with counters' { Read-TestEvidence $trxDirectory '' }
+        $mixed = $passing.Replace('</Results>', '<UnitTestResult outcome="NotExecuted" /></Results>').Replace('total="1"', 'total="2"').Replace('notExecuted="0"', 'notExecuted="1"')
+        [IO.File]::WriteAllText($trxPath, $mixed)
+        if ((Read-TestEvidence $trxDirectory '').skipped -ne 1) { throw 'passing plus skipped TRX rejected' }
+        [IO.File]::WriteAllText($trxPath, $mixed.Replace('notExecuted="1"', 'notExecuted="0"'))
+        Assert-HarnessRejects 'false skip totals' 'disagree with counters' { Read-TestEvidence $trxDirectory '' }
+        [IO.File]::WriteAllText($trxPath, $passing)
+        $testStep = [pscustomobject]@{ step = 'tests'; tests = @((Read-TestEvidence $trxDirectory 'fixture')) }
+        Assert-ReceiptTestEvidence @($testStep)
+        Assert-HarnessRejects 'missing receipt tests' 'missing test evidence' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'tests' }) }
+        Assert-HarnessRejects 'null-only receipt tests' 'null entry' { Assert-ReceiptTestEvidence @([pscustomobject]@{ step = 'tests'; tests = @($null, $null) }) }
+        [IO.File]::WriteAllText($trxPath, $mixed)
+        Assert-HarnessRejects 'changed receipt TRX' 'missing or changed' { Assert-ReceiptTestEvidence @($testStep) }
+        [IO.File]::WriteAllText($trxPath, $passing)
+
+        New-Item -ItemType Directory -Path (Join-Path $temporaryRoot 'development') | Out-Null
+        Copy-Item -LiteralPath (Join-Path $originalRoot 'development/agent-workflow-profiles.json') -Destination (Join-Path $temporaryRoot 'development/agent-workflow-profiles.json')
+        $reviewDirectory = Join-Path $temporaryRoot '.buk/reviews'
+        New-Item -ItemType Directory -Path $reviewDirectory | Out-Null
+        foreach ($id in 1..3) { [IO.File]::WriteAllText((Join-Path $reviewDirectory "$id.md"), 'Synthetic harness fixture; not compiler evidence.') }
+        $makeReceipt = {
+            $identity = Get-HarnessIdentity
+            $reviewPath = Join-Path $reviewDirectory 'review.json'
+            $reviewValue = [ordered]@{
+                schemaVersion = 'buk.review.v1'; profile = 'foundation'; goal = 'harness-fixture'
+                baseIdentity = $identity.baseIdentity; trackedContentDigest = $identity.trackedContentDigest; treeIdentity = $identity.treeIdentity
+                paths = @((Invoke-HarnessGit @('diff', '--name-only', '-z', $identity.baseIdentity, $identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
+                unresolvedConfirmedFindings = @()
+                reviews = @(foreach ($id in 1..3) { [ordered]@{ reviewer = "fixture-$id"; lenses = @('correctness', 'architecture', 'harness'); verdict = 'clear'; report = ".buk/reviews/$id.md" } })
+            }
+            Write-HarnessJson $reviewPath $reviewValue
+            $review = Read-ReviewEvidence $reviewPath 'foundation' $identity
+            $profile = (Read-Json (Join-Path $temporaryRoot 'development/agent-workflow-profiles.json')).profiles.foundation
+            $receipt = [ordered]@{
+                schemaVersion = 'buk.validation-receipt.v2'; result = 'passed'; profile = 'foundation'
+                profileIdentity = Get-JsonIdentity $profile; toolchainIdentity = Get-JsonIdentity (Get-ToolchainReceipt)
+                baseIdentity = $identity.baseIdentity; trackedContentDigest = $identity.trackedContentDigest; treeIdentity = $identity.treeIdentity
+                executedStepIds = @($profile.rootSteps); results = @($profile.rootSteps | ForEach-Object { [ordered]@{ step = $_; result = 'passed' } }); review = $review
+            }
+            $receiptPath = Join-Path $temporaryRoot '.buk/receipt.json'
+            Write-HarnessJson $receiptPath $receipt
+            return $receiptPath
+        }
+        $receiptPath = & $makeReceipt
+        $null = Invoke-HarnessGit @('config', 'remote.origin.pushurl', ($remoteRoot + '-other'))
+        Assert-HarnessRejects 'distinct push destination' 'one identical origin' { Invoke-ReviewedPublish $receiptPath 'Must not update wrong destination' }
+        $null = Invoke-HarnessGit @('config', '--unset', 'remote.origin.pushurl')
+        $statusDirectory = Join-Path $temporaryRoot 'status'
+        New-Item -ItemType Directory -Path $statusDirectory | Out-Null
+        $ledgerPath = Join-Path $statusDirectory 'language-capabilities.json'
+        Write-HarnessJson $ledgerPath ([ordered]@{ capabilities = @([ordered]@{ id = 'fixture'; state = 'validated'; evidence = @('fixture.native') }) })
+        $claimReviewPath = Join-Path $reviewDirectory 'claims.json'
+        Write-HarnessJson $claimReviewPath ([ordered]@{ evidenceClaims = @() })
+        $claimReview = [pscustomobject]@{ attestation = $claimReviewPath }
+        Assert-HarnessRejects 'unsupported truth promotion' 'exact passing S3 test names' { Assert-TruthEvidence (Get-HarnessIdentity) $claimReview @($testStep) }
+        Write-HarnessJson $claimReviewPath ([ordered]@{ evidenceClaims = @(Get-TruthClaims (Get-HarnessIdentity) | ForEach-Object { $_.tests = @('fixture.passes'); $_ }) })
+        Assert-TruthEvidence (Get-HarnessIdentity) $claimReview @($testStep)
+        $validClaims = Get-Content -LiteralPath $claimReviewPath -Raw
+        [IO.File]::WriteAllText($claimReviewPath, $validClaims.Replace('fixture.passes', 'Fixture.Passes'))
+        Assert-HarnessRejects 'case-mismatched test name' 'exact passing S3 test names' { Assert-TruthEvidence (Get-HarnessIdentity) $claimReview @($testStep) }
+        [IO.File]::WriteAllText($claimReviewPath, $validClaims)
+        Assert-HarnessRejects 'truth without executed evidence' 'exact passing S3 test names' { Assert-TruthEvidence (Get-HarnessIdentity) $claimReview @() }
+        Remove-Item -LiteralPath $ledgerPath
+        Remove-Item -LiteralPath $statusDirectory
+        $reviewPath = Join-Path $reviewDirectory 'review.json'
+        $goodReview = Get-Content -LiteralPath $reviewPath -Raw
+        $badReview = Read-Json $reviewPath
+        $badReview.unresolvedConfirmedFindings = @('unfixed')
+        Write-HarnessJson $reviewPath $badReview
+        Assert-HarnessRejects 'unresolved review' 'unresolved confirmed' { Read-ReviewEvidence $reviewPath 'foundation' (Get-HarnessIdentity) }
+        [IO.File]::WriteAllText($reviewPath, $goodReview)
+        Assert-HarnessRejects 'wrong review profile' 'schema/profile mismatch' { Read-ReviewEvidence $reviewPath 'semantic-core' (Get-HarnessIdentity) }
+        $recorded = Get-HarnessIdentity
+        [IO.File]::WriteAllText($sourcePath, 'stale')
+        Assert-HarnessRejects 'changed S3 identity' 'settled identity changed' { Assert-SameIdentity $recorded (Get-HarnessIdentity) }
+        Assert-HarnessRejects 'stale publish' 'content differs' { Invoke-ReviewedPublish $receiptPath 'Must not commit' }
+        [IO.File]::WriteAllText($sourcePath, 'other')
+        Invoke-ReviewedPublish $receiptPath 'Publish harness fixture'
+
+        [IO.File]::WriteAllText($sourcePath, 'next slice')
+        $receiptPath = & $makeReceipt
+        $foreign = (Invoke-HarnessGit @('commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'Remote advancement fixture')).Trim()
+        $null = Invoke-HarnessGit @('push', 'origin', "${foreign}:refs/heads/main")
+        $headBefore = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+        Assert-HarnessRejects 'remote advance' 'origin/main advanced' { Invoke-ReviewedPublish $receiptPath 'Must not overwrite remote' }
+        if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ne $headBefore) { throw 'remote rejection committed local changes' }
+        $null = Invoke-HarnessGit @('merge', '--ff-only', $foreign)
+        $receiptPath = & $makeReceipt
+        $hookPath = Join-Path $remoteRoot 'hooks/pre-receive'
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $hookPath) | Out-Null
+        [IO.File]::WriteAllText($hookPath, "#!/bin/sh`nexit 1`n", [Text.UTF8Encoding]::new($false))
+        if (-not $IsWindows) { [IO.File]::SetUnixFileMode($hookPath, [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute) }
+        Assert-HarnessRejects 'push rejection' 'local reviewed commit' { Invoke-ReviewedPublish $receiptPath 'Preserved after push rejection' }
+        $preserved = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
+        if ($preserved -eq $foreign) { throw 'push-rejected local commit was not preserved' }
+        Remove-Item -LiteralPath $hookPath
+        Invoke-ReviewedPublish $receiptPath 'Retry must preserve original commit'
+        if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ne $preserved) { throw 'publish retry created a different commit' }
+        Write-Host 'PASS harness-state: freshness, TRX, review identity, Git paths/modes/deletions, publication and retry'
+    }
+    finally {
+        $script:HarnessFixture = $false
+        $script:RepositoryRoot = $originalRoot
+        Remove-GeneratedDirectory $temporaryRoot ([IO.Path]::GetTempPath()) 'buk-harness-state-*'
+        if (Test-Path -LiteralPath $remoteRoot) { Remove-GeneratedDirectory $remoteRoot ([IO.Path]::GetTempPath()) 'buk-harness-remote-*' }
+    }
+}

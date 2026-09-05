@@ -115,6 +115,16 @@ is repeated even when the generic application or compiler-owned conformance was
 already materialized, so an earlier capture-free call cannot authorize a later
 ownership-bearing closure of the same callable type.
 
+A policy captured for a mutable or not-yet-initialized payload slot must remain
+valid for every value that slot admits. No-op capture therefore requires
+obligation-freedom stable under the payload's type contract. Callable or other
+environment-dependent payloads require explicit Discharge at construction;
+proof about an initial value cannot authorize later resource-bearing
+replacements. Once captures policy before any initialization attempt or retry.
+The value-specific proof above remains valid for a one-shot boundary; it is
+not proof about unknown future contents. This rule belongs to the existing
+ownership checker and applies uniformly to captured-policy owners.
+
 The compiler may synthesize this no-op only for obligation-free T. A container
 holding MustDrop elements is an obligation carrier and may resolve abandoned
 elements only through the concrete `Discharge[T]` policy explicitly captured at

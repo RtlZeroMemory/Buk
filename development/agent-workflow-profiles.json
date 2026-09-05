@@ -1,6 +1,6 @@
 {
   "schemaVersion": "buk.workflow-profiles.v1",
-  "receiptSchemaVersion": "buk.validation-receipt.v1",
+  "receiptSchemaVersion": "buk.validation-receipt.v2",
   "knownStepIds": [
     "doctor",
     "truth",

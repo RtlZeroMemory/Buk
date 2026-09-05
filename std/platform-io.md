@@ -12,9 +12,13 @@ Reader/Writer are small composition interfaces over caller-owned buffers.
 ReadExact, WriteAll, and Copy are shared algorithms without hidden scratch.
 Buffered wrappers capture storage.
 
-    use file = File.OpenRead(path);
-    let count = file.Read(into: buffer);
-    file.Close();
+    let path = Path.FromText(configPath, in: storage);
+    use file = File.OpenRead(path.AsView());
+    let count = file.Read(change buffer);
+
+Non-owning consumers accept PathView/OsStringView. Owner AsView performs no
+allocation or normalization and retains the owner's lifetime/invalidation
+contract. Retire OpenOwned when the view composition has identical semantics.
 
 Convenience materializers name in:. Directory enumeration may stream; a list
 names storage. Fallible flush/commit is consuming; fallback cleanup is
@@ -66,7 +70,9 @@ failure is primary and the finalization failure is attached structurally.
 Platform resource duplication is a named `DuplicateHandle` operation with its
 own effects and failure; resources never implement generic Clone.
 
-    use child = Process.Command("buk").Arg("check").Spawn();
+    let executable = Path.FromText(executablePath, in: storage);
+    let command = Process.Command(executable.AsView(), in: storage);
+    use child = command.Spawn(in: storage);
 
 Child process is a resource. Wait/kill/drain/capture/cleanup precedence is
 documented and captured output names storage/writer.

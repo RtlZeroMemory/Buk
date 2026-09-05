@@ -4,6 +4,10 @@ This document owns the normative syntactic skeleton. Lexical token details,
 precedence, and recovery are compiler-owned refinements that cannot admit a
 shape outside these productions. Semantic restrictions belong to topic owners.
 
+The [restricted-if experiment](control-patterns.md#restricted-conditional-expression-experiment)
+is ratified for evaluation only. It adds no production below until its
+readability gate succeeds and the source admission is reconciled atomically.
+
 ```ebnf
 file          = { attribute }, module_decl, { import_decl | declaration } ;
 module_decl   = "module", path, ";" ;

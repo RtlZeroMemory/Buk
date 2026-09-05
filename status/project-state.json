@@ -12,13 +12,13 @@
   "currentPhase": 8,
   "currentLane": "advanced-power",
   "activeGoal": "ADV-CONC-003-S5",
-  "nextGoal": null,
-  "nextGoalProfile": null,
-  "nextGoalMission": null,
+  "nextGoal": "CORE-EXPR-001",
+  "nextGoalProfile": "semantic-panic-trap",
+  "nextGoalMission": "Preserve source-order expression values and controlled Panic/resource disposition in the existing lowering path; repair AddReserved's Trap substitution. Execute before resuming remaining ADV-CONC-003 runtime breadth.",
   "rootProfile": "advanced-concurrency",
   "blockers": [
     "std.async-core remains incomplete beyond the admitted bounded single-worker RuntimeHost: Scope/Child, Operation/ExternalCompleter, Select/DrainSet, BlockingExecutor, runtime synchronization, Supervisor, and ServiceHandle are not production-complete",
-    "language/modules-packages.md permits only executable deployment ZIPs and excludes source-free library products; the library artifact, trust, native companion, declared-file/license, lock identity, and hostile verification contract is unspecified",
+    "the ratified source-free library artifact/trust/import contract still requires implementation and fresh-process native/generic/borrowing consumer evidence",
     "Channel is not on its frozen Runtime[C] plus Discharge[T] plus tuple-return public surface and its production suspension/cancellation/ownership races are incomplete",
     "Beacon concurrency dogfood is absent"
   ],

@@ -695,7 +695,7 @@ export struct SystemIo
     export func Open(): IoAuthority fails IoOpenError [uses(Io, Environment)];
 }
 export struct FakeIo { export func Create(): IoAuthority; }
-export struct DeadlineElapsed { }
+export union DeadlineOutcome[T] { Completed(T), DeadlineElapsed }
 
 export union TrySend[T]
 {
@@ -703,17 +703,16 @@ export union TrySend[T]
     Full(T),
     Closed(T),
 }
-export union ReceiveUntilError { Receive(ReceiveError), DeadlineElapsed }
-export union SendUntilError[T]
+export union SendUntil[T]
 {
-    Send(SendError[T]),
+    Sent,
     DeadlineElapsed(T),
 }
 
 export struct Channel
 {
     export func Create[T,C](usize capacity, using Runtime[C] runtime,
-        in: Allocator storage, using Discharge[T] messageDischarge): (Sender[T,C], Receiver[T,C]) fails AllocError;
+        in: Allocator storage, using Discharge[T] discharge): (Sender[T,C], Receiver[T,C]) fails AllocError;
 }
 
 export union SelectOutcome[A,B]
@@ -766,8 +765,8 @@ export struct Sender[T,C]
 {
     export func Retain(self): Sender[T,C] [noalloc];
     export func Send(self, take T item) fails SendError[T] suspends;
-    export func SendUntil(self, take T item, Deadline[C] deadline)
-        fails SendUntilError[T] suspends;
+    export func SendUntil(self, take T item, Deadline[C] deadline): SendUntil[T]
+        fails SendError[T] suspends;
     export func TrySend(self, take T item): TrySend[T];
     export func SendBlocking(self, take T item) fails SendError[T] [Blocking];
     @cleanup export func Close(take self);
@@ -778,7 +777,7 @@ export struct Sender[T,C]
 export struct Receiver[T,C]
 {
     export func Receive(self): Option[T] fails ReceiveError suspends;
-    export func ReceiveUntil(self, Deadline[C] deadline): Option[T] fails ReceiveUntilError suspends;
+    export func ReceiveUntil(self, Deadline[C] deadline): DeadlineOutcome[Option[T]] fails ReceiveError suspends;
     export func BeginReceive(self): Operation[Result[Option[T],ReceiveError]];
     export func Drain(change self, func change consumer(take T) [no_panic, no_trap]);
     export func Finish(take self);
@@ -882,12 +881,18 @@ export view struct ThreadScope[E]
 module Std.Sync;
 
 export union InnerState[T] { Healthy(T), Poisoned(T) }
+export union LockCreateError { Allocation(AllocError), Native(i32) }
+export struct MutexStartFailure[T] { T Value; LockCreateError Error; }
+export union MutexCreate[T] { Created(Mutex[T]), NotCreated(MutexStartFailure[T]) }
+export struct RwLockStartFailure[T] { T Value; LockCreateError Error; }
+export union RwLockCreate[T] { Created(RwLock[T]), NotCreated(RwLockStartFailure[T]) }
 
 @move_only
 @must_drop
 export struct Mutex[T]
 {
-    export func Create(take T value): Mutex[T];
+    export func Create(take T value, using Discharge[T] payloadDischarge,
+        in: Allocator storage): MutexCreate[T];
     export func WithLock[R,E](self,
         func action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func Lock(self): MutexGuard[T] [uses(Thread), Blocking];
@@ -900,7 +905,8 @@ export struct Mutex[T]
 @must_drop
 export struct RwLock[T]
 {
-    export func Create(take T value): RwLock[T];
+    export func Create(take T value, using Discharge[T] payloadDischarge,
+        in: Allocator storage): RwLockCreate[T];
     export func WithRead[R,E](self, func action(T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func WithWrite[R,E](self,
         func action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
@@ -911,6 +917,7 @@ export struct RwLock[T]
     export func IntoInner(take self): InnerState[T];
     @cleanup export func Release(take self);
 }
+@move_only
 @must_drop
 @no_send
 @no_suspend
@@ -919,10 +926,12 @@ export struct MutexGuard[T]
     export func Value(change self): MutView[T];
     @cleanup export func Release(take self);
 }
+@move_only
 @must_drop
 @no_send
 @no_suspend
 export struct ReadGuard[T] { export func Value(self): View[T]; @cleanup export func Release(take self); }
+@move_only
 @must_drop
 @no_send
 @no_suspend
@@ -931,7 +940,8 @@ export struct WriteGuard[T] { export func Value(change self): MutView[T]; @clean
 @must_drop
 export struct Once[T]
 {
-    export func Create(): Once[T];
+    export func Create(using Discharge[T] payloadDischarge,
+        in: Allocator storage): Once[T] fails LockCreateError;
     export func GetOrInit[E](self, func init(): T fails E): View[T] fails E [uses(Thread), Blocking];
     @cleanup export func Release(take self);
 }
@@ -970,17 +980,24 @@ export struct Atomic[T] requires T: AtomicValue
 ```buk
 module Std.Runtime;
 
-export union LockUntilError[E] { Action(E), DeadlineElapsed }
+export struct RuntimeMutexStartFailure[T] { T Value; Std.Sync.LockCreateError Error; }
+export union RuntimeMutexCreate[T,C]
+{
+    Created(Mutex[T,C]),
+    NotCreated(RuntimeMutexStartFailure[T]),
+}
+export union SyncError { ZeroMaximum, InitialAboveMaximum, Allocation(AllocError), Native(i32) }
 
 @move_only
 @must_drop
 export struct Mutex[T,C]
 {
-    export func Create(take T value, using Runtime[C] runtime): Mutex[T,C];
+    export func Create(take T value, using Runtime[C] runtime,
+        using Discharge[T] payloadDischarge, in: Allocator storage): RuntimeMutexCreate[T,C];
     export func WithLock[R,E](self,
         func action(change T): R fails E [nonblocking]): R fails E suspends;
     export func WithLockUntil[R,E](self, Deadline[C] deadline,
-        func action(change T): R fails E [nonblocking]): R fails LockUntilError[E] suspends;
+        func action(change T): R fails E [nonblocking]): DeadlineOutcome[R] fails E suspends;
     export func Repair[R,E](self,
         func action(change T): R fails E [nonblocking]): R fails E suspends;
     export func IntoInner(take self): Std.Sync.InnerState[T];
@@ -990,10 +1007,10 @@ export struct Mutex[T,C]
 @must_drop
 export struct Semaphore[C]
 {
-    export func Create(usize initial, usize maximum, using Runtime[C] runtime): Semaphore[C] fails SyncError;
+    export func Create(usize initial, usize maximum, using Runtime[C] runtime,
+        in: Allocator storage): Semaphore[C] fails SyncError;
     export func Acquire(self): Permit[C] suspends;
-    export func AcquireUntil(self, Deadline[C] deadline): Permit[C]
-        fails DeadlineElapsed suspends;
+    export func AcquireUntil(self, Deadline[C] deadline): DeadlineOutcome[Permit[C]] suspends;
     @cleanup export func Release(take self);
 }
 @move_only
@@ -1002,11 +1019,12 @@ export struct Semaphore[C]
 @must_drop
 export struct ManualResetSignal[C]
 {
-    export func Create(bool initiallySet, using Runtime[C] runtime): ManualResetSignal[C];
+    export func Create(bool initiallySet, using Runtime[C] runtime,
+        in: Allocator storage): ManualResetSignal[C] fails AllocError;
     export func Set(self);
     export func Reset(self);
     export func Wait(self) suspends;
-    export func WaitUntil(self, Deadline[C] deadline) fails DeadlineElapsed suspends;
+    export func WaitUntil(self, Deadline[C] deadline): DeadlineOutcome[Unit] suspends;
     @cleanup export func Release(take self);
 }
 

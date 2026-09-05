@@ -7,6 +7,14 @@ Every source diagnostic contains stable ID, severity/category, stage owner,
 primary span, concise message, related spans/notes, safe fix-its, structured
 facts, exact unsupported reason, and explanation cause identity.
 
+Report one diagnostic per independent root cause and suppress derivative
+cascades without hiding unrelated errors. A changed inferred public guarantee
+names its originating operation and API effect. Proven equivalent fixes are
+distinct from intent-changing alternatives: Clone, unsafe, Shared, erasure,
+relaxed ceilings and changed failure policy cannot be offered as equivalence
+without proof. Repair identity and application are owned by
+[services](services-tooling.md).
+
 Generated diagnostics may have no physical primary file. Their origin DAG
 selects a generated node plus expansion/derive site, quotation, splice,
 generator, and reflected target; ordering uses these stable identities.

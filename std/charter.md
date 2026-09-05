@@ -9,7 +9,8 @@ This document owns Std API law. Package placement is owned by
 2. Recoverable procedure failure uses fails E; Result stores data.
 3. Absence uses Option; caller bugs and safe invariant violations Panic. Trap is
    reserved for abrupt low-level fatal termination.
-4. New ownership uses in:; existing destinations use into:.
+4. New ownership selects `in:`. Existing owners/views receive ordinary Change
+   authority; `into:` applies when the API declares a caller-owned storage destination.
 5. Allocating owners capture storage once; no global/default allocator.
 6. No public Try twin merely to signal fallibility.
 7. Views are the algorithm substrate; collections share iteration vocabulary.
@@ -28,15 +29,16 @@ module function owns the concept.
 
     func Load(
         Path path,
+        JsonLimits limits,
         in: Allocator storage,
     ): Config fails LoadError
     {
-        let bytes = File.ReadAll(path, in: storage);
-        return Json.Deserialize[Config](bytes.AsSpan(), in: storage);
+        let bytes = File.ReadAll(path.AsView());
+        return Json.Deserialize(bytes.AsSpan(), limits: limits);
     }
 
     let owned = view.ToOwned(in: arena);
-    Json.Serialize(value, into: writer);
+    Json.Write(value, change writer, limits: limits);
 
 Reserve establishes capacity; AddReserved is noalloc and panics if the
 programmer violates the known-capacity invariant.
@@ -62,12 +64,12 @@ capability explicitly:
 ```buk
 export func Main(Args args, in: Allocator storage): i32 fails StartupError
 {
-    return Run(args, in: storage);
+    return Run(args);
 }
 ```
 
 Generated startup supplies the System-backed process-root Allocator to that
-declared `using` parameter. It is not global, and ordinary APIs have no System
+declared StorageDestination parameter. It is not global, and ordinary APIs have no System
 fallback.
 
 The API linter rejects aliases/duplicates, Try twins, routine Result control,

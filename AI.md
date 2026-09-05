@@ -4,6 +4,13 @@
 Normal-Buk reconciliation. Follow the currently implemented capability surface;
 future-phase syntax/design examples in docs are not implementation claims.
 
+The [ratified roadmap](roadmap/roadmap.md) owns execution order. For autonomous
+delivery follow [the executor goal](roadmap/autonomous-product-execution-goal.md)
+and [agent workflow](development/agent-workflow.md): one writer, explicit
+subagent reviews, current-input tests and reviewed per-slice publication.
+The restricted-if candidate remains an evidence-gated experiment; current
+branching guidance below changes only when source admission succeeds.
+
 Normative semantics remain in the language/compiler/Std owners. The cross-cutting
 source target is [Normal-Source Ergonomics](language/source-ergonomics.md),
 metaprogramming is owned by

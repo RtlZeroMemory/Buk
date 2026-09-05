@@ -23,6 +23,15 @@ Each record contains kind/key, snapshot/target identity, observed dependencies,
 result fingerprint, duration/counters, cancellation, cache disposition, and
 backing generation. Equal result identity stops downstream invalidation.
 
+The same records own cumulative work, instance counts, emitted bytes and
+retained-generation accounting. Request budgets cover syntax depth/size,
+imported/decompressed bytes, instantiation, admitted const/meta execution and
+MIR/LLVM emission. Check before unbounded allocation or recursion and at
+bounded cancellation intervals. Capacity, cancellation, source invalidity and
+invariant failure are distinct typed outcomes at the existing service boundary;
+none publishes a partial successful result. Budgets are reproducible request/
+toolchain policy, not a new telemetry service or a second query graph.
+
 Required families include ParseFile, ModuleHeader, PackageGraph,
 ResolveNativeDependencies, PackageNativeRequirements, NativeLinkClosure,
 LinkPlan, VerifyLinkPlan, RuntimePackagePlan, VerifyRuntimePackagePlan,

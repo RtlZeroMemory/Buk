@@ -15,7 +15,43 @@ shared synchronization; RwLock additionally requires T: Share for concurrent
 reads. Neither wrapper erases payload affinity, backing, provenance, or cleanup.
 IntoInner consumes the lock and returns `InnerState.Healthy(T)` or
 `InnerState.Poisoned(T)`; extraction never silently bypasses repair. Canonical
-Release discharges the admitted payload cleanup.
+Release invokes the captured Discharge[T] exactly once, then reclaims stable
+backing; IntoInner transfers the payload without invoking that policy.
+
+Construction uses the following canonical outcomes (designed contracts;
+implementation and source-free evidence are tracked separately):
+
+```buk
+export union LockCreateError { Allocation(AllocError), Native(i32) }
+export struct MutexStartFailure[T] { T Value; LockCreateError Error; }
+export union MutexCreate[T]
+{
+    Created(Mutex[T]),
+    NotCreated(MutexStartFailure[T]),
+}
+export struct RwLockStartFailure[T] { T Value; LockCreateError Error; }
+export union RwLockCreate[T]
+{
+    Created(RwLock[T]),
+    NotCreated(RwLockStartFailure[T]),
+}
+```
+
+Mutex.Create and RwLock.Create take T, `using Discharge[T] payloadDischarge`,
+and `in: Allocator storage`, returning their respective construction outcome.
+Once.Create takes the same policy/storage without an initial T and returns
+`Once[T] fails LockCreateError`. Construction rejection returns the original T
+without discharging it and destroys every partial native/backing allocation.
+Stable owner and native user-memory backing use the selected allocator; OS
+kernel resource acquisition is an explicit native operation, not permission
+for malloc/HeapAlloc fallback. Captured provider lifetime/crossing contributes
+to the lock contract.
+
+Acquisition and callback APIs use Look self. Protected mutation is authenticated
+inside the lock, not exclusive borrowing of the shared lock owner. Captured
+no-op eligibility follows the stable-slot rule in [ownership](../language/ownership.md):
+an initial capture-free callable does not prove future replacements harmless.
+Once captures policy before initialization, including failed attempts/retries.
 
 Paved APIs are callback-scoped:
 
@@ -28,9 +64,9 @@ lock.WithWrite(|change State state| Update(change state));
 The declaration-shaped callback parameter is scoped and nonescaping by default;
 its `[nonblocking]` ceiling also requires Direct execution. Success, typed
 failure, and controlled exit release normally; typed failure does not poison.
-Panic during exclusive
-mutation runs the guard's static release cleanup and poisons before the
-containment outcome is published. Read-only RwLock Panic does not poison solely
+Panic during exclusive mutation sets poison while exclusive ownership is held,
+then runs the guard's static release/unlock cleanup, then publishes the
+containment outcome. Read-only RwLock Panic does not poison solely
 for observation. Trap is fatal to its declared domain and has no release or
 in-process recovery promise.
 
@@ -70,10 +106,13 @@ analysis needs them. Definite self-recursion, proven cycles, potential dynamic
 cycles, and unknown cases are distinct. Generalized LockSet/rank syntax remains
 demand-gated.
 
-`Once[T]` is synchronized one-time initialization. Successful initialization
-publishes to readers; typed initializer failure leaves it uninitialized for
-retry; recursion panics. MutCell and CacheCell remain separate single-context
-primitives.
+`Once[T]` is synchronized one-time initialization. Only successful initialization
+publishes Ready(T) to readers; partial T is never published. Typed initializer
+failure or controlled Panic restores Empty and clears initializer identity before
+unlock, permitting retry. Release invokes the captured Discharge exactly once
+for Ready(T), zero times for Empty, including failed or retried attempts.
+Recursion panics; Trap makes no recovery promise. MutCell and CacheCell remain
+separate single-context primitives.
 
 ## Atomics
 
@@ -117,16 +156,13 @@ ordering; LLVM cannot infer synchronization from names or erase it.
 
 Tests cover forgotten/live guards, backed view escape, await liveness,
 reentrancy, typed failure, Panic poison/repair, read/write poison distinction,
-direct and recursive lock cycles, Once retry/recursion, every invalid atomic
+direct and recursive lock cycles, Once typed-failure/Panic retry, empty cleanup
+and recursion, every invalid atomic
 order/strength pair, lock-free fallback, raw-pointer rejection, volatile
 confusion, and target LLVM mapping.
 
-Shared ownership composes explicitly with synchronization:
-
-```buk
-use shared = Shared.Create(
-    Mutex.Create(State { ... }),
-    in: System,
-);
-use other = shared.Retain();
-```
+Shared ownership composes explicitly with synchronization. First match the
+MutexCreate outcome: transfer the Created lock into Shared.Create, or handle
+NotCreated with its returned payload. Do not wrap the construction outcome
+itself as though it were a successfully acquired lock. Shared.Retain creates
+another owner only when the application requires shared identity.

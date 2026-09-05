@@ -243,6 +243,26 @@ producer authentication. A new compiler process therefore cannot trust arbitrary
 filesystem bundles from an unrelated process without an admitted authority or
 local source reverification.
 
+The ratified distribution target replaces ephemeral-only producer signing
+with persisted explicit public-key pins at this same ProjectionTrust boundary.
+Pins are scoped to the expected package/producer identity and kept outside
+artifacts and repository source. Signing keys remain protected producer-side
+host/account state, never artifact payload. Reuse the current RSA-SHA256
+PKCS#1 signature verification; the package transport inventory authenticates
+existing semantic/native content identities, not a second trust system.
+An embedded key or lockfile hash cannot grant trust. The lock binds the expected
+signer fingerprint; local policy must independently admit it. Unknown or removed
+authority fails closed on a fresh build. Producer authentication grants neither
+RawFfi nor native/compile-time execution authority. No online registry or
+certificate service is required.
+
+Acceptance requires producer process exit, unavailable producer source and a
+fresh consumer process with explicit public-key admission, compiling a generic,
+borrowing and native consumer offline through the locked route. Clean-machine
+evidence supplies the declared SDK/native inputs. Same-process source deletion
+is insufficient. Process-local runtime/FFI grants remain nonexportable;
+persistent producer pins do not turn them into transferable authority.
+
 Language semantics, bundle manifest/container, type encoding, relation/access
 summary, generic IR, compile-time executable IR, tooling, target/ABI overlay, and
 native closure have independent versions. Serialization is deterministic and

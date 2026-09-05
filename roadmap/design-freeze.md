@@ -4,6 +4,14 @@ Buk's foundational language, compiler architecture, package-interface
 protocol, ownership/resource model, execution model, initial contiguous-storage
 model, and implementation dependency plan are design-frozen for implementation.
 
+The project owner ratified [D01–D12](buk-long-term-design-improvements-plan.md)
+on 2026-09-05. Their canonical topic owners now include the product objective,
+captured lock policy, timeout results, library artifact/trust contract, compiler
+service/work bounds and product qualification. The restricted-if experiment is
+accepted with its readability gate; it is not yet admitted source syntax.
+The [roadmap](roadmap.md) owns the reconciled compiler-first execution order.
+No implementation/evidence state advances merely because design is ratified.
+
 The frozen doctrine is: Look/Change/Take and visible call-site `change`/`take`;
 inferred local borrowing normalized at public boundaries into a finite relation
 algebra; relation polymorphism for generic lending without user lifetime

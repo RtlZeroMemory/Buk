@@ -182,30 +182,18 @@ correctness bug. Repair must clear poison only on successful repair. Typed
 failure and Panic leave the mutex poisoned; the lock is still released by
 ordinary controlled cleanup.
 
-Canonical shape:
+Internal protected-state fragment after authenticated acquisition; access and
+queued waiting belong to the synchronization/runtime owners:
 
 ```buk
-export func Repair[R,E](
-    change self,
-    func repair(change T): R fails E [nonblocking],
-): R fails E
-{
-    while !self.Value.Native.TryLock()
-    {
-        await SuspendExecutionOnce(0);
-    }
-
-    defer { self.Value.Native.Unlock(); }
-
-    self.Value.Poisoned = true;
-    let result = repair(change self.Value.Value);
-    self.Value.Poisoned = false;
-    return result;
-}
+state.Poisoned = true;
+let result = repair(change state.Value);
+state.Poisoned = false;
+return result;
 ```
 
-No execution marker is needed: the body proves that this implementation is
-Suspending. No `attempt`/`try` is needed: ordinary typed failure exits before
+This fragment makes no acquisition or execution-mode claim. No `attempt`/`try`
+is needed: ordinary typed failure exits before
 `Poisoned = false`, which is exactly the Repair contract.
 
 `WithLock` is different. Typed callback failure must *not* poison, while Panic

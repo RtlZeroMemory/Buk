@@ -4,6 +4,59 @@ This document owns vertical implementation order. The design state of every
 capability is recorded separately in [project state](../status/project-state.json): a
 later milestone means designed and reserved, not absent or rejected.
 
+## Current execution order — ratified 2026-09-05
+
+The [product improvement plan](buk-long-term-design-improvements-plan.md) is
+ratified. Its sprints are thematic work groups; this section owns priority and
+dependencies. The historical phases below retain their evidence and accepted
+scope. The [executor goal](autonomous-product-execution-goal.md) implements one
+coherent slice, obtains independent adversarial reviews, validates, publishes,
+then selects the next eligible slice. It is not one giant unpublished rewrite.
+
+`ADV-CONC-003-S5` remains the last entered checkpoint. `CORE-EXPR-001` is the
+mandatory next compiler prerequisite, selected in project-state.nextGoal.
+On starting it, the executor updates activeGoal/profile atomically and clears
+the nextGoal fields; it does not mark the interrupted runtime work complete.
+
+| Priority | Deliverable and meaningful boundary | Depends on / reason for this order | Existing plan work |
+| --- | --- | --- | --- |
+| 0 | Harness and truthful baseline: exact builds, executed tests, reviewed receipts, safe per-slice publication; preserve current checkpoint and reproduce audit seeds | Before relying on any new evidence. The ratification/harness handoff supplies this gate; verify its receipt, do not repeat completed work. | 0.1–0.4 and harness hardening |
+| 1 | **CORE-EXPR-001:** source-order values and controlled exits, including AddReserved Panic | Existing source subset; correct shared lowering before building more semantics on it. Reproduce the sequencing hypothesis before rewriting. | 1.1–1.2; small zero-repeat/disposition neighbors |
+| 2 | Ordinary operators in separate complete slices: signed-width negation; not/and/or with is dominance; nominal Eq/Ord | Priority 1 control/cleanup invariant. Syntax→binding→HIR/MIR→native→source-free per operator family. Named/computed extents await the one evaluator. | 1.3 |
+| 3 | Resource/partial-construction closure and bounded layout/emission | Correct exits; preserve rejected owners, resource prefixes and zero-sized logical places before new containers/runtime reuse them. | 1.4–1.5 |
+| 4 | Stable public contracts, source identities and root-cause diagnostics; safe single-file repairs and real test/tool adapters | Correct accepted semantics. Fix the shared facts and snapshot boundaries before optimizing reuse or adding client features. | 3.1–3.3, 3.5 |
+| 5 | Request accounting/budgets, cancellation, retained generations and measured incremental improvements | Priority 4 identity/failure boundary. Baselines precede frozen budgets; budgets precede optimization. Hostile decode/emission limits remain obligations of each earlier touched boundary too. | 5.1–5.4 |
+| 6 | Native path owner/view, short IO/direct output, Copy lazy materialization, then resource/lending materialization; simplify Rift/Weave | Priorities 2–5 as each task needs. Real sequential workloads expose compiler/Std defects without scheduler complexity. | 2.1–2.5 |
+| 7 | Source-free library transport/trust/import and upgrade | Priorities 4–5 plus admitted native/projection dependencies. **May run before or interleave with 6 and 8**; no artificial dependency on unfinished runtime breadth. | 6.1–6.4 |
+| 8 | Resume native Thread/synchronization obligations; storage/discharge/Look access, poison/Once; then complete runtime containment, Channel/waiters and Beacon | Priorities 1–5 and relevant IO from 6. Existing accepted Thread evidence is reused, not reimplemented. Finish pending obligations in the concurrency inventory. | 4.1–4.5 and advanced-concurrency completion plan |
+| 9 | Restricted-if readability experiment, then source admission only if successful | Real value-selection sites from 6 and existing join semantics. Missing human evidence blocks this experiment, not unrelated work. | 3.4 |
+| 10 | One ordinary const evaluator (including named/computed array extents), eligible From derive, typed serialization, remaining typed meta/Smart FFI | Existing Phase-8 meta order after concurrency, bounded work and source-free contracts. First evaluator slice is reusable by arrays; no parallel mini-evaluator. | 7.1–7.3 |
+| 11 | Remaining accepted open/generative, temporal/globalization, SIMD, parallel and LTO/PGO breadth | Existing semantic dependencies and a named product workload; one complete useful slice at a time. | 7.4 and historical Phase-8 sequence |
+| 12 | Independent product/human/AI qualification and release exercise | Begin corpus construction when required tools exist; compare only admitted surfaces. Missing participants/model access remains explicit; never fabricate evidence. | 8.1–8.5 |
+
+Choose the earliest unfinished eligible slice. A confirmed blocker permits
+another independent eligible slice, with the blocked obligation retained.
+Priorities define default order, not permission to violate a listed dependency.
+Native Linux repair is required before claiming that target or closing the
+advanced-concurrency gate; historical partial results are not a support claim.
+
+### Compiler rewrite boundaries
+
+Rewrite only a shared path whose contract fails or whose measured cost breaks
+its budget. Start with expression sequencing and cleanup in MirCore, then
+operator binding/HIR facts, projection/inference identities, diagnostic/service
+transactions, and query work/lifetimes. Backend consumes verified order, exits,
+layout and runtime plans; it never rediscovers semantics from names or shapes.
+Follow every caller and sibling producer/consumer before changing representation.
+Replace the owner atomically and remove the displaced path and its tests/shims.
+Keep the existing assemblies and phase-typed IR. File size alone does not justify
+a parser/binder/MIR/backend restart, a file-splitting project or a second cache.
+
+Acceptance combines independently specified values/event traces, hostile
+verifiers, source-free contracts and focused target execution. Differential
+parity alone can preserve the same bug twice. Each slice publishes its bounded
+evidence; later work never waits for one final megaslice commit.
+
 ## Phase 0 — design freeze
 
 Freeze callable and pattern grammar, Panic continuation, StorageReclaim,
@@ -19,9 +72,9 @@ The post-Phase-5 normal-source amendment is additionally design-cemented in
 semantic power while replacing allocator-specific lexical `using` with a
 StorageDestination parameter role, adding finite common relation presentations,
 sealed exact Iterator conformance inference, principal local generic application
-inference, and an explicit Normal-Buk/AI canonical source doctrine. The active
-Phase-5 implementation is not interrupted; the amendment is implemented by the
-mandatory Phase 5R gate below.
+inference, and an explicit Normal-Buk/AI canonical source doctrine. Phase 5 and
+the mandatory Phase 5R gate below are completed historical checkpoints; the
+current execution order above governs new work.
 
 ## Phase 1 — native spine
 

@@ -6,6 +6,12 @@ telemetry, and clean/warm equivalence.
 PublicContractIdentity covers canonical public semantics in .bki and controls
 dependent binding/projection fan-out.
 
+Principal local inference remains the default. Deliberate public ceilings pin
+intentional guarantees, not every inferred fact. Preserved normalized contracts
+preserve PublicContractHash; actual widening appears in API diff. Unrelated
+conformances cannot perturb a principal solution. Implementation, generic,
+const-executable and codegen consumers still invalidate on their own edges.
+
 `PublicContractHash` is its stable cache-boundary form. Snapshot-local
 PublicContractIdentity, TypeId, BodyId, ConformanceId, and other dense handles
 are never serialized as reusable identity. Stable `PackageKey`, `ModulePathKey`,
@@ -83,6 +89,12 @@ Metrics include clean/warm no-op, body/public edit, .bki fan-out, per-query
 invalidation/recompute/cutoff, project load, editor p50/p95, instances,
 MIR/LLVM bytes, codegen hits, retained generations, and rebuild causes.
 Thresholds require a corpus, environment, and noise model.
+
+Preserve the unoptimized baseline and freeze corpus/hardware/noise and release
+budgets before candidate optimization or measurement. Measure private/public/
+docs edits, p50/p95, cancellation and retained generations. Investigate failed
+budgets rather than moving thresholds after seeing results; ordinary unit
+tests do not assert fragile wall-clock performance.
 
 Persistent caching is a later delivery stage, not current readiness. Before it
 is admitted it must bind all inputs through stable cache keys, hostile-decode

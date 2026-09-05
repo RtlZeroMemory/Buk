@@ -264,6 +264,13 @@ multi-payload cases do not invent conversions. Generic cases generate only when
 ordinary normalized constraints make the direct conformance coherent and
 projectable.
 
+From observes its source under the current passing contract. Generated case
+construction therefore passes ordinary ownership checking; it never silently
+takes, clones or changes parameter authority. Unsupported non-Copy/resource
+payloads diagnose at the case and source type. Deliver From as the first useful
+derive after the existing evaluator, semantic-view and generated-admission
+prerequisites; provider expressions and package-wide expansion are not required.
+
 The derive does not alter Buk's failure-conversion law: only one visible direct
 `From[Source]` edge may participate in implicit typed-failure propagation. No
 conversion chaining, argument/assignment conversion, or Iterator error magic is

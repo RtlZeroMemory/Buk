@@ -4,7 +4,8 @@ This document owns source evolution, public contract stability, open and
 closed sums, .bki change classification, and design closure.
 
 Public API includes visibility, type identity, fields/defaults, conformances, public
-typed metadata, `using` parameter requirements, logical native requirements, failure,
+typed metadata, `using` requirements, the StorageDestination parameter role,
+logical native requirements, failure,
 effects, allocation, StorageReclaim, boundary relations, execution ceilings,
 crossing, fallible Take dispositions, ownership, representation,
 safety, and sum openness. .bki is the materialized comparison authority.
@@ -23,6 +24,14 @@ consume that companion, but does not become a semantic API break when the
 function's published contract and any generated public semantics remain equal.
 Executable content identity, public semantic contract identity, runtime body
 implementation identity, and codegen identity remain distinct.
+
+Body-inferred public contracts are public API. Equal normalized public facts
+preserve PublicContractHash; changed inferred guarantees appear in API diff
+with their originating operation. Deliberate ceilings may pin guarantees but
+are not mandatory annotation stacks. Principal local inference cannot change
+because unrelated declarations or conformances were added. Exported failure
+types retain their existing explicit-boundary rule; this does not introduce
+implementation-inferred public failure identity.
 
 Enums and unions are closed by default. External matches may be exhaustive;
 adding, removing, or changing a case is breaking.

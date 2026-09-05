@@ -43,9 +43,10 @@ Native Spine begins with one host target and the real source-to-object path.
 The query engine, diagnostics, HIR/MIR verification, ABI planning, and LLVM
 admission are active from that first slice, although the executor may be
 serial/in-memory and Instantiated/Specialized may initially be identity-like.
-This is delivery staging, not an implementation claim: MetaExecutable import,
-HKT/constructor specialization, advanced runtime/concurrency, persistent cache,
-and Smart FFI wrapper automation remain designed later capabilities.
+Current owner status is in the architecture ledger: HKT, sealed specialization
+and Raw FFI have actual owners; broader runtime/concurrency remains incomplete.
+MetaExecutable import, persistent cache and Smart FFI wrapper automation remain
+later capabilities. This pipeline is not a universal implementation claim.
 
 Production has one source/package loader, lexer/parser, semantic context and
 binder, HIR lowerer, MIR schema, borrow solver, projector, query executor,
@@ -71,14 +72,14 @@ The physical assemblies remain deliberately collapsed to `Buk.Base`,
 `Buk.SourceSyntax`, `Buk.Project`, `Buk.Semantics`, `Buk.Mir`, `Buk.Codegen`,
 `Buk.Backend.Llvm`, and `Buk.Compiler`. Query, HIR, Analysis, Projection,
 ABI, Diagnostics, services, and CLI remain distinct logical modules and owners
-inside those assemblies. Meta and FFI are planned logical owners until their
-phases implement them. A measured dependency or deployment boundary,
+inside those assemblies. FFI is actual; Meta remains planned.
+A measured dependency or deployment boundary,
 not a planned feature name, justifies a later physical split.
 
 Base is lowest. SourceSyntax depends only on Base. Project depends on
 SourceSyntax; Semantics owns Query plus binding, HIR, analysis, projection, and
-diagnostics over Project/SourceSyntax. Planned meta/FFI semantic contracts will
-join that assembly without being claimed as current modules. Mir
+diagnostics and actual FFI over Project/SourceSyntax. Planned meta contracts
+join that assembly only with their first admitted implementation. Mir
 owns CFG and lowering. Codegen consumes verified MIR/analysis and owns ABI and
 layout plans. Backend.Llvm depends on Codegen. Compiler assembles services and
 terminal CLI/LSP adapters.

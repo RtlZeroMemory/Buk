@@ -1,4 +1,11 @@
-# /goal ADV-CONC-002 — Production completion, compiler de-shimming, packaging, and advanced concurrency closure
+# Advanced-concurrency completion inventory — ADV-CONC-003 continuation
+
+**Scheduling update, 2026-09-05:** this file retains unfinished acceptance and
+historical checkpoints. The [roadmap](roadmap.md) now owns execution order and
+the [autonomous executor goal](autonomous-product-execution-goal.md) owns the
+per-slice implement/review/validate/commit/push loop. CORE-EXPR-001 precedes
+resuming runtime breadth. Do not replay completed checkpoints or wait to
+publish until this whole inventory is complete.
 
 > **Current repair checkpoint (`ADV-CONC-003-R1`)**: Slices 0-4 are sealed by a
 > verified backend-independent runtime/async plan, authenticated async companion
@@ -12,15 +19,10 @@
 **Implementation checkpoint**: `f7a3b4318a21e1be41df91a30e6fe4d3f7cd3954`
 **Checkpoint commit**: `Checkpoint ADV-CONC-001 production foundation work`
 
-Start from current published `origin/main`. Its only expected successor to the
-implementation checkpoint is the commit adding this handoff goal and updating
-the active-goal pointer.
-
-This is one long-running vertical continuation goal. It supersedes the execution
-instructions of `ADV-CONC-001` without narrowing any of that goal's unfinished
-acceptance. Continue autonomously through implementation, adversarial review,
-repair, validation, commit, and publication. Do not stop between internal
-slices for confirmation.
+Start from the actual current main/checkpoint and verify its evidence. The
+recorded implementation checkpoint is historical, not a required checkout or
+reset target. All unfinished ADV-CONC-001/002/003 acceptance survives the new
+schedule; each new slice uses the current executor publication loop.
 
 ## Mission
 
@@ -105,8 +107,10 @@ Read before editing:
 
 Use `pwsh ./tools/buk.ps1 ...` as the sole build/test/package/validation entry
 point. Preserve the one-writer and one-owner laws. Use focused S0/S1 checks
-while editing. Run exactly one final S3 only after all tracked content is
-settled and reviewed.
+while editing. Each publication slice runs one selected S3 after its tracked
+content is settled and reviewed. References below to the final whole-inventory
+S3 mean the advanced-concurrency closure gate; they do not defer intermediate
+reviewed commits/pushes or override the current roadmap's prerequisite order.
 
 ## Captured checkpoint state
 

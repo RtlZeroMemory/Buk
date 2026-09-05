@@ -14,17 +14,20 @@ must also read [arrays](language/arrays.md); do not reconstruct old Ktulu
 `Array[T,N]` semantics or invent a compatibility type.
 
 The final post-Phase-5 normal-source target is cemented in
-[Normal-Source Ergonomics](language/source-ergonomics.md), with execution order
-in [the ergonomics reconciliation gate](roadmap/ergonomics-reconciliation.md)
-and coding-agent guidance in [AI.md](AI.md).
+[Normal-Source Ergonomics](language/source-ergonomics.md). Its historical closure
+is recorded in [the ergonomics reconciliation gate](roadmap/ergonomics-reconciliation.md);
+the roadmap owns current execution order and [AI.md](AI.md) owns coding guidance.
 
-**Active Phase-5 rule:** while STD-001 remains open, do not partially implement
-or start emitting the post-reconciliation syntax. Finish Phase 5 against its
-admitted compiler surface and use Rift as evidence. After Phase 5 closes, the
-next mandatory implementation goal is Phase 5R; Phase 6 may not start until its
-receipt exists.
+Phase 5/5R are closed checkpoints. Follow current capability evidence and the
+ratified [compiler-first order](roadmap/roadmap.md), with rationale in
+[the product plan](roadmap/buk-long-term-design-improvements-plan.md).
+The [autonomous executor goal](roadmap/autonomous-product-execution-goal.md)
+is a series of bounded slices, each reviewed, validated, committed and pushed
+before selecting the next. CORE-EXPR-001 is scheduled next; runtime obligations
+remain incomplete. The restricted-if candidate retains its human evidence gate.
 
-- Treat `/goal` as bounded scope and preserve the frozen design.
+- Bound each implementation slice and preserve the ratified design. A long-running
+  `/goal` continues across published slices without routine confirmation pauses.
 - Follow one-owner greenfield law. Delete replacements; never retain
   Legacy/Old/New/V2/Compat paths or alternate parser, binder, HIR, MIR,
   backend, or package routes.
@@ -64,7 +67,9 @@ receipt exists.
   review using the checklist in the code standard. Avoidable ceremony is a
   confirmed finding, not a stylistic preference.
 - `origin/main` is the bootstrap publication boundary. Broad work uses one
-  writer and read-only reviewers, then exactly one S3 root validation.
+  writer and at least three independent read-only subagent reviewers, then
+  exactly one S3 per settled slice. Use the harness identity/review/receipt and
+  publish routes; do not hand-author successful receipts or skip failed tests.
 - Reconcile machine truth only from real implementation and evidence. Deferred
   design remains accepted, and implementation inconvenience never reopens the
   freeze.

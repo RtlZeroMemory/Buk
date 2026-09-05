@@ -213,6 +213,15 @@ SendUntil returns the message in its DeadlineElapsed variant; WithLockUntil,
 ReceiveUntil, AcquireUntil, and WaitUntil likewise accept only their owning
 Runtime[C]'s Deadline[C]. Timeout remains typed policy data, never cancellation.
 
+The shared result is `DeadlineOutcome[T] { Completed(T), DeadlineElapsed }`.
+WithLockUntil returns `DeadlineOutcome[R] fails E`; ReceiveUntil returns
+`DeadlineOutcome[Option[T]] fails ReceiveError`; AcquireUntil returns
+`DeadlineOutcome[Permit[C]]`; WaitUntil returns `DeadlineOutcome[Unit]`.
+SendUntil returns `SendUntil[T] { Sent, DeadlineElapsed(T) } fails SendError[T]`
+because deadline expiry before commit must return T. Deadline failure wrappers
+are not alternate APIs. Untimed operations and split-phase
+`Operation[Result[Option[T],ReceiveError]]` retain their separate meaning.
+
 ```buk
 match sender.TrySend(take message)
 {
@@ -230,12 +239,20 @@ Std.Runtime.Mutex[T,C] is a MoveOnly/MustDrop payload owner. Local construction
 does not require T: Send; crossing derives conditionally from payload/runtime
 facts. It has explicit Create, poison-tagged IntoInner, Release, and
 successful-only Repair.
+Create takes T, `using Runtime[C] runtime`, `using Discharge[T] payloadDischarge`
+and `in: Allocator storage`, returning RuntimeMutexCreate[T,C]. Created owns
+Mutex[T,C]; NotCreated owns RuntimeMutexStartFailure[T] with Value:T and
+Error:Std.Sync.LockCreateError. It shares the stable backing, rejected ownership
+and captured-policy law of [synchronization](synchronization.md). IntoInner
+returns Std.Sync.InnerState[T]. These are target contracts, not current support
+claims.
 Waiting may suspend, but its acquired callback is signature-level scoped
 nonblocking, Direct, nonescaping, and cannot await. Cancellation is observed
 before acquisition or after the critical section. If acquisition wins the
 cancellation race, the runtime releases or enters the callback according to the
 terminal state; no lock/waiter remains abandoned. Typed failure does not poison;
-Panic during exclusive mutation poisons after controlled guard release. Trap
+Panic during exclusive mutation sets poison while exclusive ownership is held,
+then releases/unlocks, then publishes containment. Trap
 makes no in-process recovery promise. Blocking Std.Sync locks are owned by
 [synchronization](synchronization.md) and never selected ambiently.
 
@@ -263,6 +280,19 @@ await Process();
 Semaphore[C].Create states initial/maximum capacity; Acquire is untimed and
 AcquireUntil accepts only Deadline[C]. ManualResetSignal[C].Create states its
 initial set state and Wait/WaitUntil share that same domain.
+
+Both constructors name `in: Allocator storage` for stable owner/waiter backing.
+Semaphore.Create fails SyncError with cases ZeroMaximum, InitialAboveMaximum,
+Allocation(AllocError), and Native(i32); Native reports only an actual failed
+native initialization. ManualResetSignal.Create fails AllocError. Runtime[C]
+does not provide an ambient allocator.
+
+An unavailable permit, full/empty channel or unset signal remains pending
+across arbitrarily many logical scheduler turns with a fixed admitted waiter/
+frame bound. Recursive retries, accumulated continuations and native worker
+blocking do not implement suspension. Cancel request retains all backing until
+terminal drain; uninterruptible external activity remains an owned obligation.
+Select may reveal a winner while DrainSet still retains a nonterminal loser.
 
 NoSend means a value cannot relocate to another execution context; it does not
 by itself imply native-thread affinity. ThreadLocal means actual OS-thread

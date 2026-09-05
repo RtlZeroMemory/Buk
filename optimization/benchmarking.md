@@ -29,6 +29,34 @@ Candidate/baseline comparisons bind exact identities and a noise policy. The
 first implementation may publish a baseline. A faster median does not excuse
 correctness, tail, allocation, size, or high-percentile regressions.
 
+Freeze corpus/hardware/noise and release budgets from a preserved unoptimized
+baseline before optimizing or measuring a candidate. Keep negative results.
+
+## Native-tool productivity qualification
+
+Initially use 24 public tasks and at least 12 held-out variants spanning
+parsing, native IO, transforms, failure/borrow repair, bounded concurrency and
+dependency evolution. Independently author reference behavior and hidden tests.
+Pin model/tool versions, task mix and budgets before runs; compare competent
+maintained Rust references under equal safety/resource/quality constraints.
+
+For each task freeze a common wall-clock budget B. Success scores time through
+independent acceptance, including review/correction. Every failed, abandoned,
+disqualified or timed-out trial scores B as a penalty, never completion. Use
+equal total weight per task and matched trial counts. Report human and agent
+cohorts separately, success fractions, paired task differences, successful times
+and uncertainty clustered by task/participant. Never discard failed trials.
+
+The target is at least 20% lower median capped completion score with no lower
+success or worse reviewed safety/quality. Uncertain evidence supports no
+superiority claim. Begin with a counterbalanced human pilot of at least 12
+engineers stratified by experience, and at least three available models with
+three independent trials per task/language. Separate first-use and learned-use.
+Enlarge studies when uncertainty requires it; pilot size is not a statistical
+guarantee. Record repairs, human correction, unnecessary ownership machinery,
+unsafe/capability changes and runtime/build regressions. Tokens/cost are
+operational data. Repeat after material product changes.
+
 Profilers, traces, flame graphs, remarks, and disassembly are used only for a
 named question. Claims are limited to measured workload, environment,
 configuration, and uncertainty.

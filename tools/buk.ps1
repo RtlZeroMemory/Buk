@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('doctor', 'truth', 'restore', 'format', 'build', 'test', 'linux-test', 'resolve', 'package', 'ffi-authorize', 'concurrency-map', 'check', 'validate')]
+    [ValidateSet('doctor', 'truth', 'restore', 'format', 'build', 'test', 'linux-test', 'resolve', 'package', 'ffi-authorize', 'concurrency-map', 'check', 'validate', 'identity', 'status', 'diff', 'harness-test', 'publish')]
     [string] $Command,
 
     [switch] $Check,
@@ -17,6 +17,12 @@ param(
 
     [string] $Output,
 
+    [string] $ReviewReport,
+
+    [string] $Receipt,
+
+    [string] $Message,
+
     [ValidateSet('S0', 'S1')]
     [string] $Stage,
 
@@ -26,6 +32,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $script:RepositoryRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'harness-state.ps1')
 $script:CanonicalStates = @(
     'designed-foundation-required',
     'designed-implement-later',
@@ -85,6 +92,8 @@ function Get-LinkerCommand {
 }
 
 function Invoke-BukCompiler([string[]] $Arguments) {
+    Ensure-ReleaseBuild
+    Add-HarnessCommand 'bukc' $Arguments
     $runtime = if ($IsWindows) { 'win-x64' } else { 'linux-x64' }
     $name = if ($IsWindows) { 'bukc.exe' } else { 'bukc' }
     $compiler = Join-Path $script:RepositoryRoot "src/Buk.Compiler/bin/Release/net10.0/$runtime/$name"
@@ -330,15 +339,21 @@ function Test-StaleContracts {
 }
 
 function Get-ProspectiveTrackedFiles {
-    $output = & git -C $script:RepositoryRoot ls-files --cached --others --exclude-standard
-    if ($LASTEXITCODE -ne 0) { throw 'git ls-files failed' }
-    return @($output | Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $script:RepositoryRoot $_)) } | Sort-Object -Unique)
+    $output = Invoke-HarnessGit @('ls-files', '-z', '--cached', '--others', '--exclude-standard')
+    $paths = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($path in $output.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)) {
+        # Deletions are bound by the prospective Git tree, not phantom bytes.
+        if (Test-Path -LiteralPath (Join-Path $script:RepositoryRoot $path)) { [void] $paths.Add($path) }
+    }
+    return @($paths)
 }
 
 function Get-TrackedContentDigest([string[]] $Paths = (Get-ProspectiveTrackedFiles)) {
     $hash = [Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA256)
     try {
-        foreach ($relative in @($Paths | Sort-Object -Unique)) {
+        $orderedPaths = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($relative in $Paths) { [void] $orderedPaths.Add($relative) }
+        foreach ($relative in $orderedPaths) {
             $normalized = $relative.Replace('\', '/')
             $pathBytes = [Text.Encoding]::UTF8.GetBytes($normalized + "`0")
             $hash.AppendData($pathBytes)
@@ -373,7 +388,7 @@ function New-SelfTestRoot {
 
 function Remove-GeneratedDirectory([string] $Path, [string] $AllowedParent, [string] $NamePattern) {
     $resolved = [IO.Path]::GetFullPath($Path)
-    $allowedPrefix = [IO.Path]::GetFullPath($AllowedParent).TrimEnd('\') + '\'
+    $allowedPrefix = [IO.Path]::GetFullPath($AllowedParent).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     if (-not $resolved.StartsWith($allowedPrefix, [StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($resolved) -notlike $NamePattern) {
         throw "unsafe generated-directory cleanup target '$resolved'"
     }
@@ -438,6 +453,7 @@ function Test-Harness {
     finally {
         Remove-GeneratedDirectory $digestTestDirectory (Join-Path $script:RepositoryRoot '.buk') 'selftest'
     }
+    Test-HarnessState
     Write-Host 'PASS harness-self-test'
 }
 
@@ -451,7 +467,7 @@ function Invoke-Doctor {
 function Invoke-Truth {
     $errors = Get-TruthErrors
     if ($errors.Count -gt 0) { throw ($errors -join [Environment]::NewLine) }
-    Write-Host 'PASS repository-truth'
+    Write-Host 'PASS repository-truth structure (implementation/test sufficiency requires review and executed evidence)'
 }
 
 function Invoke-DiffCheck {
@@ -466,27 +482,44 @@ function Invoke-WorkspaceCommand([string] $Operation, [switch] $VerifyFormat, [s
     $workspace = Assert-ImplementationWorkspace
     switch ($Operation) {
         'format' {
+            Add-HarnessCommand 'dotnet' @('tool', 'restore')
             & dotnet tool restore *> $null
             if ($LASTEXITCODE -ne 0) { throw 'dotnet tool restore failed' }
             foreach ($relative in @('src', 'tests/Buk.Tests')) {
                 $arguments = @('tool', 'run', 'fantomas', '--', (Join-Path $script:RepositoryRoot $relative))
                 if ($VerifyFormat) { $arguments += '--check' }
+                Add-HarnessCommand 'dotnet' $arguments
                 & dotnet @arguments
                 if ($LASTEXITCODE -ne 0) { throw "Fantomas failed for '$relative'" }
             }
         }
         'restore' {
+            Add-HarnessCommand 'dotnet' @('tool', 'restore')
             & dotnet tool restore
             if ($LASTEXITCODE -ne 0) { throw 'dotnet tool restore failed' }
             $arguments = @('restore', $workspace)
             if ($LockedRestore) { $arguments += '--locked-mode' }
+            Add-HarnessCommand 'dotnet' $arguments
             & dotnet @arguments
         }
-        'build' { & dotnet build $workspace --configuration Release --no-restore }
+        'build' { Invoke-VerifiedReleaseBuild $workspace }
         'test' {
-            $arguments = @('test', $workspace, '--configuration', 'Release', '--no-build')
+            Ensure-ReleaseBuild
+            $resultDirectory = Join-Path $script:RepositoryRoot ('.buk/test-results/' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $resultDirectory | Out-Null
+            $arguments = @('test', $workspace, '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $resultDirectory)
             if ($TestFilter) { $arguments += @('--filter', $TestFilter) }
+            Add-HarnessCommand 'dotnet' $arguments
             & dotnet @arguments
+            if ($LASTEXITCODE -ne 0) { throw 'dotnet test failed' }
+            $result = Read-TestEvidence $resultDirectory $TestFilter
+            $script:TestEvidence.Add($result)
+            if ($Output) {
+                $result.toolchain = Get-ToolchainReceipt
+                $result.toolchainIdentity = Get-JsonIdentity $result.toolchain
+                Write-HarnessJson $Output $result
+            }
+            Write-Host "PASS test-evidence: $($result.executed) executed, $($result.passed) passed, $($result.skipped) skipped"
         }
     }
     if ($LASTEXITCODE -ne 0) { throw "dotnet $Operation failed" }
@@ -613,21 +646,20 @@ function Invoke-TestCategory([string] $Category) {
 }
 
 function Invoke-NativeRun {
-    $bukc = Join-Path $script:RepositoryRoot 'src/Buk.Compiler/bin/Release/net10.0/win-x64/bukc.exe'
-    if (-not (Test-Path -LiteralPath $bukc)) { throw "release bukc does not exist: $bukc" }
+    Ensure-ReleaseBuild
     $manifest = Join-Path $script:RepositoryRoot 'tests/fixtures/native-spine/basic/buk.toml'
     $output = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot '.buk/native-spine'))
-    $allowed = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot '.buk')).TrimEnd('\') + '\'
+    $allowed = [IO.Path]::GetFullPath((Join-Path $script:RepositoryRoot '.buk')).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     if (-not $output.StartsWith($allowed, [StringComparison]::OrdinalIgnoreCase)) { throw "native output escaped .buk: $output" }
     if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output -Recurse -Force }
     New-Item -ItemType Directory -Path $output | Out-Null
 
-    & $bukc build $manifest --out $output
-    if ($LASTEXITCODE -ne 0) { throw "bukc build failed with exit $LASTEXITCODE" }
-    $object = Join-Path $output 'native-spine-basic.obj'
-    $executable = Join-Path $output 'native-spine-basic.exe'
+    Invoke-BukCompiler @('build', $manifest, '--out', $output)
+    $object = Join-Path $output $(if ($IsWindows) { 'native-spine-basic.obj' } else { 'native-spine-basic.o' })
+    $executable = Join-Path $output $(if ($IsWindows) { 'native-spine-basic.exe' } else { 'native-spine-basic' })
     if (-not (Test-Path -LiteralPath $object)) { throw 'native object was not emitted' }
     if (-not (Test-Path -LiteralPath $executable)) { throw 'native executable was not linked' }
+    Add-HarnessCommand $executable @()
     & $executable
     $exitCode = $LASTEXITCODE
     if ($exitCode -ne 42) { throw "generated Buk executable exited $exitCode, expected 42" }
@@ -640,26 +672,37 @@ function Invoke-LinuxTest([string] $TestFilter) {
 
     $image = 'buk-linux-x64'
     $dockerfile = Join-Path $script:RepositoryRoot 'tools/docker/linux-x64.Dockerfile'
+    Add-HarnessCommand 'docker' @('build', '--tag', $image, '--file', $dockerfile, $script:RepositoryRoot)
     & docker build --tag $image --file $dockerfile $script:RepositoryRoot
     if ($LASTEXITCODE -ne 0) { throw "linux image build failed with exit $LASTEXITCODE" }
+    $imageIdentity = (& docker image inspect --format '{{.Id}}' $image | Select-Object -First 1)
+    if ($LASTEXITCODE -ne 0 -or $imageIdentity -notmatch '^sha256:[0-9a-f]{64}$') { throw 'Linux image identity was not resolved' }
 
     $mount = "$($script:RepositoryRoot):/workspace"
     $authorityPackages = @('Buk.Std.Kernel', 'Buk.Std.Memory', 'Buk.Std.Runtime', 'Buk.Std.Sync', 'Buk.Std.Sys.Scheduling', 'Buk.Std.Sys.Sync.Mutex', 'Buk.Std.Sys.Sync.RwLock', 'Buk.Std.Sys.Threading', 'Buk.Std.Sys.Time')
-    $common = @('run', '--rm', '--env', 'DOTNET_CLI_HOME=/tmp/dotnet', '--env', 'BUK_AUTHORITY_SIGNING_KEY=buk-linux-test-authority-v1', '--volume', 'buk-nuget:/tmp/dotnet/.nuget/packages', '--volume', $mount, '--workdir', '/workspace', $image, 'pwsh', './tools/buk.ps1')
+    $common = @('run', '--rm', '--env', 'DOTNET_CLI_HOME=/tmp/dotnet', '--env', 'BUK_AUTHORITY_SIGNING_KEY=buk-linux-test-authority-v1', '--volume', 'buk-nuget:/tmp/dotnet/.nuget/packages', '--volume', $mount, '--workdir', '/workspace', $imageIdentity, 'pwsh', './tools/buk.ps1')
 
     try {
         foreach ($operation in @('restore', 'build')) {
+            Add-HarnessCommand 'docker' (@($common) + @($operation))
             & docker @common $operation
             if ($LASTEXITCODE -ne 0) { throw "linux $operation failed with exit $LASTEXITCODE" }
         }
 
+        Add-HarnessCommand 'docker' (@($common) + @('ffi-authorize', '-Manifest', 'lib/Std.Runtime/buk.toml', '-Package', ($authorityPackages -join ',')))
         & docker @common 'ffi-authorize' '-Manifest' 'lib/Std.Runtime/buk.toml' '-Package' ($authorityPackages -join ',')
         if ($LASTEXITCODE -ne 0) { throw "linux authority grant failed with exit $LASTEXITCODE" }
 
-        $arguments = @($common) + @('test')
+        $linuxEvidence = '.buk/test-results/linux-' + [guid]::NewGuid().ToString('N') + '.json'
+        $arguments = @($common) + @('test', '-Output', $linuxEvidence)
         if ($TestFilter) { $arguments += @('-Filter', $TestFilter) }
+        Add-HarnessCommand 'docker' $arguments
         & docker @arguments
         if ($LASTEXITCODE -ne 0) { throw "linux tests failed with exit $LASTEXITCODE" }
+        $linuxResult = Read-Json (Join-Path $script:RepositoryRoot $linuxEvidence)
+        if ($linuxResult.executed -le 0 -or $linuxResult.passed -ne $linuxResult.executed) { throw 'Linux test evidence is missing executed passing tests' }
+        $linuxResult | Add-Member -NotePropertyName imageIdentity -NotePropertyValue $imageIdentity
+        $script:TestEvidence.Add($linuxResult)
     }
     finally {
         Invoke-BukCompiler (@('authority', 'grant', 'lib/Std.Runtime/buk.toml') + $authorityPackages)
@@ -692,8 +735,8 @@ function Invoke-Step([string] $Step) {
 function Get-ToolchainReceipt {
     $linker = Get-LinkerCommand
     $linkerVersion = if ($linker) { (& $linker.Source (Get-LinkerVersionArgument $linker.Name) 2>$null | Select-Object -First 1) } else { $null }
-    $kitRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/Lib'
-    $kernel32 = if (Test-Path -LiteralPath $kitRoot) {
+    $kitRoot = if ($IsWindows -and ${env:ProgramFiles(x86)}) { Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/Lib' } else { $null }
+    $kernel32 = if ($kitRoot -and (Test-Path -LiteralPath $kitRoot)) {
         Get-ChildItem -LiteralPath $kitRoot -Directory |
             Sort-Object Name -Descending |
             ForEach-Object { Join-Path $_.FullName 'um/x64/kernel32.lib' } |
@@ -701,6 +744,8 @@ function Get-ToolchainReceipt {
             Select-Object -First 1
     } else { $null }
     return [ordered]@{
+        os = [Runtime.InteropServices.RuntimeInformation]::OSDescription
+        architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
         pwsh = $PSVersionTable.PSVersion.ToString()
         dotnet = (& dotnet --version | Select-Object -First 1)
         git = (& git --version | Select-Object -First 1)
@@ -716,31 +761,55 @@ function Invoke-Profile([string] $Name, [switch] $EmitReceipt) {
     if ($null -eq $profileData) { throw "unknown validation profile '$Name'" }
     if ($profileData.implemented -ne $true) { throw "NOT IMPLEMENTED: validation profile '$Name' is not runnable until its production workspace exists." }
 
-    $settledDigest = Get-TrackedContentDigest
+    $identity = Get-HarnessIdentity
+    $startedUtc = [DateTimeOffset]::UtcNow.ToString('O')
+    $toolchain = Get-ToolchainReceipt
+    $toolchainIdentity = Get-JsonIdentity $toolchain
+    $profileIdentity = Get-JsonIdentity $profileData
+    $review = if ($EmitReceipt) { Read-ReviewEvidence $ReviewReport $Name $identity } else { $null }
     $results = [System.Collections.Generic.List[object]]::new()
     foreach ($step in @($profileData.rootSteps)) {
+        $commandStart = $script:HarnessCommands.Count
+        $testStart = $script:TestEvidence.Count
+        $stepStart = [DateTimeOffset]::UtcNow.ToString('O')
         Invoke-Step $step
-        $results.Add([ordered]@{ step = $step; result = 'passed' })
+        $results.Add([ordered]@{
+            step = $step; result = 'passed'; startedUtc = $stepStart
+            completedUtc = [DateTimeOffset]::UtcNow.ToString('O')
+            commands = @($script:HarnessCommands | Select-Object -Skip $commandStart)
+            tests = @($script:TestEvidence | Select-Object -Skip $testStart)
+        })
     }
     if ($EmitReceipt) {
-        $digest = Get-TrackedContentDigest
-        if ($digest -ne $settledDigest) { throw "tracked content changed during validation: $settledDigest -> $digest" }
+        Assert-ReceiptTestEvidence $results
+        Assert-TruthEvidence $identity $review $results
+        Assert-SameIdentity $identity (Get-HarnessIdentity)
+        Assert-ReviewFiles $review
+        if ($toolchainIdentity -ne (Get-JsonIdentity (Get-ToolchainReceipt))) { throw 'toolchain changed during validation' }
+        $digest = $identity.trackedContentDigest
         $receiptDirectory = Join-Path $script:RepositoryRoot ".buk/receipts/$Name"
         New-Item -ItemType Directory -Force -Path $receiptDirectory | Out-Null
         $receipt = [ordered]@{
-            schemaVersion = $profiles.receiptSchemaVersion
+            schemaVersion = 'buk.validation-receipt.v2'
+            result = 'passed'
             profile = $Name
+            profileIdentity = $profileIdentity
             trackedContentDigest = $digest
-            baseIdentity = (& git -C $script:RepositoryRoot rev-parse HEAD).Trim()
-            toolchain = Get-ToolchainReceipt
+            treeIdentity = $identity.treeIdentity
+            baseIdentity = $identity.baseIdentity
+            review = $review
+            toolchain = $toolchain
+            toolchainIdentity = $toolchainIdentity
             platform = [ordered]@{ os = [Runtime.InteropServices.RuntimeInformation]::OSDescription; architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() }
             executedStepIds = @($profileData.rootSteps)
-            triggeredConditionalLanes = @($profileData.conditionalLanes)
+            configuredConditionalLanes = @($profileData.conditionalLanes)
+            executedConditionalEvidence = @($results | Where-Object { $_.step -in @('native-run', 'dogfood', 'linux-native') })
             results = @($results)
+            startedUtc = $startedUtc
             timestampUtc = [DateTimeOffset]::UtcNow.ToString('O')
         }
-        $receiptPath = Join-Path $receiptDirectory "$digest.json"
-        $receipt | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $receiptPath -Encoding utf8NoBOM
+        $receiptPath = Join-Path $receiptDirectory "$($identity.baseIdentity)-$digest.json"
+        Write-HarnessJson $receiptPath $receipt
         Write-Host "RECEIPT $receiptPath"
     }
 }
@@ -749,6 +818,15 @@ try {
     Set-Location $script:RepositoryRoot
     switch ($Command) {
         'doctor' { Invoke-Doctor }
+        'identity' {
+            $identity = Get-HarnessIdentity
+            $identity.paths = @((Invoke-HarnessGit @('diff', '--name-only', '-z', $identity.baseIdentity, $identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
+            $identity | ConvertTo-Json -Depth 8
+        }
+        'status' { Write-Output (Invoke-HarnessGit @('status', '--short', '--branch')) }
+        'diff' { Write-Output (Invoke-HarnessGit @('diff', 'HEAD', (Get-ProspectiveTree), '--')) }
+        'harness-test' { Test-Harness }
+        'publish' { Invoke-ReviewedPublish $Receipt $Message }
         'truth' { Invoke-Truth }
         'restore' { Invoke-WorkspaceCommand restore -LockedRestore:$Locked }
         'format' { Invoke-WorkspaceCommand format -VerifyFormat:$Check }

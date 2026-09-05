@@ -13,6 +13,14 @@ These are states of one schema. MIR has functions, locals, single-assignment
 temporaries, places, basic blocks, and one terminator per block. LLVM owns
 general SSA optimization.
 
+Expression lowering preserves source-order evaluation and value snapshots
+across later operands that create checked/failure/Panic control flow. A delayed
+effectful value cannot be emitted after a subsequent operand merely because
+it is represented as a MirValue. The shared lowering owner materializes the
+necessary ordered values and verifies their edge/disposition facts. Arrays,
+tuples, products and calls use this same invariant; the backend cannot repair
+order or choose Panic versus Trap from a method name.
+
 SemanticGeneric retains resolved generic operations, typed success/failure/
 Panic continuations, logical use obligations, ownership/loans/provenance,
 StorageReclaim plans, allocator/storage identity and CapturedCapabilityRef

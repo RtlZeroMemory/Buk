@@ -9,6 +9,13 @@ Buk is a human-first, algebraic, statically typed native systems language. It
 is brace-based, semicolon-terminated, nominal by default, compiled through
 LLVM, and has no garbage collector or managed runtime.
 
+The initial product focus is native infrastructure and data-processing tools.
+The governing design objective is minimum total reasoning burden for the
+capability a program requires: writing, reading, diagnosing, verifying,
+operating, and changing it. Preserve explicit authority and predictable costs;
+source length alone is not a quality measure. Broader accepted capabilities
+remain available in their dependency order.
+
 Safe Buk guarantees:
 
 - explicit ownership transfer and mutation authority;
@@ -26,7 +33,7 @@ The canonical declaration shape is:
 
     export func Parse(
         StringView input,
-        Arena storage,
+        in: Allocator storage,
     ): Ast fails ParseError
     {
         ...
@@ -64,8 +71,9 @@ consumed, or bound with use.
 Storage policy is explicit at ownership boundaries, lexical within them, and
 captured by allocating owners. Compiler-owned StorageReclaim automatically
 reclaims final backing and is distinct from MustDrop and meaningful fallible
-finalization. New owned materialization uses in:; output into existing caller
-storage uses into:. There is no global allocator.
+finalization. New owned materialization selects `in:`. Existing owners/views
+receive ordinary Change authority; `into:` applies when the API declares a
+caller-owned storage destination. There is no global allocator.
 
 Native fixed arrays use `[T; N]`, with exact compile-time length and inline
 storage. `SmallList[T,N]` is inline bounded runtime-count storage with no spill;

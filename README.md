@@ -4,21 +4,24 @@ Buk is a modern native systems programming language with human-first syntax,
 algebraic control, explicit ownership/storage/cost, colorless execution,
 projection-first contracts, and LLVM code generation.
 
-This directory is the normative design-frozen, pre-implementation corpus for
-the language, F# compiler, Std/runtime, optimizer, tests, tooling, engineering
-workflow, and delivery order. Design completeness does not claim implementation
-or validation. There are no intentionally unresolved admitted-language questions;
+This repository contains the normative design, F# compiler, Std/runtime, native
+tests, dogfood and tooling. The implementation is in Phase 8;
+[project state](status/project-state.json) and capability ledgers distinguish
+implemented/validated surfaces from accepted future work. Design completeness
+does not claim implementation or validation. The admitted design is frozen;
 bounded lexical scratch is frozen as `scratch CAP { ... }` and native fixed
 arrays are frozen as `[T; N]`. Deferred advanced capabilities remain accepted
 and architecture-reserved.
 
-A post-Phase-5 normal-source amendment is design-cemented in
-[Normal-Source Ergonomics](language/source-ergonomics.md). It preserves Buk's
-semantic power while reducing ordinary source ceremony. The active Phase-5 goal
-continues on its admitted implementation surface; the amendment is implemented
-only by the mandatory
-[Phase 5R ergonomics reconciliation gate](roadmap/ergonomics-reconciliation.md)
-before Async Core may begin. Coding-agent target doctrine is in [AI.md](AI.md).
+The Phase 5R [normal-source target](language/source-ergonomics.md) is validated;
+[AI.md](AI.md) gives coding-agent guidance. The ratified
+[product improvement plan](roadmap/buk-long-term-design-improvements-plan.md)
+targets native tools and data processing with minimum total reasoning burden.
+The [roadmap](roadmap/roadmap.md) owns implementation order, beginning with
+expression evaluation/controlled-exit correctness before further runtime breadth.
+The [autonomous executor goal](roadmap/autonomous-product-execution-goal.md) is
+saved for the owner to start; it implements, reviews, validates and publishes
+one coherent slice at a time.
 
 ## Core promises
 

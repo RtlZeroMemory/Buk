@@ -55,17 +55,94 @@ stale-contract checks. This makes the canonical Buk-source policy links part of
 the validated tracked identity while leaving semantic ergonomics to the
 required adversarial review rather than a brittle token linter.
 
-The ignored JSON receipt binds the settled tracked-content digest, base commit,
-SDK/toolchain, profile, commands, platform, conditional evidence, timestamps,
-and results. Foundation truth settles before S3 and is checked unchanged after;
-only ignored receipt bytes are currently outside the digest. A future profile
-may permit an exact truth-output set only after declaring and implementing that
-digest rule; it may not broadly exclude compiler/test inputs.
+The ignored v2 JSON receipt binds prospective raw content, base commit, Git tree
+(including modes/deletions), toolchain/platform, exact profile, executed steps,
+command arguments, fresh TRX counts/report hashes, review hashes and timestamps.
+Truth settles before S3 and is checked unchanged afterward. Unignored additions
+are inputs; generated ignored files are outside that set and relevant artifacts
+have their own hashes. Configured conditional lanes do not prove execution.
+Linux execution uses an immutable container image and records its toolchain.
+Historical v1 receipts remain historical evidence and cannot authorize v2
+publication. Test reports are rechecked before receipt issuance and publication.
 
 A green receipt is reusable only while tracked content, toolchain, platform
 requirements, profile definition, and relevant external inputs are unchanged.
-Docs-only edits do not invalidate unrelated native evidence unless they change
-executable inputs or validation policy.
+The conservative build stamp hashes the full prospective input set, Release
+outputs and toolchain. Changed inputs, missing/changed outputs or failed builds
+invalidate it. Every stamp-producing build establishes current locked restore
+and forces a Release rebuild; `test` and compiler/native execution first verify
+that stamp. File existence/timestamps alone cannot authorize reuse. Narrowing
+build inputs later requires measured cost and equally strong dependency proof.
+
+Every test invocation gets a unique results directory. Missing/malformed TRX,
+zero execution, all-skipped filters, failed/incomplete runs or disagreement
+between counters and individual outcomes fails the invocation. Compile-only
+acceptance cannot replace execution. Never relabel a failure as success from
+exit code alone.
+
+## Settled review and publication
+
+Copy `identity` values into the review attestation after actual reviews settle.
+This is a schema example; replace placeholders with real evidence:
+
+```json
+{
+  "schemaVersion": "buk.review.v1",
+  "goal": "CORE-EXPR-001",
+  "profile": "semantic-panic-trap",
+  "baseIdentity": "<baseIdentity>",
+  "trackedContentDigest": "<trackedContentDigest>",
+  "treeIdentity": "<treeIdentity>",
+  "paths": ["<every path emitted by identity>"],
+  "unresolvedConfirmedFindings": [],
+  "reviews": [
+    {"reviewer": "<actual agent A>", "lenses": ["correctness"], "verdict": "clear", "report": ".buk/reviews/<slice>/correctness.md"},
+    {"reviewer": "<actual agent B>", "lenses": ["architecture"], "verdict": "clear", "report": ".buk/reviews/<slice>/architecture.md"},
+    {"reviewer": "<actual agent C>", "lenses": ["buk-source-ergonomics", "harness"], "verdict": "clear", "report": ".buk/reviews/<slice>/product.md"}
+  ]
+}
+```
+
+Use only lenses actually reviewed. Correctness/architecture are required;
+source/API and harness paths trigger their additional lenses. At least three
+distinct subagents and nonempty reports are required. All confirmed findings
+must be fixed or explicitly rejected with evidence through targeted rereview.
+Any content/base/tree or review-file change invalidates settlement; refresh the
+affected review before a new terminal run.
+
+Exactly one S3 means one terminal run per settled candidate, not one attempt
+regardless of failure. A failed S3 emits no passing receipt. Fix the cause,
+review the changed candidate, then run its S3. Do not repeat unchanged successful
+towers or proceed to push after failure.
+
+`publish` requires exact successful profile steps, intact executed test evidence,
+unchanged toolchain/reviews/content/tree, ordinary index tracking (no
+assume-unchanged/skip-worktree), and no unfinished Git operation. It supports
+local main at the receipt base, or the exact single-child commit previously
+created from that receipt for retry. It requires one identical origin fetch/push
+URL; aliases and multiple destinations must be reconciled explicitly rather than
+assuming they identify one repository. It checks the remote base, staged and
+committed tree, pushes the verified immutable commit without force, then checks
+the remote tip. A failed push preserves that commit.
+
+`truth` checks structure and consistency; an evidence string alone proves no
+test ran. The harness compares the two capability ledgers and project feature
+states with the base commit. Every new implemented/validated state or evidence
+ID requires one `evidenceClaims` entry in the review attestation:
+
+```json
+{"path": "status/language-capabilities.json", "id": "lang.panic-trap", "claim": "evidence:COREEXPR001.reservation-panic", "tests": ["<exact passing TRX testName>"]}
+```
+
+Put entries in an `evidenceClaims` array beside `reviews`; omit it only when
+there are no new claims. State claims use `state:implemented` or
+`state:validated`; project feature IDs use their feature keys. Each named test
+must pass in that selected S3, and the receipt retains its TRX evidence. Reviewers
+still check meaning, native execution versus compilation, target breadth, owner
+changes and claims in prose: matching a test name cannot establish those facts.
+Unchanged historical evidence is not re-certified by a docs/harness receipt.
+The protocol assumes trusted repository tools and honest reports; it cannot
+cryptographically prove independent judgment.
 
 After two similar failures, stop repetition, classify the stage, trace
 producer/consumer typed facts, change hypothesis or invoke bounded read-only

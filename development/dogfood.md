@@ -12,6 +12,19 @@ user should not need.
 
 ## Flagship sequence
 
+The ratified first product domain is native infrastructure/data processing.
+Rift proves sequential paths, IO, deterministic output and useful memory bounds.
+Beacon proves bounded concurrent manifests with configurable capacity/workers,
+cancellation and file cleanup. Remove Weave's phantom abstractions or redundant
+Shared/Weak claims from application code when no real requirement needs them;
+retain their semantic evidence as focused compiler fixtures. Product source
+must not be required to demonstrate every advanced capability.
+
+Qualification follows [benchmarking](../optimization/benchmarking.md). A 9/10
+aspiration is not a capability state; independent behavior/review and usable
+distribution are required. Follow the current [roadmap](../roadmap/roadmap.md)
+for execution rather than restarting historical flagships below.
+
 **Rift is Buk's Phase 5 flagship dogfood application.** It is rebuilt from
 scratch in Buk as a deterministic file/directory comparison CLI. Any previous
 Rift implementation, behavior contract, or corpus may be consulted only as a

@@ -33,8 +33,11 @@ the same normalized head are an error.
 
 The manifest owns package name/version, roots, target kind, entry source,
 features, dependencies, workspace membership, profile, target policy, and
-permitted native dependencies. Paths cannot escape the package root. Package
-dependencies form a DAG.
+permitted native dependencies. Package-owned source, native, meta and declared
+distribution inputs cannot escape their selected package root. A source
+dependency path resolves relative to its declaring manifest and may identify a
+sibling package (for example `../model`); that package has its own confinement
+root. Package dependencies form a DAG.
 
 ```toml
 [package]
@@ -158,7 +161,9 @@ fields reject.
 | package.root | relative directory, default `src` |
 | package.entry | required relative `.buk` path for executable |
 | source.targets.triple.path | optional exact-target `.buk` source; every selected target must have one when present |
-| dependencies.name | root-confined relative `path` and optional exact SemVer `version` assertion |
+| dependencies.name | exactly one manifest-relative source `path` (sibling package roots allowed) or package-root-confined `artifact` ZIP, plus optional exact SemVer `version` assertion |
+| package.files | exact root-confined declared file paths, default `[]`; no globs or links |
+| package.license_files | exact root-confined license file paths, default `[]`; no globs or links |
 | workspace.members | stable-ordered root-confined path patterns |
 | features | named booleans, false unless selected |
 | target/profile | named policy selected by build request |
@@ -251,11 +256,57 @@ An ordinary `bukc build` also refreshes the lock after resolution;
 deterministic JSON lock records package versions, manifest/source hashes,
 dependency identities, target, profile, and toolchain identity.
 
-`bukc package <buk.toml> --out <archive.zip>` builds an executable product and
-writes a reproducible ZIP containing `buk.toml`, `buk.lock`, the executable, and
-its verified packaged runtime payloads. Compiler intermediates (`.o`, `.obj`,
-and `.bki`) are excluded. Library products are not deployable application
-packages.
+`bukc package <buk.toml> --out <archive.zip>` uses the existing packaging writer
+and canonical resolver. Executable products contain `buk.toml`, `buk.lock`,
+the executable, verified runtime payloads and declared/license files; their
+compiler intermediates (`.o`, `.obj`, `.bki`) are excluded. Source-free library
+products are a distinct product kind through this same route, with the required
+interface and native companions included. This is a ratified artifact contract;
+implementation and fresh-process evidence remain incomplete until delivered.
+
+```toml
+[dependencies]
+codec = { artifact = "vendor/codec.zip", version = "1.2.3" }
+
+[package]
+files = ["data/schema.json"]
+license_files = ["LICENSE"]
+```
+
+Artifact and source path dependencies share package identity, coherence,
+resolution, DAG and authority rules. Missing source in a selected source-free
+artifact is expected, not a reason to search for source or bypass admission.
+The consumer lock binds the exact archive content hash and expected signer,
+package, version, target, cohort and resolution identities. Locked/offline
+consumption never discovers ambient dependencies or silently changes identity.
+
+A library artifact is a deterministic ZIP for one selected target. Its one
+canonical signed UTF-8 `buk.artifact.json` inventory binds format/schema,
+library kind, existing package identity/name/version, target/cohort,
+PublicContractHash, exact resolution identity, signer fingerprint and sorted
+entries `{ path, role, byteLength, sha256 }`. Entries contain buk.toml/buk.lock,
+the logical .bki bundle and needed generic/target/native companions, selected
+native link/runtime payloads and explicit files/licenses. Compile-time
+executables enter only when their capability is implemented and requested.
+No caches, signing secret, undeclared source or host-absolute path is included.
+
+The inventory signature covers all its fields except the signature itself,
+using the existing projection signing/cohort/trust boundary. The inventory
+does not list/hash itself; the consumer lock hashes the final ZIP separately,
+avoiding a self-reference. Exact declared files are included once and their
+roles authenticated. The inventory transports existing identities; it is not
+another package manifest, resolver or authority grant.
+
+Before loading or executing imported content, reject missing/extra entries,
+duplicate normalized names, absolute/parent traversal, separator/case/prefix
+collisions, symlinks/reparse entries, length/hash mismatches, decompression
+budget exhaustion, incompatible target/cohort/key and missing closure members.
+Validate the complete inventory before atomic publication/extraction into
+owned storage. Interrupted output preserves the previous valid artifact.
+Native identities, loader pairings, link order and SDK requirements retain
+their existing verification, including when exact external SDK inputs must be
+supplied separately. Artifact trust follows
+[projection](../compiler/projection-interface.md), never an embedded key alone.
 
 The prelude is intentionally small: foundational identities such as Unit,
 Never, Option, Result, Span, ByteSpan, and StringView. It provides no ambient

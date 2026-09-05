@@ -60,3 +60,22 @@ questions. If deletion changes only spelling length, reject/delete it unless
 measured ergonomics justify sugar. Goals reuse existing parser, semantic, IR,
 query, projection, evaluator, relation, and backend owners and include the stale
 owner/search deletion proof; they do not create a second minimality process.
+
+## Sustained execution
+
+An explicitly authorized long-running `/goal` may contain many bounded vertical
+slices. Each slice keeps the fields and binary acceptance above, at least three
+independent read-only reviewers, one selected terminal S3 and one verified
+commit/push. The outer goal continues immediately with the earliest eligible
+roadmap obligation. It does not become one unpublished megaslice or stop for
+routine permission after each commit. The
+[saved product executor goal](../roadmap/autonomous-product-execution-goal.md)
+is the concrete entry point; the roadmap owns priority, canonical design owners
+own semantics, and workflow/validation own publication mechanics.
+
+Acceptance distinguishes implemented, executed, target-supported and product
+qualified. A blocked human experiment or external dependency retains its exact
+obligation while independent eligible work continues. Stop the outer goal only
+when its objective is met, the user stops it, or no authorized unblocked work
+remains. Preserve checkpoints across compaction; never manufacture evidence to
+turn a budget or platform stop into completion.

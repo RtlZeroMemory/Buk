@@ -7,6 +7,10 @@ production owner.
 Buk files use .buk. Blocks use braces and statements end with semicolons.
 General block-tail returns do not exist; a narrow expression body is allowed.
 
+Current `if` is statement control; `match` produces values. The ratified
+[conditional-expression experiment](control-patterns.md#restricted-conditional-expression-experiment)
+does not admit new syntax before its evidence gate.
+
     func Main(): i32
     {
         let answer = 42;
@@ -239,9 +243,9 @@ union LoadError
 
 func Load(Path path, in: Allocator storage): Config fails LoadError
 {
-    let bytes = File.ReadAll(path, in: storage)
+    let bytes = File.ReadAll(path.AsView())
         catch { error => fail .Read(error), };
-    return Config.Parse(bytes.AsSpan(), in: storage)
+    return Config.Parse(bytes.AsSpan())
         catch { error => fail .Parse(error), };
 }
 ```
@@ -295,10 +299,10 @@ export struct Parser
 ```buk
 export interface Functor
 {
-    func Map[A,B](Self[A] value, func(A): B map): Self[B];
+    func Map[A,B](Self[A] value, func map(A): B): Self[B];
 }
 
-func Transform[F[_], A, B](F[A] value, func(A): B map): F[B]
+func Transform[F[_], A, B](F[A] value, func map(A): B): F[B]
 requires F: Functor
 {
     return F.Map(value, map);
@@ -323,7 +327,7 @@ func ActiveIds(Span[User] users, in: Allocator storage): List[UserId]
     return users.Iter()
         .Filter(|user| user.Active)
         .Map(|user| user.Id)
-        .Collect[List[UserId]](in: storage);
+        .Collect();
 }
 ```
 
@@ -331,12 +335,9 @@ func ActiveIds(Span[User] users, in: Allocator storage): List[UserId]
 
 ```buk
 export meta func Json(
-    TypeView target,
+    DeriveInput input,
     JsonOptions options = JsonOptions {},
-): DeclSet
-{
-    return JsonDerive.Generate(target, options);
-}
+): Declarations;
 
 @derive(Eq, Hash, Json(options: JsonOptions { Rename: .SnakeCase }))
 export struct User
