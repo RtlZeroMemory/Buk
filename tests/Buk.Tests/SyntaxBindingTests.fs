@@ -62,6 +62,41 @@ type GenericCallbackContextTests() =
         | other -> failwithf "unexpected repeated callback admission: %A" other
 
 type SourceSyntaxTests() =
+    [<Theory;
+      InlineData("[copy view] || 42");
+      InlineData("[;] || 42");
+      InlineData("|view| 42");
+      InlineData("|;| 42");
+      InlineData("[change] || 42");
+      InlineData("|take| 42");
+      Trait("Category", "SourceSyntax")>]
+    member _.``malformed closure lists advance and recover the next declaration``(closure: string) =
+        let tree =
+            Helpers.parse ($"module Main; func Bad(): i32 {{ return {closure}; }} func Next(): i32 {{ return 42; }}")
+
+        Assert.InRange(tree.Diagnostics.Length, 1, 12)
+
+        Assert.Contains(
+            tree.Functions,
+            fun function' -> function'.Name |> Option.exists (fun name -> name.Text = "Next")
+        )
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``malformed closure list recovery remains cancellable``() =
+        let bad = String.replicate 128 "view "
+
+        let source =
+            Helpers.source ($"module Main; func Bad(): i32 {{ return [{bad}] || 42; }}")
+
+        let tree = Parser.parse source
+        Assert.InRange(tree.Diagnostics.Length, 1, 256)
+        use cancellation = new System.Threading.CancellationTokenSource()
+        cancellation.Cancel()
+
+        Assert.Throws<OperationCanceledException>(fun () ->
+            Parser.parseWithCancellation cancellation.Token source |> ignore)
+        |> ignore
+
     [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``closure syntax preserves omitted and pinned authority``() =
         let parse closure =

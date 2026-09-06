@@ -6334,7 +6334,9 @@ module Binding =
                                         captures
                                         |> List.forall (fun (_, capture) ->
                                             match capture.Kind with
-                                            | BoundPass(_, Take, true, _, passed) ->
+                                            | BoundPass(_, Take, retires, cleanup, passed) when
+                                                retires || (cleanup.IsNone && isCopy Set.empty passed.Type)
+                                                ->
                                                 crossingFacts passed.Type |> Set.contains SendRequired
                                             | _ -> false)
                                         ->
@@ -6370,7 +6372,9 @@ module Binding =
                                         captures
                                         |> List.exists (fun (_, capture) ->
                                             match capture.Kind with
-                                            | BoundPass(_, Take, true, _, passed) ->
+                                            | BoundPass(_, Take, retires, cleanup, passed) when
+                                                retires || (cleanup.IsNone && isCopy Set.empty passed.Type)
+                                                ->
                                                 crossingFacts passed.Type |> Set.contains SendRequired |> not
                                             | _ -> false)
                                         ->
@@ -6383,7 +6387,7 @@ module Binding =
                                                 "SEM227"
                                                 tree
                                                 range
-                                                "Thread.Spawn requires every capture to use take"
+                                                "Thread.Spawn requires owned Take or explicit Copy captures"
                                         )
                                     | _ -> invalidOp "Thread.Spawn did not bind closed work"))
                         | _ ->

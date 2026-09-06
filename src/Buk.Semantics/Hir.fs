@@ -8858,11 +8858,7 @@ module Hir =
                                     && contract.ResultType = resultType
                                     && contract.FailureType = Some(failureType |> Option.defaultValue builtins.Unit)
                                 | _ -> false))
-                        && (captures
-                            |> List.forall (fun (_, capture) ->
-                                match capture.Kind with
-                                | HirPass(_, Take, true, _, _) -> true
-                                | _ -> false))
+                        && closedThunkFields captures
                         && (Map.tryFind target callSignatures
                             |> Option.exists (fun (modes, types, result, failure) ->
                                 modes = List.replicate captures.Length Take
@@ -8875,7 +8871,12 @@ module Hir =
                             captures
                             |> List.mapi (fun index (_, capture) ->
                                 match capture.Kind with
-                                | HirPass(parameterIndex, Take, true, _, passed) when parameterIndex = index ->
+                                | HirPass(parameterIndex, Take, retires, cleanup, passed) when
+                                    parameterIndex = index
+                                    && passed.Type = capture.Type
+                                    && sendable Set.empty capture.Type
+                                    && (retires || (cleanup.IsNone && dispositionCopy Set.empty capture.Type))
+                                    ->
                                     verifyPassed Take capture.Type passed
                                 | _ -> Error "HIR078 invalid Thread.Spawn capture")
                             |> List.tryFind Result.isError

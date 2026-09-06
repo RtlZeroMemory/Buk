@@ -457,3 +457,12 @@ reviews cleared the candidate. Terminal S3 passed 1067 tests, zero skips,
 67 HIR / 93 MIR / 30 LLVM checks and native exit 42; its matching receipt
 published `c5b08419c8628fa2e27cafcbc25c3d6c5abb4587`. Work returns to the
 remaining closure freeze matrix; broader CORE-QUERY-001 stays scheduled.
+
+## Closure-list recovery progress
+
+Malformed capture/parameter names previously allowed expect to append diagnostics
+without advancing either closure-list loop. Both loops now use the existing
+position-progress guard, consuming one token only when that iteration made no
+progress. Closing delimiter/EOF checks and cancellation polling remain unchanged.
+Finite malformed-list recovery is tested separately from valid capture semantics;
+this is not complete parser capacity or interruption-latency acceptance.

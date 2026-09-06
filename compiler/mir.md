@@ -269,3 +269,11 @@ transfer. Repeated callable admission requires Copy proof; OwnedArray and Drain
 captures also authenticate positional/type/place metadata. Lowering materializes
 Copy callback values with the existing snapshot operation before repetition,
 including the final capture, so backend loops cannot reload the original binding.
+
+Retained Thread.Spawn independently checks Copy/retirement, cleanup, Send and
+capture field/index/type identity. The existing crossing analysis still demands
+backing/provenance evidence. Fallible Take disposition reconstruction recognizes
+authenticated direct cleanup calls on transferred use locals after primitive
+cleanup expansion, alongside registration/cancellation metadata. A surviving
+cleanup on one exit cannot excuse missing cleanup on another; ordinary ownership
+verification still checks every controlled exit.

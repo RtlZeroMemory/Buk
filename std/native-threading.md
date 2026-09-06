@@ -62,7 +62,8 @@ in the bounded outcome stream. It never silently drops secondary causes or
 pretends already-running native children were fail-fast cancelled. ScopedSpawn
 returns the not-started work on OS/capacity failure, preserving captures.
 
-Unscoped `Thread.Spawn` accepts only owned captures satisfying independent Send;
+Unscoped `Thread.Spawn` accepts owned Take captures or explicit proven-Copy
+snapshots, each satisfying independent Send. Copy does not detach borrowed backing;
 borrowed scope-only, NoSend, and ThreadLocal captures reject, but for distinct
 reasons: NoSend forbids relocation to another execution context, while
 ThreadLocal carries actual native OS-thread affinity. NoSend may survive local

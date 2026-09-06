@@ -6283,11 +6283,7 @@ module internal MirCore =
                                     && contract.ResultType = resultType
                                     && contract.FailureType = Some(failureType |> Option.defaultValue builtins.Unit)
                                 | _ -> false))
-                        && (captures
-                            |> List.forall (fun (_, capture) ->
-                                match capture.Kind with
-                                | MirPass(_, Take, true, _, _) -> true
-                                | _ -> false))
+                        && closedThunkFields captures
                         && (Map.tryFind target callableSignatures
                             |> Option.exists (fun (modes, types, result, failure) ->
                                 modes = List.replicate captures.Length Take
@@ -6300,7 +6296,12 @@ module internal MirCore =
                             captures
                             |> List.mapi (fun index (_, capture) ->
                                 match capture.Kind with
-                                | MirPass(parameterIndex, Take, true, _, passed) when parameterIndex = index ->
+                                | MirPass(parameterIndex, Take, retires, cleanup, passed) when
+                                    parameterIndex = index
+                                    && passed.Type = capture.Type
+                                    && sendable capture.Type
+                                    && (retires || (cleanup.IsNone && isCopy Set.empty capture.Type))
+                                    ->
                                     verify passed
                                 | _ -> Error "MIR078 invalid Thread.Spawn capture")
                             |> List.tryFind Result.isError
@@ -11395,6 +11396,15 @@ module internal MirCore =
                         block.Instructions
                         |> List.collect (function
                             | MirRegisterCleanup(_, cleanup) -> action cleanup |> Option.toList
+                            | MirEvaluate { Kind = MirCall(target,
+                                                           [ { Kind = MirPass(0,
+                                                                              Take,
+                                                                              true,
+                                                                              _,
+                                                                              { Kind = MirLoadLocal local }) } ]) } when
+                                directTakeDisposition target = Some(Discharged target)
+                                ->
+                                [ local, Discharged target ]
                             | MirSuspendPoint(_, _, _, _, cancellation, invokeCancellation) ->
                                 cancellation.Actions
                                 @ (invokeCancellation |> Option.toList |> List.collect _.Actions)

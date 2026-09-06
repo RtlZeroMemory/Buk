@@ -225,7 +225,7 @@ and the remaining freeze matrix stay open. Runtime, Once captured-discharge,
 fresh-process distribution and Linux obligations remain incomplete. Three independent reviews cleared the settled candidate. S3 passed 1065 tests,
 zero skips, 67 HIR / 93 MIR / 30 LLVM checks and native exit 42; its matching
 receipt published `1ef4e121d9e210374ae41e032e41e18c855ece6b`.
-## Generic scoped callback composition — current candidate
+## Generic scoped callback composition — published `5507937f`
 
 A generic function can accept `change T value` and `func action(change T): i32`,
 then immediately invoke a nested closure calling `action(change value)`. A caller
@@ -271,4 +271,67 @@ is same-process Windows evidence, not fresh-process distribution or non-Copy
 resource transfer. AwaitFor collector coverage has no dedicated native composition
 fixture. Retained Copy crossing, remaining explanation cases, the full closure
 freeze, runtime/Once, fresh-process source-free and Linux obligations remain open.
-Final settled independent review and terminal S3 are still required.
+Three independent reviews and targeted rereviews cleared the candidate. Terminal
+checks initially all passed, but receipt issuance rejected method-only theory
+names in review metadata. Exact parameterized TRX names were reviewed and the
+replacement S3 passed 1086 tests, zero skips, 71 HIR / 93 MIR / 30 LLVM checks
+and native exit 42. The matching receipt published
+`5507937f0c8e6ed2e7a4e7d4d5034408a2c37b65`.
+
+## Retained Thread Copy snapshots — current candidate
+
+Explicit `[copy seed]` can cross Thread.Spawn when the captured value independently
+proves Copy and Send. It normalizes to Take without retirement or cleanup transfer;
+no inferred Look/Change capture is promoted to satisfy retention. Existing Take
+captures and result/failure Send checks remain. HIR/MIR now authenticate actual
+capture fields, positional indices and nested/wrapper type equality at this route.
+The existing backend evaluates capture values before allocation/start and returns
+them in Work when start fails. No new capture kind, runtime or projection route exists.
+
+Windows native evidence distinguishes success/source availability from timing:
+the normal child reads its snapshot and the original remains usable after Join.
+Allocation/platform rejection tests mutate the original to 99 before invoking
+returned Work, which must retain 21; allocator/start/free counters and exact error
+variants remain checked. Mixed Take resource plus Copy cases observe one cleanup
+on direct success/failure, use-return/use-failure, and conditional Panic. Explicit
+capture lists are intentional because Copy pins the complete capture set.
+Borrowed Look/Change, non-Copy, NoSend and borrowed Span captures still reject.
+
+The Panic fixture exposed an independent Primitive MIR disposition mismatch:
+`use owned = take resource` had lowered to authenticated cleanup calls on owned,
+but disposition reconstruction searched only registration/cancellation actions.
+The existing cleanup-local lookup now recognizes those lowered calls as well.
+It does not replace per-exit ownership verification. A CodegenReady mutation
+removing Panic cleanup alone rejects MIR055 despite a surviving return cleanup;
+removing all cleanup calls rejects MIR057. The declared fallible contract is kept.
+
+A malformed negative fixture used reserved `view` as a capture name and exhausted
+memory in parser recovery. Both capture and parameter loops now use the existing
+position-progress guard; global expect/delimiter behavior is unchanged. Six small
+malformed lists recover the next function, and 128 repeated invalid keywords
+produce finite diagnostics. Pre-cancellation still throws; arrival during recovery
+and whole-parser work/latency bounds are not established. The valid borrowed Span
+negative is separate from this malformed-source regression.
+
+Focused evidence passed 18/18, zero skips, clean Release in
+`.buk/test-results/17b77089aacb45b082e26899b5b4d979`. The later independent HIR/MIR
+capture-mutation fact passed 1/1 in
+`.buk/test-results/bfd10147711c44baa334fff529f7e89a`, covering lost Copy/Send proof,
+field identity, index, payload type, attached cleanup and borrowed mode.
+Earlier failures remain evidence: initial SEM227 reproduction
+`eb2af7d477464fae9fddf0f168bc0828`; fixture MustDrop/Panic mistakes
+`6f9f4222499246e0a447505e6e869a54` and `b868af191869454e8b2c59ff3aef3fc3`;
+parser OOM plus Primitive MIR057 in `2a575166518944dbaf06f25ea7e1324a`;
+after parser repair 10/11 passed with the remaining disposition failure in
+`3c5e824b8f9a40108d9e48d76a37fe16`. The two cleanup-removal mutations first ran
+1/2 in `21638c02ac554a9c834bd2c4f9c48c98`: both rejected, but the all-removed
+case correctly returned MIR057 rather than the fixture's expected MIR055.
+The assertion now distinguishes them. Temporary debug output is removed.
+
+Broader affected validation passed 223 tests, zero skips, clean Release in
+`.buk/test-results/d043923fb3e74f4d8938e2ba8be5b24a`, including both corrected
+cleanup-removal assertions and the callable/concurrency/parser neighbors. Final
+independent review and terminal S3 remain required. This is bounded Thread.Spawn
+Windows acceptance; general retained/foreign
+callbacks, source-free retained generic capsules, the remaining closure explanation
+matrix, runtime/Once, fresh-process distribution and Linux remain unfinished.

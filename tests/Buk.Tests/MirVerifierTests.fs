@@ -7,6 +7,89 @@ open Buk.Semantics
 open Xunit
 
 type MirTests() =
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR"); Trait("Category", "Callable")>]
+    member _.``lowered fallible use requires cleanup on every controlled exit``(removeAll: bool) =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Work(take Resource resource, bool stop): i32 fails i32 { use owned = take resource; if stop { panic; } return 42; } export func Main(): i32 { use resource = Resource { Value: 1 }; return Work(take resource, false) catch { _ => 0, }; }"
+
+        let body = Pipeline.value ready
+
+        let resource =
+            body.Types
+            |> List.find (fun definition -> definition.Name = "Resource")
+            |> _.TypeId
+
+        let cleanup =
+            body.Functions
+            |> List.find (fun function' -> function'.IsCleanup && function'.OwnerTypeId = Some resource)
+            |> _.FunctionId
+
+        let work =
+            body.Functions
+            |> List.find (fun function' ->
+                function'.FailureType.IsSome
+                && function'.Parameters
+                   |> List.exists (fun parameter -> parameter.Mode = Take && parameter.Type = resource))
+
+        let parameter =
+            work.Parameters
+            |> List.find (fun parameter -> parameter.Mode = Take && parameter.Type = resource)
+            |> _.LocalId
+
+        let owned =
+            work.Blocks
+            |> List.collect _.Instructions
+            |> List.pick (function
+                | MirStoreLocal(local, { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) when
+                    source = parameter
+                    ->
+                    Some local
+                | _ -> None)
+
+        let mutable removed = 0
+
+        let rewrite (body: UncheckedMir) =
+            let functions =
+                body.Functions
+                |> List.map (fun function' ->
+                    if function'.FunctionId <> work.FunctionId then
+                        function'
+                    else
+                        let blocks =
+                            function'.Blocks
+                            |> List.map (fun block ->
+                                if not removeAll && block.Terminator <> Some MirPanic then
+                                    block
+                                else
+                                    let instructions =
+                                        block.Instructions
+                                        |> List.filter (function
+                                            | MirEvaluate { Kind = MirCall(target,
+                                                                           [ { Kind = MirPass(0,
+                                                                                              Take,
+                                                                                              true,
+                                                                                              _,
+                                                                                              { Kind = MirLoadLocal local }) } ]) } when
+                                                target = cleanup && local = owned
+                                                ->
+                                                removed <- removed + 1
+                                                false
+                                            | _ -> true)
+
+                                    { block with
+                                        Instructions = instructions })
+
+                        { function' with Blocks = blocks })
+
+            { body with Functions = functions }
+
+        match Pipeline.tryAdmitCodegenReadyUnchecked rewrite ready with
+        | Error message ->
+            Assert.Equal((if removeAll then 2 else 1), removed)
+            Assert.Contains((if removeAll then "MIR057" else "MIR055"), message)
+        | Ok _ -> failwith "missing lowered cleanup was admitted"
+
     [<Theory;
       InlineData("holder");
       InlineData("orphan");

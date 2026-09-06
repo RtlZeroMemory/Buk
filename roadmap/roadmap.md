@@ -160,9 +160,13 @@ reviews, 1065 tests, zero skips, the same verifier lanes and native exit 42.
 The observed 80-term binary closure stack failure was repaired and published as
 `c5b08419c8628fa2e27cafcbc25c3d6c5abb4587` with three independent reviews,
 1067 tests, zero skips, the same verifier lanes and native exit 42. General binder
-recursion and request accounting remain incomplete. CORE-CLOSURE-001 now addresses
-bounded generic scoped callback composition and principal contextual generic
-callback typing. Retained Copy crossing and the remaining freeze matrix stay open.
+recursion and request accounting remain incomplete. Generic scoped callback
+composition and principal contextual generic typing were published as
+`5507937f0c8e6ed2e7a4e7d4d5034408a2c37b65` with three independent reviews,
+1086 tests, zero skips, 71 HIR / 93 MIR / 30 LLVM checks and native exit 42.
+CORE-CLOSURE-001 now addresses explicit Copy snapshots at retained Thread.Spawn,
+including the reached parser-progress and lowered-cleanup disposition defects.
+The remaining explanation cases and full closure freeze matrix stay open.
 The const evaluator and runtime remain unfinished.
 
 | Priority | Lane and publishable boundaries | Prerequisites and acceptance owner |

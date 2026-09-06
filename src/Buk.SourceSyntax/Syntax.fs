@@ -1625,6 +1625,7 @@ module Parser =
                 let parameters = ResizeArray<ClosureParameterSyntax>()
 
                 while not (at Pipe) && not (at EndOfFile) do
+                    let before = position
                     let parameterStart = (current ()).Range.Start
 
                     let mode =
@@ -1645,6 +1646,9 @@ module Parser =
                               Range = rangeFrom parameterStart })
 
                     if at Comma then
+                        advance () |> ignore
+
+                    if position = before then
                         advance () |> ignore
 
                 expect "SYN176" Pipe "expected '|' after closure parameters" |> ignore
@@ -1729,6 +1733,7 @@ module Parser =
                     let captures = ResizeArray<ClosureCaptureSyntax>()
 
                     while not (at RightBracket) && not (at EndOfFile) do
+                        let before = position
                         let captureStart = (current ()).Range.Start
 
                         let mode =
@@ -1756,6 +1761,9 @@ module Parser =
                                   Range = rangeFrom captureStart })
 
                         if at Comma then
+                            advance () |> ignore
+
+                        if position = before then
                             advance () |> ignore
 
                     expect "SYN178" RightBracket "expected ']' after closure captures" |> ignore

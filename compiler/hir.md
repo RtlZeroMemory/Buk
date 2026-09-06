@@ -177,3 +177,8 @@ its role. Unrelated durable structures remain forbidden from containing scoped
 callables; capture fields, application mappings and result escapes are independently
 verified. Imported binding may consume the same collected template identities as
 provisional classification, but combined HIR reconstructs and verifies them again.
+
+Retained Thread.Spawn admits only retiring Take or nonretiring, cleanup-free
+proven Copy captures. Each independently proves Send. Field-owner/order, argument
+index, wrapper/payload type and target signature are authenticated; existing
+outcome and backing checks remain independent of Copy.

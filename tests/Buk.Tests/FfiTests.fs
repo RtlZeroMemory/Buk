@@ -1839,7 +1839,7 @@ root = "src"
             |> Helpers.get
 
         let source =
-            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(retained-callback-finish) export func Join(take self): ThreadOutcome[T,E]; } type ThreadWork[T,E] = scoped func take(): T fails E; @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E] { ThreadWork[T,E] Work; i32 Error; } @move_only @must_drop @no_suspend export union ThreadSpawn[T,E] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[T,E]), } export opaque Thread: i32 { @trusted(retained-callback-start) export func Spawn[T,E](func take work(): T fails E, in: Allocator storage): ThreadSpawn[T,E]; } struct ThreadPayload { i32 Value; } struct ThreadFailure { i32 Code; } func ThreadWork(): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: 7 }; } func Invoke(func take work(): ThreadPayload fails ThreadFailure): i32 fails ThreadFailure { return work().Value; } func Recover(take ThreadStartFailure[ThreadPayload,ThreadFailure] failure): i32 { return Invoke(take failure.Work) catch { _ => 0, }; } func ThreadExercise(in: Allocator storage): i32 fails ThreadFailure { return match Thread.Spawn(|| ThreadWork(), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, .Failed(error) => fail error, .Panicked(_) => 0, }, .NotStarted(failure) => Recover(take failure), }; } export func Main(): i32 { return 42; }"
+            "module Trusted.Thread; export union ThreadOutcome[T,E] { Completed(T), Failed(E), Panicked(i32), } export opaque ThreadHandle[T,E]: ThreadOutcome[T,E] { @trusted(retained-callback-finish) export func Join(take self): ThreadOutcome[T,E]; } type ThreadWork[T,E] = scoped func take(): T fails E; @move_only @must_drop @no_suspend export struct ThreadStartFailure[T,E] { ThreadWork[T,E] Work; i32 Error; } @move_only @must_drop @no_suspend export union ThreadSpawn[T,E] { Started(ThreadHandle[T,E]), NotStarted(ThreadStartFailure[T,E]), } export opaque Thread: i32 { @trusted(retained-callback-start) export func Spawn[T,E](func take work(): T fails E, in: Allocator storage): ThreadSpawn[T,E]; } struct Seed { i32 Value; } struct ThreadPayload { i32 Value; } struct ThreadFailure { i32 Code; } func ThreadWork(Seed seed): ThreadPayload fails ThreadFailure { fail ThreadFailure { Code: seed.Value }; } func Invoke(func take work(): ThreadPayload fails ThreadFailure): i32 fails ThreadFailure { return work().Value; } func Recover(take ThreadStartFailure[ThreadPayload,ThreadFailure] failure): i32 { return Invoke(take failure.Work) catch { _ => 0, }; } func ThreadExercise(in: Allocator storage): i32 fails ThreadFailure { let seed = Seed { Value: 7 }; return match Thread.Spawn([copy seed] || ThreadWork(seed), in: storage) { .Started(thread) => match thread.Join() { .Completed(value) => value.Value, .Failed(error) => fail error, .Panicked(_) => 0, }, .NotStarted(failure) => Recover(take failure), }; } export func Main(): i32 { return 42; }"
 
         let bound =
             source
@@ -1852,7 +1852,7 @@ root = "src"
         let hir = Hir.verify builtins uncheckedHir |> Helpers.get
         let generic = Pipeline.lower builtins hir
 
-        for name in [ "ThreadPayload"; "ThreadFailure" ] do
+        for name, nonCopy in [ "ThreadPayload", false; "ThreadFailure", false; "Seed", false; "Seed", true ] do
             let mutable changedHir = false
 
             let forgedHir =
@@ -1862,7 +1862,10 @@ root = "src"
                         |> List.map (fun definition ->
                             if definition.Name = name then
                                 changedHir <- true
-                                { definition with NoSendRoot = true }
+
+                                { definition with
+                                    NoSendRoot = not nonCopy
+                                    MoveOnlyRoot = nonCopy }
                             else
                                 definition) }
 
@@ -1880,7 +1883,10 @@ root = "src"
                                 |> List.map (fun definition ->
                                     if definition.Name = name then
                                         changedMir <- true
-                                        { definition with NoSendRoot = true }
+
+                                        { definition with
+                                            NoSendRoot = not nonCopy
+                                            MoveOnlyRoot = nonCopy }
                                     else
                                         definition) })
                     generic
@@ -1888,6 +1894,149 @@ root = "src"
             )
 
             Assert.True(changedMir)
+
+        let cleanup, _ = SemanticContext.addCleanup bound.Context
+
+        let unrelatedField =
+            uncheckedHir.Types
+            |> List.find (fun definition -> definition.Name = "ThreadFailure")
+            |> _.Fields
+            |> List.head
+            |> _.FieldId
+
+        for mutation in [ "field"; "index"; "payload"; "cleanup"; "look" ] do
+            let mutable changedHir = 0
+
+            let rec rewriteHir (value: HirExpression) =
+                match value.Kind with
+                | HirBinary(storage,
+                            (HirRetainedCallbackStart _ as operation),
+                            ({ Kind = HirClosedThunk(target, captures, result, failure) } as work)) ->
+                    let captures =
+                        captures
+                        |> List.map (fun (field, capture) ->
+                            match capture.Kind with
+                            | HirPass(index, Take, false, None, nested) ->
+                                changedHir <- changedHir + 1
+
+                                let nested =
+                                    if mutation = "payload" then
+                                        { nested with
+                                            Kind = HirBooleanConstant true
+                                            Type = builtins.Bool }
+                                    else
+                                        nested
+
+                                let field = if mutation = "field" then unrelatedField else field
+
+                                field,
+                                { capture with
+                                    Kind =
+                                        HirPass(
+                                            (if mutation = "index" then index + 1 else index),
+                                            (if mutation = "look" then Look else Take),
+                                            false,
+                                            (if mutation = "cleanup" then Some cleanup else None),
+                                            nested
+                                        ) }
+                            | _ -> failwith "expected retained Copy capture")
+
+                    { value with
+                        Kind =
+                            HirBinary(
+                                storage,
+                                operation,
+                                { work with
+                                    Kind = HirClosedThunk(target, captures, result, failure) }
+                            ) }
+                | HirMatch(subject, local, arms, result) ->
+                    { value with
+                        Kind = HirMatch(rewriteHir subject, local, arms, result) }
+                | _ -> value
+
+            let bodies =
+                uncheckedHir.Bodies
+                |> List.map (fun body ->
+                    let statements =
+                        body.Statements
+                        |> List.map (function
+                            | HirReturn(local, value, origin) -> HirReturn(local, rewriteHir value, origin)
+                            | statement -> statement)
+
+                    { body with Statements = statements })
+
+            Assert.True(Hir.verify builtins { uncheckedHir with Bodies = bodies } |> Result.isError)
+            Assert.Equal(1, changedHir)
+            let mutable changedMir = 0
+
+            let rewriteMir (value: MirValue) =
+                match value.Kind with
+                | MirBinary(storage,
+                            (MirRetainedCallbackStart _ as operation),
+                            ({ Kind = MirClosedThunk(target, captures, result, failure, environmentCleanup) } as work)) ->
+                    let captures =
+                        captures
+                        |> List.map (fun (field, capture) ->
+                            match capture.Kind with
+                            | MirPass(index, Take, false, None, nested) ->
+                                changedMir <- changedMir + 1
+
+                                let nested =
+                                    if mutation = "payload" then
+                                        { nested with
+                                            Kind = MirBooleanConstant true
+                                            Type = builtins.Bool }
+                                    else
+                                        nested
+
+                                let field = if mutation = "field" then unrelatedField else field
+
+                                field,
+                                { capture with
+                                    Kind =
+                                        MirPass(
+                                            (if mutation = "index" then index + 1 else index),
+                                            (if mutation = "look" then Look else Take),
+                                            false,
+                                            (if mutation = "cleanup" then Some cleanup else None),
+                                            nested
+                                        ) }
+                            | _ -> failwith "expected retained Copy capture")
+
+                    { value with
+                        Kind =
+                            MirBinary(
+                                storage,
+                                operation,
+                                { work with
+                                    Kind = MirClosedThunk(target, captures, result, failure, environmentCleanup) }
+                            ) }
+                | _ -> value
+
+            let rewrite (mir: UncheckedMir) =
+                let functions =
+                    mir.Functions
+                    |> List.map (fun function' ->
+                        let blocks =
+                            function'.Blocks
+                            |> List.map (fun block ->
+                                let instructions =
+                                    block.Instructions
+                                    |> List.map (function
+                                        | MirStoreLocal(local, value) -> MirStoreLocal(local, rewriteMir value)
+                                        | MirSnapshotLocal(local, value) -> MirSnapshotLocal(local, rewriteMir value)
+                                        | MirEvaluate value -> MirEvaluate(rewriteMir value)
+                                        | instruction -> instruction)
+
+                                { block with
+                                    Instructions = instructions })
+
+                        { function' with Blocks = blocks })
+
+                { mir with Functions = functions }
+
+            Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked rewrite generic |> Result.isError)
+            Assert.Equal(1, changedMir)
 
     [<Fact>]
     member _.``Manifest treaty verification authenticates declaration shape and header evidence``() =
