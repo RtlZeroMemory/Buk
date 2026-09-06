@@ -73,10 +73,12 @@ quality. Its normal partitioned-concurrency code must use principal closure
 authority inference from
 [`principal-closure-authority-inference-freeze.md`](../roadmap/principal-closure-authority-inference-freeze.md).
 
-Canonical Beacon/Thread/Runtime source should look like:
+The designed Beacon/Thread/Runtime closure-spelling target is below. `entries`
+is a MutableSpan; the complete dogfood must supply helper definitions, fallible
+Scope/Spawn handling and outcome disposition omitted from this fragment:
 
 ```buk
-let (left, right) = entries.SplitMut(mid);
+let (left, right) = entries.SplitAtMut(mid);
 
 Thread.Scope(
     capacity: 2,

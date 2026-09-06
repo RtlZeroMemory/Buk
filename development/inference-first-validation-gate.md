@@ -44,10 +44,12 @@ The implementation must add/maintain executable tests for all of the following:
 - first-party source audit for obsolete modifier stacks, redundant exact
   body-bearing execution spelling, and redundant closure capture/parameter authority.
 
-The canonical concurrency ergonomics regression is:
+The designed concurrency ergonomics regression has this closure-spelling core.
+`values` is a MutableSpan; the complete test must add helper definitions,
+fallible Scope/Spawn handling and outcome disposition omitted here:
 
 ```buk
-let (left, right) = values.SplitMut(mid);
+let (left, right) = values.SplitAtMut(mid);
 
 Thread.Scope(
     capacity: 2,

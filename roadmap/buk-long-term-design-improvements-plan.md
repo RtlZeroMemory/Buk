@@ -16,7 +16,7 @@ The design objective is **minimum total reasoning burden for the capability a pr
 
 The first product audience builds parsers, indexers, filesystem tools, asset/data pipelines, and bounded concurrent workers. The product must make that work pleasant through public packages, without private compiler knowledge. The initial proving targets are the existing Windows x64 host and an independently completed Linux x64 lane. Other accepted targets remain scheduled by the canonical target policy; this plan makes no new support claim.
 
-The machine state retains the Phase-8 `ADV-CONC-003-S5` execution checkpoint; CORE-EXPR-001 is the scheduled compiler prerequisite. [The roadmap](roadmap.md) owns the new execution order. [The advanced-concurrency completion plan](advanced-concurrency-production-completion-plan.md) retains every unfinished synchronization, runtime, packaging and Beacon obligation. This plan owns product rationale and acceptance; canonical topic documents own exact semantics. Its thematic sprint numbers are not a competing schedule.
+Phase 8 remains active. The 2026-09-06 [strategic reconciliation](strategic-reconciliation-2026-09-06.md) distinguishes the delivered resource/explanation/query work from its open acceptance; CORE-BASELINE-001 is scheduled next. [The roadmap](roadmap.md) alone owns live execution order, including principal closure authority before higher-order product expansion. [The advanced-concurrency completion plan](advanced-concurrency-production-completion-plan.md) retains every unfinished synchronization, runtime, packaging and Beacon obligation. This plan owns product rationale and acceptance; canonical topic documents own exact semantics. Its thematic sprint numbers are not a competing schedule.
 
 Required policy remains [agent workflow](../development/agent-workflow.md), [validation](../development/validation-policy.md), [goal authoring](../development/goal-authoring.md), [F# standards](../development/fsharp-code-standards.md), [Buk source standards](../development/buk-code-standards.md), and [AI guidance](../AI.md). One writer edits; reviewers remain read-only. Every production Buk/API increment receives an explicit Buk-source ergonomics review.
 
@@ -52,7 +52,14 @@ All D01–D12 commitments and dependency gates are accepted. D03 ratifies evalua
 
 ### D01–D02: Local reasoning and stable public meaning
 
-Keep Look as the ordinary mode, explicit `change` and `take`, one forwarded StorageDestination, nominal conformance, and principal local generic inference. Do not introduce global candidate search, implicit Clone, inferred ownership transfer, or mandatory public modifier stacks.
+Keep Look as the ordinary mode, explicit `change` and `take`, one forwarded StorageDestination, nominal conformance, and principal local generic inference. Do not introduce global candidate search, implicit Clone, ownership transfer without explicit consuming intent, or mandatory public modifier stacks.
+
+The ratified [closure authority amendment](principal-closure-authority-inference-freeze.md)
+infers closure capture and contextual parameter modes from one principal result.
+Actual mutation/transfer use sites retain `change`/`take`; no authority is
+silently strengthened to satisfy escape or crossing. Explicit lists remain for
+intentional pinning and Copy snapshots. This is accepted design, not a claim
+that the current parser/binder already implements it.
 
 **Frozen target, application sketch:** `ReadHeader`, `ReadPayload`, and `Assemble` below belong to one decode domain; each allocating helper declares the same forwarded storage role.
 

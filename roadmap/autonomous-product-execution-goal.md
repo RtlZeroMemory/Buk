@@ -1,291 +1,218 @@
 # Autonomous Buk product execution goal
 
-Saved for the owner; this document does not launch a task or schedule background
-work. Use the bounded prompt below to resume the existing coder when the service
-permits continuation. The full-program prompt requires later explicit authorization.
-No fixed token/time budget is requested. A user instruction to finish one slice
-and stop overrides the multi-slice loop below.
+**Updated:** 2026-09-06, after fetching and synchronizing main at `4331361`.
+**Authorization:** the owner's current request authorizes several successive
+implementation/review/commit/push slices. It supersedes this file's earlier
+CORE-RESOURCE-001-only continuation. A later user stop or narrower limit wins.
+**Delivery:** saved for dev CODEX; this document does not launch a task or start
+implementation. No fixed token/time budget was requested.
 
-## Current bounded continuation — reviewed 2026-09-06
-
-The coder published CORE-EXPR/NEG/BOOL/CMP and entered CORE-RESOURCE-001. Its user
-then instructed it to finish, commit and push only the current slice and stop.
-That remains the continuation scope. This prompt is saved, not dispatched:
+## Ready-to-paste goal
 
 ```text
-/goal Finish only the existing CORE-RESOURCE-001 work in the owner's F:\Buk
-compiler repository, then stop after its reviewed commit and verified push.
-Preserve all current edits. Read live status, the roadmap's resource acceptance,
-and roadmap/coder-progress-review-2026-09-06.md. This is local compiler/standard
-library correctness work: SmallList and OwnedArray Set replacement/rejection,
-resource ownership, controlled cleanup, and consistency between binding and HIR.
-Run the named finite local test fixtures through tools/buk.ps1, compare their
-actual values and cleanup traces with the contracts, obtain three independent
-read-only reviews of the changed compiler paths, fix confirmed findings, run
-the selected semantic-panic-trap S3, and publish through the reviewed harness.
-Follow development/agent-workflow.md for reviewer requests and failure recovery.
-A failing or unexecuted test is not a pass; unavailable reviewers cannot clear
-the change. Keep platform safeguards and repository checks intact. Preserve and
-report any actual platform block through its supported recovery path. Do not
-start another feature, broaden into the remaining roadmap or relaunch tasks.
+/goal Execute the ratified Buk product program in the owner's F:\Buk checkout
+as a sustained series of substantial, coherent, independently reviewed and
+published slices. Read roadmap/autonomous-product-execution-goal.md and the
+current execution order in roadmap/roadmap.md, then act. The owner authorizes
+routine in-scope engineering decisions and the repeated implementation,
+independent review, selected S3, commit and non-force push to origin/main loop.
+After each verified publication, immediately select the next eligible slice.
+Do not ask whether to continue after a feature, review, commit, or compaction.
+
+Start from live checkout/evidence, not an old goal in conversation history.
+At this handoff the next compiler slice is CORE-BASELINE-001: reproduce and
+resolve the three recorded layout/Take/nested-storage failures, preserving
+the frozen contracts and phase verifiers. Earlier EXPR/NEG/BOOL/CMP and the
+c16057a resource/explanation/query delivery already exist. Publication of that
+delivery under an exception did not establish full acceptance or a green S3.
+Do not repeat its implementation or inherit its review/test waivers.
+
+Continue through the roadmap's eligible compiler acceptance, closure-authority,
+sequential native/Iterator, bounded-query, source-free distribution and
+concurrency lanes. Each slice must deliver a useful vertical behavior, not a
+parser-only checkpoint or a whole subsystem rewrite. Use one writer and at
+least three real independent read-only reviewer reports, covering the required
+lenses collectively. Review requests follow development/review-language-policy.md:
+name local paths, exact semantic invariants, finite cases and expected results.
+Fix confirmed findings, obtain targeted rereview, settle truth and identity,
+run the selected terminal profile once per settled candidate, and publish via
+tools/buk.ps1. Verify the remote commit before starting the next slice.
+
+Make reasonable routine decisions from canonical owners and record material
+assumptions. A failing test, difficult compiler path, unavailable reviewer
+identity, or optional planning question is not itself a reason to ask the
+owner. Repair at the actual owner; use other real independent reviewers when
+available; retain missing evidence honestly. Respect actual platform/tool
+restrictions and all review/publication gates. Ask only for indispensable
+external input or a consequential decision that the approved design cannot
+resolve, after safe authorized alternatives and independent work are exhausted.
+
+Preserve existing user work, one-owner greenfield law, the frozen source
+and closure-authority contracts, explicit cost/ownership, and all unfinished
+runtime/source-free/Linux obligations. Do not silently narrow acceptance,
+invent passing evidence, force-push, or expand historical waivers. Continue
+across published slices and context compaction until the authorized program
+is complete, the user stops it, execution is externally terminated, or no
+authorized eligible work can proceed without an external change.
 ```
 
-At continuation entry, the fixture failed HIR verification before the new Set
-traces executed. The bounded resource implementation now rejects the unsupported
-OwnedArray-valued control at source admission and propagates fixture allocation
-failure to a scalar boundary. The focused native fixture and five semantic cases
-have passing evidence; the selected S3 and reviewed publication remain the terminal
-gate. See the roadmap for exact scope and retained obligations. Source ergonomics
-review still applies; the comparison receipt does not certify this resource work.
+## Establish the current state
 
-## Full-program goal for an explicitly authorized later run
+Read AGENTS.md, AI.md, project state, compiler architecture, relevant capability
+rows, roadmap, and the selected task's canonical language/compiler/Std owners.
+Read development workflow, validation, goal authoring and F# standards. For
+Buk/API/example work read [Buk source standards](../development/buk-code-standards.md);
+for fixed/bounded storage read [arrays](../language/arrays.md); for closures read
+[the freeze](principal-closure-authority-inference-freeze.md). Load other owners
+only when needed by the selected slice.
 
-```text
-/goal Implement the ratified Buk product improvement program in F:\Buk, in the
-current priority/dependency order in roadmap/roadmap.md. Start from the live
-active/next goal; preserve published work and current edits. Work through
-substantial coherent slices: implement, obtain at least three independent
-read-only compiler correctness reviews, fix confirmed findings, targeted-rereview,
-reconcile truth, run the selected terminal S3, commit and push through the
-repository harness, verify publication, then immediately pick the next eligible
-slice. Follow roadmap/autonomous-product-execution-goal.md in full. The owner
-authorizes this repeated implementation/review/commit/push loop and routine
-in-scope engineering decisions; do not pause for routine continuation permission.
-Preserve the frozen design, existing user work and unfinished runtime obligations.
-Use concrete local paths, bounded tests and expected semantics in review requests;
-follow development/agent-workflow.md for platform/tool block classification.
-Honor later user stop limits. Do not claim completion without the required evidence.
+```powershell
+pwsh ./tools/buk.ps1 status
+pwsh ./tools/buk.ps1 diff
+pwsh ./tools/buk.ps1 identity -Check
 ```
 
-## Mission and success
+Inspect every prospective changed path, including additions and pre-existing
+work. If this strategic documentation handoff remains uncommitted, inspect its
+actual reports and foundation receipt under `.buk/reviews/strategy-2026-09-06/`
+and `.buk/receipts/`. Reuse only exact matching evidence; otherwise refresh
+review/validation. Publish the scoped documentation handoff before compiler
+edits. Foundation validation does not certify the failing compiler baseline.
 
-Make Buk a credible native-tools/data-processing language with minimum total
-reasoning burden and independently demonstrated correctness. The target is the
-ratified [product plan](buk-long-term-design-improvements-plan.md), including
-D01–D12 and its concrete acceptance tasks. “9/10” is a product aspiration, not
-a test assertion or a reason to fabricate user evidence. Finished feature count
-alone cannot establish adoption, maintainability or human usability.
+`activeGoal` retains the last actually entered slice until beginning the next;
+`nextGoal` schedules work without claiming it began. On entry update active
+goal/profile; reconcile the next checkpoint before settlement. Phase 8 and
+unfinished concurrency truth survive the compiler prerequisite work.
 
-The [roadmap](roadmap.md) owns current implementation order. Its historical
-phase inventories retain obligations/evidence; thematic sprint numbers in the
-product plan do not override priority. Canonical language/compiler/Std owners
-define semantics. The restricted-if experiment remains gated by real human
-readability evidence and is not admitted merely because an agent likes it.
+If resuming after failed push, preserve the exact receipt-created commit and
+retry `publish` before new edits. If main moved, use the current reviewed sync
+route and re-establish review/validation against the new base. The clean-sync
+improvement is scheduled; do not assume it exists before implementation. Never
+reset, autostash, overwrite unrelated work or use raw Git to bypass a harness
+refusal. Read-only inspection may use ordinary file tools; repository operations
+use `pwsh ./tools/buk.ps1 ...`.
 
-Success is repeated useful, reviewed and verified publication followed by final
-product qualification—not a large uncommitted rewrite, an endless audit or a
-new agent orchestration framework. Start coding after bounded context selection.
+## Select substantial slices
 
-## Enter or resume the checkout
+[The roadmap](roadmap.md#current-execution-order--reconciled-2026-09-06) owns the
+queue, owners, dependencies and acceptance. The dated
+[reconciliation](strategic-reconciliation-2026-09-06.md) explains the changes.
+Do not create a second task database or interpret thematic sprints as priority.
 
-1. Read AGENTS.md, AI.md, `status/project-state.json`, compiler architecture and
-   the relevant capability ledgers, current roadmap, product-plan task, canonical
-   semantic/compiler owners and development workflow/validation/F# standards.
-   Read Buk source standards for any Buk/API/example work and arrays.md for any
-   fixed/bounded contiguous-storage work. Read only other owners needed by the
-   selected slice; do not reload the entire design corpus every iteration.
-2. Use `pwsh ./tools/buk.ps1 status`, `diff` and `identity`. Establish actual HEAD,
-   prospective content/tree and all changed paths. Keep pre-existing changes.
-   Do not reset to an old checkpoint or discard files to obtain a clean build.
-3. If this ratification/harness handoff is still uncommitted, inspect its review
-   reports and foundation receipt under `.buk/`. Reuse only exact matching
-   evidence; publish that already-reviewed handoff through `publish` before
-   beginning compiler edits. If its identity has changed, review the delta and
-   issue a new appropriate receipt. Never quietly mix unknown pre-existing work
-   into a feature commit. Resolve scope from evidence; ask only if it cannot be
-   established while preserving the user's work.
-4. This plan was prepared with `ADV-CONC-003-S5` as the last entered checkpoint,
-   Phase 8 active, and `CORE-EXPR-001` scheduled next. Read live state rather than
-   assuming that snapshot remains current. Enter the scheduled slice by updating
-   activeGoal/rootProfile and clearing/replacing nextGoal fields coherently;
-   runtime completion remains open. Do not replay an already-published slice.
-5. If resuming after a push failure, preserve the exact local reviewed commit
-   and retry `publish` with its receipt before starting new edits. The harness
-   confirms remote publication; neither a local commit nor a printed intent to
-   push counts as that confirmation.
+Choose the earliest unfinished eligible obligation. Reuse completed evidence;
+split a large lane into complete semantic behaviors when needed. Before coding,
+record its mission, actual prerequisite evidence, final owner, finite interaction
+inventory, binary acceptance, non-scope, selected profile and next checkpoint in
+the existing roadmap/inventory/status context. Start implementing after bounded
+context selection; do not turn the run into an endless audit or planning exercise.
 
-## Completed first-slice acceptance reference: CORE-EXPR-001
+The baseline repair comes first. Its three exact tests and reproduction are in
+the reconciliation. Identify the precise Take variant; resolve diagnostic order
+from the layout contracts; preserve MIR046 and distinguish source admission from
+supported construction. Updating a rejection expectation needs contract evidence
+and retained positive coverage. Never simply delete or disable a failing test.
 
-The roadmap records this slice as published. Retain these acceptance examples
-for regressions; do not replay its implementation when resuming current work.
+Resource and explanation acceptance must review their inherited implementation
+as well as new fixes. Baseline S3 alone cannot close every historical obligation.
+Principal closure inference precedes new callback-heavy pipelines and Beacon.
+Paths/short IO/direct output do not require every closure increment. Distribution
+does not require scheduler breadth; the import/authentication bounds it exercises
+are prerequisites. Full query optimization does not block unrelated sequential
+work. Keep one evaluator, eligible From derive, full typed JSON/meta and other
+breadth in the accepted later order. Restricted-if still requires real human
+evidence; record its absence and continue independent work.
 
-Mission: preserve source-order values and controlled-exit/resource disposition
-in existing expression lowering; repair reservation overflow's Trap substitution.
-Use `semantic-panic-trap` as the selected root profile, plus focused tests for
-every touched source/IR/backend boundary. If actual scope triggers additional
-lanes, select/extend the existing appropriate profile before settlement. Do not
-claim Linux support or advanced-concurrency closure from this Windows host gate.
+## Mandatory loop
 
-Existing owners to trace: binding/HIR checked-operation plans, `Buk.Mir` lowering
-and transforms, ownership/disposition facts, `Buk.Backend.Llvm` emission, and
-existing CheckedArithmetic/Native/MIR/projection tests. Find actual file/type
-names in the checkout. Follow every caller of the shared representation changed.
-Keep one final owner; delete the displaced route in the same slice.
+1. **Implement.** Trace the shared producer and every consumer before changing
+   representation. Keep one final parser, binder, HIR/MIR, solver, evaluator,
+   backend and package route. Delete replacements in the same slice. Preserve
+   canonical phase checks; create no future projects or alternate routes.
+2. **Check while editing.** Verify actual test names/categories before filtering.
+   Assert independent values, event traces, diagnostic causes, bounds and
+   source-free facts. Use goal-authoring's finite interaction inventory for
+   authority, failure/Panic, cleanup/storage, borrowing, suspension/crossing,
+   projection and query identity. After two similar or migrating failures,
+   stop speculative edits, inspect typed stage facts, change hypothesis and
+   resume the smallest meaningful check.
+3. **Review independently.** Supply settled changed paths, canonical owners and
+   acceptance to at least three distinct read-only reviewers. Collectively cover
+   semantic consistency/ownership, architecture/phase/projection boundaries,
+   evidence/product/fresh-reader and triggered harness/runtime/Buk-source
+   ergonomics lenses. One reviewer can cover compatible lenses; identities are
+   not permanently assigned to lenses. Reviewers inspect sibling paths and
+   propose finite cases independently. Root alone edits and runs tests. Follow
+   the neutral review-language policy, preserving exact technical identifiers.
+4. **Resolve.** Fix confirmed findings and obtain targeted rereview. Record
+   rejected-with-evidence and duplicate findings honestly. A missing reachable
+   interaction or avoidable Buk ceremony is a confirmed finding. Implementation
+   inconvenience does not reopen the freeze or justify a shim.
+5. **Settle truth.** Reconcile inventories, states, evidence and next checkpoint
+   before S3. Store real reports in `.buk/reviews/<slice>/`. Obtain `identity`,
+   include all changed paths, and construct validation policy's attestation.
+   New evidence or implemented/validated claims require exact passing S3
+   test-name mappings. Never invent independent reports or passing receipts.
+6. **Run terminal S3.** Select the existing profile covering all changed behavior
+   and required conditional lanes. The baseline uses `semantic-panic-trap`;
+   `foundation` covers documentation/harness structure only. Verify the actual
+   profile before use. Run one S3 per settled candidate, without tracked edits
+   during execution. Failure needs a corrected, reviewed candidate and its new
+   S3; it never permits push. Avoid repeated unchanged successful broad towers.
+7. **Publish.** Use the emitted receipt with `publish`, committing the entire
+   reviewed tree and pushing non-force to origin/main. If the remote advances,
+   reconcile through the supported route, refresh reviews and validate the new
+   candidate. If push fails after commit, retain that exact commit/receipt for
+   retry. A local commit or unconfirmed push is not publication.
+8. **Continue.** Verify the remote commit, report the result and next choice
+   concisely, then enter the next eligible slice in the same outer goal. Do not
+   ask for routine continuation permission. Tracked handoff edits belong before
+   S3 or in the next candidate; the old receipt cannot cover later edits.
 
-Begin with independent native reproductions:
+```powershell
+pwsh ./tools/buk.ps1 check -Stage S1
+pwsh ./tools/buk.ps1 identity
+pwsh ./tools/buk.ps1 validate -Profile <selected-profile> -ReviewReport .buk/reviews/<slice>/review.json
+pwsh ./tools/buk.ps1 publish -Receipt <emitted-receipt.json> -Message '<concrete outcome>'
+```
 
-- `AddReserved` beyond established capacity must enter controlled Panic, run
-  caller `use`/`defer` cleanup as specified, and preserve the incoming payload's
-  correct disposition. A nonzero process exit alone is insufficient: Trap also
-  produces one. Use an independently specified event trace and a real Trap
-  negative neighbor. The audit located Trap-like behavior in HIR/backend;
-  re-establish the current producer/consumer path before editing it.
-- Operand sequencing is an **unproven audit hypothesis**, not an observed
-  miscompile. With x initially 41, an ordinary helper that increments x and
-  returns it followed by checked `x + 1` must produce 42 then 43:
+Replace template placeholders with verified current values. S1 is the harness's
+full checkpoint, not a profile-filtered test run. Focused checks, independent
+review and terminal validation have distinct purposes.
 
-  ```buk
-  func Mark(change i32 x): i32
-  {
-      x = x + 1;
-      return x;
-  }
-  // Inside the real fixture, with a mutable x initialized to 41:
-  let values = [Mark(change x), x + 1];
-  ```
+## Decisions, blocks and continuity
 
-  Adapt fixture declarations to the admitted surface; expected values are fixed.
-  Compare against explicit temporaries and independently assert both values.
-  Exercise arrays, tuples/products and call operands where they share lowering,
-  plus a fallible later operand, controlled Panic and prior-resource cleanup.
-  Earlier completed values must be snapshots, not deferred expressions re-read
-  after subsequent mutation. Also assert `[x, Mark(change x)]` is `[41, 42]`
-  with a fresh x of 41; this directly exposes a deferred reread of the first
-  operand. Native execution is required; inspecting LLVM alone
-  is not sufficient. If the hypothesis is false, keep the meaningful regression
-  and avoid a speculative representation rewrite.
-- Add focused zero-repeat/zero-sized or partial-construction neighbors only when
-  the same changed owner requires them. Preserve evaluate-once and logical-place
-  identity. Do not start the full const evaluator or runtime scheduler here.
+Proceed autonomously on naming, decomposition into complete slices, ordinary
+implementation tradeoffs, targeted tests, fixing owned defects, reviewer
+assignment and eligible follow-up work. State material assumptions briefly and
+check them against canonical owners. Optional skill questions do not override
+this authorization.
 
-Acceptance: exact values/traces on success, typed failure and Panic; deliberate
-Trap retains its frozen fatal semantics; incoming and previously constructed
-resources have one justified disposition; HIR/MIR/CodegenReady verifiers reject
-malformed ordering/control facts; optimized execution and source-free boundaries
-agree where touched. Negative tests distinguish the actual failure mode.
+Publication gates remain mandatory. If a reviewer is unavailable, another real
+independent source may cover its actual lenses; root cannot self-certify
+independence. Preserve platform notices and follow the workflow's recovery
+classification. Do not repeatedly retry a policy denial, obscure an operation,
+reduce checks or promise that wording prevents flags.
 
-## Select subsequent slices
+At a published checkpoint, a missing human cohort, credential or target permits
+another independent eligible slice with the original blocker retained. For an
+unpublished failed candidate, continue repairs and independent analysis; do not
+start another implementation slice in the same tracked candidate. Preserve work
+and report the precise block if a required gate truly cannot be obtained.
 
-At each checkpoint take the earliest unfinished eligible obligation in the
-roadmap's current priority table. A substantial slice is one complete useful
-behavior with its required boundaries—not a parser-only milestone and not an
-entire subsystem because its file is large. The expected sequence is:
+Ask only for indispensable input: incompatible frozen contracts requiring a
+material product decision, missing authority/credentials, destructive
+reconciliation of unrelated work, or a required external decision with no
+independent eligible work remaining. A difficult implementation, absent
+convenience API, broad historical wording or finished slice is not such a
+condition. Historical maintainer waivers are not inherited.
 
-1. Finish ordinary operators in separate verticals: signed-width negation,
-   Boolean short-circuit/dominance, nominal equality/order. Keep named/computed
-   array extents for the one ordinary const evaluator.
-2. Close partial/resource construction and bounded layout/emission. Independently
-   bound oversized repeat/generic test inputs before running them; a compiler hang or
-   allocation spike is not an acceptable “stress test.”
-3. Stabilize public contract/source identities, root-cause diagnostics and safe
-   single-file repair transactions; expose real compiler/test facts through the
-   existing service. A test adapter must run tests, not report compilation as tests.
-4. Establish request/work/memory baselines, enforce cumulative budgets and
-   cancellation, then improve measured incremental behavior in existing owners.
-5. Complete path owner/view and short IO/direct output, lazy Copy materialization,
-   then resource/lending materialization. Simplify Rift/Weave using the paved
-   APIs and retain feature-specific compiler evidence in focused fixtures.
-6. Implement source-free library artifact/trust/import as soon as its identity
-   and budget dependencies hold. It may interleave with everyday Std or runtime
-   work; do not wait for unrelated concurrency. Use the one resolver/writer,
-   persisted explicit trust, bounded invalid-input decoding and fresh-process native,
-   generic and borrowing consumers with producer source unavailable.
-7. Resume remaining Thread/synchronization and runtime obligations from the
-   [concurrency inventory](advanced-concurrency-production-completion-plan.md).
-   Reuse accepted Thread evidence. Complete explicit storage/discharge, Look
-   access, poison-before-unlock, Once failure/retry and guard facts; then actual
-   suspension/containment/cancellation, Channel waiter ownership and Beacon.
-   Finish Linux native obligations before target/whole-gate promotion.
-8. Run the restricted-if readability experiment when real sites and participants
-   exist. Record missing human evidence and continue independent work; subagent
-   votes cannot replace the required human cohort.
-9. Follow the frozen meta sequence: one reusable ordinary const evaluator,
-   named/computed extents, eligible From derive, typed JSON and remaining typed
-   meta/Smart FFI. Preserve ownership eligibility and authority boundaries.
-10. Deliver remaining accepted advanced capabilities against named workloads;
-    build the qualification corpus as dependencies permit and run independent
-    product/human/AI qualification under the frozen scoring protocol.
+Across compaction, read state, inventories, commits and receipts and resume the
+unfinished acceptance. Give meaningful progress updates. Honor later steering
+and stop limits. Stop only on actual objective completion, user instruction,
+external termination or a genuine external impasse after safe alternatives.
+Budget/platform exhaustion is an incomplete handoff, not completion. Do not
+create recurring automation or another user-owned task.
 
-For each choice, write its mission, dependency evidence, production owner,
-falsifiable acceptance, non-scope and selected profile in the existing roadmap/
-status context. Do not add a parallel task database. If a prerequisite is blocked,
-record the exact blocker and choose another independent eligible slice. Missing
-participants, credentials, platform or authority must remain explicit nonclaims.
-
-## The mandatory loop for every slice
-
-1. **Implement.** Trace producer and consumers before changing a shared path.
-   Prefer the smallest coherent final owner; no alternate parser, binder, HIR,
-   MIR, backend, evaluator, package route, legacy adapter or speculative assembly.
-   Use public-only native/data-processing fixtures where practical. Keep normal
-   Buk free of forwarding catches, routine Operation wrappers, unnecessary
-   relations/clones/erasure/allocator plumbing and resource ceremony.
-2. **Check while editing.** Use verified actual test filters through the harness.
-   Reproduce the bug before its fix when possible; assert independent semantics,
-   invalid-input/verifier cases and resource/failure behavior. Run affected checks;
-   do not repeatedly run cold broad towers. After two similar/migrating failures,
-   stop guessing, trace typed stage facts, change hypothesis and resume focused.
-3. **Deep independent correctness review.** Freeze production edits and give at least three
-   distinct read-only subagents the exact changed paths, canonical owners,
-   acceptance and focused evidence. One checks semantics/correctness/ownership;
-   one checks architecture, projections, invalidation and backend contracts;
-   one checks Buk-source ergonomics, public API and product assumptions. Add
-   harness/security/runtime lenses when triggered, within the same bounded team
-   where practical. Reviewers construct counterexamples and inspect sibling
-   callers; they do not merely summarize the diff, edit or run broad towers.
-4. **Resolve.** Fix confirmed findings. Record rejected findings with concrete
-   evidence, duplicates by reference and only genuinely future design questions
-   as such. Targeted-rereview each correction with the relevant reviewer. An
-   implementation-blocking design contradiction is not deferred by renaming it.
-   If subagent tools are unavailable, independent review is blocked; do not
-   impersonate three reviewers or self-certify independence.
-5. **Settle all inputs.** Reconcile capability/evidence/owner truth and the next
-   checkpoint before validation. Keep real review reports in `.buk/reviews/`.
-   Obtain `identity`, verify all paths including pre-existing changes, and write
-   its exact review attestation under the validation policy. New state/evidence
-   claims include mappings to exact test names that must pass in S3; reviewers
-   verify their meaning. Do not promote all of a broad capability from one slice.
-6. **Run terminal S3.** Use `validate -Profile <selected> -ReviewReport <JSON>`
-   once the candidate is settled. No tracked edits while it runs. Its successful
-   receipt binds content/tree/base/profile/toolchain, review and actual tests.
-   Failure emits no green receipt: fix the cause, review the new candidate and
-   run its required S3. A budget never permits skipping a required check.
-7. **Commit and push.** Use `publish -Receipt <emitted JSON> -Message <outcome>`.
-   It stages the complete reviewed tree, commits on local main, verifies the
-   immutable commit, pushes without force and confirms the destination tip.
-   The owner explicitly authorizes these per-slice pushes to origin/main. Do
-   not bypass receipt checks with raw Git. If the remote moved, use the reviewed
-   fast-forward recovery route in the agent workflow; divergence remains blocked
-   for explicit reconciliation. Review/revalidate the reconciled candidate.
-   If push fails after commit, preserve/retry the same commit and receipt.
-8. **Apply the current stop rule.** Verify publication and report the outcome.
-   If the user limited work to this slice, stop. Otherwise, when the multi-slice
-   loop remains authorized, enter the next eligible slice. Do not mutate tracked handoff
-   notes after S3 and pretend the old receipt covers them; those notes belong
-   before settlement or to the next candidate.
-
-## Continuity and stopping
-
-Keep concise progress updates at meaningful findings and at least once a minute
-while actively working. Apply user steering, including a narrower scope or a
-stop-after-this-slice limit. Avoid routine permission questions; when
-one is required, explain the exact restriction and finish independent work first.
-
-Use the existing status, roadmap, commits and receipts as durable checkpoints.
-After context compaction, inspect them and resume; do not repeat completed work
-or reopen frozen choices. Temporary investigations and actual review reports stay
-under `.buk/`; only useful acceptance/implementation facts enter canonical owners.
-
-Stop only when the objective is achieved, the user stops it, a platform limit
-ends execution, or no authorized eligible work remains without external change.
-If blocked, name the exact missing input/authority, attempted safe alternatives,
-last verified commit/receipt and next action. Platform exhaustion is not product
-completion. An unconfirmed push is not publication. The explicitly bounded
-resource goal completes when that slice's acceptance and verified publication
-are met; then stop. For the full-program goal, one finished feature does not
-complete the program. A desired score or ending budget is never completion proof.
-
-The final handoff states published slices/commit IDs, actual tests/targets,
-review dispositions, unresolved blockers/nonclaims and the next eligible task.
-Do not claim universal soundness, a competitive win or a 9/10 product from
-internal agent agreement alone.
+Final handoff: verified published commits, actual test counts/targets, review
+dispositions, retained blockers/nonclaims and the next eligible slice. Internal
+agent agreement cannot establish a 9/10 product or replace human qualification.

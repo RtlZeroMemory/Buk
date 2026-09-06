@@ -18,10 +18,13 @@ callable owner. Obligation-free environments receive the synthesized no-op.
 Normal Buk infers closure capture/parameter authority from the body and expected
 callback contract. `change`/`take` remain visible at the real mutation/transfer
 use site; Thread examples do not repeat them in closure scaffolding when there is
-one principal result:
+one principal result. This is a designed application fragment with `values` a
+MutableSpan; the Handle helpers are application policy, and the enclosing
+allocation-failure context and setup are omitted. It is not a current compiler
+support claim:
 
 ```buk
-let (left, right) = values.SplitMut(mid);
+let (left, right) = values.SplitAtMut(mid);
 
 let outcome = Thread.Scope(
     capacity: 2,

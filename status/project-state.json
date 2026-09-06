@@ -13,7 +13,9 @@
   "currentLane": "advanced-power",
   "activeGoal": "CORE-QUERY-001",
   "rootProfile": "semantic-panic-trap",
+  "nextGoal": "CORE-BASELINE-001",
   "blockers": [
+    "CORE-BASELINE-001 is scheduled, not entered: focused baseline reproduction on 2026-09-06 executed six cases, three passed and three failed with zero skipped; restore layout diagnostic coverage, fallible Take admission/disposition and source-3 nested storage admission before further compiler feature publication",
     "principal closure authority inference is design-frozen but not yet production-implemented: parser omission must remain distinguishable from explicit capture/parameter authority and binding must generalize its existing free-variable demand walk before Beacon or other structured-concurrency dogfood is considered settled",
     "Reconciled candidate S1 failed: 942 passed, 3 failed, zero skipped; ABI008 versus ABI011 expectation, fallible Take admission, and native nested-owner MIR046 require follow-up; maintainer explicitly authorized publication despite checks",
     "Delivery reconciled onto origin/main 30e60a8; maintainer explicitly authorized publication with correctness-review waiver on 2026-09-06; no product S3 receipt claimed",

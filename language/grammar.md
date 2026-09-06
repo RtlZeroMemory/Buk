@@ -209,7 +209,7 @@ quote_body      = "{", [ declaration, { declaration } |
 closure         = [ capture_list ], "|", [ closure_param,
                   { ",", closure_param } ], "|", expression ;
 closure_param   = [ passing_mode ], ( type, name | name ) ;
-capture_list    = "[", capture, { ",", capture }, "]" ;
+capture_list    = "[", [ capture, { ",", capture } ], "]" ;
 capture         = [ "copy" | "change" | "take" ], name ;
 expand_decl     = "expand", expression, ";" ;
 

@@ -47,10 +47,12 @@ This is only source simplification. Bound/HIR/MIR closed thunks retain the exact
 normalized capture set, PassingModes, backing, cleanup, crossing and ownership
 facts. The ordinary borrow/concurrency solver sees no shorthand.
 
-For example, structured native concurrency is normally written:
+Designed closure-spelling fragment, with `values` a MutableSpan. Application
+helpers, fallible Scope/Spawn handling and outcome disposition are omitted here;
+this fragment is not a complete executable concurrency example:
 
 ```buk
-let (left, right) = values.SplitMut(mid);
+let (left, right) = values.SplitAtMut(mid);
 
 let outcome = Thread.Scope(
     capacity: 2,

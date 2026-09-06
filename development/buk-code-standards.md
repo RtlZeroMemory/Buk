@@ -538,10 +538,18 @@ Std.
 
 ## 11. Closures expose capture authority only when needed
 
-Allow inferred bounded shared capture for clearly nonescaping local/adaptor
-use. Spell `[change x]` and `[take x]` when the closure mutates or consumes its
-environment, and explicit shared capture when escape/crossing requires the
-contract to be visible.
+Follow the ratified [principal closure authority freeze](../roadmap/principal-closure-authority-inference-freeze.md).
+Omit the capture list and contextual closure-parameter modes when the body plus
+expected callable contract determine one principal result. Keep `change` and
+`take` visible at the actual mutation/transfer use sites. Omission means infer;
+explicit `[]` forbids captures. Explicit lists pin Look/Change/Take/Copy choices
+when that choice has unique semantics, including intentional Copy snapshots.
+
+Never strengthen a borrow into Take, Copy, Clone, Retain or Shared merely to
+satisfy escape/crossing. Construct any additional owner explicitly through its
+ordinary API. This is the frozen source target; capability evidence determines
+which inference forms the current compiler implements. Preserve executable
+fixtures until their implementation slice admits and verifies the shorter form.
 
 Choose the narrowest callable invocation kind: `func`, then `func change`, then
 `func take`. Invocation kind is independent from outer Look/Change/Take of the
@@ -695,7 +703,7 @@ semantic operation.
 Comments explain invariants, policy, ownership/backing rationale, or non-obvious
 performance decisions. Do not narrate syntax.
 
-## 20. Mandatory Buk-source adversarial review
+## 20. Mandatory independent Buk-source ergonomics review
 
 Every goal that adds or materially changes production `.buk` source, Std API,
 Runtime API, dogfood, or generated Buk must include a **Buk-source ergonomics**
@@ -716,6 +724,8 @@ The reviewer actively searches for:
 - explicit relation annotations in ordinary code where inference should work;
 - Clone/ToOwned/Shared introduced only to appease borrowing/crossing;
 - `change`/`take` broader than the actual authority required;
+- repeated closure capture/parameter authority when one principal result is
+  available, or inferred authority escalation merely to satisfy escape/crossing;
 - `use` on storage-only values or hidden semantic destruction in StorageReclaim;
 - hidden System allocation/fallback, allocator generic parameters, or repeated
   allocator plumbing after capture;
@@ -742,7 +752,7 @@ The reviewer actively searches for:
 - exported implementation facts that unnecessarily freeze `.bki` contracts;
 - helper/alias layers that add spelling but no semantic capability.
 
-A confirmed ceremony finding is fixed like any other adversarial finding. The
+A confirmed ceremony finding is fixed like any other confirmed review finding. The
 writer either simplifies the code/API or records the concrete semantic reason
 that the explicit mechanism is necessary. "The compiler/API currently made me"
 is not sufficient for first-party Std; repair the owner when the paved language

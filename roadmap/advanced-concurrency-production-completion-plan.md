@@ -1,10 +1,11 @@
 # Advanced-concurrency completion inventory — ADV-CONC-003 continuation
 
-**Scheduling update, 2026-09-05:** this file retains unfinished acceptance and
+**Scheduling update, 2026-09-06:** this file retains unfinished acceptance and
 historical checkpoints. The [roadmap](roadmap.md) now owns execution order and
 the [autonomous executor goal](autonomous-product-execution-goal.md) owns the
-per-slice implement/review/validate/commit/push loop. CORE-EXPR-001 precedes
-resuming runtime breadth. Do not replay completed checkpoints or wait to
+per-slice implement/review/validate/commit/push loop. CORE-EXPR-001 is already
+published. Restore CORE-BASELINE-001 and the relevant resource/closure acceptance
+before resuming dependent runtime breadth. Do not replay completed checkpoints or wait to
 publish until this whole inventory is complete.
 
 > **Current repair checkpoint (`ADV-CONC-003-R1`)**: Slices 0-4 are sealed by a

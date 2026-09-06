@@ -4,20 +4,19 @@ Current publication and reconciliation status: [delivery status](roadmap.md#deli
 
 Maintainer publication exception (2026-09-06): correctness review was explicitly waived and commit/push authorized after reconciliation onto origin/main 30e60a8. This supersedes earlier publication holds below; it supplies no correctness clearance or S3 receipt. Implementation limits remain unchanged.
 
-The execution owner explicitly authorized implementation to continue while the
-CORE-RESOURCE-002 review remains unavailable. Its unpublished checkpoint is
-preserved at prospective tree `8b35d5a293069c8c7d6fad240eaf908a0d8fd8e7`, with
-the harness diff under `.buk/reviews/core-resource-002/checkpoint.patch`.
-This changes implementation sequencing for this execution, not publication
-receipts or the meaning of an independent review. Neither product slice is
-published. The base remains `7ac28d44b8b9f1cd83e20e8b38b3eddcf05d16c5`.
+Delivered with resource/query work in `c16057a`; acceptance remains incomplete.
+The earlier resource review hold allowed implementation to continue and preserved
+prospective tree `8b35d5a293069c8c7d6fad240eaf908a0d8fd8e7` under
+`.buk/reviews/core-resource-002/checkpoint.patch`. That historical checkpoint and
+base `7ac28d44b8b9f1cd83e20e8b38b3eddcf05d16c5` are not current checkout targets.
 
 Mission: one snapshot-bound explanation result for ownership, failure, storage,
 borrow, execution and API, using existing semantic, MIR and projection facts;
 one authenticated single-file repair path. No language admission, new semantic
 analysis, persistent cache, general editor transaction system or runtime breadth.
-The selected terminal profile remains `semantic-panic-trap` because the current
-unpublished candidate also contains the resource checkpoint.
+The recovery profile remains `semantic-panic-trap`; select additional lanes
+when actual follow-up changes require them. The earlier combined candidate
+received no successful product S3 receipt.
 
 Production owners are `CompilerSession` and `SemanticExplanations` in the existing
 compiler service, `Projection` for public identity/hash and API comparison, and
@@ -139,9 +138,9 @@ items/relations through their general conformance view; no separate Iterator or
 effects analysis is introduced. Source dependency requests remain explicitly
 unsupported and their private Iterator behavior is not claimed by public facts.
 
-CORE-QUERY-001 [baseline measurement](core-query-001.md) has started under the
-execution override while remaining explanation acceptance stays recorded. There is
-no new product S3, successful receipt, commit or publication for either checkpoint.
+CORE-QUERY-001 [baseline measurement](core-query-001.md) proceeded under the
+execution override. Both checkpoints were later delivered in `c16057a`; remaining
+acceptance and the absence of a successful product S3 receipt stay recorded.
 
 Full-review follow-up: removed API declarations now expose only previous.* facts;
 unchanged current facts are no longer copied from the removed declaration. The

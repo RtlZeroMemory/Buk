@@ -42,14 +42,18 @@ and [query accounting](core-query-001.md) for implementation, evidence and remai
 work. Query coverage is still partial across async preparation, recursive value
 depth, imported authentication/decoding and LLVM; deferred work remains deferred.
 
-## Current execution order — ratified 2026-09-05
+## Current execution order — reconciled 2026-09-06
 
 The [product improvement plan](buk-long-term-design-improvements-plan.md) is
 ratified. Its sprints are thematic work groups; this section owns priority and
 dependencies. The historical phases below retain their evidence and accepted
 scope. The [executor goal](autonomous-product-execution-goal.md) implements one
-coherent slice, obtains independent adversarial reviews, validates, publishes,
-then selects the next eligible slice. It is not one giant unpublished rewrite.
+coherent slice, obtains independent reviews under the
+[current review-language policy](../development/review-language-policy.md),
+validates, publishes, then selects the next eligible slice. The owner's latest
+request authorizes this multi-slice loop and supersedes the old resource-only
+stop. [The dated reconciliation](strategic-reconciliation-2026-09-06.md) records
+the inspected baseline, reproduced failures and reasons for the revised order.
 
 `CORE-EXPR-001` was published as `0f63ffa83f5d226d0d4b54598b33027e709a8111`
 under `semantic-panic-trap`, with three clear independent reviews and 791 passing
@@ -124,36 +128,29 @@ deletion; invalid and ambiguous imported policies remain source diagnostics.
 Five semantic cases check OwnedArray admission and malformed rejection layouts.
 These are bounded same-process source-free results, not fresh-process artifact/trust
 qualification or Linux evidence. Explicit Discharge policy remains required.
-`CORE-RESOURCE-002` is an unpublished checkpoint: explicit MIR initialized-prefix
-truth and enclosing Panic cleanup, directional operand ownership admission,
-zero-capacity SmallList, and bounded logical layout. Its
-[acceptance inventory](core-resource-002.md) records reachable semantic seams.
-The selected profile remains `semantic-panic-trap`; publication requires fresh
-independent reviews and a receipt for this candidate. The three-slice executor
-then proceeds to `CORE-EXPLAIN-001` and `CORE-QUERY-001`, publishing each separately.
-The execution owner has authorized implementation progress despite the resource
-review hold. The active [CORE-EXPLAIN-001 checkpoint](core-explain-001.md) records
-the new explanation/repair work, focused evidence and remaining acceptance.
-The resource candidate remains preserved; this override does not manufacture a
-review or publication receipt. [Query baseline measurement](core-query-001.md)
-has started; explanation acceptance remains incomplete.
-The separate evaluator and runtime obligations remain unfinished.
+`CORE-RESOURCE-002`, `CORE-EXPLAIN-001` and `CORE-QUERY-001` were delivered together
+in `c16057a`, under the exception described above. Their inventories retain
+implemented behavior, focused evidence and remaining acceptance; they are not
+three still-unpublished candidates. The last entered goal remains CORE-QUERY-001.
+The next compiler slice is **CORE-BASELINE-001**, selected under
+`semantic-panic-trap`. A fresh focused run reproduced all three listed failures:
+six cases, three passed, three failed, zero skipped. No new product receipt or
+full acceptance is claimed. The const evaluator and runtime remain unfinished.
 
-| Priority | Deliverable and meaningful boundary | Depends on / reason for this order | Existing plan work |
-| --- | --- | --- | --- |
-| 0 | Harness and truthful baseline: exact builds, executed tests, reviewed receipts, safe per-slice publication; preserve current checkpoint and reproduce audit seeds | Before relying on any new evidence. The ratification/harness handoff supplies this gate; verify its receipt, do not repeat completed work. | 0.1–0.4 and harness hardening |
-| 1 | **CORE-EXPR-001:** source-order values and controlled exits, including AddReserved Panic | Existing source subset; correct shared lowering before building more semantics on it. Reproduce the sequencing hypothesis before rewriting. | 1.1–1.2; small zero-repeat/disposition neighbors |
-| 2 | Ordinary operators in separate complete slices: signed-width negation; not/and/or with is dominance; nominal Eq/Ord | Priority 1 control/cleanup invariant. Syntax→binding→HIR/MIR→native→source-free per operator family. Named/computed extents await the one evaluator. | 1.3 |
-| 3 | Resource/partial-construction closure and bounded layout/emission | Correct exits; preserve rejected owners, resource prefixes and zero-sized logical places before new containers/runtime reuse them. | 1.4–1.5 |
-| 4 | Stable public contracts, source identities and root-cause diagnostics; safe single-file repairs and real test/tool adapters | Correct accepted semantics. Fix the shared facts and snapshot boundaries before optimizing reuse or adding client features. | 3.1–3.3, 3.5 |
-| 5 | Request accounting/budgets, cancellation, retained generations and measured incremental improvements | Priority 4 identity/failure boundary. Baselines precede frozen budgets; budgets precede optimization. Hostile decode/emission limits remain obligations of each earlier touched boundary too. | 5.1–5.4 |
-| 6 | Native path owner/view, short IO/direct output, Copy lazy materialization, then resource/lending materialization; simplify Rift/Weave | Priorities 2–5 as each task needs. Real sequential workloads expose compiler/Std defects without scheduler complexity. | 2.1–2.5 |
-| 7 | Source-free library transport/trust/import and upgrade | Priorities 4–5 plus admitted native/projection dependencies. **May run before or interleave with 6 and 8**; no artificial dependency on unfinished runtime breadth. | 6.1–6.4 |
-| 8 | Resume native Thread/synchronization obligations; storage/discharge/Look access, poison/Once; then complete runtime containment, Channel/waiters and Beacon | Priorities 1–5 and relevant IO from 6. Existing accepted Thread evidence is reused, not reimplemented. Finish pending obligations in the concurrency inventory. | 4.1–4.5 and advanced-concurrency completion plan |
-| 9 | Restricted-if readability experiment, then source admission only if successful | Real value-selection sites from 6 and existing join semantics. Missing human evidence blocks this experiment, not unrelated work. | 3.4 |
-| 10 | One ordinary const evaluator (including named/computed array extents), eligible From derive, typed serialization, remaining typed meta/Smart FFI | Existing Phase-8 meta order after concurrency, bounded work and source-free contracts. First evaluator slice is reusable by arrays; no parallel mini-evaluator. | 7.1–7.3 |
-| 11 | Remaining accepted open/generative, temporal/globalization, SIMD, parallel and LTO/PGO breadth | Existing semantic dependencies and a named product workload; one complete useful slice at a time. | 7.4 and historical Phase-8 sequence |
-| 12 | Independent product/human/AI qualification and release exercise | Begin corpus construction when required tools exist; compare only admitted surfaces. Missing participants/model access remains explicit; never fabricate evidence. | 8.1–8.5 |
+| Priority | Lane and publishable boundaries | Prerequisites and acceptance owner |
+| --- | --- | --- |
+| 0 | **CORE-BASELINE-001:** restore the failing compiler baseline | Resolve the three reproduced cases at their actual owners; preserve verifier and positive/negative coverage. Independent review and `semantic-panic-trap` S3. Details below. |
+| 1 | **HARN-SYNC-001:** safe clean-checkout fast-forward | Current nonempty-candidate sync gap; one narrow change to existing harness and workflow, tested with local repository fixtures. May precede 0 only if synchronization actually prevents its start. |
+| 2 | Remaining **CORE-RESOURCE-002** and **CORE-EXPLAIN-001** acceptance, separately | Reuse delivered code; finish reachable resource/disposition and explanation/repair obligations in their inventories. Review inherited paths as well as fixes. Baseline success alone does not close either inventory. |
+| 3 | **CORE-CLOSURE-001** lane: contextual parameters/explicit-list semantics, principal capture authority, explicit Copy and normalization/explanations | Ratified closure freeze; ordinary native callbacks supply acceptance. Complete relevant resource and projected-callable contracts. Each bounded behavior crosses source, semantics, IR, native and source-free boundaries. |
+| 4 | Sequential product lane: path owner/view and short IO/direct output; Copy adapters/materialization; resource/lending materialization; Rift/Weave simplification | Product tasks 2.1–2.5. Path/IO slices may interleave with 2–3 when independently eligible. New higher-order composition requires closure acceptance; resource/lending requires its ownership matrix. |
+| 5 | Source-free distribution lane: artifact transport/persistent trust/import, then upgrade/fresh-process qualification | Product tasks 6.1–6.4; stable public identity plus bounds on actual authentication/decode paths. May interleave with 3–4 once those prerequisites hold; no dependency on scheduler breadth. |
+| 6 | Remaining **CORE-QUERY-001** request coverage, then measured incremental improvement and real tool adapters | Product tasks 5.1–5.4 and 3.3/3.5. Missing bounds needed by an earlier slice move immediately before that slice. Whole-engine optimization and full editor integration are not blanket prerequisites for sequential Std. |
+| 7 | Native synchronization and structured runtime lane: construction/Look/poison/Once; Scope/Child and completion ownership; Channel/waiters; Beacon | Reuse accepted Thread evidence. Follow the concurrency inventory's actual dependencies, closure freeze, relevant IO and work bounds. Retain Linux target requirements. Details below. |
+| 8 | Restricted-if human readability experiment; source admission only if successful | Product task 3.4, real value-selection sites and current joins. Missing human evidence blocks this experiment, not unrelated lanes. |
+| 9 | One ordinary const evaluator, named/computed extents, eligible From derive, full typed JSON and remaining meta/Smart FFI | Preserve frozen Phase-8 meta order after required concurrency, bounded work and source-free contracts. Product tasks 7.1–7.3. No array-only evaluator or early fake serialization family. |
+| 10 | Other accepted open/generative, temporal/globalization, SIMD, parallel and LTO/PGO breadth | Product task 7.4 and historical Phase-8 dependencies; a named workload per complete slice. |
+| 11 | Independent product/human/AI qualification and release exercise | Tasks 8.1–8.5. Build corpus as tools arrive; compare only admitted surfaces, retaining missing participants/access as nonclaims. |
 
 Choose the earliest unfinished eligible slice. A confirmed blocker permits
 another independent eligible slice, with the blocked obligation retained.
@@ -161,12 +158,118 @@ Priorities define default order, not permission to violate a listed dependency.
 Native Linux repair is required before claiming that target or closing the
 advanced-concurrency gate; historical partial results are not a support claim.
 
+### Immediate compiler and harness acceptance
+
+CORE-BASELINE-001 owns the three current regression boundaries in
+`tests/Buk.Tests/BackendTests.fs`, `SemanticTests.fs` and `NativeTests.fs`, through
+the existing Binding/HIR/MIR and `Buk.Codegen.Abi` owners. Establish the precise
+Take theory variant before editing. Keep separate logical-place and arithmetic
+layout bounds. For raw-array fresh allocations, distinguish MustDrop from
+StorageReclaim: preserve MIR046 and either provide a supported disposition or
+reject unsupported source before it becomes an infrastructure failure. Keep
+legal nested-owner reclamation native evidence. No relaxed verifier or blanket
+test expectation replacement is acceptable. The initial selected profile is
+`semantic-panic-trap`, with additional lanes if actual changes trigger them.
+
+Close resource acceptance from [its inventory](core-resource-002.md), including
+success, typed failure, controlled Panic, initialized prefixes, rejected owners,
+zero-capacity/zero-sized neighbors and source-free parity for reachable paths.
+Close explanation acceptance from [its inventory](core-explain-001.md): all six
+subjects use canonical facts and operation-specific causes, stable source/public
+identity, honest unsupported results and authenticated single-file repairs.
+Retain source/source-free parity and stale/range/overlap rejection. Full LSP,
+filesystem save adapters and every future projection form are separate work.
+If recovery already meets an inventory's full criteria, record that evidence
+instead of manufacturing another implementation slice.
+
+HARN-SYNC-001 uses `tools/harness-state.ps1`, `tools/buk.ps1` and the existing
+harness self-test/validation owners. Admit clean fast-forward synchronization
+without inventing a nonempty local candidate; retain exact local main,
+fetch/push destination identity, ancestry, no unfinished operation, and
+tracked/untracked/ignored collision protection. Dirty candidates keep reviewed
+identity checks. Local fixtures must prove current-tip no-op, clean advancement,
+divergence rejection, state/collision rejection and dirty-route preservation.
+Select `foundation` with the harness review lens. This is not publication and
+does not relax receipts, reviews or test requirements.
+
+### Principal closure lane
+
+The [freeze](principal-closure-authority-inference-freeze.md) owns semantics;
+`Syntax.fs`, `Binding.fs` and existing HIR/MIR/projection/explanation owners own
+implementation. Do not merely remove SEM015. Preserve omission versus explicit
+`[]`; infer omitted parameter authority from the expected contract, not from a
+new global search. Check explicit-mode conflicts and free variables under `[]`.
+
+Infer one normalized capture result through nested closures and projected places
+as well as bare locals. Cover field/index mutation and transfer, mutability,
+repeatability, capture-time retirement, cleanup and borrowed escape/crossing.
+Use existing explicit-capture transitions. No inferred Copy/Clone/Retain/Shared
+or stronger ownership solely to satisfy escape is admitted. Explicit `[copy x]`
+requires proven Copy and must observably snapshot mutable x; `copy` remains an
+ordinary identifier outside its contextual capture role.
+
+Use actual OwnedArray initializer and SmallList.Drain callbacks as native
+acceptance; migrate only when the new spelling is executable. Equivalent
+explicit/inferred forms must agree in normalized IR, projected generic capsules,
+public hashes and native behavior. Explanations expose the real demand origin;
+canonical fixes preserve deliberate pinning. Use `semantic-panic-trap` with
+required projection/borrow/native lanes; add actual concurrency execution when
+claiming concurrency acceptance. A sequential closure slice need not wait for
+unfinished runtime APIs, but Beacon requires the full relevant closure matrix.
+
+### Product lanes and work-budget dependencies
+
+Paths/short IO/direct output first use existing public packages and native FFI;
+exercise native-string preservation, embedded NUL rejection, owner/view lifetime,
+short reads/writes, EOF/zero progress, meaningful finalization and failure cleanup.
+Rift's fixed Boolean JSON output can use existing Output.Write/WriteBoolean;
+full typed Json.Write/Deserialize and a const evaluator are not prerequisites.
+Lazy Copy adapters then materialize via the one `.Collect(...)` boundary and
+forwarded StorageDestination. Resource/lending materialization follows with
+partial target/residual ownership and invalidation evidence. No second Iterator,
+hidden cloning, spill, allocator fallback or recursive resource cleanup.
+
+Each artifact/distribution slice uses the existing resolver, projection writer,
+authentication and compiler process routes. Require persisted explicit trust,
+finite decode/input limits before allocations, missing/stale/malformed artifact
+refusals, and fresh-process native/generic/borrowing consumers after source removal.
+Same-process deletion evidence is reusable but insufficient for this boundary.
+
+[The query inventory](core-query-001.md) remains partial. Finish specific missing
+MirAsync, recursive-value, authentication/decoding and LLVM checkpoints as a
+consumer requires them; callbacks at entry alone do not bound traversal. Preserve
+typed capacity/cancellation, sticky failure, exact-bound/one-less tests, midpoint
+cancellation and no successful partial cache publication. Record measurement
+units precisely; visited checkpoints are not a latency or total allocation bound.
+Only then optimize measured dependency/cutoff/retention costs on real workloads.
+Keep one query engine and no default unbounded alternate route for accepted
+request APIs. Public/library changes still require source-free identity evidence.
+
+### Concurrency continuation
+
+[The completion inventory](advanced-concurrency-production-completion-plan.md)
+retains all obligations. Reuse Thread's published native work. Finish native
+Mutex/RwLock/Once storage, Discharge, Look access, poison and retry first where
+they are runtime dependencies. Then deliver bounded RuntimeHost/Scope/Child
+containment and outcome/discharge, real Operation/ExternalCompleter completion,
+Select/DrainSet loser ownership, required BlockingExecutor behavior and suspending
+sync in their actual dependency order. These are separate vertical publications.
+
+Channel must reach its frozen Runtime[C] + Discharge[T] + tuple-return surface
+and real bounded waiters, cancellation/drain and exactly-once ownership outcomes
+before Beacon qualifies it. Ordinary wrappers return semantic values through
+explicit await; split-phase primitives remain for their unique capability.
+Supervisor/ServiceHandle and other inventoried breadth remain open until proved.
+Native success, typed failure, Panic containment, cancellation, source-free
+consumers and supported Windows/Linux execution are required where triggered.
+
 ### Compiler rewrite boundaries
 
 Rewrite only a shared path whose contract fails or whose measured cost breaks
-its budget. Start with expression sequencing and cleanup in MirCore, then
-operator binding/HIR facts, projection/inference identities, diagnostic/service
-transactions, and query work/lifetimes. Backend consumes verified order, exits,
+its budget. Preserve the completed expression/operator invariants. The current
+queue directs repairs through ownership admission/cleanup, closure normalization,
+projection identities, diagnostic/service transactions and query work/lifetimes
+as each acceptance boundary requires. Backend consumes verified order, exits,
 layout and runtime plans; it never rediscovers semantics from names or shapes.
 Follow every caller and sibling producer/consumer before changing representation.
 Replace the owner atomically and remove the displaced path and its tests/shims.
@@ -331,7 +434,7 @@ plan and acceptance are owned by
 After Phase 5 publishes:
 
 1. review the exact finished compiler/Std/Rift implementation;
-2. obtain/merge independent adversarial implementation findings;
+2. obtain/merge independent implementation review findings under the current review-language policy;
 3. implement the design-cemented Normal-Buk amendment vertically;
 4. migrate all existing repository Buk source without compatibility paths;
 5. reconcile every future-phase design owner/example to the final source model;

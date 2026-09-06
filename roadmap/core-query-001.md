@@ -4,11 +4,12 @@ Current publication and reconciliation status: [delivery status](roadmap.md#deli
 
 Maintainer publication exception (2026-09-06): correctness review was explicitly waived and commit/push authorized after reconciliation onto origin/main 30e60a8. This supersedes earlier publication holds below; it supplies no correctness clearance or S3 receipt. Implementation limits remain unchanged.
 
-Implementation proceeds under the execution owner's override allowing useful
-work while the resource correctness review is unavailable. Resource and
-explanation boundaries are saved as separate patches under `.buk/reviews/`.
-All three product slices remain unpublished. This checkpoint is not full goal
-acceptance, terminal S3, a successful receipt, or publication authorization.
+Delivered with resource/explanation work in `c16057a`. Implementation originally
+proceeded under the owner's review-hold override, with separate boundary patches
+under `.buk/reviews/`. The chronology below records that development evidence;
+publication does not establish full goal acceptance or a successful S3 receipt.
+Remaining request coverage is scheduled by the current roadmap, including
+boundary-specific prerequisites before dependent product slices.
 
 ## Mission and current owners
 

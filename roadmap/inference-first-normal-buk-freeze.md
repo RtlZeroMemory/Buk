@@ -160,10 +160,12 @@ Those are semantic authority transitions and are not inferred away.
 
 But a closure should not repeat the same fact in its environment declaration
 when its body and expected callable contract already determine one answer.
-Therefore Normal Buk prefers:
+Therefore Normal Buk prefers this designed closure-spelling fragment. `values`
+is a MutableSpan; helper definitions, fallible Scope/Spawn handling and outcome
+disposition are omitted in both comparison forms:
 
 ```buk
-let (left, right) = values.SplitMut(mid);
+let (left, right) = values.SplitAtMut(mid);
 
 let outcome = Thread.Scope(
     capacity: 2,

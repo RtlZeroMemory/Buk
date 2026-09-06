@@ -37,10 +37,12 @@ body, computes free-variable capture demand, and already joins those demands in
 the useful order `Take > Change > Look`; however, it deliberately rejects every
 inferred non-Look result with `SEM015 ... requires an explicit change capture`.
 
-That creates transcription noise such as:
+That creates transcription noise such as the following closure-spelling
+fragment. Here `documents` is a MutableSpan; application helper definitions,
+fallible Scope/Spawn handling and outcome disposition are omitted in both forms:
 
 ```buk
-let (left, right) = documents.SplitAt(middle);
+let (left, right) = documents.SplitAtMut(middle);
 
 let outcome = Thread.Scope(
     capacity: 2,
@@ -71,7 +73,7 @@ The repeated capture-list `change` and contextual `|change scope|` add no new
 choice. Final Normal Buk therefore writes:
 
 ```buk
-let (left, right) = documents.SplitAt(middle);
+let (left, right) = documents.SplitAtMut(middle);
 
 let outcome = Thread.Scope(
     capacity: 2,
@@ -297,10 +299,12 @@ example:
 ```buk
 [take owner] || Use(owner)
 [copy threshold] || Check(threshold)
-[take shared = state.Retain()] ...   // ordinary ownership construction, exact syntax per API
 ```
 
-or create/retain/clone/detach an owner through the corresponding normal Buk API.
+For retention, first create a named owner with an ordinary `Retain` call, then
+capture that name with `[take retained]`. Capture lists contain names, not
+initializer expressions. Likewise create/clone/detach an owner through the
+corresponding normal Buk API when its unique semantics are needed.
 No hidden duplication or ownership transfer is introduced.
 
 ### 7.1 Inferred Take requires visible consuming intent
@@ -505,10 +509,12 @@ Implementation is complete only with executable evidence for all of these.
 
 ### Concurrency
 
-This canonical example compiles without capture repetition:
+Acceptance must make this designed closure-spelling fragment compile without
+capture repetition in a complete fixture. `values` is a MutableSpan; helper
+definitions, fallible Scope/Spawn handling and outcome disposition are omitted:
 
 ```buk
-let (left, right) = values.SplitMut(mid);
+let (left, right) = values.SplitAtMut(mid);
 
 let outcome = Thread.Scope(
     capacity: 2,

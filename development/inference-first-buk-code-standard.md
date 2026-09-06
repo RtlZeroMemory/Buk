@@ -62,10 +62,12 @@ boundary reason.
 Normal closures omit capture lists and closure-parameter authority when the body
 and expected callable contract have one principal solution.
 
-Prefer:
+Prefer the following designed closure-spelling fragment. `values` is a
+MutableSpan; helper definitions, fallible Scope/Spawn handling and outcome
+disposition are omitted in both comparison forms:
 
 ```buk
-let (left, right) = values.SplitMut(mid);
+let (left, right) = values.SplitAtMut(mid);
 
 Thread.Scope(
     capacity: 2,

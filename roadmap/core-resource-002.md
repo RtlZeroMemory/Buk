@@ -4,7 +4,8 @@ Current publication and reconciliation status: [delivery status](roadmap.md#deli
 
 Maintainer publication exception (2026-09-06): correctness review was explicitly waived and commit/push authorized after reconciliation onto origin/main 30e60a8. This supersedes earlier publication holds below; it supplies no correctness clearance or S3 receipt. Implementation limits remain unchanged.
 
-Implementation base (not the current remote tip): `7ac28d44b8b9f1cd83e20e8b38b3eddcf05d16c5`.
+Delivered in `c16057a`; remaining acceptance is scheduled by the current roadmap.
+Historical implementation base (not the current remote tip): `7ac28d44b8b9f1cd83e20e8b38b3eddcf05d16c5`.
 Mission: close construction exit ownership and bounded inline layout through
 the existing Binding/HIR, MIR and ABI/LLVM owners. Publication profile:
 `semantic-panic-trap`. Three independent read-only reviews cover correctness,
@@ -43,7 +44,7 @@ recursive destruction.
 | Unsafe/effects | Marker output uses the existing audited test-only C boundary. Initializer Panic effects remain derived by the same call-effect owner. |
 | Projection/source-free | Published Resource/Discharge facts are consumed after producer and Std source deletion, including construction prefix cases. No new serialized MIR format or public protocol. |
 | Malformed IR/layout | Missing/mismatched/aliased construction plans reject; fresh invoke owners cannot cross a branch, disappear, duplicate, be silently discarded, or be counted as disposed by observation/IntoIter; hostile maximum/nested extents reject; admitted boundary layouts reverify. |
-| Query/explain | No new query or public source identity in this resource checkpoint; the existing pipeline owns rechecks. The later execution override permits explanation implementation while publication is held. |
+| Query/explain | No new query or public source identity in this resource checkpoint; the existing pipeline owns rechecks. Explanation was subsequently delivered with this work; neither inventory gains full acceptance from publication. |
 
 The focused construction/native filter executed 25 tests successfully on Windows,
 including the nested zero-size layout boundary and SmallList resource rejection.
@@ -53,7 +54,7 @@ source deletion, alongside its existing Set cases. The final focused run is in
 Source-free fixtures are same-process Windows evidence;
 they do not qualify fresh-process artifact trust or Linux support.
 
-## Publication hold
+## Historical review hold and later delivery
 
 The mandatory full correctness subagent review was stopped by a platform safety
 flag for "possible cybersecurity risk". This is a platform review block, not a
@@ -63,16 +64,12 @@ were reproduced, fixed and cleared on targeted rereview; the Buk-source
 ergonomics/product lens found no confirmed ceremony defect. Actual responses are
 preserved under `.buk/reviews/core-resource-002/`.
 
-No product-slice S3 has run, no receipt has been issued, and this candidate remains
-uncommitted/unpublished. The execution owner subsequently authorized functionality
-work to continue despite the review hold. CORE-EXPLAIN-001 now has a separate
-[implementation checkpoint](core-explain-001.md); CORE-QUERY-001 also has an
-unpublished [request accounting checkpoint](core-query-001.md).
-The resource checkpoint's exact diff is preserved in the ignored review directory.
-The only published work in this execution is
-the separately reviewed live-main synchronization harness prerequisite at the
-base commit above. Resource publication requires the missing independent correctness review;
-do not retry by disguising its scope or invent clearance.
+At that checkpoint no product S3 or receipt existed and the work was unpublished.
+The owner authorized further explanation/query work, preserving separate
+inventories and patches. All three were subsequently delivered in `c16057a`
+under the explicit exception in the delivery header. No successful product S3
+or independent semantic clearance is inferred from that publication. New slices
+use the normal review/receipt route; do not disguise scope or invent clearance.
 
 Full-review follow-up: fresh-result ownership now classifies binary operands by
 the same consuming/observing rules as transfer verification, retaining the result
@@ -82,5 +79,5 @@ pass, so no end-to-end acceptance or leak was demonstrated. The classification
 correction is supported by targeted inspection; the test proves rejection, not
 execution of that later check. The 303-test resource/borrow/query/explanation and
 semantic suite passed, zero skipped, clean Release in
-`.buk/test-results/d7aff110d4f645dd991adfe61cfd69af`. Full correctness clearance and
-publication remain unavailable.
+`.buk/test-results/d7aff110d4f645dd991adfe61cfd69af`. Full semantic-consistency
+clearance remains outstanding; exceptional publication does not supply it.
