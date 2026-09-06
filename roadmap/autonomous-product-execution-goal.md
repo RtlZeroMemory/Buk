@@ -254,10 +254,9 @@ participants, credentials, platform or authority must remain explicit nonclaims.
    It stages the complete reviewed tree, commits on local main, verifies the
    immutable commit, pushes without force and confirms the destination tip.
    The owner explicitly authorizes these per-slice pushes to origin/main. Do
-   not bypass receipt checks with raw Git. If the remote moved, no sync/merge
-   command is currently exposed: implement and independently review a narrowly
-   bounded harness reconciliation route before using it, preserving all work
-   without destructive reset/force. Review/revalidate the reconciled candidate.
+   not bypass receipt checks with raw Git. If the remote moved, use the reviewed
+   fast-forward recovery route in the agent workflow; divergence remains blocked
+   for explicit reconciliation. Review/revalidate the reconciled candidate.
    If push fails after commit, preserve/retry the same commit and receipt.
 8. **Apply the current stop rule.** Verify publication and report the outcome.
    If the user limited work to this slice, stop. Otherwise, when the multi-slice

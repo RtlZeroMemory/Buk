@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('doctor', 'truth', 'restore', 'format', 'build', 'test', 'linux-test', 'resolve', 'package', 'ffi-authorize', 'concurrency-map', 'check', 'validate', 'identity', 'status', 'diff', 'harness-test', 'publish')]
+    [ValidateSet('doctor', 'truth', 'restore', 'format', 'build', 'test', 'linux-test', 'resolve', 'package', 'ffi-authorize', 'concurrency-map', 'check', 'validate', 'identity', 'status', 'diff', 'harness-test', 'publish', 'sync')]
     [string] $Command,
 
     [switch] $Check,
@@ -820,6 +820,12 @@ try {
         'doctor' { Invoke-Doctor }
         'identity' {
             $identity = Get-HarnessIdentity
+            if ($Check) {
+                $null = Invoke-HarnessGit @('fetch', 'origin', 'refs/heads/main')
+                $identity.remoteMain = (Invoke-HarnessGit @('rev-parse', 'FETCH_HEAD')).Trim()
+                $identity.remoteHistory = Invoke-HarnessGit @('log', '-8', '--format=%H %s', $identity.remoteMain)
+                $identity.commonBase = (Invoke-HarnessGit @('merge-base', 'HEAD', $identity.remoteMain)).Trim()
+            }
             $identity.paths = @((Invoke-HarnessGit @('diff', '--name-only', '-z', $identity.baseIdentity, $identity.treeIdentity)).Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
             $identity | ConvertTo-Json -Depth 8
         }
@@ -827,6 +833,7 @@ try {
         'diff' { Write-Output (Invoke-HarnessGit @('diff', 'HEAD', (Get-ProspectiveTree), '--')) }
         'harness-test' { Test-Harness }
         'publish' { Invoke-ReviewedPublish $Receipt $Message }
+        'sync' { Invoke-ReviewedSync $ReviewReport }
         'truth' { Invoke-Truth }
         'restore' { Invoke-WorkspaceCommand restore -LockedRestore:$Locked }
         'format' { Invoke-WorkspaceCommand format -VerifyFormat:$Check }

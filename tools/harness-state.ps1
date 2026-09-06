@@ -277,6 +277,29 @@ function Assert-ReviewFiles($Evidence) {
     }
 }
 
+function Invoke-ReviewedSync([string] $ReviewPath) {
+    if (-not $ReviewPath) { throw 'sync requires -ReviewReport <settled review JSON> for the local candidate' }
+    $identity = Get-HarnessIdentity
+    $review = Read-ReviewEvidence $ReviewPath 'foundation' $identity
+    if ((Invoke-HarnessGit @('branch', '--show-current')).Trim() -cne 'main') { throw 'sync requires local main' }
+    foreach ($state in @('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer')) {
+        $path = (Invoke-HarnessGit @('rev-parse', '--path-format=absolute', '--git-path', $state)).Trim()
+        if (Test-Path -LiteralPath $path) { throw "unfinished Git operation: $state" }
+    }
+    $fetchUrls = @((Invoke-HarnessGit @('remote', 'get-url', '--all', 'origin')).Trim().Split("`n"))
+    $pushUrls = @((Invoke-HarnessGit @('remote', 'get-url', '--push', '--all', 'origin')).Trim().Split("`n"))
+    if ($fetchUrls.Count -ne 1 -or $pushUrls.Count -ne 1 -or $fetchUrls[0] -cne $pushUrls[0]) { throw 'sync requires one identical origin fetch/push destination' }
+    $null = Invoke-HarnessGit @('fetch', 'origin', 'refs/heads/main')
+    $remote = (Invoke-HarnessGit @('rev-parse', 'FETCH_HEAD')).Trim()
+    if ((Invoke-HarnessGit @('merge-base', $identity.baseIdentity, $remote)).Trim() -ne $identity.baseIdentity) { throw 'sync requires fast-forward ancestry; preserve divergent work for explicit reconciliation' }
+    Assert-SameIdentity $identity (Get-HarnessIdentity)
+    Assert-ReviewFiles $review
+    if ($remote -eq $identity.baseIdentity) { Write-Host "CURRENT $remote"; return }
+    $null = Invoke-HarnessGit @('merge', '--ff-only', '--no-autostash', '--no-overwrite-ignore', $remote)
+    if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ne $remote) { throw 'sync did not reach fetched main' }
+    Write-Host "SYNCED $remote; prior review and validation identities are stale"
+}
+
 function Invoke-ReviewedPublish([string] $ReceiptPath, [string] $CommitMessage) {
     if (-not $ReceiptPath -or -not $CommitMessage) { throw 'publish requires -Receipt <S3 JSON> -Message <commit message>' }
     $receipt = Read-Json $ReceiptPath
@@ -294,8 +317,8 @@ function Invoke-ReviewedPublish([string] $ReceiptPath, [string] $CommitMessage) 
     Assert-ReviewFiles $receipt.review
     $null = Read-ReviewEvidence $receipt.review.attestation $receipt.profile $receipt
     Assert-TruthEvidence $receipt $receipt.review $receipt.results
-    if ((Invoke-HarnessGit @('branch', '--show-current')).Trim() -ne 'main') { throw 'publication requires local main' }
-    foreach ($state in @('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply')) {
+    if ((Invoke-HarnessGit @('branch', '--show-current')).Trim() -cne 'main') { throw 'publication requires local main' }
+    foreach ($state in @('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer')) {
         $path = (Invoke-HarnessGit @('rev-parse', '--path-format=absolute', '--git-path', $state)).Trim()
         if (Test-Path -LiteralPath $path) { throw "unfinished Git operation: $state" }
     }
@@ -448,6 +471,16 @@ function Test-HarnessState {
             return $receiptPath
         }
         $receiptPath = & $makeReceipt
+        $sequencerPath = Join-Path $temporaryRoot '.git/sequencer'
+        New-Item -ItemType Directory -Path $sequencerPath | Out-Null
+        Assert-HarnessRejects 'sync unfinished sequencer' 'unfinished Git operation: sequencer' { Invoke-ReviewedSync (Join-Path $reviewDirectory 'review.json') }
+        Assert-HarnessRejects 'publish unfinished sequencer' 'unfinished Git operation: sequencer' { Invoke-ReviewedPublish $receiptPath 'Must preserve sequencer' }
+        Remove-Item -LiteralPath $sequencerPath
+        $null = Invoke-HarnessGit @('symbolic-ref', 'HEAD', 'refs/heads/Main')
+        $null = Invoke-HarnessGit @('update-ref', 'refs/heads/Main', (Read-Json $receiptPath).baseIdentity)
+        Assert-HarnessRejects 'sync case-variant branch' 'sync requires local main' { Invoke-ReviewedSync (Join-Path $reviewDirectory 'review.json') }
+        Assert-HarnessRejects 'publish case-variant branch' 'publication requires local main' { Invoke-ReviewedPublish $receiptPath 'Must preserve branch' }
+        $null = Invoke-HarnessGit @('symbolic-ref', 'HEAD', 'refs/heads/main')
         $null = Invoke-HarnessGit @('config', 'remote.origin.pushurl', ($remoteRoot + '-other'))
         Assert-HarnessRejects 'distinct push destination' 'one identical origin' { Invoke-ReviewedPublish $receiptPath 'Must not update wrong destination' }
         $null = Invoke-HarnessGit @('config', '--unset', 'remote.origin.pushurl')
@@ -485,12 +518,42 @@ function Test-HarnessState {
 
         [IO.File]::WriteAllText($sourcePath, 'next slice')
         $receiptPath = & $makeReceipt
-        $foreign = (Invoke-HarnessGit @('commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'Remote advancement fixture')).Trim()
+        $incomingPath = Join-Path $temporaryRoot '.buk/incoming-content'
+        [IO.File]::WriteAllText($incomingPath, 'remote content')
+        $incomingBlob = (Invoke-HarnessGit @('hash-object', '-w', $incomingPath)).Trim()
+        $incomingIndex = Join-Path $temporaryRoot '.buk/incoming-index'
+        $null = Invoke-HarnessGit @('read-tree', 'HEAD') $incomingIndex
+        foreach ($incomingName in @('remote-added.txt', '.buk/remote-ignored.txt', '.gitignore')) {
+            $null = Invoke-HarnessGit @('update-index', '--add', '--cacheinfo', "100644,$incomingBlob,$incomingName") $incomingIndex
+        }
+        $incomingTree = (Invoke-HarnessGit @('write-tree') $incomingIndex).Trim()
+        # Retain the ignore rule while testing a tracked-file collision.
+        $originalIgnore = [IO.File]::ReadAllText((Join-Path $temporaryRoot '.gitignore'))
+        [IO.File]::WriteAllText($incomingPath, ($originalIgnore + "# remote`n"))
+        $ignoreBlob = (Invoke-HarnessGit @('hash-object', '-w', $incomingPath)).Trim()
+        $null = Invoke-HarnessGit @('update-index', '--cacheinfo', "100644,$ignoreBlob,.gitignore") $incomingIndex
+        $incomingTree = (Invoke-HarnessGit @('write-tree') $incomingIndex).Trim()
+        $foreign = (Invoke-HarnessGit @('commit-tree', $incomingTree, '-p', 'HEAD', '-m', 'Remote advancement fixture')).Trim()
         $null = Invoke-HarnessGit @('push', 'origin', "${foreign}:refs/heads/main")
         $headBefore = (Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim()
         Assert-HarnessRejects 'remote advance' 'origin/main advanced' { Invoke-ReviewedPublish $receiptPath 'Must not overwrite remote' }
         if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ne $headBefore) { throw 'remote rejection committed local changes' }
-        $null = Invoke-HarnessGit @('merge', '--ff-only', $foreign)
+        foreach ($collisionName in @('remote-added.txt', '.buk/remote-ignored.txt', '.gitignore')) {
+            $collisionPath = Join-Path $temporaryRoot $collisionName
+            $collisionContent = if ($collisionName -eq '.gitignore') { $originalIgnore + "# local`n" } else { 'local collision' }
+            [IO.File]::WriteAllText($collisionPath, $collisionContent)
+            $receiptPath = & $makeReceipt
+            Assert-HarnessRejects "sync collision $collisionName" 'overwritten' { Invoke-ReviewedSync (Join-Path $reviewDirectory 'review.json') }
+            if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ne $headBefore -or
+                [IO.File]::ReadAllText($collisionPath) -ne $collisionContent) { throw "sync collision changed local work: $collisionName" }
+            if ($collisionName -eq '.gitignore') { [IO.File]::WriteAllText($collisionPath, $originalIgnore) }
+            else { Remove-Item -LiteralPath $collisionPath }
+        }
+        $receiptPath = & $makeReceipt
+        Invoke-ReviewedSync (Join-Path $reviewDirectory 'review.json')
+        if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ne $foreign -or
+            [IO.File]::ReadAllText($sourcePath) -ne 'next slice' -or
+            [IO.File]::ReadAllText((Join-Path $temporaryRoot 'remote-added.txt')) -ne 'remote content') { throw 'sync failed to preserve local work while advancing main' }
         $receiptPath = & $makeReceipt
         $hookPath = Join-Path $remoteRoot 'hooks/pre-receive'
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $hookPath) | Out-Null
