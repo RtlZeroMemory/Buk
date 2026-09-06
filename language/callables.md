@@ -17,41 +17,149 @@ Parameter disposition is independent and remains outside the callable type.
 The unambiguous grouped form `take (func take(Event): Result) handler` takes a
 one-shot callable without conflating outer Take with invocation kind.
 
-Named functions coerce to matching no-capture callables. Closure syntax is:
+Named functions coerce to matching no-capture callables. Normal closure syntax is
+inference-first:
 
 ```buk
 |value| value + 1
-[config] |item| Check(config, item)
-[change state] |item| Update(change state, item)
-[take owner] || Consume(take owner)
+|item| Check(config, item)
+|item| Update(change state, item)
+|| Consume(take owner)
 ```
 
-Invocation kind is inferred from use of the environment, independently of
-capture mode: an owned capture read repeatedly may still satisfy `func`, while a
-mutable capture requires `func change` and a consumed capture requires `func take`.
+The closure body and expected callable contract determine the principal capture
+and parameter authority whenever there is one unique valid result. Closure
+scaffolding does not repeat authority already visible at the actual use site.
 
-Capture inference is allowed for shared borrows whenever the compiler proves
-the resulting callable and every lazy adapter containing it are bounded by the
-borrowed value's current scope and cannot escape. Adapter-internal storage for a
-bounded iterator chain is not durable storage, so ordinary filters remain terse:
+The semantic capture order is deliberately small:
+
+```text
+Look < Change < Take
+```
+
+A read-only free variable infers Look. A free variable used through explicit
+`change` infers Change. A one-shot closure whose body visibly consumes a free
+variable with `take` may infer Take. Nested closures propagate their capture
+demand outward. Invocation kind is inferred/checked independently from capture
+mode.
+
+This is only source simplification. Bound/HIR/MIR closed thunks retain the exact
+normalized capture set, PassingModes, backing, cleanup, crossing and ownership
+facts. The ordinary borrow/concurrency solver sees no shorthand.
+
+For example, structured native concurrency is normally written:
 
 ```buk
-let minimum = 100;
-users.Iter()
-    .Filter(|user| user.Score >= minimum)
-    .Map(|user| user.Id);
+let (left, right) = values.SplitMut(mid);
+
+let outcome = Thread.Scope(
+    capacity: 2,
+    |scope|
+    {
+        scope.Spawn(|| Sort(change left));
+        scope.Spawn(|| Sort(change right));
+    },
+    in: arena,
+);
 ```
 
-Change or Take capture always requires an explicit list. Return, durable
-storage, spawn, boxing/erasure, FFI retention, or any other unproven escape also
-requires one. A capture-bearing value carries its backing and becomes
-`MustDrop` when it owns a resource obligation.
-Erasure is admitted only when every obligation-bearing capture has one
-canonical Direct/noalloc/no-panic/no-trap cleanup. The compiler stores that
-concrete,
-statically verified environment-cleanup thunk beside the erased callable;
-Box.Release invokes it before releasing backing. Projection and explain record
-the cleanup contract; it is never guessed from the erased type.
+Binding normalizes this to a Change `scope` parameter, Change captures of
+`left`/`right`, and the ordinary scope/crossing/disjointness facts. `change`
+remains visible at the two real mutation-authority call sites; it is not repeated
+in capture lists or on a contextually determined closure parameter.
+
+## Principal closure parameter authority
+
+Closure parameters are target-typed. When a parameter modifier is omitted, it
+uses the one parameter authority required by the expected callable contract.
+Thus a callback expected as `func take(change ThreadScope[E]) fails E` may be
+written `|scope| { ... }`; the normalized closure parameter remains Change.
+
+An explicitly written `change` or `take` parameter modifier remains a deliberate
+constraint. If it conflicts with the expected callable contract, binding rejects
+rather than silently changing it.
+
+No global search or overload ranking is introduced. A closure without enough
+context to obtain one principal callable contract diagnoses instead of guessing.
+
+## Principal capture inference
+
+When no capture list is written, binding discovers free variables after binding
+the body and computes one demand per free variable:
+
+- ordinary observation / Look passing -> Look;
+- explicit mutation / Change passing -> Change;
+- explicit ownership-consuming `take` use -> Take when the closure context is
+  one-shot and otherwise permits it.
+
+Demand joins are deterministic: Take dominates Change, Change dominates Look.
+Repeated and nested use does not require repeated source annotation.
+
+The inferred capture is validated exactly like an explicitly spelled capture:
+availability, mutability, callable invocation kind, backing, borrow legality,
+crossing, retirement, cleanup/disarm, and source-free specialization all remain
+normal semantic checks.
+
+Inference never escalates authority merely to make a program type-check. In
+particular, an escaping, durable, retained or concurrent destination may not
+silently cause:
+
+```text
+Look   -> Take
+Look   -> Copy
+Look   -> Clone
+Look   -> Retain
+Look   -> Shared
+Change -> Take
+```
+
+If an inferred Look/Change capture cannot legally escape/cross, the program
+rejects and the programmer expresses the real ownership/snapshot decision.
+There is no hidden Clone, Retain, Shared creation, allocation, boxing or erasure.
+
+Inferred Take is allowed only when the closure body itself contains visible
+consuming intent. For example:
+
+```buk
+Thread.Spawn(
+    || Run(take state),
+    in: threadStorage,
+);
+```
+
+still visibly communicates the ownership transfer at the meaningful use site.
+A read-only `|| Inspect(state)` never silently becomes an owning closure merely
+because the destination escapes.
+
+## Explicit capture lists are the power road
+
+Explicit capture lists remain for deliberate semantic choices:
+
+```buk
+[value] |item| Read(value, item)
+[change state] |item| Update(change state, item)
+[take owner] || Store(take owner)
+[copy threshold] |item| item.Score >= threshold
+[] || 42
+```
+
+They pin the exact capture set and authority. `[copy value]` is a contextual
+capture modifier for proven-Copy values and requests snapshot semantics at
+closure construction; it is never inferred where snapshot-vs-borrow is
+observable. `[]` explicitly forbids free captures and remains distinct from
+`|| ...`, which requests principal capture inference.
+
+An explicit list is justified to audit/pin captures, deliberately transfer
+ownership before an inner consuming use, request Copy snapshot semantics, or
+state a durable ownership choice the compiler must not invent. First-party
+Normal Buk omits the list when every capture has one principal solution.
+
+Capture-bearing values carry their backing and become `MustDrop` when they own a
+resource obligation. Erasure is admitted only when every obligation-bearing
+capture has one canonical Direct/noalloc/no-panic/no-trap cleanup. The compiler
+stores that concrete, statically verified environment-cleanup thunk beside the
+erased callable; Box.Release invokes it before releasing backing. Projection and
+explain record the cleanup contract; it is never guessed from the erased type.
 
 Callable parameters are scoped and nonescaping unless the contract says
 `escaping`. `CallableBox.Erase(take callable, in: storage)` is one target-typed
@@ -65,6 +173,14 @@ erasure is rejected.
 let callback: Box[erased func take(Event): Result suspends always] =
     CallableBox.Erase(take handler, in: storage);
 ```
+
+A retained one-shot foreign callback materializes its concrete target,
+environment fields, and static cleanup plan into explicitly selected stable
+storage before the retaining call returns. The public callable parameter remains
+nonescaping; retention is an authenticated operation performed by the callee.
+The materialized environment never points at the caller's temporary closure
+object, and allocation failure returns the uncommitted callable owner when the
+retaining API promises ownership return.
 
 Foreign function pointers are explicit and capture-free:
 
@@ -85,16 +201,17 @@ callable:
 
 ```buk
 let rows = db.Table[User]()
-    .Filter(expr [minAge] |user| user.Age >= minAge and user.Active)
+    .Filter(expr |user| user.Age >= minAge and user.Active)
     .Map(expr |user| UserRow { Id: user.Id, Name: user.Name })
     .Collect[List[_]](db, in: arena);
 ```
 
-Provider expressions use the same typed names, types, captures, HKT, and
-failure/storage contracts but are a distinct non-callable semantic type. Only
+Provider expressions use the same typed names, types, captures, HKT, and failure/
+storage contracts but are a distinct non-callable semantic type. Only
 provider-approved pure operations are representable; unsupported local calls,
 mutation, resource capture, or suspension diagnose. HIR preserves the typed
-expression tree, provider identity, captures, and materialization destination.
+expression tree, provider identity, normalized captures, and materialization
+destination.
 
 An unsafe caller obligation is part of callable identity and survives indirect
 and generic use. Raw ABI pointers are capture-free `extern("c") unsafe func`.
@@ -111,10 +228,5 @@ controlled safe-language exit; `no_trap` excludes abrupt fatal termination.
 They participate in satisfaction, inference, projection, and diagnostics;
 ordinary Direct alone implies none of them.
 
-A retained one-shot foreign callback materializes its concrete target,
-environment fields, and static cleanup plan into the explicitly selected stable
-storage before the retaining call returns. The public callable parameter remains
-nonescaping; retention is an authenticated operation performed by the callee.
-The materialized environment never points at the caller's temporary closure
-object, and allocation failure returns the uncommitted callable owner when the
-retaining API promises ownership return.
+The detailed implementation/acceptance freeze for this inference is
+[`roadmap/principal-closure-authority-inference-freeze.md`](../roadmap/principal-closure-authority-inference-freeze.md).
