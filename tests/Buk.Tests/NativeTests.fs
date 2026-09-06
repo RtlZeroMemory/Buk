@@ -14,6 +14,32 @@ open Xunit
 
 type NativeTests() =
     [<Fact; Trait("Category", "Callable"); Trait("Category", "Native")>]
+    member _.``left deep binary closure binds explains and executes``() =
+        let declarations =
+            [ 0..79 ]
+            |> List.map (fun index -> $"let value{index} = {index + 1};")
+            |> String.concat " "
+
+        let expression =
+            [ 0..79 ] |> List.map (fun index -> $"value{index}") |> String.concat " + "
+
+        let root =
+            Helpers.tempSourcePackage
+                $"module Main; export func Main(): i32 {{ {declarations} let action: func(): i32 = || {expression}; if action() == 3240 {{ return 42; }} return 0; }}"
+
+        let manifest = Path.Combine(root, "buk.toml")
+        let report = Service.semanticExplanation "ownership" manifest |> Helpers.get
+        Assert.Empty(report.Diagnostics)
+
+        let captures =
+            report.Explanations
+            |> List.filter (fun value -> value.Truth |> List.exists (fun fact -> fact.Kind = "closure-authority"))
+
+        Assert.Equal(80, captures.Length)
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "Native")>]
     member _.``nested Copy capture stores a structural snapshot``() =
         let source =
             "module Main; struct Pair { i32 Left; i32 Right; } func Apply(func action(): i32): i32 { return action(); } export func Main(): i32 { var value = Pair { Left: 20, Right: 22 }; let action: func(): i32 = [copy value] || Apply([copy value] || value.Left + value.Right); value.Left = 99; return action(); }"

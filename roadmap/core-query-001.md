@@ -419,13 +419,13 @@ unchanged. Validation passed 221 tests, zero skipped, clean Release in
 or ordering regression. Checked-index interiors and final selection distinct/sort
 remain uncharged; the finite stage tests do not isolate each Panic subpass.
 
-## Recorded binder recursion failure — 2026-09-07
+## Binary binding frame repair — current candidate
 
 Closure explanation validation exposed a test-host Stack overflow in
 `Binding.bindExpressionCore`: a closure sums 80 distinct i32 locals in a left-deep
 addition expression. The aborted run recorded zero executed tests in
 `.buk/test-results/8249ddc220e74c599c826c6780da4285`; the reproducer is retained
-locally at `.buk/repros/closure-deep-expression.buk`. This is unresolved.
+locally at `.buk/repros/closure-deep-expression.buk`. The finite repair is below.
 `QueryExecutor.MaxDepth` bounds nested queries, not recursive binding inside one
 BindModule query; parser nesting limits do not guarantee binder stack safety.
 The repair belongs in the semantic binder with the existing typed capacity/session
@@ -433,3 +433,25 @@ boundary. Raising explanation-work limits or replacing the input is not a repair
 The source explanation slice separately validates its traversal budget using
 80 shallow closures. Prioritize this reachable request failure before broader
 closure explanation acceptance; retain all other unbounded-stage obligations.
+The existing binary handler now belongs to the mutual binding group and is selected
+by the ordinary expression dispatcher before entering the large general-expression
+frame. Its contextual integer typing, literal discovery, Copy-view reads, divergent
+operands, canonical Eq/Ord, diagnostics and bound operand order are unchanged.
+The wrapper still records captured failure state; And/Or retain their existing
+condition/narrowing owner. No alternate binder, semantic limit or policy exception
+was introduced.
+
+The original 80-local closure now binds, produces 80 source authority facts and
+executes natively. Review strengthened its initial all-zero result fixture: values
+1..80 must sum to 3240 before Main returns 42. A neighboring existing source-order
+fixture verifies `(Mark(change x) - Mark(change x)) - 1` produces -2 and leaves
+x at 43, distinguishing operand order and subtraction association.
+Focused validation passed 126 tests, zero skips, clean Release, in
+`.buk/test-results/fc7905a34a6746d48d7750fe0b0cbb2f`, including arithmetic widths,
+comparisons, Boolean narrowing, nested captured ownership edges and the deep closure.
+
+This repairs the observed binary frame growth at the tested depth. General recursive
+binding capacity/cancellation and other expression forms remain unbounded; no
+arbitrary-depth or whole-compiler stack-safety claim follows. Terminal S3 and
+settled independent review remain required. After publication, return to the
+remaining closure freeze matrix; broader CORE-QUERY-001 stays scheduled.

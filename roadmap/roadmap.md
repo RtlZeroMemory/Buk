@@ -154,9 +154,12 @@ published as `a88784f5ad1b0b66187eff6c7a2e32af4687c85e` with three independent
 reviews, 1044 tests, zero skips, the same verifier lanes and native exit 42.
 Explicit Copy snapshots were published as `2c79f674667070b1ac26bb29c697e7339202c943`
 with three independent reviews, 1059 tests, zero skips, 67 HIR / 93 MIR / 30 LLVM
-checks and native exit 42. Source-linked closure authority explanations are the
-current bounded candidate. A newly recorded recursive-expression binder stack
-overflow needs a bounded-query repair before broader closure acceptance. Retained
+checks and native exit 42. Source-linked closure authority explanations were
+published as `1ef4e121d9e210374ae41e032e41e18c855ece6b` with three independent
+reviews, 1065 tests, zero skips, the same verifier lanes and native exit 42.
+The observed 80-term binary closure stack failure is the current CORE-QUERY-001
+repair candidate; after publication return to closure acceptance. General binder
+recursion and request accounting remain incomplete. Retained
 Copy crossing, scoped callable composition and the remaining freeze matrix stay open.
 The const evaluator and runtime remain unfinished.
 

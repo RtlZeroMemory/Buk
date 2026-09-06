@@ -187,7 +187,7 @@ Thread crossing, scoped callable composition, inference explanations and the
 remaining freeze matrix still need their own acceptance; existing gates remain.
 Runtime, Once captured-discharge, fresh-process distribution and Linux stay open.
 
-## Source closure authority explanations — current candidate
+## Source closure authority explanations — published `1ef4e121`
 
 The existing binder demand walk records source-only capture and parameter facts.
 Omitted captures explain their principal Look/Change/Take demand; pinned captures
@@ -222,5 +222,6 @@ repair that binder defect. See [bounded-query work](core-query-001.md).
 This is bounded explanation acceptance. Explicit/contextual Take parameter and
 nested Take explanation cases, retained Copy crossing, scoped callable composition
 and the remaining freeze matrix stay open. Runtime, Once captured-discharge,
-fresh-process distribution and Linux obligations remain incomplete. Independent
-settled review and terminal S3 are required before this candidate is published.
+fresh-process distribution and Linux obligations remain incomplete. Three independent reviews cleared the settled candidate. S3 passed 1065 tests,
+zero skips, 67 HIR / 93 MIR / 30 LLVM checks and native exit 42; its matching
+receipt published `1ef4e121d9e210374ae41e032e41e18c855ece6b`.

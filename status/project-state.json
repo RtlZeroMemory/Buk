@@ -11,11 +11,11 @@
   "designFreeze": "complete",
   "currentPhase": 8,
   "currentLane": "advanced-power",
-  "activeGoal": "CORE-CLOSURE-001",
+  "activeGoal": "CORE-QUERY-001",
   "rootProfile": "semantic-panic-trap",
   "nextGoal": "CORE-CLOSURE-001",
   "blockers": [
-    "CORE-QUERY-001: recursive binding of a left-deep 80-term closure expression crashes the test host; query depth and explanation traversal budgets do not bound binder recursion",
+    "CORE-QUERY-001: the observed 80-term binary closure frame failure has focused executable repair evidence; general binder recursion/cancellation/work limits remain incomplete",
     "principal closure authority inference remains incomplete: contextual parameters, pinned capture sets, principal Change and bounded Take/resource construction-time retirement and cleanup plus explicit Copy snapshots have bounded executable coverage; source closure authority explanations have bounded focused coverage; retained Copy crossing, scoped callable composition, the remaining explanation cases and freeze matrix remain incomplete before Beacon or other structured-concurrency dogfood is settled",
     "std.async-core remains incomplete beyond the admitted bounded single-worker RuntimeHost: Scope/Child, Operation/ExternalCompleter, Select/DrainSet, BlockingExecutor, runtime synchronization, Supervisor, and ServiceHandle are not production-complete",
     "the ratified source-free library artifact/trust/import contract still requires implementation and fresh-process native/generic/borrowing consumer evidence",

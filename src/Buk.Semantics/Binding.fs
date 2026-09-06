@@ -2623,7 +2623,11 @@ module Binding =
             | _ -> bindExpected builtins.Bool bindExpression syntax |> Result.map readCopyView
 
         and bindExpression (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
-            let result = bindExpressionCore syntax
+            let result =
+                match syntax with
+                | BinaryExpression(left, operator, right, range) when operator <> And && operator <> Or ->
+                    bindBinary range left operator right
+                | _ -> bindExpressionCore syntax
 
             match result, capturedStates with
             | Ok expression, Some states ->
@@ -2643,6 +2647,214 @@ module Binding =
 
             result
 
+        and bindBinary range (leftSyntax: ExpressionSyntax) operator (rightSyntax: ExpressionSyntax) =
+            let isInteger typeId =
+                typeId = builtins.I32
+                || typeId = builtins.I64
+                || typeId = builtins.U8
+                || typeId = builtins.U16
+                || typeId = builtins.U32
+                || typeId = builtins.USize
+
+            let integerValueType typeId =
+                if isInteger typeId then
+                    Some typeId
+                else
+                    match tryDefinition typeId with
+                    | Some { Kind = ViewType payload } when isCopy Set.empty payload && isInteger payload ->
+                        Some payload
+                    | _ -> None
+
+            let left, right =
+                match expectedType with
+                | Some expected when isInteger expected ->
+                    bindExpected expected bindExpression leftSyntax, bindExpected expected bindExpression rightSyntax
+                | _ ->
+                    match leftSyntax with
+                    | IntegerExpression _ ->
+                        let right = bindWithoutExpected bindExpression rightSyntax
+
+                        match right with
+                        | Ok value ->
+                            match integerValueType value.Type with
+                            | Some typeId -> bindExpected typeId bindExpression leftSyntax, right
+                            | None -> bindWithoutExpected bindExpression leftSyntax, right
+                        | _ -> bindWithoutExpected bindExpression leftSyntax, right
+                    | _ ->
+                        let left = bindWithoutExpected bindExpression leftSyntax
+
+                        match left with
+                        | Ok value ->
+                            match integerValueType value.Type with
+                            | Some typeId -> left, bindExpected typeId bindExpression rightSyntax
+                            | None -> left, bindWithoutExpected bindExpression rightSyntax
+                        | _ -> left, bindWithoutExpected bindExpression rightSyntax
+
+            let left = left |> Result.map readCopyView
+            let right = right |> Result.map readCopyView
+
+            let left, right =
+                match left, right with
+                | Ok left, Ok right when left.Type <> right.Type ->
+                    match left.Kind, right.Kind with
+                    | (BoundFail _ | BoundPanic | BoundTrap), _ -> Ok { left with Type = right.Type }, Ok right
+                    | _, (BoundFail _ | BoundPanic | BoundTrap) -> Ok left, Ok { right with Type = left.Type }
+                    | _ -> Ok left, Ok right
+                | _ -> left, right
+
+            match left, right with
+            | Ok left, Ok right when left.Type = right.Type ->
+                let arithmetic =
+                    match operator with
+                    | Add -> Some BoundAdd
+                    | Subtract -> Some BoundSubtract
+                    | Multiply -> Some BoundMultiply
+                    | Divide -> Some BoundDivide
+                    | Remainder -> Some BoundRemainder
+                    | _ -> None
+
+                let comparison =
+                    match operator with
+                    | EqualTo -> Some BoundEqual
+                    | NotEqualTo -> Some BoundNotEqual
+                    | LessThan -> Some BoundLess
+                    | LessThanOrEqual -> Some BoundLessEqual
+                    | GreaterThan -> Some BoundGreater
+                    | GreaterThanOrEqual -> Some BoundGreaterEqual
+                    | _ -> None
+
+                match arithmetic, comparison with
+                | Some operation, _ when isInteger left.Type ->
+                    Ok
+                        { Kind = BoundBinary(left, operation, right)
+                          Type = left.Type
+                          Origin = range }
+                | _, Some operation when isInteger left.Type || left.Type = builtins.Bool ->
+                    Ok
+                        { Kind = BoundBinary(left, operation, right)
+                          Type = builtins.Bool
+                          Origin = range }
+                | _, Some operation ->
+                    let equality = operation = BoundEqual || operation = BoundNotEqual
+                    let protocol = if equality then EqProtocol else OrdProtocol
+
+                    let name =
+                        { Kind = Identifier
+                          Text = (if equality then "Equals" else "Compare")
+                          Range = range }
+
+                    resolveInterfaceMethod (Some protocol) left.Type name None
+                    |> Result.bind
+                        (fun
+                            (interfaceId,
+                             arguments,
+                             functionId,
+                             receiver,
+                             _,
+                             roles,
+                             modes,
+                             types,
+                             resultType,
+                             failureType) ->
+                            let expectedResult =
+                                if equality then
+                                    Some builtins.Bool
+                                else
+                                    Map.tryFind OrderingType authenticatedTypes
+
+                            if
+                                not receiver
+                                || roles <> [ Ordinary; Ordinary ]
+                                || modes <> [ Look; Look ]
+                                || types <> [ left.Type; left.Type ]
+                                || Some resultType <> expectedResult
+                                || failureType.IsSome
+                            then
+                                Error(
+                                    diagnostic
+                                        "SEM013"
+                                        tree
+                                        range
+                                        "comparison requires the canonical Eq or Ord contract"
+                                )
+                            else
+                                let values =
+                                    [ left; right ]
+                                    |> List.mapi (fun index value ->
+                                        { value with
+                                            Kind = BoundPass(index, Look, false, None, value) })
+
+                                let call =
+                                    { Kind =
+                                        BoundInterfaceCall(
+                                            left.Type,
+                                            interfaceId,
+                                            functionId,
+                                            None,
+                                            None,
+                                            values,
+                                            arguments
+                                        )
+                                      Type = resultType
+                                      Origin = range }
+
+                                let negate value =
+                                    { Kind = BoundUnary(BoundNot, value)
+                                      Type = builtins.Bool
+                                      Origin = range }
+
+                                if equality then
+                                    Ok(if operation = BoundNotEqual then negate call else call)
+                                else
+                                    let caseName =
+                                        if operation = BoundLess || operation = BoundGreaterEqual then
+                                            "Less"
+                                        else
+                                            "Greater"
+
+                                    match
+                                        tryDefinition resultType
+                                        |> Option.bind (fun definition ->
+                                            definition.Cases
+                                            |> List.tryFind (fun case' ->
+                                                case'.Name = caseName && case'.Fields.IsEmpty))
+                                    with
+                                    | None ->
+                                        Error(
+                                            diagnostic
+                                                "SEM013"
+                                                tree
+                                                range
+                                                "comparison requires canonical Ordering cases"
+                                        )
+                                    | Some case' ->
+                                        let subjectLocal, next = SemanticContext.addLocal context
+                                        context <- next
+                                        let resultLocal, next = SemanticContext.addLocal context
+                                        context <- next
+
+                                        let test =
+                                            { Kind =
+                                                BoundIs(
+                                                    call,
+                                                    subjectLocal,
+                                                    BoundCasePattern(resultType, case'.CaseId, []),
+                                                    resultLocal
+                                                )
+                                              Type = builtins.Bool
+                                              Origin = range }
+
+                                        Ok(
+                                            if operation = BoundLessEqual || operation = BoundGreaterEqual then
+                                                negate test
+                                            else
+                                                test
+                                        ))
+                | _ -> Error(diagnostic "SEM013" tree range "operator is not defined for these operands")
+            | Ok _, Ok _ -> Error(diagnostic "SEM014" tree range "operator operands must have the same type")
+            | Error problem, _
+            | _, Error problem -> Error problem
+
         and bindExpressionCore (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
             let range = expressionRange syntax
 
@@ -2651,215 +2863,6 @@ module Binding =
                 | NameExpression name when locals.ContainsKey name.Text -> locals[name.Text].Mutable
                 | MemberExpression(receiver, Some _, _) -> mutableSyntax receiver
                 | _ -> false
-
-            let binary (leftSyntax: ExpressionSyntax) operator (rightSyntax: ExpressionSyntax) =
-                let isInteger typeId =
-                    typeId = builtins.I32
-                    || typeId = builtins.I64
-                    || typeId = builtins.U8
-                    || typeId = builtins.U16
-                    || typeId = builtins.U32
-                    || typeId = builtins.USize
-
-                let integerValueType typeId =
-                    if isInteger typeId then
-                        Some typeId
-                    else
-                        match tryDefinition typeId with
-                        | Some { Kind = ViewType payload } when isCopy Set.empty payload && isInteger payload ->
-                            Some payload
-                        | _ -> None
-
-                let left, right =
-                    match expectedType with
-                    | Some expected when isInteger expected ->
-                        bindExpected expected bindExpression leftSyntax,
-                        bindExpected expected bindExpression rightSyntax
-                    | _ ->
-                        match leftSyntax with
-                        | IntegerExpression _ ->
-                            let right = bindWithoutExpected bindExpression rightSyntax
-
-                            match right with
-                            | Ok value ->
-                                match integerValueType value.Type with
-                                | Some typeId -> bindExpected typeId bindExpression leftSyntax, right
-                                | None -> bindWithoutExpected bindExpression leftSyntax, right
-                            | _ -> bindWithoutExpected bindExpression leftSyntax, right
-                        | _ ->
-                            let left = bindWithoutExpected bindExpression leftSyntax
-
-                            match left with
-                            | Ok value ->
-                                match integerValueType value.Type with
-                                | Some typeId -> left, bindExpected typeId bindExpression rightSyntax
-                                | None -> left, bindWithoutExpected bindExpression rightSyntax
-                            | _ -> left, bindWithoutExpected bindExpression rightSyntax
-
-                let left = left |> Result.map readCopyView
-                let right = right |> Result.map readCopyView
-
-                let left, right =
-                    match left, right with
-                    | Ok left, Ok right when left.Type <> right.Type ->
-                        match left.Kind, right.Kind with
-                        | (BoundFail _ | BoundPanic | BoundTrap), _ -> Ok { left with Type = right.Type }, Ok right
-                        | _, (BoundFail _ | BoundPanic | BoundTrap) -> Ok left, Ok { right with Type = left.Type }
-                        | _ -> Ok left, Ok right
-                    | _ -> left, right
-
-                match left, right with
-                | Ok left, Ok right when left.Type = right.Type ->
-                    let arithmetic =
-                        match operator with
-                        | Add -> Some BoundAdd
-                        | Subtract -> Some BoundSubtract
-                        | Multiply -> Some BoundMultiply
-                        | Divide -> Some BoundDivide
-                        | Remainder -> Some BoundRemainder
-                        | _ -> None
-
-                    let comparison =
-                        match operator with
-                        | EqualTo -> Some BoundEqual
-                        | NotEqualTo -> Some BoundNotEqual
-                        | LessThan -> Some BoundLess
-                        | LessThanOrEqual -> Some BoundLessEqual
-                        | GreaterThan -> Some BoundGreater
-                        | GreaterThanOrEqual -> Some BoundGreaterEqual
-                        | _ -> None
-
-                    match arithmetic, comparison with
-                    | Some operation, _ when isInteger left.Type ->
-                        Ok
-                            { Kind = BoundBinary(left, operation, right)
-                              Type = left.Type
-                              Origin = range }
-                    | _, Some operation when isInteger left.Type || left.Type = builtins.Bool ->
-                        Ok
-                            { Kind = BoundBinary(left, operation, right)
-                              Type = builtins.Bool
-                              Origin = range }
-                    | _, Some operation ->
-                        let equality = operation = BoundEqual || operation = BoundNotEqual
-                        let protocol = if equality then EqProtocol else OrdProtocol
-
-                        let name =
-                            { Kind = Identifier
-                              Text = (if equality then "Equals" else "Compare")
-                              Range = range }
-
-                        resolveInterfaceMethod (Some protocol) left.Type name None
-                        |> Result.bind
-                            (fun
-                                (interfaceId,
-                                 arguments,
-                                 functionId,
-                                 receiver,
-                                 _,
-                                 roles,
-                                 modes,
-                                 types,
-                                 resultType,
-                                 failureType) ->
-                                let expectedResult =
-                                    if equality then
-                                        Some builtins.Bool
-                                    else
-                                        Map.tryFind OrderingType authenticatedTypes
-
-                                if
-                                    not receiver
-                                    || roles <> [ Ordinary; Ordinary ]
-                                    || modes <> [ Look; Look ]
-                                    || types <> [ left.Type; left.Type ]
-                                    || Some resultType <> expectedResult
-                                    || failureType.IsSome
-                                then
-                                    Error(
-                                        diagnostic
-                                            "SEM013"
-                                            tree
-                                            range
-                                            "comparison requires the canonical Eq or Ord contract"
-                                    )
-                                else
-                                    let values =
-                                        [ left; right ]
-                                        |> List.mapi (fun index value ->
-                                            { value with
-                                                Kind = BoundPass(index, Look, false, None, value) })
-
-                                    let call =
-                                        { Kind =
-                                            BoundInterfaceCall(
-                                                left.Type,
-                                                interfaceId,
-                                                functionId,
-                                                None,
-                                                None,
-                                                values,
-                                                arguments
-                                            )
-                                          Type = resultType
-                                          Origin = range }
-
-                                    let negate value =
-                                        { Kind = BoundUnary(BoundNot, value)
-                                          Type = builtins.Bool
-                                          Origin = range }
-
-                                    if equality then
-                                        Ok(if operation = BoundNotEqual then negate call else call)
-                                    else
-                                        let caseName =
-                                            if operation = BoundLess || operation = BoundGreaterEqual then
-                                                "Less"
-                                            else
-                                                "Greater"
-
-                                        match
-                                            tryDefinition resultType
-                                            |> Option.bind (fun definition ->
-                                                definition.Cases
-                                                |> List.tryFind (fun case' ->
-                                                    case'.Name = caseName && case'.Fields.IsEmpty))
-                                        with
-                                        | None ->
-                                            Error(
-                                                diagnostic
-                                                    "SEM013"
-                                                    tree
-                                                    range
-                                                    "comparison requires canonical Ordering cases"
-                                            )
-                                        | Some case' ->
-                                            let subjectLocal, next = SemanticContext.addLocal context
-                                            context <- next
-                                            let resultLocal, next = SemanticContext.addLocal context
-                                            context <- next
-
-                                            let test =
-                                                { Kind =
-                                                    BoundIs(
-                                                        call,
-                                                        subjectLocal,
-                                                        BoundCasePattern(resultType, case'.CaseId, []),
-                                                        resultLocal
-                                                    )
-                                                  Type = builtins.Bool
-                                                  Origin = range }
-
-                                            Ok(
-                                                if operation = BoundLessEqual || operation = BoundGreaterEqual then
-                                                    negate test
-                                                else
-                                                    test
-                                            ))
-                    | _ -> Error(diagnostic "SEM013" tree range "operator is not defined for these operands")
-                | Ok _, Ok _ -> Error(diagnostic "SEM014" tree range "operator operands must have the same type")
-                | Error problem, _
-                | _, Error problem -> Error problem
 
             let bindSumCase (definition: SemanticTypeDefinition) (caseName: Token) (arguments: ExpressionSyntax list) =
                 match definition.Cases |> List.tryFind (fun case -> case.Name = caseName.Text) with
@@ -4857,7 +4860,7 @@ module Binding =
                 let bound = bindCondition syntax
                 restoreLocals before
                 bound
-            | BinaryExpression(left, operator, right, _) -> binary left operator right
+            | BinaryExpression _ -> invalidOp "nonlogical binary expression bypassed its binding dispatcher"
             | CallExpression(BracketExpression(MemberExpression(receiverSyntax, Some methodName, _), [ targetType ], _),
                              [],
                              _) when methodName.Text = "Reinterpret" ->

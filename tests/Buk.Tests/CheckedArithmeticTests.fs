@@ -203,6 +203,7 @@ type CheckedArithmeticTests() =
     [<InlineData("if Check(x, Mark(change x), 41, 42) != 42 { return 3; }")>]
     [<InlineData("if TakeFirst(x, Mark(change x)) != 42 { return 3; }")>]
     [<InlineData("if x + Mark(change x) != 83 { return 3; }")>]
+    [<InlineData("if Mark(change x) - Mark(change x) - 1 != -2 { return 3; } if x != 43 { return 4; }")>]
     [<InlineData("if Generic(1) != 42 { return 3; } if Generic(true) != 42 { return 4; }")>]
     [<InlineData("let first = Mark(change x); let second = x + 1; if Check(first, second, 42, 43) != 42 { return 3; }")>]
     [<InlineData("let first = x; let second = Mark(change x); if Check(first, second, 41, 42) != 42 { return 3; }")>]
