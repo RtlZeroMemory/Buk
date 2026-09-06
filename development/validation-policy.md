@@ -154,14 +154,12 @@ ceremony finding is confirmed when an existing paved composition preserves the
 same semantics with less exposed mechanism; rejecting it requires a concrete
 semantic reason.
 
-Review prompts use neutral technical language. Preferred terms are `independent
-review`, `deep review`, `correctness review`, `negative-path review`,
-`robustness review`, `failure-mode analysis`, `malformed-input test`, and
-`mutation test`. Generic red-team framing such as `adversarial review`, `attack`,
-`exploit`, or `hostile review` is not part of the harness vocabulary. This naming
-rule changes no acceptance requirement: malformed inputs, forged phase data,
-negative ownership cases and verifier mutation tests remain required where the
-feature contract makes them relevant.
+Review prompts follow [Neutral Subagent Review Language Policy](review-language-policy.md):
+name the exact compiler invariant, phase, malformed input, ownership failure,
+performance bound, or source-ergonomics question being checked. Neutral wording
+changes no acceptance requirement; malformed inputs, forged phase data, negative
+ownership cases, and verifier mutation tests remain required where the feature
+contract makes them relevant.
 
 Handoff reports profile, commands/results, receipt identity, triggered lanes,
 reused evidence, blockers/nonclaims, diff-check status, and for Buk-source work
