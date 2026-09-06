@@ -179,6 +179,185 @@ type SourceSyntaxTests() =
 
 type ClosureContextTests() =
     [<Theory; Trait("Category", "Callable")>]
+    [<InlineData("return 42;")>]
+    [<InlineData("fail E.Bad;")>]
+    member _.``Change owner restoration permits controlled exits``(exit: string) =
+        Helpers.codegenReadySource
+            $"module Main; union E {{ Bad }} @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Identity(take Resource value): Resource {{ return take value; }} func Update(change Resource value): i32 fails E {{ value = Identity(take value); {exit} }} export func Main(): i32 {{ return 42; }}"
+        |> ignore
+
+    [<Fact; Trait("Category", "Callable")>]
+    member _.``borrowed aggregate observation preserves its owner``() =
+        Helpers.codegenReadySource
+            "module Main; @move_only struct Token { i32 Value; } union State { Empty, Ready(Token) } func Observe(State state): i32 { let first = match state { .Empty => 0, .Ready(_) => 21, }; return first + match state { .Empty => 0, .Ready(_) => 21, }; } export func Main(): i32 { let state = State.Ready(Token { Value: 21 }); return Observe(state); }"
+        |> ignore
+
+    [<Theory; Trait("Category", "Callable")>]
+    [<InlineData("Read(take value); return 42;", "HIR027")>]
+    [<InlineData("Read(take value); fail E.Bad;", "HIR027")>]
+    [<InlineData("value = Panics(take value); return 42;", "MIR032")>]
+    member _.``Change owner must be restored on controlled exits``(body: string, expected: string) =
+        let source =
+            $"module Main; union E {{ Bad }} @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Read(take Resource value): i32 {{ value.Close(); return 42; }} func Panics(take Resource value): Resource {{ value.Close(); panic; }} func Update(change Resource value): i32 fails E {{ {body} }} export func Main(): i32 {{ return 42; }}"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let result =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Result.mapError (sprintf "%A")
+            |> Result.map Hir.lower
+            |> Result.bind (Hir.verify builtins)
+            |> Result.map (Pipeline.lower builtins)
+            |> Result.bind Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+
+        match result with
+        | Error problem -> Assert.Contains(expected + " borrowed non-Copy parameter", problem)
+        | Ok _ -> failwith "Change owner escaped without restoration"
+
+    [<Theory; Trait("Category", "Callable"); Trait("Category", "HirVerifier")>]
+    [<InlineData("holder.State is .Empty", true)>]
+    [<InlineData("true", false)>]
+    [<InlineData("holder.State is .Ready(_)", false)>]
+    [<InlineData("holder.State is .Empty and Fill(change holder)", false)>]
+    [<InlineData("Fill(change holder) and holder.State is .Empty", true)>]
+    member _.``non Copy field replacement requires current empty case evidence``(condition: string, admitted: bool) =
+        let source =
+            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} union State {{ Empty, Ready(Resource) }} struct Holder {{ State State; @cleanup func Close(take self) {{ Drop(take self.State); return; }} }} func Noop() {{ return; }} func Drop(take State state) {{ return match state {{ .Empty => Noop(), .Ready(value) => value.Close(), }}; }} func Fill(change Holder holder): bool {{ if holder.State is .Empty {{ holder.State = State.Ready(Resource {{ Value: 42 }}); }} return true; }} func Update(change Holder holder) {{ if {condition} {{ holder.State = State.Empty; }} return; }} export func Main(): i32 {{ return 42; }}"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        match Hir.verify builtins hir with
+        | Ok _ when admitted -> Helpers.codegenReadySource source |> ignore
+        | Error problem when not admitted -> Assert.Contains("HIR044 non-Copy field update", problem)
+        | result -> failwithf "unexpected empty-case admission: %A" result
+
+    [<Theory; Trait("Category", "Callable")>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``inferred Take cannot acquire a borrowed alias``(generic: bool) =
+        let declaration =
+            if generic then
+                "func Borrow[T](T value): i32 { let alias = value; let work: func take(): i32 = || Consume(take alias); return work(); }"
+            else
+                "func Borrow(Token value): i32 { let alias = value; let work: func take(): i32 = || Consume(take alias); return work(); }"
+
+        let source =
+            "module Main; @move_only struct Token { i32 Value; } func Consume[T](take T value): i32 { return 42; } "
+            + declaration
+            + " export func Main(): i32 { let token = Token { Value: 42 }; return Borrow(token); }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let result =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Result.mapError (sprintf "%A")
+            |> Result.map Hir.lower
+            |> Result.bind (Hir.verify builtins)
+            |> Result.map (Pipeline.lower builtins)
+            |> Result.bind Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+
+        match result with
+        | Error problem -> Assert.Contains("MIR032 borrowed non-Copy parameter", problem)
+        | Ok _ -> failwith "borrowed alias acquired owning capture authority"
+
+    [<Fact; Trait("Category", "Callable")>]
+    member _.``pinned Look Copy capture retires only its invocation local``() =
+        let source =
+            "module Main; func Consume(take i32 value): i32 { return value; } export func Main(): i32 { let value = 21; let action: func take(): i32 = [value] || Consume(take value); return action() + value; }"
+
+        let program = Helpers.bind source |> Helpers.get
+        let main = program.Module.Functions |> List.find (fun value -> value.Name = "Main")
+
+        let capture =
+            main.Body.Statements
+            |> List.pick (function
+                | BoundLocalDeclaration(_, _, { Kind = BoundClosedThunk(_, captures, _, _) }, _) ->
+                    Some(snd (Assert.Single captures))
+                | _ -> None)
+
+        match capture.Kind with
+        | BoundPass(_, Look, false, None, _) -> ()
+        | value -> failwithf "pinned Look capture acquired ownership: %A" value
+
+        Helpers.codegenReadySource source |> ignore
+
+    [<Theory; Trait("Category", "Callable")>]
+    [<InlineData("[resource]", "Consume(take resource)")>]
+    [<InlineData("", "ConsumeAfter(PanicBefore(), take resource)")>]
+    [<InlineData("[take resource]", "ConsumeAfter(PanicBefore(), take resource)")>]
+    member _.``Take capture cannot substitute caller cleanup for body ownership``(captures: string, body: string) =
+        let source =
+            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Consume(take Resource value): i32 {{ let result = value.Value; value.Close(); return result; }} func ConsumeAfter(i32 code, take Resource value): i32 {{ value.Close(); return code; }} func PanicBefore(): i32 {{ panic; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; let action: scoped func take(): i32 = {captures} || {body}; return action(); }}"
+
+        let context = Helpers.semanticContext ()
+
+        let result =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+            |> Result.mapError (sprintf "%A")
+            |> Result.map Hir.lower
+            |> Result.bind (Hir.verify (Helpers.builtins context))
+            |> Result.map (Pipeline.lower (Helpers.builtins context))
+            |> Result.bind Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+
+        match result with
+        | Error problem ->
+            Assert.Contains(
+                (if captures = "[resource]" then
+                     "HIR027 borrowed non-Copy parameter"
+                 else
+                     "MIR055"),
+                problem
+            )
+        | Ok _ -> failwith "body ownership was supplied by an unrelated caller cleanup"
+
+    [<Theory; Trait("Category", "Callable")>]
+    [<InlineData("var value = 21; let action: func take(): i32 = || Consume(take value); return value;")>]
+    [<InlineData("var value = 21; let action: func(): i32 = || Consume(take value); return action();")>]
+    [<InlineData("var value = 21; let action: func take(): i32 = [] || Consume(take value); return action();")>]
+    [<InlineData("var value = 21; let action: func take(): i32 = || Set(change value) + Consume(take value); return action();")>]
+    member _.``principal Take capture preserves retirement and pinned authority``(body: string) =
+        let source =
+            $"module Main; func Consume(take i32 value): i32 {{ return value; }} func Set(change i32 value): i32 {{ value = 42; return value; }} export func Main(): i32 {{ {body} }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.NotEmpty diagnostics
+        | Ok _ -> failwith "invalid Take capture authority was admitted"
+
+    [<Theory; Trait("Category", "Callable")>]
+    [<InlineData("[take owner]")>]
+    [<InlineData("")>]
+    member _.``principal Take capture follows admitted whole owner fields``(captures: string) =
+        let source =
+            $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} struct Wrapper {{ Resource Value; i32 Tag; @cleanup func Close(take self) {{ self.Value.Close(); return; }} }} func Consume(take Resource value): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ use owner = Wrapper {{ Value: Resource {{ Value: 42 }}, Tag: 7 }}; let actionValue: scoped func take(): i32 = {captures} || Consume(take owner.Value); use action = take actionValue; return action(); }}"
+
+        Helpers.codegenReadySource source |> ignore
+
+    [<Theory; Trait("Category", "Callable")>]
     [<InlineData("", true)>]
     [<InlineData("take ", false)>]
     member _.``principal Copy passing does not infer an owning capture``(mode: string, admitted: bool) =

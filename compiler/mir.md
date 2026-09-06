@@ -252,3 +252,12 @@ exactly one accepted/rejected Scope spawn and child observe/defer/outcome/
 discharge path for every heterogeneous slot, crossing/disjointness, guard
 release, exactly-one pending acquisition/transfer outcome, atomic representation
 and order, happens-before generations, and parallel drain.
+
+
+Borrowed non-Copy Look roots cannot retire through transfers, calls, consuming
+matches or result extraction. Change roots may retire during strong reconstruction
+but must be restored at controlled exits. Declared naked generic parameter types
+defer unresolved classification to concrete MIR; this grants no Copy authority.
+Non-Copy union field replacement requires current empty-case evidence and no
+independent exact cleanup owner. Proofs respect evaluation order and invalidate
+on authority-changing effects; the destination must survive the replacement RHS.

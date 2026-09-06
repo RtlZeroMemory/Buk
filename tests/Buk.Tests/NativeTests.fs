@@ -13,6 +13,19 @@ open Buk.Semantics
 open Xunit
 
 type NativeTests() =
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``empty case field update transfers one resource payload``() =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } union State { Empty, Ready(Resource) } struct Holder { State State; @cleanup func Close(take self) { Consume(take self.State); return; } } func Consume(take State state): i32 { return match state { .Empty => 0, .Ready(value) => Read(take value), }; } func Read(take Resource value): i32 { let result = value.Value; value.Close(); return result; } func Roundtrip(take Resource value): Resource { return take value; } func Restore(change Resource value) { value = Roundtrip(take value); return; } func Fill(change Holder holder, take Resource value) { if holder.State is .Empty { holder.State = State.Ready(take value); } else { value.Close(); } return; } export func Main(): i32 { use holder = Holder { State: State.Empty }; use value = Resource { Value: 42 }; Restore(change value); Fill(change holder, take value); return Consume(take holder.State); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Projection")>]
     member _.``source free callable layout authentication rejects stale two word contracts``() =
         let model =
@@ -115,11 +128,14 @@ type NativeTests() =
         File.WriteAllText(libraryManifest, "[package]\nname = \"closuremodel\"\nkind = \"library\"\nroot = \"src\"\n")
 
         let model =
-            "module Closure.Model; export func Set(change i32 value): i32 { value = 42; return value; } export func ApplyChange(func action(change i32): i32): i32 { var value = 0; return action(change value); } export interface Setter { func Set(change self): i32; } export struct Cell { i32 Value; func Set(change self): i32 { self.Value = 42; return self.Value; } } conform Cell to Setter; export func Mutate[T](change T value): i32 requires T: Setter { var work: func change(): i32 = || value.Set(); return work(); } export func Through[T](take T value): T { let work: func(take T): T = |item| take item; return work(take value); }"
+            "module Closure.Model; export func Set(change i32 value): i32 { value = 42; return value; } export func ApplyChange(func action(change i32): i32): i32 { var value = 0; return action(change value); } export interface Setter { func Set(change self): i32; } export struct Cell { i32 Value; func Set(change self): i32 { self.Value = 42; return self.Value; } } conform Cell to Setter; export func Mutate[T](change T value): i32 requires T: Setter { var work: func change(): i32 = || value.Set(); return work(); } export func Through[T](take T value): T { let work: func(take T): T = |item| take item; let result = work(take value); let send: func take(): T = || take result; return send(); }"
 
         File.WriteAllText(
             librarySource,
-            model.Replace("|item|", "|take item|").Replace("= || value.Set()", "= [change value] || value.Set()")
+            model
+                .Replace("|item|", "|take item|")
+                .Replace("= || value.Set()", "= [change value] || value.Set()")
+                .Replace("= || take result", "= [take result] || take result")
         )
 
         let explicitContract =
@@ -2516,26 +2532,68 @@ export func Main(): i32
         let capturedTakeTools =
             [ for fails in [ false; true ] do
                   for retained in [ false; true ] do
-                      let exit = if fails then "fail E.Bad;" else "return 42;"
-                      let binding = if retained then "use retained = take incoming;" else ""
-                      let owner = if retained then "retained" else "incoming"
+                      for closure in [ "direct"; "explicit"; "inferred"; "nested" ] do
+                          let exit = if fails then "fail E.Bad;" else "return 42;"
+                          let binding = if retained then "use retained = take incoming;" else ""
+                          let owner = if retained then "retained" else "incoming"
+
+                          let expression =
+                              $"Consume(Maybe(), take {owner}) catch {{ .Bad => RecoverCaptured(take {owner}), }}"
+
+                          let invoke =
+                              if closure = "direct" then
+                                  $"return {expression};"
+                              else
+                                  let captures = if closure = "explicit" then $"[take {owner}]" else ""
+
+                                  let body =
+                                      if closure = "nested" then
+                                          $"Invoke(take || {expression})"
+                                      else
+                                          expression
+
+                                  $"let actionValue: scoped func take(): i32 = {captures} || {body}; use action = take actionValue; return action();"
+
+                          let source =
+                              common
+                              + $"""
+enum E {{ Bad }}
+func Maybe(): i32 fails E {{ WriteMarker(70); {exit} }}
+func Consume(i32 code, take Resource value): i32 {{ WriteMarker(67); value.Close(); return code; }}
+func RecoverCaptured(take Resource value): i32 {{ WriteMarker(72); value.Close(); return 42; }}
+func Invoke(func take action(): i32): i32 {{ return action(); }}
+func Run(take Resource incoming): i32
+{{
+    {binding}
+    {invoke}
+}}
+export func Main(): i32 {{ use value = Resource {{ Marker: 82 }}; return Run(take value); }}
+"""
+
+                          yield fails, buildTool ($"captured-take-{fails}-{retained}-{closure}") source ]
+
+        let closureAbandonTools =
+            [ for panics in [ false; true ] do
+                  for explicit in [ false; true ] do
+                      let captures = if explicit then "[take resource]" else ""
+                      let exit = if panics then "panic;" else "fail E.Bad;"
 
                       let source =
                           common
                           + $"""
 enum E {{ Bad }}
-func Maybe(): i32 fails E {{ WriteMarker(70); {exit} }}
-func Consume(i32 code, take Resource value): i32 {{ WriteMarker(67); value.Close(); return code; }}
-func RecoverCaptured(take Resource value): i32 {{ WriteMarker(72); value.Close(); return 42; }}
-func Run(take Resource incoming): i32
+func Consume(take Resource value): i32 {{ value.Close(); return 42; }}
+func Run(): i32 fails E
 {{
-    {binding}
-    return Consume(Maybe(), take {owner}) catch {{ .Bad => RecoverCaptured(take {owner}), }};
+    use resource = Resource {{ Marker: 82 }};
+    let actionValue: scoped func take(): i32 = {captures} || Consume(take resource);
+    use action = take actionValue;
+    {exit}
 }}
-export func Main(): i32 {{ use value = Resource {{ Marker: 82 }}; return Run(take value); }}
+export func Main(): i32 {{ return Run() catch {{ _ => 42, }}; }}
 """
 
-                      yield fails, buildTool ($"captured-take-{fails}-{retained}") source ]
+                      yield panics, buildTool ($"closure-abandon-{panics}-{explicit}") source ]
 
         let matchCleanupTools =
             [ for panics in [ false; true ] do
@@ -2945,6 +3003,9 @@ export func Main(): i32
 
         for fails, artifact in capturedTakeTools do
             Assert.Equal((42, if fails then "FHR" else "FCR"), run artifact.ExecutablePath)
+
+        for panics, artifact in closureAbandonTools do
+            Assert.Equal(((if panics then 101 else 42), "R"), run artifact.ExecutablePath)
 
         for panics, artifact in matchCleanupTools do
             Assert.Equal(((if panics then 101 else 42), "R"), run artifact.ExecutablePath)

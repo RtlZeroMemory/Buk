@@ -43,7 +43,7 @@ and the full concurrency/escape matrix remain subsequent work in this lane.
 No automatic removal of deliberately pinned source lists is introduced. Runtime,
 fresh-process distribution and Linux obligations remain open.
 
-## Principal Change capture — current candidate
+## Principal Change capture — published `ea9eb770`
 
 The existing free-variable demand walk now emits Look or Change captures for
 omitted lists. Change follows ordinary argument authority, projected field roots,
@@ -69,7 +69,9 @@ fresh-process distribution or non-Copy resource-transfer acceptance.
 
 The corrected targeted run passed seven tests with zero skips in
 `.buk/test-results/6ba49affa4de406991075778fc19f842`. The broader affected run passed 123 tests, zero skips, in `.buk/test-results/ebedf199d52c49f39f17e69897e26368`. After strengthening the mixed-capture result assertion, all four native backing cases passed in `.buk/test-results/e65d5d294ec54faeb1268f5cefab2adb`, zero skips. Three independent read-only reviews and targeted rereviews are clear;
-terminal S3 and publication remain pending.
+terminal S3 passed 1010 tests, zero skips, 62 HIR / 89 MIR / 30 LLVM checks
+and native exit 42. The matching receipt published
+`ea9eb770d07f4d12136bf7d981251e1128906d48`.
 
 Scoped callable composition remains an explicit unfinished acceptance obligation:
 capturing a scoped callable parameter in another closure currently produces
@@ -78,5 +80,60 @@ not weakened to admit it. A finite reproducer is a generic function taking
 `change T value` and `func action(change T): i32`, then invoking a nested closure
 whose body is `action(change value)`. The generated environment's scoped-field
 classification and actual escape/backing proof need one-owner repair before
-claiming that composition. Principal Take, resource cleanup, Copy snapshots,
-inference explanations and the full freeze matrix remain open.
+claiming that composition. The following slice addresses bounded Take and resource
+cleanup; Copy snapshots, inference explanations and the full freeze matrix remain open.
+
+
+## Principal Take and ownership preservation — current candidate
+
+Omitted lists now infer retiring Take through direct, projected and nested body
+uses. Repeatable invocations, mixed Change/Take demand, pinned exclusions and
+borrowed non-Copy ownership acquisition reject. Caller cleanup identities are
+isolated while generated bodies bind; construction retires/disarms each captured
+owner once, and the body owns its independent discharge obligation.
+
+Shared HIR/MIR admission rejects retiring non-Copy Look roots. Change permits
+strong reconstruction of the exact root, but requires restoration at normal,
+typed-failure and controlled Panic exits. Ordinary-call Panic edges are checked
+in MIR. Only declared naked generic parameter types defer unresolved Copy
+classification; concrete materialized MIR must verify them. This does not infer
+Copy or exempt constructed resource types. Observational aggregate matches retain
+the original root; consuming matches and result extraction check retirement.
+
+The exposed Once path previously retired its entire borrowed owner across calls
+that could Panic. GetOrInit now updates its State field after proving an empty
+case, retains the owner during initialization and restores State on typed failure.
+The obsolete whole-owner helper chain is deleted. Catch success context and fail
+payload context use their respective semantic types, including generic handlers.
+
+Non-Copy union field replacement requires a proven current empty case, no exact
+cleanup owner, authenticated field path and a destination surviving RHS evaluation.
+Condition effects are evaluated in source order; Change and mutable/consuming
+callable effects invalidate facts. Loops and AwaitFor conservatively clear facts.
+This is bounded empty-case acceptance, not general active-case analysis or hidden
+destruction of a previous payload.
+
+Native capture acceptance covers sixteen ordered transfer/recovery routes across
+direct, explicit, inferred and nested forms and four pre-invocation failure/Panic
+abandonment routes, with one observable resource release per route. Separate
+native restoration and empty-case transfer returns 42; its empty cleanup body is
+not an observable destruction-count assertion. The generic source-free closure
+fixture still transports i32, and remains same-process Windows evidence.
+
+Focused empty-case checks passed 6/6 in
+`.buk/test-results/0be66e9f9f764bae88c7e1038884a008`; Once/runtime checks passed 2/2
+in `.buk/test-results/cfa8b558f024456792dba5a14afa5a5f`. Both malformed MIR field
+updates passed in `.buk/test-results/a12106ccafe642dd92373ca4f6a2601f`; normal/failure/
+Panic rejection and native strong restoration passed 4/4 in
+`.buk/test-results/5e4a84313c7d462b86caefd4d3498895`. All have zero skips. The final focused closure/ownership run passed 53/53,
+zero skips, in `.buk/test-results/c6b75d5ff7394dd387a92bdf9a4a3dad`, including
+normal/typed-failure exact-root restoration and repeated borrowed case observation.
+That observation check exposed an unconditional owning MIR spill; stable
+observation-only aggregate subjects now retain their original place.
+The last full run passed 1034/1036; its two unresolved-generic classification
+regressions now pass focused checks, but replacement full validation and terminal
+S3 remain required before publication.
+
+Explicit Copy snapshots, scoped callable composition, inference explanations and
+the remaining closure freeze matrix stay open. Broader Once captured-discharge,
+Runtime, source-free artifact/fresh-process and Linux obligations remain open.

@@ -147,8 +147,11 @@ independent reviews, 977 passing tests, zero skips, HIR/MIR/LLVM lanes (62/89/30
 and native exit 42. **CORE-CLOSURE-001** contextual parameters and capture-set
 pinning were published as `08b01bc8c17a454174fed154d4465ef92fad4f95`, with
 three independent reviews, 993 tests, zero skips, the same verifier lanes and
-native exit 42. Principal Change capture is the next bounded candidate; Take,
-Copy, scoped callable composition and the remaining freeze matrix stay open.
+native exit 42. Principal Change capture was published as `ea9eb770d07f4d12136bf7d981251e1128906d48`
+with three independent reviews, 1010 tests, zero skips, the same verifier lanes
+and native exit 42. Principal Take and capture/borrowed-owner preservation are
+the current bounded candidate. Copy, scoped callable composition, explanations
+and the remaining freeze matrix stay open.
 The const evaluator and runtime remain unfinished.
 
 | Priority | Lane and publishable boundaries | Prerequisites and acceptance owner |

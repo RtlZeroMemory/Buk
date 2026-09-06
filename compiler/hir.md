@@ -152,3 +152,12 @@ heterogeneous Scope[E] spawn accepted/rejected with returned work and concrete
 permit, Once publication, atomic operation/order, happens-before and explicit
 parallel/reduction mode. It does not lower these to generic integers, calls, or
 target intrinsics before semantic verification.
+
+
+Borrowed non-Copy Look roots cannot retire through transfers, calls, consuming
+matches or result extraction. Change roots may retire during strong reconstruction
+but must be restored at controlled exits. Declared naked generic parameter types
+defer unresolved classification to concrete MIR; this grants no Copy authority.
+Non-Copy union field replacement requires current empty-case evidence and no
+independent exact cleanup owner. Proofs respect evaluation order and invalidate
+on authority-changing effects; the destination must survive the replacement RHS.

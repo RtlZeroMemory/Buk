@@ -878,6 +878,379 @@ type MirTests() =
         Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic |> Result.isError)
         Assert.True(mirChanged)
 
+    [<Theory; Trait("Category", "MirVerifier")>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``field update verifies its old case and surviving destination``(retireDestination: bool) =
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } union State { Empty, Ready(Resource) } struct Holder { State State; @cleanup func Close(take self) { Drop(take self.State); return; } } func Noop() { return; } func Drop(take State state) { return match state { .Empty => Noop(), .Ready(value) => value.Close(), }; } func Retire(take Holder holder): i32 { holder.Close(); return 42; } func Update(change Holder holder) { if holder.State is .Empty { holder.State = State.Ready(Resource { Value: 42 }); } return; } export func Main(): i32 { return 42; }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let update = hir.Bodies |> List.find (fun body -> body.Name = "Update")
+        let retire = hir.Bodies |> List.find (fun body -> body.Name = "Retire")
+        let generic = Hir.verify builtins hir |> Helpers.get |> Pipeline.lower builtins
+        let mutable changed = 0
+
+        let result =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun program ->
+                    let state = program.Types |> List.find (fun definition -> definition.Name = "State")
+                    let ready = state.Cases |> List.find (fun case -> case.Name = "Ready")
+
+                    let forgeBody (body: MirFunction) =
+                        if body.FunctionId <> update.FunctionId then
+                            body
+                        else
+                            let holder = Assert.Single body.Parameters
+
+                            let replacement =
+                                { Kind =
+                                    MirCall(
+                                        retire.FunctionId,
+                                        [ { Kind =
+                                              MirPass(
+                                                  0,
+                                                  Take,
+                                                  true,
+                                                  None,
+                                                  { Kind = MirLoadLocal holder.LocalId
+                                                    Type = holder.Type }
+                                              )
+                                            Type = holder.Type } ]
+                                    )
+                                  Type = builtins.I32 }
+
+                            let rec forgePayload (payload: MirValue) =
+                                let kind =
+                                    match payload.Kind with
+                                    | MirProduct(resource, [ (field, _) ]) ->
+                                        changed <- changed + 1
+                                        MirProduct(resource, [ field, replacement ])
+                                    | MirPass(index, mode, retires, cleanup, nested) ->
+                                        MirPass(index, mode, retires, cleanup, forgePayload nested)
+                                    | MirTransfer(retires, cleanup, nested) ->
+                                        MirTransfer(retires, cleanup, forgePayload nested)
+                                    | value -> failwithf "unexpected Resource payload: %A" value
+
+                                { payload with Kind = kind }
+
+                            let forgeInstruction instruction =
+                                match instruction with
+                                | MirStoreField(local,
+                                                path,
+                                                ({ Kind = MirSumCase(typeId, caseId, [ payload ]) } as value)) ->
+                                    MirStoreField(
+                                        local,
+                                        path,
+                                        { value with
+                                            Kind = MirSumCase(typeId, caseId, [ forgePayload payload ]) }
+                                    )
+                                | instruction -> instruction
+
+                            let forgeBlock block =
+                                if retireDestination then
+                                    { block with
+                                        Instructions = block.Instructions |> List.map forgeInstruction }
+                                else
+                                    match block.Terminator with
+                                    | Some(MirBranch(({ Kind = MirCaseTest(receiver, _) } as condition), yes, no)) ->
+                                        changed <- changed + 1
+
+                                        { block with
+                                            Terminator =
+                                                Some(
+                                                    MirBranch(
+                                                        { condition with
+                                                            Kind = MirCaseTest(receiver, ready.CaseId) },
+                                                        yes,
+                                                        no
+                                                    )
+                                                ) }
+                                    | _ -> block
+
+                            { body with
+                                Blocks = body.Blocks |> List.map forgeBlock }
+
+                    { program with
+                        Functions = program.Functions |> List.map forgeBody })
+                generic
+
+        Assert.Equal(1, changed)
+
+        match result with
+        | Error problem ->
+            Assert.Contains(
+                (if retireDestination then
+                     "MIR057 field store destination was retired"
+                 else
+                     "MIR057 invalid field store"),
+                problem
+            )
+        | Ok _ -> failwith "invalid field update crossed MIR admission"
+
+    [<Theory; Trait("Category", "HirVerifier"); Trait("Category", "MirVerifier")>]
+    [<InlineData(false, "call")>]
+    [<InlineData(true, "call")>]
+    [<InlineData(false, "return")>]
+    [<InlineData(true, "return")>]
+    [<InlineData(false, "field")>]
+    [<InlineData(true, "field")>]
+    member _.``borrowed parameter authority cannot replace ownership at phase admission``
+        (change: bool, operation: string)
+        =
+        let mode = if change then Change else Look
+
+        let declaration =
+            match operation with
+            | "return" -> "func Run(take Resource value): Resource { return take value; }"
+            | "field" -> "func Run(take Wrapper value): i32 { return Consume(take value.Value); }"
+            | _ -> "func Run(take Resource value): i32 { return Consume(take value); }"
+
+        let source =
+            "module Main; @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } struct Wrapper { Resource Value; i32 Tag; @cleanup func Close(take self) { self.Value.Close(); return; } } func Consume(take Resource value): i32 { let result = value.Value; value.Close(); return result; } "
+            + declaration
+            + " export func Main(): i32 { return 42; }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let verified = Hir.verify builtins hir |> Helpers.get
+        let run = hir.Bodies |> List.find (fun body -> body.Name = "Run")
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = run.FunctionId then
+                            { body with
+                                Parameters =
+                                    body.Parameters |> List.map (fun parameter -> { parameter with Mode = mode }) }
+                        else
+                            body) }
+
+        match Hir.verify builtins forged with
+        | Error problem -> Assert.Contains("borrowed non-Copy parameter", problem)
+        | Ok _ -> failwith "HIR admitted borrowed owner retirement"
+
+        let generic = Pipeline.lower builtins verified
+
+        let mismatched =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun program ->
+                    { program with
+                        Functions =
+                            program.Functions
+                            |> List.map (fun body ->
+                                if body.FunctionId = run.FunctionId then
+                                    { body with
+                                        Parameters =
+                                            body.Parameters
+                                            |> List.map (fun parameter -> { parameter with Mode = mode }) }
+                                else
+                                    body) })
+                generic
+
+        match mismatched with
+        | Error problem -> Assert.Contains("MIR061", problem)
+        | Ok _ -> failwith "MIR admitted mismatched access authority"
+
+        let prefix = if change then "change " else ""
+
+        let borrowedDeclaration =
+            match operation with
+            | "return" -> $"func Run({prefix}Resource value): Resource {{ return Resource {{ Value: 42 }}; }}"
+            | "field" -> $"func Run({prefix}Wrapper value): i32 {{ return 42; }}"
+            | _ -> $"func Run({prefix}Resource value): i32 {{ return 42; }}"
+
+        let borrowedContext = Helpers.semanticContext ()
+        let borrowedBuiltins = Helpers.builtins borrowedContext
+
+        let borrowedHir =
+            Helpers.parse (source.Replace(declaration, borrowedDeclaration))
+            |> Binding.bindModule borrowedContext
+            |> Result.bind (EntryPoint.validateExecutable borrowedBuiltins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let borrowedRun = borrowedHir.Bodies |> List.find (fun body -> body.Name = "Run")
+        let consume = borrowedHir.Bodies |> List.find (fun body -> body.Name = "Consume")
+
+        let borrowedGeneric =
+            borrowedHir
+            |> Hir.verify borrowedBuiltins
+            |> Helpers.get
+            |> Pipeline.lower borrowedBuiltins
+
+        let mutable replaced = 0
+
+        let forgedMir =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun program ->
+                    { program with
+                        Functions =
+                            program.Functions
+                            |> List.map (fun body ->
+                                if body.FunctionId <> borrowedRun.FunctionId then
+                                    body
+                                else
+                                    let parameter = Assert.Single body.Parameters
+
+                                    let loaded =
+                                        { Kind = MirLoadLocal parameter.LocalId
+                                          Type = parameter.Type }
+
+                                    let payload =
+                                        if operation = "field" then
+                                            let wrapper =
+                                                program.Types
+                                                |> List.find (fun definition -> definition.TypeId = parameter.Type)
+
+                                            let field =
+                                                wrapper.Fields |> List.find (fun field -> field.Name = "Value")
+
+                                            { Kind = MirField(loaded, field.FieldId)
+                                              Type = field.Type }
+                                        else
+                                            loaded
+
+                                    let retired =
+                                        if operation = "return" then
+                                            { Kind = MirTransfer(true, None, payload)
+                                              Type = payload.Type }
+                                        else
+                                            { Kind =
+                                                MirCall(
+                                                    consume.FunctionId,
+                                                    [ { Kind = MirPass(0, Take, true, None, payload)
+                                                        Type = payload.Type } ]
+                                                )
+                                              Type = borrowedBuiltins.I32 }
+
+                                    { body with
+                                        Blocks =
+                                            body.Blocks
+                                            |> List.map (fun block ->
+                                                match block.Terminator with
+                                                | Some(MirReturn { Kind = MirLoadLocal returned }) when
+                                                    operation = "return"
+                                                    ->
+                                                    { block with
+                                                        Instructions =
+                                                            block.Instructions
+                                                            |> List.map (function
+                                                                | MirStoreLocal(local, _) when local = returned ->
+                                                                    replaced <- replaced + 1
+                                                                    MirStoreLocal(local, retired)
+                                                                | instruction -> instruction) }
+                                                | Some(MirReturn _) ->
+                                                    replaced <- replaced + 1
+
+                                                    { block with
+                                                        Terminator = Some(MirReturn retired) }
+                                                | _ -> block) }) })
+                borrowedGeneric
+
+        Assert.Equal(1, replaced)
+
+        match forgedMir with
+        | Error problem -> Assert.Contains("MIR032 borrowed non-Copy parameter", problem)
+        | Ok _ -> failwith "MIR admitted borrowed owner retirement"
+
+    [<Theory; Trait("Category", "Callable"); Trait("Category", "HirVerifier")>]
+    [<InlineData("[take resource]")>]
+    [<InlineData("")>]
+    member _.``Take capture disarms caller cleanup only at construction``(captures: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                $"module Main; @must_drop struct Resource {{ i32 Value; @cleanup func Close(take self) {{ return; }} }} func Consume(take Resource value): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ use resource = Resource {{ Value: 42 }}; let actionValue: scoped func take(): i32 = {captures} || Consume(take resource); use action = take actionValue; return action(); }}"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let main = hir.Bodies |> List.find (fun body -> body.Name = "Main")
+
+        let callerCleanup, resource =
+            main.Statements
+            |> List.pick (function
+                | HirUse(cleanup, local, _, { Kind = HirProduct _ }, _) -> Some(cleanup, local)
+                | _ -> None)
+
+        let closureId, captured =
+            main.Statements
+            |> List.pick (function
+                | HirLocalDeclaration(_, _, { Kind = HirClosedThunk(target, values, _, _) }, _) ->
+                    Some(target, snd (Assert.Single values))
+                | _ -> None)
+
+        match captured.Kind with
+        | HirPass(_, Take, true, Some cleanup, { Kind = HirLocal local }) ->
+            Assert.Equal(callerCleanup, cleanup)
+            Assert.Equal(resource, local)
+        | value -> failwithf "unexpected construction capture: %A" value
+
+        let mutable changed = 0
+
+        let forgeStatement statement =
+            match statement with
+            | HirReturn(local,
+                        ({ Kind = HirCall(target,
+                                          failureType,
+                                          failure,
+                                          [ ({ Kind = HirPass(index, Take, true, None, nested) } as argument) ]) } as value),
+                        origin) ->
+                changed <- changed + 1
+
+                let argument =
+                    { argument with
+                        Kind = HirPass(index, Take, true, Some callerCleanup, nested) }
+
+                HirReturn(
+                    local,
+                    { value with
+                        Kind = HirCall(target, failureType, failure, [ argument ]) },
+                    origin
+                )
+            | value -> value
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId <> closureId then
+                            body
+                        else
+                            { body with
+                                Statements = body.Statements |> List.map forgeStatement }) }
+
+        Assert.Equal(1, changed)
+
+        match Hir.verify builtins forged with
+        | Error problem -> Assert.Contains("HIR047", problem)
+        | Ok _ -> failwith "caller cleanup ID leaked into the generated body"
+
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR")>]
     member _.``CodegenReady authenticates closure environment cleanup plans``() =
         let context = Helpers.semanticContext ()

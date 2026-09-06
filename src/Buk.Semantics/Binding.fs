@@ -1588,6 +1588,13 @@ module Binding =
                         let parameters = ResizeArray<BoundParameter>()
                         let arguments = ResizeArray<BoundExpression>()
 
+                        let takenCaptures =
+                            ResizeArray(
+                                captureBindings
+                                |> List.choose (fun (capture, binding) ->
+                                    if capture.Mode = Take then Some binding else None)
+                            )
+
                         captureBindings
                         |> List.iteri (fun index (capture, outerBinding) ->
                             let localId, next = SemanticContext.addLocal context
@@ -1647,8 +1654,11 @@ module Binding =
 
                         let previousFailureType = ambientFailureType
                         let previousCapturedStates = capturedStates
+                        let outerUses = armedUses
                         capturedStates <- None
                         ambientFailureType <- expectedFailureType
+                        // Caller cleanups transfer at construction, never inside the generated body.
+                        armedUses <- Map.empty
 
                         let body =
                             match expectedResultType with
@@ -1672,6 +1682,7 @@ module Binding =
 
                         ambientFailureType <- previousFailureType
                         capturedStates <- previousCapturedStates
+                        armedUses <- outerUses
 
                         outerState
                         |> List.iter (fun (localId, available, retirements) ->
@@ -1692,18 +1703,22 @@ module Binding =
                                 |> Map.ofList
 
                             let modes = Dictionary<LocalId, PassingMode>()
+                            let changes = HashSet<LocalId>()
 
                             let capture local mode =
                                 if outerById.ContainsKey local then
+                                    if mode = Change then
+                                        changes.Add local |> ignore
+
                                     match modes.TryGetValue local with
                                     | true, Take -> ()
                                     | true, Change when mode <> Take -> ()
                                     | _ -> modes[local] <- mode
 
-                            let rec changeRoot (expression: BoundExpression) =
+                            let rec captureRoot mode (expression: BoundExpression) =
                                 match expression.Kind with
-                                | BoundLocal local -> capture local Change
-                                | BoundField(receiver, _) -> changeRoot receiver
+                                | BoundLocal local -> capture local mode
+                                | BoundField(receiver, _) -> captureRoot mode receiver
                                 | _ -> ()
 
                             let rec visit (expression: BoundExpression) =
@@ -1720,11 +1735,15 @@ module Binding =
                                          else if mode = Change then Change
                                          else Look)
                                 | BoundPass(_, Change, _, _, value) ->
-                                    changeRoot value
+                                    captureRoot Change value
+                                    visit value
+                                | BoundTransfer(true, _, value)
+                                | BoundPass(_, Take, true, _, value) ->
+                                    captureRoot Take value
                                     visit value
                                 | BoundUnary((BoundFixedArrayAsMutableSpan | BoundBoxGetMut | BoundMutableSpanMut | BoundSpanNext | BoundMutableSpanNext | BoundListAsMutableSpan | BoundOwnedArrayAsPointer | BoundListNext | BoundSmallListClear | BoundSmallListAsMutableSpan),
                                              value) ->
-                                    changeRoot value
+                                    captureRoot Change value
                                     visit value
                                 | BoundTransfer(_, _, value)
                                 | BoundPass(_, _, _, _, value)
@@ -1744,21 +1763,21 @@ module Binding =
                                     many values
                                 | BoundClosedThunk(_, captures, _, _) -> captures |> List.iter (snd >> visit)
                                 | BoundListReserve(receiver, capacity, _) ->
-                                    changeRoot receiver
+                                    captureRoot Change receiver
                                     visit receiver
                                     visit capacity
                                 | BoundListAdd(_, receiver, value, _, _, _, _)
                                 | BoundBinary(receiver,
                                               (BoundFixedArrayGetMutChecked | BoundMutableSpanGetMutChecked | BoundSmallListRemove | BoundSmallListDrain | BoundListAddReserved | BoundScopeSpawn _ | BoundStructuredChildStart _),
                                               value) ->
-                                    changeRoot receiver
+                                    captureRoot Change receiver
                                     visit receiver
                                     visit value
                                 | BoundBinary(receiver, _, value) ->
                                     visit receiver
                                     visit value
                                 | BoundSmallListSet(receiver, index, value, _, _, _, _) ->
-                                    changeRoot receiver
+                                    captureRoot Change receiver
                                     visit receiver
                                     visit index
                                     visit value
@@ -1786,7 +1805,7 @@ module Binding =
                                 modes
                                 |> Seq.tryFind (fun pair ->
                                     captures.IsSome
-                                    || pair.Value = Take
+                                    || (pair.Value = Take && (repeatable || changes.Contains pair.Key))
                                     || (pair.Value = Change && not allowedChangeCapture))
                             with
                             | Some pair ->
@@ -1800,7 +1819,10 @@ module Binding =
                                         (if captures.IsSome then
                                              $"binding '{name}' is not in the explicit capture list"
                                          else if pair.Value = Take then
-                                             $"binding '{name}' requires an explicit take capture"
+                                             if repeatable then
+                                                 $"{owner} repeatable callback cannot take its environment"
+                                             else
+                                                 $"binding '{name}' cannot require both Change and Take capture authority"
                                          else
                                              $"{owner} func callable cannot change its environment")
                                 )
@@ -1815,6 +1837,9 @@ module Binding =
                                     context <- next
                                     replacements.Add(pair.Key, localId)
 
+                                    if pair.Value = Take then
+                                        takenCaptures.Add binding
+
                                     parameters.Add
                                         { LocalId = localId
                                           Name = name
@@ -1828,8 +1853,11 @@ module Binding =
                                             BoundPass(
                                                 arguments.Count,
                                                 pair.Value,
-                                                false,
-                                                None,
+                                                pair.Value = Take,
+                                                (if pair.Value = Take then
+                                                     Map.tryFind binding.Id outerUses
+                                                 else
+                                                     None),
                                                 { Kind = BoundLocal binding.Id
                                                   Type = binding.Type
                                                   Origin = closureRange }
@@ -2003,13 +2031,11 @@ module Binding =
                         body
                         |> Result.bind inferCaptures
                         |> Result.bind (fun body ->
-                            if not repeatable then
-                                captureBindings
-                                |> List.iter (fun (capture, binding) ->
-                                    if capture.Mode = Take then
-                                        binding.Available <- false
-                                        binding.Retirements <- binding.Retirements + 1
-                                        armedUses <- Map.remove binding.Id armedUses)
+                            takenCaptures
+                            |> Seq.iter (fun binding ->
+                                binding.Available <- false
+                                binding.Retirements <- binding.Retirements + 1
+                                armedUses <- Map.remove binding.Id armedUses)
 
                             let functionId, bodyId = allocateFunctionBody ()
                             let returnLocal, next = SemanticContext.addLocal context
@@ -4389,7 +4415,12 @@ module Binding =
                       Type = expectedType |> Option.defaultValue header.ResultType
                       Origin = range }
             | FailExpression(valueSyntax, _) ->
-                bindExpression valueSyntax
+                let previousExpected = expectedType
+                expectedType <- if captureFailure then None else ambientFailureType
+                let failureValue = bindExpression valueSyntax
+                expectedType <- previousExpected
+
+                failureValue
                 |> Result.bind (fun value ->
                     let successType = expectedType |> Option.defaultValue header.ResultType
 
@@ -4483,6 +4514,11 @@ module Binding =
                             | Some expected ->
                                 bindExpected
                                     expected
+                                    bindExpression
+                                    (MatchExpression(NameExpression token, arms, range))
+                            | None when not (expressionDiverges operand) ->
+                                bindExpected
+                                    operand.Type
                                     bindExpression
                                     (MatchExpression(NameExpression token, arms, range))
                             | None -> bindExpression (MatchExpression(NameExpression token, arms, range))
@@ -8733,7 +8769,17 @@ module Binding =
                         | Some local when not local.Available ->
                             errors.Add(diagnostic "SEM117" tree range "field assignment root was retired")
                             None
-                        | Some _ when not (isCopy Set.empty target.Type) ->
+                        | Some _ when
+                            not (isCopy Set.empty target.Type)
+                            && not (
+                                tryDefinition target.Type
+                                |> Option.exists (fun definition ->
+                                    definition.Kind = UnionType
+                                    && not definition.MoveOnlyRoot
+                                    && not definition.MustDropRoot
+                                    && (definition.Cases |> List.exists (fun case -> case.Fields.IsEmpty)))
+                            )
+                            ->
                             errors.Add(
                                 diagnostic
                                     "SEM203"

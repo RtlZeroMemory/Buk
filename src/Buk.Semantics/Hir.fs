@@ -5106,6 +5106,14 @@ module Hir =
 
         let dispositionCopy _ typeId = dispositionCopyCore typeId
 
+        let emptyCaseUpdateType typeId =
+            Map.tryFind typeId typeDefinitions
+            |> Option.exists (fun definition ->
+                definition.Kind = HirUnion
+                && not definition.MoveOnlyRoot
+                && not definition.MustDropRoot
+                && (definition.Cases |> List.exists (fun case -> case.Fields.IsEmpty)))
+
         let effectiveBody functionId =
             match Map.tryFind functionId bodiesById with
             | Some body -> Some body
@@ -7518,7 +7526,7 @@ module Hir =
             | HirAssignment(_, value, _) -> validTransferExpression cleanupOwner true value
             | HirFieldAssignment(target, value, _) ->
                 validTransferExpression cleanupOwner false target
-                && validTransferExpression cleanupOwner false value
+                && validTransferExpression cleanupOwner (emptyCaseUpdateType value.Type) value
             | HirIf(condition, yes, no, _) ->
                 validTransferExpression cleanupOwner false condition
                 && List.forall (validTransferStatement cleanupOwner) yes
@@ -9794,9 +9802,10 @@ module Hir =
                             | _ -> false)
                         && target.Type = value.Type
                         && value.Type <> builtins.Allocator
-                        && dispositionCopy Set.empty value.Type
-                        && not (isBox value.Type)
-                        && not (isMustDrop Set.empty value.Type)
+                        && ((dispositionCopy Set.empty value.Type
+                             && not (isBox value.Type)
+                             && not (isMustDrop Set.empty value.Type))
+                            || emptyCaseUpdateType value.Type)
                         && (let rec writesThroughMutView (expression: HirExpression) =
                                 match expression.Kind with
                                 | HirField(receiver, _) ->
@@ -10077,7 +10086,151 @@ module Hir =
             |> List.tryFind Result.isError
             |> Option.defaultValue (Ok())
 
+        let verifyEmptyCaseUpdates statements =
+            let rec place (value: HirExpression) =
+                match value.Kind with
+                | HirLocal local -> Some(local, [])
+                | HirField(receiver, field) ->
+                    place receiver |> Option.map (fun (local, path) -> local, path @ [ field ])
+                | _ -> None
+
+            let invalidate local facts =
+                facts |> Set.filter (fun ((root, _), _) -> root <> local)
+
+            let changesEnvironment typeId =
+                Map.tryFind typeId typeDefinitions
+                |> Option.exists (fun definition ->
+                    match definition.Kind with
+                    | HirCallable contract -> contract.Invocation <> Look
+                    | _ -> false)
+
+            let rec effects facts (value: HirExpression) =
+                match value.Kind with
+                | HirCallableCall(callable, _, _, _) when changesEnvironment callable.Type -> Set.empty
+                | HirPass(_, Take, _, _, nested) when changesEnvironment nested.Type -> Set.empty
+                | HirCatch(value, _, handler, _) ->
+                    let after = effects facts value
+
+                    if expressionStops handler then
+                        after
+                    else
+                        Set.intersect after (effects after handler)
+                | HirPass(_, Change, _, _, _) -> Set.empty
+                | HirPass(_, Take, true, _, changed)
+                | HirTransfer(true, _, changed) ->
+                    let after = effects facts changed
+
+                    place changed
+                    |> Option.map (fun (local, _) -> invalidate local after)
+                    |> Option.defaultValue Set.empty
+                | HirAwait _ -> Set.empty
+                | _ -> HirExpression.children value |> List.fold effects facts
+
+            let rec refine truth facts (condition: HirExpression) =
+                match truth, condition.Kind with
+                | _, HirUnary(HirNot, nested) -> refine (not truth) facts nested
+                | true, HirBinary(left, HirAnd, right) -> refine true (refine true facts left) right
+                | false, HirBinary(left, HirAnd, right) ->
+                    Set.intersect (refine false facts left) (refine false (refine true facts left) right)
+                | false, HirBinary(left, HirOr, right) -> refine false (refine false facts left) right
+                | true, HirBinary(left, HirOr, right) ->
+                    Set.intersect (refine true facts left) (refine true (refine false facts left) right)
+                | true, HirIs(subject, _, HirCasePattern(_, caseId, _), _) ->
+                    let facts = effects facts condition
+
+                    place subject
+                    |> Option.map (fun path -> Set.add (path, caseId) facts)
+                    |> Option.defaultValue facts
+                | _ -> effects facts condition
+
+            let rec sequence facts statements =
+                match statements with
+                | [] -> Ok(Some facts)
+                | statement :: rest ->
+                    let next =
+                        match statement with
+                        | HirFieldAssignment(target, value, _) ->
+                            let after = effects (effects facts target) value
+                            let destination = place target
+
+                            let oldEmpty =
+                                destination
+                                |> Option.exists (fun destination ->
+                                    Map.tryFind target.Type typeDefinitions
+                                    |> Option.exists (fun definition ->
+                                        definition.Cases
+                                        |> List.exists (fun case ->
+                                            case.Fields.IsEmpty && after.Contains(destination, case.CaseId))))
+
+                            if not (dispositionCopy Set.empty target.Type) && not oldEmpty then
+                                Error "HIR044 non-Copy field update requires a proven empty active case"
+                            elif
+                                not (dispositionCopy Set.empty target.Type)
+                                && exactCleanupOwners.Contains target.Type
+                            then
+                                Error "HIR044 field update cannot discard an independent cleanup owner"
+                            else
+                                let updated =
+                                    destination
+                                    |> Option.map (fun (local, _) -> invalidate local after)
+                                    |> Option.defaultValue Set.empty
+
+                                match destination, value.Kind with
+                                | Some destination, HirSumCase(_, caseId, _) ->
+                                    Ok(Some(Set.add (destination, caseId) updated))
+                                | _ -> Ok(Some updated)
+                        | HirIf(condition, yes, no, _) ->
+                            sequence (refine true facts condition) yes
+                            |> Result.bind (fun yes ->
+                                sequence (refine false facts condition) no
+                                |> Result.map (fun no ->
+                                    match yes, no with
+                                    | Some yes, Some no -> Some(Set.intersect yes no)
+                                    | Some facts, None
+                                    | None, Some facts -> Some facts
+                                    | None, None -> None))
+                        | HirBlock(body, _) -> sequence facts body |> Result.map (Option.map (fun _ -> Set.empty))
+                        | HirAwaitFor(body, _)
+                        | HirWhile(_, body, _)
+                        | HirLoop(body, _) -> sequence Set.empty body |> Result.map (fun _ -> Some Set.empty)
+                        | HirLocalDeclaration(local, _, value, _)
+                        | HirAssignment(local, value, _)
+                        | HirUse(_, local, _, value, _) ->
+                            let after = effects facts value |> invalidate local
+                            if expressionStops value then Ok None else Ok(Some after)
+                        | HirExpressionStatement(value, _) ->
+                            let after = effects facts value
+                            if expressionStops value then Ok None else Ok(Some after)
+                        | HirReturn _
+                        | HirBreak _
+                        | HirContinue _ -> Ok None
+                        | _ -> Ok(Some facts)
+
+                    next
+                    |> Result.bind (function
+                        | None -> Ok None
+                        | Some facts -> sequence facts rest)
+
+            sequence Set.empty statements |> Result.map ignore
+
         let isCopy = dispositionCopy
+
+        let genericParameterTypes =
+            (program.FunctionTemplates
+             |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+            @ (program.TypeTemplates
+               |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+            |> Set.ofList
+
+        let mutable borrowedNonCopyParameters = Set.empty<LocalId>
+        let mutable changeNonCopyParameters = Set.empty<LocalId>
+
+        let retireOwnedLocal available local =
+            if borrowedNonCopyParameters.Contains local then
+                Error
+                    $"HIR027 borrowed non-Copy parameter cannot transfer ownership body={verifyingBody |> Option.map _.Name} local={local}"
+            else
+                Ok(Set.remove local available)
 
         let joinOwnership required left right =
             if Set.intersect required left <> Set.intersect required right then
@@ -10110,11 +10263,28 @@ module Hir =
 
         let rec ownershipExpression required locals available expression =
             ownershipExpressionCore required locals available expression
-            |> Result.map (fun after ->
+            |> Result.bind (fun after ->
                 if hasCapturedExit expression then
                     ownershipFailureStates |> Option.iter (fun states -> states.Add after)
 
-                after)
+                let propagates =
+                    match expression.Kind with
+                    | HirCall(_, _, Some(HirPropagate _), _)
+                    | HirCallableCall(_, _, Some(HirPropagate _), _)
+                    | HirInterfaceCall(_, _, _, _, Some(HirPropagate _), _, _)
+                    | HirBoxCreate(_, HirPropagate _, _)
+                    | HirListReserve(_, _, HirPropagate _)
+                    | HirListAdd(_, _, _, _, _, _, HirPropagate _)
+                    | HirSmallListSet(_, _, _, _, _, _, HirPropagate _)
+                    | HirFail(_, _, _, HirPropagate _)
+                    | HirTryResult(_, _, _, _, _, _, _, HirPropagate _)
+                    | HirPanic -> true
+                    | _ -> false
+
+                if propagates && not (Set.isSubset changeNonCopyParameters after) then
+                    Error "HIR027 borrowed non-Copy parameter requires restoration before controlled exit"
+                else
+                    Ok after)
 
         and ownershipExpressionCore
             (required: Set<LocalId>)
@@ -10210,10 +10380,9 @@ module Hir =
                                     |> Result.bind (fun available ->
                                         match mode, retires, passed.Kind, retiringOwner with
                                         | Take, true, _, Some local ->
-                                            Ok(
-                                                Set.remove local available,
-                                                Map.add (local, []) (mode, retires, false) seen
-                                            )
+                                            retireOwnedLocal available local
+                                            |> Result.map (fun after ->
+                                                after, Map.add (local, []) (mode, retires, false) seen)
                                         | Take, false, HirLocal _, _ when not (isCopy Set.empty passed.Type) ->
                                             Error "HIR027 implicit Take requires Copy"
                                         | Take, _, HirField _, _ -> Error "HIR027 field Take requires place analysis"
@@ -10246,11 +10415,10 @@ module Hir =
                 ownershipExpression required locals available operand
                 |> Result.bind (fun available ->
                     match retires, operand.Kind with
-                    | true, HirLocal local when not (isCopy Set.empty operand.Type) -> Ok(Set.remove local available)
+                    | true, HirLocal local when not (isCopy Set.empty operand.Type) -> retireOwnedLocal available local
                     | true, _ ->
                         singleFieldRoot operand
-                        |> Option.map (fun owner -> Set.remove owner available)
-                        |> Option.map Ok
+                        |> Option.map (retireOwnedLocal available)
                         |> Option.defaultValue (Error "HIR027 invalid storage transfer")
                     | false, _ -> Ok available)
             | HirOpaquePack(_, operand)
@@ -10337,11 +10505,27 @@ module Hir =
             | HirMatch(subject, _, arms, _) ->
                 ownershipExpression required locals available subject
                 |> Result.bind (fun initial ->
-                    let initial =
-                        match subject.Kind with
-                        | HirLocal local when not (isCopy Set.empty subject.Type) -> Set.remove local initial
-                        | _ -> initial
+                    match subject.Kind with
+                    | HirLocal local when not (isCopy Set.empty subject.Type) ->
+                        let observesAggregate =
+                            Map.tryFind subject.Type typeDefinitions
+                            |> Option.exists (fun definition ->
+                                (match definition.Kind with
+                                 | HirStruct
+                                 | HirUnion
+                                 | HirTuple _ -> true
+                                 | _ -> false)
+                                && not (
+                                    arms
+                                    |> List.forall (fun arm -> consumesCompleteOwner None subject.Type arm.Pattern)
+                                ))
 
+                        if observesAggregate then
+                            Ok initial
+                        else
+                            retireOwnedLocal initial local
+                    | _ -> Ok initial)
+                |> Result.bind (fun initial ->
                     let outer = locals |> Map.toSeq |> Seq.map fst |> Set.ofSeq
 
                     arms
@@ -10458,13 +10642,13 @@ module Hir =
                     success
             | HirTryResult(value, _, _, _, _, _, _, _) ->
                 ownershipExpression required locals available value
-                |> Result.map (fun available ->
+                |> Result.bind (fun available ->
                     if dispositionCopy Set.empty value.Type then
-                        available
+                        Ok available
                     else
                         expressionRoot value
-                        |> Option.map (fun local -> Set.remove local available)
-                        |> Option.defaultValue available)
+                        |> Option.map (retireOwnedLocal available)
+                        |> Option.defaultValue (Ok available))
             | HirAwait(_, value) -> ownershipExpression required locals available value
             | HirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> arguments
             | _ -> Ok available
@@ -10836,6 +11020,11 @@ module Hir =
                                     |> Option.exists (fun (typeId, _) -> isMustDrop Set.empty typeId))
 
                             if
+                                not (expressionStops value)
+                                && not (Set.isSubset changeNonCopyParameters available)
+                            then
+                                Error "HIR027 borrowed non-Copy parameter requires restoration before return"
+                            elif
                                 not (expressionStops value)
                                 && not (Set.intersect mustDropRequired available |> Set.isEmpty)
                             then
@@ -11799,6 +11988,25 @@ module Hir =
             allBodies
             |> List.map (fun body ->
                 verifyingBody <- Some body
+
+                borrowedNonCopyParameters <-
+                    body.Parameters
+                    |> List.filter (fun parameter ->
+                        parameter.Mode = Look
+                        && not (isCopy Set.empty parameter.Type)
+                        && not (genericParameterTypes.Contains parameter.Type))
+                    |> List.map _.LocalId
+                    |> Set.ofList
+
+                changeNonCopyParameters <-
+                    body.Parameters
+                    |> List.filter (fun parameter ->
+                        parameter.Mode = Change
+                        && not (isCopy Set.empty parameter.Type)
+                        && not (genericParameterTypes.Contains parameter.Type))
+                    |> List.map _.LocalId
+                    |> Set.ofList
+
                 usedUnsafeCalls.Clear()
 
                 if
@@ -11863,7 +12071,16 @@ module Hir =
                             Error "HIR080 invalid unsafe call evidence")
                     |> Result.bind (fun _ -> verifyFailureStatements body.FailureType body.Statements)
                     |> Result.bind (fun _ -> verifyCleanupStatements Map.empty body.Statements)
+                    |> Result.bind (fun _ -> verifyEmptyCaseUpdates body.Statements)
                     |> Result.bind (fun _ -> verifyOwnershipStatements required locals available body.Statements)
+                    |> Result.bind (fun (_, after) ->
+                        if
+                            not (ownershipSequenceStops body.Statements)
+                            && not (Set.isSubset changeNonCopyParameters after)
+                        then
+                            Error "HIR027 borrowed non-Copy parameter requires restoration before body completion"
+                        else
+                            Ok())
                     |> Result.bind (fun _ -> verifyDeferredLiveness Set.empty body.Statements)
                     |> Result.mapError id
                     |> Result.map ignore)

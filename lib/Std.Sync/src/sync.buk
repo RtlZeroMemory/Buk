@@ -77,84 +77,6 @@ func OnceReady[T](View[OnceState[T]] state): View[T]
     };
 }
 
-func BeginOnce[T](take OnceState[T] state): OnceState[T]
-{
-    return match state
-    {
-        .Empty => OnceState[T].Initializing,
-        .Initializing => panic,
-        .Ready(value) => OnceState[T].Ready(take value),
-    };
-}
-
-func ResetOnce[T](take OnceState[T] state): OnceState[T]
-{
-    return match state
-    {
-        .Empty => OnceState[T].Empty,
-        .Initializing => OnceState[T].Empty,
-        .Ready(value) => OnceState[T].Ready(take value),
-    };
-}
-
-func PublishOnce[T](take OnceState[T] state, take T value): OnceState[T]
-{
-    let allowed = match state
-    {
-        .Empty => true,
-        .Initializing => true,
-        .Ready(previous) => panic,
-    };
-    return OnceState[T].Ready(take value);
-}
-
-func AssembleOnceStorage[T](take OnceState[T] state, NativeMutex native, take Atomic[usize] initializer): OnceStorage[T]
-{
-    return OnceStorage[T] { Native: native, State: take state, Initializer: take initializer };
-}
-
-func BeginOnceParts[T](NativeMutex native, take OnceState[T] state, take Atomic[usize] initializer): OnceStorage[T]
-{
-    let next = BeginOnce[T](take state);
-    return AssembleOnceStorage[T](take next, native, take initializer);
-}
-
-func ResetOnceParts[T](NativeMutex native, take OnceState[T] state, take Atomic[usize] initializer): OnceStorage[T]
-{
-    let next = ResetOnce[T](take state);
-    return AssembleOnceStorage[T](take next, native, take initializer);
-}
-
-func PublishOnceParts[T](NativeMutex native, take OnceState[T] state, take Atomic[usize] initializer, take T value): OnceStorage[T]
-{
-    let next = PublishOnce[T](take state, take value);
-    return AssembleOnceStorage[T](take next, native, take initializer);
-}
-
-func BeginOnceStorage[T](take OnceStorage[T] storage): OnceStorage[T]
-{
-    return match storage {
-        OnceStorage { Native: native, State: state, Initializer: initializer } =>
-            BeginOnceParts[T](native, take state, take initializer),
-    };
-}
-
-func ResetOnceStorage[T](take OnceStorage[T] storage): OnceStorage[T]
-{
-    return match storage {
-        OnceStorage { Native: native, State: state, Initializer: initializer } =>
-            ResetOnceParts[T](native, take state, take initializer),
-    };
-}
-
-func PublishOnceStorage[T](take OnceStorage[T] storage, take T value): OnceStorage[T]
-{
-    return match storage {
-        OnceStorage { Native: native, State: state, Initializer: initializer } =>
-            PublishOnceParts[T](native, take state, take initializer, take value),
-    };
-}
-
 @move_only @must_drop export opaque Once[T]: OnceStorage[T]
 {
     export func Create(): Once[T]
@@ -184,13 +106,14 @@ func PublishOnceStorage[T](take OnceStorage[T] storage, take T value): OnceStora
         var native = self.Value.Native;
         defer { native.Unlock(); }
 
-        if not (self.Value.State is .Ready(_))
+        if self.Value.State is .Initializing { panic; }
+        if self.Value.State is .Empty
         {
-            self = Once[T] { Value: BeginOnceStorage[T](take self.Value) };
+            self.Value.State = OnceState[T].Initializing;
             self.Value.Initializer.Store(current, StoreOrder.Release);
 
-            let value = init() catch { error => OnceFailure[T,E](change self, error), };
-            self = Once[T] { Value: PublishOnceStorage[T](take self.Value, take value) };
+            let value = init() catch { error => fail ResetOnceError(change self, error), };
+            self.Value.State = OnceState[T].Ready(take value);
             self.Value.Initializer.Store(0, StoreOrder.Release);
         }
         return OnceReady[T](self.Value.State);
@@ -205,11 +128,14 @@ func PublishOnceStorage[T](take OnceStorage[T] storage, take T value): OnceStora
     }
 }
 
-func OnceFailure[T,E](change Once[T] once, E error): T fails E
+func ResetOnceError[T,E](change Once[T] once, E error): E
 {
     once.Value.Initializer.Store(0, StoreOrder.Release);
-    once = Once[T] { Value: ResetOnceStorage[T](take once.Value) };
-    fail error;
+    if once.Value.State is .Initializing
+    {
+        once.Value.State = OnceState[T].Empty;
+    }
+    return error;
 }
 
 export struct MutexStartFailure[T]

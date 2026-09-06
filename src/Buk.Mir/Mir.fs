@@ -8580,6 +8580,13 @@ module internal MirCore =
                       |> List.filter (fun application -> not application.Concrete)
                       |> List.map _.TypeId ]
 
+        let genericParameterTypes =
+            (body.FunctionTemplates
+             |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+            @ (body.TypeTemplates
+               |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+            |> Set.ofList
+
         let typeDefinitions =
             body.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
 
@@ -9711,7 +9718,15 @@ module internal MirCore =
                                          || validPatternTransfer value
                                          || validProductRetirementInitializer index local value
                                      )
-                                 | MirStoreField(_, _, value) -> not (validTransferValue false value)
+                                 | MirStoreField(_, _, value) ->
+                                     let unionUpdate =
+                                         Map.tryFind value.Type effectiveTypeDefinitions
+                                         |> Option.exists (fun definition ->
+                                             definition.Kind = MirUnion
+                                             && not definition.MoveOnlyRoot
+                                             && not definition.MustDropRoot)
+
+                                     not (validTransferValue unionUpdate value)
                                  | MirEvaluate value ->
                                      not (
                                          validTransferValue false value
@@ -15128,6 +15143,23 @@ module internal MirCore =
                                 | MirField(receiver, _) -> mutablePlace receiver
                                 | _ -> false
 
+                            let retireOwnedLocal available local =
+                                if
+                                    (function'.Parameters
+                                     |> List.exists (fun parameter ->
+                                         parameter.LocalId = local && parameter.Mode = Look))
+                                    && (Map.tryFind local provenanceTypes
+                                        |> Option.exists (fun typeId ->
+                                            not (isCopy Set.empty typeId)
+                                            && not (
+                                                expectedPhase = SemanticGeneric
+                                                && genericParameterTypes.Contains typeId
+                                            )))
+                                then
+                                    Error "MIR032 borrowed non-Copy parameter cannot transfer ownership"
+                                else
+                                    Ok(Set.remove local available)
+
                             let ownershipArguments
                                 (ownership: Set<LocalId> -> MirValue -> Result<Set<LocalId>, string>)
                                 (available: Set<LocalId>)
@@ -15151,7 +15183,8 @@ module internal MirCore =
                                                             | _ -> singleFieldRoot passed
 
                                                         match mode, retires, passed.Kind, retiringOwner with
-                                                        | Take, true, _, Some local -> Ok(Set.remove local available)
+                                                        | Take, true, _, Some local ->
+                                                            retireOwnedLocal available local
                                                         | Take, false, MirLoadLocal _, _ when
                                                             not (isCopy Set.empty passed.Type)
                                                             ->
@@ -15189,10 +15222,10 @@ module internal MirCore =
                                     ownership available transferred
                                     |> Result.bind (fun available ->
                                         match retires, transferred.Kind with
-                                        | true, MirLoadLocal local -> Ok(Set.remove local available)
+                                        | true, MirLoadLocal local -> retireOwnedLocal available local
                                         | true, _ ->
                                             singleFieldRoot transferred
-                                            |> Option.map (fun owner -> Ok(Set.remove owner available))
+                                            |> Option.map (retireOwnedLocal available)
                                             |> Option.defaultValue (Error "MIR032 invalid storage transfer")
                                         | false, _ -> Ok available)
                                 | MirOpaquePack(_, transferred) -> ownership available transferred
@@ -15480,9 +15513,25 @@ module internal MirCore =
                                     | _ -> Set.empty
 
                                 let factsAfterChanges (value: MirValue) facts =
+                                    let changesEnvironment typeId =
+                                        Map.tryFind typeId typeDefinitions
+                                        |> Option.exists (fun definition ->
+                                            match definition.Kind with
+                                            | MirCallable contract -> contract.Invocation <> Look
+                                            | _ -> false)
+
+                                    let rec mayChangeEnvironment (value: MirValue) =
+                                        match value.Kind with
+                                        | MirCallableCall(callable, _) when changesEnvironment callable.Type -> true
+                                        | MirPass(_, (Take | Change), _, _, nested) when changesEnvironment nested.Type ->
+                                            true
+                                        | _ -> MirValue.children value |> List.exists mayChangeEnvironment
+
                                     let changed = changedRoots value
 
-                                    if changed.IsEmpty then
+                                    if mayChangeEnvironment value then
+                                        Set.empty
+                                    elif changed.IsEmpty then
                                         facts
                                     else
                                         facts
@@ -15687,6 +15736,38 @@ module internal MirCore =
                                                         |> Set.union inheritedFacts
                                                         |> factsAfterChanges value
                                         | MirStoreField(local, path, value) ->
+                                            let destination =
+                                                Map.tryFind local locals
+                                                |> Option.bind (fun typeId ->
+                                                    path
+                                                    |> List.fold
+                                                        (fun state (_, field) ->
+                                                            state
+                                                            |> Option.bind (fun receiver ->
+                                                                Map.tryFind field fields
+                                                                |> Option.map (fun (_, fieldType) ->
+                                                                    { Kind = MirField(receiver, field)
+                                                                      Type = fieldType })))
+                                                        (Some
+                                                            { Kind = MirLoadLocal local
+                                                              Type = typeId }))
+
+                                            let afterValueFacts = factsAfterChanges value facts
+
+                                            let emptyUpdate =
+                                                destination
+                                                |> Option.exists (fun destination ->
+                                                    Map.tryFind value.Type typeDefinitions
+                                                    |> Option.exists (fun definition ->
+                                                        definition.Kind = MirUnion
+                                                        && not definition.MoveOnlyRoot
+                                                        && not definition.MustDropRoot
+                                                        && not (exactCleanupOwners.Contains value.Type)
+                                                        && (definition.Cases
+                                                            |> List.exists (fun case ->
+                                                                case.Fields.IsEmpty
+                                                                && afterValueFacts.Contains(destination, case.CaseId)))))
+
                                             let rec validPath current remaining =
                                                 match remaining with
                                                 | [] -> current = value.Type
@@ -15729,15 +15810,24 @@ module internal MirCore =
                                                     |> Option.exists (fun root -> validPath root path)
                                                     |> not)
                                                 || value.Type = builtins.Allocator
-                                                || not (isCopy Set.empty value.Type)
+                                                || (not (isCopy Set.empty value.Type) && not emptyUpdate)
                                                 || isBox value.Type
-                                                || isMustDrop Set.empty value.Type
+                                                || (isMustDrop Set.empty value.Type && not emptyUpdate)
                                             then
                                                 problem <- Some "MIR057 invalid field store"
                                             else
+                                                if not (claimInvokeOwners true value) then
+                                                    problem <-
+                                                        Some
+                                                            "MIR046 owned field replacement requires one immediate disposition"
+
                                                 match
                                                     verify block.Id assigned facts value, ownership available value
                                                 with
+                                                | Ok(), Ok nextAvailable when not (nextAvailable.Contains local) ->
+                                                    problem <-
+                                                        Some
+                                                            "MIR057 field store destination was retired by its replacement"
                                                 | Ok(), Ok nextAvailable ->
                                                     available <- nextAvailable
 
@@ -15746,6 +15836,11 @@ module internal MirCore =
                                                         |> Set.filter (fun (receiver, _) ->
                                                             not (usesLocal local receiver))
                                                         |> factsAfterChanges value
+
+                                                    match destination, value.Kind with
+                                                    | Some destination, MirSumCase(_, caseId, _) ->
+                                                        facts <- Set.add (destination, caseId) facts
+                                                    | _ -> ()
                                                 | Error value, _
                                                 | _, Error value -> problem <- Some value
                                         | MirEvaluate({ Kind = MirTransfer(true, None, { Kind = MirLoadLocal local }) } as value) when
@@ -15856,7 +15951,9 @@ module internal MirCore =
                                             && available.Contains local
                                             && validAggregateRetirement instructionIndex local typeId
                                             ->
-                                            available <- Set.remove local available
+                                            match retireOwnedLocal available local with
+                                            | Ok after -> available <- after
+                                            | Error error -> problem <- Some error
                                         | MirStorageReclaim(local, typeId) when
                                             (expectedPhase = Primitive || expectedPhase = CodegenReady)
                                             && Map.tryFind local locals = Some typeId
@@ -15864,7 +15961,9 @@ module internal MirCore =
                                             && assigned.Contains local
                                             && available.Contains local
                                             ->
-                                            available <- Set.remove local available
+                                            match retireOwnedLocal available local with
+                                            | Ok after -> available <- after
+                                            | Error error -> problem <- Some error
                                         | MirSuspendPoint(_,
                                                           _,
                                                           liveLocals,
@@ -15938,6 +16037,18 @@ module internal MirCore =
                                     mergeIncoming target (assigned, available, nextFacts)
 
                                 if problem.IsNone then
+                                    let missingChangeOwner (available: Set<LocalId>) =
+                                        validatingExits
+                                        && (function'.Parameters
+                                            |> List.exists (fun parameter ->
+                                                parameter.Mode = Change
+                                                && not (isCopy Set.empty parameter.Type)
+                                                && not (
+                                                    expectedPhase = SemanticGeneric
+                                                    && genericParameterTypes.Contains parameter.Type
+                                                )
+                                                && not (available.Contains parameter.LocalId)))
+
                                     let hasUnreclaimedStorage available =
                                         validatingExits
                                         && (expectedPhase = Primitive || expectedPhase = CodegenReady)
@@ -16005,7 +16116,11 @@ module internal MirCore =
                                                     Set.remove local nextAvailable
                                                 | _ -> nextAvailable
 
-                                            if hasUnreclaimedStorage nextAvailable then
+                                            if missingChangeOwner nextAvailable then
+                                                problem <-
+                                                    Some
+                                                        "MIR032 borrowed non-Copy parameter requires restoration before return"
+                                            elif hasUnreclaimedStorage nextAvailable then
                                                 problem <-
                                                     Some
                                                         $"MIR042 final storage owner was not reclaimed in function {FunctionId.value function'.FunctionId} block {BlockId.value block.Id}"
@@ -16015,6 +16130,10 @@ module internal MirCore =
                                         | _, Error value -> problem <- Some value
                                     | Some(MirFail value) when function'.FailureType = Some value.Type ->
                                         match verify block.Id assigned facts value, ownership available value with
+                                        | Ok(), Ok nextAvailable when missingChangeOwner nextAvailable ->
+                                            problem <-
+                                                Some
+                                                    "MIR032 borrowed non-Copy parameter requires restoration before failure"
                                         | Ok(), Ok nextAvailable when hasUnreclaimedStorage nextAvailable ->
                                             problem <-
                                                 Some
@@ -16024,6 +16143,16 @@ module internal MirCore =
                                         | Ok(), Ok _ -> ()
                                         | Error value, _
                                         | _, Error value -> problem <- Some value
+                                    | Some MirPanic when missingChangeOwner available ->
+                                        let parameters =
+                                            function'.Parameters
+                                            |> List.map (fun parameter ->
+                                                parameter.LocalId,
+                                                Map.tryFind parameter.Type typeDefinitions |> Option.map _.Name)
+
+                                        problem <-
+                                            Some
+                                                $"MIR032 borrowed non-Copy parameter requires restoration before Panic function={function'.FunctionId} parameters={parameters}"
                                     | Some MirPanic when hasUnreclaimedStorage available ->
                                         problem <-
                                             Some
@@ -18974,12 +19103,32 @@ module internal MirCore =
                 else
                     block.Instructions.Add(MirDeclareLocal(subjectLocal, false, observedSubject.Type))
 
+                    let observesOwner =
+                        deferredTransfer.IsNone
+                        && stablePlace observedSubject
+                        && not (isCopy Set.empty observedSubject.Type)
+                        && (match Map.tryFind observedSubject.Type typeDefinitions with
+                            | Some definition ->
+                                match definition.Kind with
+                                | HirStruct
+                                | HirUnion
+                                | HirTuple _ ->
+                                    not (
+                                        arms
+                                        |> List.forall (fun arm -> consumesWholeOwner observedSubject.Type arm.Pattern)
+                                    )
+                                | _ -> false
+                            | None -> false)
+
                     let temporaryOwner =
-                        deferredTransfer.IsNone && not (isCopy Set.empty observedSubject.Type)
+                        deferredTransfer.IsNone
+                        && not observesOwner
+                        && not (isCopy Set.empty observedSubject.Type)
 
                     let observedSubject =
                         match deferredTransfer with
                         | Some _ -> observedSubject
+                        | None when observesOwner -> observedSubject
                         | None ->
                             block.Instructions.Add(MirStoreLocal(subjectLocal, transferOwnedLocal observedSubject))
 

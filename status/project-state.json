@@ -15,7 +15,7 @@
   "rootProfile": "semantic-panic-trap",
   "nextGoal": "CORE-CLOSURE-001",
   "blockers": [
-    "principal closure authority inference remains incomplete: contextual closure parameters and pinned capture sets have executable coverage, but principal Change has bounded executable coverage while Take inference, resource construction-time retirement/cleanup, explicit Copy and scoped callable composition remain incomplete before Beacon or other structured-concurrency dogfood is settled",
+    "principal closure authority inference remains incomplete: contextual parameters, pinned capture sets, principal Change and bounded Take/resource construction-time retirement and cleanup have executable coverage; explicit Copy, scoped callable composition, inference explanations and the remaining freeze matrix remain incomplete before Beacon or other structured-concurrency dogfood is settled",
     "std.async-core remains incomplete beyond the admitted bounded single-worker RuntimeHost: Scope/Child, Operation/ExternalCompleter, Select/DrainSet, BlockingExecutor, runtime synchronization, Supervisor, and ServiceHandle are not production-complete",
     "the ratified source-free library artifact/trust/import contract still requires implementation and fresh-process native/generic/borrowing consumer evidence",
     "Channel is not on its frozen Runtime[C] plus Discharge[T] plus tuple-return public surface and its production suspension/cancellation/ownership races are incomplete",
