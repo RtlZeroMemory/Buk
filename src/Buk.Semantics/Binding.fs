@@ -457,6 +457,7 @@ module Binding =
     let private bindBody
         (tree: SyntaxTree)
         (recordCanonicalFix: CanonicalFixCandidate -> unit)
+        (recordClosureAuthority: ClosureAuthorityFact -> unit)
         (recordUnsafeOperation: UnsafeOperation -> unit)
         (unsafeCategory: FunctionId -> UnsafeCategory option)
         (knownTypes: Map<string, TypeId>)
@@ -616,6 +617,8 @@ module Binding =
 
         let deferredThunks =
             ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>()
+
+        let nestedTargets = HashSet<FunctionId>()
 
         let tryDefinition typeId =
             Map.tryFind typeId typeDefinitions
@@ -1591,6 +1594,7 @@ module Binding =
 
                         let parameters = ResizeArray<BoundParameter>()
                         let arguments = ResizeArray<BoundExpression>()
+                        let authorityFacts = ResizeArray<ClosureAuthorityFact>()
 
                         let takenCaptures =
                             ResizeArray(
@@ -1627,6 +1631,20 @@ module Binding =
                                   Mode = mode
                                   Type = outerBinding.Type
                                   Origin = capture.Range }
+
+                            authorityFacts.Add
+                                { Closure = closureRange
+                                  Role = ClosureCapture
+                                  Name = capture.Name.Text
+                                  Mode = mode
+                                  NormalizedMode = mode
+                                  Snapshot = capture.Mode = CaptureCopy
+                                  Source = SourceAnnotation
+                                  Witness = capture.Range
+                                  Nested = false
+                                  Retires = capture.Mode = CaptureTake
+                                  TransfersCleanup =
+                                    capture.Mode = CaptureTake && Map.containsKey outerBinding.Id armedUses }
 
                             arguments.Add
                                 { Kind =
@@ -1715,46 +1733,53 @@ module Binding =
 
                             let modes = Dictionary<LocalId, PassingMode>()
                             let changes = HashSet<LocalId>()
+                            let witnesses = Dictionary<LocalId, TextRange * bool>()
 
-                            let capture local mode =
+                            let mutable nestedDemand = false
+
+                            let capture local mode witness =
                                 if outerById.ContainsKey local then
                                     if mode = Change then
                                         changes.Add local |> ignore
 
                                     match modes.TryGetValue local with
+                                    | true, previous when previous = mode -> ()
                                     | true, Take -> ()
                                     | true, Change when mode <> Take -> ()
-                                    | _ -> modes[local] <- mode
+                                    | _ ->
+                                        modes[local] <- mode
+                                        witnesses[local] <- witness, nestedDemand
 
-                            let rec captureRoot mode (expression: BoundExpression) =
+                            let rec captureRoot mode witness (expression: BoundExpression) =
                                 match expression.Kind with
-                                | BoundLocal local -> capture local mode
-                                | BoundField(receiver, _) -> captureRoot mode receiver
+                                | BoundLocal local -> capture local mode witness
+                                | BoundField(receiver, _) -> captureRoot mode witness receiver
                                 | _ -> ()
 
                             let rec visit (expression: BoundExpression) =
                                 let many values = values |> List.iter visit
 
                                 match expression.Kind with
-                                | BoundLocal local -> capture local Look
+                                | BoundLocal local -> capture local Look expression.Origin
                                 | BoundTransfer(retires, _, { Kind = BoundLocal local }) ->
-                                    capture local (if retires then Take else Look)
+                                    capture local (if retires then Take else Look) expression.Origin
                                 | BoundPass(_, mode, retires, _, { Kind = BoundLocal local }) ->
                                     capture
                                         local
                                         (if retires then Take
                                          else if mode = Change then Change
                                          else Look)
+                                        expression.Origin
                                 | BoundPass(_, Change, _, _, value) ->
-                                    captureRoot Change value
+                                    captureRoot Change expression.Origin value
                                     visit value
                                 | BoundTransfer(true, _, value)
                                 | BoundPass(_, Take, true, _, value) ->
-                                    captureRoot Take value
+                                    captureRoot Take expression.Origin value
                                     visit value
                                 | BoundUnary((BoundFixedArrayAsMutableSpan | BoundBoxGetMut | BoundMutableSpanMut | BoundSpanNext | BoundMutableSpanNext | BoundListAsMutableSpan | BoundOwnedArrayAsPointer | BoundListNext | BoundSmallListClear | BoundSmallListAsMutableSpan),
                                              value) ->
-                                    captureRoot Change value
+                                    captureRoot Change expression.Origin value
                                     visit value
                                 | BoundTransfer(_, _, value)
                                 | BoundPass(_, _, _, _, value)
@@ -1763,6 +1788,11 @@ module Binding =
                                 | BoundUnary(_, value)
                                 | BoundField(value, _)
                                 | BoundIs(value, _, _, _) -> visit value
+                                | BoundCall(target, _, _, values) when nestedTargets.Contains target ->
+                                    let previous = nestedDemand
+                                    nestedDemand <- true
+                                    many values
+                                    nestedDemand <- previous
                                 | BoundCall(_, _, _, values)
                                 | BoundBoxCreate(_, _, values)
                                 | BoundInterfaceCall(_, _, _, _, _, values, _)
@@ -1772,23 +1802,27 @@ module Binding =
                                 | BoundCallableCall(callable, _, _, values) ->
                                     visit callable
                                     many values
-                                | BoundClosedThunk(_, captures, _, _) -> captures |> List.iter (snd >> visit)
+                                | BoundClosedThunk(_, captures, _, _) ->
+                                    let previous = nestedDemand
+                                    nestedDemand <- true
+                                    captures |> List.iter (snd >> visit)
+                                    nestedDemand <- previous
                                 | BoundListReserve(receiver, capacity, _) ->
-                                    captureRoot Change receiver
+                                    captureRoot Change expression.Origin receiver
                                     visit receiver
                                     visit capacity
                                 | BoundListAdd(_, receiver, value, _, _, _, _)
                                 | BoundBinary(receiver,
                                               (BoundFixedArrayGetMutChecked | BoundMutableSpanGetMutChecked | BoundSmallListRemove | BoundSmallListDrain | BoundListAddReserved | BoundScopeSpawn _ | BoundStructuredChildStart _),
                                               value) ->
-                                    captureRoot Change receiver
+                                    captureRoot Change expression.Origin receiver
                                     visit receiver
                                     visit value
                                 | BoundBinary(receiver, _, value) ->
                                     visit receiver
                                     visit value
                                 | BoundSmallListSet(receiver, index, value, _, _, _, _) ->
-                                    captureRoot Change receiver
+                                    captureRoot Change expression.Origin receiver
                                     visit receiver
                                     visit index
                                     visit value
@@ -1850,6 +1884,21 @@ module Binding =
 
                                     if pair.Value = Take then
                                         takenCaptures.Add binding
+
+                                    let witness, nested = witnesses[pair.Key]
+
+                                    authorityFacts.Add
+                                        { Closure = closureRange
+                                          Role = ClosureCapture
+                                          Name = name
+                                          Mode = pair.Value
+                                          NormalizedMode = pair.Value
+                                          Snapshot = false
+                                          Source = BodyDemand
+                                          Witness = witness
+                                          Nested = nested
+                                          Retires = pair.Value = Take
+                                          TransfersCleanup = pair.Value = Take && Map.containsKey binding.Id outerUses }
 
                                     parameters.Add
                                         { LocalId = localId
@@ -2047,6 +2096,30 @@ module Binding =
                                 binding.Available <- false
                                 binding.Retirements <- binding.Retirements + 1
                                 armedUses <- Map.remove binding.Id armedUses)
+
+                            closureParameterBindings
+                            |> List.choose id
+                            |> List.iteri (fun index (parameter, mode, _) ->
+                                let sourceMode, _, _ = expectedParameters[index]
+
+                                authorityFacts.Add
+                                    { Closure = closureRange
+                                      Role = ClosureParameter
+                                      Name = parameter.Name.Text
+                                      Mode = sourceMode
+                                      NormalizedMode = mode
+                                      Snapshot = false
+                                      Source =
+                                        if parameter.Mode.IsSome then
+                                            SourceAnnotation
+                                        else
+                                            ExpectedContract
+                                      Witness = parameter.Range
+                                      Nested = false
+                                      Retires = false
+                                      TransfersCleanup = false })
+
+                            authorityFacts |> Seq.iter recordClosureAuthority
 
                             let functionId, bodyId = allocateFunctionBody ()
                             let returnLocal, next = SemanticContext.addLocal context
@@ -2369,6 +2442,7 @@ module Binding =
                                     ExecutionCeiling = Inferred }
 
                             deferredThunks.Add(thunk, header.GenericParameters, thunkHeader)
+                            nestedTargets.Add thunk.FunctionId |> ignore
 
                             if closeEnvironment then
                                 let captures =
@@ -9563,6 +9637,7 @@ module Binding =
                             ExecutionCeiling = Inferred }
 
                     deferredThunks.Add(thunk, header.GenericParameters, thunkHeader)
+                    nestedTargets.Add thunk.FunctionId |> ignore
 
                     Some(BoundDefer(cleanupId, functionId, captures, range))
             | BlockStatement(body, range) -> Some(BoundBlock(bindScopedStatements loopDepth body, range))
@@ -9851,6 +9926,7 @@ module Binding =
                 let headers = ResizeArray<FunctionHeader>()
                 let errors = ResizeArray<Diagnostic>()
                 let canonicalFixCandidates = ResizeArray<CanonicalFixCandidate>()
+                let closureAuthorityFacts = ResizeArray<ClosureAuthorityFact>()
                 let unsafeOperations = ResizeArray<UnsafeOperation>()
 
                 for syntax in tree.Types do
@@ -16822,6 +16898,7 @@ module Binding =
                             bindBody
                                 tree
                                 canonicalFixCandidates.Add
+                                closureAuthorityFacts.Add
                                 unsafeOperations.Add
                                 (fun functionId ->
                                     importedFunctions
@@ -20991,6 +21068,7 @@ module Binding =
                                       InterfaceId = draft.Interface.InterfaceId
                                       InterfaceArguments = draft.InterfaceArguments })
                                 |> Seq.toList
+                              ClosureAuthorityFacts = closureAuthorityFacts |> Seq.toList
                               CanonicalFixCandidates = canonicalFixCandidates |> Seq.toList }
 
                         let recursionDiagnostics =

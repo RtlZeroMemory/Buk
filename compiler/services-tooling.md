@@ -17,6 +17,14 @@ descriptor as an eager call. Explicit auxiliary allocators are never described a
 implicit forwarding candidates. Public/source-free contract rows remain identical;
 source-free records cannot supply these private operation ranges.
 
+Source closure facts additionally explain inferred or pinned capture authority,
+contextual or explicit parameter authority, nested-demand witnesses and recorded
+capture retirement/cleanup transfer. Copy retains its explicit source choice
+separately from normalized Take; initializer indices retain source Look separately
+from normalized Take. Facts have source identities and UTF-16 witnesses, never
+private compiler IDs. They imply no annotation-removal repair. Each fact charges
+`explanation-work` before deduplication; this does not bound recursive binding.
+
 `semanticExplanationRequest` uses the existing cancellation/limits policy;
 `semanticExplanation` supplies defaults. Source traversal charges each visited
 statement/expression to `explanation-work`, bounded by `MaxEvaluations`, separately

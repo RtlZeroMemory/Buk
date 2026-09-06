@@ -570,6 +570,28 @@ type SemanticErasedInterface =
       InterfaceId: InterfaceId
       InterfaceArguments: TypeId list }
 
+type ClosureAuthorityRole =
+    | ClosureCapture
+    | ClosureParameter
+
+type ClosureAuthoritySource =
+    | BodyDemand
+    | ExpectedContract
+    | SourceAnnotation
+
+type ClosureAuthorityFact =
+    { Closure: TextRange
+      Role: ClosureAuthorityRole
+      Name: string
+      Mode: PassingMode
+      NormalizedMode: PassingMode
+      Snapshot: bool
+      Source: ClosureAuthoritySource
+      Witness: TextRange
+      Nested: bool
+      Retires: bool
+      TransfersCleanup: bool }
+
 type BoundModule =
     { ModuleId: ModuleId
       Context: SemanticContext
@@ -595,6 +617,7 @@ type BoundModule =
       Conformances: SemanticConformance list
       OpaqueInterfaces: SemanticOpaqueInterface list
       ErasedInterfaces: SemanticErasedInterface list
+      ClosureAuthorityFacts: ClosureAuthorityFact list
       CanonicalFixCandidates: CanonicalFixCandidate list }
 
 type ExecutableProgram =

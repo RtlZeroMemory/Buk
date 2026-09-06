@@ -15,6 +15,176 @@ type SemanticExplanationTests() =
     let publicExplanations (report: SemanticExplanationReportV1) =
         report.Explanations |> List.filter (fun value -> value.Witnesses.IsEmpty)
 
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
+    member _.``closure explanations preserve source authority choices and witnesses``() =
+        let source =
+            "module Main; struct Cell { i32 Value; } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Set(change i32 value): i32 { value = 42; return value; } func Consume(take Resource value): i32 { let result = value.Value; value.Close(); return result; } func Invoke(func take action(): i32): i32 { return action(); } func Apply(func change action(): i32): i32 { return action(); } func With(func action(change i32): i32): i32 { var value = 0; return action(change value); } export func Main(): i32 { var cell = Cell { Value: 0 }; let read: func(): i32 = || cell.Value; read(); var mutate: func change(): i32 = || Set(change cell.Value); mutate(); var nested: func change(): i32 = || cell.Value + Apply(|| Set(change cell.Value)); nested(); use owner = Resource { Value: 42 }; var value = 21; let snapshot: func(): i32 = [copy value] || value; value = 99; snapshot(); With(|parameter| Set(change parameter)); return Invoke(|| Consume(take owner)); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let report =
+            Service.semanticExplanation "ownership" (Path.Combine(root, "buk.toml"))
+            |> Helpers.get
+
+        Assert.True(report.Diagnostics.IsEmpty, Service.renderSemanticExplanation false report)
+
+        let facts =
+            report.Explanations
+            |> List.filter (fun value -> value.Truth |> List.exists (fun fact -> fact.Kind = "closure-authority"))
+
+        Assert.Equal(facts.Length, facts |> List.map _.SubjectIdentity |> Set.ofList |> Set.count)
+
+        let find properties =
+            facts
+            |> List.find (fun value ->
+                properties
+                |> List.forall (fun property -> List.contains property value.Truth.Head.Properties))
+
+        find [ "name", "cell"; "mode", "Look"; "source", "inferred" ] |> ignore
+        let changed = find [ "name", "cell"; "mode", "Change"; "nested", "False" ]
+
+        let witness =
+            changed.Witnesses |> List.find (fun value -> value.Role = "authority-use")
+
+        Assert.Contains("cell.Value", source.Substring(witness.Range.Start, witness.Range.Length))
+        let nested = find [ "name", "cell"; "mode", "Change"; "nested", "True" ]
+        Assert.Contains("nested", nested.Cause)
+
+        let nestedWitness =
+            nested.Witnesses |> List.find (fun value -> value.Role = "authority-use")
+
+        Assert.Equal(
+            "|| Set(change cell.Value)",
+            source.Substring(nestedWitness.Range.Start, nestedWitness.Range.Length)
+        )
+
+        for repair in report.Repairs do
+            for fix in repair.Fixes do
+                Assert.DoesNotContain(
+                    facts,
+                    fun fact ->
+                        let closure = fact.Witnesses |> List.find (fun value -> value.Role = "closure")
+
+                        fix.Range.Start < closure.Range.Start + closure.Range.Length
+                        && closure.Range.Start < fix.Range.Start + fix.Range.Length
+                )
+
+        let taken =
+            find
+                [ "name", "owner"
+                  "mode", "Take"
+                  "source-retires", "True"
+                  "armed-cleanup-transfers", "True" ]
+
+        let witness =
+            taken.Witnesses |> List.find (fun value -> value.Role = "authority-use")
+
+        Assert.Contains("take owner", source.Substring(witness.Range.Start, witness.Range.Length))
+
+        find
+            [ "name", "value"
+              "mode", "Copy"
+              "normalized-mode", "Take"
+              "source", "explicit"
+              "source-retires", "False" ]
+        |> ignore
+
+        find
+            [ "name", "parameter"
+              "role", "parameter"
+              "mode", "Change"
+              "source", "contextual" ]
+        |> ignore
+
+        for value in facts do
+            Assert.Contains(value.Cause, Service.renderSemanticExplanation false report)
+            Assert.Contains(value.SubjectIdentity, Service.renderSemanticExplanation true report)
+
+    [<Theory;
+      InlineData("", "Look");
+      InlineData("change ", "Change");
+      InlineData("take ", "Take");
+      Trait("Category", "SemanticCore");
+      Trait("Category", "Callable")>]
+    member _.``closure explanations preserve pinned source annotations``(modifier: string, mode: string) =
+        let source =
+            $"module Main; // 😀 source offsets are UTF-16\n export func Main(): i32 {{ var value = 42; let action: func take(): i32 = [{modifier}value] || value; return action(); }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let report =
+            Service.semanticExplanation "ownership" (Path.Combine(root, "buk.toml"))
+            |> Helpers.get
+
+        Assert.Empty(report.Diagnostics)
+
+        let fact =
+            report.Explanations
+            |> List.find (fun value -> value.Name = "closure capture value")
+
+        Assert.Contains(("mode", mode), fact.Truth.Head.Properties)
+        Assert.Contains(("source", "explicit"), fact.Truth.Head.Properties)
+
+        let witness =
+            fact.Witnesses |> List.find (fun value -> value.Role = "authority-use")
+
+        Assert.Equal(modifier + "value", source.Substring(witness.Range.Start, witness.Range.Length))
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
+    member _.``initializer explanations distinguish source and normalized parameter authority``() =
+        let source =
+            "module Main; func Run(in: Allocator storage): i32 fails AllocError { let values = OwnedArray[i32].Create(0, |index| 42); return 42; } export func Main(): i32 { return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let report =
+            Service.semanticExplanation "ownership" (Path.Combine(root, "buk.toml"))
+            |> Helpers.get
+
+        Assert.True(report.Diagnostics.IsEmpty, Service.renderSemanticExplanation false report)
+
+        let fact =
+            report.Explanations
+            |> List.find (fun value -> value.Truth |> List.exists (fun fact -> fact.Kind = "closure-authority"))
+
+        Assert.Contains(("mode", "Look"), fact.Truth.Head.Properties)
+        Assert.Contains(("normalized-mode", "Take"), fact.Truth.Head.Properties)
+        Assert.Contains(("source", "contextual"), fact.Truth.Head.Properties)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
+    member _.``closure explanation facts share the bounded traversal policy``() =
+        let declarations =
+            [ 0..79 ]
+            |> List.map (fun index -> $"let action{index}: func(): i32 = || value;")
+            |> String.concat " "
+
+        let root =
+            Helpers.tempSourcePackage
+                $"module Main; export func Main(): i32 {{ let value = 0; {declarations} return action0(); }}"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let limits =
+            { QueryLimits.defaults with
+                MaxEvaluations = 50 }
+
+        match
+            Service.semanticExplanationRequest "ownership" manifest System.Threading.CancellationToken.None limits
+        with
+        | Error(CompilationCapacity capacity) ->
+            Assert.Equal("explanation-work", capacity.Limit)
+            Assert.Equal(51L, capacity.Observed)
+        | other -> failwithf "expected bounded closure facts, got %A" other
+
+        let report = Service.semanticExplanation "ownership" manifest |> Helpers.get
+        Assert.Empty(report.Diagnostics)
+
+        let facts =
+            report.Explanations
+            |> List.filter (fun value -> value.Truth |> List.exists (fun fact -> fact.Kind = "closure-authority"))
+
+        Assert.Equal(80, facts.Length)
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``accepted ownership and failure explanations retain resolved operation witnesses``() =
         let source =
@@ -536,7 +706,7 @@ type SemanticExplanationTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``public explanations share source free facts and stable private edit hashes``() =
         let source =
-            "module Main; export interface Readable { func Read(self): i32; } export struct Cell { i32 Value; func Read(self): i32 { return self.Value; } } conform Cell to Readable; export union E { Bad } export func Fallible(take i32 value): i32 fails E { fail E.Bad; } export func Store(in: Allocator storage): i32 { return 0; } export func Lend(Span[i32] values): Span[i32] { return values.Prefix(1); } export func Value(): i32 { return 9; } func Private(): i32 { return 1; } export func Main(): i32 { return 42; }"
+            "module Main; export interface Readable { func Read(self): i32; } export struct Cell { i32 Value; func Read(self): i32 { return self.Value; } } conform Cell to Readable; export union E { Bad } export func Fallible(take i32 value): i32 fails E { fail E.Bad; } export func Store(in: Allocator storage): i32 { return 0; } export func Lend(Span[i32] values): Span[i32] { return values.Prefix(1); } export func Value(): i32 { return 9; } func Private(): i32 { let value = 1; let action: func(): i32 = || value; return action(); } export func Main(): i32 { return 42; }"
 
             + " @must_drop export struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export struct Rejected[T,F] { T Value; F Error; } export func Reject(take Resource value): i32 fails Rejected[Resource,E] { fail Rejected[Resource,E] { Value: take value, Error: E.Bad }; } export func Dispose(take Resource value): i32 fails E { value.Close(); fail E.Bad; }"
 
@@ -756,7 +926,7 @@ type SemanticExplanationTests() =
 
         let sourceFree = Service.explainSourceFree "api" dependency |> Helpers.get
         Assert.Equal<SemanticExplanationV1 list>(publicExplanations before, sourceFree.Explanations)
-        File.WriteAllText(Path.Combine(root, "src", "main.buk"), source.Replace("return 1;", "return 2;"))
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), source.Replace("let value = 1;", "let value = 2;"))
         let after = Service.semanticExplanation "api" manifest |> Helpers.get
         Assert.NotEqual<string>(before.SnapshotIdentity, after.SnapshotIdentity)
         Assert.Equal(before.PublicContractHash, after.PublicContractHash)

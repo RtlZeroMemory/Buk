@@ -152,9 +152,12 @@ with three independent reviews, 1010 tests, zero skips, the same verifier lanes
 and native exit 42. Principal Take and capture/borrowed-owner preservation were
 published as `a88784f5ad1b0b66187eff6c7a2e32af4687c85e` with three independent
 reviews, 1044 tests, zero skips, the same verifier lanes and native exit 42.
-Explicit Copy snapshots are the current bounded candidate; retained crossing,
-scoped callable composition, explanations
-and the remaining freeze matrix stay open.
+Explicit Copy snapshots were published as `2c79f674667070b1ac26bb29c697e7339202c943`
+with three independent reviews, 1059 tests, zero skips, 67 HIR / 93 MIR / 30 LLVM
+checks and native exit 42. Source-linked closure authority explanations are the
+current bounded candidate. A newly recorded recursive-expression binder stack
+overflow needs a bounded-query repair before broader closure acceptance. Retained
+Copy crossing, scoped callable composition and the remaining freeze matrix stay open.
 The const evaluator and runtime remain unfinished.
 
 | Priority | Lane and publishable boundaries | Prerequisites and acceptance owner |

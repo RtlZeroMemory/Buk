@@ -142,7 +142,7 @@ the remaining closure freeze matrix stay open. Broader Once captured-discharge,
 Runtime, source-free artifact/fresh-process and Linux obligations remain open.
 
 
-## Explicit Copy snapshots — current candidate
+## Explicit Copy snapshots — published `2c79f674`
 
 `copy` is a contextual capture modifier. `[copy value]` requires proven structural
 Copy and snapshots at construction without retiring or disarming the original.
@@ -179,10 +179,48 @@ The first terminal run passed 1057/1058, zero skips, in
 negative had become exactly the newly legal Copy representation. Independent
 review confirmed retaining that form as a positive and changing the Take negative
 to require retirement, preserving all other malformed cases. Replacement terminal
-S3 remains required before publication.
+S3 passed 1059 tests, zero skips, 67 HIR / 93 MIR / 30 LLVM checks and native exit 42. Three independent reviews and targeted rereviews cleared the candidate; the matching receipt published `2c79f674667070b1ac26bb29c697e7339202c943`.
 
 This source-free evidence is same-process Windows and captures i32, not an
 unconstrained generic T snapshot. Unknown generic Copy requests reject. Retained
 Thread crossing, scoped callable composition, inference explanations and the
 remaining freeze matrix still need their own acceptance; existing gates remain.
 Runtime, Once captured-discharge, fresh-process distribution and Linux stay open.
+
+## Source closure authority explanations — current candidate
+
+The existing binder demand walk records source-only capture and parameter facts.
+Omitted captures explain their principal Look/Change/Take demand; pinned captures
+explain their explicit choice, including Copy separately from normalized Take.
+Contextual parameter facts preserve source-facing modes independently of internal
+normalization. Stronger demand replaces its witness atomically; nested demand
+points to the nested closure construction. Retirement and armed cleanup transfer
+come from the same capture-construction metadata.
+
+`explain ownership|api` renders these facts only after accepted binding and public
+projection verification. Each fact is charged to the existing explanation-work
+limit before source-identity deduplication. A per-body generated-target lookup
+avoids rescanning all previous closures. HIR, MIR and projection remain unchanged;
+source-free reports expose public facts, not private closure ranges. These facts
+never authorize removing intentional annotations or capture-set pins.
+
+Focused validation passed 74 tests, zero skips, in
+`.buk/test-results/69c0a2c8513c40ecbade8c326267f7ed`. Cases cover inferred
+Look/Change/Take, nested Look-to-Change witness replacement, resource cleanup
+transfer, explicit Copy and pinned Look/Change/Take, UTF-16 offsets, contextual
+Change and initializer Look/normalized Take, 80 shallow closures under a refused
+work budget and successful retry, public/source-free parity and private-edit hash
+stability. Existing canonical repairs remain available outside closure ranges.
+The earlier 19/20 run had an overbroad assertion rejecting an unrelated proven
+terminal-return repair; the replacement checks closure ranges specifically.
+
+A separate 80-term addition fixture crashed the test host in recursive expression
+binding (`.buk/test-results/8249ddc220e74c599c826c6780da4285`, zero executed tests).
+The shallow closure budget fixture isolates explanation traversal; it does not
+repair that binder defect. See [bounded-query work](core-query-001.md).
+
+This is bounded explanation acceptance. Explicit/contextual Take parameter and
+nested Take explanation cases, retained Copy crossing, scoped callable composition
+and the remaining freeze matrix stay open. Runtime, Once captured-discharge,
+fresh-process distribution and Linux obligations remain incomplete. Independent
+settled review and terminal S3 are required before this candidate is published.

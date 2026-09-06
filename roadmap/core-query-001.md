@@ -418,3 +418,18 @@ unchanged. Validation passed 221 tests, zero skipped, clean Release in
 `.buk/test-results/0078440947f048a0a398b9008ac10181`. Scoped review found no callback
 or ordering regression. Checked-index interiors and final selection distinct/sort
 remain uncharged; the finite stage tests do not isolate each Panic subpass.
+
+## Recorded binder recursion failure — 2026-09-07
+
+Closure explanation validation exposed a test-host Stack overflow in
+`Binding.bindExpressionCore`: a closure sums 80 distinct i32 locals in a left-deep
+addition expression. The aborted run recorded zero executed tests in
+`.buk/test-results/8249ddc220e74c599c826c6780da4285`; the reproducer is retained
+locally at `.buk/repros/closure-deep-expression.buk`. This is unresolved.
+`QueryExecutor.MaxDepth` bounds nested queries, not recursive binding inside one
+BindModule query; parser nesting limits do not guarantee binder stack safety.
+The repair belongs in the semantic binder with the existing typed capacity/session
+boundary. Raising explanation-work limits or replacing the input is not a repair.
+The source explanation slice separately validates its traversal budget using
+80 shallow closures. Prioritize this reachable request failure before broader
+closure explanation acceptance; retain all other unbounded-stage obligations.

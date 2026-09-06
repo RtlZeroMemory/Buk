@@ -446,7 +446,7 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                                         Explanations = report.Explanations @ operations
                                         UnsupportedReason =
                                             Some
-                                                "Source-operation facts are limited to selected call ownership, typed-failure continuations, storage destinations and explicit Panic; other private causes and path-sensitive history are unavailable." }
+                                                "Source-operation facts cover closure authority, selected call ownership, typed-failure continuations, storage destinations and explicit Panic; other private causes and path-sensitive history are unavailable." }
 
                             if subject = "execution" && snapshot.Manifest.Kind = "executable" then
                                 this.MirGeneric()

@@ -231,6 +231,75 @@ module internal SemanticExplanations =
 
         let results = ResizeArray<SemanticExplanationV1>()
 
+        if subject = "ownership" || subject = "api" then
+            let seen = Collections.Generic.HashSet<_>()
+
+            for fact in program.ClosureAuthorityFacts do
+                checkWork ()
+
+                if seen.Add(fact.Closure, fact.Role, fact.Name) then
+                    let role =
+                        if fact.Role = ClosureCapture then
+                            "capture"
+                        else
+                            "parameter"
+
+                    let mode = if fact.Snapshot then "Copy" else string fact.Mode
+
+                    let source, cause =
+                        match fact.Source with
+                        | BodyDemand when fact.Nested ->
+                            "inferred", "The nested callback's normalized capture requires this authority."
+                        | BodyDemand ->
+                            "inferred", "The closure body requires this principal authority at the witnessed use."
+                        | ExpectedContract ->
+                            "contextual", "The expected callback contract supplies the omitted parameter authority."
+                        | SourceAnnotation -> "explicit", "The source annotation pins this authority choice."
+
+                    let identity =
+                        $"{snapshot}:closure:{fact.Closure.Start}:{fact.Closure.Length}:{role}:{fact.Name}"
+
+                    let properties =
+                        [ "role", role
+                          "name", fact.Name
+                          "mode", mode
+                          "normalized-mode", string fact.NormalizedMode
+                          "source", source
+                          "nested", string fact.Nested ]
+                        @ (if fact.Role = ClosureCapture then
+                               [ "source-retires", string fact.Retires
+                                 "armed-cleanup-transfers", string fact.TransfersCleanup ]
+                           else
+                               [])
+
+                    results.Add
+                        { SubjectIdentity = identity
+                          Name = $"closure {role} {fact.Name}"
+                          Truth =
+                            [ { Kind = "closure-authority"
+                                Subject = identity
+                                Properties = properties } ]
+                          Cause = cause
+                          Witnesses =
+                            [ { Role = "closure"
+                                Range = SemanticServices.semanticRange fact.Closure }
+                              { Role =
+                                  if fact.Source = ExpectedContract then
+                                      "parameter"
+                                  else
+                                      "authority-use"
+                                Range = SemanticServices.semanticRange fact.Witness } ]
+                          Consequence =
+                            if fact.Snapshot then
+                                "The proven-Copy value is snapshotted at construction; its source binding remains available."
+                            elif fact.Role = ClosureCapture && fact.Mode = Take then
+                                "Construction transfers the capture with the recorded retirement and cleanup authority."
+                            else
+                                "The normalized authority remains subject to the existing ownership, backing and crossing checks."
+                          UnsupportedReason =
+                            Some
+                                "This source fact does not authorize removing an intentional annotation or capture-set pin." }
+
         for function' in functions do
             let emit kind (operation: TextRange) suffix name properties witnesses cause consequence =
                 let identity =
