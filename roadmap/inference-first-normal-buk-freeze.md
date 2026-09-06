@@ -9,9 +9,11 @@ This freeze is an authoritative amendment to the current wording in
 `language/async-execution.md`, `language/callables.md`, `language/failure.md`,
 `language/grammar.md`, `language/source-ergonomics.md`, `std/synchronization.md`,
 `std/runtime-async.md`, and `development/buk-code-standards.md` where those files
-still permit or demonstrate avoidable source ceremony. The implementation goal
-must fold this amendment back into those canonical owners atomically and then
-leave no conflicting wording or compatibility spelling.
+still permit or demonstrate avoidable source ceremony. The focused closure
+refinement is owned by
+[Principal Closure Authority Inference](principal-closure-authority-inference-freeze.md).
+The implementation goal must fold these amendments back into canonical owners
+atomically and leave no conflicting wording or compatibility spelling.
 
 The governing law is:
 
@@ -42,7 +44,7 @@ func Serve(Socket socket): Reply fails IoError
 function declaration is not colored; it does not mean suspension points are
 hidden.
 
-` suspends always` on an ordinary body-bearing function is redundant and is no
+`suspends always` on an ordinary body-bearing function is redundant and is no
 longer Normal Buk. The migration removes it from Std, Runtime, dogfood, tests,
 and examples. There is no compatibility spelling after migration.
 
@@ -143,7 +145,67 @@ change scoped nonblocking func change(change T): R fails E callback
 Do not replace it with a type alias solely to hide the ceremony. Fix the source
 surface or infer the redundant facts.
 
-## 4. Failure control remains semantic, and `try` owns Result consumption
+## 4. Closure scaffolding infers principal authority
+
+The same inference law applies inside closure syntax.
+
+Ordinary call-site authority remains visible:
+
+```buk
+Sort(change left, query);
+Consume(take owner);
+```
+
+Those are semantic authority transitions and are not inferred away.
+
+But a closure should not repeat the same fact in its environment declaration
+when its body and expected callable contract already determine one answer.
+Therefore Normal Buk prefers:
+
+```buk
+let (left, right) = values.SplitMut(mid);
+
+let outcome = Thread.Scope(
+    capacity: 2,
+    |scope|
+    {
+        scope.Spawn(|| Sort(change left));
+        scope.Spawn(|| Sort(change right));
+    },
+    in: arena,
+);
+```
+
+over:
+
+```buk
+[change left, change right] |change scope|
+{
+    scope.Spawn([change left] || Sort(change left));
+    scope.Spawn([change right] || Sort(change right));
+}
+```
+
+Binding computes omitted free-variable capture demand with principal precedence:
+
+```text
+Look < Change < Take
+```
+
+and uses the expected callable contract for omitted closure-parameter authority.
+The result is normalized to the same explicit Bound/HIR/MIR capture modes before
+verification/projection.
+
+Inference may never make a program legal by silently choosing stronger ownership
+semantics. In particular, an invalid borrowed escape does not become Copy, Take,
+Clone, Retain, Shared, allocation, boxing, or erasure. An inferred Take requires
+visible consuming intent in the closure body, normally an explicit `take` use.
+
+Explicit capture lists remain the power road for pinned capture sets, explicit
+Look/Change/Take, deliberate ownership transfer, or explicit Copy snapshot
+semantics. See the focused freeze for exact omission/pinning/source-free rules.
+
+## 5. Failure control remains semantic, and `try` owns Result consumption
 
 Compatible typed failure propagates automatically. If a call already fails the
 ambient `E`, call it normally.
@@ -175,7 +237,7 @@ Do not use `attempt` followed by unconditional state mutation and `try` unless
 that state mutation is intentionally required on both success and typed failure
 but not Panic.
 
-## 5. Mutex poison examples are normative
+## 6. Mutex poison examples are normative
 
 The current `Repair` implementation exposed both source ceremony and a real
 correctness bug. Repair must clear poison only on successful repair. Typed
@@ -214,45 +276,53 @@ typed failure but does not intercept Panic. The explicit Result type and
 `WithLockUntil` follows the same law before wrapping the successful value in its
 deadline outcome.
 
-## 6. Inference and projection law
+## 7. Inference and projection law
 
 Every omission above must be closed before verified HIR/MIR:
 
-1. parser records the declaration-shaped source form;
-2. binding resolves/infer the complete callable/function contract;
-3. verified HIR contains explicit normalized execution/effect/callable facts;
+1. parser preserves whether source omitted or explicitly constrained a fact;
+2. binding resolves/infers the complete callable/function/closure contract;
+3. verified HIR contains explicit normalized execution/effect/callable/capture facts;
 4. `.bki` projects exactly the same normalized public contract;
-5. source-free callers make the same admission decision;
+5. source-free callers/specializations make the same admission decision;
 6. API diff compares normalized semantics, not source spelling;
-7. diagnostics can explain both the inferred fact and why explicit source is or
-   is not required.
+7. diagnostics/explain report both the inferred fact and why explicit source is
+   or is not required.
 
 Inference is local/principal/bounded. Do not add global search, overload ranking,
-whole-program guessing, runtime erasure of Selectable execution, or a second
-effect/borrow/callable solver.
+whole-program guessing, runtime erasure of Selectable execution, a second
+capture analysis, or another effect/borrow/callable solver.
 
-## 7. Migration law
+## 8. Migration law
 
-`ADV-CONC-003` must preserve the completed atomic source migration while adding
-concurrency breadth:
+The implementation that absorbs this freeze must preserve completed source
+migrations while adding the remaining concise closure surface through:
 
-- grammar/parser;
-- binding and callable contract inference;
+- grammar/parser preserving omitted versus explicit capture/parameter authority;
+- binding and callable/capture contract inference;
 - HIR/MIR verification;
-- projection/import/API diff;
-- diagnostics/explain;
-- Std.Sync and Std.Runtime;
-- every first-party package and dogfood;
+- projection/import/API diff and generic capsules;
+- diagnostics/explain and canonical fixes;
+- Std.Sync, Std.Runtime, Std.Thread and later structured concurrency;
+- every affected first-party package and dogfood;
 - tests, examples, design docs, code standards, and validation harness.
 
-Delete old normal-source forms in the same change. No `Compat`, legacy grammar,
-rewriter fallback, dual parser path, or special-case acceptance is allowed.
+Delete obsolete mandatory-ceremony paths in the same change. No `Compat`, legacy
+grammar, rewriter fallback, dual parser path, Thread/Scope name special case, or
+special-case acceptance is allowed.
 
-The migration is not complete while first-party source still contains redundant
-body-bearing `suspends always`, the old `scoped nonblocking func` callback stack,
-or `try take`.
+The closure-authority migration is not complete while first-party source still
+contains redundant forms such as:
 
-## 8. Acceptance
+```text
+[change x] || F(change x)
+[take x] || F(take x)
+[change a, change b] |change scope| ...
+```
+
+when the shorter form has one principal normalized meaning.
+
+## 9. Acceptance
 
 This freeze is satisfied only when executable evidence proves:
 
@@ -263,11 +333,22 @@ This freeze is satisfied only when executable evidence proves:
 5. scoped/nonescaping default is identical source-present/source-free;
 6. callable ceilings are inferred where uniquely provable and explicit only
    where semantically required;
-7. `try outcome` correctly consumes MoveOnly Result data and `try take` is gone;
-8. Std.Sync `WithLock` typed failure leaves the mutex healthy, Panic poisons;
-9. Std.Sync `Repair` typed failure and Panic leave poison set, success clears it;
-10. Std.Runtime mutex has the same poison laws across suspension/acquisition;
-11. lock release occurs on success, typed failure, and controlled Panic;
-12. first-party source contains none of the obsolete modifier-stack forms;
-13. hostile projection cannot forge inferred callable/execution ceilings;
-14. no compatibility syntax survives the migration.
+7. omitted closure parameters adopt the unique expected callable authority;
+8. omitted free-variable captures infer Look/Change/Take from bound body demand;
+9. nested closures propagate their capture demand outward;
+10. inferred Take requires visible consuming intent and never appears merely to
+    satisfy an escape;
+11. invalid borrowed escape never silently becomes Copy/Take/Clone/Retain/Shared;
+12. explicit capture lists still pin capture set/authority and explicit Copy
+    snapshot remains available for proven-Copy values;
+13. explicit and inferred equivalent closures normalize to identical Bound/HIR/MIR
+    semantics and source-free specialization;
+14. `try outcome` correctly consumes MoveOnly Result data and `try take` is gone;
+15. Std.Sync `WithLock` typed failure leaves the mutex healthy, Panic poisons;
+16. Std.Sync `Repair` typed failure and Panic leave poison set, success clears it;
+17. Std.Runtime mutex has the same poison laws across suspension/acquisition;
+18. lock release occurs on success, typed failure, and controlled Panic;
+19. first-party source contains none of the obsolete modifier/capture stacks;
+20. malformed projection/HIR/MIR cannot strengthen an inferred callable,
+    execution, backing, or capture fact;
+21. no compatibility syntax survives the migration.
