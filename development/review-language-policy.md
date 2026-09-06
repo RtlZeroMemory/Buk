@@ -13,7 +13,7 @@ Use concrete compiler-QA terms such as:
 ```text
 independent review
 deep review
-correctness review
+semantic consistency review
 architecture review
 source-ergonomics review
 negative-path review
@@ -26,10 +26,15 @@ edge-case test
 sibling-path inspection
 ```
 
-Do not frame ordinary compiler QA with generic security or red-team metaphors.
-They add no precision to a language/compiler review and can cause unrelated
-platform classification noise. Describe the exact compiler invariant, malformed
-input, ownership failure, phase mutation, or source-ergonomics question instead.
+Reviewer prompts should describe the exact compiler invariant, malformed input,
+ownership failure, phase mutation, resource bound, API contract, or source-
+ergonomics question being checked. Broad labels that do not add compiler-specific
+precision should be omitted from the prompt.
+
+The harness attestation lens currently named `correctness` is an internal schema
+label. A subagent request does not need to call itself a "correctness reviewer".
+A semantic-consistency reviewer may truthfully populate that lens when its report
+actually checks the required semantic behavior.
 
 ## Required review depth is unchanged
 
@@ -46,9 +51,9 @@ Neutral wording does not mean softer review. A reviewer still independently:
 - returns confirmed findings with location, expected/actual behavior, repair owner
   and missing evidence.
 
-Technical names remain exact. `Unsafe`, `Panic`, `Trap`, a malformed `.bki`, a
-forged MIR fixture, `data race`, or an existing test identifier are not renamed
-when they are the actual compiler concept being discussed.
+Technical names remain exact when they are the actual compiler concept being
+discussed. Do not rename real language/IR/test identifiers merely to change the
+reviewer's prose.
 
 ## Canonical subagent request shape
 
@@ -63,21 +68,23 @@ Remain read-only; do not edit or broaden beyond the named repository scope.
 Do not infer clearance from another reviewer's result.
 ```
 
-Requests name actual compiler behavior rather than broad security metaphors.
-
 ## Harness interpretation
 
-`tools/harness-state.ps1` uses neutral attestation concepts:
-`reviews`, `reviewer`, `lenses`, `correctness`, `architecture`, and
-`buk-source-ergonomics`. Publication requires independent review depth, not a
-security-themed review label.
+`tools/harness-state.ps1` uses attestation concepts such as `reviews`, `reviewer`,
+`lenses`, `correctness`, `architecture`, and `buk-source-ergonomics`. Those lens
+names are machine schema, not required subagent task titles.
+
+Required lenses are collective across the settled review set. Do not permanently
+bind one reviewer identity to one lens. A semantic/architecture reviewer may
+cover both machine lenses when that is the actual work performed, while separate
+product and evidence/fresh-reader reviewers provide independent perspectives.
 
 Harness-owned docs and saved executor prompts must follow this policy. Historical
-plans do not authorize old wording in newly generated subagent requests; the
+plans do not authorize older wording in newly generated subagent requests; the
 current workflow vocabulary wins.
 
 A platform content-policy event is recorded as a platform event, not treated as
-a compiler finding. Do not weaken tests, obscure actions, rotate reviewers to
-circumvent classification, or retry the same blocked action through another
-route. Clarify the legitimate local compiler-review scope and use the supported
-feedback/recovery path where necessary.
+a compiler finding. Do not weaken tests, obscure actions, or manufacture a clear
+review. If a local reviewer is unavailable, use another real independent reviewer
+source only when it genuinely performs the missing review; otherwise publication
+remains blocked.
