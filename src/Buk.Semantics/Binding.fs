@@ -545,6 +545,10 @@ module Binding =
         let mutable activeGenerativeDomains = Set.empty<TypeId>
         let mutable deferredLocals = Set.empty<LocalId>
         let mutable armedUses = Map.empty<LocalId, CleanupId>
+
+        let mutable capturedStates =
+            None: ResizeArray<Map<string, bool> * Map<LocalId, CleanupId>> option
+
         let mutable ownerScopeDepth = 0
         let mutable activeUnsafeReason: string option = None
 
@@ -678,10 +682,14 @@ module Binding =
 
         let bindCaptured bind syntax =
             let previous = captureFailure
+            let previousStates = capturedStates
+            let states = ResizeArray()
             captureFailure <- true
+            capturedStates <- Some states
             let result = bind syntax
             captureFailure <- previous
-            result
+            capturedStates <- previousStates
+            result, Seq.toList states
 
         let isCopy _ typeId =
             OwnershipObligations.isDispositionCopy
@@ -783,7 +791,7 @@ module Binding =
                 callableContractSatisfies required actual
             | _ -> false
 
-        let isMustDrop _ typeId =
+        let requiresOwnedDisposition includeStorage typeId =
             OwnershipObligations.requiresCleanup
                 (fun typeId ->
                     match tryFixedArray typeId with
@@ -797,15 +805,24 @@ module Binding =
                                 | OwnedArrayType payload
                                 | SmallListType(payload, _, _) -> [ payload ]
                                 | SmallListIteratorType representation -> [ representation ]
+                                | OpaqueType representation when includeStorage -> [ representation ]
                                 | _ -> []
 
                             CleanupAggregate(
-                                definition.MustDropRoot,
+                                definition.MustDropRoot
+                                || (includeStorage
+                                    && (match definition.Kind with
+                                        | BoxType _
+                                        | ListType _
+                                        | OwnedArrayType _ -> true
+                                        | _ -> false)),
                                 representation
                                 @ (definition.Fields @ (definition.Cases |> List.collect _.Fields)
                                    |> List.map _.Type)
                             )))
                 typeId
+
+        let isMustDrop _ typeId = requiresOwnedDisposition false typeId
 
         let rec isViewField (expression: BoundExpression) =
             match expression.Kind with
@@ -1367,7 +1384,7 @@ module Binding =
             | BoundFixedArrayRepeat _
             | BoundSumCase _
             | BoundBoxCreate _
-            | BoundInterfaceCall _ when isMustDrop Set.empty expression.Type -> true
+            | BoundInterfaceCall _ when requiresOwnedDisposition true expression.Type -> true
             | BoundTransfer(_, _, value)
             | BoundOpaquePack(_, value)
             | BoundErasedPack(_, _, value)
@@ -1452,6 +1469,8 @@ module Binding =
             | BoundCall(_, _, _, arguments)
             | BoundInterfaceCall(_, _, _, _, _, arguments, _)
             | BoundSumCase(_, _, arguments) -> arguments |> List.exists expressionDiverges
+            | BoundCallableCall(callable, _, _, arguments) ->
+                expressionDiverges callable || (arguments |> List.exists expressionDiverges)
             | BoundProduct(_, fields) -> fields |> List.exists (snd >> expressionDiverges)
             | BoundFixedArray values -> values |> List.exists expressionDiverges
             | BoundFixedArrayRepeat(value, _) -> expressionDiverges value
@@ -1626,6 +1645,8 @@ module Binding =
                                 closureParameter, parameterMode, parameterType, payloadLocal)
 
                         let previousFailureType = ambientFailureType
+                        let previousCapturedStates = capturedStates
+                        capturedStates <- None
                         ambientFailureType <- expectedFailureType
 
                         let body =
@@ -1637,7 +1658,7 @@ module Binding =
                             | None ->
                                 let bind value =
                                     if inferFailureType then
-                                        bindCaptured (bindWithoutExpected bindExpression) value
+                                        bindCaptured (bindWithoutExpected bindExpression) value |> fst
                                     else
                                         bindWithoutExpected bindExpression value
 
@@ -1649,6 +1670,7 @@ module Binding =
                                 | _ -> bind bodySyntax
 
                         ambientFailureType <- previousFailureType
+                        capturedStates <- previousCapturedStates
 
                         outerState
                         |> List.iter (fun (localId, available, retirements) ->
@@ -2453,6 +2475,27 @@ module Binding =
             | _ -> bindExpected builtins.Bool bindExpression syntax |> Result.map readCopyView
 
         and bindExpression (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
+            let result = bindExpressionCore syntax
+
+            match result, capturedStates with
+            | Ok expression, Some states ->
+                match expression.Kind with
+                | BoundCall(_, _, Some BoundCapture, _)
+                | BoundCallableCall(_, _, Some BoundCapture, _)
+                | BoundInterfaceCall(_, _, _, _, Some BoundCapture, _, _)
+                | BoundBoxCreate(_, BoundCapture, _)
+                | BoundListReserve(_, _, BoundCapture)
+                | BoundListAdd(_, _, _, _, _, _, BoundCapture)
+                | BoundSmallListSet(_, _, _, _, _, _, BoundCapture)
+                | BoundFail(_, _, _, BoundCapture)
+                | BoundTryResult(_, _, _, _, _, _, _, BoundCapture) ->
+                    states.Add(availability (localNames ()), armedUses)
+                | _ -> ()
+            | _ -> ()
+
+            result
+
+        and bindExpressionCore (syntax: ExpressionSyntax) : Result<BoundExpression, Diagnostic> =
             let range = expressionRange syntax
 
             let rec mutableSyntax =
@@ -4334,7 +4377,7 @@ module Binding =
                                   Origin = range }))
             | CatchExpression(operandSyntax, arms, _) ->
                 let outer = localNames ()
-                let operand = bindCaptured bindExpression operandSyntax
+                let operand, failureStates = bindCaptured bindExpression operandSyntax
 
                 operand
                 |> Result.bind (fun (operand: BoundExpression) ->
@@ -4373,6 +4416,31 @@ module Binding =
                         let afterOperand = availability outer
                         let afterOperandUses = armedUses
 
+                        match failureStates with
+                        | [] -> ()
+                        | (first, firstUses) :: rest ->
+                            for state, uses in rest do
+                                if
+                                    uses <> firstUses
+                                    || (outer
+                                        |> Set.exists (fun name ->
+                                            requiresConsistentOwnership locals[name] && state[name] <> first[name]))
+                                then
+                                    errors.Add(
+                                        diagnostic
+                                            "SEM169"
+                                            tree
+                                            range
+                                            "captured failure edges have different ownership"
+                                    )
+
+                            restoreAvailability (
+                                afterOperand
+                                |> Map.map (fun name _ -> failureStates |> List.forall (fun (state, _) -> state[name]))
+                            )
+
+                            armedUses <- firstUses
+
                         let handler =
                             match expectedType with
                             | Some expected ->
@@ -4401,6 +4469,11 @@ module Binding =
                             )
 
                             restoreAvailability afterOperand
+
+                        if not handlerDiverges then
+                            restoreAvailability (
+                                afterOperand |> Map.map (fun name available -> available && afterHandler[name])
+                            )
 
                         if not handlerDiverges && armedUses <> afterOperandUses then
                             errors.Add(diagnostic "SEM169" tree range "catch cannot conditionally consume a resource")
@@ -4455,13 +4528,28 @@ module Binding =
                                       Type = operand.Type
                                       Origin = range }))
             | AttemptExpression(operandSyntax, _) ->
-                let operand =
+                let operand, failureStates =
                     match expectedType |> Option.bind resultShape with
                     | Some(_, okField, _, _) -> bindCaptured (bindExpected okField.Type bindExpression) operandSyntax
                     | None -> bindCaptured bindExpression operandSyntax
 
                 operand
                 |> Result.bind (fun (operand: BoundExpression) ->
+                    let success = availability (localNames ())
+
+                    for failure, uses in failureStates do
+                        if
+                            uses <> armedUses
+                            || (failure
+                                |> Map.exists (fun name available ->
+                                    locals.ContainsKey name
+                                    && requiresConsistentOwnership locals[name]
+                                    && available <> success[name]))
+                        then
+                            errors.Add(
+                                diagnostic "SEM169" tree range "attempt success and failure have different ownership"
+                            )
+
                     match capturedFailure operand with
                     | None -> Error(diagnostic "SEM131" tree range "attempt requires one stable native failure type")
                     | Some failureType when isMustDrop Set.empty failureType ->
@@ -7556,6 +7644,7 @@ module Binding =
                     let initial = availability outer
                     let initialUses = armedUses
                     let armStates = ResizeArray<Map<string, bool>>()
+                    let armUses = ResizeArray<Map<LocalId, CleanupId>>()
                     let mutable inferredArmType = expectedType
 
                     let rec coverageKey pattern =
@@ -7646,15 +7735,6 @@ module Binding =
                                     | BoundTrap -> ()
                                     | _ -> inferredArmType <- Some value.Type
 
-                                if armedUses <> initialUses then
-                                    errors.Add(
-                                        diagnostic
-                                            "SEM169"
-                                            tree
-                                            arm.Range
-                                            "match arm cannot conditionally consume a resource"
-                                    )
-
                                 if
                                     not (expressionDiverges value)
                                     && not (
@@ -7662,6 +7742,7 @@ module Binding =
                                     )
                                 then
                                     armStates.Add(availability outer)
+                                    armUses.Add armedUses
 
                                 let key = coverageKey pattern
                                 let caseCovered = caseIdentity pattern |> Option.exists coveredCases.Contains
@@ -7698,6 +7779,11 @@ module Binding =
                     armedUses <- initialUses
 
                     if armStates.Count > 0 then
+                        if armUses |> Seq.exists ((<>) armUses[0]) then
+                            errors.Add(diagnostic "SEM169" tree range "resource ownership differs across match join")
+
+                        armedUses <- armUses[0]
+
                         initial
                         |> Map.iter (fun name _ ->
                             if

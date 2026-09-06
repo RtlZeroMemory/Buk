@@ -549,6 +549,39 @@ type VerifiedHir = private VerifiedHir of bool * HirProgram
 
 [<RequireQualifiedAccess>]
 module Hir =
+    let rec expressionStops (expression: HirExpression) =
+        match expression.Kind with
+        | HirFail _
+        | HirPanic
+        | HirTrap -> true
+        | HirTransfer(_, _, operand)
+        | HirOpaquePack(_, operand)
+        | HirErasedPack(_, _, operand)
+        | HirPass(_, _, _, _, operand)
+        | HirUnary(_, operand)
+        | HirField(operand, _)
+        | HirIs(operand, _, _, _)
+        | HirAwait(_, operand) -> expressionStops operand
+        | HirBinary(left, (HirAnd | HirOr), _) -> expressionStops left
+        | HirBinary(left, _, right) -> expressionStops left || expressionStops right
+        | HirCall(_, _, _, arguments)
+        | HirBoxCreate(_, _, arguments)
+        | HirInterfaceCall(_, _, _, _, _, arguments, _)
+        | HirSumCase(_, _, arguments) -> arguments |> List.exists expressionStops
+        | HirCallableCall(callable, _, _, arguments) ->
+            expressionStops callable || (arguments |> List.exists expressionStops)
+        | HirProduct(_, fields) -> fields |> List.exists (snd >> expressionStops)
+        | HirFixedArray values -> values |> List.exists expressionStops
+        | HirFixedArrayRepeat(value, _) -> expressionStops value
+        | HirMatch(subject, _, arms, _) ->
+            expressionStops subject
+            || (arms |> List.forall (fun arm -> expressionStops arm.Value))
+        | HirCatch(value, _, handler, _) -> expressionStops value && expressionStops handler
+        | HirAttempt _
+        | HirTryResult _ -> false
+        | _ -> false
+
+
     let private capturePrimitiveAuthority (program: HirProgram) =
         let bodies = program.Bodies @ (program.FunctionTemplates |> List.map _.Body)
 
@@ -4547,7 +4580,7 @@ module Hir =
                 | HirOpaque _ -> false
                 | _ -> false)
 
-        let isMustDrop _ typeId =
+        let requiresOwnedDisposition includeStorage typeId =
             OwnershipObligations.requiresCleanup
                 (fun typeId ->
                     match Map.tryFind typeId typeDefinitions with
@@ -4567,13 +4600,21 @@ module Hir =
 
                         Some(
                             CleanupAggregate(
-                                definition.MustDropRoot,
+                                definition.MustDropRoot
+                                || (includeStorage
+                                    && (match definition.Kind with
+                                        | HirBox _
+                                        | HirList _
+                                        | HirOwnedArray _ -> true
+                                        | _ -> false)),
                                 representation
                                 @ (definition.Fields @ (definition.Cases |> List.collect _.Fields)
                                    |> List.map _.Type)
                             )
                         ))
                 typeId
+
+        let isMustDrop _ typeId = requiresOwnedDisposition false typeId
 
         let validResultApplication typeId =
             match Map.tryFind typeId applications with
@@ -7296,7 +7337,7 @@ module Hir =
                 | HirFixedArrayRepeat _
                 | HirSumCase _
                 | HirBoxCreate _
-                | HirInterfaceCall _ when isMustDrop Set.empty value.Type -> true
+                | HirInterfaceCall _ when requiresOwnedDisposition true value.Type -> true
                 | HirOpaquePack(_, nested)
                 | HirErasedPack(_, _, nested)
                 | HirPass(_, _, _, _, nested)
@@ -7386,6 +7427,7 @@ module Hir =
             | HirCall(_, _, _, values)
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, _, _, values, _) -> ordered values && all false values
+            | HirCallableCall(callable, _, _, values) -> ordered (callable :: values) && all false (callable :: values)
             | HirStructuredCallbackScope(_, [ capacity; body; discharge; storage ]) ->
                 ordered [ capacity; body; discharge; storage ]
                 && validTransferExpression cleanupOwner false capacity
@@ -7398,6 +7440,8 @@ module Hir =
                 && validTransferExpression cleanupOwner false storage
             | HirStructuredCallbackScope _ -> false
             | HirSumCase(_, _, values) -> ordered values && all true values
+            | HirFixedArray values -> ordered values && all true values
+            | HirFixedArrayRepeat(value, _) -> validTransferExpression cleanupOwner false value
             | HirClosedThunk(_, captures, _, _) ->
                 let values = captures |> List.map snd
                 ordered values && all true values
@@ -10029,42 +10073,44 @@ module Hir =
 
         let isCopy = dispositionCopy
 
-        let rec expressionStops (expression: HirExpression) =
-            match expression.Kind with
-            | HirFail _
-            | HirPanic
-            | HirTrap -> true
-            | HirTransfer(_, _, operand)
-            | HirOpaquePack(_, operand)
-            | HirErasedPack(_, _, operand)
-            | HirPass(_, _, _, _, operand)
-            | HirUnary(_, operand)
-            | HirField(operand, _)
-            | HirIs(operand, _, _, _) -> expressionStops operand
-            | HirBinary(left, (HirAnd | HirOr), _) -> expressionStops left
-            | HirBinary(left, _, right) -> expressionStops left || expressionStops right
-            | HirCall(_, _, _, arguments)
-            | HirBoxCreate(_, _, arguments)
-            | HirInterfaceCall(_, _, _, _, _, arguments, _)
-            | HirSumCase(_, _, arguments) -> arguments |> List.exists expressionStops
-            | HirProduct(_, fields) -> fields |> List.exists (snd >> expressionStops)
-            | HirFixedArray values -> values |> List.exists expressionStops
-            | HirFixedArrayRepeat(value, _) -> expressionStops value
-            | HirMatch(subject, _, arms, _) ->
-                expressionStops subject
-                || (arms |> List.forall (fun arm -> expressionStops arm.Value))
-            | HirCatch(value, _, handler, _) -> expressionStops value && expressionStops handler
-            | HirAttempt _
-            | HirTryResult _ -> false
-            | _ -> false
-
         let joinOwnership required left right =
             if Set.intersect required left <> Set.intersect required right then
                 Error "HIR046 incoming ownership differs across control-flow join"
             else
                 Ok(Set.intersect left right)
 
-        let rec ownershipExpression
+        let hasCapturedExit (expression: HirExpression) =
+            match expression.Kind with
+            | HirCall(_, _, Some HirCapture, _)
+            | HirCallableCall(_, _, Some HirCapture, _)
+            | HirInterfaceCall(_, _, _, _, Some HirCapture, _, _)
+            | HirBoxCreate(_, HirCapture, _)
+            | HirListReserve(_, _, HirCapture)
+            | HirListAdd(_, _, _, _, _, _, HirCapture)
+            | HirSmallListSet(_, _, _, _, _, _, HirCapture)
+            | HirFail(_, _, _, HirCapture)
+            | HirTryResult(_, _, _, _, _, _, _, HirCapture) -> true
+            | _ -> false
+
+        let mutable ownershipFailureStates = None: ResizeArray<Set<LocalId>> option
+
+        let captureOwnership action =
+            let previous = ownershipFailureStates
+            let states = ResizeArray()
+            ownershipFailureStates <- Some states
+            let result = action ()
+            ownershipFailureStates <- previous
+            result, Seq.toList states
+
+        let rec ownershipExpression required locals available expression =
+            ownershipExpressionCore required locals available expression
+            |> Result.map (fun after ->
+                if hasCapturedExit expression then
+                    ownershipFailureStates |> Option.iter (fun states -> states.Add after)
+
+                after)
+
+        and ownershipExpressionCore
             (required: Set<LocalId>)
             (locals: Map<LocalId, TypeId * bool>)
             (available: Set<LocalId>)
@@ -10366,27 +10412,44 @@ module Hir =
                 else
                     Error "HIR046 MustDrop parameter escapes panic"
             | HirCatch(value, errorLocal, handler, _) ->
-                ownershipExpression required locals available value
-                |> Result.bind (fun available ->
-                    match capturedFailure value with
-                    | Some failureType ->
-                        ownershipExpression
-                            required
-                            (Map.add errorLocal (failureType, false) locals)
-                            (Set.add errorLocal available)
-                            handler
-                        |> Result.bind (fun afterHandler ->
-                            if expressionStops handler then
-                                Ok available
-                            else
-                                let afterHandler = Set.remove errorLocal afterHandler |> Set.intersect available
+                let success, failures =
+                    captureOwnership (fun () -> ownershipExpression required locals available value)
 
-                                if afterHandler = available then
-                                    Ok afterHandler
+                success
+                |> Result.bind (fun afterValue ->
+                    let failure =
+                        match failures with
+                        | [] -> Ok afterValue
+                        | first :: rest ->
+                            rest
+                            |> List.fold
+                                (fun state next ->
+                                    state |> Result.bind (fun state -> joinOwnership required state next))
+                                (Ok first)
+
+                    failure
+                    |> Result.bind (fun failure ->
+                        match capturedFailure value with
+                        | Some failureType ->
+                            ownershipExpression
+                                required
+                                (Map.add errorLocal (failureType, false) locals)
+                                (Set.add errorLocal failure)
+                                handler
+                            |> Result.bind (fun afterHandler ->
+                                if expressionStops handler then
+                                    Ok afterValue
                                 else
-                                    Error "HIR046 catch conditionally consumes MustDrop ownership")
-                    | _ -> Error "HIR030 catch requires one captured failure edge")
-            | HirAttempt(value, _, _, _, _) -> ownershipExpression required locals available value
+                                    joinOwnership required afterValue (Set.remove errorLocal afterHandler))
+                        | _ -> Error "HIR030 catch requires one captured failure edge"))
+            | HirAttempt(value, _, _, _, _) ->
+                let success, failures =
+                    captureOwnership (fun () -> ownershipExpression required locals available value)
+
+                failures
+                |> List.fold
+                    (fun state failure -> state |> Result.bind (fun state -> joinOwnership required state failure))
+                    success
             | HirTryResult(value, _, _, _, _, _, _, _) ->
                 ownershipExpression required locals available value
                 |> Result.map (fun available ->
@@ -10433,7 +10496,25 @@ module Hir =
                     |> Option.map (fun _ -> owner))
             | _ -> None
 
-        let rec verifyCleanupExpression (state: Map<CleanupId, LocalId>) (expression: HirExpression) =
+        let mutable cleanupFailureStates = None: ResizeArray<Map<CleanupId, LocalId>> option
+
+        let captureCleanup action =
+            let previous = cleanupFailureStates
+            let states = ResizeArray()
+            cleanupFailureStates <- Some states
+            let result = action ()
+            cleanupFailureStates <- previous
+            result, Seq.toList states
+
+        let rec verifyCleanupExpression state expression =
+            verifyCleanupExpressionCore state expression
+            |> Result.map (fun after ->
+                if hasCapturedExit expression then
+                    cleanupFailureStates |> Option.iter (fun states -> states.Add after)
+
+                after)
+
+        and verifyCleanupExpressionCore (state: Map<CleanupId, LocalId>) (expression: HirExpression) =
             let many state values =
                 values
                 |> List.fold
@@ -10480,9 +10561,15 @@ module Hir =
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, _, _, values, _)
             | HirSumCase(_, _, values) -> many state values
+            | HirCallableCall(callable, _, _, values) -> many state (callable :: values)
+            | HirListReserve(receiver, additional, _) -> many state [ receiver; additional ]
+            | HirListAdd(_, receiver, value, _, _, _, _) -> many state [ receiver; value ]
+            | HirSmallListSet(receiver, index, value, _, _, _, _) -> many state [ receiver; index; value ]
+            | HirClosedThunk(_, captures, _, _) -> many state (captures |> List.map snd)
             | HirUnary(_, value)
             | HirField(value, _)
-            | HirIs(value, _, _, _) -> verifyCleanupExpression state value
+            | HirIs(value, _, _, _)
+            | HirAwait(_, value) -> verifyCleanupExpression state value
             | HirBinary(left, (HirAnd | HirOr), right) ->
                 verifyCleanupExpression state left
                 |> Result.bind (fun initial ->
@@ -10514,26 +10601,57 @@ module Hir =
                                 Error "HIR047 match guard conditionally disarms cleanup"
                             else
                                 verifyCleanupExpression initial arm.Value
-                                |> Result.bind (fun value ->
-                                    if value <> initial then
-                                        Error "HIR047 match arm conditionally disarms cleanup"
+                                |> Result.map (fun value ->
+                                    if
+                                        expressionStops arm.Value
+                                        || (arm.Condition |> Option.exists expressionStops)
+                                    then
+                                        None
                                     else
-                                        Ok())))
-                    |> List.tryFind Result.isError
-                    |> Option.defaultValue (Ok())
-                    |> Result.map (fun () -> initial))
+                                        Some value)))
+                    |> List.fold
+                        (fun joined next ->
+                            joined
+                            |> Result.bind (fun joined ->
+                                next
+                                |> Result.bind (function
+                                    | None -> Ok joined
+                                    | Some state ->
+                                        match joined with
+                                        | None -> Ok(Some state)
+                                        | Some previous when previous = state -> Ok joined
+                                        | _ -> Error "HIR047 match arms have different cleanup")))
+                        (Ok None)
+                    |> Result.map (Option.defaultValue initial))
             | HirCatch(value, _, handler, _) ->
-                verifyCleanupExpression state value
+                let success, failures =
+                    captureCleanup (fun () -> verifyCleanupExpression state value)
+
+                success
                 |> Result.bind (fun valueState ->
-                    verifyCleanupExpression valueState handler
-                    |> Result.bind (fun handlerState ->
-                        if handlerState <> valueState then
-                            Error "HIR047 catch handler conditionally disarms cleanup"
-                        else
-                            Ok valueState))
+                    let failureState = failures |> List.tryHead |> Option.defaultValue valueState
+
+                    if failures |> List.exists ((<>) failureState) then
+                        Error "HIR047 captured failure edges have different cleanup"
+                    else
+                        verifyCleanupExpression failureState handler
+                        |> Result.bind (fun handlerState ->
+                            if not (expressionStops handler) && handlerState <> valueState then
+                                Error "HIR047 catch handler conditionally disarms cleanup"
+                            else
+                                Ok valueState))
             | HirFail(_, value, _, _)
-            | HirTryResult(value, _, _, _, _, _, _, _)
-            | HirAttempt(value, _, _, _, _) -> verifyCleanupExpression state value
+            | HirTryResult(value, _, _, _, _, _, _, _) -> verifyCleanupExpression state value
+            | HirAttempt(value, _, _, _, _) ->
+                let success, failures =
+                    captureCleanup (fun () -> verifyCleanupExpression state value)
+
+                success
+                |> Result.bind (fun after ->
+                    if failures |> List.exists ((<>) after) then
+                        Error "HIR047 attempt conditionally disarms cleanup"
+                    else
+                        Ok after)
             | _ -> Ok state
 
         let rec cleanupOwnerUsed (state: Map<CleanupId, LocalId>) (expression: HirExpression) =

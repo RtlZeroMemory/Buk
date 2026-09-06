@@ -11,6 +11,161 @@ open Buk.SourceSyntax
 open Xunit
 
 type ResourceConstructionTests() =
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
+    [<InlineData("return Consume(Maybe() catch { .Bad => Maybe(), }, take value) catch { .Bad => Recover(take value), };",
+                 true)>]
+    [<InlineData("return Consume(Maybe() catch { .Bad => Maybe(), }, take value) catch { .Bad => 42, };", false)>]
+    [<InlineData("let outcome: Result[i32,E] = attempt (Maybe() catch { .Bad => Maybe(), }); value.Close(); return 42;",
+                 true)>]
+    [<InlineData("let outcome: Result[i32,E] = attempt Consume(Maybe(), take value); return 42;", false)>]
+    member _.``nested captured edges preserve the caller ownership state``(body: string, admitted: bool) =
+        let source =
+            $"module Main; enum E {{ Bad }} union Result[T,F] {{ Ok(T), Err(F) }} @must_drop struct R {{ @cleanup func Close(take self) {{ return; }} }} func Maybe(): i32 fails E {{ fail E.Bad; }} func Consume(i32 code, take R value): i32 {{ value.Close(); return code; }} func Recover(take R value): i32 {{ value.Close(); return 42; }} func Run(take R value): i32 {{ {body} }} export func Main(): i32 {{ return 42; }}"
+
+        let context = Helpers.semanticContext ()
+
+        match Helpers.bindKernelFixture context source with
+        | Ok bound ->
+            Assert.True(admitted)
+
+            bound
+            |> Hir.lower
+            |> Hir.verify (Helpers.builtins context)
+            |> Helpers.get
+            |> ignore
+        | Error diagnostics ->
+            Assert.False(admitted, sprintf "%A" diagnostics)
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM169")
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``HIR rejects captured failure that skips its caller owner disposition``(retained: bool) =
+        let binding = if retained then "use retained = take incoming;" else ""
+        let owner = if retained then "retained" else "incoming"
+
+        let source =
+            $"module Main; enum E {{ Bad }} @must_drop struct R {{ @cleanup func Close(take self) {{ return; }} }} func Maybe(): i32 fails E {{ fail E.Bad; }} func Consume(i32 code, take R value): i32 {{ value.Close(); return code; }} func Recover(take R value): i32 {{ value.Close(); return 42; }} func Run(take R incoming): i32 {{ {binding} return Consume(Maybe(), take {owner}) catch {{ .Bad => Recover(take {owner}), }}; }} export func Main(): i32 {{ return 42; }}"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let mutable changed = false
+
+        let rec rewrite statement =
+            match statement with
+            | HirBlock(statements, origin) -> HirBlock(List.map rewrite statements, origin)
+            | HirReturn(local, ({ Kind = HirCatch(value, error, handler, result) } as expression), origin) ->
+                changed <- true
+
+                let handler =
+                    { handler with
+                        Kind = HirInt32Constant 42 }
+
+                HirReturn(
+                    local,
+                    { expression with
+                        Kind = HirCatch(value, error, handler, result) },
+                    origin
+                )
+            | other -> other
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements = List.map rewrite body.Statements }) }
+
+        Assert.True(changed)
+
+        match Hir.verify builtins forged with
+        | Error problem -> Assert.True(problem.StartsWith("HIR046") || problem.StartsWith("HIR047"), problem)
+        | Ok _ -> failwith "captured failure forgot the caller-owned resource"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("let values = (Make(), Later());")>]
+    [<InlineData("let value = Observe(Make(), Later());")>]
+    [<InlineData("let value = Outcome.Pair(Make(), Later());")>]
+    member _.``fresh nested storage result requires disposition before later calls``(construction: string) =
+        let source =
+            $"module Main; struct Wrapper {{ List[i32] Values; }} union Outcome {{ Pair(Wrapper, i32) }} func Make(in: Allocator storage): Wrapper fails AllocError {{ return Wrapper {{ Values: List[i32].Create(1) }}; }} func Later(): i32 {{ return 42; }} func Observe(Wrapper value, i32 code): i32 {{ return code; }} func Run(in: Allocator storage): i32 fails AllocError {{ {construction} return 42; }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM173")
+        | Ok _ -> failwith "nested storage result crossed later call without disposition"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("let values: [List[i32]; 2] = [List[i32].Create(1), List[i32].Create(1)];")>]
+    [<InlineData("let values = (List[i32].Create(1), List[i32].Create(1));")>]
+    [<InlineData("let values = Pair { First: List[i32].Create(1), Second: List[i32].Create(1) };")>]
+    [<InlineData("let values = Pair { First: List[i32].Create(1), Second: panic };")>]
+    member _.``fresh storage prefix rejects before a later controlled exit``(construction: string) =
+        let source =
+            $"module Main; struct Pair {{ List[i32] First; List[i32] Second; }} func Run(in: Allocator storage): i32 fails AllocError {{ {construction} return 42; }} export func Main(): i32 {{ return 42; }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM173")
+        | Ok _ -> failwith "fresh storage prefix was admitted without disposition"
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "HIR")>]
+    member _.``HIR rejects fresh storage array prefix independently``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; func Run(in: Allocator storage): i32 fails AllocError { let first = List[i32].Create(1); let second = List[i32].Create(1); let values: [List[i32]; 2] = [take first, take second]; return 42; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let mutable changed = false
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        let allocations =
+                            body.Statements
+                            |> List.choose (function
+                                | HirLocalDeclaration(_, _, ({ Kind = HirBoxCreate _ } as value), _) -> Some value
+                                | _ -> None)
+
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirLocalDeclaration(local,
+                                                          mutable',
+                                                          ({ Kind = HirFixedArray _ } as value),
+                                                          origin) when allocations.Length = 2 ->
+                                        changed <- true
+
+                                        HirLocalDeclaration(
+                                            local,
+                                            mutable',
+                                            { value with
+                                                Kind = HirFixedArray allocations },
+                                            origin
+                                        )
+                                    | statement -> statement) }) }
+
+        Assert.True(changed)
+        Assert.True(Hir.verify builtins forged |> Result.isError)
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``MIR rejects observing fresh storage through checked access``() =
         let context = Helpers.semanticContext ()
@@ -2387,7 +2542,7 @@ type MustDropUseTests() =
     member _.``conditional and argument-order failure cannot strand Take``(source: string) =
         match Helpers.bind source with
         | Error _ -> ()
-        | Ok _ -> failwith "fallible edge stranded a taken owner"
+        | Ok _ -> failwith $"fallible edge stranded a taken owner: {source}"
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``catch cannot discard a Rejected MustDrop carrier``() =

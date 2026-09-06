@@ -27,7 +27,8 @@ zero skipped (`.buk/test-results/46e3fdcb31524fa1ad1ae6f507c3abcd`). Release bui
 had zero warnings/errors; doctor, truth, harness self-tests and format checks
 passed. Later S1 architecture/diff steps did not execute after test failure.
 The maintainer also explicitly authorized proceeding despite blocking checks;
-these failures remain open and were not disabled or relabeled:
+these failures were recorded without disabling or relabeling them. The later
+CORE-BASELINE-001 repair and fresh evidence are recorded below:
 
 - `BackendTests.aggregate layouts reject admitted-range overflow`: expected
   ABI008, received ABI011.
@@ -131,11 +132,10 @@ qualification or Linux evidence. Explicit Discharge policy remains required.
 `CORE-RESOURCE-002`, `CORE-EXPLAIN-001` and `CORE-QUERY-001` were delivered together
 in `c16057a`, under the exception described above. Their inventories retain
 implemented behavior, focused evidence and remaining acceptance; they are not
-three still-unpublished candidates. The last entered goal remains CORE-QUERY-001.
-The next compiler slice is **CORE-BASELINE-001**, selected under
-`semantic-panic-trap`. A fresh focused run reproduced all three listed failures:
-six cases, three passed, three failed, zero skipped. No new product receipt or
-full acceptance is claimed. The const evaluator and runtime remain unfinished.
+three still-unpublished candidates. **CORE-BASELINE-001** is the entered checkpoint
+under `semantic-panic-trap`; its repaired candidate passed S1 with 962 tests,
+zero failures and zero skips. Terminal S3 and publication remain pending.
+The const evaluator and runtime remain unfinished.
 
 | Priority | Lane and publishable boundaries | Prerequisites and acceptance owner |
 | --- | --- | --- |
@@ -159,6 +159,31 @@ Native Linux repair is required before claiming that target or closing the
 advanced-concurrency gate; historical partial results are not a support claim.
 
 ### Immediate compiler and harness acceptance
+
+CORE-BASELINE-001 entered from `116b0db` after verified strategic publication.
+The fresh baseline run `.buk/test-results/6136ba920cf641959420cfdbd8bb108b/`
+reproduced three failures and three passes, zero skipped. This slice retains the
+existing Binding/HIR/MIR and ABI owners. Its finite acceptance covers separate
+physical/logical layout bounds, pre-call Take ownership on conditional and
+captured failure paths, and raw-array storage construction versus supported
+nested-owner native reclamation. Preserve partial-construction, Panic and
+source-free regression neighbors; no closure/runtime or API expansion belongs
+in this candidate. Three independent settled reviews and semantic-panic-trap
+S3 precede publication; HARN-SYNC-001 is the next scheduled checkpoint.
+
+The settled candidate passes S1: 962 executed, 962 passed, zero skipped
+(`.buk/test-results/d81c57c87de34fce9ca6f9c0433c1dd8/`), with Release build,
+harness self-tests, architecture and diff checks green. Physical ABI overflow is
+checked before unchanged logical-place admission. Binding and HIR preserve
+ownership and armed cleanup on captured failure edges; surviving match arms
+agree on cleanup disposition and MIR carries that disposition forward. Fresh
+storage prefixes without supported disposition are rejected before MIR, while
+staged nested-owner reclamation executes natively. Added checks cover layout
+multiplication/request limits, nested catch/attempt and hostile HIR, exact native
+success/failure cleanup traces and a diverging match guard. These repairs do not
+close CORE-RESOURCE-002 or CORE-EXPLAIN-001 acceptance, closure inference,
+source-free distribution, runtime or Linux obligations. No terminal S3 receipt
+or publication is claimed by this pre-publication record.
 
 CORE-BASELINE-001 owns the three current regression boundaries in
 `tests/Buk.Tests/BackendTests.fs`, `SemanticTests.fs` and `NativeTests.fs`, through

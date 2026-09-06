@@ -212,6 +212,33 @@ type BackendTests() =
         | Ok _ -> failwith "overflowing aggregate layout was admitted"
 
     [<Fact; Trait("Category", "LLVM")>]
+    member _.``fixed array byte multiplication rejects before logical admission``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; struct Huge { [i64; 268435456] Values; } export func Main(): i32 { return 42; }"
+
+        match Abi.plan Helpers.target ready with
+        | Error problem -> Assert.Contains("ABI008 fixed-array", problem)
+        | Ok _ -> failwith "overflowing array stride multiplication was admitted"
+
+    [<Theory; Trait("Category", "LLVM")>]
+    [<InlineData(15, true)>]
+    [<InlineData(16, false)>]
+    member _.``layout request logical budget counts shared inline fields``(count: int, admitted: bool) =
+        let definitions =
+            [ for index in 1..count -> $"struct Group{index} {{ [u8; 65536] Values; }}" ]
+            |> String.concat " "
+
+        let ready =
+            Helpers.codegenReadySource $"module Main; {definitions} export func Main(): i32 {{ return 42; }}"
+
+        match Abi.plan Helpers.target ready with
+        | Ok plan -> Assert.True(admitted && Abi.verify plan)
+        | Error problem ->
+            Assert.False(admitted)
+            Assert.Contains("ABI011", problem)
+
+    [<Fact; Trait("Category", "LLVM")>]
     member _.``storage-owner nesting is iteratively bounded``() =
         let wrappers =
             [ yield "struct Wrapper0 { List[i32] Value; }"

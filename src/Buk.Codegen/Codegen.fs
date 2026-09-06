@@ -456,6 +456,17 @@ module Abi =
                 | true, count -> max 1UL count
                 | _ -> 1UL
 
+            let physicalLayouts =
+                ordered
+                |> Seq.fold
+                    (fun state item ->
+                        state
+                        |> Result.bind (fun values ->
+                            match item with
+                            | Choice1Of2 definition -> plan definition |> Result.map (fun value -> value :: values)
+                            | Choice2Of2 array -> planFixedArray array |> Result.map (fun value -> value :: values)))
+                    (Ok [])
+
             ordered
             |> Seq.fold
                 (fun state item ->
@@ -484,10 +495,8 @@ module Abi =
                             logicalPlaces[typeId] <- places
                             totalPlaces <- totalPlaces + places
 
-                            match item with
-                            | Choice1Of2 definition -> plan definition |> Result.map (fun value -> value :: values)
-                            | Choice2Of2 array -> planFixedArray array |> Result.map (fun value -> value :: values)))
-                (Ok [])
+                            Ok values))
+                physicalLayouts
             |> Result.map List.rev
 
     let private nativeThreadUses (body: UncheckedMir) =

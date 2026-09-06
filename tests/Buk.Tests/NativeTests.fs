@@ -2298,6 +2298,49 @@ export func Main(): i32
 }
                  """)
 
+        let capturedTakeTools =
+            [ for fails in [ false; true ] do
+                  for retained in [ false; true ] do
+                      let exit = if fails then "fail E.Bad;" else "return 42;"
+                      let binding = if retained then "use retained = take incoming;" else ""
+                      let owner = if retained then "retained" else "incoming"
+
+                      let source =
+                          common
+                          + $"""
+enum E {{ Bad }}
+func Maybe(): i32 fails E {{ WriteMarker(70); {exit} }}
+func Consume(i32 code, take Resource value): i32 {{ WriteMarker(67); value.Close(); return code; }}
+func RecoverCaptured(take Resource value): i32 {{ WriteMarker(72); value.Close(); return 42; }}
+func Run(take Resource incoming): i32
+{{
+    {binding}
+    return Consume(Maybe(), take {owner}) catch {{ .Bad => RecoverCaptured(take {owner}), }};
+}}
+export func Main(): i32 {{ use value = Resource {{ Marker: 82 }}; return Run(take value); }}
+"""
+
+                      yield fails, buildTool ($"captured-take-{fails}-{retained}") source ]
+
+        let matchCleanupTools =
+            [ for panics in [ false; true ] do
+                  let choose = if panics then "true" else "false"
+
+                  let source =
+                      common
+                      + $"""
+func ConsumeMatched(take Resource value): i32 {{ value.Close(); return 42; }}
+func Run(bool choose): i32
+{{
+    use value = Resource {{ Marker: 82 }};
+    let result = match choose {{ true if panic => 0, _ => ConsumeMatched(take value), }};
+    return result;
+}}
+export func Main(): i32 {{ return Run({choose}); }}
+"""
+
+                  yield panics, buildTool ($"match-cleanup-{panics}") source ]
+
         let operandExitTools =
             [ for panics in [ false; true ] do
                   for shape in
@@ -2616,6 +2659,12 @@ export func Main(): i32
             childProcess.ExitCode, output
 
         Assert.Equal((42, "BACFED"), run normal.ExecutablePath)
+
+        for fails, artifact in capturedTakeTools do
+            Assert.Equal((42, if fails then "FHR" else "FCR"), run artifact.ExecutablePath)
+
+        for panics, artifact in matchCleanupTools do
+            Assert.Equal(((if panics then 101 else 42), "R"), run artifact.ExecutablePath)
 
         for name, source, expected in resourceReplacementSources do
             let artifact = buildTool name source
@@ -2996,7 +3045,7 @@ export func Main(in: Allocator storage): i32
             [ "module Main; union Option[T] { None, Some(T) } func Run(in: Allocator storage): i32 fails AllocError { var outer = List[List[i32]].Create(3); var first = List[i32].Create(1); first.AddReserved(42); var second = List[i32].Create(1); second.AddReserved(1); var third = List[i32].Create(1); third.AddReserved(2); outer.AddReserved(take first); outer.AddReserved(take second); outer.AddReserved(take third); return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
               "module Main; union Option[T] { None, Some(T) } func Run(in: Allocator storage): i32 fails AllocError { var source = List[List[i32]].Create(3); var first = List[i32].Create(1); first.AddReserved(42); var second = List[i32].Create(1); second.AddReserved(1); var third = List[i32].Create(1); third.AddReserved(2); source.AddReserved(take first); source.AddReserved(take second); source.AddReserved(take third); var outer = OwnedArray[List[i32]].FromList(take source); return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
               "module Main; union Option[T] { None, Some(T) } func Run(in: Allocator storage): i32 fails AllocError { var outer = SmallList[List[i32], 2].Create(); return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
-              "module Main; union Option[T] { None, Some(T) } func Run(in: Allocator storage): i32 fails AllocError { let outer: [List[i32]; 2] = [List[i32].Create(1), List[i32].Create(1)]; return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }" ]
+              "module Main; union Option[T] { None, Some(T) } func Run(in: Allocator storage): i32 fails AllocError { let first = List[i32].Create(1); let second = List[i32].Create(1); let outer: [List[i32]; 2] = [take first, take second]; return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }" ]
 
         for index, source in sources |> List.indexed do
             let root = Helpers.tempSourcePackage source

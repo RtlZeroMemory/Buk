@@ -19092,7 +19092,13 @@ module internal MirCore =
             | HirBinary(left, (HirAnd | HirOr), _) -> disarmedCleanups left
             | HirBinary(left, _, right) -> disarmedCleanups left @ disarmedCleanups right
             | HirProduct(_, fields) -> fields |> List.collect (snd >> disarmedCleanups)
-            | HirMatch(subject, _, arms, _) -> disarmedCleanups subject
+            | HirMatch(subject, _, arms, _) ->
+                disarmedCleanups subject
+                @ (arms
+                   |> List.filter (fun arm ->
+                       not (Hir.expressionStops arm.Value)
+                       && not (arm.Condition |> Option.exists Hir.expressionStops))
+                   |> List.collect (fun arm -> disarmedCleanups arm.Value))
             | HirFail(_, value, _, _)
             | HirTryResult(value, _, _, _, _, _, _, _)
             | HirAttempt(value, _, _, _, _) -> disarmedCleanups value
