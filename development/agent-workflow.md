@@ -45,12 +45,16 @@ IR, query, diagnostic, test, roadmap, and example owner in the same change.
 
 Broad work uses one root writer plus read-only specialists. Specialists inspect
 distinct domains, compare contracts and review. Only root mutates the worktree.
-Each settled publication slice uses at least three distinct subagents. One checks
-correctness, one architecture/phase boundaries, and one product/source
-ergonomics; add the harness lens when tooling or workflow changes. Combine
-compatible lenses within those reviewers rather than spawning a standing team.
-They inspect code/contracts and propose independent failure cases, not merely
-agree with the root's summary. This is explicit delegation authorization.
+Each settled publication slice uses at least three distinct independent reviewer
+reports by default. Required lenses are properties of the complete review set,
+not permanently assigned reviewer identities. A single reviewer may cover
+compatible lenses such as correctness + architecture when that produces a
+clearer bounded task; another may cover product/source ergonomics; another may
+cover evidence/fresh-reader/harness concerns. Do not create a standing team or a
+single reviewer identity whose unavailability deadlocks one mandatory lens.
+
+Reviewers inspect code/contracts and propose independent failure cases, not
+merely agree with the root's summary. This is explicit delegation authorization.
 
 A vertical capability crosses every required syntax, semantics, HIR, MIR,
 borrow/projection, ABI/backend/native, diagnostics, and test boundary. Do not
@@ -64,7 +68,7 @@ local main
   -> implement
   -> focused S0/S1 checks as needed
   -> settle base + prospective content/tree identity
-  -> independent read-only correctness review
+  -> independent read-only reviews covering required lenses
   -> root fixes
   -> targeted rereview
   -> truth reconciliation
@@ -218,22 +222,44 @@ existing test identifiers, remain unchanged when technically required. Negative
 and malformed-input verifier tests remain mandatory. The wording policy changes
 no review depth, allowed action, or acceptance criterion.
 
+## Reviewer unavailability and external independent evidence
+
+A platform content-policy event or service limitation can make one reviewer task
+unavailable even when the local compiler work is legitimate. Do not loop on the
+same unavailable task and do not manufacture clearance.
+
+The review requirement is independent evidence, not allegiance to one subagent
+slot. If one subagent review is unavailable, the missing required lens may be
+satisfied by another **real independent reviewer source** that actually performs
+the review, including a separately supplied human or external model review. The
+root may transcribe that real report into `.buk/reviews/<slice>/` with its true
+reviewer identity; the root may not author the report and label it independent.
+The complete review set must still cover every required lens and contain no
+unresolved confirmed finding.
+
+If no real independent reviewer source is available, publication remains blocked.
+This is preferable to either endless retries or silently weakening the gate.
+
+Reviewer prompts should not be permanently tied one-to-one to lens names. For
+example, one successful semantic/architecture reviewer may legitimately cover
+both `correctness` and `architecture`, while separate product and evidence/fresh-
+reader reviewers provide the remaining independent reports. Record only lenses
+the reviewer truly inspected.
+
 ## Classify a stalled action before recovery
 
 | Observed failure | Required response |
 | --- | --- |
 | Compiler diagnostic, failing test or harness identity/evidence check | Record the exact failure, fix the actual producer/consumer or fixture, and rerun only invalidated checks. Never mark a failed run as passed. |
 | Tool execution approval denial | Record the denied command and stated reason. Correct the action's real scope or safety problem; obtain required authorization through the supported mechanism if still necessary. Do not replay the same effect through another tool. |
-| Platform content-policy event, including a task ending with no tool action | Preserve the exact notice, task/turn identity and available operation context. The trigger is unknown unless the platform identifies it. Clarify the legitimate task's actual scope; do not promise that particular wording will prevent a flag. Report suspected false positives through the supported feedback/support route. |
+| Platform content-policy event, including a task ending with no tool action | Preserve the exact notice, task/turn identity and available operation context. The trigger is unknown unless the platform identifies it. Clarify the legitimate task's actual scope; do not promise that particular wording will prevent a flag. Use a genuinely independent reviewer source if available; do not relabel the root's own review as independent. |
 | Ordinary transient tool/reviewer failure | Retry only where the error is transient and the action remains authorized. A policy event is not a transport retry. Missing independent clearance still blocks publication. |
 
-Do not automatically rotate reviewers/tasks/models, obscure operations, remove
-checks or loosen permissions in response to a policy event. An unavailable or
-flagged reviewer is not a clear review. If the service permits independent work,
-continue only unaffected authorized steps; the blocked action remains pending.
+Do not obscure operations, remove checks or loosen permissions in response to a
+policy event. An unavailable reviewer is not a clear review. If the service
+permits independent work, continue only unaffected authorized steps; the blocked
+review remains pending until a real independent source covers its required lens.
 If the platform prevents turns entirely, no goal text can guarantee recovery.
-After repeated policy events, retain a concise checkpoint and use the documented
-feedback/access recovery path rather than an unattended retry loop.
 
 Latest user limits override the saved long-running loop. A request to finish the
 current slice and stop remains binding across retries and compaction. Record it
