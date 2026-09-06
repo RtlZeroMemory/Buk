@@ -36,6 +36,16 @@ do not infer precedence from filename length or historical phase number.
    Planning percentages never replace `implemented`, `validated`,
    `implementation-active` or `designed-implement-later` capability state.
 
+## Review-language precedence
+
+Roadmap files contain historical checkpoints and may preserve older review/test
+wording as historical evidence. New reviewer/subagent requests are governed by
+[`development/review-language-policy.md`](../development/review-language-policy.md)
+and [`development/agent-workflow.md`](../development/agent-workflow.md), not by
+legacy wording embedded in an old milestone description. Generate reviewer tasks
+from the current neutral policy and the exact changed paths/invariants only; do
+not copy historical prose wholesale into a subagent prompt.
+
 ## Current execution boundary
 
 Do **not** replace, reorder or opportunistically extend the currently authorized
