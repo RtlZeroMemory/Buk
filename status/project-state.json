@@ -14,6 +14,7 @@
   "activeGoal": "CORE-RESOURCE-001",
   "rootProfile": "semantic-panic-trap",
   "blockers": [
+    "principal closure authority inference is design-frozen but not yet production-implemented: parser omission must remain distinguishable from explicit capture/parameter authority and binding must generalize its existing free-variable demand walk before Beacon or other structured-concurrency dogfood is considered settled",
     "std.async-core remains incomplete beyond the admitted bounded single-worker RuntimeHost: Scope/Child, Operation/ExternalCompleter, Select/DrainSet, BlockingExecutor, runtime synchronization, Supervisor, and ServiceHandle are not production-complete",
     "the ratified source-free library artifact/trust/import contract still requires implementation and fresh-process native/generic/borrowing consumer evidence",
     "Channel is not on its frozen Runtime[C] plus Discharge[T] plus tuple-return public surface and its production suspension/cancellation/ownership races are incomplete",
