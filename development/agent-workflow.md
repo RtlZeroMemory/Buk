@@ -29,13 +29,14 @@ Project state has no redundant project-level `implementation` field.
 The Manager is a read-only coordination role. It asks exactly those five
 questions, selects one bounded goal, and never edits owners or invents readiness.
 
-Start by inspecting the current base, reading the live issue when one exists, selecting one profile/root
-gate, reading canonical owners, naming the final owner, and implementing the
-smallest complete vertical slice. Any goal that writes, generates, reviews, or
-publishes repository-owned Buk source, Std, Runtime, dogfood, examples, or Buk
-public APIs also reads [Buk source code standards](buk-code-standards.md) before
-editing. The language documents own semantic legality; that standard owns the
-paved low-ceremony first-party composition.
+Start by inspecting the current base, reading the live issue when one exists,
+selecting one profile/root gate, reading canonical owners, naming the final owner,
+and implementing the smallest complete vertical slice. Any goal that writes,
+generates, reviews, or publishes repository-owned Buk source, Std, Runtime,
+dogfood, examples, or Buk public APIs also reads
+[Buk source code standards](buk-code-standards.md) before editing. The language
+documents own semantic legality; that standard owns the paved low-ceremony
+first-party composition.
 
 Design review applies the evolution deletion test before scheduling machinery.
 Each touched concept is reported as KEEP, COLLAPSED, or DELETED with one
@@ -44,8 +45,8 @@ IR, query, diagnostic, test, roadmap, and example owner in the same change.
 
 Broad work uses one root writer plus read-only specialists. Specialists inspect
 distinct domains, compare contracts and review. Only root mutates the worktree.
-Each settled publication slice uses at least three distinct subagents. One
-checks correctness, one architecture/phase boundaries, and one product/source
+Each settled publication slice uses at least three distinct subagents. One checks
+correctness, one architecture/phase boundaries, and one product/source
 ergonomics; add the harness lens when tooling or workflow changes. Combine
 compatible lenses within those reviewers rather than spawning a standing team.
 They inspect code/contracts and propose independent failure cases, not merely
@@ -189,12 +190,14 @@ remote tip before reporting publication. A transport failure is not success.
 
 ## Scoped compiler review requests
 
-Describe what the reviewer must establish: source evaluation order, ownership
-disposition, diagnostic admission, phase consistency, source ergonomics or
-artifact identity. Name the actual paths, approved local fixtures, expected
-outcomes and execution limits. Supply the current diff and relevant owners,
-not the entire historical task transcript. This improves precision and keeps
-review scoped; it does not conceal the action or reduce review depth.
+All orchestrated reviewer prompts follow
+[Neutral Subagent Review Language Policy](review-language-policy.md). Describe
+what the reviewer must establish: source evaluation order, ownership disposition,
+diagnostic admission, phase consistency, source ergonomics, artifact identity,
+resource bounds, or another exact compiler invariant. Name the actual paths,
+approved local fixtures, expected outcomes and execution limits. Supply the
+current diff and relevant owners, not the entire historical task transcript.
+This improves precision and keeps review scoped; it does not reduce review depth.
 
 Use a concrete request such as:
 
@@ -210,17 +213,10 @@ are allowed. Do not edit, build, run tests or execute fixture programs; the root
 runs named local tests. Do not infer a pass from another reviewer's verdict.
 ```
 
-Use neutral review vocabulary in orchestrated subagent requests. Prefer
-`independent review`, `deep review`, `correctness review`, `negative-path review`,
-`robustness review`, `failure-mode analysis`, `malformed-input test`, and
-`mutation test`. Avoid generic red-team framing such as `adversarial review`,
-`attack`, `exploit`, or `hostile review`; those words add no compiler-review
-precision and can cause unrelated platform classification noise.
-
 Exact compiler/API/test names, including Unsafe, Panic, Trap, authority and
 existing test identifiers, remain unchanged when technically required. Negative
-and malformed-input verifier tests remain mandatory. Neutral wording changes no
-review depth, allowed action, or acceptance criterion.
+and malformed-input verifier tests remain mandatory. The wording policy changes
+no review depth, allowed action, or acceptance criterion.
 
 ## Classify a stalled action before recovery
 
@@ -228,15 +224,15 @@ review depth, allowed action, or acceptance criterion.
 | --- | --- |
 | Compiler diagnostic, failing test or harness identity/evidence check | Record the exact failure, fix the actual producer/consumer or fixture, and rerun only invalidated checks. Never mark a failed run as passed. |
 | Tool execution approval denial | Record the denied command and stated reason. Correct the action's real scope or safety problem; obtain required authorization through the supported mechanism if still necessary. Do not replay the same effect through another tool. |
-| Platform policy/content flag, including a task ending with no tool action | Preserve the exact notice, task/turn identity and available operation context. The trigger is unknown unless the platform identifies it. Clarify the legitimate task's actual scope; do not promise that particular wording will prevent a flag. Report suspected false positives through the supported feedback/support route. |
-| Ordinary transient tool/reviewer failure | Retry only where the error is transient and the action remains authorized. A policy flag is not a transport retry. Missing independent clearance still blocks publication. |
+| Platform content-policy event, including a task ending with no tool action | Preserve the exact notice, task/turn identity and available operation context. The trigger is unknown unless the platform identifies it. Clarify the legitimate task's actual scope; do not promise that particular wording will prevent a flag. Report suspected false positives through the supported feedback/support route. |
+| Ordinary transient tool/reviewer failure | Retry only where the error is transient and the action remains authorized. A policy event is not a transport retry. Missing independent clearance still blocks publication. |
 
 Do not automatically rotate reviewers/tasks/models, obscure operations, remove
-checks or loosen permissions in response to a policy flag. An unavailable or
+checks or loosen permissions in response to a policy event. An unavailable or
 flagged reviewer is not a clear review. If the service permits independent work,
 continue only unaffected authorized steps; the blocked action remains pending.
 If the platform prevents turns entirely, no goal text can guarantee recovery.
-After repeated policy flags, retain a concise checkpoint and use the documented
+After repeated policy events, retain a concise checkpoint and use the documented
 feedback/access recovery path rather than an unattended retry loop.
 
 Latest user limits override the saved long-running loop. A request to finish the
