@@ -27,8 +27,9 @@ ratified [compiler-first order](roadmap/roadmap.md), with rationale in
 [the product plan](roadmap/buk-long-term-design-improvements-plan.md).
 The [autonomous executor goal](roadmap/autonomous-product-execution-goal.md)
 is a series of bounded slices, each reviewed, validated, committed and pushed
-before selecting the next. The roadmap and project state own the next slice; runtime obligations
-remain incomplete. The restricted-if candidate retains its human evidence gate.
+before selecting the next. The roadmap and project state own the next slice;
+runtime obligations remain incomplete. The restricted-if candidate retains its
+human evidence gate.
 
 - Bound each implementation slice and preserve the ratified design. A long-running
   `/goal` continues across published slices without routine confirmation pauses.
@@ -75,17 +76,19 @@ remain incomplete. The restricted-if candidate retains its human evidence gate.
   review using the checklist in the code standard. Avoidable ceremony is a
   confirmed finding, not a stylistic preference.
 - Review requests identify local Buk paths, compiler behavior, finite test cases
-  and expected results. Use neutral technical language: `independent review`,
-  `deep review`, `correctness review`, `negative-path review`, `robustness review`,
-  `failure-mode analysis`, `malformed-input test`, and `mutation test`. Avoid
-  generic red-team phrasing such as `adversarial review`, `attack`, `exploit`, or
-  `hostile review`; it adds no engineering precision. Technical identifiers such
-  as `Unsafe`, `Panic`, `Trap`, forged MIR, and exact test names remain unchanged
-  when they are the actual subject.
+  and expected results. Follow
+  [Neutral Subagent Review Language Policy](development/review-language-policy.md):
+  name the exact semantic invariant, phase boundary, malformed-input case,
+  ownership/resource transition, performance bound, or source-ergonomics question.
+  Keep technical identifiers exact when they are the actual subject.
 - `origin/main` is the bootstrap publication boundary. Broad work uses one
-  writer and at least three independent read-only subagent reviewers, then
-  exactly one S3 per settled slice. Use the harness identity/review/receipt and
-  publish routes; do not hand-author successful receipts or skip failed tests.
+  writer and at least three independent read-only reviewer reports, then exactly
+  one S3 per settled slice. Required review lenses are collective properties of
+  the review set; do not create a single point of failure by permanently tying
+  one reviewer identity to one lens. A reviewer may cover compatible lenses such
+  as correctness + architecture when that is the clearest bounded review.
+  Use the harness identity/review/receipt and publish routes; do not hand-author
+  successful receipts or skip failed tests.
 - Reconcile machine truth only from real implementation and evidence. Deferred
   design remains accepted, and implementation inconvenience never reopens the
   freeze.
