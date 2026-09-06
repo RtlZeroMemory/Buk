@@ -27,12 +27,12 @@ dependency checks, policy/reference integrity where changed, and git diff
 
 S2 conditional: only triggered truth/docs, Buk-source ergonomics, borrow
 soundness, projection/import/API diff, ABI/native, LLVM, benchmark,
-async/runtime, unsafe/FFI, package graph, query invalidation, fuzz/adversarial,
+async/runtime, unsafe/FFI, package graph, query invalidation, fuzz/negative-path,
 and platform lanes.
 
-The Buk-source ergonomics lane actively attacks avoidable ceremony: forwarding
-`catch`, per-function error wrappers, Result-as-universal-failure, Operation as
-the default async wrapper, unnecessary relation annotations/cloning/erasure,
+The Buk-source ergonomics lane checks avoidable ceremony: forwarding `catch`,
+per-function error wrappers, Result-as-universal-failure, Operation as the
+default async wrapper, unnecessary relation annotations/cloning/erasure,
 allocator plumbing, misuse of `use`, detached work, hidden allocation/dispatch,
 and advanced language features used without a unique semantic need. Std/Runtime
 must provide the paved low-ceremony surface even when a lower implementation
@@ -43,8 +43,8 @@ dynamic invalidation, hygiene, expansion cycles, cross-package executables,
 artifact conflicts, generated-source maps, derive-imitability evidence, and
 proof that generated Buk follows the same source standards as handwritten Buk.
 
-S3 terminal: exactly one selected root profile after adversarial review, root
-fixes, targeted rereview, and truth reconciliation have settled the tracked
+S3 terminal: exactly one selected root profile after independent deep review,
+root fixes, targeted rereview, and truth reconciliation have settled the tracked
 identity. The receipt follows that run; then the writer commits and publishes
 by pushing `origin/main`. Bootstrap uses no PR, merge queue, or CI gate. Later CI
 must consume these same profiles and receipts rather than becoming another
@@ -53,7 +53,7 @@ truth system.
 Every implemented terminal profile includes Markdown reference integrity and
 stale-contract checks. This makes the canonical Buk-source policy links part of
 the validated tracked identity while leaving semantic ergonomics to the
-required adversarial review rather than a brittle token linter.
+required independent review rather than a brittle token linter.
 
 The ignored v2 JSON receipt binds prospective raw content, base commit, Git tree
 (including modes/deletions), toolchain/platform, exact profile, executed steps,
@@ -153,6 +153,15 @@ fixes confirmed findings with focused checks, then runs S3 once. A Buk-source
 ceremony finding is confirmed when an existing paved composition preserves the
 same semantics with less exposed mechanism; rejecting it requires a concrete
 semantic reason.
+
+Review prompts use neutral technical language. Preferred terms are `independent
+review`, `deep review`, `correctness review`, `negative-path review`,
+`robustness review`, `failure-mode analysis`, `malformed-input test`, and
+`mutation test`. Generic red-team framing such as `adversarial review`, `attack`,
+`exploit`, or `hostile review` is not part of the harness vocabulary. This naming
+rule changes no acceptance requirement: malformed inputs, forged phase data,
+negative ownership cases and verifier mutation tests remain required where the
+feature contract makes them relevant.
 
 Handoff reports profile, commands/results, receipt identity, triggered lanes,
 reused evidence, blockers/nonclaims, diff-check status, and for Buk-source work
