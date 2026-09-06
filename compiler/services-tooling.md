@@ -27,12 +27,73 @@ service. Invalid transactions change no file. Multi-file transactions are
 admitted only for a real fix, with interruption recovery and exact scope.
 No AI-specific analyzer, parser, cache or repair semantics is introduced.
 
+## Unified semantic explanation contract
+
+`buk explain` is one compiler-service product surface over canonical semantic
+facts, not a family of unrelated command implementations. Subjects select a
+view over one snapshot-bound explanation model. The model may include, when
+relevant:
+
+```text
+ownership / Look-Change-Take
+failure and fallible-Take disposition
+allocation / storage / StorageReclaim
+borrowing / backing / invalidation / access
+execution / suspension / crossing / blocking
+Iterator protocol selection and ItemRelation
+capability/effect authority
+conformance / specialization
+FFI / native link / ABI-layout evidence
+meta / derive / generated provenance
+query/rebuild cause and public-contract change
+```
+
+Every explanation has the same conceptual shape:
+
+1. **subject** — stable source/declaration/expression identity in the current
+   snapshot;
+2. **normalized truth** — the semantic facts actually consumed by later stages
+   and projected where public;
+3. **cause/witness** — the smallest source operation, selected contract or
+   authenticated boundary that introduced the relevant fact;
+4. **consequence** — why the program is accepted/rejected or why an API/rebuild
+   consequence follows;
+5. **minimum repair** — only when a machine-proven semantics-preserving repair
+   exists, with preconditions and expected public-contract effect;
+6. **unsupported/unknown reason** — explicit when the active cohort cannot prove
+   a stronger answer.
+
+Human CLI rendering, structured JSON/protocol output, LSP hover/actions and
+coding-agent consumption use this same result. An adapter may filter or format
+fields but cannot recompute semantic truth or invent a different repair. Stable
+public facts use `.bki` identities; compiler-private LoanId/OriginId/CFG/query
+implementation details remain outside the ordinary model except in an explicit
+expert debug view.
+
+The initial paved command vocabulary is:
+
+    buk explain ownership
+    buk explain failure
+    buk explain storage
+    buk explain borrow
+    buk explain execution
+    buk explain iterator
+    buk explain effects
+    buk explain api
+
+Existing specialist subjects such as specialization, optimization, FFI, link,
+meta/derive, Unicode, temporal and concurrency remain views over the same
+service contract as they land. Command spelling is adapter policy; the typed
+explanation result and semantic facts are canonical. `buk explain api` reports
+the normalized public contract, its origin/ceiling, source-free identity and the
+API-diff consequence of the current candidate where available.
+
 Planned surfaces include:
 
     buk check
     buk build
     buk emit hir|mir|llvm|asm
-    buk explain failure|allocation|storage|borrow|execution
+    buk explain ownership|failure|storage|borrow|execution|iterator|effects|api
     buk explain specialization|optimization
     buk expand [--derive]
     buk explain meta|derive
