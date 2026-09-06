@@ -57,6 +57,64 @@ Simple body-bearing functions do not repeat `[noalloc]` or other exact facts
 merely to narrate the implementation. Explicit ceilings require a real API or
 boundary reason.
 
+### Closure authority is inferred; authority use stays visible
+
+Normal closures omit capture lists and closure-parameter authority when the body
+and expected callable contract have one principal solution.
+
+Prefer:
+
+```buk
+let (left, right) = values.SplitMut(mid);
+
+Thread.Scope(
+    capacity: 2,
+    |scope|
+    {
+        scope.Spawn(|| Sort(change left));
+        scope.Spawn(|| Sort(change right));
+    },
+    in: arena,
+);
+```
+
+over:
+
+```buk
+[change left, change right] |change scope|
+{
+    scope.Spawn([change left] || Sort(change left));
+    scope.Spawn([change right] || Sort(change right));
+}
+```
+
+The first form is not weaker. Binding must normalize it to the same Change/Look/
+Take capture and parameter facts before verified HIR/MIR.
+
+Keep `change` and `take` at real call/use sites:
+
+```buk
+Sort(change left);
+Run(take state);
+```
+
+Those are meaningful authority operations. Capture-list or closure-parameter
+modifiers that merely repeat the same uniquely inferred fact are ceremony.
+
+Explicit capture lists remain the power road for deliberate semantics:
+
+```buk
+[value] |x| Read(value, x)
+[change state] |x| Update(change state, x)
+[take owner] || Store(take owner)
+[copy snapshot] || Observe(snapshot)
+[] || Constant()
+```
+
+Never make an escaping/concurrent closure legal by silently escalating Look to
+Take/Copy/Clone/Retain/Shared. If an inferred borrow cannot escape, require the
+programmer to express the real ownership/snapshot choice.
+
 Failure style is similarly inference-first:
 
 ```buk
@@ -82,6 +140,10 @@ A review of first-party Buk must challenge:
 - explicit `scoped` on ordinary callback parameters;
 - prefix adjective stacks around callable parameters;
 - `func change` used merely because the callback argument itself is `change`;
+- explicit closure capture modes/list when body + expected callable contract have one principal result;
+- `|change parameter|` / `|take parameter|` that only repeats a contextual expected callback parameter mode;
+- nested closures that force outer capture repetition instead of propagating their inferred demand;
+- any compiler behavior that silently escalates an inferred borrow into ownership/snapshot semantics;
 - Result type annotations inferable from `attempt`;
 - `try take`;
 - `attempt`/`try` used only to emulate ordinary failure propagation;
@@ -94,8 +156,12 @@ compiler-facing syntax into Buk style.
 
 Explicit source is correct when it conveys a semantic choice that the body does
 not uniquely determine: bodyless/interface/foreign contracts, erased/first-class
-callable identity, unusual independent callable ownership/invocation modes,
-intentional public ceilings, or a boundary whose guarantee is deliberately
-stronger/different than the current body.
+callable identity, explicit Copy snapshots, deliberate early ownership capture,
+unusual independent callable ownership/invocation modes, intentional public
+ceilings, or a boundary whose guarantee is deliberately stronger/different than
+the current body.
 
 Such cases remain rare and should look rare.
+
+The normative closure-authority details are frozen in
+`roadmap/principal-closure-authority-inference-freeze.md`.
