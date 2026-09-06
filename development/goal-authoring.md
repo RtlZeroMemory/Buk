@@ -36,7 +36,8 @@ or zero stale references. Avoid percentages and placeholder architecture.
 For source-bearing Std/dogfood goals, acceptance also includes readability by a
 fresh Buk user: same-domain failure must not acquire forwarding catches,
 ordinary suspension must not acquire a Future-like `Operation` wrapper,
-borrowing must not grow unnecessary explicit relation/cloning ceremony, and
+borrowing must not grow unnecessary explicit relation/cloning ceremony, closure
+scaffolding must not repeat principal capture/parameter authority, and
 storage/resource/erasure mechanisms must remain limited to the ownership or
 runtime semantics that actually require them.
 
@@ -63,12 +64,12 @@ query identity/invalidation and structured explanation/repair
 
 This is a bounded interaction matrix, not a demand for a Cartesian test
 explosion. Test only interactions reachable through the feature's contract, but
-prefer adversarial compositions that cross subsystem seams over many redundant
-same-layer examples. A public or generic feature normally needs source-free
-parity; an ownership/resource feature normally needs success, typed-failure and
-Panic/controlled-exit traces; a suspending feature normally needs retained-loan,
-cancellation/drain and crossing negatives; generated code must pass ordinary
-admission rather than generator-only assertions.
+prefer seam-crossing compositions that exercise multiple subsystem boundaries
+over many redundant same-layer examples. A public or generic feature normally
+needs source-free parity; an ownership/resource feature normally needs success,
+typed-failure and Panic/controlled-exit traces; a suspending feature normally
+needs retained-loan, cancellation/drain and crossing negatives; generated code
+must pass ordinary admission rather than generator-only assertions.
 
 The goal's reviewers challenge the interaction inventory. A missing relevant
 axis is a correctness finding, not optional polish. This law operationalizes the
@@ -97,6 +98,32 @@ existing parser, semantic, IR, query, projection, evaluator, relation, backend
 and explanation owners and include the stale owner/search deletion proof; they
 do not create a second minimality or AI-specific repair process.
 
+## Review-language rule
+
+Execution and reviewer prompts use neutral technical language. Prefer:
+
+```text
+independent review
+deep review
+correctness review
+architecture review
+negative-path review
+robustness review
+failure-mode analysis
+malformed-input test
+mutation test
+```
+
+Avoid generic red-team phrasing such as `adversarial review`, `attack`, `exploit`
+or `hostile review`. It adds no engineering precision and may cause unrelated
+platform classification noise. Existing technical identifiers and concepts such
+as `Unsafe`, `Panic`, `Trap`, malformed projection input, forged MIR, or exact
+test names remain unchanged when they are the actual subject.
+
+The wording rule never weakens negative evidence. Reviewer requests still ask
+for failing neighbors, malformed inputs, ownership edge cases, sibling paths and
+phase-verifier mutations where relevant.
+
 ## Sustained execution
 
 An explicitly authorized long-running `/goal` may contain many bounded vertical
@@ -118,7 +145,7 @@ turn a budget or platform stop into completion.
 
 Use the [scoped compiler-review request and block classification](agent-workflow.md)
 when authoring execution and reviewer prompts. State the local subject, allowed
-actions, expected behavior, bounded evidence and stop condition. Preserve technical
-names and required negative/verifier tests. Precise task description is not a
-safety bypass and cannot guarantee classification. An explicit later
+actions, expected behavior, bounded evidence and stop condition. Preserve
+technical names and required negative/verifier tests. Precise task description
+is not a safety bypass and cannot guarantee classification. An explicit later
 "finish the current slice, then stop" replaces the outer continuation rule.
