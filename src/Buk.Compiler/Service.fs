@@ -5292,7 +5292,11 @@ module Service =
                                         ) }
 
                             let candidate =
-                                CompilerSession(candidateSnapshot, QueryExecutor(session.Queries.Limits))
+                                CompilerSession(
+                                    candidateSnapshot,
+                                    QueryExecutor(session.Queries.Limits),
+                                    session.Cancellation
+                                )
 
                             session.Hir()
                             |> Result.bind (fun originalHir ->
@@ -5331,7 +5335,7 @@ module Service =
             match report.PublicContractHash, report.FileIdentity with
             | Some hash, Some file ->
                 session.BindModule()
-                |> Result.map (fun bound ->
+                |> Result.bind (fun bound ->
                     let fingerprint = Text.hash session.Snapshot.EntrySource |> ContentHash.value
 
                     let candidate =
@@ -5340,7 +5344,7 @@ module Service =
                         |> List.tryHead
 
                     match candidate with
-                    | None -> report
+                    | None -> Ok report
                     | Some candidate ->
                         let request =
                             { SnapshotIdentity = report.SnapshotIdentity
@@ -5350,13 +5354,21 @@ module Service =
                               Fixes = [ semanticFix fingerprint candidate ] }
 
                         match applySemanticRepairInSession session request with
-                        | Error _ -> report
-                        | Ok _ -> { report with Repairs = [ request ] })
+                        | Error CompilationCancelled -> Error CompilationCancelled
+                        | Error(CompilationCapacity capacity) -> Error(CompilationCapacity capacity)
+                        | Error _ -> Ok report
+                        | Ok _ -> Ok { report with Repairs = [ request ] })
             | _ -> Ok report)
 
+    let semanticExplanationRequest subject manifestPath (cancellation: System.Threading.CancellationToken) limits =
+        if cancellation.IsCancellationRequested then
+            Error CompilationCancelled
+        else
+            createSessionWithPolicy cancellation limits manifestPath
+            |> Result.bind (fun (session, _) -> explainWithRepairs subject session)
+
     let semanticExplanation subject manifestPath =
-        createSession manifestPath
-        |> Result.bind (fun (session, _) -> explainWithRepairs subject session)
+        semanticExplanationRequest subject manifestPath System.Threading.CancellationToken.None QueryLimits.defaults
 
     let openSemanticDocument manifestPath =
         createSession manifestPath

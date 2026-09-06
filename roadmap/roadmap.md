@@ -137,8 +137,12 @@ three still-unpublished candidates. **CORE-BASELINE-001** was published as
 with three clear independent reviews, 962 passing tests, zero skips,
 57 HIR / 89 MIR / 30 LLVM checks and native exit 42. **HARN-SYNC-001** was
 published as `38fba5eece37882fc458754f4375e0582b1b0904`, with three clear
-independent reviews and foundation S3. **CORE-RESOURCE-002** acceptance is
-now entered under `semantic-panic-trap`; CORE-EXPLAIN-001 acceptance follows it.
+independent reviews and foundation S3. **CORE-RESOURCE-002** acceptance was
+published as `652be5f9aa2dc1a03f74a143646eb7b5ac7d182a` with three clear
+independent inherited-code reviews, 972 passing tests, zero skips, HIR/MIR/LLVM
+lanes (62/89/30) and native exit 42 under `semantic-panic-trap`.
+**CORE-EXPLAIN-001** acceptance is now entered under that profile; the closure
+lane follows it.
 The const evaluator and runtime remain unfinished.
 
 | Priority | Lane and publishable boundaries | Prerequisites and acceptance owner |
@@ -217,8 +221,12 @@ initializer-capture authentication and tuple storage reclamation omissions.
 Its focused 51-test construction/ownership/native run passes with zero skips
 (`.buk/test-results/ce45954a4c834e9cb039a43fc73309bd/`); three independent
 inherited-code reviews and targeted rereviews are clear. The inventory records
-exact source-free and zero-size limits. Terminal S3/publication remain pending;
-CORE-EXPLAIN-001 acceptance is the next scheduled slice.
+exact source-free and zero-size limits. Its subsequent S3/publication are recorded
+above. CORE-EXPLAIN-001 now owns accepted source-operation causes for ownership,
+failure and storage, reusing bound facts and source origins while preserving
+contract-only source-free evidence, existing borrow/execution witnesses and
+authenticated repairs. No new semantic analysis or dependency source orchestration
+belongs in this slice.
 
 HARN-SYNC-001 uses `tools/harness-state.ps1`, `tools/buk.ps1` and the existing
 harness self-test/validation owners. Admit clean fast-forward synchronization

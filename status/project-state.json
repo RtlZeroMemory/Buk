@@ -11,9 +11,9 @@
   "designFreeze": "complete",
   "currentPhase": 8,
   "currentLane": "advanced-power",
-  "activeGoal": "CORE-RESOURCE-002",
+  "activeGoal": "CORE-EXPLAIN-001",
   "rootProfile": "semantic-panic-trap",
-  "nextGoal": "CORE-EXPLAIN-001",
+  "nextGoal": "CORE-CLOSURE-001",
   "blockers": [
     "principal closure authority inference is design-frozen but not yet production-implemented: parser omission must remain distinguishable from explicit capture/parameter authority and binding must generalize its existing free-variable demand walk before Beacon or other structured-concurrency dogfood is considered settled",
     "std.async-core remains incomplete beyond the admitted bounded single-worker RuntimeHost: Scope/Child, Operation/ExternalCompleter, Select/DrainSet, BlockingExecutor, runtime synchronization, Supervisor, and ServiceHandle are not production-complete",

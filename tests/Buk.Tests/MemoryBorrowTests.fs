@@ -12,6 +12,234 @@ open Buk.SourceSyntax
 open Xunit
 
 type SemanticExplanationTests() =
+    let publicExplanations (report: SemanticExplanationReportV1) =
+        report.Explanations |> List.filter (fun value -> value.Witnesses.IsEmpty)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``accepted ownership and failure explanations retain resolved operation witnesses``() =
+        let source =
+            "module Main; union E { Bad } @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Maybe(bool shouldFail): i32 fails E { if shouldFail { fail E.Bad; } return 1; } func Propagate(bool shouldFail): i32 fails E { return Maybe(shouldFail); } func Consume(i32 code, take R value): i32 { value.Close(); return code; } func Recover(take R value): i32 { value.Close(); return 42; } func Run(bool shouldFail): i32 { use owner = R { Value: 42 }; return Consume(Maybe(shouldFail), take owner) catch { .Bad => Recover(take owner), }; } export func Main(): i32 { return Run(false) + Run(true); }"
+
+        let root = Helpers.tempSourcePackage source
+        let manifest = Path.Combine(root, "buk.toml")
+        let ownership = Service.semanticExplanation "ownership" manifest |> Helpers.get
+        Assert.True(ownership.Diagnostics.IsEmpty, Service.renderSemanticExplanation false ownership)
+
+        let transfers =
+            ownership.Explanations
+            |> List.filter (fun value -> value.Truth |> List.exists (fun fact -> fact.Kind = "ownership-operation"))
+
+        Assert.NotEmpty(transfers)
+        Assert.Equal(transfers.Length, transfers |> List.map _.SubjectIdentity |> Set.ofList |> Set.count)
+
+        let transfer =
+            transfers
+            |> List.find (fun value -> List.contains ("callee", "Consume") value.Truth.Head.Properties)
+
+        Assert.Contains(("armed-cleanup-transfers", "True"), transfer.Truth.Head.Properties)
+        Assert.Contains("call entry", transfer.Cause)
+
+        let operation =
+            transfer.Witnesses |> List.find (fun witness -> witness.Role = "operation")
+
+        Assert.Contains(
+            "Consume(Maybe(shouldFail), take owner)",
+            source.Substring(operation.Range.Start, operation.Range.Length)
+        )
+
+        Assert.Contains(transfer.Witnesses, fun witness -> witness.Role = "argument")
+        let failure = Service.semanticExplanation "failure" manifest |> Helpers.get
+
+        let continuations =
+            failure.Explanations
+            |> List.filter (fun value -> value.Truth |> List.exists (fun fact -> fact.Kind = "failure-operation"))
+
+        Assert.Contains(
+            continuations,
+            fun value -> List.contains ("continuation", "captured") value.Truth.Head.Properties
+        )
+
+        Assert.Contains(
+            continuations,
+            fun value ->
+                List.contains ("continuation", "propagated") value.Truth.Head.Properties
+                && List.contains ("conversion", "identity") value.Truth.Head.Properties
+        )
+
+        for report in [ ownership; failure ] do
+            Assert.Empty(report.Diagnostics)
+
+            for value in report.Explanations |> List.filter (fun value -> not value.Witnesses.IsEmpty) do
+                Assert.Contains(value.Cause, Service.renderSemanticExplanation false report)
+                Assert.Contains(value.SubjectIdentity, Service.renderSemanticExplanation true report)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``explicit auxiliary storage explanations do not claim implicit forwarding``() =
+        for parameters in [ "Allocator auxiliary"; "Allocator auxiliary, in: Allocator storage" ] do
+            let source =
+                $"module Main; func Needs(in: Allocator storage): i32 {{ return 42; }} func Forward({parameters}): i32 {{ return Needs(in: auxiliary); }} export func Main(): i32 {{ return 42; }}"
+
+            let root = Helpers.tempSourcePackage source
+
+            let report =
+                Service.semanticExplanation "storage" (Path.Combine(root, "buk.toml"))
+                |> Helpers.get
+
+            Assert.Empty(report.Diagnostics)
+
+            let selected =
+                report.Explanations
+                |> List.find (fun value -> value.Truth |> List.exists (fun fact -> fact.Kind = "storage-operation"))
+
+            Assert.Contains(("source", "explicit allocator value"), selected.Truth.Head.Properties)
+            Assert.Contains("explicitly supplied allocator", selected.Consequence)
+            Assert.DoesNotContain("omitted forwarding", selected.Consequence)
+            Assert.DoesNotContain(selected.Witnesses, fun witness -> witness.Role = "destination")
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``source explanation requests bound traversal and honor cancellation``() =
+        let statements = String.replicate 100 "42; "
+
+        let root =
+            Helpers.tempSourcePackage ($"module Main; export func Main(): i32 {{ {statements} return 42; }}")
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let limits =
+            { QueryLimits.defaults with
+                MaxEvaluations = 50 }
+
+        match Service.semanticExplanationRequest "api" manifest System.Threading.CancellationToken.None limits with
+        | Error(CompilationCapacity capacity) ->
+            Assert.Equal("explanation-work", capacity.Limit)
+            Assert.Equal(51L, capacity.Observed)
+        | other -> failwithf "expected explanation traversal capacity, got %A" other
+
+        use cancelled = new System.Threading.CancellationTokenSource()
+        cancelled.Cancel()
+
+        Assert.Equal(
+            Error CompilationCancelled,
+            Service.semanticExplanationRequest "api" manifest cancelled.Token QueryLimits.defaults
+        )
+
+        let recovered = Service.semanticExplanation "api" manifest |> Helpers.get
+        Assert.Empty(recovered.Diagnostics)
+        Assert.True(recovered.PublicContractHash.IsSome)
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main; func Identity[T](T value): T { return value; } export func Main(): i32 { return Identity[i32](42); }"
+        )
+
+        let repairLimits =
+            { QueryLimits.defaults with
+                MaxMirWork = 0 }
+
+        match
+            Service.semanticExplanationRequest "api" manifest System.Threading.CancellationToken.None repairLimits
+        with
+        | Error(CompilationCapacity capacity) -> Assert.Equal("mir-work", capacity.Limit)
+        | other -> failwithf "expected repair preflight capacity, got %A" other
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``failure explanations preserve selected From and nested catch continuations``() =
+        let source =
+            "module Std.Kernel; export interface From[S] { func From(S value): Self [pure, noalloc]; } union Low { Bad(i32) } union High { Low(Low) } conform High to From[Low] { func From(Low value): High { return High.Low(value); } } func LowCall(): i32 fails Low { fail Low.Bad(42); } export func HighCall(): i32 fails High { return LowCall(); }"
+
+        let root = Helpers.tempNamedSourcePackage "Buk.Std.Kernel" source
+        let manifest = Path.Combine(root, "buk.toml")
+        File.WriteAllText(manifest, "[package]\nname = \"Buk.Std.Kernel\"\nkind = \"library\"\nroot = \"src\"\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let report = Service.semanticExplanation "failure" manifest |> Helpers.get
+        Assert.True(report.Diagnostics.IsEmpty, Service.renderSemanticExplanation false report)
+
+        let converted =
+            report.Explanations
+            |> List.find (fun value ->
+                value.Truth
+                |> List.exists (fun fact ->
+                    fact.Kind = "failure-operation"
+                    && fact.Properties
+                       |> List.exists (fun (key, value) ->
+                           key = "conversion" && value <> "identity" && value <> "none")))
+
+        Assert.Contains("From", converted.Truth.Head.Properties |> List.find (fst >> (=) "conversion") |> snd)
+
+        let operation =
+            converted.Witnesses |> List.find (fun value -> value.Role = "operation")
+
+        Assert.Equal("LowCall()", source.Substring(operation.Range.Start, operation.Range.Length))
+
+        let nestedSource =
+            "module Main; union E { Bad } func Maybe(): i32 fails E { fail E.Bad; } func Nested(bool choose): i32 fails E { return match choose { true => Maybe() catch { .Bad => Maybe(), }, false => Maybe(), }; } export func Main(): i32 { return 42; }"
+
+        let nestedRoot = Helpers.tempSourcePackage nestedSource
+
+        let nested =
+            Service.semanticExplanation "failure" (Path.Combine(nestedRoot, "buk.toml"))
+            |> Helpers.get
+
+        Assert.True(nested.Diagnostics.IsEmpty, Service.renderSemanticExplanation false nested)
+
+        let calls =
+            nested.Explanations
+            |> List.filter (fun value ->
+                value.Witnesses
+                |> List.exists (fun witness ->
+                    witness.Role = "operation"
+                    && nestedSource.Substring(witness.Range.Start, witness.Range.Length) = "Maybe()"))
+
+        Assert.Equal(3, calls.Length)
+        Assert.Equal(3, calls |> List.map _.SubjectIdentity |> Set.ofList |> Set.count)
+
+        Assert.Single(
+            calls
+            |> List.filter (fun value -> List.contains ("continuation", "captured") value.Truth.Head.Properties)
+        )
+        |> ignore
+
+        Assert.Equal(
+            2,
+            calls
+            |> List.filter (fun value -> List.contains ("conversion", "identity") value.Truth.Head.Properties)
+            |> List.length
+        )
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``OwnedArray descriptor is not an eager call but initializer body has operation witnesses``() =
+        let source =
+            "module Main; func Consume(take i32 value): i32 { return value; } func Initialize(i32 seed, usize index): i32 { return Consume(take seed); } func Run(in: Allocator storage): i32 fails AllocError { let seed = 42; let items = OwnedArray[i32].Create(2, |index| Initialize(seed, index)); return 42; } export func Main(): i32 { return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+        let manifest = Path.Combine(root, "buk.toml")
+        let ownership = Service.semanticExplanation "ownership" manifest |> Helpers.get
+        Assert.Empty(ownership.Diagnostics)
+
+        let transfers =
+            ownership.Explanations
+            |> List.filter (fun value -> value.Truth |> List.exists (fun fact -> fact.Kind = "ownership-operation"))
+
+        let transfer = Assert.Single(transfers)
+        Assert.Contains(("callee", "Consume"), transfer.Truth.Head.Properties)
+
+        let operation =
+            transfer.Witnesses |> List.find (fun value -> value.Role = "operation")
+
+        Assert.Equal("Consume(take seed)", source.Substring(operation.Range.Start, operation.Range.Length))
+        let storage = Service.semanticExplanation "storage" manifest |> Helpers.get
+        Assert.Empty(storage.Diagnostics)
+
+        let destinations =
+            storage.Explanations
+            |> List.filter (fun value -> value.Truth |> List.exists (fun fact -> fact.Kind = "storage-operation"))
+
+        Assert.Contains(("callee", "storage construction"), (Assert.Single destinations).Truth.Head.Properties)
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``erased interface explanation explicitly reports unavailable contract semantics``() =
         let source =
@@ -53,6 +281,26 @@ type SemanticExplanationTests() =
             explicit.Explanations |> List.find (fun value -> value.Name = "Forward")
 
         Assert.Equal<SemanticFactV1>(forward.Truth, explicitForward.Truth)
+
+        let destination (report: SemanticExplanationReportV1) =
+            report.Explanations
+            |> List.find (fun value ->
+                value.Truth
+                |> List.exists (fun fact ->
+                    fact.Kind = "storage-operation"
+                    && List.contains ("callee", "Needs") fact.Properties))
+
+        let inferredDestination = destination inferred
+        let explicitDestination = destination explicit
+
+        Assert.Equal<(string * string) list>(
+            inferredDestination.Truth.Head.Properties,
+            explicitDestination.Truth.Head.Properties
+        )
+
+        Assert.Contains(("source", "enclosing StorageDestination"), inferredDestination.Truth.Head.Properties)
+        Assert.Contains(inferredDestination.Witnesses, fun witness -> witness.Role = "destination")
+        Assert.NotEqual<string>(inferredDestination.SubjectIdentity, explicitDestination.SubjectIdentity)
         Assert.Empty(explicit.Diagnostics)
 
     [<Theory; Trait("Category", "SemanticCore")>]
@@ -326,7 +574,8 @@ type SemanticExplanationTests() =
             let local = Service.semanticExplanation subject manifest |> Helpers.get
             let imported = Service.explainSourceFree subject dependency |> Helpers.get
             Assert.Empty(local.Diagnostics)
-            Assert.Equal<SemanticExplanationV1 list>(local.Explanations, imported.Explanations)
+            Assert.Equal<SemanticExplanationV1 list>(publicExplanations local, imported.Explanations)
+            Assert.All(imported.Explanations, fun value -> Assert.Empty(value.Witnesses))
             Assert.Equal(local.PublicContractHash, imported.PublicContractHash)
             let human = Service.renderSemanticExplanation false local
             let json = Service.renderSemanticExplanation true local
@@ -468,7 +717,7 @@ type SemanticExplanationTests() =
                 && record.Disposition = CapacityRun
         )
 
-        Assert.Equal<SemanticExplanationV1 list>(before.Explanations, firstImported.Explanations)
+        Assert.Equal<SemanticExplanationV1 list>(publicExplanations before, firstImported.Explanations)
         Assert.Equal<SemanticExplanationV1 list>(firstImported.Explanations, repeatedImported.Explanations)
         Assert.Equal<string list>(loadedAfter, Service.dependencyLoadedSections measuredDependency)
 
@@ -506,17 +755,24 @@ type SemanticExplanationTests() =
         Assert.Equal(0, queries.Statistics().DependencyEdges)
 
         let sourceFree = Service.explainSourceFree "api" dependency |> Helpers.get
-        Assert.Equal<SemanticExplanationV1 list>(before.Explanations, sourceFree.Explanations)
+        Assert.Equal<SemanticExplanationV1 list>(publicExplanations before, sourceFree.Explanations)
         File.WriteAllText(Path.Combine(root, "src", "main.buk"), source.Replace("return 1;", "return 2;"))
         let after = Service.semanticExplanation "api" manifest |> Helpers.get
         Assert.NotEqual<string>(before.SnapshotIdentity, after.SnapshotIdentity)
         Assert.Equal(before.PublicContractHash, after.PublicContractHash)
-        Assert.Equal<SemanticExplanationV1 list>(before.Explanations, after.Explanations)
+        Assert.Equal<SemanticExplanationV1 list>(publicExplanations before, publicExplanations after)
 
         let changedRoot = Helpers.tempSourcePackage (source.Replace("return 42;", "panic;"))
         let changedManifest = Path.Combine(changedRoot, "buk.toml")
         let changed = Service.semanticExplanation "api" changedManifest |> Helpers.get
         Assert.NotEqual<string option>(before.PublicContractHash, changed.PublicContractHash)
+
+        let panic =
+            changed.Explanations
+            |> List.find (fun value -> value.Name = "controlled Panic operation")
+
+        Assert.Contains("Panic", panic.Cause)
+        Assert.NotEmpty(panic.Witnesses)
 
         let differences =
             Service.semanticApiDifference manifest changedManifest |> Helpers.get

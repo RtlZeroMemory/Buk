@@ -8,6 +8,20 @@ not completion of the designed surfaces below. Public source/source-free views
 share projection facts; local borrow witnesses retain roles and source ranges.
 Human locations explicitly use zero-based UTF-16 offsets and retain diagnostic
 notes. API differences include previous/current normalized facts.
+Accepted source-operation records append resolved Take call-entry retirement and
+cleanup transfer, typed-failure continuation/conversion, selected storage
+destination and explicit Panic witnesses. They read the existing bound snapshot
+after library projection verification. They do not claim path-sensitive execution
+history, infer Copy from non-retirement, or treat an OwnedArray initializer
+descriptor as an eager call. Explicit auxiliary allocators are never described as
+implicit forwarding candidates. Public/source-free contract rows remain identical;
+source-free records cannot supply these private operation ranges.
+
+`semanticExplanationRequest` uses the existing cancellation/limits policy;
+`semanticExplanation` supplies defaults. Source traversal charges each visited
+statement/expression to `explanation-work`, bounded by `MaxEvaluations`, separately
+from query evaluation counts. Repair preflight retains the token and limits and
+propagates cancellation/capacity; an ordinary unproven repair remains optional.
 Execution explanations retain local NoSuspend and missing retained-backing
 crossings from the existing specialization/frame and relation owners. Witnesses
 name the live value and the statement containing suspension; identities include

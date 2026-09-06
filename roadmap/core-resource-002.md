@@ -2,7 +2,12 @@
 
 Current publication and reconciliation status: [delivery status](roadmap.md#delivery-status--2026-09-06).
 
-## Current acceptance candidate — 2026-09-06
+## Accepted bounded construction slice — 2026-09-06
+
+Published `652be5f9aa2dc1a03f74a143646eb7b5ac7d182a` after the exact reviewed
+`semantic-panic-trap` receipt: 972 passing tests, zero skips, HIR/MIR/LLVM lanes
+62/89/30, and native exit 42. The pre-publication record below preserves the
+reproduction, focused evidence and scope of that acceptance.
 
 Reentered after baseline and clean-sync publication at `38fba5ee`. Three fresh
 independent read-only reviews inspected the inherited construction implementation
@@ -29,7 +34,7 @@ startup allocation-balance check to pass. These five new cases join the existing
 six construction/rejection consumers after producer and Std source deletion.
 
 All confirmed findings received targeted rereview and are clear. Terminal
-`semantic-panic-trap` S3 and publication remain pending. This is same-process
+`semantic-panic-trap` S3 and publication subsequently passed as recorded above. This is same-process
 Windows evidence, not fresh-process artifact/trust or Linux qualification.
 The tuple construction fixture uses a transparent alias; inline tuple generic
 argument spelling remains outside its evidence. Its zero-size replay changes the

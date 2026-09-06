@@ -211,6 +211,232 @@ module internal SemanticExplanations =
             Some
                 "Private operation history is unavailable except for reported borrow and execution witnesses; repairs are limited to authenticated canonical candidates." }
 
+    let sourceOperations checkWork subject snapshot (program: BoundModule) =
+        let functions =
+            program.Functions @ (program.FunctionTemplates |> List.map _.Function)
+
+        let targets =
+            [ yield!
+                  functions
+                  |> List.map (fun value -> value.FunctionId, (value.Name, value.Parameters |> List.map _.Role))
+              yield!
+                  program.ImportedFunctions
+                  |> List.map (fun value -> value.FunctionId, (value.Name, value.ParameterRoles)) ]
+            |> Map.ofList
+
+        let targetName target =
+            Map.tryFind target targets
+            |> Option.map fst
+            |> Option.defaultValue "selected callable"
+
+        let results = ResizeArray<SemanticExplanationV1>()
+
+        for function' in functions do
+            let emit kind (operation: TextRange) suffix name properties witnesses cause consequence =
+                let identity =
+                    $"{snapshot}:{subject}:{function'.Origin.Start}:{operation.Start}:{operation.Length}:{kind}:{suffix}"
+
+                results.Add
+                    { SubjectIdentity = identity
+                      Name = name
+                      Truth =
+                        [ { Kind = kind
+                            Subject = identity
+                            Properties = properties } ]
+                      Cause = cause
+                      Witnesses =
+                        ("operation", operation) :: witnesses
+                        |> List.map (fun (role, range) ->
+                            { Role = role
+                              Range = SemanticServices.semanticRange range })
+                      Consequence = consequence
+                      UnsupportedReason =
+                        Some
+                            "These are resolved source-operation facts, not a path-sensitive execution history; no repair is implied." }
+
+            let failure origin mode =
+                if subject = "failure" then
+                    let action, conversion =
+                        match mode with
+                        | BoundCapture -> "captured", "none"
+                        | BoundPropagate BoundFailureIdentity -> "propagated", "identity"
+                        | BoundPropagate(BoundFailureFrom target) -> "propagated", targetName target
+
+                    emit
+                        "failure-operation"
+                        origin
+                        ""
+                        "typed failure continuation"
+                        [ "continuation", action; "conversion", conversion ]
+                        []
+                        $"This operation's typed failure is {action} by its resolved continuation."
+                        "The compiler-selected failure continuation applies if this operation fails."
+
+            let call (expression: BoundExpression) name roles (arguments: BoundExpression list) =
+                for argument in arguments do
+                    match argument.Kind with
+                    | BoundPass(index, mode, retires, cleanup, value) ->
+                        if subject = "ownership" && mode = Take then
+                            emit
+                                "ownership-operation"
+                                expression.Origin
+                                (string index)
+                                "Take call argument"
+                                [ "callee", name
+                                  "parameter", string index
+                                  "mode", "Take"
+                                  "source-retires", string retires
+                                  "armed-cleanup-transfers", string cleanup.IsSome ]
+                                [ "argument", argument.Origin ]
+                                "The selected parameter takes this operand when evaluation reaches call entry."
+                                "Earlier argument evaluation can exit before this transfer; the recorded retirement and cleanup transfer apply at call entry."
+
+                        if subject = "storage" && List.tryItem index roles = Some StorageDestination then
+                            let forwarded =
+                                match value.Kind with
+                                | BoundLocal local ->
+                                    function'.Parameters
+                                    |> List.tryFind (fun parameter ->
+                                        parameter.LocalId = local && parameter.Role = StorageDestination)
+                                | _ -> None
+
+                            emit
+                                "storage-operation"
+                                expression.Origin
+                                (string index)
+                                "resolved storage destination"
+                                [ "callee", name
+                                  "parameter", string index
+                                  "role", "StorageDestination"
+                                  "source",
+                                  if forwarded.IsSome then
+                                      "enclosing StorageDestination"
+                                  else
+                                      "explicit allocator value" ]
+                                ([ "argument", argument.Origin ]
+                                 @ (forwarded
+                                    |> Option.map (fun parameter -> [ "destination", parameter.Origin ])
+                                    |> Option.defaultValue []))
+                                "The resolved argument supplies this call's storage destination."
+                                (if forwarded.IsSome then
+                                     "Explicit and omitted forwarding normalize to this same destination; other allocator values are not implicit candidates."
+                                 else
+                                     "This explicitly supplied allocator selects the destination; it is not an implicit forwarding candidate.")
+                    | _ -> ()
+
+            let rec expression (value: BoundExpression) =
+                checkWork ()
+
+                match value.Kind with
+                | BoundCall(target, _, continuation, arguments) ->
+                    let name, roles =
+                        Map.tryFind target targets |> Option.defaultValue ("selected callable", [])
+
+                    call value name roles arguments
+                    Option.iter (failure value.Origin) continuation
+                | BoundCallableCall(_, _, continuation, _)
+                | BoundInterfaceCall(_, _, _, _, continuation, _, _) -> Option.iter (failure value.Origin) continuation
+                | BoundBoxCreate(_, continuation, arguments) ->
+                    call value "storage construction" [ Ordinary; StorageDestination; Ordinary ] arguments
+                    failure value.Origin continuation
+                | BoundListReserve(_, _, continuation)
+                | BoundListAdd(_, _, _, _, _, _, continuation)
+                | BoundSmallListSet(_, _, _, _, _, _, continuation)
+                | BoundFail(_, _, _, continuation)
+                | BoundTryResult(_, _, _, _, _, _, _, continuation) -> failure value.Origin continuation
+                | BoundPanic when subject = "api" || subject = "execution" ->
+                    emit
+                        "panic-operation"
+                        value.Origin
+                        ""
+                        "controlled Panic operation"
+                        [ "operation", "Panic" ]
+                        []
+                        "This source operation enters controlled Panic."
+                        "The existing effect and cleanup owners determine its enclosing contract and cleanup continuation."
+                | _ -> ()
+
+                let children =
+                    match value.Kind with
+                    | BoundCall(_, _, _, values)
+                    | BoundInterfaceCall(_, _, _, _, _, values, _)
+                    | BoundAtomicOperation(_, _, values)
+                    | BoundStructuredCallbackScope(_, values)
+                    | BoundFixedArray values
+                    | BoundSumCase(_, _, values) -> values
+                    | BoundBoxCreate(_, _, values) ->
+                        // The initializer is a callback descriptor, not an eager call.
+                        values
+                        |> List.collect (fun argument ->
+                            match argument.Kind with
+                            | BoundCall(_, _, _, captures) -> captures
+                            | _ -> [ argument ])
+                    | BoundCallableCall(callable, _, _, values) -> callable :: values
+                    | BoundClosedThunk(_, captures, _, _) -> List.map snd captures
+                    | BoundProduct(_, values) -> List.map snd values
+                    | BoundTransfer(_, _, value)
+                    | BoundPass(_, _, _, _, value)
+                    | BoundOpaquePack(_, value)
+                    | BoundErasedPack(_, _, value)
+                    | BoundUnary(_, value)
+                    | BoundFixedArrayRepeat(value, _)
+                    | BoundField(value, _)
+                    | BoundIs(value, _, _, _)
+                    | BoundFail(_, value, _, _)
+                    | BoundAttempt(value, _, _, _, _)
+                    | BoundTryResult(value, _, _, _, _, _, _, _)
+                    | BoundAwait(_, value) -> [ value ]
+                    | BoundBinary(left, _, right)
+                    | BoundListReserve(left, right, _) -> [ left; right ]
+                    | BoundListAdd(_, left, right, _, _, _, _) -> [ left; right ]
+                    | BoundSmallListSet(first, second, third, _, _, _, _) -> [ first; second; third ]
+                    | BoundCatch(value, _, handler, _) -> [ value; handler ]
+                    | BoundMatch(value, _, arms, _) ->
+                        value
+                        :: (arms |> List.collect (fun arm -> Option.toList arm.Condition @ [ arm.Value ]))
+                    | BoundInt32Constant _
+                    | BoundInt64Constant _
+                    | BoundUnsignedConstant _
+                    | BoundStringConstant _
+                    | BoundBooleanConstant _
+                    | BoundUnitConstant
+                    | BoundLocal _
+                    | BoundFunctionAddress _
+                    | BoundPanic
+                    | BoundTrap -> []
+
+                List.iter expression children
+
+            let rec statement value =
+                checkWork ()
+
+                match value with
+                | BoundLocalDeclaration(_, _, value, _)
+                | BoundAssignment(_, value, _)
+                | BoundExpressionStatement(value, _)
+                | BoundReturn(_, value, _)
+                | BoundUse(_, _, _, value, _) -> expression value
+                | BoundFieldAssignment(place, value, _) ->
+                    expression place
+                    expression value
+                | BoundIf(condition, yes, no, _) ->
+                    expression condition
+                    List.iter statement yes
+                    List.iter statement no
+                | BoundWhile(condition, body, _) ->
+                    expression condition
+                    List.iter statement body
+                | BoundLoop(body, _)
+                | BoundAwaitFor(body, _)
+                | BoundBlock(body, _) -> List.iter statement body
+                | BoundBreak _
+                | BoundContinue _
+                | BoundDefer _ -> ()
+
+            List.iter statement function'.Body.Statements
+
+        results |> Seq.distinct |> Seq.toList
+
     let renderJson (report: SemanticExplanationReportV1) =
         JsonSerializer.Serialize(
             report,

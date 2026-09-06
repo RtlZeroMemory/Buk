@@ -1,5 +1,48 @@
 # CORE-EXPLAIN-001 implementation checkpoint
 
+## Current acceptance candidate — 2026-09-06
+
+Reentered after resource acceptance publication `652be5f9`. The existing single
+explanation owner now appends bounded source-operation records after verified
+library projection: Take call-entry retirement/cleanup transfer, typed-failure
+capture/propagation and selected conversion, storage destination, and explicit
+Panic. Source identities include the snapshot, enclosing source origin, operation
+range and argument index. No semantic IDs, guessed Copy, eager initializer
+invocation or path-sensitive execution claim is introduced.
+
+Public/source-free rows still share projection facts; private operation witnesses
+are source-only. Explicit and omitted enclosing storage forwarding normalize
+together, while an explicit auxiliary allocator remains a distinct selection.
+Human and JSON adapters consume the same records. The existing public API diff
+still uses canonical projection changes, and authenticated single-file repair
+retains exact candidate membership and HIR/MIR/public-hash revalidation.
+
+Source requests expose the existing cancellation/limit policy. Each visited
+statement/expression charges `explanation-work` against `MaxEvaluations` separately
+from query evaluation counts. Repair preflight inherits cancellation/limits and
+propagates cancellation/capacity instead of silently omitting a repair. Ordinary
+non-equivalence still offers no repair. This adds no persistent cache or solver.
+
+Three independent read-only reviews inspected inherited and changed explanation,
+projection and repair behavior. Confirmed auxiliary-forwarding wording and swallowed
+preflight cancellation findings were fixed and received targeted rereview.
+Focused explanation evidence: 17 tests passed, zero skipped, clean Release build
+in `.buk/test-results/f17bc693ed5744219f7a4e70233acd29`. Cases cover armed-resource
+Take with earlier failure, captured/identity/direct-From continuation witnesses,
+nested match/catch identities, explicit/inferred/auxiliary storage, OwnedArray
+initializer-body records, Panic, public/source-free parity, API differences,
+authenticated/stale/range/overlap repairs, traversal exhaustion and recovery,
+pre-cancellation and repair-preflight capacity. Mid-preflight cancellation is
+checked by the explicit propagation branch and shared token, not controlled
+scheduling. Terminal `semantic-panic-trap` S3 and publication remain pending.
+
+Source dependencies, erased runtime-dispatch projection, full private execution
+history, filesystem/LSP save, fresh-process distribution and Linux qualification
+remain open. These limitations are reported rather than inferred away. The
+historical chronology below does not provide new review or test exceptions.
+
+## Historical delivery
+
 Current publication and reconciliation status: [delivery status](roadmap.md#delivery-status--2026-09-06). This inventory does not certify full acceptance.
 
 Maintainer publication exception (2026-09-06): correctness review was explicitly waived and commit/push authorized after reconciliation onto origin/main 30e60a8. This supersedes earlier publication holds below; it supplies no correctness clearance or S3 receipt. Implementation limits remain unchanged.

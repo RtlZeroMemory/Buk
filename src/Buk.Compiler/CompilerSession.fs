@@ -190,6 +190,7 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
 
     member _.Snapshot = snapshot
     member _.Queries = queries
+    member _.Cancellation = cancellation
 
     member _.BorrowDiagnostics(body) =
         query
@@ -424,6 +425,28 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                                     projection.Relations
                                     projection.FixedArrays
                                     projection.Conformances
+
+                            let report =
+                                if subject = "borrow" then
+                                    report
+                                else
+                                    let operations =
+                                        SemanticExplanations.sourceOperations
+                                            (fun () ->
+                                                queries.CheckWork(
+                                                    cancellation,
+                                                    "explanation-work",
+                                                    queries.Limits.MaxEvaluations
+                                                ))
+                                            subject
+                                            (ContentHash.value snapshot.Identity)
+                                            bound
+
+                                    { report with
+                                        Explanations = report.Explanations @ operations
+                                        UnsupportedReason =
+                                            Some
+                                                "Source-operation facts are limited to selected call ownership, typed-failure continuations, storage destinations and explicit Panic; other private causes and path-sensitive history are unavailable." }
 
                             if subject = "execution" && snapshot.Manifest.Kind = "executable" then
                                 this.MirGeneric()
