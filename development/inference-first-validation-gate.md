@@ -76,10 +76,11 @@ The harness must not implement semantics with text matching. Static repository
 style checks may detect known obsolete first-party spellings, but semantic
 admission belongs to parser/binder/HIR/projection tests.
 
-Review orchestration follows the neutral terminology in
-`development/agent-workflow.md` and `development/validation-policy.md`: use
-independent/deep/correctness/negative-path review language rather than generic
-red-team phrasing. This changes no negative-test requirement.
+Review orchestration follows
+[Neutral Subagent Review Language Policy](review-language-policy.md). Reviewer
+requests name the exact language/compiler invariant, changed paths, expected
+behavior and finite negative cases. The wording policy changes no review depth or
+negative-test requirement.
 
 ## Poison truth table
 
