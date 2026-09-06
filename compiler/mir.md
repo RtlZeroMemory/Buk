@@ -129,7 +129,8 @@ The existing storage-construction terminator carries an optional
 are verified against the infallible Direct callback contract. Captures have
 contiguous positional indices, matching nested types and valid Change places;
 ordinary argument verification authenticates the signature prefix. Repeatable
-captures use Look/Change without retirement or cleanup transfer. It commits exactly
+captures use Look/Change or proven-Copy Take without retirement or cleanup
+transfer. It commits exactly
 one logical element after each successful callback and store, in ascending index
 order. On controlled Panic, the explicit Discharge/StorageReclaim policy disposes
 of precisely `[0, initializedCount)` in reverse and reclaims backing storage;
@@ -261,3 +262,10 @@ defer unresolved classification to concrete MIR; this grants no Copy authority.
 Non-Copy union field replacement requires current empty-case evidence and no
 independent exact cleanup owner. Proofs respect evaluation order and invalidate
 on authority-changing effects; the destination must survive the replacement RHS.
+
+
+Explicit Copy captures normalize to nonretiring Take values with no cleanup
+transfer. Repeated callable admission requires Copy proof; OwnedArray and Drain
+captures also authenticate positional/type/place metadata. Lowering materializes
+Copy callback values with the existing snapshot operation before repetition,
+including the final capture, so backend loops cannot reload the original binding.

@@ -149,8 +149,11 @@ pinning were published as `08b01bc8c17a454174fed154d4465ef92fad4f95`, with
 three independent reviews, 993 tests, zero skips, the same verifier lanes and
 native exit 42. Principal Change capture was published as `ea9eb770d07f4d12136bf7d981251e1128906d48`
 with three independent reviews, 1010 tests, zero skips, the same verifier lanes
-and native exit 42. Principal Take and capture/borrowed-owner preservation are
-the current bounded candidate. Copy, scoped callable composition, explanations
+and native exit 42. Principal Take and capture/borrowed-owner preservation were
+published as `a88784f5ad1b0b66187eff6c7a2e32af4687c85e` with three independent
+reviews, 1044 tests, zero skips, the same verifier lanes and native exit 42.
+Explicit Copy snapshots are the current bounded candidate; retained crossing,
+scoped callable composition, explanations
 and the remaining freeze matrix stay open.
 The const evaluator and runtime remain unfinished.
 

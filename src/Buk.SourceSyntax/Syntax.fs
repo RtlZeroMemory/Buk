@@ -201,6 +201,12 @@ type PatternSyntax =
     | ProductPattern of Token * (Token option * PatternSyntax) list * bool * TextRange
     | TuplePattern of PatternSyntax list * TextRange
 
+type ClosureCaptureMode =
+    | CaptureLook
+    | CaptureChange
+    | CaptureTake
+    | CaptureCopy
+
 type MatchArmSyntax =
     { Pattern: PatternSyntax
       Condition: ExpressionSyntax option
@@ -208,7 +214,7 @@ type MatchArmSyntax =
       Range: TextRange }
 
 and ClosureCaptureSyntax =
-    { Mode: PassingMode
+    { Mode: ClosureCaptureMode
       Name: Token
       Range: TextRange }
 
@@ -1728,12 +1734,19 @@ module Parser =
                         let mode =
                             if at ChangeKeyword then
                                 advance () |> ignore
-                                Change
+                                CaptureChange
                             elif at TakeKeyword then
                                 advance () |> ignore
-                                Take
+                                CaptureTake
+                            elif
+                                at Identifier
+                                && (current ()).Text = "copy"
+                                && tokens[position + 1].Kind = Identifier
+                            then
+                                advance () |> ignore
+                                CaptureCopy
                             else
-                                Look
+                                CaptureLook
 
                         expect "SYN177" Identifier "expected closure capture"
                         |> Option.iter (fun name ->

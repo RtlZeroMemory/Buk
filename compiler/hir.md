@@ -135,8 +135,9 @@ Take, and incomplete resource-prefix disposition. Adversarial tests build illega
 HIR.
 
 Repeatable OwnedArray initializer captures authenticate positional indices,
-matching wrapper/value types and mutable places for Change. Only Look/Change
-captures without retirement or cleanup transfer are admitted; the initializer
+matching wrapper/value types and mutable places for Change. Look/Change and
+proven-Copy value captures (normalized Take) require no retirement or cleanup
+transfer; the initializer
 has the exact payload result and infallible callback signature.
 
 Projection consumes only public semantic/HIR facts. MIR consumes only verified
@@ -161,3 +162,10 @@ defer unresolved classification to concrete MIR; this grants no Copy authority.
 Non-Copy union field replacement requires current empty-case evidence and no
 independent exact cleanup owner. Proofs respect evaluation order and invalidate
 on authority-changing effects; the destination must survive the replacement RHS.
+
+
+Explicit Copy capture is a source-only choice normalized to Take without retirement
+or cleanup transfer. Repeatable callable admission authenticates Copy proof for
+this value capture; ordinary generated parameters retain their normalized modes.
+Drain captures authenticate positional index, wrapper/value type, Change place
+and nonretiring Copy proof independently of the callback signature.

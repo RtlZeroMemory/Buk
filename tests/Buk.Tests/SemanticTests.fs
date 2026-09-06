@@ -601,6 +601,7 @@ type ResourceConstructionTests() =
     [<InlineData("index")>]
     [<InlineData("immutable")>]
     [<InlineData("take")>]
+    [<InlineData("copy")>]
     member _.``HIR authenticates repeatable initializer captures``(mutation: string) =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -639,8 +640,11 @@ type ResourceConstructionTests() =
                     Kind =
                         HirPass(
                             (if mutation = "index" then index + 1 else index),
-                            (if mutation = "take" then Take else mode),
-                            retires,
+                            (if mutation = "take" || mutation = "copy" then
+                                 Take
+                             else
+                                 mode),
+                            (retires || mutation = "take"),
                             cleanup,
                             value
                         ) }
@@ -661,7 +665,10 @@ type ResourceConstructionTests() =
                             { argument with
                                 Kind =
                                     HirCall(
-                                        (if mutation = "take" then takenTarget else target),
+                                        (if mutation = "take" || mutation = "copy" then
+                                             takenTarget
+                                         else
+                                             target),
                                         effect,
                                         conversion,
                                         List.map capture captures
@@ -690,8 +697,9 @@ type ResourceConstructionTests() =
         Assert.True(changed)
 
         match Hir.verify builtins forged with
-        | Error message -> Assert.Contains("HIR041", message)
-        | Ok _ -> failwith "invalid initializer capture passed HIR"
+        | Ok _ when mutation = "copy" -> ()
+        | Error message when mutation <> "copy" -> Assert.Contains("HIR041", message)
+        | result -> failwithf "unexpected initializer capture admission: %A" result
 
     [<Theory; Trait("Category", "Native")>]
     [<InlineData(false)>]

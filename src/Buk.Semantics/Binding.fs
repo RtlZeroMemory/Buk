@@ -1543,7 +1543,7 @@ module Binding =
                                 Error(diagnostic "SEM010" tree capture.Range $"unknown binding '{capture.Name.Text}'")
                             | true, binding when not (seen.Add capture.Name.Text) ->
                                 Error(diagnostic "SEM011" tree capture.Range "duplicate closure capture")
-                            | true, _ when capture.Mode = Take && repeatable ->
+                            | true, _ when capture.Mode = CaptureTake && repeatable ->
                                 Error(
                                     diagnostic
                                         "SEM227"
@@ -1551,7 +1551,7 @@ module Binding =
                                         capture.Range
                                         $"{owner} repeatable callback cannot take its environment"
                                 )
-                            | true, _ when capture.Mode = Change && not allowedChangeCapture ->
+                            | true, _ when capture.Mode = CaptureChange && not allowedChangeCapture ->
                                 Error(
                                     diagnostic
                                         "SEM227"
@@ -1559,9 +1559,13 @@ module Binding =
                                         capture.Range
                                         $"{owner} func callable cannot change its environment"
                                 )
-                            | true, binding when capture.Mode = Change && not binding.Mutable ->
+                            | true, binding when capture.Mode = CaptureChange && not binding.Mutable ->
                                 Error(
                                     diagnostic "SEM119" tree capture.Range "change capture requires a mutable binding"
+                                )
+                            | true, binding when capture.Mode = CaptureCopy && not (isCopy Set.empty binding.Type) ->
+                                Error(
+                                    diagnostic "SEM227" tree capture.Range "copy capture requires a proven-Copy value"
                                 )
                             | true, binding -> Ok(capture, binding))
 
@@ -1592,18 +1596,25 @@ module Binding =
                             ResizeArray(
                                 captureBindings
                                 |> List.choose (fun (capture, binding) ->
-                                    if capture.Mode = Take then Some binding else None)
+                                    if capture.Mode = CaptureTake then Some binding else None)
                             )
 
                         captureBindings
                         |> List.iteri (fun index (capture, outerBinding) ->
+                            let mode =
+                                match capture.Mode with
+                                | CaptureLook -> Look
+                                | CaptureChange -> Change
+                                | CaptureTake
+                                | CaptureCopy -> Take
+
                             let localId, next = SemanticContext.addLocal context
                             context <- next
 
                             locals[capture.Name.Text] <-
                                 { Id = localId
                                   Type = outerBinding.Type
-                                  Mutable = capture.Mode = Change
+                                  Mutable = capture.Mode = CaptureChange
                                   Available = true
                                   Retirements = 0
                                   NoopEvidence = None
@@ -1613,7 +1624,7 @@ module Binding =
                                 { LocalId = localId
                                   Name = capture.Name.Text
                                   Role = Ordinary
-                                  Mode = capture.Mode
+                                  Mode = mode
                                   Type = outerBinding.Type
                                   Origin = capture.Range }
 
@@ -1621,9 +1632,9 @@ module Binding =
                                 { Kind =
                                     BoundPass(
                                         index,
-                                        capture.Mode,
-                                        capture.Mode = Take,
-                                        (if capture.Mode = Take then
+                                        mode,
+                                        capture.Mode = CaptureTake,
+                                        (if capture.Mode = CaptureTake then
                                              Map.tryFind outerBinding.Id armedUses
                                          else
                                              None),

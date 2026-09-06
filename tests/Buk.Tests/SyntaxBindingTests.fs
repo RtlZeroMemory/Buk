@@ -27,7 +27,7 @@ type SourceSyntaxTests() =
         Assert.Equal(Some [], empty)
         Assert.Equal(Some Change, changed.Head.Mode)
         let pinned, taken = parse "[item] |take value| value"
-        Assert.Equal(Look, (Assert.Single pinned.Value).Mode)
+        Assert.Equal(CaptureLook, (Assert.Single pinned.Value).Mode)
         Assert.Equal(Some Take, taken.Head.Mode)
 
     [<Fact; Trait("Category", "SourceSyntax")>]
@@ -178,6 +178,47 @@ type SourceSyntaxTests() =
             Assert.Contains((Helpers.parse source).Diagnostics, fun diagnostic -> diagnostic.Id = "SYN188")
 
 type ClosureContextTests() =
+    [<Theory; Trait("Category", "Callable")>]
+    [<InlineData("[copy copy]", "copy", true)>]
+    [<InlineData("[copy copy, copy]", "copy", false)>]
+    [<InlineData("[copy copy]", "Set(change copy)", false)>]
+    member _.``Copy capture pins its source choice``(captures: string, body: string, admitted: bool) =
+        let source =
+            $"module Main; func Set(change i32 value): i32 {{ value = 0; return value; }} export func Main(): i32 {{ var copy = 42; let action: func(): i32 = {captures} || {body}; return action(); }}"
+
+        let result = Helpers.parse source |> Binding.bindModule (Helpers.semanticContext ())
+
+        Assert.Equal(admitted, Result.isOk result)
+
+        if admitted then
+            Helpers.codegenReadySource source |> ignore
+
+    [<Fact; Trait("Category", "Callable")>]
+    member _.``Copy capture requires generic proof``() =
+        let source =
+            "module Main; func Snapshot[T](T value): i32 { let action: func(): i32 = [copy value] || 42; return action(); } export func Main(): i32 { return Snapshot(42); }"
+
+        match Helpers.parse source |> Binding.bindModule (Helpers.semanticContext ()) with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM227")
+        | Ok _ -> failwith "unknown generic type acquired Copy authority"
+
+    [<Fact; Trait("Category", "Callable")>]
+    member _.``copy remains an ordinary identifier outside its capture modifier``() =
+        Helpers.codegenReadySource
+            "module Main; export func Main(): i32 { let copy = 42; let action: func(): i32 = [copy] || copy; return action(); }"
+        |> ignore
+
+    [<Fact; Trait("Category", "Callable")>]
+    member _.``Copy capture rejects non Copy ownership``() =
+        let source =
+            "module Main; @move_only struct Token { i32 Value; } export func Main(): i32 { let value = Token { Value: 42 }; let action: func(): i32 = [copy value] || value.Value; return action(); }"
+
+        let result = Helpers.parse source |> Binding.bindModule (Helpers.semanticContext ())
+
+        match result with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM227")
+        | Ok _ -> failwith "non-Copy snapshot was admitted"
+
     [<Theory; Trait("Category", "Callable")>]
     [<InlineData("return 42;")>]
     [<InlineData("fail E.Bad;")>]

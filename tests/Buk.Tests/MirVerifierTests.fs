@@ -759,6 +759,291 @@ type MirTests() =
         | Ok _ -> failwith "CodegenReady unsafe-call authority admitted a target substitution"
 
     [<Fact; Trait("Category", "Callable"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    member _.``Drain Copy capture snapshots and authenticates its nested value``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; @move_only struct Token { i32 Value; } func Consume(i32 seed, take i32 value) [noalloc, no_panic, no_trap] { return; } export func Main(): i32 { let token = Token { Value: 0 }; let seed = 21; var items = SmallList[i32, 1].Create(); items.Drain([copy seed] |value| Consume(seed, take value)); return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let declarations = hir.Bodies |> List.collect _.Statements
+
+        let seed =
+            declarations
+            |> List.pick (function
+                | HirLocalDeclaration(local, _, { Kind = HirInt32Constant 21 }, _) -> Some local
+                | _ -> None)
+
+        let token, tokenType =
+            declarations
+            |> List.pick (function
+                | HirLocalDeclaration(local, _, ({ Kind = HirProduct _ } as value), _) -> Some(local, value.Type)
+                | _ -> None)
+
+        let mutable changed = 0
+
+        let bodies =
+            hir.Bodies
+            |> List.map (fun body ->
+                let statements =
+                    body.Statements
+                    |> List.map (function
+                        | HirExpressionStatement(({ Kind = HirBinary(left,
+                                                                     HirSmallListDrain,
+                                                                     ({ Kind = HirCall(target,
+                                                                                       failure,
+                                                                                       disposition,
+                                                                                       [ capture ]) } as right)) } as value),
+                                                 origin) ->
+                            changed <- changed + 1
+
+                            let capture =
+                                { capture with
+                                    Kind =
+                                        HirPass(
+                                            0,
+                                            Take,
+                                            false,
+                                            None,
+                                            { Kind = HirLocal token
+                                              Type = tokenType
+                                              Origin = capture.Origin }
+                                        ) }
+
+                            let right =
+                                { right with
+                                    Kind = HirCall(target, failure, disposition, [ capture ]) }
+
+                            HirExpressionStatement(
+                                { value with
+                                    Kind = HirBinary(left, HirSmallListDrain, right) },
+                                origin
+                            )
+                        | statement -> statement)
+
+                { body with Statements = statements })
+
+        Assert.Equal(1, changed)
+
+        match Hir.verify builtins { hir with Bodies = bodies } with
+        | Error problem -> Assert.Contains("HIR058", problem)
+        | Ok _ -> failwith "Drain admitted mismatched capture payload"
+
+        changed <- 0
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let result =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun program ->
+                    let functions =
+                        program.Functions
+                        |> List.map (fun body ->
+                            let blocks =
+                                body.Blocks
+                                |> List.map (fun block ->
+                                    let instructions =
+                                        block.Instructions
+                                        |> List.map (function
+                                            | MirEvaluate({ Kind = MirBinary(left,
+                                                                             MirSmallListDrain,
+                                                                             ({ Kind = MirCall(target, [ capture ]) } as right)) } as value) ->
+                                                let captured =
+                                                    match capture.Kind with
+                                                    | MirPass(0, Take, false, None, { Kind = MirLoadLocal local }) ->
+                                                        local
+                                                    | _ -> failwith "Copy capture shape changed"
+
+                                                Assert.NotEqual(seed, captured)
+
+                                                Assert.Contains(
+                                                    block.Instructions,
+                                                    fun instruction ->
+                                                        match instruction with
+                                                        | MirSnapshotLocal(local, _) -> local = captured
+                                                        | _ -> false
+                                                )
+
+                                                changed <- changed + 1
+
+                                                let capture =
+                                                    { capture with
+                                                        Kind =
+                                                            MirPass(
+                                                                0,
+                                                                Take,
+                                                                false,
+                                                                None,
+                                                                { Kind = MirLoadLocal token
+                                                                  Type = tokenType }
+                                                            ) }
+
+                                                let right =
+                                                    { right with
+                                                        Kind = MirCall(target, [ capture ]) }
+
+                                                MirEvaluate
+                                                    { value with
+                                                        Kind = MirBinary(left, MirSmallListDrain, right) }
+                                            | instruction -> instruction)
+
+                                    { block with
+                                        Instructions = instructions })
+
+                            { body with Blocks = blocks })
+
+                    { program with Functions = functions })
+                generic
+
+        Assert.Equal(1, changed)
+
+        match result with
+        | Error problem -> Assert.Contains("MIR073", problem)
+        | Ok _ -> failwith "Drain admitted mismatched capture payload"
+
+    [<Theory; Trait("Category", "Callable"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    [<InlineData("noncopy")>]
+    [<InlineData("retire")>]
+    [<InlineData("cleanup")>]
+    member _.``Copy capture authenticates value proof and construction metadata``(mutation: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; struct Pair { i32 Value; } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export func Main(): i32 { use owner = Resource { Value: 0 }; let value = Pair { Value: 42 }; let action: func(): i32 = [copy value] || value.Value; return action(); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let pair = hir.Types |> List.find (fun value -> value.Name = "Pair") |> _.TypeId
+
+        let cleanup =
+            hir.Bodies
+            |> List.collect _.Statements
+            |> List.pick (function
+                | HirUse(cleanup, _, _, _, _) -> Some cleanup
+                | _ -> None)
+
+        let mutable changed = 0
+
+        let rewriteHir (value: HirExpression) =
+            match value.Kind with
+            | HirClosedThunk(target, captures, result, failure) ->
+                let captures =
+                    captures
+                    |> List.map (fun (field, capture) ->
+                        match capture.Kind with
+                        | HirPass(index, Take, false, None, nested) ->
+                            changed <- changed + 1
+
+                            field,
+                            { capture with
+                                Kind =
+                                    HirPass(
+                                        index,
+                                        Take,
+                                        (mutation = "retire"),
+                                        (if mutation = "cleanup" then Some cleanup else None),
+                                        nested
+                                    ) }
+                        | _ -> failwith "expected normalized Copy capture")
+
+                { value with
+                    Kind = HirClosedThunk(target, captures, result, failure) }
+            | _ -> value
+
+        let forged =
+            { hir with
+                Types =
+                    hir.Types
+                    |> List.map (fun value ->
+                        if mutation = "noncopy" && value.TypeId = pair then
+                            { value with MoveOnlyRoot = true }
+                        else
+                            value)
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        let statements =
+                            body.Statements
+                            |> List.map (function
+                                | HirLocalDeclaration(local, mutable', value, origin) ->
+                                    HirLocalDeclaration(local, mutable', rewriteHir value, origin)
+                                | value -> value)
+
+                        { body with Statements = statements }) }
+
+        Assert.Equal(1, changed)
+        Assert.True(Hir.verify builtins forged |> Result.isError)
+        changed <- 0
+
+        let rewriteMir (value: MirValue) =
+            match value.Kind with
+            | MirClosedThunk(target, captures, result, failure, plan) ->
+                let captures =
+                    captures
+                    |> List.map (fun (field, capture) ->
+                        match capture.Kind with
+                        | MirPass(index, Take, false, None, nested) ->
+                            changed <- changed + 1
+
+                            field,
+                            { capture with
+                                Kind =
+                                    MirPass(
+                                        index,
+                                        Take,
+                                        (mutation = "retire"),
+                                        (if mutation = "cleanup" then Some cleanup else None),
+                                        nested
+                                    ) }
+                        | _ -> failwith "expected normalized Copy capture")
+
+                { value with
+                    Kind = MirClosedThunk(target, captures, result, failure, plan) }
+            | _ -> value
+
+        let result =
+            hir
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun program ->
+                { program with
+                    Types =
+                        program.Types
+                        |> List.map (fun value ->
+                            if mutation = "noncopy" && value.TypeId = pair then
+                                { value with MoveOnlyRoot = true }
+                            else
+                                value)
+                    Functions =
+                        program.Functions
+                        |> List.map (fun body ->
+                            let blocks =
+                                body.Blocks
+                                |> List.map (fun block ->
+                                    let instructions =
+                                        block.Instructions
+                                        |> List.map (function
+                                            | MirStoreLocal(local, value) -> MirStoreLocal(local, rewriteMir value)
+                                            | value -> value)
+
+                                    { block with
+                                        Instructions = instructions })
+
+                            { body with Blocks = blocks }) })
+
+        Assert.Equal(1, changed)
+        Assert.True(Result.isError result)
+
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``callable ownership and closed thunk capture modes are authenticated``() =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context

@@ -5472,7 +5472,8 @@ module internal MirCore =
                                     parameterIndex = index
                                     && fieldType = capture.Type
                                     && passed.Type = capture.Type
-                                    && callableInvocationSatisfies contract.Invocation mode
+                                    && (callableInvocationSatisfies contract.Invocation mode
+                                        || (mode = Take && not retires && isCopy Set.empty capture.Type))
                                     && (mode = Take || not retires)
                                     && (mode <> Change || mutablePlaceOrScopedCallable passed)
                                     ->
@@ -6162,9 +6163,15 @@ module internal MirCore =
                         verify left
                         |> Result.bind (fun () ->
                             captures
-                            |> List.map (fun capture ->
+                            |> List.mapi (fun position capture ->
                                 match capture.Kind with
-                                | MirPass(_, _, false, None, nested) -> verify nested
+                                | MirPass(index, mode, false, None, nested) when
+                                    index = position
+                                    && capture.Type = nested.Type
+                                    && (mode <> Change || mutablePlace nested)
+                                    && (mode <> Take || isCopy Set.empty capture.Type)
+                                    ->
+                                    verify nested
                                 | _ -> Error "MIR073 invalid SmallList.Drain capture")
                             |> List.tryFind Result.isError
                             |> Option.defaultValue (Ok()))
@@ -15356,7 +15363,9 @@ module internal MirCore =
                                             captures
                                             |> List.mapi (fun position capture ->
                                                 match capture.Kind with
-                                                | MirPass(index, (Look | Change), false, None, _) when index = position ->
+                                                | MirPass(index, mode, false, None, _) when
+                                                    index = position && (mode <> Take || isCopy Set.empty capture.Type)
+                                                    ->
                                                     Ok()
                                                 | _ -> Error "MIR037 invalid OwnedArray.Create capture")
                                             |> List.tryFind Result.isError
@@ -17476,6 +17485,13 @@ module internal MirCore =
                   Type = value.Type }
             | _ -> value
 
+        let snapshotCopyCaptures origin block (captures: MirValue list) =
+            captures
+            |> List.map (fun capture ->
+                match capture.Kind with
+                | MirPass(_, Take, false, None, _) -> snapshotValue origin block capture
+                | _ -> capture)
+
         let rec sequenceValue origin (block: BlockDraft) (value: MirValue) =
             let sequence values =
                 let values, block =
@@ -17685,6 +17701,7 @@ module internal MirCore =
                         match initialize.Kind with
                         | HirCall(target, None, None, captures) ->
                             let block, captures = lowerExpressions block captures
+                            let captures = snapshotCopyCaptures initialize.Origin block captures
 
                             block,
                             values
@@ -18823,6 +18840,13 @@ module internal MirCore =
                         block, left
                     else
                         lowerExpression block right
+
+                let right =
+                    match operation, right.Kind with
+                    | HirSmallListDrain, MirCall(target, captures) when not block.Terminator.IsSome ->
+                        { right with
+                            Kind = MirCall(target, snapshotCopyCaptures expression.Origin block captures) }
+                    | _ -> right
 
                 let operation =
                     match operation with

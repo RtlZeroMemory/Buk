@@ -7959,7 +7959,8 @@ module Hir =
                                 parameterIndex = index
                                 && fieldType = capture.Type
                                 && passed.Type = capture.Type
-                                && callableInvocationSatisfies contract.Invocation mode
+                                && (callableInvocationSatisfies contract.Invocation mode
+                                    || (mode = Take && not retires && dispositionCopy Set.empty capture.Type))
                                 && (mode = Take || not retires)
                                 && (mode <> Change || mutablePlaceOrScopedCallable passed)
                                 ->
@@ -8170,8 +8171,9 @@ module Hir =
                                     captures
                                     |> List.mapi (fun position capture ->
                                         match capture.Kind with
-                                        | HirPass(index, (Look | Change as mode), false, None, value) when
-                                            index = position
+                                        | HirPass(index, mode, false, None, value) when
+                                            (mode <> Take || dispositionCopy Set.empty capture.Type)
+                                            && index = position
                                             && capture.Type = value.Type
                                             && (mode <> Change || mutablePlace value)
                                             ->
@@ -9025,9 +9027,15 @@ module Hir =
                         verifyExpression locals left
                         |> Result.bind (fun () ->
                             captures
-                            |> List.map (fun capture ->
+                            |> List.mapi (fun position capture ->
                                 match capture.Kind with
-                                | HirPass(_, _, false, None, value) -> verifyExpression locals value
+                                | HirPass(index, mode, false, None, value) when
+                                    index = position
+                                    && capture.Type = value.Type
+                                    && (mode <> Change || mutablePlace value)
+                                    && (mode <> Take || dispositionCopy Set.empty capture.Type)
+                                    ->
+                                    verifyExpression locals value
                                 | _ -> Error "HIR058 invalid SmallList.Drain capture")
                             |> List.tryFind Result.isError
                             |> Option.defaultValue (Ok()))

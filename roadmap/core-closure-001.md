@@ -84,7 +84,7 @@ claiming that composition. The following slice addresses bounded Take and resour
 cleanup; Copy snapshots, inference explanations and the full freeze matrix remain open.
 
 
-## Principal Take and ownership preservation — current candidate
+## Principal Take and ownership preservation — published `a88784f5`
 
 Omitted lists now infer retiring Take through direct, projected and nested body
 uses. Repeatable invocations, mixed Change/Take demand, pinned exclusions and
@@ -130,10 +130,59 @@ zero skips, in `.buk/test-results/c6b75d5ff7394dd387a92bdf9a4a3dad`, including
 normal/typed-failure exact-root restoration and repeated borrowed case observation.
 That observation check exposed an unconditional owning MIR spill; stable
 observation-only aggregate subjects now retain their original place.
-The last full run passed 1034/1036; its two unresolved-generic classification
-regressions now pass focused checks, but replacement full validation and terminal
-S3 remain required before publication.
+An earlier full run passed 1034/1036; its two unresolved-generic classification
+regressions were repaired and checked. Replacement full validation and terminal
+S3 then completed: 1044 tests, zero skips, 62 HIR / 89 MIR / 30 LLVM
+checks and native exit 42. Three independent reviews and targeted rereviews
+cleared the exact candidate; its matching receipt published
+`a88784f5ad1b0b66187eff6c7a2e32af4687c85e`.
 
 Explicit Copy snapshots, scoped callable composition, inference explanations and
 the remaining closure freeze matrix stay open. Broader Once captured-discharge,
 Runtime, source-free artifact/fresh-process and Linux obligations remain open.
+
+
+## Explicit Copy snapshots — current candidate
+
+`copy` is a contextual capture modifier. `[copy value]` requires proven structural
+Copy and snapshots at construction without retiring or disarming the original.
+`[copy]` still observes a binding named copy; `[copy copy]` snapshots that binding.
+Explicit capture sets stay pinned and inference never chooses Copy to satisfy an
+escape or crossing boundary.
+
+Source capture modes now distinguish Look/Change/Take/Copy. Copy normalizes to the
+existing `Take, false, None` value capture and a Take generated parameter. Ordinary
+Look/Change/Take callable invocations use the existing value environment layout;
+repeatable admission requires Copy proof for nonretiring Take. Generated bodies
+may consume their per-invocation Copy value while the stored snapshot remains.
+No new HIR/MIR capture variant, backend route or public projection encoding exists.
+
+OwnedArray initializer and SmallList Drain captures authenticate index, exact
+wrapper/payload type, Change place, retirement/cleanup and Copy proof. Existing MIR
+snapshot operations materialize Copy captures before repetition, including the
+last capture. Drain's malformed Copy wrapper around a non-Copy nested value
+rejects independently in HIR and MIR.
+
+Focused evidence: six initial native/admission checks passed with zero skips in
+`.buk/test-results/0fcc4103a44942c6b5d3ca1b2e938f99`. The later source/native run
+passed thirteen checks including nested structural snapshots, repeated local Take,
+original-binding availability, OwnedArray element values, Drain seed use and an
+i32 snapshot inside a source-deleted generic capsule; its three new mutation
+fixtures initially had syntax errors (`1b099b8249324563ae1b42e468597e75`). After
+fixture repair, four phase checks passed with zero skips in
+`.buk/test-results/d65be619eb2748e1ac140f3bf8ffbfa6`, covering lost Copy proof,
+retirement, unrelated cleanup, Drain nested-type forgery and a distinct immutable
+snapshot local before repetition. The broader affected run passed 104 tests,
+zero skips, in `.buk/test-results/6d04a6cde5304317b2f2e94ffb422515`.
+The first terminal run passed 1057/1058, zero skips, in
+`.buk/test-results/5f1d7eaa45d945ca903cea972fbfdcc2`. Its existing initializer
+negative had become exactly the newly legal Copy representation. Independent
+review confirmed retaining that form as a positive and changing the Take negative
+to require retirement, preserving all other malformed cases. Replacement terminal
+S3 remains required before publication.
+
+This source-free evidence is same-process Windows and captures i32, not an
+unconstrained generic T snapshot. Unknown generic Copy requests reject. Retained
+Thread crossing, scoped callable composition, inference explanations and the
+remaining freeze matrix still need their own acceptance; existing gates remain.
+Runtime, Once captured-discharge, fresh-process distribution and Linux stay open.
