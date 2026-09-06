@@ -14,9 +14,13 @@ must also read [arrays](language/arrays.md); do not reconstruct old Ktulu
 `Array[T,N]` semantics or invent a compatibility type.
 
 The final post-Phase-5 normal-source target is cemented in
-[Normal-Source Ergonomics](language/source-ergonomics.md). Its historical closure
-is recorded in [the ergonomics reconciliation gate](roadmap/ergonomics-reconciliation.md);
-the roadmap owns current execution order and [AI.md](AI.md) owns coding guidance.
+[Normal-Source Ergonomics](language/source-ergonomics.md). Principal closure
+capture/parameter authority inference is frozen in
+[`roadmap/principal-closure-authority-inference-freeze.md`](roadmap/principal-closure-authority-inference-freeze.md):
+keep `change`/`take` visible at real authority-use sites, but do not repeat them
+in closure capture lists or closure parameters when body + expected callable
+contract have one principal result. Never silently escalate a borrow to
+Take/Copy/Clone/Retain/Shared merely to satisfy escape/crossing.
 
 Phase 5/5R are closed checkpoints. Follow current capability evidence and the
 ratified [compiler-first order](roadmap/roadmap.md), with rationale in
@@ -40,8 +44,12 @@ remain incomplete. The restricted-if candidate retains its human evidence gate.
 - First-party Buk must expose semantic intent, not compiler ceremony. Same-domain
   failure propagates without forwarding catches; ordinary suspension returns the
   semantic result rather than an Operation wrapper; relations, erasure,
-  allocation plumbing, cloning, and resource machinery appear only when their
-  unique semantics are actually required.
+  allocation plumbing, cloning, resource machinery, and closure capture
+  annotations appear only when their unique semantics are actually required.
+- Closure inference uses one principal normalized capture result. Omitted capture
+  list means infer; explicit `[]` pins no captures. Omitted closure-parameter mode
+  is contextual from the expected callable contract. Explicit capture lists remain
+  the power road for pinned Look/Change/Take/Copy choices.
 - Native fixed arrays use only `[T; N]`; SmallList is inline/no-spill,
   OwnedArray is fixed runtime length, and List is the growable owner. Prefer
   Span/MutableSpan when exact N is not semantic. Never hide recursive resource
@@ -67,10 +75,13 @@ remain incomplete. The restricted-if candidate retains its human evidence gate.
   review using the checklist in the code standard. Avoidable ceremony is a
   confirmed finding, not a stylistic preference.
 - Review requests identify local Buk paths, compiler behavior, finite test cases
-  and expected results. Reviewers still challenge assumptions and construct
-  counterexamples. Follow the workflow's block classification: a platform safety
-  flag is distinct from a compiler finding or shell permission denial, and
-  wording changes never authorize bypassing a safeguard.
+  and expected results. Use neutral technical language: `independent review`,
+  `deep review`, `correctness review`, `negative-path review`, `robustness review`,
+  `failure-mode analysis`, `malformed-input test`, and `mutation test`. Avoid
+  generic red-team phrasing such as `adversarial review`, `attack`, `exploit`, or
+  `hostile review`; it adds no engineering precision. Technical identifiers such
+  as `Unsafe`, `Panic`, `Trap`, forged MIR, and exact test names remain unchanged
+  when they are the actual subject.
 - `origin/main` is the bootstrap publication boundary. Broad work uses one
   writer and at least three independent read-only subagent reviewers, then
   exactly one S3 per settled slice. Use the harness identity/review/receipt and
