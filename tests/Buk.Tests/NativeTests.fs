@@ -115,9 +115,12 @@ type NativeTests() =
         File.WriteAllText(libraryManifest, "[package]\nname = \"closuremodel\"\nkind = \"library\"\nroot = \"src\"\n")
 
         let model =
-            "module Closure.Model; export func Set(change i32 value): i32 { value = 42; return value; } export func ApplyChange(func action(change i32): i32): i32 { var value = 0; return action(change value); } export func Through[T](take T value): T { let work: func(take T): T = |item| take item; return work(take value); }"
+            "module Closure.Model; export func Set(change i32 value): i32 { value = 42; return value; } export func ApplyChange(func action(change i32): i32): i32 { var value = 0; return action(change value); } export interface Setter { func Set(change self): i32; } export struct Cell { i32 Value; func Set(change self): i32 { self.Value = 42; return self.Value; } } conform Cell to Setter; export func Mutate[T](change T value): i32 requires T: Setter { var work: func change(): i32 = || value.Set(); return work(); } export func Through[T](take T value): T { let work: func(take T): T = |item| take item; return work(take value); }"
 
-        File.WriteAllText(librarySource, model.Replace("|item|", "|take item|"))
+        File.WriteAllText(
+            librarySource,
+            model.Replace("|item|", "|take item|").Replace("= || value.Set()", "= [change value] || value.Set()")
+        )
 
         let explicitContract =
             Service.semanticExplanation "api" libraryManifest |> Helpers.get
@@ -132,7 +135,7 @@ type NativeTests() =
         Assert.Equal(explicitContract.PublicContractHash, inferredContract.PublicContractHash)
 
         let source =
-            "module Main; import Closure.Model.{Set,ApplyChange,Through}; export func Main(): i32 { let seed = 20; let observe: func(): i32 = || seed; return ApplyChange(|value| Set(change value)) + Through(0) + observe() - 20; }"
+            "module Main; import Closure.Model.{Set,ApplyChange,Through,Mutate,Cell}; export func Main(): i32 { let seed = 20; let observe: func(): i32 = || seed; var state = Cell { Value: 0 }; Mutate(change state); return state.Value + ApplyChange(|value| Set(change value)) + Through(0) + observe() - 62; }"
 
         let appSource = Path.Combine(app, "src", "main.buk")
         File.WriteAllText(appSource, source)
@@ -161,7 +164,7 @@ type NativeTests() =
                 (Encoding.UTF8.GetBytes source)
                 [ StableKey.create "closuremodel" |> Helpers.get,
                   Path.Combine(output, "closuremodel.bki"),
-                  [ "Set"; "ApplyChange"; "Through" ] ]
+                  [ "Set"; "ApplyChange"; "Through"; "Mutate"; "Cell" ] ]
             |> Helpers.get
 
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
@@ -197,9 +200,25 @@ type NativeTests() =
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``contextual Drain and OwnedArray parameters preserve callback behavior``() =
         let source =
-            "module Main; import Std.Kernel.{Option,CapacityError,Rejected}; func Set(change i32 total, take i32 value) [noalloc, no_panic, no_trap] { total = value; return; } func Ignore() { return; } func Run(in: Allocator storage): i32 fails AllocError { let values = OwnedArray[i32].Create(2, |index| 21); var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; var total = 0; items.Drain([change total] |value| Set(change total, take value)); if values.Count() == 2 { return total; } return 0; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+            "module Main; import Std.Kernel.{Option,CapacityError,Rejected}; func Set(change i32 total, take i32 value) [noalloc, no_panic, no_trap] { total = value; return; } func Ignore() { return; } func Run(in: Allocator storage): i32 fails AllocError { let values = OwnedArray[i32].Create(2, |index| 21); var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; var total = 0; items.Drain(|value| Set(change total, take value)); if values.Count() == 2 { return total; } return 0; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
 
         let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "Callable"); Trait("Category", "Native")>]
+    [<InlineData("var state = Outer { Inner: Inner { Value: 0 } }; Apply(|| Set(change state.Inner.Value)); return state.Inner.Value;")>]
+    [<InlineData("var state = 0; let offset = 7; let result = Apply(|| Apply(|| Set(change state) + offset)); if result != 49 { return 0; } return state;")>]
+    [<InlineData("var items = SmallList[i32, 1].Create(); items.Add(7) catch { _ => Ignore(), }; var clear: func change() = || items.Clear(); clear(); if items.Count() == 0 { return 42; } return 0;")>]
+    [<InlineData("let values: [i32; 2] = [20, 42]; let index: usize = 1; let read: func(): i32 = || values[index]; return read();")>]
+    member _.``principal captures preserve nested field and collection backing``(body: string) =
+        let root =
+            Helpers.tempKernelSourcePackage
+                $"module Main; import Std.Kernel.{{Option,CapacityError,Rejected}}; struct Inner {{ i32 Value; }} struct Outer {{ Inner Inner; }} func Set(change i32 value): i32 {{ value = 42; return value; }} func Apply(func change action(): i32): i32 {{ return action(); }} func Ignore() {{ return; }} export func Main(): i32 {{ {body} }}"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -988,7 +1007,7 @@ export func Main(): i32
     member _.``func change callable mutates its environment``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; func Set(change i32 value): i32 { value = 42; return value; } func Apply(func change action(): i32 [no_panic, no_trap]): i32 { return action(); } export func Main(): i32 { var state = 0; var action: no_panic no_trap func change(): i32 = [change state] || Set(change state); return Apply(change action); }"
+                "module Main; func Set(change i32 value): i32 { value = 42; return value; } func Apply(func change action(): i32 [no_panic, no_trap]): i32 { return action(); } export func Main(): i32 { var state = 0; var action: no_panic no_trap func change(): i32 = || Set(change state); Apply(change action); return state; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
@@ -1949,14 +1968,16 @@ export func Main(): i32
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "StdCore")>]
-    member _.``SmallList Drain requires explicit mutable capture``() =
+    member _.``SmallList Drain infers mutable capture and preserves callback safety``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Add(change i32 total, take i32 value) [noalloc, no_panic, no_trap] { total = total + value; return; } func Ignore() { return; } export func Main(): i32 { var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; var total = 0; items.Drain(|take value| Add(change total, take value)); return total; }"
+                "module Main; enum CapacityError { Full } struct Rejected[T,E] { T Value; E Error; } func Add(change i32 total, take i32 value) [noalloc, no_panic, no_trap] { total = value; return; } func Ignore() { return; } export func Main(): i32 { var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; var total = 0; items.Drain(|take value| Add(change total, take value)); return total; }"
 
-        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM015")
-        | result -> failwithf "expected explicit-capture diagnostic, got %A" result
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
         let unsafeRoot =
             Helpers.tempKernelSourcePackage
@@ -3257,7 +3278,7 @@ export func Main(in: Allocator storage): i32
     member _.``OwnedArray Create initializes once in ascending order``() =
         let root =
             Helpers.tempKernelSourcePackage
-                "module Main; union Option[T] { None, Some(T) } func Initialize(change usize next, usize index): i32 { if index != next { return 0; } next = next + 1; return 13; } func Run(in: Allocator storage): i32 fails AllocError { var next: usize = 0; var items = OwnedArray[i32].Create(3, [change next] |index| Initialize(change next, index)); let empty = OwnedArray[i32].Create(0, [change next] |index| Initialize(change next, index)); var total = 0; for item in take items { total = total + item; } if next != 3 { return 0; } return total + 3; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; union Option[T] { None, Some(T) } func Initialize(change usize next, usize index): i32 { if index != next { return 0; } next = next + 1; return 13; } func Run(in: Allocator storage): i32 fails AllocError { var next: usize = 0; var items = OwnedArray[i32].Create(3, |index| Initialize(change next, index)); let empty = OwnedArray[i32].Create(0, |index| Initialize(change next, index)); var total = 0; for item in take items { total = total + item; } if next != 3 { return 0; } return total + 3; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))

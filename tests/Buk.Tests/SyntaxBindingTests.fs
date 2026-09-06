@@ -178,6 +178,125 @@ type SourceSyntaxTests() =
             Assert.Contains((Helpers.parse source).Diagnostics, fun diagnostic -> diagnostic.Id = "SYN188")
 
 type ClosureContextTests() =
+    [<Theory; Trait("Category", "Callable")>]
+    [<InlineData("", true)>]
+    [<InlineData("take ", false)>]
+    member _.``principal Copy passing does not infer an owning capture``(mode: string, admitted: bool) =
+        let source =
+            $"module Main; func Consume(take i32 value): i32 {{ return value; }} export func Main(): i32 {{ let value = 21; let work: func(): i32 = || Consume({mode}value); return work() + value; }}"
+
+        match Helpers.bind source with
+        | Ok program when admitted ->
+            let closure =
+                program.Module.Functions
+                |> List.find (fun value -> value.Name.StartsWith("closure_at_"))
+
+            Assert.Equal(Look, (Assert.Single closure.Parameters).Mode)
+        | Error diagnostics when not admitted -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM015")
+        | result -> failwithf "unexpected Copy capture admission: %A" result
+
+    [<Theory; Trait("Category", "Callable")>]
+    [<InlineData("Set(change state)", "[change state]")>]
+    [<InlineData("Apply(|| Set(change state))", "[change state]")>]
+    [<InlineData("Set(change state) + state", "[change state]")>]
+    member _.``principal Change capture preserves normalized authority``(body: string, pinned: string) =
+        let normalize captures =
+            let source =
+                $"module Main; func Set(change i32 value): i32 {{ value = 42; return value; }} func Apply(func change action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ var state = 0; return Apply({captures} || {body}); }}"
+
+            let context = Helpers.semanticContext ()
+            let builtins = Helpers.builtins context
+
+            let program =
+                Helpers.parse source
+                |> Binding.bindModule context
+                |> Result.bind (EntryPoint.validateExecutable builtins)
+                |> Helpers.get
+
+            let captureModes =
+                program.Module.Functions
+                |> List.filter (fun value -> value.Name.StartsWith("closure_at_"))
+                |> List.map (fun value -> value.Parameters |> List.map _.Mode)
+
+            Assert.All(captureModes, fun modes -> Assert.Equal(Change, Assert.Single modes))
+            Assert.Equal((if body.StartsWith("Apply") then 2 else 1), captureModes.Length)
+
+            if body.StartsWith("Apply") then
+                let outer, innerId, innerCaptures =
+                    program.Module.Functions
+                    |> List.pick (fun value ->
+                        if value.Name.StartsWith("closure_at_") then
+                            match value.Body.Statements with
+                            | [ BoundReturn(_,
+                                            { Kind = BoundCall(_,
+                                                               _,
+                                                               _,
+                                                               [ { Kind = BoundPass(_,
+                                                                                    _,
+                                                                                    _,
+                                                                                    _,
+                                                                                    { Kind = BoundClosedThunk(innerId,
+                                                                                                              captures,
+                                                                                                              _,
+                                                                                                              _) }) } ]) },
+                                            _) ] -> Some(value, innerId, captures)
+                            | _ -> None
+                        else
+                            None)
+
+                match snd (Assert.Single innerCaptures) with
+                | { Kind = BoundPass(_, Change, false, None, { Kind = BoundLocal local }) } ->
+                    Assert.Equal((Assert.Single outer.Parameters).LocalId, local)
+                | value -> failwithf "unexpected nested capture: %A" value
+
+                let inner =
+                    program.Module.Functions |> List.find (fun value -> value.FunctionId = innerId)
+
+                Assert.Equal(Change, (Assert.Single inner.Parameters).Mode)
+
+            let hir = program |> Hir.lower |> Hir.verify builtins |> Helpers.get
+
+            let mir =
+                hir
+                |> Pipeline.lower builtins
+                |> Pipeline.instantiate
+                |> Result.bind Pipeline.specialize
+                |> Result.bind Pipeline.primitive
+                |> Result.bind Pipeline.codegenReady
+                |> Helpers.get
+
+            Hir.dump hir, Pipeline.dump mir
+
+        let explicit = normalize pinned
+        let inferred = normalize ""
+        // Nested explicit capture IDs are allocated before the inner body; inferred IDs follow it.
+        if not (body.StartsWith("Apply")) then
+            Assert.Equal<(string * string)>(explicit, inferred)
+
+    [<Theory; Trait("Category", "Callable")>]
+    [<InlineData("let", "change ", "", "Set(change state)")>]
+    [<InlineData("var", "", "", "Set(change state)")>]
+    [<InlineData("var", "change ", "[state]", "Set(change state)")>]
+    [<InlineData("var", "change ", "[]", "Set(change state)")>]
+    [<InlineData("var", "change ", "[state]", "Apply(|| Set(change state))")>]
+    member _.``principal Change capture preserves authority constraints``
+        (binding: string, mode: string, captures: string, body: string)
+        =
+        let source =
+            $"module Main; func Set(change i32 value): i32 {{ value = 42; return value; }} func Apply(func change action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ {binding} state = 0; var action: func {mode}(): i32 = {captures} || {body}; return action(); }}"
+
+        match Helpers.bind source with
+        | Error diagnostics ->
+            Assert.Contains(
+                diagnostics,
+                fun value ->
+                    value.Id = "SEM119"
+                    || value.Id = "SEM015"
+                    || value.Id = "SEM122"
+                    || value.Id = "SEM227"
+            )
+        | Ok _ -> failwith "invalid capture authority was admitted"
+
     [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("[] || 42")>]
     [<InlineData("[left] || Apply(|| left)")>]

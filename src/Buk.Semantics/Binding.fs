@@ -1685,7 +1685,7 @@ module Binding =
                         locals.Clear()
                         outer |> List.iter locals.Add
 
-                        let inferSharedCaptures body =
+                        let inferCaptures body =
                             let outerById =
                                 outer
                                 |> List.map (fun (name, binding) -> binding.Id, (name, binding))
@@ -1700,6 +1700,12 @@ module Binding =
                                     | true, Change when mode <> Take -> ()
                                     | _ -> modes[local] <- mode
 
+                            let rec changeRoot (expression: BoundExpression) =
+                                match expression.Kind with
+                                | BoundLocal local -> capture local Change
+                                | BoundField(receiver, _) -> changeRoot receiver
+                                | _ -> ()
+
                             let rec visit (expression: BoundExpression) =
                                 let many values = values |> List.iter visit
 
@@ -1708,7 +1714,18 @@ module Binding =
                                 | BoundTransfer(retires, _, { Kind = BoundLocal local }) ->
                                     capture local (if retires then Take else Look)
                                 | BoundPass(_, mode, retires, _, { Kind = BoundLocal local }) ->
-                                    capture local (if retires then Take else mode)
+                                    capture
+                                        local
+                                        (if retires then Take
+                                         else if mode = Change then Change
+                                         else Look)
+                                | BoundPass(_, Change, _, _, value) ->
+                                    changeRoot value
+                                    visit value
+                                | BoundUnary((BoundFixedArrayAsMutableSpan | BoundBoxGetMut | BoundMutableSpanMut | BoundSpanNext | BoundMutableSpanNext | BoundListAsMutableSpan | BoundOwnedArrayAsPointer | BoundListNext | BoundSmallListClear | BoundSmallListAsMutableSpan),
+                                             value) ->
+                                    changeRoot value
+                                    visit value
                                 | BoundTransfer(_, _, value)
                                 | BoundPass(_, _, _, _, value)
                                 | BoundOpaquePack(_, value)
@@ -1727,13 +1744,21 @@ module Binding =
                                     many values
                                 | BoundClosedThunk(_, captures, _, _) -> captures |> List.iter (snd >> visit)
                                 | BoundListReserve(receiver, capacity, _) ->
+                                    changeRoot receiver
                                     visit receiver
                                     visit capacity
                                 | BoundListAdd(_, receiver, value, _, _, _, _)
+                                | BoundBinary(receiver,
+                                              (BoundFixedArrayGetMutChecked | BoundMutableSpanGetMutChecked | BoundSmallListRemove | BoundSmallListDrain | BoundListAddReserved | BoundScopeSpawn _ | BoundStructuredChildStart _),
+                                              value) ->
+                                    changeRoot receiver
+                                    visit receiver
+                                    visit value
                                 | BoundBinary(receiver, _, value) ->
                                     visit receiver
                                     visit value
                                 | BoundSmallListSet(receiver, index, value, _, _, _, _) ->
+                                    changeRoot receiver
                                     visit receiver
                                     visit index
                                     visit value
@@ -1757,7 +1782,13 @@ module Binding =
 
                             visit body
 
-                            match modes |> Seq.tryFind (fun pair -> captures.IsSome || pair.Value <> Look) with
+                            match
+                                modes
+                                |> Seq.tryFind (fun pair ->
+                                    captures.IsSome
+                                    || pair.Value = Take
+                                    || (pair.Value = Change && not allowedChangeCapture))
+                            with
                             | Some pair ->
                                 let name, _ = outerById[pair.Key]
 
@@ -1768,8 +1799,10 @@ module Binding =
                                         closureRange
                                         (if captures.IsSome then
                                              $"binding '{name}' is not in the explicit capture list"
+                                         else if pair.Value = Take then
+                                             $"binding '{name}' requires an explicit take capture"
                                          else
-                                             $"binding '{name}' requires an explicit change capture")
+                                             $"{owner} func callable cannot change its environment")
                                 )
                             | None ->
                                 let replacements = ResizeArray<LocalId * LocalId>()
@@ -1786,7 +1819,7 @@ module Binding =
                                         { LocalId = localId
                                           Name = name
                                           Role = Ordinary
-                                          Mode = Look
+                                          Mode = pair.Value
                                           Type = binding.Type
                                           Origin = closureRange }
 
@@ -1794,7 +1827,7 @@ module Binding =
                                         { Kind =
                                             BoundPass(
                                                 arguments.Count,
-                                                Look,
+                                                pair.Value,
                                                 false,
                                                 None,
                                                 { Kind = BoundLocal binding.Id
@@ -1968,7 +2001,7 @@ module Binding =
                                 Ok(rewrite body)
 
                         body
-                        |> Result.bind inferSharedCaptures
+                        |> Result.bind inferCaptures
                         |> Result.bind (fun body ->
                             if not repeatable then
                                 captureBindings

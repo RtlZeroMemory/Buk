@@ -144,9 +144,11 @@ lanes (62/89/30) and native exit 42 under `semantic-panic-trap`.
 **CORE-EXPLAIN-001** acceptance was published as
 `cb523f8d3aad14ce8924045c3ee4565ab1445540` under that profile, with three clear
 independent reviews, 977 passing tests, zero skips, HIR/MIR/LLVM lanes (62/89/30)
-and native exit 42. **CORE-CLOSURE-001** is now entered: contextual parameters
-and explicit capture-set pinning are its first bounded behavior; principal
-Change/Take capture inference and explicit Copy follow in the same lane.
+and native exit 42. **CORE-CLOSURE-001** contextual parameters and capture-set
+pinning were published as `08b01bc8c17a454174fed154d4465ef92fad4f95`, with
+three independent reviews, 993 tests, zero skips, the same verifier lanes and
+native exit 42. Principal Change capture is the next bounded candidate; Take,
+Copy, scoped callable composition and the remaining freeze matrix stay open.
 The const evaluator and runtime remain unfinished.
 
 | Priority | Lane and publishable boundaries | Prerequisites and acceptance owner |

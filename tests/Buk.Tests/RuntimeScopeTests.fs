@@ -427,17 +427,33 @@ path = "vendor/{objectName}"
         let artifact =
             buildThread
                 "thread-scope-change-capture"
-                "module Main; import Std.Thread.{Thread, ThreadScopeOutcome}; func Set(change i32 value) { value = 41; } func Ignore() { return; } func Consume(take ThreadScopeOutcome[i32] outcome) { use events = outcome.IntoEvents(); return; } func Run(in: Allocator storage): i32 fails AllocError { var value = 0; Consume(take Thread.Scope[i32](1, [change value] |change scope| match scope.Spawn([change value] || Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Ignore(), .Capacity(failure) => Ignore(), }, in: storage)); value = value + 1; return value; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Thread.{Thread, ThreadScopeOutcome}; func Set(change i32 value) { value = 41; } func Ignore() { return; } func Consume(take ThreadScopeOutcome[i32] outcome) { use events = outcome.IntoEvents(); return; } func Run(in: Allocator storage): i32 fails AllocError { var value = 0; Consume(take Thread.Scope[i32](1, |scope| match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Ignore(), .Capacity(failure) => Ignore(), }, in: storage)); value = value + 1; return value; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
+    [<InlineData("", true)>]
+    [<InlineData("[change scope, change value]", true)>]
+    [<InlineData("[scope, change value]", false)>]
+    member _.``nested closure captures the mutable Thread Scope receiver``(captures: string, admitted: bool) =
+        let result =
+            buildThread
+                "thread-scope-captured-receiver"
+                $"module Main; import Std.Thread.{{Thread, ThreadScopeOutcome}}; func Set(change i32 value) {{ value = 41; }} func Ignore() {{ return; }} func Within(func change action() fails i32) fails i32 {{ action(); }} func Consume(take ThreadScopeOutcome[i32] outcome) {{ use events = outcome.IntoEvents(); return; }} func Run(in: Allocator storage): i32 fails AllocError {{ var value = 0; Consume(take Thread.Scope[i32](1, |scope| Within({captures} || match scope.Spawn(|| Set(change value)) {{ .Started => Ignore(), .NotStarted(failure) => Ignore(), .Capacity(failure) => Ignore(), }}), in: storage)); return value + 1; }} export func Main(in: Allocator storage): i32 {{ return Run() catch {{ _ => 0, }}; }}"
+
+        match result with
+        | Ok artifact when admitted -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) when not admitted ->
+            Assert.Contains(diagnostics, fun value -> value.Id = "SEM202")
+        | result -> failwithf "unexpected scoped receiver capture result: %A" result
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "BorrowCore")>]
     member _.``Thread Scope rejects parent mutation while a mutable child is live``() =
         match
             buildThread
                 "thread-scope-overlap"
-                "module Main; import Std.Thread.{Thread, ThreadScope, ThreadScopeOutcome}; func Set(change i32 value) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); return 0; } func Body(change i32 value, change ThreadScope[i32] scope) fails i32 { match scope.Spawn([change value] || Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); } func Run(in: Allocator storage): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Thread.Scope[i32](1, [change value] |change scope| Body(change value, change scope), in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Thread.{Thread, ThreadScope, ThreadScopeOutcome}; func Set(change i32 value) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); return 0; } func Body(change i32 value, change ThreadScope[i32] scope) fails i32 { match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); } func Run(in: Allocator storage): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Thread.Scope[i32](1, |scope| Body(change value, change scope), in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
         with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM297")
@@ -449,7 +465,7 @@ path = "vendor/{objectName}"
         match
             buildThread
                 "thread-scope-overlapping-siblings"
-                "module Main; import Std.Thread.{Thread, ThreadScope, ThreadScopeOutcome}; func Set(change i32 value) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); return 0; } func Body(change i32 value, change ThreadScope[i32] scope) fails i32 { match scope.Spawn([change value] || Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; match scope.Spawn([change value] || Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; } func Run(in: Allocator storage): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Thread.Scope[i32](2, [change value] |change scope| Body(change value, change scope), in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Thread.{Thread, ThreadScope, ThreadScopeOutcome}; func Set(change i32 value) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); return 0; } func Body(change i32 value, change ThreadScope[i32] scope) fails i32 { match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; } func Run(in: Allocator storage): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Thread.Scope[i32](2, |scope| Body(change value, change scope), in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
         with
         | Error(Buk.Compiler.InfrastructureFailure message) -> Assert.Contains("MIR", message)
         | result -> failwithf "expected overlapping scoped siblings rejection, got %A" result
@@ -479,7 +495,7 @@ path = "vendor/{objectName}"
         match
             buildThread
                 "thread-scope-look-conflict"
-                "module Main; import Std.Thread.{Thread, ThreadScope, ThreadScopeOutcome}; func Read(i32 value) { let observed = value; return; } func Set(change i32 value) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); return 0; } func Body(change i32 value, change ThreadScope[i32] scope) fails i32 { match scope.Spawn([value] || Read(value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); } func Run(in: Allocator storage): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Thread.Scope[i32](1, [change value] |change scope| Body(change value, change scope), in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Thread.{Thread, ThreadScope, ThreadScopeOutcome}; func Read(i32 value) { let observed = value; return; } func Set(change i32 value) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take ThreadScopeOutcome[i32] outcome): i32 { use events = outcome.IntoEvents(); return 0; } func Body(change i32 value, change ThreadScope[i32] scope) fails i32 { match scope.Spawn([value] || Read(value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); } func Run(in: Allocator storage): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Thread.Scope[i32](1, |scope| Body(change value, change scope), in: storage)); } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
         with
         | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
