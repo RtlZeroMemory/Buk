@@ -13,17 +13,18 @@ The [roadmap](roadmap.md) owns the reconciled compiler-first execution order.
 No implementation/evidence state advances merely because design is ratified.
 
 The frozen doctrine is: Look/Change/Take and visible call-site `change`/`take`;
-inferred local borrowing normalized at public boundaries into a finite relation
-algebra; relation polymorphism for generic lending without user lifetime
-variables; compiler-owned automatic StorageReclaim distinct from MustDrop and
-explicit graceful finalization; complete fallible-Take disposition; typed
-failure as control and Result as data; compiler-owned cross-frame Panic cleanup
-and fatal no-cleanup Trap; colorless inferred execution with optional published
-ceilings and explicit `await`; one Iterator; `func`/`func change`/`func take`;
-nominal conformance with exact inherent autobinding; visibly distinct named
-static, `opaque I`, and `erased I` boundaries; honest captured storage policy;
-and one authenticated logical `.bki` protocol consumed by compiler, LSP, and
-API diff.
+principal closure capture/parameter authority inferred when one unique solution
+exists, without hidden authority escalation; inferred local borrowing normalized
+at public boundaries into a finite relation algebra; relation polymorphism for
+generic lending without user lifetime variables; compiler-owned automatic
+StorageReclaim distinct from MustDrop and explicit graceful finalization;
+complete fallible-Take disposition; typed failure as control and Result as data;
+compiler-owned cross-frame Panic cleanup and fatal no-cleanup Trap; colorless
+inferred execution with optional published ceilings and explicit `await`; one
+Iterator; `func`/`func change`/`func take`; nominal conformance with exact
+inherent autobinding; visibly distinct named static, `opaque I`, and `erased I`
+boundaries; honest captured storage policy; and one authenticated logical `.bki`
+protocol consumed by compiler, LSP, and API diff.
 
 Native fixed arrays are frozen as the dedicated structural type `[T; N]` with
 compile-time `usize` N, element-list literals `[a, b, c]`, Copy-only repeat
@@ -40,13 +41,12 @@ are owned by [arrays](../language/arrays.md).
 
 ## Post-Phase-5 normal-source amendment
 
-Real Rift dogfood plus a second independent adversarial language review provided
-the implementation/dogfood evidence required by this freeze to refine the
-normal source boundary without reducing language power. The final target is
-owned by [Normal-Source Ergonomics](../language/source-ergonomics.md) and is
-implemented only by the mandatory
-[Phase 5R reconciliation gate](ergonomics-reconciliation.md) after the active
-Phase-5 goal closes.
+Real Rift dogfood plus a second independent language review provided the
+implementation/dogfood evidence required by this freeze to refine the normal
+source boundary without reducing language power. The final target is owned by
+[Normal-Source Ergonomics](../language/source-ergonomics.md) and is implemented
+through the completed Phase-5R reconciliation plus later focused amendments such
+as [Principal Closure Authority Inference](principal-closure-authority-inference-freeze.md).
 
 The design-cemented amendment is:
 
@@ -61,6 +61,13 @@ The design-cemented amendment is:
 - keep all body-bearing borrowing inference and add a very small source
   presentation layer for common bodyless/public relation contracts while exact
   finite relation atoms remain the power road;
+- infer omitted closure capture set/modes and closure-parameter authority when
+  body demand plus the expected callable contract yield one principal result;
+  keep ordinary call-site `change`/`take` visible, and never infer Copy/Take/
+  Clone/Retain/Shared merely to make an escape or crossing legal;
+- keep explicit capture lists as the power road for pinned Look/Change/Take,
+  deliberate ownership transfer, exact capture-set auditing, or explicit Copy
+  snapshot semantics;
 - admit sealed Iterator-specific inference so an exact body-bearing
   `conform X to Iterator;` may derive Item, Error, ItemRelation, and selected
   Next execution only when each has one authenticated principal solution;
@@ -91,11 +98,9 @@ same explicit semantic truth as fully spelled source. No new runtime model,
 allocation, boxing, reflection, exception control, GC, Future wrapper, or
 Iterator universe is introduced.
 
-The active Phase-5 implementation remains valid historical/executable evidence
-until Phase 5R performs the atomic migration. This temporary implementation gap
-is explicit machine truth, not permission for future Phase-6+ APIs to copy the
-old allocator spelling. Phase 6 is dependency-blocked until the reconciliation
-receipt exists.
+The completed Phase-5/5R implementation remains historical executable evidence;
+later focused source amendments must preserve its semantic contracts and update
+first-party source atomically when their implementation lands.
 
 ## Semantic metaprogramming refinement
 
@@ -165,8 +170,8 @@ high-value precision axes:
   glyphs;
 - static provenance continuity through supported raw operations, while lost or
   foreign provenance still requires explicit unsafe/authenticated evidence;
-- demand-driven precision, exact source-free summaries, hostile proof-fact
-  validation, and shortest missing-proof diagnostics.
+- demand-driven precision, exact source-free summaries, malformed/mutation
+  proof-fact validation, and shortest missing-proof diagnostics.
 
 The public boundary relation algebra gains exactly one new stable atom,
 `Disjoint(place, place)`. AccessSummary is a separate callable-contract class.
@@ -195,6 +200,10 @@ The reconciliation specifically rejects:
 - allocator type parameters on ordinary owner identities;
 - lifetime glyphs or runtime borrow counters as the normal model;
 - implicit Clone/Shared/erased dispatch or unsafe ownership bypass;
+- forcing explicit closure capture lists or closure-parameter `change`/`take`
+  when one principal authority solution is already derivable;
+- silently upgrading an inferred closure borrow into Copy/Take/Clone/Retain/
+  Shared to satisfy escape or concurrency;
 - universal `?`, exceptions, universal Result-returning functions, or
   Task/Future coloring;
 - generator/yield before post-inference Iterator dogfood proves a real need;
