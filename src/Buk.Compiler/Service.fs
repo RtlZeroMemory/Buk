@@ -5772,7 +5772,8 @@ module Service =
                        | TypeDeclaration { Kind = CallableTypeContract _ } when
                            required.Contains declaration.DeclarationKey
                            ->
-                           Some(declaration.DeclarationKey, { Size = 16; Alignment = 8 })
+                           let size, alignment = ValueLayout.callable
+                           Some(declaration.DeclarationKey, { Size = size; Alignment = alignment })
                        | _ -> None))
                 @ (bound.Types
                    |> List.choose (fun definition ->

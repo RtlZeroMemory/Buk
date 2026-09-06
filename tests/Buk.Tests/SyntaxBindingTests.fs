@@ -11,6 +11,26 @@ open Xunit
 
 type SourceSyntaxTests() =
     [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``closure syntax preserves omitted and pinned authority``() =
+        let parse closure =
+            let tree = Helpers.parse ($"module Main; func Make(): i32 {{ return {closure}; }}")
+            Assert.Empty(tree.Diagnostics)
+
+            match tree.Functions.Head.Body.Head with
+            | ReturnStatement(Some(ClosureExpression(captures, parameters, _, _)), _) -> captures, parameters
+            | other -> failwithf "expected closure syntax, got %A" other
+
+        let inferred, parameters = parse "|value| value"
+        Assert.True(inferred.IsNone)
+        Assert.True(parameters.Head.Mode.IsNone)
+        let empty, changed = parse "[] |change value| value"
+        Assert.Equal(Some [], empty)
+        Assert.Equal(Some Change, changed.Head.Mode)
+        let pinned, taken = parse "[item] |take value| value"
+        Assert.Equal(Look, (Assert.Single pinned.Value).Mode)
+        Assert.Equal(Some Take, taken.Head.Mode)
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``syntax cancellation propagates without manufacturing diagnostics``() =
         use cancellation = new System.Threading.CancellationTokenSource()
         let source = Helpers.source Helpers.canonical
@@ -156,6 +176,102 @@ type SourceSyntaxTests() =
 
         for source in sources 160 do
             Assert.Contains((Helpers.parse source).Diagnostics, fun diagnostic -> diagnostic.Id = "SYN188")
+
+type ClosureContextTests() =
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("[] || 42")>]
+    [<InlineData("[left] || Apply(|| left)")>]
+    [<InlineData("|| left + right")>]
+    member _.``explicit and inferred closure sets preserve valid captures``(closure: string) =
+        let source =
+            $"module Main; func Apply(func action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ let left = 20; let right = 22; return Apply({closure}); }}"
+
+        let context = Helpers.semanticContext ()
+
+        Helpers.parse source
+        |> Binding.bindModule context
+        |> Result.bind (EntryPoint.validateExecutable (Helpers.builtins context))
+        |> Helpers.get
+        |> Hir.lower
+        |> Hir.verify (Helpers.builtins context)
+        |> Helpers.get
+        |> ignore
+
+    [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "HirVerifier")>]
+    [<InlineData("", "", "value")>]
+    [<InlineData("change ", "change ", "Set(change value)")>]
+    [<InlineData("take ", "take ", "Consume(take value)")>]
+    member _.``contextual closure parameter preserves normalized authority``
+        (mode: string, explicitMode: string, body: string)
+        =
+        let source parameterMode =
+            $"module Main; func Set(change i32 value): i32 {{ value = 42; return value; }} func Consume(take i32 value): i32 {{ return value; }} func Apply(func action({mode}i32): i32): i32 {{ var input = 42; return action({mode}input); }} export func Main(): i32 {{ return Apply(|{parameterMode}value| {body}); }}"
+
+        let normalized text =
+            let context = Helpers.semanticContext ()
+            let builtins = Helpers.builtins context
+
+            let program =
+                Helpers.parse text
+                |> Binding.bindModule context
+                |> Result.bind (EntryPoint.validateExecutable builtins)
+                |> Helpers.get
+
+            let closure =
+                program.Module.Functions
+                |> List.find (fun value -> value.Name.StartsWith("closure_at_"))
+
+            let hir = program |> Hir.lower |> Hir.verify builtins |> Helpers.get
+
+            let expected =
+                if mode = "change " then Change
+                elif mode = "take " then Take
+                else Look
+
+            Assert.Equal(expected, (Assert.Single closure.Parameters).Mode)
+
+            let mir =
+                hir
+                |> Pipeline.lower builtins
+                |> Pipeline.instantiate
+                |> Result.bind Pipeline.specialize
+                |> Result.bind Pipeline.primitive
+                |> Result.bind Pipeline.codegenReady
+                |> Helpers.get
+
+            Hir.dump hir, Pipeline.dump mir
+
+        Assert.Equal<(string * string)>(normalized (source explicitMode), normalized (source ""))
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("[]", "left", "SEM015")>]
+    [<InlineData("[left]", "left + right", "SEM015")>]
+    [<InlineData("[left]", "Apply(|| right)", "SEM015")>]
+    member _.``explicit closure capture sets reject unlisted free variables``
+        (captures: string, body: string, code: string)
+        =
+        let source =
+            $"module Main; func Apply(func action(): i32): i32 {{ return action(); }} export func Main(): i32 {{ let left = 20; let right = 22; return Apply({captures} || {body}); }}"
+
+        match Helpers.bind source with
+        | Error diagnostics ->
+            Assert.Contains(
+                diagnostics,
+                fun value -> value.Id = code && value.Message.Contains("explicit capture list")
+            )
+        | Ok _ -> failwith "an explicit capture set admitted an unlisted free variable"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("", "change ")>]
+    [<InlineData("change ", "take ")>]
+    [<InlineData("take ", "change ")>]
+    member _.``explicit closure parameter authority still constrains the context``(expected: string, actual: string) =
+        let source =
+            $"module Main; func Apply(func action({expected}i32): i32): i32 {{ var value = 42; return action({expected}value); }} export func Main(): i32 {{ return Apply(|{actual}value| value); }}"
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun value -> value.Id = "SEM227")
+        | Ok _ -> failwith "an incompatible explicit closure parameter was admitted"
 
 type PackageTests() =
     [<Fact; Trait("Category", "SourceSyntax")>]

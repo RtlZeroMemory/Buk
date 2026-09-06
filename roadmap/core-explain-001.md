@@ -1,6 +1,10 @@
 # CORE-EXPLAIN-001 implementation checkpoint
 
-## Current acceptance candidate — 2026-09-06
+## Accepted bounded explanation slice — 2026-09-06
+
+Published `cb523f8d3aad14ce8924045c3ee4565ab1445540` through the exact reviewed
+`semantic-panic-trap` receipt: 977 passing tests, zero skips, HIR/MIR/LLVM lanes
+62/89/30 and native exit 42. The pre-publication record below preserves its scope.
 
 Reentered after resource acceptance publication `652be5f9`. The existing single
 explanation owner now appends bounded source-operation records after verified
@@ -34,7 +38,7 @@ initializer-body records, Panic, public/source-free parity, API differences,
 authenticated/stale/range/overlap repairs, traversal exhaustion and recovery,
 pre-cancellation and repair-preflight capacity. Mid-preflight cancellation is
 checked by the explicit propagation branch and shared token, not controlled
-scheduling. Terminal `semantic-panic-trap` S3 and publication remain pending.
+scheduling. Terminal S3 and publication subsequently passed as recorded above.
 
 Source dependencies, erased runtime-dispatch projection, full private execution
 history, filesystem/LSP save, fresh-process distribution and Linux qualification

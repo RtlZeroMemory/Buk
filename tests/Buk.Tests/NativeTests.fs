@@ -13,6 +13,200 @@ open Buk.Semantics
 open Xunit
 
 type NativeTests() =
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Projection")>]
+    member _.``source free callable layout authentication rejects stale two word contracts``() =
+        let model =
+            "module Model; export type Action = func(i32): i32; func Local(): i32 { return 42; }"
+
+        let root = Helpers.tempSourcePackage model
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let bound =
+            Helpers.parse model
+            |> Binding.bindPackageModule "callablemodel" None None None context
+            |> Helpers.get
+
+        let hir =
+            Hir.lower { Module = bound; Main = None }
+            |> Hir.verifyLibrary builtins
+            |> Helpers.get
+
+        let package = StableKey.create "callablemodel" |> Helpers.get
+
+        let projected =
+            Projection.projectModule package ProjectionCohort.current builtins bound hir [] None None
+            |> Helpers.get
+
+        let required =
+            Projection.tryPublicAbiTypeKeys projected.Declarations projected.TypeApplications projected.FixedArrays
+            |> Helpers.get
+            |> Set.toList
+
+        Assert.NotEmpty(required)
+
+        let callable =
+            projected.Declarations
+            |> List.filter (fun value ->
+                match value.Shape with
+                | TypeDeclaration { Kind = CallableTypeContract _ } -> true
+                | _ -> false)
+            |> Assert.Single
+
+        Assert.Equal<StableKey list>([ callable.DeclarationKey ], required)
+        let signer, trust = ProjectionAuthority.createEphemeral ()
+        let host = Target.admittedHost () |> Helpers.get
+
+        let source =
+            "module Main; import Model.{Action}; export func Main(): i32 { let action: Action = |value| value; return action(42); }"
+
+        for size in [ 16; 24 ] do
+            let overlay =
+                Projection.targetOverlay
+                    host.Triple
+                    64
+                    (required |> List.map (fun key -> key, { Size = size; Alignment = 8 }))
+
+            let path = Path.Combine(root, string size + ".bki")
+
+            Projection.emit signer path { projected with Targets = [ overlay ] }
+            |> Helpers.get
+            |> ignore
+
+            let dependency =
+                Service.loadSourceFreeDependency trust package ProjectionCohort.current path
+                |> Helpers.get
+
+            let names =
+                projected.Declarations
+                |> List.filter (fun value -> value.Name = "Action")
+                |> List.map _.DeclarationKey
+
+            Assert.NotEmpty(names)
+
+            match
+                Service.compileSourceFreeConsumer
+                    host
+                    (SourceFileId.create 1)
+                    (Encoding.UTF8.GetBytes source)
+                    names
+                    dependency
+            with
+            | Error(ConsumerVerification problem) when size = 16 ->
+                Assert.Contains("BKI503", problem)
+                Assert.Contains(StableKey.value callable.DeclarationKey, problem)
+            | Ok compiled when size = 24 -> Assert.NotEmpty(compiled.Artifact.ObjectBytes)
+            | other -> failwithf "unexpected callable layout outcome for %d: %A" size other
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``contextual closure parameters execute through source free generic capsules``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-closure-context-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "library")
+        let app = Path.Combine(root, "app")
+
+        for path in [ library; app ] do
+            Directory.CreateDirectory(Path.Combine(path, "src")) |> ignore
+
+        let librarySource = Path.Combine(library, "src", "model.buk")
+        let libraryManifest = Path.Combine(library, "buk.toml")
+        File.WriteAllText(libraryManifest, "[package]\nname = \"closuremodel\"\nkind = \"library\"\nroot = \"src\"\n")
+
+        let model =
+            "module Closure.Model; export func Set(change i32 value): i32 { value = 42; return value; } export func ApplyChange(func action(change i32): i32): i32 { var value = 0; return action(change value); } export func Through[T](take T value): T { let work: func(take T): T = |item| take item; return work(take value); }"
+
+        File.WriteAllText(librarySource, model.Replace("|item|", "|take item|"))
+
+        let explicitContract =
+            Service.semanticExplanation "api" libraryManifest |> Helpers.get
+
+        Assert.True(explicitContract.Diagnostics.IsEmpty, Service.renderSemanticExplanation false explicitContract)
+        File.WriteAllText(librarySource, model)
+
+        let inferredContract =
+            Service.semanticExplanation "api" libraryManifest |> Helpers.get
+
+        Assert.True(inferredContract.Diagnostics.IsEmpty, Service.renderSemanticExplanation false inferredContract)
+        Assert.Equal(explicitContract.PublicContractHash, inferredContract.PublicContractHash)
+
+        let source =
+            "module Main; import Closure.Model.{Set,ApplyChange,Through}; export func Main(): i32 { let seed = 20; let observe: func(): i32 = || seed; return ApplyChange(|value| Set(change value)) + Through(0) + observe() - 20; }"
+
+        let appSource = Path.Combine(app, "src", "main.buk")
+        File.WriteAllText(appSource, source)
+        let manifest = Path.Combine(app, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"closureconsumer\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nmodel = { path = \"../library\" }\n"
+        )
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        for path in [ librarySource; appSource ] do
+            Assert.StartsWith(Path.GetFullPath(root) + string Path.DirectorySeparatorChar, Path.GetFullPath path)
+            File.Delete path
+            Assert.False(File.Exists path)
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                host
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes source)
+                [ StableKey.create "closuremodel" |> Helpers.get,
+                  Path.Combine(output, "closuremodel.bki"),
+                  [ "Set"; "ApplyChange"; "Through" ] ]
+            |> Helpers.get
+
+        let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+        let objectPath = Path.Combine(output, "consumer-free" + extension)
+        File.WriteAllBytes(objectPath, compiled.Artifact.ObjectBytes)
+        let executable = Path.Combine(output, "consumer-free.exe")
+
+        let plan =
+            LinkPlan.createMany
+                host
+                (Helpers.nativeLinker ())
+                [ objectPath; Path.Combine(output, "closuremodel" + extension) ]
+                executable
+                false
+            |> LinkPlan.verify
+            |> Helpers.get
+            |> LinkPlan.value
+
+        let start =
+            ProcessStartInfo(
+                plan.LinkerPath,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        plan.Arguments |> List.iter start.ArgumentList.Add
+        use link = Process.Start start
+        link.WaitForExit()
+        Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
+        Assert.Equal(42, Helpers.run executable)
+
+    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``contextual Drain and OwnedArray parameters preserve callback behavior``() =
+        let source =
+            "module Main; import Std.Kernel.{Option,CapacityError,Rejected}; func Set(change i32 total, take i32 value) [noalloc, no_panic, no_trap] { total = value; return; } func Ignore() { return; } func Run(in: Allocator storage): i32 fails AllocError { let values = OwnedArray[i32].Create(2, |index| 21); var items = SmallList[i32, 1].Create(); items.Add(42) catch { _ => Ignore(), }; var total = 0; items.Drain([change total] |value| Set(change total, take value)); if values.Count() == 2 { return total; } return 0; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``package creates a deterministic runnable executable archive``() =
         let root = Helpers.tempPackage 42

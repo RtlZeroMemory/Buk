@@ -163,28 +163,28 @@ module Abi =
                     | MirCFunctionPointer _ -> true
                     | _ -> false
                 then
-                    let representation, size =
+                    let representation, (size, alignment) =
                         match definition.Kind with
-                        | MirBox _ -> PlannedBoxOwner, 24
+                        | MirBox _ -> PlannedBoxOwner, (24, 8)
                         | MirList _
-                        | MirOwnedArray _ -> PlannedListOwner, 56
+                        | MirOwnedArray _ -> PlannedListOwner, (56, 8)
                         | MirShared payload
-                        | MirWeak payload -> PlannedAddress payload, 8
-                        | MirErasedInterface _ -> PlannedErasedInterface, 16
-                        | MirCallable _ -> PlannedCallable, 24
+                        | MirWeak payload -> PlannedAddress payload, (8, 8)
+                        | MirErasedInterface _ -> PlannedErasedInterface, (16, 8)
+                        | MirCallable _ -> PlannedCallable, ValueLayout.callable
                         | MirView payload
-                        | MirMutView payload -> PlannedAddress payload, 8
+                        | MirMutView payload -> PlannedAddress payload, (8, 8)
                         | MirSpan payload
-                        | MirMutableSpan payload -> PlannedAddressCount payload, 16
-                        | MirRawPointer(_, payload) -> PlannedAddress payload, 8
-                        | MirCFunctionPointer _ -> PlannedAddress builtins.CVoid, 8
-                        | _ -> PlannedAggregate, 0
+                        | MirMutableSpan payload -> PlannedAddressCount payload, (16, 8)
+                        | MirRawPointer(_, payload) -> PlannedAddress payload, (8, 8)
+                        | MirCFunctionPointer _ -> PlannedAddress builtins.CVoid, (8, 8)
+                        | _ -> PlannedAggregate, (0, 8)
 
                     let layout =
                         { TypeId = definition.TypeId
                           Representation = representation
                           Size = size
-                          Alignment = 8
+                          Alignment = alignment
                           TagElementIndex = None
                           TagOffset = None
                           Fields = []

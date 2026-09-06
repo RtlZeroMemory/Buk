@@ -213,7 +213,7 @@ and ClosureCaptureSyntax =
       Range: TextRange }
 
 and ClosureParameterSyntax =
-    { Mode: PassingMode
+    { Mode: PassingMode option
       Name: Token
       Range: TextRange }
 
@@ -244,7 +244,7 @@ and ExpressionSyntax =
     | FixedArrayRepeatExpression of ExpressionSyntax * ExpressionSyntax * TextRange
     | MatchExpression of ExpressionSyntax * MatchArmSyntax list * TextRange
     | IsExpression of ExpressionSyntax * PatternSyntax * TextRange
-    | ClosureExpression of ClosureCaptureSyntax list * ClosureParameterSyntax list * ExpressionSyntax * TextRange
+    | ClosureExpression of ClosureCaptureSyntax list option * ClosureParameterSyntax list * ExpressionSyntax * TextRange
     | InvalidExpression of TextRange
 
 type BindingKind =
@@ -1624,12 +1624,12 @@ module Parser =
                     let mode =
                         if at ChangeKeyword then
                             advance () |> ignore
-                            Change
+                            Some Change
                         elif at TakeKeyword then
                             advance () |> ignore
-                            Take
+                            Some Take
                         else
-                            Look
+                            None
 
                     expect "SYN175" Identifier "expected closure parameter"
                     |> Option.iter (fun name ->
@@ -1746,7 +1746,7 @@ module Parser =
                             advance () |> ignore
 
                     expect "SYN178" RightBracket "expected ']' after closure captures" |> ignore
-                    parseClosure (captures |> Seq.toList) start
+                    parseClosure (Some(captures |> Seq.toList)) start
                 elif at RightBracket then
                     advance () |> ignore
                     FixedArrayExpression([], rangeFrom start)
@@ -1773,7 +1773,7 @@ module Parser =
 
                         expect "SYN081" RightBracket "expected ']' after fixed-array literal" |> ignore
                         FixedArrayExpression(values |> Seq.toList, rangeFrom start)
-            | Pipe -> parseClosure [] token.Range.Start
+            | Pipe -> parseClosure None token.Range.Start
             | _ ->
                 diagnostics.Add(
                     { Id = "SYN019"

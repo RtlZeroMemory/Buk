@@ -70,6 +70,12 @@ opaque-static hidden layout tokens, and StorageReclaim plans. None implies heap
 allocation. A statically known provider may erase indirect dispatch, but a
 runtime provider address or Arena identity never becomes a specialization key.
 
+On admitted targets, callable values occupy three pointer words (24 bytes,
+alignment 8). `ValueLayout.callable` supplies both concrete ABI planning and the
+target-overlay fallback for callable contracts present only in generic capsules.
+Consumer layout authentication still rejects a mismatched concrete overlay;
+a C function pointer remains a separate one-word representation.
+
 AbiPlan records parameter/return lowering, ownership transfer at call entry,
 typed success/failure/Panic exits, per-edge Take disposition, aggregate passing, cleanup responsibility,
 foreign unwind, calling convention, and verified attributes. Typed failure

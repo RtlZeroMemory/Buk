@@ -1511,7 +1511,7 @@ module Binding =
                     if closureParameters.Length = expectedParameters.Length then
                         List.zip closureParameters expectedParameters
                         |> List.map (fun (closureParameter, (closureMode, parameterMode, parameterType)) ->
-                            if closureParameter.Mode = closureMode then
+                            if closureParameter.Mode |> Option.forall ((=) closureMode) then
                                 Some(closureParameter, parameterMode, parameterType)
                             else
                                 None)
@@ -1536,6 +1536,7 @@ module Binding =
 
                     let captureBindings =
                         captures
+                        |> Option.defaultValue []
                         |> List.map (fun capture ->
                             match locals.TryGetValue capture.Name.Text with
                             | false, _ ->
@@ -1756,7 +1757,7 @@ module Binding =
 
                             visit body
 
-                            match modes |> Seq.tryFind (fun pair -> pair.Value <> Look) with
+                            match modes |> Seq.tryFind (fun pair -> captures.IsSome || pair.Value <> Look) with
                             | Some pair ->
                                 let name, _ = outerById[pair.Key]
 
@@ -1765,7 +1766,10 @@ module Binding =
                                         "SEM015"
                                         tree
                                         closureRange
-                                        $"binding '{name}' requires an explicit change capture"
+                                        (if captures.IsSome then
+                                             $"binding '{name}' is not in the explicit capture list"
+                                         else
+                                             $"binding '{name}' requires an explicit change capture")
                                 )
                             | None ->
                                 let replacements = ResizeArray<LocalId * LocalId>()

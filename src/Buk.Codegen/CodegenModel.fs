@@ -10,6 +10,9 @@ open Buk.Semantics
 
 [<RequireQualifiedAccess>]
 module ValueLayout =
+    // Admitted targets use three pointer words: invoke, environment, cleanup.
+    let callable = 24, 8
+
     let tryBuiltin target (builtins: BuiltinTypes) typeId =
         let fixedLayout =
             if typeId = builtins.I32 || typeId = builtins.U32 || typeId = builtins.AllocError then

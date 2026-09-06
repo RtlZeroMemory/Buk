@@ -141,8 +141,12 @@ independent reviews and foundation S3. **CORE-RESOURCE-002** acceptance was
 published as `652be5f9aa2dc1a03f74a143646eb7b5ac7d182a` with three clear
 independent inherited-code reviews, 972 passing tests, zero skips, HIR/MIR/LLVM
 lanes (62/89/30) and native exit 42 under `semantic-panic-trap`.
-**CORE-EXPLAIN-001** acceptance is now entered under that profile; the closure
-lane follows it.
+**CORE-EXPLAIN-001** acceptance was published as
+`cb523f8d3aad14ce8924045c3ee4565ab1445540` under that profile, with three clear
+independent reviews, 977 passing tests, zero skips, HIR/MIR/LLVM lanes (62/89/30)
+and native exit 42. **CORE-CLOSURE-001** is now entered: contextual parameters
+and explicit capture-set pinning are its first bounded behavior; principal
+Change/Take capture inference and explicit Copy follow in the same lane.
 The const evaluator and runtime remain unfinished.
 
 | Priority | Lane and publishable boundaries | Prerequisites and acceptance owner |
@@ -247,6 +251,9 @@ reviewed collision/publication/retry behavior. The subsequent foundation S3 and
 verified publication are recorded above; this supplies no compiler capability evidence.
 
 ### Principal closure lane
+
+The [bounded slice inventory](core-closure-001.md) records current implementation
+and evidence separately from the full freeze acceptance matrix.
 
 The [freeze](principal-closure-authority-inference-freeze.md) owns semantics;
 `Syntax.fs`, `Binding.fs` and existing HIR/MIR/projection/explanation owners own
