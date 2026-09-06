@@ -86,8 +86,8 @@ unfinished concurrency truth survive the compiler prerequisite work.
 
 If resuming after failed push, preserve the exact receipt-created commit and
 retry `publish` before new edits. If main moved, use the current reviewed sync
-route and re-establish review/validation against the new base. The clean-sync
-improvement is scheduled; do not assume it exists before implementation. Never
+route and re-establish review/validation against the new base. Clean checkouts
+use the workflow's no-review sync route; dirty candidates retain reviewed sync. Never
 reset, autostash, overwrite unrelated work or use raw Git to bypass a harness
 refusal. Read-only inspection may use ordinary file tools; repository operations
 use `pwsh ./tools/buk.ps1 ...`.

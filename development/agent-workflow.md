@@ -178,13 +178,14 @@ behalf or handwrite successful test/receipt claims. This is auditable attestatio
 not proof that an agent cannot lie.
 
 If origin/main advanced, publication stops before making a commit. Inspect the
-live tip and ancestry with `pwsh ./tools/buk.ps1 identity -Check`. For a reviewed
-local candidate on exact `main`, use `pwsh ./tools/buk.ps1 sync -ReviewReport
+live tip and ancestry with `pwsh ./tools/buk.ps1 identity -Check`. A clean checkout
+on exact `main` uses `pwsh ./tools/buk.ps1 sync` without a candidate review.
+Staged, unstaged or nonignored untracked work requires `pwsh ./tools/buk.ps1 sync -ReviewReport
 .buk/reviews/<slice>/review.json` with a current `foundation` review attestation.
-This recovery route retains the existing nonempty changed-tree review law; it
-does not support a clean-checkout sync. It permits only fast-forward ancestry,
-rejects unfinished Git operations and conflicting tracked/untracked/ignored
-files, and never resets, forces or autostashes. A divergent checkout remains
+The candidate route retains the nonempty changed-tree review law; clean transport
+does not authorize publication. Both routes permit only fast-forward ancestry,
+reject unfinished Git operations and conflicting tracked/untracked/ignored
+files, and never reset, force or autostash. A divergent checkout remains
 blocked for explicit reconciliation. After advancement, review the reconciled
 tree and validate it against the new base; the old identity authorizes no
 publication. An already-current tip reports `CURRENT` without changing HEAD.

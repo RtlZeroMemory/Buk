@@ -11,9 +11,9 @@
   "designFreeze": "complete",
   "currentPhase": 8,
   "currentLane": "advanced-power",
-  "activeGoal": "CORE-BASELINE-001",
-  "rootProfile": "semantic-panic-trap",
-  "nextGoal": "HARN-SYNC-001",
+  "activeGoal": "HARN-SYNC-001",
+  "rootProfile": "foundation",
+  "nextGoal": "CORE-RESOURCE-002",
   "blockers": [
     "principal closure authority inference is design-frozen but not yet production-implemented: parser omission must remain distinguishable from explicit capture/parameter authority and binding must generalize its existing free-variable demand walk before Beacon or other structured-concurrency dogfood is considered settled",
     "CORE-RESOURCE-002 full correctness review remains unavailable after platform notices; maintainer waived that publication prerequisite, not full capability acceptance; focused checks and architecture/product reviews do not constitute correctness clearance",

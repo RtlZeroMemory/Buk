@@ -278,9 +278,13 @@ function Assert-ReviewFiles($Evidence) {
 }
 
 function Invoke-ReviewedSync([string] $ReviewPath) {
-    if (-not $ReviewPath) { throw 'sync requires -ReviewReport <settled review JSON> for the local candidate' }
     $identity = Get-HarnessIdentity
-    $review = Read-ReviewEvidence $ReviewPath 'foundation' $identity
+    $dirty = [bool](Invoke-HarnessGit @('status', '--porcelain=v1', '-z', '--untracked-files=all'))
+    $review = $null
+    if ($dirty) {
+        if (-not $ReviewPath) { throw 'sync requires -ReviewReport <settled review JSON> for the local candidate' }
+        $review = Read-ReviewEvidence $ReviewPath 'foundation' $identity
+    }
     if ((Invoke-HarnessGit @('branch', '--show-current')).Trim() -cne 'main') { throw 'sync requires local main' }
     foreach ($state in @('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer')) {
         $path = (Invoke-HarnessGit @('rev-parse', '--path-format=absolute', '--git-path', $state)).Trim()
@@ -293,7 +297,8 @@ function Invoke-ReviewedSync([string] $ReviewPath) {
     $remote = (Invoke-HarnessGit @('rev-parse', 'FETCH_HEAD')).Trim()
     if ((Invoke-HarnessGit @('merge-base', $identity.baseIdentity, $remote)).Trim() -ne $identity.baseIdentity) { throw 'sync requires fast-forward ancestry; preserve divergent work for explicit reconciliation' }
     Assert-SameIdentity $identity (Get-HarnessIdentity)
-    Assert-ReviewFiles $review
+    if ($dirty) { Assert-ReviewFiles $review }
+    elseif (Invoke-HarnessGit @('status', '--porcelain=v1', '-z', '--untracked-files=all')) { throw 'clean sync checkout changed during fetch' }
     if ($remote -eq $identity.baseIdentity) { Write-Host "CURRENT $remote"; return }
     $null = Invoke-HarnessGit @('merge', '--ff-only', '--no-autostash', '--no-overwrite-ignore', $remote)
     if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ne $remote) { throw 'sync did not reach fetched main' }
@@ -382,6 +387,73 @@ function Test-HarnessState {
         $null = Invoke-HarnessGit @('init', '--bare', $remoteRoot)
         $null = Invoke-HarnessGit @('remote', 'add', 'origin', $remoteRoot)
         $null = Invoke-HarnessGit @('push', 'origin', 'HEAD:refs/heads/main')
+
+        $cleanIdentity = Get-HarnessIdentity
+        Invoke-ReviewedSync ''
+        Assert-SameIdentity $cleanIdentity (Get-HarnessIdentity)
+        $seedPath = Join-Path $temporaryRoot 'seed.txt'
+        [IO.File]::WriteAllText($seedPath, 'unstaged')
+        Assert-HarnessRejects 'unreviewed unstaged sync' 'sync requires -ReviewReport' { Invoke-ReviewedSync '' }
+        $null = Invoke-HarnessGit @('add', 'seed.txt')
+        Assert-HarnessRejects 'unreviewed staged sync' 'sync requires -ReviewReport' { Invoke-ReviewedSync '' }
+        [IO.File]::WriteAllText($seedPath, 'seed')
+        Assert-HarnessRejects 'staged work canceled in worktree' 'sync requires -ReviewReport' { Invoke-ReviewedSync '' }
+        $null = Invoke-HarnessGit @('add', 'seed.txt')
+        $untrackedPath = Join-Path $temporaryRoot 'untracked.txt'
+        [IO.File]::WriteAllText($untrackedPath, 'preserve')
+        Assert-HarnessRejects 'unreviewed untracked sync' 'sync requires -ReviewReport' { Invoke-ReviewedSync '' }
+        if ([IO.File]::ReadAllText($untrackedPath) -ne 'preserve') { throw 'sync altered untracked work' }
+        Remove-Item -LiteralPath $untrackedPath
+        foreach ($operation in @('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer')) {
+            $operationPath = Join-Path $temporaryRoot ".git/$operation"
+            [IO.File]::WriteAllText($operationPath, $cleanIdentity.baseIdentity)
+            Assert-HarnessRejects "clean sync unfinished $operation" "unfinished Git operation: $operation" { Invoke-ReviewedSync '' }
+            Remove-Item -LiteralPath $operationPath
+        }
+        $null = Invoke-HarnessGit @('checkout', '--detach', 'HEAD')
+        Assert-HarnessRejects 'clean detached sync' 'sync requires local main' { Invoke-ReviewedSync '' }
+        $null = Invoke-HarnessGit @('checkout', 'main')
+        $null = Invoke-HarnessGit @('checkout', '-b', 'other')
+        Assert-HarnessRejects 'clean other branch sync' 'sync requires local main' { Invoke-ReviewedSync '' }
+        $null = Invoke-HarnessGit @('checkout', 'main')
+        $null = Invoke-HarnessGit @('config', 'remote.origin.pushurl', ($remoteRoot + '-other'))
+        Assert-HarnessRejects 'clean sync distinct destinations' 'one identical origin' { Invoke-ReviewedSync '' }
+        $null = Invoke-HarnessGit @('config', '--unset', 'remote.origin.pushurl')
+        $ahead = (Invoke-HarnessGit @('commit-tree', $cleanIdentity.treeIdentity, '-p', 'HEAD', '-m', 'Ahead fixture')).Trim()
+        $null = Invoke-HarnessGit @('update-ref', 'refs/heads/main', $ahead)
+        Assert-HarnessRejects 'clean sync local ahead' 'fast-forward ancestry' { Invoke-ReviewedSync '' }
+        $null = Invoke-HarnessGit @('update-ref', 'refs/heads/main', $cleanIdentity.baseIdentity)
+        $unrelated = (Invoke-HarnessGit @('commit-tree', $cleanIdentity.treeIdentity, '-m', 'Unrelated fixture')).Trim()
+        $null = Invoke-HarnessGit @('update-ref', 'refs/heads/main', $unrelated)
+        Assert-HarnessRejects 'clean sync unrelated history' 'git merge-base failed' { Invoke-ReviewedSync '' }
+        $null = Invoke-HarnessGit @('update-ref', 'refs/heads/main', $cleanIdentity.baseIdentity)
+
+        $cleanOutput = Join-Path $temporaryRoot '.buk/clean-output.txt'
+        [IO.File]::WriteAllText($cleanOutput, 'preserve ignored output')
+        $cleanBlob = (Invoke-HarnessGit @('hash-object', '-w', $cleanOutput)).Trim()
+        $cleanIndex = Join-Path $temporaryRoot '.buk/clean-index'
+        $null = Invoke-HarnessGit @('read-tree', 'HEAD') $cleanIndex
+        foreach ($name in @('clean-remote.txt', '.buk/clean-collision.txt')) {
+            $null = Invoke-HarnessGit @('update-index', '--add', '--cacheinfo', "100644,$cleanBlob,$name") $cleanIndex
+        }
+        $cleanTree = (Invoke-HarnessGit @('write-tree') $cleanIndex).Trim()
+        $cleanRemote = (Invoke-HarnessGit @('commit-tree', $cleanTree, '-p', 'HEAD', '-m', 'Clean advancement fixture')).Trim()
+        $null = Invoke-HarnessGit @('push', 'origin', "${cleanRemote}:refs/heads/main")
+        $null = Invoke-HarnessGit @('update-ref', 'refs/heads/main', $ahead)
+        Assert-HarnessRejects 'clean sync diverged history' 'fast-forward ancestry' { Invoke-ReviewedSync '' }
+        if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ne $ahead) { throw 'sync altered divergent main' }
+        $null = Invoke-HarnessGit @('update-ref', 'refs/heads/main', $cleanIdentity.baseIdentity)
+        $collisionPath = Join-Path $temporaryRoot '.buk/clean-collision.txt'
+        [IO.File]::WriteAllText($collisionPath, 'local ignored work')
+        Assert-HarnessRejects 'clean sync ignored collision' 'overwritten' { Invoke-ReviewedSync '' }
+        Assert-SameIdentity $cleanIdentity (Get-HarnessIdentity)
+        if ([IO.File]::ReadAllText($collisionPath) -ne 'local ignored work') { throw 'clean sync altered ignored collision' }
+        Remove-Item -LiteralPath $collisionPath
+        Invoke-ReviewedSync ''
+        if ((Invoke-HarnessGit @('rev-parse', 'HEAD')).Trim() -ne $cleanRemote -or
+            [IO.File]::ReadAllText((Join-Path $temporaryRoot 'clean-remote.txt')) -ne 'preserve ignored output' -or
+            [IO.File]::ReadAllText($cleanOutput) -ne 'preserve ignored output' -or
+            (Invoke-HarnessGit @('status', '--porcelain=v1', '-z', '--untracked-files=all'))) { throw 'clean fast-forward changed local output or failed to advance cleanly' }
 
         $unicodePath = 'данные with spaces.txt'
         [IO.File]::WriteAllText((Join-Path $temporaryRoot $unicodePath), 'first')

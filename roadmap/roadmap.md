@@ -132,14 +132,16 @@ qualification or Linux evidence. Explicit Discharge policy remains required.
 `CORE-RESOURCE-002`, `CORE-EXPLAIN-001` and `CORE-QUERY-001` were delivered together
 in `c16057a`, under the exception described above. Their inventories retain
 implemented behavior, focused evidence and remaining acceptance; they are not
-three still-unpublished candidates. **CORE-BASELINE-001** is the entered checkpoint
-under `semantic-panic-trap`; its repaired candidate passed S1 with 962 tests,
-zero failures and zero skips. Terminal S3 and publication remain pending.
+three still-unpublished candidates. **CORE-BASELINE-001** was published as
+`b7a07098bcbceae9f5f24a96c64c455b7a9b3e0f` under `semantic-panic-trap`,
+with three clear independent reviews, 962 passing tests, zero skips,
+57 HIR / 89 MIR / 30 LLVM checks and native exit 42. **HARN-SYNC-001** is
+now entered under `foundation`; CORE-RESOURCE-002 acceptance follows it.
 The const evaluator and runtime remain unfinished.
 
 | Priority | Lane and publishable boundaries | Prerequisites and acceptance owner |
 | --- | --- | --- |
-| 0 | **CORE-BASELINE-001:** restore the failing compiler baseline | Resolve the three reproduced cases at their actual owners; preserve verifier and positive/negative coverage. Independent review and `semantic-panic-trap` S3. Details below. |
+| 0 | **CORE-BASELINE-001:** completed baseline repair | Published `b7a07098` with independent review and `semantic-panic-trap` S3. Details below. |
 | 1 | **HARN-SYNC-001:** safe clean-checkout fast-forward | Current nonempty-candidate sync gap; one narrow change to existing harness and workflow, tested with local repository fixtures. May precede 0 only if synchronization actually prevents its start. |
 | 2 | Remaining **CORE-RESOURCE-002** and **CORE-EXPLAIN-001** acceptance, separately | Reuse delivered code; finish reachable resource/disposition and explanation/repair obligations in their inventories. Review inherited paths as well as fixes. Baseline success alone does not close either inventory. |
 | 3 | **CORE-CLOSURE-001** lane: contextual parameters/explicit-list semantics, principal capture authority, explicit Copy and normalization/explanations | Ratified closure freeze; ordinary native callbacks supply acceptance. Complete relevant resource and projected-callable contracts. Each bounded behavior crosses source, semantics, IR, native and source-free boundaries. |
@@ -183,7 +185,8 @@ multiplication/request limits, nested catch/attempt and hostile HIR, exact nativ
 success/failure cleanup traces and a diverging match guard. These repairs do not
 close CORE-RESOURCE-002 or CORE-EXPLAIN-001 acceptance, closure inference,
 source-free distribution, runtime or Linux obligations. No terminal S3 receipt
-or publication is claimed by this pre-publication record.
+or publication was claimed by that pre-publication record. The subsequent S3
+and verified publication are recorded above.
 
 CORE-BASELINE-001 owns the three current regression boundaries in
 `tests/Buk.Tests/BackendTests.fs`, `SemanticTests.fs` and `NativeTests.fs`, through
@@ -216,6 +219,14 @@ identity checks. Local fixtures must prove current-tip no-op, clean advancement,
 divergence rejection, state/collision rejection and dirty-route preservation.
 Select `foundation` with the harness review lens. This is not publication and
 does not relax receipts, reviews or test requirements.
+
+The entered candidate keeps one sync implementation: porcelain status selects
+clean transport or the existing foundation-reviewed candidate route. Identity
+and clean status are rechecked after fetch. Focused harness fixtures pass clean
+no-op/advancement, ignored-output preservation, dirty/staged/untracked admission,
+unfinished operations, branch/destination/ancestry rejection and existing
+reviewed collision/publication/retry behavior. The foundation S3 and publication
+remain pending; this harness slice supplies no compiler capability evidence.
 
 ### Principal closure lane
 
