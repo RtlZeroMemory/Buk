@@ -285,3 +285,11 @@ report capture crossing/backing/join, active locks and abstract order paths,
 blocking, suspension hazards, channel/permit ownership, atomic publication,
 parallel plan/blocker, and definite/proven/potential/unknown classification from
 the canonical query records.
+
+During capsule import, Service uses Hir.closureEnvironmentTypes on rehydrated bodies
+and actual field/application identities. It passes those environment template IDs
+to imported binding so fresh applications retain the scoped environment role.
+This only defers the durable-field rejection for those applications; combined HIR
+still authenticates their closure construction and checks escapes independently.
+No name heuristic or additional BKI field supplies this role. Current composed
+callback source-free execution evidence remains same-process Windows.

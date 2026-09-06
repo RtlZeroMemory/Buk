@@ -549,6 +549,46 @@ type VerifiedHir = private VerifiedHir of bool * HirProgram
 
 [<RequireQualifiedAccess>]
 module Hir =
+    let closureEnvironmentTypes fieldOwner (applicationTemplates: (TypeId * TypeId) list) (bodies: HirBody list) =
+        let rec expression (value: HirExpression) =
+            let nested = HirExpression.children value |> List.collect expression
+
+            match value.Kind with
+            | HirClosedThunk(_, (field, _) :: _, _, _) -> (fieldOwner field |> Option.toList) @ nested
+            | _ -> nested
+
+        let rec statements values =
+            values
+            |> List.collect (function
+                | HirLocalDeclaration(_, _, value, _)
+                | HirAssignment(_, value, _)
+                | HirExpressionStatement(value, _)
+                | HirReturn(_, value, _)
+                | HirUse(_, _, _, value, _) -> expression value
+                | HirFieldAssignment(target, value, _) -> expression target @ expression value
+                | HirIf(condition, yes, no, _) -> expression condition @ statements yes @ statements no
+                | HirWhile(condition, body, _) -> expression condition @ statements body
+                | HirAwaitFor(body, _)
+                | HirLoop(body, _)
+                | HirBlock(body, _) -> statements body
+                | _ -> [])
+
+        let owners = bodies |> List.collect (_.Statements >> statements) |> Set.ofList
+
+        let environmentTemplates =
+            applicationTemplates
+            |> List.choose (fun (owner, template) -> if owners.Contains owner then Some template else None)
+            |> Set.ofList
+
+        applicationTemplates
+        |> List.fold
+            (fun known (owner, template) ->
+                if environmentTemplates.Contains template then
+                    Set.add owner known
+                else
+                    known)
+            owners
+
     let rec expressionStops (expression: HirExpression) =
         match expression.Kind with
         | HirFail _
@@ -11268,60 +11308,11 @@ module Hir =
         let containsBox _ typeId = boxReachableTypes.Contains typeId
 
         let closureEnvironmentOwners =
-            let rec expression (value: HirExpression) =
-                let many values = values |> List.collect expression
-
-                let nested =
-                    match value.Kind with
-                    | HirCall(_, _, _, values)
-                    | HirBoxCreate(_, _, values)
-                    | HirInterfaceCall(_, _, _, _, _, values, _)
-                    | HirSumCase(_, _, values)
-                    | HirFixedArray values -> many values
-                    | HirClosedThunk(_, captures, _, _) -> captures |> List.map snd |> many
-                    | HirTransfer(_, _, nested)
-                    | HirOpaquePack(_, nested)
-                    | HirErasedPack(_, _, nested)
-                    | HirPass(_, _, _, _, nested)
-                    | HirUnary(_, nested)
-                    | HirField(nested, _)
-                    | HirIs(nested, _, _, _)
-                    | HirFail(_, nested, _, _)
-                    | HirAttempt(nested, _, _, _, _)
-                    | HirTryResult(nested, _, _, _, _, _, _, _)
-                    | HirAwait(_, nested)
-                    | HirFixedArrayRepeat(nested, _) -> expression nested
-                    | HirBinary(left, _, right)
-                    | HirCatch(left, _, right, _) -> many [ left; right ]
-                    | HirProduct(_, values) -> values |> List.map snd |> many
-                    | HirMatch(subject, _, arms, _) ->
-                        subject
-                        :: (arms
-                            |> List.collect (fun arm -> (arm.Condition |> Option.toList) @ [ arm.Value ]))
-                        |> many
-                    | _ -> []
-
-                match value.Kind with
-                | HirClosedThunk(_, (field, _) :: _, _, _) ->
-                    (Map.tryFind field fields |> Option.map fst |> Option.toList) @ nested
-                | _ -> nested
-
-            let rec statements values =
-                values
-                |> List.collect (function
-                    | HirLocalDeclaration(_, _, value, _)
-                    | HirAssignment(_, value, _)
-                    | HirExpressionStatement(value, _)
-                    | HirReturn(_, value, _)
-                    | HirUse(_, _, _, value, _) -> expression value
-                    | HirFieldAssignment(target, value, _) -> expression target @ expression value
-                    | HirIf(condition, yes, no, _) -> expression condition @ statements yes @ statements no
-                    | HirWhile(condition, body, _) -> expression condition @ statements body
-                    | HirLoop(body, _)
-                    | HirBlock(body, _) -> statements body
-                    | _ -> [])
-
-            allBodies |> List.collect (_.Statements >> statements) |> Set.ofList
+            closureEnvironmentTypes
+                (fun field -> Map.tryFind field fields |> Option.map fst)
+                (program.TypeApplications
+                 |> List.map (fun application -> application.TypeId, application.TemplateTypeId))
+                allBodies
 
         let containsScopedCallable root =
             let pending = Stack<TypeId>()

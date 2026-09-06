@@ -169,3 +169,11 @@ or cleanup transfer. Repeatable callable admission authenticates Copy proof for
 this value capture; ordinary generated parameters retain their normalized modes.
 Drain captures authenticate positional index, wrapper/value type, Change place
 and nonretiring Copy proof independently of the callback signature.
+
+Scoped closure environment classification is derived from actual HirClosedThunk
+field owners, using the shared expression-child traversal and statement bodies,
+including AwaitFor. Applications sharing that environment's exact template inherit
+its role. Unrelated durable structures remain forbidden from containing scoped
+callables; capture fields, application mappings and result escapes are independently
+verified. Imported binding may consume the same collected template identities as
+provisional classification, but combined HIR reconstructs and verifies them again.

@@ -419,7 +419,7 @@ unchanged. Validation passed 221 tests, zero skipped, clean Release in
 or ordering regression. Checked-index interiors and final selection distinct/sort
 remain uncharged; the finite stage tests do not isolate each Panic subpass.
 
-## Binary binding frame repair — current candidate
+## Binary binding frame repair — published `c5b08419`
 
 Closure explanation validation exposed a test-host Stack overflow in
 `Binding.bindExpressionCore`: a closure sums 80 distinct i32 locals in a left-deep
@@ -452,6 +452,8 @@ comparisons, Boolean narrowing, nested captured ownership edges and the deep clo
 
 This repairs the observed binary frame growth at the tested depth. General recursive
 binding capacity/cancellation and other expression forms remain unbounded; no
-arbitrary-depth or whole-compiler stack-safety claim follows. Terminal S3 and
-settled independent review remain required. After publication, return to the
+arbitrary-depth or whole-compiler stack-safety claim follows. Three independent
+reviews cleared the candidate. Terminal S3 passed 1067 tests, zero skips,
+67 HIR / 93 MIR / 30 LLVM checks and native exit 42; its matching receipt
+published `c5b08419c8628fa2e27cafcbc25c3d6c5abb4587`. Work returns to the
 remaining closure freeze matrix; broader CORE-QUERY-001 stays scheduled.

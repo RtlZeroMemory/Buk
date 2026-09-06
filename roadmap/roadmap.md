@@ -157,10 +157,12 @@ with three independent reviews, 1059 tests, zero skips, 67 HIR / 93 MIR / 30 LLV
 checks and native exit 42. Source-linked closure authority explanations were
 published as `1ef4e121d9e210374ae41e032e41e18c855ece6b` with three independent
 reviews, 1065 tests, zero skips, the same verifier lanes and native exit 42.
-The observed 80-term binary closure stack failure is the current CORE-QUERY-001
-repair candidate; after publication return to closure acceptance. General binder
-recursion and request accounting remain incomplete. Retained
-Copy crossing, scoped callable composition and the remaining freeze matrix stay open.
+The observed 80-term binary closure stack failure was repaired and published as
+`c5b08419c8628fa2e27cafcbc25c3d6c5abb4587` with three independent reviews,
+1067 tests, zero skips, the same verifier lanes and native exit 42. General binder
+recursion and request accounting remain incomplete. CORE-CLOSURE-001 now addresses
+bounded generic scoped callback composition and principal contextual generic
+callback typing. Retained Copy crossing and the remaining freeze matrix stay open.
 The const evaluator and runtime remain unfinished.
 
 | Priority | Lane and publishable boundaries | Prerequisites and acceptance owner |

@@ -483,12 +483,18 @@ module Binding =
             TypeId -> Token -> BracketItemSyntax list -> Result<FunctionHeader * TypeId option list, Diagnostic>)
         (specializeFunction: FunctionHeader -> TypeId list -> Result<FunctionHeader, Diagnostic>)
         (specializePartialFunction: FunctionHeader -> (TypeId * TypeId) list -> FunctionHeader)
+        (substituteInferredType: (TypeId * TypeId) list -> TypeId -> TypeId)
         (dischargeCandidates: TypeId -> TypeId -> DischargeCandidate list)
         (directlyConforms: TypeId -> InterfaceId -> TypeId list -> bool)
         (hasDefaultNoop: InterfaceId -> bool)
         (setDefaultNoopEvidence: BoundExpression list option -> unit)
-        (resolveInferredFunction:
-            FunctionHeader -> TypeId option list -> TypeId list -> TypeId option -> Result<FunctionHeader, Diagnostic>)
+        (inferFunctionArguments:
+            FunctionHeader
+                -> TypeId option list
+                -> TypeId option list
+                -> (int * TypeId) list
+                -> TypeId option
+                -> Result<TypeId option list, Diagnostic>)
         (containsInferenceType: Set<TypeId> -> TypeId -> bool)
         (containsTypeIdentity: TypeId -> TypeId -> bool)
         (isResultApplication: TypeId -> bool)
@@ -2944,6 +2950,7 @@ module Binding =
                 |> Result.bind (fun typeId -> bindEmptyCaseType typeId caseName)
 
             let bindArgumentsWithConstraints
+                (inferredCall: (FunctionHeader * TypeId option list * TypeId option) option)
                 (callConstraints: SemanticConstraint list)
                 (name: Token)
                 (parameterNames: string list)
@@ -3319,6 +3326,45 @@ module Binding =
                         | _, Some Look -> Error(diagnostic "SEM121" tree (expressionRange syntax) "invalid Look marker")
 
                     let boundValues = ResizeArray<BoundExpression>()
+                    let mutable inferenceCursor = 0
+                    let mutable inferenceSeeded = false
+
+                    let mutable priorInferred =
+                        inferredCall
+                        |> Option.map (fun (template, _, _) -> List.replicate template.GenericParameters.Length None)
+                        |> Option.defaultValue []
+
+                    let contextualArgumentType typeId =
+                        match inferredCall, tryDefinition typeId with
+                        | Some(template, explicitArguments, expectedResult), Some { Kind = CallableType _ } when
+                            containsInferenceType inferenceTypes typeId
+                            ->
+                            let knownTypes =
+                                [ for position in inferenceCursor .. boundValues.Count - 1 do
+                                      let value = boundValues[position]
+
+                                      match value.Kind with
+                                      | BoundPass(index, _, _, _, _) -> yield index, value.Type
+                                      | _ -> () ]
+
+                            inferFunctionArguments
+                                template
+                                explicitArguments
+                                priorInferred
+                                knownTypes
+                                (if inferenceSeeded then None else expectedResult)
+                            |> Result.map (fun arguments ->
+                                priorInferred <- arguments
+                                inferenceCursor <- boundValues.Count
+                                inferenceSeeded <- true
+
+                                let supplied =
+                                    List.zip template.GenericParameters arguments
+                                    |> List.choose (fun (parameter, argument) ->
+                                        argument |> Option.map (fun argument -> parameter.TypeId, argument))
+
+                                substituteInferredType supplied typeId)
+                        | _ -> Ok typeId
 
                     let rec bindImplicit index =
                         if index = slots.Length then
@@ -3464,7 +3510,8 @@ module Binding =
                                         $"conflicting call authority for binding '{token.Text}'"
                                 )
                             | None ->
-                                bindArgument index mode type' value
+                                contextualArgumentType type'
+                                |> Result.bind (fun typeId -> bindArgument index mode typeId value)
                                 |> Result.bind (fun bound ->
                                     boundValues.Add bound
 
@@ -3498,7 +3545,7 @@ module Binding =
                         else
                             Ok values)
 
-            let bindArguments = bindArgumentsWithConstraints []
+            let bindArguments = bindArgumentsWithConstraints None []
 
             let bindAtomicMethod receiver (methodName: Token) arguments payloadType =
                 let operation = methodName.Text
@@ -3721,6 +3768,7 @@ module Binding =
                     | _ -> ()
 
                     bindArgumentsWithConstraints
+                        None
                         target.Constraints
                         name
                         target.ParameterNames
@@ -3729,6 +3777,25 @@ module Binding =
                         target.ParameterTypes
                         arguments
                     |> Result.bind (bindCallValues name target)
+
+            let resolveInferredFunction target explicitArguments actualTypes expectedResult =
+                inferFunctionArguments
+                    target
+                    explicitArguments
+                    (List.replicate target.GenericParameters.Length None)
+                    (List.indexed actualTypes)
+                    expectedResult
+                |> Result.bind (fun arguments ->
+                    if arguments |> List.exists Option.isNone then
+                        Error(
+                            diagnostic
+                                "SEM083"
+                                tree
+                                target.Syntax.Range
+                                $"generic function '{target.Name}' requires type arguments"
+                        )
+                    else
+                        specializeFunction target (arguments |> List.choose id))
 
             let bindInferredCall
                 (name: Token)
@@ -3804,6 +3871,7 @@ module Binding =
                         bindingTarget
                         |> Result.bind (fun target ->
                             bindArgumentsWithConstraints
+                                (Some(target, explicitArguments, expectedResult))
                                 target.Constraints
                                 name
                                 target.ParameterNames
@@ -9866,6 +9934,7 @@ module Binding =
         (importedConformances: SemanticConformance list)
         (importedAuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>)
         (importedAuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>)
+        (importedClosureEnvironmentTemplates: Set<TypeId>)
         (rawFfiPackage: string)
         (rawFfiAuthority: RawFfiAuthority option)
         (trustedAuthority: TrustedAuthority option)
@@ -16143,7 +16212,13 @@ module Binding =
 
                 Seq.append (allDefinitions |> Seq.map snd) applicationDefinitions.Values
                 |> Seq.iter (fun definition ->
-                    if not (scopedCarrierFinal definition.TypeId) then
+                    let importedEnvironment =
+                        match applicationsById.TryGetValue definition.TypeId with
+                        | true, application ->
+                            importedClosureEnvironmentTemplates.Contains(applicationTemplateId application.Template)
+                        | _ -> false
+
+                    if not importedEnvironment && not (scopedCarrierFinal definition.TypeId) then
                         definition.Fields @ (definition.Cases |> List.collect _.Fields)
                         |> List.filter (_.Type >> scopedCallableFinal)
                         |> List.iter (fun field ->
@@ -17193,6 +17268,7 @@ module Binding =
                                         ResultType = substituteType substitution Set.empty template.ResultType
                                         FailureType =
                                             template.FailureType |> Option.map (substituteType substitution Set.empty) })
+                                (fun supplied typeId -> substituteType (Map.ofList supplied) Set.empty typeId)
                                 (fun provider payload ->
                                     let methodFor interfaceId =
                                         Seq.append semanticInterfaces importedInterfaces
@@ -17229,7 +17305,7 @@ module Binding =
                                 (fun interfaceId ->
                                     semanticInterfacesById |> Map.tryFind interfaceId |> Option.exists _.DefaultNoop)
                                 (fun evidence -> defaultNoopEvidence <- evidence)
-                                (fun template explicitArguments actualTypes expectedResult ->
+                                (fun template explicitArguments priorInferred actualTypes expectedResult ->
                                     let genericIds = template.GenericParameters |> List.map _.TypeId |> Set.ofList
 
                                     let tryCallable typeId =
@@ -17400,13 +17476,20 @@ module Binding =
 
                                     let explicitlyBound = explicit |> List.map fst |> Set.ofList
 
+                                    let prior =
+                                        List.zip template.GenericParameters priorInferred
+                                        |> List.choose (fun (parameter, argument) ->
+                                            argument |> Option.map (fun argument -> parameter.TypeId, argument))
+
                                     let inferred =
                                         explicit
-                                        @ ((List.zip template.ParameterTypes actualTypes
-                                            |> List.collect (fun (expected, actual) -> infer Set.empty expected actual))
-                                           @ (expectedResult
-                                              |> Option.map (infer Set.empty template.ResultType)
-                                              |> Option.defaultValue [])
+                                        @ ((prior
+                                            @ (actualTypes
+                                               |> List.collect (fun (index, actual) ->
+                                                   infer Set.empty template.ParameterTypes[index] actual))
+                                            @ (expectedResult
+                                               |> Option.map (infer Set.empty template.ResultType)
+                                               |> Option.defaultValue []))
                                            |> List.filter (fst >> explicitlyBound.Contains >> not))
                                         |> List.groupBy fst
 
@@ -17422,7 +17505,7 @@ module Binding =
                                             |> Option.bind (snd >> List.tryHead)
                                             |> Option.map snd)
 
-                                    if conflict || arguments |> List.exists Option.isNone then
+                                    if conflict then
                                         Error(
                                             diagnostic
                                                 "SEM083"
@@ -17431,7 +17514,7 @@ module Binding =
                                                 $"generic function '{template.Name}' requires type arguments"
                                         )
                                     else
-                                        arguments |> List.choose id |> requestFunctionApplication template)
+                                        Ok arguments)
                                 (fun genericIds typeId ->
                                     let tryCallable typeId =
                                         callableTypesByShape.Values
@@ -21095,10 +21178,29 @@ module Binding =
                             Error recursionDiagnostics
 
     let bindModule context tree =
-        bindModuleCore [] [] [] [] [] [] [] [] [] [] Map.empty Map.empty "" None None None context tree
+        bindModuleCore [] [] [] [] [] [] [] [] [] [] Map.empty Map.empty Set.empty "" None None None context tree
 
     let bindFfiModule package authority context tree =
-        bindModuleCore [] [] [] [] [] [] [] [] [] [] Map.empty Map.empty package (Some authority) None None context tree
+        bindModuleCore
+            []
+            []
+            []
+            []
+            []
+            []
+            []
+            []
+            []
+            []
+            Map.empty
+            Map.empty
+            Set.empty
+            package
+            (Some authority)
+            None
+            None
+            context
+            tree
 
     let bindPackageModule rawFfiPackage rawFfiAuthority trustedAuthority canonicalStdAuthority context tree =
         bindModuleCore
@@ -21114,6 +21216,7 @@ module Binding =
             []
             Map.empty
             Map.empty
+            Set.empty
             rawFfiPackage
             rawFfiAuthority
             trustedAuthority
@@ -21134,6 +21237,7 @@ module Binding =
         importedConformances
         importedAuthenticatedTypes
         importedAuthenticatedProtocols
+        importedClosureEnvironmentTemplates
         rawFfiPackage
         rawFfiAuthority
         trustedAuthority
@@ -21154,6 +21258,7 @@ module Binding =
             importedConformances
             importedAuthenticatedTypes
             importedAuthenticatedProtocols
+            importedClosureEnvironmentTemplates
             rawFfiPackage
             rawFfiAuthority
             trustedAuthority

@@ -3405,6 +3405,31 @@ module Service =
                 |> Result.bind (fun (importedTemplates, importedHirTemplates, importedHirApplications) ->
                     projectionImportedFunctions <- importedTemplates
 
+                    let importedFieldOwners =
+                        [ for definition in importedTypeDefinitions do
+                              for field in definition.Fields @ (definition.Cases |> List.collect _.Fields) do
+                                  yield field.FieldId, definition.TypeId
+                          for application in importedTypeApplications do
+                              for _, field in application.FieldIds do
+                                  yield field, application.TypeId ]
+                        |> Map.ofList
+
+                    let importedEnvironmentOwners =
+                        Hir.closureEnvironmentTypes
+                            (fun field -> Map.tryFind field importedFieldOwners)
+                            (importedTypeApplications
+                             |> List.map (fun application -> application.TypeId, application.TemplateTypeId))
+                            (importedHirTemplates |> List.map _.Body)
+
+                    let importedEnvironmentTemplates =
+                        importedTypeApplications
+                        |> List.choose (fun application ->
+                            if importedEnvironmentOwners.Contains application.TypeId then
+                                Some application.TemplateTypeId
+                            else
+                                None)
+                        |> Set.ofList
+
                     Text.admit fileId source
                     |> Result.mapError ConsumerVerification
                     |> Result.map Parser.parse
@@ -3422,6 +3447,7 @@ module Service =
                             importedConformances
                             importedAuthenticatedTypes
                             importedAuthenticatedProtocols
+                            importedEnvironmentTemplates
                             rawFfiPackage
                             rawFfiAuthority
                             trustedAuthority

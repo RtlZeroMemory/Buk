@@ -14,6 +14,33 @@ open Xunit
 
 type NativeTests() =
     [<Fact; Trait("Category", "Callable"); Trait("Category", "Native")>]
+    member _.``scoped closure composition traverses callable invocation arguments``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; type Work = scoped func(): i32; type Runner = scoped func(Work): i32; func Value(): i32 { return 42; } func Apply(Work action): i32 { return action(); } func Compose(Work action, Runner dispatch): i32 { return dispatch(|| action()); } export func Main(): i32 { return Compose(Value, Apply); }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Callable"); Trait("Category", "Native")>]
+    member _.``scoped callbacks compose with principal Change captures``(generic: bool) =
+        let parameters, payload = if generic then "[T]", "T" else "", "Cell"
+
+        let source =
+            $"module Main; struct Cell {{ i32 Value; }} func Add42(change Cell value): i32 {{ value.Value = value.Value + 42; return value.Value; }} func Apply(func change work(): i32): i32 {{ return work(); }} func Mutate{parameters}(change {payload} value, func action(change {payload}): i32): i32 {{ return Apply(|| action(change value)); }} export func Main(): i32 {{ var cell = Cell {{ Value: 0 }}; Mutate(change cell, |value| Add42(change value)); return cell.Value; }}"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "Native")>]
     member _.``left deep binary closure binds explains and executes``() =
         let declarations =
             [ 0..79 ]
@@ -189,7 +216,7 @@ type NativeTests() =
         File.WriteAllText(libraryManifest, "[package]\nname = \"closuremodel\"\nkind = \"library\"\nroot = \"src\"\n")
 
         let model =
-            "module Closure.Model; export func Set(change i32 value): i32 { value = 42; return value; } export func ApplyChange(func action(change i32): i32): i32 { var value = 0; return action(change value); } export interface Setter { func Set(change self): i32; } export struct Cell { i32 Value; func Set(change self): i32 { self.Value = 42; return self.Value; } } conform Cell to Setter; export func Mutate[T](change T value): i32 requires T: Setter { var work: func change(): i32 = || value.Set(); return work(); } export func Snapshot[T](take T value, i32 seed): T { var snapshot = seed; let read: func(): i32 = [copy snapshot] || snapshot; snapshot = 99; if read() != seed { panic; } return take value; } export func Through[T](take T value): T { let work: func(take T): T = |item| take item; let result = work(take value); let send: func take(): T = || take result; return send(); }"
+            "module Closure.Model; export func Set(change i32 value): i32 { value = 42; return value; } export func ApplyChange(func action(change i32): i32): i32 { var value = 0; return action(change value); } export interface Setter { func Set(change self): i32; } export struct Cell { i32 Value; func Set(change self): i32 { self.Value = 42; return self.Value; } } conform Cell to Setter; export func Mutate[T](change T value): i32 requires T: Setter { var work: func change(): i32 = || value.Set(); return work(); } export func Snapshot[T](take T value, i32 seed): T { var snapshot = seed; let read: func(): i32 = [copy snapshot] || snapshot; snapshot = 99; if read() != seed { panic; } return take value; } func ApplyNested(func change work(): i32): i32 { return work(); } export func Compose[T](change T value, func action(change T): i32): i32 { return ApplyNested(|| action(change value)); } export func Through[T](take T value): T { let work: func(take T): T = |item| take item; let result = work(take value); let send: func take(): T = || take result; return send(); }"
 
         File.WriteAllText(
             librarySource,
@@ -212,7 +239,7 @@ type NativeTests() =
         Assert.Equal(explicitContract.PublicContractHash, inferredContract.PublicContractHash)
 
         let source =
-            "module Main; import Closure.Model.{Set,ApplyChange,Through,Mutate,Cell,Snapshot}; export func Main(): i32 { let seed = 20; let observe: func(): i32 = || seed; var state = Cell { Value: 0 }; Mutate(change state); return state.Value + ApplyChange(|value| Set(change value)) + Through(Snapshot(0, 21)) + observe() - 62; }"
+            "module Main; import Closure.Model.{Set,ApplyChange,Through,Mutate,Cell,Snapshot,Compose}; export func Main(): i32 { let seed = 20; let observe: func(): i32 = || seed; var state = Cell { Value: 0 }; Compose(change state, |value| Set(change value.Value)); if state.Value != 42 { return 0; } state.Value = 0; Mutate(change state); return state.Value + ApplyChange(|value| Set(change value)) + Through(Snapshot(0, 21)) + observe() - 62; }"
 
         let appSource = Path.Combine(app, "src", "main.buk")
         File.WriteAllText(appSource, source)
@@ -241,7 +268,7 @@ type NativeTests() =
                 (Encoding.UTF8.GetBytes source)
                 [ StableKey.create "closuremodel" |> Helpers.get,
                   Path.Combine(output, "closuremodel.bki"),
-                  [ "Set"; "ApplyChange"; "Through"; "Mutate"; "Cell"; "Snapshot" ] ]
+                  [ "Set"; "ApplyChange"; "Through"; "Mutate"; "Cell"; "Snapshot"; "Compose" ] ]
             |> Helpers.get
 
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"

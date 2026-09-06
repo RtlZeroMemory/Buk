@@ -225,3 +225,50 @@ and the remaining freeze matrix stay open. Runtime, Once captured-discharge,
 fresh-process distribution and Linux obligations remain incomplete. Three independent reviews cleared the settled candidate. S3 passed 1065 tests,
 zero skips, 67 HIR / 93 MIR / 30 LLVM checks and native exit 42; its matching
 receipt published `1ef4e121d9e210374ae41e032e41e18c855ece6b`.
+## Generic scoped callback composition — current candidate
+
+A generic function can accept `change T value` and `func action(change T): i32`,
+then immediately invoke a nested closure calling `action(change value)`. A caller
+can supply `|value| Add42(change value)` without repeating the generic argument,
+parameter mode or capture list. Native generic and nongeneric fixtures observe
+original Cell backing and detect duplicate invocation by adding 42 exactly once.
+
+The existing generic structural matcher now exposes partial results. Before binding
+an unresolved callable argument, it incorporates newly bound preceding argument
+types and the expected result, using canonical substitution for that callable.
+Arguments are never replayed or reordered; later arguments supply no backward
+context. Explicit arguments stay constraints, conflicting later evidence rejects,
+and final specialization still requires a complete unique solution. Cached partial
+results avoid repeatedly scanning the whole bound prefix. This is not a whole-binder
+work or cancellation bound.
+
+HIR's existing actual closure-environment walk now uses the shared expression-child
+owner and recognizes applications of the same environment template. It covers
+callable invocation children and AwaitFor bodies. Service reuses that collector on
+rehydrated capsule bodies to pass template identities through imported binding.
+That classification only defers the imported durable-field check; combined HIR
+independently authenticates closure fields, application mappings and escape rules.
+No generated-name rule, new representation, projection encoding or MIR route exists.
+
+Initial generic binding failed SEM019, then HIR084 after contextual typing was
+repaired. Source-deleted composition then exposed imported-binding SEM299. Each
+failure was repaired at its existing owner. A mistaken AwaitFor pattern caused a
+build failure before tests and was corrected to its actual two-field shape.
+The integrated focused run passed 14 tests in
+`.buk/test-results/3faf98a1a98946debf949d1595c6c886`. Broader validation passed
+124 tests, zero skips, clean Release in
+`.buk/test-results/e066ac00405649c38c4f32882cce699f`. It covers preceding and
+expected-result inference, partial explicit arguments, nested generic carriers,
+32 callback arguments with later conflict rejection, durable-field and orphan
+closure rejection, and malformed generic field mappings. A separate native
+callable-invocation traversal check passed one test, zero skips, in
+`.buk/test-results/dbecb4d89f554e44b09d038fae773d2f`.
+
+The existing generic capsule fixture now composes callbacks before and after
+producer/app source deletion, preserves public contract hash parity and returns
+native 42. Its assigning helper checks backing, not exact invocation count. This
+is same-process Windows evidence, not fresh-process distribution or non-Copy
+resource transfer. AwaitFor collector coverage has no dedicated native composition
+fixture. Retained Copy crossing, remaining explanation cases, the full closure
+freeze, runtime/Once, fresh-process source-free and Linux obligations remain open.
+Final settled independent review and terminal S3 are still required.
