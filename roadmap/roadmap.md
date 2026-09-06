@@ -4,6 +4,44 @@ This document owns vertical implementation order. The design state of every
 capability is recorded separately in [project state](../status/project-state.json): a
 later milestone means designed and reserved, not absent or rejected.
 
+## Delivery status — 2026-09-06
+
+This delivery contains resource construction, canonical explain/repair and
+request-accounting changes to the extent recorded in the three slice inventories
+below; full acceptance is not established. The affected-suite run executed 303
+tests, all passed with zero skipped
+(`.buk/test-results/d7aff110d4f645dd991adfe61cfd69af`).
+
+The author and maintainer explicitly waived the unavailable correctness review
+and authorized commit/push on 2026-09-06. The same reviewer repeatedly stopped
+with a platform content-policy notice; this waiver is not reviewer clearance.
+Architecture and product findings were fixed and received targeted review.
+The candidate was reconciled by fast-forward and a local rebase onto `origin/main` at `30e60a8`.
+Publication uses this explicit maintainer exception to the normal review/receipt
+route; no successful product S3 or S3 receipt is claimed. The repository harness
+and its default requirements remain unchanged. Earlier hold statements in slice
+chronologies describe the status before this exception.
+
+Reconciled-candidate S1 failed: 945 tests executed, 942 passed, three failed,
+zero skipped (`.buk/test-results/46e3fdcb31524fa1ad1ae6f507c3abcd`). Release build
+had zero warnings/errors; doctor, truth, harness self-tests and format checks
+passed. Later S1 architecture/diff steps did not execute after test failure.
+The maintainer also explicitly authorized proceeding despite blocking checks;
+these failures remain open and were not disabled or relabeled:
+
+- `BackendTests.aggregate layouts reject admitted-range overflow`: expected
+  ABI008, received ABI011.
+- `MustDropUseTests.conditional and argument-order failure cannot strand Take`:
+  one source case was admitted where the test expected rejection.
+- `NativeTests.owned collections reclaim nested storage owners`: source 3 failed
+  consumer verification with MIR046 (owned invoke result lacks an immediate
+  disposition).
+
+See [resource acceptance](core-resource-002.md), [explanation delivery](core-explain-001.md)
+and [query accounting](core-query-001.md) for implementation, evidence and remaining
+work. Query coverage is still partial across async preparation, recursive value
+depth, imported authentication/decoding and LLVM; deferred work remains deferred.
+
 ## Current execution order — ratified 2026-09-05
 
 The [product improvement plan](buk-long-term-design-improvements-plan.md) is
@@ -86,10 +124,20 @@ deletion; invalid and ambiguous imported policies remain source diagnostics.
 Five semantic cases check OwnedArray admission and malformed rejection layouts.
 These are bounded same-process source-free results, not fresh-process artifact/trust
 qualification or Linux evidence. Explicit Discharge policy remains required.
-Raw partial-construction closure, zero-capacity SmallList admission, broad layout
-budgets, the separate evaluator, and runtime obligations remain unfinished. The
-owner's continuation stops after this slice's reviewed commit and verified push;
-it does not select or start the next slice.
+`CORE-RESOURCE-002` is an unpublished checkpoint: explicit MIR initialized-prefix
+truth and enclosing Panic cleanup, directional operand ownership admission,
+zero-capacity SmallList, and bounded logical layout. Its
+[acceptance inventory](core-resource-002.md) records reachable semantic seams.
+The selected profile remains `semantic-panic-trap`; publication requires fresh
+independent reviews and a receipt for this candidate. The three-slice executor
+then proceeds to `CORE-EXPLAIN-001` and `CORE-QUERY-001`, publishing each separately.
+The execution owner has authorized implementation progress despite the resource
+review hold. The active [CORE-EXPLAIN-001 checkpoint](core-explain-001.md) records
+the new explanation/repair work, focused evidence and remaining acceptance.
+The resource candidate remains preserved; this override does not manufacture a
+review or publication receipt. [Query baseline measurement](core-query-001.md)
+has started; explanation acceptance remains incomplete.
+The separate evaluator and runtime obligations remain unfinished.
 
 | Priority | Deliverable and meaningful boundary | Depends on / reason for this order | Existing plan work |
 | --- | --- | --- | --- |

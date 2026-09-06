@@ -8983,7 +8983,7 @@ module internal LlvmLowering =
                             | Some(MirInterfaceInvokePanic _)
                             | Some(MirInterfaceInvokeFailurePanic _) ->
                                 invalidOp "interface panic invoke reached LLVM emission"
-                            | Some(MirSystemBoxAllocate(_, boxType, _, _, _)) ->
+                            | Some(MirSystemBoxAllocate(_, boxType, _, _, _, _)) ->
                                 invokeSlots.Add(
                                     block.Id,
                                     (builder.BuildAlloca(llvmType boxType, $"invoke_success_{BlockId.value block.Id}"),
@@ -9709,7 +9709,12 @@ module internal LlvmLowering =
                                     (Some failure)
                                     (Some panic)
                             | Some(MirBoxCreate _) -> invalidOp "semantic Box.Create reached LLVM emission"
-                            | Some(MirSystemBoxAllocate(payloadType, boxType, arguments, success, failure)) ->
+                            | Some(MirSystemBoxAllocate(payloadType,
+                                                        boxType,
+                                                        arguments,
+                                                        success,
+                                                        failure,
+                                                        initialization)) ->
                                 let passed index =
                                     arguments
                                     |> List.find (fun value ->
@@ -9738,11 +9743,6 @@ module internal LlvmLowering =
                                           ContextWordIndex = 0u
                                           DischargeWordIndex = None
                                           CursorIndex = None }
-
-                                let ownedArray =
-                                    match mirTypes[boxType].Kind with
-                                    | MirOwnedArray _ -> true
-                                    | _ -> false
 
                                 let allocationBytes, allocationOverflow =
                                     if shared then
@@ -9827,17 +9827,15 @@ module internal LlvmLowering =
 
                                 builder.PositionAtEnd allocated
 
-                                if ownedArray then
-                                    let initialize =
-                                        arguments
-                                        |> List.tryPick (fun argument ->
-                                            match argument.Kind with
-                                            | MirCall(target, captures) -> Some(target, captures)
-                                            | _ -> None)
-                                        |> Option.defaultWith (fun () ->
-                                            invalidOp "verified OwnedArray.Create lacks initializer")
+                                if initialization.IsSome then
+                                    let plan = initialization.Value
+                                    let target = plan.Initializer
 
-                                    let target, captures = initialize
+                                    let captures =
+                                        match arguments[3].Kind with
+                                        | MirCall(_, captures) -> captures
+                                        | _ -> invalidOp "verified initialization lacks captures"
+
                                     let targetFunction, targetType = functions[target]
                                     let targetExit = exits[target]
                                     let initialized = context.AppendBasicBlock(functionValue, "owned_array_initialized")
@@ -10063,17 +10061,7 @@ module internal LlvmLowering =
 
                                             allocatorReclaim provider contextWord backing "owned_array_partial"
 
-                                            let currentExit = exits[function'.FunctionId]
-
-                                            let tagged =
-                                                builder.BuildInsertValue(
-                                                    exitTypes[function'.FunctionId].Undef,
-                                                    tagValue currentExit (currentExit.PanicTag |> Option.get),
-                                                    0u,
-                                                    "owned_array_initialize_panic_tag"
-                                                )
-
-                                            builder.BuildRet tagged |> ignore
+                                            builder.BuildBr blocks[plan.Panic.Value] |> ignore
                                             builder.PositionAtEnd succeeded
                                             builder.BuildExtractValue(outcome, 1u, "owned_array_initialized_value")
                                         else
@@ -10162,7 +10150,7 @@ module internal LlvmLowering =
                                             | Some countIndex, Some capacityIndex ->
                                                 builder.BuildInsertValue(
                                                     value,
-                                                    (if ownedArray then first else zero64),
+                                                    (if initialization.IsSome then first else zero64),
                                                     countIndex,
                                                     "list_count_value"
                                                 )

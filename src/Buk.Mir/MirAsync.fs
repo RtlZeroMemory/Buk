@@ -152,8 +152,8 @@ module internal MirAsync =
         | MirInterfaceInvokeNoPanic(_, _, _, values, _, _)
         | MirInterfaceInvokePanic(_, _, _, values, _, _, _)
         | MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _)
-        | MirBoxCreate(_, _, values, _, _)
-        | MirSystemBoxAllocate(_, _, values, _, _) -> values
+        | MirBoxCreate(_, _, values, _, _, _)
+        | MirSystemBoxAllocate(_, _, values, _, _, _) -> values
         | MirCallableInvoke(callable, values, _, _, _) -> callable :: values
         | MirListReserve(left, right, _, _)
         | MirSystemListReserve(left, right, _, _)
@@ -203,9 +203,10 @@ module internal MirAsync =
     let private successors =
         function
         | MirInvoke(_, _, first, second)
-        | MirInterfaceInvoke(_, _, _, _, first, second, _)
-        | MirBoxCreate(_, _, _, first, second)
-        | MirSystemBoxAllocate(_, _, _, first, second)
+        | MirInterfaceInvoke(_, _, _, _, first, second, _) -> [ first; second ]
+        | MirBoxCreate(_, _, _, first, second, initialization)
+        | MirSystemBoxAllocate(_, _, _, first, second, initialization) ->
+            MirInitializationPlan.successors first second initialization
         | MirListReserve(_, _, first, second)
         | MirSystemListReserve(_, _, first, second)
         | MirSmallListAdd(_, _, first, second)
@@ -1361,10 +1362,10 @@ module internal MirAsync =
                 third,
                 interfaceArguments
             )
-        | MirBoxCreate(payload, box, values, first, second) ->
-            MirBoxCreate(payload, box, List.map value values, first, second)
-        | MirSystemBoxAllocate(payload, box, values, first, second) ->
-            MirSystemBoxAllocate(payload, box, List.map value values, first, second)
+        | MirBoxCreate(payload, box, values, first, second, initialization) ->
+            MirBoxCreate(payload, box, List.map value values, first, second, initialization)
+        | MirSystemBoxAllocate(payload, box, values, first, second, initialization) ->
+            MirSystemBoxAllocate(payload, box, List.map value values, first, second, initialization)
         | MirListReserve(left, right, first, second) -> MirListReserve(value left, value right, first, second)
         | MirSystemListReserve(left, right, first, second) ->
             MirSystemListReserve(value left, value right, first, second)
@@ -1380,7 +1381,7 @@ module internal MirAsync =
         | MirBranch(condition, first, second) -> MirBranch(value condition, first, second)
         | other -> other
 
-    let specialize
+    let prepareSpecialization
         (types: MirTypeDefinition list)
         (fixedArrays: MirFixedArray list)
         (imports: MirImportedFunction list)
@@ -1451,6 +1452,7 @@ module internal MirAsync =
                   |> List.map (fun method' -> method'.FunctionId, method'.Execution) ]
             |> Map.ofList
 
+        let suspensionConflicts = ResizeArray<SuspensionConflict * string>()
         let mutable specializationProblem: string option = None
         let mutable specializationWork = 0
 
@@ -1985,25 +1987,24 @@ module internal MirAsync =
                                      | _ -> None))
                             |> Map.ofSeq
 
-                        match
-                            frame.AwaitPoints
-                            |> List.tryPick (fun point ->
-                                (point.LiveLocals @ point.PendingLiveLocals)
-                                |> List.distinct
-                                |> List.tryFind (fun local ->
-                                    Map.tryFind local localTypes |> Option.exists unsafeCrossingTypes.Contains)
-                                |> Option.map (fun local -> point, local))
-                        with
-                        | Some(point, local) ->
-                            Error
-                                $"MIR052 local #{LocalId.value local} has a NoSuspend value across await point {point.Point}"
-                        | None -> Ok { function' with Frame = Some frame }))
+                        for point in frame.AwaitPoints do
+                            for local in (point.LiveLocals @ point.PendingLiveLocals) |> List.distinct do
+                                if Map.tryFind local localTypes |> Option.exists unsafeCrossingTypes.Contains then
+                                    suspensionConflicts.Add(
+                                        { FunctionId = function'.FunctionId
+                                          Place = { Root = local; Projections = [] }
+                                          Location = point.BlockId, point.InstructionIndex
+                                          Requirement = NoSuspendRequirement },
+                                        $"MIR052 local #{LocalId.value local} has a NoSuspend value across await point {point.Point}"
+                                    )
+
+                        Ok { function' with Frame = Some frame }))
         |> List.fold
             (fun state next ->
                 state
                 |> Result.bind (fun values -> next |> Result.map (fun value -> value :: values)))
             (Ok [])
-        |> Result.map (List.rev >> fun functions -> types, functions)
+        |> Result.map (List.rev >> fun functions -> types, functions, List.ofSeq suspensionConflicts)
         |> Result.bind (fun result ->
             match specializationProblem with
             | Some problem -> Error problem

@@ -6,6 +6,7 @@ open System.Runtime.InteropServices
 open System.Text
 open System.Text.Json
 open System.Text.RegularExpressions
+open System.Threading
 open Buk.Base
 open Buk.SourceSyntax
 
@@ -14,6 +15,8 @@ type ProjectErrorKind =
     | Input
     | Infrastructure
     | Unsupported
+    | Capacity of QueryCapacity
+    | Cancelled
 
 type ProjectError =
     { Id: string
@@ -182,6 +185,8 @@ module Target =
 
 [<RequireQualifiedAccess>]
 module Loader =
+    exception private LoadCapacityExceeded of QueryCapacity
+
     let private error id kind message =
         { Id = id
           Kind = kind
@@ -269,20 +274,80 @@ module Loader =
             else
                 Ok(String.concat "/" parts)
 
-    let private nativeResourceIdentity kind path =
+    let private checkCapacity path limit maximum observed =
+        if observed > int64 maximum then
+            raise (
+                LoadCapacityExceeded
+                    { Key = path
+                      Limit = limit
+                      Maximum = maximum
+                      Observed = observed }
+            )
+
+    let private readBoundedFile (cancellation: CancellationToken) admit path =
+        cancellation.ThrowIfCancellationRequested()
+        use stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)
+        let length = stream.Length
+        admit path length
+        let bytes = Array.zeroCreate<byte> (int length)
+        let mutable offset = 0
+
+        while offset < bytes.Length do
+            cancellation.ThrowIfCancellationRequested()
+            let count = stream.Read(bytes, offset, min 65536 (bytes.Length - offset))
+
+            if count = 0 then
+                raise (EndOfStreamException("input changed while being read"))
+
+            offset <- offset + count
+
+        cancellation.ThrowIfCancellationRequested()
+
+        if stream.Length <> length then
+            raise (IOException("input changed while being read"))
+
+        bytes
+
+    let private nativePolicy (cancellation: CancellationToken) (limits: QueryLimits) =
+        let mutable totalBytes = 0L
+        let mutable entries = 0L
+
+        let read =
+            readBoundedFile cancellation (fun path length ->
+                checkCapacity path "native-bytes" limits.MaxNativeBytes length
+                checkCapacity path "total-native-bytes" limits.MaxTotalNativeBytes (totalBytes + length)
+                totalBytes <- totalBytes + length)
+
+        let visit path depth =
+            cancellation.ThrowIfCancellationRequested()
+            checkCapacity path "native-depth" limits.MaxNativeDepth (int64 depth)
+            checkCapacity path "native-entries" limits.MaxNativeEntries (entries + 1L)
+            entries <- entries + 1L
+
+        read, visit
+
+    let private nativeResourceIdentity (readNative, visitNative) kind path =
         match kind with
         | NativeHeader
         | NativeTreaty ->
             if File.Exists path then
-                Ok(File.ReadAllBytes path |> ContentHash.ofBytes)
+                Ok(readNative path |> ContentHash.ofBytes)
             else
                 Error [ error "PRJ026" Input $"native resource is not a file: {path}" ]
         | NativeIncludeRoot ->
             if not (Directory.Exists path) then
                 Error [ error "PRJ026" Input $"native include root is not a directory: {path}" ]
             else
-                let rec collect (root: string) (directory: string) (state: Result<string list, ProjectError list>) =
+                let rec collect
+                    (root: string)
+                    (directory: string)
+                    depth
+                    (state: Result<string list, ProjectError list>)
+                    =
                     Directory.EnumerateFileSystemEntries directory
+                    |> Seq.map (fun entry ->
+                        visitNative entry (depth + 1)
+                        entry)
                     |> Seq.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
                     |> Seq.fold
                         (fun current entry ->
@@ -293,14 +358,16 @@ module Loader =
                                 if (attributes &&& FileAttributes.ReparsePoint) <> enum 0 then
                                     Error [ error "PRJ011" Manifest $"native resource traverses a link: {entry}" ]
                                 elif (attributes &&& FileAttributes.Directory) <> enum 0 then
-                                    collect root entry (Ok values)
+                                    collect root entry (depth + 1) (Ok values)
                                 else
                                     let relative = Path.GetRelativePath(root, entry).Replace('\\', '/')
-                                    let identity = File.ReadAllBytes entry |> ContentHash.ofBytes |> ContentHash.value
+                                    let identity = readNative entry |> ContentHash.ofBytes |> ContentHash.value
                                     Ok($"{relative.Length}:{relative}:{identity}" :: values)))
                         state
 
-                collect path path (Ok [])
+                visitNative path 0
+
+                collect path path 0 (Ok [])
                 |> Result.map (List.rev >> String.concat "\n" >> ContentHash.ofString)
 
     let private parseQuoted lineNumber (value: string) =
@@ -984,12 +1051,14 @@ module Loader =
             |> Result.mapError List.singleton
 
     let private resolveNative
+        native
         (packagePath: string)
         (packageName: string)
         (target: TargetIdentity)
         (toolchainIdentity: string)
         (dependencies: ManifestNativeDependency list)
         =
+        let readNative, _ = native
         let packageRoot = Path.GetDirectoryName packagePath
 
         let confined relative =
@@ -1034,7 +1103,7 @@ module Loader =
                                               Kind = input.Kind
                                               Path = Some path
                                               SdkName = None
-                                              Identity = File.ReadAllBytes path |> ContentHash.ofBytes })
+                                              Identity = readNative path |> ContentHash.ofBytes })
                             | None, Some name when
                                 (input.Kind = ManifestSystemLibrary || input.Kind = ManifestAppleFramework)
                                 && isValidSdkName name
@@ -1070,12 +1139,12 @@ module Loader =
                                                   SourcePath = path
                                                   Destination = destination
                                                   Loader = payload.Loader
-                                                  Identity = File.ReadAllBytes path |> ContentHash.ofBytes }))
+                                                  Identity = readNative path |> ContentHash.ofBytes }))
 
                         let resolveResource kind relative =
                             confined relative
                             |> Result.bind (fun path ->
-                                nativeResourceIdentity kind path
+                                nativeResourceIdentity native kind path
                                 |> Result.map (fun identity ->
                                     { Dependency = dependencyId
                                       Kind = kind
@@ -1125,12 +1194,41 @@ module Loader =
                                     List.rev selectedResources @ resources)))))
             (Ok([], [], [], []))
 
-    let load manifestPath target profile toolchainIdentity =
+    let loadWithPolicy
+        (cancellation: CancellationToken)
+        (limits: QueryLimits)
+        manifestPath
+        target
+        profile
+        toolchainIdentity
+        =
         try
+            cancellation.ThrowIfCancellationRequested()
+            let mutable totalSourceBytes = 0L
+
+            let native = nativePolicy cancellation limits
+
+            let readInput limit maximum isSource path =
+                readBoundedFile
+                    cancellation
+                    (fun path length ->
+                        checkCapacity path limit maximum length
+
+                        if isSource then
+                            checkCapacity
+                                path
+                                "total-source-bytes"
+                                limits.MaxTotalSourceBytes
+                                (totalSourceBytes + length)
+
+                            totalSourceBytes <- totalSourceBytes + length)
+                    path
+
             let snapshots =
                 Collections.Generic.Dictionary<string, WorkspaceSnapshot>(pathComparer)
 
             let rec loadManifest visiting manifestPath =
+                cancellation.ThrowIfCancellationRequested()
                 let fullManifestPath = Path.GetFullPath manifestPath
 
                 if visiting |> Set.exists (fun path -> pathComparer.Equals(path, fullManifestPath)) then
@@ -1140,7 +1238,16 @@ module Loader =
                 elif not (File.Exists fullManifestPath) then
                     Error [ error "PRJ010" Input $"manifest does not exist: {fullManifestPath}" ]
                 else
-                    let manifestBytes = File.ReadAllBytes fullManifestPath
+                    checkCapacity
+                        fullManifestPath
+                        "packages"
+                        limits.MaxPackages
+                        (int64 snapshots.Count + int64 visiting.Count + 1L)
+
+                    checkCapacity fullManifestPath "load-depth" limits.MaxLoadDepth (int64 visiting.Count + 1L)
+
+                    let manifestBytes =
+                        readInput "manifest-bytes" limits.MaxManifestBytes false fullManifestPath
 
                     match parseManifest manifestBytes with
                     | Error errors -> Error errors
@@ -1246,7 +1353,8 @@ module Loader =
                                      elif not (File.Exists entryPath) then
                                          Error [ error "PRJ012" Input $"entry source does not exist: {entryPath}" ]
                                      else
-                                         let sourceBytes = File.ReadAllBytes entryPath
+                                         let sourceBytes =
+                                             readInput "source-bytes" limits.MaxSourceBytes true entryPath
 
                                          match Text.admit (SourceFileId.create 1) sourceBytes with
                                          | Error message ->
@@ -1254,6 +1362,7 @@ module Loader =
                                                  [ error "PRJ013" Input $"entry source is not valid UTF-8: {message}" ]
                                          | Ok source ->
                                              resolveNative
+                                                 native
                                                  fullManifestPath
                                                  manifest.Name
                                                  target
@@ -1312,12 +1421,14 @@ module Loader =
 
             loadManifest Set.empty manifestPath
             |> Result.bind (fun root ->
-                let rec packages snapshot =
-                    (snapshot.Manifest.Name, snapshot.ManifestPath)
-                    :: (snapshot.Dependencies |> List.collect (snd >> packages))
+                let packages =
+                    snapshots.Values
+                    |> Seq.map (fun snapshot -> snapshot.Manifest.Name, snapshot.ManifestPath)
+                    |> Seq.sort
+                    |> Seq.toList
 
                 match
-                    packages root
+                    packages
                     |> List.groupBy fst
                     |> List.tryPick (fun (name, values) ->
                         let seen = Collections.Generic.HashSet<string>(pathComparer)
@@ -1327,7 +1438,14 @@ module Loader =
                 with
                 | Some name -> Error [ error "PRJ017" Manifest $"package '{name}' resolves from multiple paths" ]
                 | None -> Ok root)
+            |> fun result ->
+                cancellation.ThrowIfCancellationRequested()
+                result
         with
+        | :? OperationCanceledException when cancellation.IsCancellationRequested ->
+            Error [ error "PRJ031" Cancelled "package loading cancelled" ]
+        | LoadCapacityExceeded capacity ->
+            Error [ error "PRJ019" (Capacity capacity) $"{capacity.Limit} exceeds {capacity.Maximum}: {capacity.Key}" ]
         | :? UnauthorizedAccessException as problem -> Error [ error "PRJ014" Infrastructure problem.Message ]
         | :? IOException as problem -> Error [ error "PRJ014" Infrastructure problem.Message ]
         | :? DecoderFallbackException as problem ->
@@ -1337,25 +1455,44 @@ module Loader =
         | :? NotSupportedException as problem ->
             Error [ error "PRJ011" Manifest $"invalid package path: {problem.Message}" ]
 
+    let load manifestPath target profile toolchainIdentity =
+        loadWithPolicy CancellationToken.None QueryLimits.defaults manifestPath target profile toolchainIdentity
+
     let nativeResources (snapshot: WorkspaceSnapshot) dependency kind =
         let dependencyId = snapshot.Manifest.Name + "/" + dependency
 
         snapshot.NativeResources
         |> List.filter (fun resource -> resource.Dependency = dependencyId && resource.Kind = kind)
 
-    let verifyNativeResources (snapshot: WorkspaceSnapshot) =
-        snapshot.NativeResources
-        |> List.fold
-            (fun state resource ->
-                state
-                |> Result.bind (fun () ->
-                    nativeResourceIdentity resource.Kind resource.Path
-                    |> Result.bind (fun identity ->
-                        if identity = resource.Identity then
-                            Ok()
-                        else
-                            Error [ error "PRJ030" Input $"native resource identity changed: {resource.Path}" ])))
-            (Ok())
+    let verifyNativeResourcesWithPolicy cancellation limits (snapshot: WorkspaceSnapshot) =
+        let native = nativePolicy cancellation limits
+
+        try
+            cancellation.ThrowIfCancellationRequested()
+
+            snapshot.NativeResources
+            |> List.fold
+                (fun state resource ->
+                    state
+                    |> Result.bind (fun () ->
+                        nativeResourceIdentity native resource.Kind resource.Path
+                        |> Result.bind (fun identity ->
+                            if identity = resource.Identity then
+                                Ok()
+                            else
+                                Error [ error "PRJ030" Input $"native resource identity changed: {resource.Path}" ])))
+                (Ok())
+            |> Result.map (fun () -> cancellation.ThrowIfCancellationRequested())
+        with
+        | :? OperationCanceledException when cancellation.IsCancellationRequested ->
+            Error [ error "PRJ031" Cancelled "native resource verification cancelled" ]
+        | LoadCapacityExceeded capacity ->
+            Error [ error "PRJ019" (Capacity capacity) $"{capacity.Limit} exceeds {capacity.Maximum}: {capacity.Key}" ]
+        | :? UnauthorizedAccessException as problem -> Error [ error "PRJ014" Infrastructure problem.Message ]
+        | :? IOException as problem -> Error [ error "PRJ014" Infrastructure problem.Message ]
+
+    let verifyNativeResources snapshot =
+        verifyNativeResourcesWithPolicy CancellationToken.None QueryLimits.defaults snapshot
 
     let lockBytes (root: WorkspaceSnapshot) =
         let rootDirectory = Path.GetDirectoryName root.ManifestPath

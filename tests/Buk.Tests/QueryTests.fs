@@ -9,6 +9,1145 @@ open Xunit
 
 type QueryTests() =
     [<Fact; Trait("Category", "Query")>]
+    member _.``type reachability admits roots before graph construction``() =
+        let mutable rootsRead = 0
+        let mutable childrenRead = false
+
+        let roots =
+            seq {
+                for index in 0..10000 do
+                    rootsRead <- rootsRead + 1
+                    yield index
+            }
+
+        let queries = QueryExecutor()
+
+        let result =
+            queries.Evaluate(
+                QueryKey.create "type-reachability",
+                CancellationToken.None,
+                (fun () ->
+                    SemanticTypeGraph.typesReachingWithWork
+                        (fun () -> queries.CheckWork(CancellationToken.None, "mir-work", 3))
+                        roots
+                        (fun _ ->
+                            childrenRead <- true
+                            Seq.empty)
+                        Seq.empty
+                    |> Ok),
+                sprintf "%A" >> ContentHash.ofString
+            )
+
+        match result with
+        | Error(QueryError.Capacity capacity) -> Assert.Equal(4L, capacity.Observed)
+        | other -> failwithf "expected type graph admission capacity, got %A" other
+
+        Assert.Equal(4, rootsRead)
+        Assert.False(childrenRead)
+        Assert.Equal(0, queries.Statistics().CacheEntries)
+
+        let children =
+            function
+            | 1 -> [ 2; 2 ]
+            | 2 -> [ 1 ]
+            | _ -> []
+
+        let mutable work = 0
+
+        let reached =
+            SemanticTypeGraph.typesReachingWithWork (fun () -> work <- work + 1) [ 1; 2; 3; 3 ] children [ 2; 2; 9 ]
+
+        Assert.Equal<Set<int>>(Set.ofList [ 1; 2 ], reached)
+        Assert.Equal<Set<int>>(SemanticTypeGraph.typesReaching [ 1; 2; 3; 3 ] children [ 2; 2; 9 ], reached)
+        Assert.True(work > 4)
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``MIR materialization capacity interrupts the existing codegen request``() =
+        let source =
+            "module Main; func Identity[T](T value): T { return value; } export func Echo(StringView value): StringView { let copied = value; return copied; } export func Main(): i32 { return Identity[i32](42); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        Service.codegenUnitRequest manifest CancellationToken.None QueryLimits.defaults
+        |> Helpers.get
+        |> ignore
+
+        match
+            Service.codegenUnitRequest
+                manifest
+                CancellationToken.None
+                { QueryLimits.defaults with
+                    MaxMirWork = 0 }
+        with
+        | Error(CompilationCapacity capacity) ->
+            Assert.Equal("mir-work", capacity.Limit)
+            Assert.Equal(1L, capacity.Observed)
+            Assert.Contains("InstantiateMir", capacity.Key)
+        | other -> failwithf "expected materialization capacity, got %A" other
+
+        Service.explainBorrow manifest |> Helpers.get |> ignore
+
+        match
+            Service.explainBorrowRequest
+                manifest
+                CancellationToken.None
+                { QueryLimits.defaults with
+                    MaxMirWork = 0 }
+        with
+        | Error(CompilationCapacity capacity) ->
+            Assert.Equal("mir-work", capacity.Limit)
+            Assert.StartsWith("BorrowDiagnostics:", capacity.Key)
+        | other -> failwithf "expected direct borrow diagnostic capacity, got %A" other
+
+        let queries = QueryExecutor()
+        let key = QueryKey.create<int> "materialization-abort"
+        let mutable continued = false
+
+        let result =
+            queries.Evaluate(
+                key,
+                CancellationToken.None,
+                (fun () ->
+                    queries.CheckWork(CancellationToken.None, "mir-work", 0)
+                    continued <- true
+                    Ok 42),
+                string >> ContentHash.ofString
+            )
+
+        match result with
+        | Error(QueryError.Capacity _) -> ()
+        | other -> failwithf "expected typed work abort, got %A" other
+
+        Assert.False(continued)
+        Assert.Equal(0, queries.Statistics().CacheEntries)
+        Assert.Equal(CapacityRun, (queries.Record key).Value.Disposition)
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Buk.Mir.Pipeline.lower builtins
+
+        let instantiate maximum =
+            let measured = QueryExecutor()
+            let key = QueryKey.create "instantiate-measured"
+
+            let result =
+                measured.Evaluate(
+                    key,
+                    CancellationToken.None,
+                    (fun () ->
+                        Buk.Mir.Pipeline.instantiateWithWork
+                            (fun () -> measured.CheckWork(CancellationToken.None, "mir-work", maximum))
+                            generic),
+                    Buk.Mir.Pipeline.fingerprint
+                )
+
+            result, measured
+
+        let successful, measured = instantiate QueryLimits.defaults.MaxMirWork
+        let expected = successful |> Helpers.get |> Buk.Mir.Pipeline.fingerprint
+        let work = measured.Statistics().RequestWork["mir-work"] |> int
+        Assert.True(work > 1)
+
+        let specialized =
+            successful |> Helpers.get |> Buk.Mir.Pipeline.specialize |> Helpers.get
+
+        let primitive = specialized |> Buk.Mir.Pipeline.primitive |> Helpers.get
+
+        for stage in
+            [ (fun check ->
+                  successful
+                  |> Helpers.get
+                  |> Buk.Mir.Pipeline.specializeWithWork check
+                  |> Result.map Buk.Mir.Pipeline.fingerprint)
+              (fun check ->
+                  Buk.Mir.Pipeline.primitiveWithWork check specialized
+                  |> Result.map Buk.Mir.Pipeline.fingerprint)
+              (fun check ->
+                  Buk.Mir.Pipeline.codegenReadyWithWork check primitive
+                  |> Result.map Buk.Mir.Pipeline.verifiedFingerprint) ] do
+            let stageQueries = QueryExecutor()
+
+            let result =
+                stageQueries.Evaluate(
+                    QueryKey.create "later-mir-stage",
+                    CancellationToken.None,
+                    (fun () -> stage (fun () -> stageQueries.CheckWork(CancellationToken.None, "mir-work", 0))),
+                    sprintf "%A" >> ContentHash.ofString
+                )
+
+            match result with
+            | Error(QueryError.Capacity capacity) -> Assert.Equal(1L, capacity.Observed)
+            | other -> failwithf "expected later MIR stage capacity, got %A" other
+
+            Assert.Equal(0, stageQueries.Statistics().CacheEntries)
+
+            let mutable stageWork = 0
+            let expectedStage = stage (fun () -> stageWork <- stageWork + 1) |> Helpers.get
+            Assert.True(stageWork > 2)
+            Assert.Equal(expectedStage, stage ignore |> Helpers.get)
+
+            for maximum in [ stageWork; stageWork - 1 ] do
+                let bounded = QueryExecutor()
+
+                let result =
+                    bounded.Evaluate(
+                        QueryKey.create "later-mir-measured",
+                        CancellationToken.None,
+                        (fun () -> stage (fun () -> bounded.CheckWork(CancellationToken.None, "mir-work", maximum))),
+                        id
+                    )
+
+                if maximum = stageWork then
+                    Assert.Equal(expectedStage, result |> Helpers.get)
+                else
+                    match result with
+                    | Error(QueryError.Capacity capacity) -> Assert.Equal(int64 stageWork, capacity.Observed)
+                    | other -> failwithf "expected interior stage capacity, got %A" other
+
+                    Assert.Equal(0, bounded.Statistics().CacheEntries)
+
+            use cancelledStage = new CancellationTokenSource()
+            let cancellableStage = QueryExecutor()
+            let mutable visits = 0
+            let midpoint = stageWork / 2
+
+            let result =
+                cancellableStage.Evaluate(
+                    QueryKey.create "later-mir-cancel",
+                    cancelledStage.Token,
+                    (fun () ->
+                        stage (fun () ->
+                            visits <- visits + 1
+
+                            if visits = midpoint then
+                                cancelledStage.Cancel()
+
+                            cancellableStage.CheckWork(cancelledStage.Token, "mir-work", stageWork))),
+                    id
+                )
+
+            match result with
+            | Error QueryError.Cancelled -> ()
+            | other -> failwithf "expected interior stage cancellation, got %A" other
+
+            Assert.Equal(midpoint, visits)
+            Assert.Equal(0, cancellableStage.Statistics().CacheEntries)
+
+        let ready =
+            successful
+            |> Helpers.get
+            |> Buk.Mir.Pipeline.specialize
+            |> Result.bind Buk.Mir.Pipeline.primitive
+            |> Result.bind Buk.Mir.Pipeline.codegenReady
+            |> Helpers.get
+            |> Buk.Mir.Pipeline.value
+
+        let definitions =
+            ready.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let arrays =
+            ready.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+        let function' =
+            ready.Functions
+            |> List.find (fun function' -> function'.ResultType = builtins.StringView)
+
+        let infer check =
+            Buk.Mir.Pipeline.inferWithWork check builtins definitions arrays Set.empty (fun _ -> None) false function'
+
+        let mutable inferenceWork = 0
+        let inferred = infer (fun () -> inferenceWork <- inferenceWork + 1)
+        Assert.True(inferenceWork > 2)
+        Assert.True(inferred |> Option.exists (not << List.isEmpty))
+
+        Assert.Equal(
+            inferred,
+            Buk.Mir.Pipeline.infer builtins definitions arrays Set.empty (fun _ -> None) false function'
+        )
+
+        for maximum in [ inferenceWork; inferenceWork - 1 ] do
+            let inferenceQueries = QueryExecutor()
+
+            let result =
+                inferenceQueries.Evaluate(
+                    QueryKey.create "infer-work",
+                    CancellationToken.None,
+                    (fun () ->
+                        Ok(infer (fun () -> inferenceQueries.CheckWork(CancellationToken.None, "mir-work", maximum)))),
+                    sprintf "%A" >> ContentHash.ofString
+                )
+
+            if maximum = inferenceWork then
+                Assert.Equal(inferred, result |> Helpers.get)
+            else
+                match result with
+                | Error(QueryError.Capacity capacity) -> Assert.Equal(int64 inferenceWork, capacity.Observed)
+                | other -> failwithf "expected inference capacity, got %A" other
+
+                Assert.Equal(0, inferenceQueries.Statistics().CacheEntries)
+
+        use inferenceCancelled = new CancellationTokenSource()
+        let inferenceCancellationQueries = QueryExecutor()
+        let mutable inferenceChecks = 0
+        let cancellationPoint = inferenceWork / 2
+
+        let cancelledInference =
+            inferenceCancellationQueries.Evaluate(
+                QueryKey.create "infer-cancel",
+                inferenceCancelled.Token,
+                (fun () ->
+                    Ok(
+                        infer (fun () ->
+                            inferenceChecks <- inferenceChecks + 1
+
+                            if inferenceChecks = cancellationPoint then
+                                inferenceCancelled.Cancel()
+
+                            inferenceCancellationQueries.CheckWork(
+                                inferenceCancelled.Token,
+                                "mir-work",
+                                inferenceWork
+                            ))
+                    )),
+                sprintf "%A" >> ContentHash.ofString
+            )
+
+        match cancelledInference with
+        | Error QueryError.Cancelled -> ()
+        | other -> failwithf "expected inference cancellation, got %A" other
+
+        Assert.Equal(cancellationPoint, inferenceChecks)
+        Assert.Equal(0, inferenceCancellationQueries.Statistics().CacheEntries)
+
+        let exact, _ = instantiate work
+        Assert.Equal(expected, exact |> Helpers.get |> Buk.Mir.Pipeline.fingerprint)
+        let refused, exhausted = instantiate (work - 1)
+
+        match refused with
+        | Error(QueryError.Capacity capacity) -> Assert.Equal(int64 work, capacity.Observed)
+        | other -> failwithf "expected one-less materialization capacity, got %A" other
+
+        Assert.Equal(0, exhausted.Statistics().CacheEntries)
+
+        for explain in
+            [ (fun check -> Buk.Mir.Pipeline.borrowConflictsWithWork check generic |> ignore)
+              (fun check -> Buk.Mir.Pipeline.suspensionConflictsWithWork check generic |> ignore) ] do
+            let explanationQueries = QueryExecutor()
+
+            match
+                explanationQueries.Evaluate(
+                    QueryKey.create<int> "explain-work",
+                    CancellationToken.None,
+                    (fun () ->
+                        explain (fun () -> explanationQueries.CheckWork(CancellationToken.None, "mir-work", 0))
+                        Ok 42),
+                    string >> ContentHash.ofString
+                )
+            with
+            | Error(QueryError.Capacity _) -> ()
+            | other -> failwithf "expected explanation materialization capacity, got %A" other
+
+            Assert.Equal(0, explanationQueries.Statistics().CacheEntries)
+
+        use cancelled = new CancellationTokenSource()
+        let cancellable = QueryExecutor()
+        let mutable checkpoints = 0
+
+        let checkWork () =
+            checkpoints <- checkpoints + 1
+
+            if checkpoints = 2 then
+                cancelled.Cancel()
+
+            cancellable.CheckWork(cancelled.Token, "mir-work", 1000)
+
+        match
+            cancellable.Evaluate(
+                QueryKey.create "instantiate-cancel",
+                cancelled.Token,
+                (fun () -> Buk.Mir.Pipeline.instantiateWithWork checkWork generic),
+                Buk.Mir.Pipeline.fingerprint
+            )
+        with
+        | Error QueryError.Cancelled -> ()
+        | other -> failwithf "expected cancellation during materialization, got %A" other
+
+        Assert.Equal(2, checkpoints)
+        Assert.Equal(0, cancellable.Statistics().CacheEntries)
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``native include traversal is bounded across roots before sorting``() =
+        let root = Helpers.tempPackage 42
+        let manifest = Path.Combine(root, "buk.toml")
+        let target = Buk.Project.Target.admittedHost () |> Helpers.get
+        Directory.CreateDirectory(Path.Combine(root, "include", "nested")) |> ignore
+        Directory.CreateDirectory(Path.Combine(root, "empty")) |> ignore
+        File.WriteAllText(Path.Combine(root, "include", "nested", "input.h"), "")
+
+        File.AppendAllText(
+            manifest,
+            $"\n[native.test]\nheaders = []\ninclude_roots = [\"include\", \"empty\"]\ndefines = []\nclang_options = []\ntreaties = []\n[native.test.targets.\"{target.Triple}\"]\norder = []\n"
+        )
+
+        let exact =
+            { QueryLimits.defaults with
+                MaxNativeEntries = 4
+                MaxNativeDepth = 2
+                MaxTotalNativeBytes = 0 }
+
+        Service.entryTypecheckRequest manifest CancellationToken.None exact
+        |> Helpers.get
+        |> Assert.Empty
+
+        for policy, limit, observed in
+            [ { exact with MaxNativeEntries = 3 }, "native-entries", 4L
+              { exact with MaxNativeDepth = 1 }, "native-depth", 2L ] do
+            match Service.entryTypecheckRequest manifest CancellationToken.None policy with
+            | Error(CompilationCapacity capacity) ->
+                Assert.Equal(limit, capacity.Limit)
+                Assert.Equal(observed, capacity.Observed)
+            | other -> failwithf "expected native traversal capacity, got %A" other
+
+        let snapshot =
+            Buk.Project.Loader.load manifest target "release" "test" |> Helpers.get
+
+        Buk.Project.Loader.verifyNativeResourcesWithPolicy CancellationToken.None exact snapshot
+        |> Helpers.get
+
+        match
+            Buk.Project.Loader.verifyNativeResourcesWithPolicy
+                CancellationToken.None
+                { exact with MaxNativeEntries = 3 }
+                snapshot
+        with
+        | Error [ { Kind = Buk.Project.ProjectErrorKind.Capacity capacity } ] ->
+            Assert.Equal("native-entries", capacity.Limit)
+        | other -> failwithf "expected verification capacity, got %A" other
+
+        use cancelled = new CancellationTokenSource()
+        cancelled.Cancel()
+
+        match Buk.Project.Loader.verifyNativeResourcesWithPolicy cancelled.Token exact snapshot with
+        | Error [ { Kind = Buk.Project.ProjectErrorKind.Cancelled } ] -> ()
+        | other -> failwithf "expected verification cancellation, got %A" other
+
+        File.WriteAllText(Path.Combine(root, "include", "nested", "input.h"), "changed")
+
+        match Buk.Project.Loader.verifyNativeResources snapshot with
+        | Error [ { Id = "PRJ030" } ] -> ()
+        | other -> failwithf "expected changed native identity, got %A" other
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``native input bytes obey file and aggregate request limits``() =
+        let root = Helpers.tempPackage 42
+        let manifest = Path.Combine(root, "buk.toml")
+        let target = Buk.Project.Target.admittedHost () |> Helpers.get
+        File.WriteAllBytes(Path.Combine(root, "input.lib"), [| 1uy; 2uy; 3uy; 4uy |])
+        File.WriteAllBytes(Path.Combine(root, "input.h"), [| 5uy; 6uy; 7uy |])
+
+        File.AppendAllText(
+            manifest,
+            $"\n[native.test]\nheaders = [\"input.h\"]\ninclude_roots = []\ndefines = []\nclang_options = []\ntreaties = []\n[native.test.targets.\"{target.Triple}\"]\norder = [{{ input = \"test\" }}]\n[native.test.targets.\"{target.Triple}\".inputs.test]\nkind = \"static-archive\"\npath = \"input.lib\"\n"
+        )
+
+        let exact =
+            { QueryLimits.defaults with
+                MaxNativeBytes = 4
+                MaxTotalNativeBytes = 7 }
+
+        Service.entryTypecheckRequest manifest CancellationToken.None exact
+        |> Helpers.get
+        |> Assert.Empty
+
+        for policy, limit, observed in
+            [ { exact with MaxNativeBytes = 3 }, "native-bytes", 4L
+              { exact with MaxTotalNativeBytes = 6 }, "total-native-bytes", 7L ] do
+            match Service.entryTypecheckRequest manifest CancellationToken.None policy with
+            | Error(CompilationCapacity capacity) ->
+                Assert.Equal(limit, capacity.Limit)
+                Assert.Equal(observed, capacity.Observed)
+            | other -> failwithf "expected native capacity, got %A" other
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``cached backing identity survives hits and invalidation but changes with replacement``() =
+        let executor = QueryExecutor()
+        let key: QueryKey<byte array> = QueryKey.create "body-backing"
+
+        let run () =
+            executor.Evaluate(
+                key,
+                CancellationToken.None,
+                (fun () -> Ok [| 42uy |]: Result<byte array, string>),
+                ContentHash.ofBytes
+            )
+            |> Helpers.get
+
+        let first = run ()
+        let generation = (executor.Record key).Value.BackingGeneration.Value
+        Assert.Same(first, run ())
+        Assert.Equal(generation, (executor.Record key).Value.BackingGeneration.Value)
+        executor.Invalidate key
+        Assert.Equal(1, executor.Statistics().RetainedBackingGenerations)
+        use cancelled = new CancellationTokenSource()
+        cancelled.Cancel()
+
+        executor.Evaluate(key, cancelled.Token, (fun () -> Ok [||]: Result<byte array, string>), ContentHash.ofBytes)
+        |> ignore
+
+        Assert.Equal(generation, (executor.Record key).Value.BackingGeneration.Value)
+        let replacement = run ()
+        Assert.NotSame(first, replacement)
+        Assert.NotEqual(generation, (executor.Record key).Value.BackingGeneration.Value)
+        Assert.Equal(Cutoff, (executor.Record key).Value.Disposition)
+        Assert.Equal(1, executor.Statistics().RetainedBackingGenerations)
+        let replacementGeneration = (executor.Record key).Value.BackingGeneration.Value
+        executor.Invalidate key
+
+        for failFingerprint in [ false; true ] do
+            Assert.Throws<System.InvalidOperationException>(fun () ->
+                executor.Evaluate(
+                    key,
+                    CancellationToken.None,
+                    (fun () ->
+                        if failFingerprint then
+                            Ok [| 0uy |]
+                        else
+                            invalidOp "compute": Result<byte array, string>),
+                    (fun _ -> invalidOp "fingerprint")
+                )
+                |> ignore)
+            |> ignore
+
+            Assert.Equal(replacementGeneration, (executor.Record key).Value.BackingGeneration.Value)
+            Assert.Equal(1, executor.Statistics().RetainedBackingGenerations)
+
+        executor.Release()
+        Assert.Equal(0, executor.Statistics().RetainedBackingGenerations)
+        Assert.Empty(executor.Records())
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``request release drains active work and disposal prevents admission after callback failure``() =
+        use requests = new QueryRequests<int>()
+        use ready = new ManualResetEventSlim(false)
+        use finish = new ManualResetEventSlim(false)
+
+        let work =
+            System.Threading.Tasks.Task.Run(fun () ->
+                requests.Run(
+                    CancellationToken.None,
+                    fun token ->
+                        use registration = token.Register(fun () -> failwith "callback failure")
+                        ready.Set()
+                        finish.Wait()
+                        42
+                )
+                : Result<int, QueryError<unit>>)
+
+        try
+            Assert.True(ready.Wait(System.TimeSpan.FromSeconds 30.0))
+            let error = Assert.Throws<System.AggregateException>(fun () -> requests.Release())
+            Assert.Equal("callback failure", (Assert.Single error.InnerExceptions).Message)
+            Assert.Equal(1, requests.Statistics().ActiveGenerations)
+            Assert.True(requests.Latest.IsNone)
+            (requests :> System.IDisposable).Dispose()
+
+            Assert.Equal(
+                Error QueryError.Cancelled,
+                requests.Run(CancellationToken.None, fun _ -> failwith "disposed owner ran work")
+            )
+        finally
+            finish.Set()
+
+        Assert.Equal(Error QueryError.Cancelled, work.GetAwaiter().GetResult())
+        Assert.Equal(0, requests.Statistics().RetainedGenerations)
+
+    [<Theory; Trait("Category", "Query")>]
+    [<InlineData(1); InlineData(2)>]
+    member _.``latest compiler request suppresses old results and bounds retained generations``(maximum: int) =
+        let root = Helpers.tempPackage 42
+        let manifest = Path.Combine(root, "buk.toml")
+
+        use requests =
+            new QueryRequests<Result<Diagnostic list, CompilerFailure>>(
+                { QueryLimits.defaults with
+                    MaxRequestGenerations = maximum }
+            )
+
+        use ready = new ManualResetEventSlim(false)
+        use finish = new ManualResetEventSlim(false)
+
+        let phases = ResizeArray<string * QueryRequestStatistics>()
+
+        let first =
+            System.Threading.Tasks.Task.Run(fun () ->
+                requests.Run(
+                    CancellationToken.None,
+                    fun token ->
+                        let result = Service.entryTypecheckRequest manifest token QueryLimits.defaults
+                        ready.Set()
+                        finish.Wait()
+                        result
+                )
+                : Result<Result<Diagnostic list, CompilerFailure>, QueryError<CompilerFailure>>)
+
+        try
+            Assert.True(ready.Wait(System.TimeSpan.FromSeconds 30.0))
+            Assert.Equal(1, requests.Statistics().ActiveGenerations)
+
+            File.WriteAllText(
+                Path.Combine(root, "src", "main.buk"),
+                "module Main; export func Main(): i32 { return absent; }"
+            )
+
+            let second = Service.entryTypecheckLatest requests manifest CancellationToken.None
+
+            if maximum = 1 then
+                match second with
+                | Error(CompilationCapacity capacity) -> Assert.Equal("request-generations", capacity.Limit)
+                | other -> failwithf "expected generation capacity, got %A" other
+
+                Assert.True(requests.Latest.IsNone)
+            else
+                Assert.NotEmpty(second |> Helpers.get)
+                Assert.Equal(second, requests.Latest.Value)
+                Assert.Equal(2, requests.Statistics().RetainedGenerations)
+
+            Assert.Equal(1, requests.Statistics().SupersededGenerations)
+            phases.Add("new-request-settled", requests.Statistics())
+        finally
+            finish.Set()
+
+        Assert.Equal(Error QueryError.Cancelled, first.GetAwaiter().GetResult())
+        Assert.Equal(0, requests.Statistics().ActiveGenerations)
+        phases.Add("old-request-drained", requests.Statistics())
+        requests.Release()
+        Assert.Equal(0, requests.Statistics().RetainedGenerations)
+        phases.Add("released", requests.Statistics())
+
+        let directory =
+            Path.Combine(
+                Helpers.repositoryRoot System.AppContext.BaseDirectory,
+                ".buk",
+                "measurements",
+                "core-query-001"
+            )
+
+        Directory.CreateDirectory directory |> ignore
+
+        let samples =
+            phases
+            |> Seq.map (fun (phase, statistics) ->
+                {| phase = phase
+                   active = statistics.ActiveGenerations
+                   superseded = statistics.SupersededGenerations
+                   retainedRequestGenerations = statistics.RetainedGenerations |})
+            |> Seq.toArray
+
+        File.WriteAllText(
+            Path.Combine(directory, $"request-generations-{maximum}.json"),
+            System.Text.Json.JsonSerializer.Serialize(
+                samples,
+                System.Text.Json.JsonSerializerOptions(WriteIndented = true)
+            )
+        )
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``authority service preserves loader capacity classification``() =
+        let root = Helpers.tempPackage 42
+        let path = Path.Combine(root, "src", "main.buk")
+
+        do
+            use stream = new FileStream(path, FileMode.Open, FileAccess.Write)
+            stream.SetLength(int64 QueryLimits.defaults.MaxSourceBytes + 1L)
+
+        match Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [] with
+        | Error(CompilationCapacity capacity) -> Assert.Equal("source-bytes", capacity.Limit)
+        | other -> failwithf "expected loader capacity before authority grant, got %A" other
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``stage capacity is sticky and compiler syntax limit precedes parsing``() =
+        let executor = QueryExecutor()
+        let key = QueryKey.create<int> "stage"
+        let hash = string >> ContentHash.ofString
+
+        let run () =
+            executor.Evaluate(
+                key,
+                CancellationToken.None,
+                (fun () ->
+                    executor.CheckCapacity("stage-input", 3, 4L) |> ignore
+                    Ok 42),
+                hash
+            )
+
+        match run () with
+        | Error(QueryError.Capacity capacity) -> Assert.Equal("stage-input", capacity.Limit)
+        | other -> failwithf "expected stage capacity, got %A" other
+
+        Assert.Equal(0, executor.Statistics().CacheEntries)
+        executor.BeginRequest()
+
+        Assert.Equal(
+            42,
+            executor.Evaluate(key, CancellationToken.None, (fun () -> Ok 42), hash)
+            |> Helpers.get
+        )
+
+        let source = "module Main; export func Main(): i32 { return 42; }"
+        let root = Helpers.tempSourcePackage source
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let check maximum =
+            Service.entryTypecheckRequest
+                manifest
+                CancellationToken.None
+                { QueryLimits.defaults with
+                    MaxSyntaxCharacters = maximum }
+
+        match check (source.Length - 1) with
+        | Error(CompilationCapacity capacity) ->
+            Assert.Equal("syntax-characters", capacity.Limit)
+            Assert.Equal("ParseFile:entry", capacity.Key)
+            Assert.Equal(int64 source.Length, capacity.Observed)
+        | other -> failwithf "expected syntax capacity, got %A" other
+
+        Assert.Empty(check source.Length |> Helpers.get)
+
+        match
+            Service.entryTypecheckRequest
+                manifest
+                CancellationToken.None
+                { QueryLimits.defaults with
+                    MaxSourceBytes = source.Length - 1 }
+        with
+        | Error(CompilationCapacity capacity) -> Assert.Equal("source-bytes", capacity.Limit)
+        | other -> failwithf "expected caller-visible loader capacity, got %A" other
+
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), source.Replace("return", "retur@"))
+
+        match check (source.Length - 1) with
+        | Error(CompilationCapacity capacity) -> Assert.Equal("syntax-characters", capacity.Limit)
+        | other -> failwithf "expected capacity before source diagnostics, got %A" other
+
+        Assert.NotEmpty(check source.Length |> Helpers.get)
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``child cutoff preserves a separately invalidated parent``() =
+        let executor = QueryExecutor()
+        let child = QueryKey.create<int> "child"
+        let parent = QueryKey.create<int> "parent"
+        let grandparent = QueryKey.create<int> "grandparent"
+        let hash = string >> ContentHash.ofString
+        let mutable ownInput = 1
+
+        let readChild () =
+            executor.Evaluate(child, CancellationToken.None, (fun () -> Ok 40), hash)
+
+        let readParent () =
+            executor.Evaluate(
+                parent,
+                CancellationToken.None,
+                (fun () ->
+                    readChild ()
+                    |> Result.map (fun value -> value + ownInput)
+                    |> Result.mapError string),
+                hash
+            )
+
+        let readGrandparent () =
+            executor.Evaluate(
+                grandparent,
+                CancellationToken.None,
+                (fun () -> readParent () |> Result.mapError string),
+                hash
+            )
+
+        Assert.Equal(41, readGrandparent () |> Helpers.get)
+        ownInput <- 2
+        executor.Invalidate parent
+        executor.Invalidate child
+        readChild () |> Helpers.get |> ignore
+        Assert.Equal(Cutoff, executor.Record(child).Value.Disposition)
+        Assert.Equal(42, readGrandparent () |> Helpers.get)
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``retained dependency traversal is independent of evaluation depth``() =
+        let executor =
+            QueryExecutor(
+                { QueryLimits.defaults with
+                    MaxDepth = 2 }
+            )
+
+        let key index = QueryKey.create<int> (string index)
+        let hash = string >> ContentHash.ofString
+
+        let run index compute =
+            executor.Evaluate(key index, CancellationToken.None, compute, hash)
+
+        run 0 (fun () -> Ok 42) |> Helpers.get |> ignore
+
+        for index in 1..3000 do
+            run index (fun () ->
+                run (index - 1) (fun () -> failwith "expected retained dependency")
+                |> Result.mapError (fun problem -> sprintf "%A" problem))
+            |> Helpers.get
+            |> ignore
+
+        executor.Invalidate(key 0)
+        Assert.Equal(3001, executor.Statistics().DirtyEntries)
+        run 0 (fun () -> Ok 42) |> Helpers.get |> ignore
+        Assert.Equal(0, executor.Statistics().DirtyEntries)
+        Assert.Equal(Cutoff, executor.Record(key 0).Value.Disposition)
+        Assert.Equal(42, run 3000 (fun () -> failwith "expected cutoff reuse") |> Helpers.get)
+
+        Assert.Throws<System.InvalidOperationException>(fun () ->
+            run 3001 (fun () ->
+                executor.Invalidate(key 0)
+                Ok 0)
+            |> ignore)
+        |> ignore
+
+        Assert.Equal(0, executor.Statistics().ActiveObservations)
+        Assert.Equal(0, executor.Statistics().DirtyEntries)
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``unknown invalidations and raised callbacks cannot escape retention limits``() =
+        let executor =
+            QueryExecutor(
+                { QueryLimits.defaults with
+                    MaxRetainedQueries = 2 }
+            )
+
+        let hash = string >> ContentHash.ofString
+
+        for index in 1..10 do
+            executor.Invalidate(QueryKey.create<int> (string index))
+            executor.BeginRequest()
+
+        Assert.Equal(0, executor.Statistics().DirtyEntries)
+
+        for index in 1..2 do
+            let key = QueryKey.create<int> (string index)
+
+            Assert.Throws<System.InvalidOperationException>(fun () ->
+                executor.Evaluate(
+                    key,
+                    CancellationToken.None,
+                    (fun () -> if index = 1 then invalidOp "compute" else Ok 1),
+                    (fun value -> if index = 2 then invalidOp "fingerprint" else hash value)
+                )
+                |> ignore)
+            |> ignore
+
+            Assert.Equal(0, executor.Statistics().ActiveObservations)
+            Assert.Equal(FailedRun, executor.Record(key).Value.Disposition)
+            executor.BeginRequest()
+
+        match executor.Evaluate(QueryKey.create<int> "third", CancellationToken.None, (fun () -> Ok 3), hash) with
+        | Error(QueryError.Capacity capacity) -> Assert.Equal("retained-queries", capacity.Limit)
+        | other -> failwithf "expected retained capacity, got %A" other
+
+        executor.Release()
+
+        Assert.Equal(
+            3,
+            executor.Evaluate(QueryKey.create<int> "third", CancellationToken.None, (fun () -> Ok 3), hash)
+            |> Helpers.get
+        )
+
+        use cancellation = new CancellationTokenSource()
+
+        Assert.Equal(
+            Error QueryError.Cancelled,
+            executor.Evaluate(
+                QueryKey.create<int> "cancel",
+                cancellation.Token,
+                (fun () ->
+                    cancellation.Cancel()
+                    Error "callback failure"),
+                hash
+            )
+        )
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``stage work accumulates across queries and saturates without publishing excess``() =
+        let executor = QueryExecutor()
+
+        let run name amount =
+            executor.Evaluate(
+                QueryKey.create<int> name,
+                CancellationToken.None,
+                (fun () ->
+                    executor.ChargeWork("bytes", 10, amount) |> ignore
+                    Ok 42),
+                string >> ContentHash.ofString
+            )
+
+        run "one" 6L |> Helpers.get |> ignore
+        run "one" 6L |> Helpers.get |> ignore
+        run "two" 4L |> Helpers.get |> ignore
+        Assert.Equal(10L, executor.Statistics().RequestWork["bytes"])
+
+        match run "three" System.Int64.MaxValue with
+        | Error(QueryError.Capacity capacity) -> Assert.Equal(System.Int64.MaxValue, capacity.Observed)
+        | other -> failwithf "expected cumulative capacity, got %A" other
+
+        Assert.Equal(2, executor.Statistics().CacheEntries)
+        executor.BeginRequest()
+        Assert.Empty(executor.Statistics().RequestWork)
+        run "three" 10L |> Helpers.get |> ignore
+        executor.Release()
+        Assert.Empty(executor.Statistics().RequestWork)
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``query accounting distinguishes execution reuse capacity and released backing``() =
+        let limits =
+            { QueryLimits.defaults with
+                MaxEvaluations = 2
+                MaxRetainedQueries = 1 }
+
+        let executor = QueryExecutor(limits)
+        let key = QueryKey.create<int> "value"
+
+        let run key =
+            executor.Evaluate(key, CancellationToken.None, (fun () -> Ok 42), string >> ContentHash.ofString)
+
+        run key |> Helpers.get |> ignore
+        run key |> Helpers.get |> ignore
+        Assert.Equal(1L, executor.Statistics().ExecutedQueries)
+        Assert.Equal(1L, executor.Statistics().CacheHits)
+
+        match run key with
+        | Error(QueryError.Capacity value) -> Assert.Equal("evaluations", value.Limit)
+        | other -> failwithf "expected request capacity, got %A" other
+
+        executor.BeginRequest()
+
+        match run (QueryKey.create "other") with
+        | Error(QueryError.Capacity value) -> Assert.Equal("retained-queries", value.Limit)
+        | other -> failwithf "expected retained capacity, got %A" other
+
+        Assert.Equal(1, executor.Statistics().CacheEntries)
+        executor.Release()
+        Assert.Equal(0, executor.Statistics().CacheEntries)
+        Assert.Equal(0, executor.Statistics().StaleEntries)
+        Assert.Equal(0, executor.Statistics().DependencyEdges)
+        Assert.Empty(executor.Records())
+        run (QueryKey.create "other") |> Helpers.get |> ignore
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``capacity cannot be ignored by a parent and fingerprint cancellation cannot publish``() =
+        let executor =
+            QueryExecutor(
+                { QueryLimits.defaults with
+                    MaxDepth = 1 }
+            )
+
+        let parent = QueryKey.create<int> "parent"
+        let hash = string >> ContentHash.ofString
+
+        let compute () =
+            executor.Evaluate(QueryKey.create<int> "child", CancellationToken.None, (fun () -> Ok 1), hash)
+            |> ignore
+
+            Ok 42
+
+        match executor.Evaluate(parent, CancellationToken.None, compute, hash) with
+        | Error(QueryError.Capacity value) -> Assert.Equal("depth", value.Limit)
+        | other -> failwithf "expected parent capacity, got %A" other
+
+        Assert.Equal(0, executor.Statistics().CacheEntries)
+        Assert.Equal(CapacityRun, executor.Record(parent).Value.Disposition)
+
+        Assert.True(
+            executor.Evaluate(parent, CancellationToken.None, (fun () -> Ok 9), hash)
+            |> Result.isError
+        )
+
+        executor.BeginRequest()
+
+        Assert.Equal(
+            9,
+            executor.Evaluate(parent, CancellationToken.None, (fun () -> Ok 9), hash)
+            |> Helpers.get
+        )
+
+        let cancelled = QueryExecutor()
+        use cancellation = new CancellationTokenSource()
+
+        let fingerprint value =
+            cancellation.Cancel()
+            hash value
+
+        Assert.Equal(
+            Error QueryError.Cancelled,
+            cancelled.Evaluate(parent, cancellation.Token, (fun () -> Ok 42), fingerprint)
+        )
+
+        Assert.Equal(0, cancelled.Statistics().CacheEntries)
+
+        cancelled.Evaluate(parent, CancellationToken.None, (fun () -> Ok 9), hash)
+        |> Helpers.get
+        |> ignore
+
+        Assert.Equal(2L, cancelled.Statistics().ExecutedQueries)
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``compiler check request distinguishes cancellation capacity and source invalidity``() =
+        use cancellation = new CancellationTokenSource()
+        cancellation.Cancel()
+
+        Assert.Equal(
+            Error CompilationCancelled,
+            Service.entryTypecheckRequest "unused.toml" cancellation.Token QueryLimits.defaults
+        )
+
+        let root = Helpers.tempPackage 42
+        let manifest = Path.Combine(root, "buk.toml")
+
+        for maximum in [ 0; 3 ] do
+            match
+                Service.entryTypecheckRequest
+                    manifest
+                    CancellationToken.None
+                    { QueryLimits.defaults with
+                        MaxEvaluations = maximum }
+            with
+            | Error(CompilationCapacity capacity) ->
+                Assert.Equal("evaluations", capacity.Limit)
+                Assert.Equal(int64 maximum + 1L, capacity.Observed)
+            | other -> failwithf "expected compiler capacity, got %A" other
+
+        Assert.Empty(
+            Service.entryTypecheckRequest manifest CancellationToken.None QueryLimits.defaults
+            |> Helpers.get
+        )
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main; export func Main(): i32 { return absent; }"
+        )
+
+        Assert.NotEmpty(
+            Service.entryTypecheckRequest manifest CancellationToken.None QueryLimits.defaults
+            |> Helpers.get
+        )
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``compiler query baseline records cold retained and edited snapshots``() =
+        let source =
+            "module Main; func Private(): i32 { return 1; } export func Main(): i32 { return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let sources =
+            [ "initial", source
+              "no-change-fresh-request", source
+              "private-body-edit", source.Replace("return 1;", "return 2;")
+              "public-contract-edit", source.Replace("return 42;", "panic;")
+              "relation-edit",
+              "module Main; export func Lend(Span[i32] values): Span[i32] { return values.Prefix(1); } export func Main(): i32 { return 42; }" ]
+
+        let observations =
+            sources
+            |> List.collect (fun (scenario, text) ->
+                File.WriteAllText(Path.Combine(root, "src", "main.buk"), text)
+                let mutable codegenGenerations = Map.empty
+
+                Service.queryBaseline manifest
+                |> Helpers.get
+                |> List.map (fun (operation, milliseconds, records, statistics) ->
+                    if operation = "released" then
+                        Assert.Empty(records)
+                        Assert.Equal(0, statistics.RetainedBackingGenerations)
+                    else
+                        Assert.NotEmpty(records)
+                        Assert.True(statistics.RetainedBackingGenerations > 0)
+
+                    if operation = "retained-repeat-codegen" then
+                        Assert.True(
+                            (codegenGenerations = (records
+                                                   |> List.map (fun record -> record.Key, record.BackingGeneration)
+                                                   |> Map.ofList))
+                        )
+
+                        for key in [ "HirBody:Main"; "MirGeneric:Main"; "InstantiateMir:Main"; "CodegenUnit:Main" ] do
+                            Assert.True(
+                                (records |> List.find (fun record -> record.Key = key)).BackingGeneration.IsSome
+                            )
+
+                    if operation = "codegen-after-explain" then
+                        codegenGenerations <-
+                            records
+                            |> List.map (fun record -> record.Key, record.BackingGeneration)
+                            |> Map.ofList
+
+                    if operation = "retained-repeat-check" then
+                        Assert.Contains(
+                            records,
+                            fun (value: QueryRecord) -> value.Key = "Diagnostics:entry" && value.Disposition = Hit
+                        )
+
+                    if operation = "retained-repeat-explain" then
+                        Assert.Contains(
+                            records,
+                            fun (value: QueryRecord) ->
+                                value.Key = "SemanticExplanation:api" && value.Disposition = Hit
+                        )
+
+                    {| scenario = scenario
+                       operation = operation
+                       milliseconds = milliseconds
+                       observedQueryRecordCount = records.Length
+                       observedDependencyEdgeCount = records |> List.sumBy (_.Dependencies >> List.length)
+                       cumulativeExecutedQueries = statistics.ExecutedQueries
+                       cumulativeCacheHits = statistics.CacheHits
+                       requestEvaluations = statistics.RequestEvaluations
+                       retainedSuccessfulEntries = statistics.CacheEntries
+                       retainedStaleEntries = statistics.StaleEntries
+                       retainedBackingGenerations = statistics.RetainedBackingGenerations
+                       records =
+                        records
+                        |> List.map (fun record ->
+                            {| key = record.Key
+                               dependencies = record.Dependencies
+                               disposition = string record.Disposition
+                               backingGeneration = record.BackingGeneration |> Option.map string |> Option.toObj
+                               why = record.Why |}) |}))
+
+        let directory =
+            Path.Combine(
+                Helpers.repositoryRoot System.AppContext.BaseDirectory,
+                ".buk",
+                "measurements",
+                "core-query-001"
+            )
+
+        Directory.CreateDirectory directory |> ignore
+
+        File.WriteAllText(
+            Path.Combine(directory, "baseline.json"),
+            System.Text.Json.JsonSerializer.Serialize(
+                observations,
+                System.Text.Json.JsonSerializerOptions(WriteIndented = true)
+            )
+        )
+
+    [<Fact; Trait("Category", "Query")>]
     member _.``same display name keeps distinct typed query identities``() =
         let executor = QueryExecutor()
         let number: QueryKey<int> = QueryKey.create "shared"

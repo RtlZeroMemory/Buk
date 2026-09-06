@@ -1,5 +1,87 @@
 # Compiler Services and Tooling
 
+The active [CORE-EXPLAIN-001 checkpoint](../roadmap/core-explain-001.md) implements
+`bukc explain ownership|failure|storage|borrow|execution|api [--json] <manifest>`
+and `bukc explain api <before-manifest> <after-manifest> [--json]` over
+`SemanticExplanationReportV1`. This is an incomplete implementation checkpoint,
+not completion of the designed surfaces below. Public source/source-free views
+share projection facts; local borrow witnesses retain roles and source ranges.
+Human locations explicitly use zero-based UTF-16 offsets and retain diagnostic
+notes. API differences include previous/current normalized facts.
+Execution explanations retain local NoSuspend and missing retained-backing
+crossings from the existing specialization/frame and relation owners. Witnesses
+name the live value and the statement containing suspension; identities include
+the normalized requirement. Generic witnesses use the original source mapping.
+Missing source origins for generated values are explicitly reported as unknown.
+Query records expose the currently retained cache-entry generation, including a
+stale successful value after a failed attempt. Baseline measurements reach body,
+MIR and codegen-unit queries, repeat them and release their executor roots. These
+generation counts are not heap-byte or distinct-object measurements.
+No repair is offered for these intent-dependent crossings. Erased-interface
+source explanations return an explicit unsupported report before projection.
+Erased artifact projection, repair and API comparison retain the unresolved
+BKI101 projection limitation.
+
+`applySemanticRepair` accepts exact snapshot/file/fingerprint/public-hash
+preconditions and authenticated binder canonical candidates. It stages and
+rechecks immutable replacement bytes before returning a result. Explanation,
+candidate selection and repair proof share one immutable compiler session.
+`openSemanticDocument` owns one in-memory source document;
+`semanticDocumentExplanation` returns its captured version and report.
+`applySemanticDocumentRepair` uses the same proof and commits only if that version
+is still current. `Update` also requires the current version, and every accepted
+update gets a fresh version even when restoring identical bytes. Reads return
+owned byte copies. This does not persist files; a save/LSP adapter remains open.
+Source dependency
+requests and broader explanation detail remain recorded in the checkpoint.
+
+`explainSourceFreeRequest` takes an authenticated dependency, the existing
+`QueryExecutor`, and a cancellation token. It queries the public contract and
+referenced relation summaries through the same typed failure boundary as source
+compilation. Callers own `BeginRequest()` between retained requests: this method
+does not reset evaluation budgets or sticky capacity failure. `Release()` drops
+query backing; the caller still owns the authenticated dependency. The convenience
+`explainSourceFree` entry point uses a fresh executor. Authentication and initial
+rehydration precede this request and are not included in its query counters.
+Lazy relation queries charge their validated encoded section length before loading
+or decoding through `QueryExecutor.ChargeWork`. `MaxImportedBytes` defaults to
+134,217,728; `RequestWork["imported-bytes"]` records charged encoded relation bytes,
+including refused work. Retained hits perform no load and incur no charge.
+`BeginRequest` and `Release` reset these work counters with the other request state.
+Other import sections and initial artifact loading are outside this policy route.
+
+`entryTypecheckRequest` accepts `QueryLimits.MaxSyntaxCharacters` (default
+4,194,304 UTF-16 code units per entry source). The parse query checks this policy
+before token/tree construction and returns `CompilationCapacity` with limit
+`syntax-characters`; equality is admitted. This is request policy, not a grammar
+restriction. Source loading already occurred, so this limit does not bound loader
+I/O or the source buffer. Stage capacity is sticky until `BeginRequest()` and
+cannot become a successful parent result even if a callback ignores the error.
+
+`MaxSourceBytes` defaults to 16,777,216 per recursively loaded entry file. The
+loader checks length before byte-buffer allocation and observes cancellation
+between reads of at most 64 KiB and before returning a snapshot. Byte capacity
+precedes UTF-8 validation; cancellation and capacity map to their typed compiler
+outcomes. Shared defaults additionally limit manifests to 1 MiB each, total loaded
+source bytes to 128 MiB, unique packages to 256 and active loader recursion to 128.
+Cached dependencies are counted once; direct Loader.load uses the same defaults.
+Native inputs remain outside these bounds.
+
+`entryTypecheckLatest` runs the same entry check through a caller-owned
+`QueryRequests<Result<Diagnostic list, CompilerFailure>>`. One coordinator serves
+one stream of replacements. Starting a request clears its published result and
+cancels the previous request; only the current uncancelled generation may set
+`Latest`. A refused newer request also supersedes the old one. The default permits
+two active generations; cancellation does not free a slot until work actually
+finishes. `Release` clears the retained result and requests cancellation; disposal
+also prevents new admission. Callback failures are reported after all captured
+cancellations are attempted.
+
+This is a service publication boundary, not a complete LSP adapter. Consumers use
+the coordinator's current publication; previously returned values held by external
+callers cannot be revoked. Generation counters describe coordinator-owned active
+requests and the published result, not all compiler heap/backing generations.
+
 This document owns the compiler service and adapter boundary for CLI, editor,
 formatter, docs, debugging, explain, maps, and tests.
 

@@ -2530,30 +2530,53 @@ export func Main(): i32
 }
                  """)
 
-        let ownedPanic =
-            buildTool
-                "owned-panic"
-                (common
-                 + """
+        let constructionSources =
+            [ for count, prefix, expected in
+                  [ 0, 0, (42, "Z")
+                    3, 0, (101, "Z")
+                    3, 1, (101, "AZ")
+                    3, 2, (101, "BAZ")
+                    3, 3, (42, "CBAZ") ] do
+                  let source =
+                      $"""
 func Initialize(usize index): Resource
-{
-    if index == 0 { return Resource { Marker: 65 }; }
-    if index == 1 { return Resource { Marker: 66 }; }
-    panic;
-}
-
+{{
+    if index == {prefix} {{ panic; }}
+    if index == 0 {{ return Resource {{ Marker: 65 }}; }}
+    if index == 1 {{ return Resource {{ Marker: 66 }}; }}
+    return Resource {{ Marker: 67 }};
+}}
 func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails AllocError
-{
-    use items = OwnedArray[Resource].Create(3, Initialize);
-    return 0;
-}
-
+{{
+    use outer = Resource {{ Marker: 90 }};
+    use items = OwnedArray[Resource].Create({count}, Initialize);
+    return 42;
+}}
 export func Main(in: Allocator storage): i32
+{{
+    let policy = ResourceDischarge.Policy;
+    return Run(policy: policy) catch {{ _ => 0, }};
+}}
+"""
+
+                  yield $"owned-prefix-{count}-{prefix}", source, expected ]
+
+            @ [ "small-zero-capacity",
+                """
+func Run(using ResourceDischarge policy): i32
+{
+    use outer = Resource { Marker: 90 };
+    use items = SmallList[Resource, 0].Create();
+    items.Add(Resource { Marker: 65 }) catch { failure => Recover(take failure), };
+    return 42;
+}
+export func Main(): i32
 {
     let policy = ResourceDischarge.Policy;
-    return Run(policy: policy) catch { _ => 0, };
+    return Run(policy: policy);
 }
-                 """)
+""",
+                (42, "AZ") ]
 
         for name, body in [ "empty", ""; "break", "break;"; "continue", "continue;" ] do
             let leakingSource =
@@ -2598,6 +2621,23 @@ export func Main(): i32
             let artifact = buildTool name source
             Assert.Equal(expected, run artifact.ExecutablePath)
 
+        for name, source, expected in constructionSources do
+            let artifact = buildTool name (common + source)
+            Assert.Equal(expected, run artifact.ExecutablePath)
+
+            let zeroSized =
+                (common + source)
+                    .Replace("i32 Marker;", "[i32; 0] Marker;")
+                    .Replace("WriteMarker(self.Marker)", "WriteMarker(82)")
+                    .Replace("Marker: 65", "Marker: []")
+                    .Replace("Marker: 66", "Marker: []")
+                    .Replace("Marker: 67", "Marker: []")
+                    .Replace("Marker: 90", "Marker: []")
+                    .Replace("Marker: marker", "Marker: []")
+
+            let artifact = buildTool (name + "-zero-sized") zeroSized
+            Assert.Equal((fst expected, String.replicate (snd expected).Length "R"), run artifact.ExecutablePath)
+
         Assert.Equal((42, "IKJ"), run forCleanup.ExecutablePath)
         Assert.Equal((42, "HG"), run failure.ExecutablePath)
         Assert.Equal((42, "BA"), run listReturn.ExecutablePath)
@@ -2635,9 +2675,6 @@ export func Main(): i32
         Assert.NotEqual(0, listPanicCode)
         Assert.Equal("BA", listPanicOutput)
 
-        let ownedPanicCode, ownedPanicOutput = run ownedPanic.ExecutablePath
-        Assert.NotEqual(0, ownedPanicCode)
-        Assert.Equal("BA", ownedPanicOutput)
 
         let model = Path.Combine(root, "Resource.Model")
         Directory.CreateDirectory(Path.Combine(model, "src")) |> ignore
@@ -2667,6 +2704,14 @@ export func Main(): i32
                 "module Main; import Std.Kernel.{CapacityError, From, Option, Rejected}; import Std.Memory.{BoundsError, Discharge}; import Resource.Model.{Resource, ResourceDischarge, WriteMarker, Recover};\n"
                 + source.Substring(source.IndexOf("union Exit", StringComparison.Ordinal)),
                 expected)
+            |> Seq.append (
+                constructionSources
+                |> Seq.map (fun (name, source, expected) ->
+                    name,
+                    "module Main; import Std.Kernel.{CapacityError, From, Option, Rejected}; import Std.Memory.{BoundsError, Discharge}; import Resource.Model.{Resource, ResourceDischarge, WriteMarker, Recover};\n"
+                    + source,
+                    expected)
+            )
             |> Seq.toList
 
         let app = Path.Combine(root, "source-free-app")

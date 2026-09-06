@@ -1,6 +1,7 @@
 namespace Buk.SourceSyntax
 
 open System
+open System.Threading
 open Buk.Base
 
 type TriviaKind =
@@ -450,7 +451,8 @@ module Lexer =
         | "extern" -> ExternKeyword
         | _ -> Identifier
 
-    let lex source =
+    let lexWithCancellation (cancellation: CancellationToken) source =
+        cancellation.ThrowIfCancellationRequested()
         let text = Text.content source
         let items = ResizeArray<Lexeme>()
         let diagnostics = ResizeArray<SyntaxDiagnostic>()
@@ -467,11 +469,13 @@ module Lexer =
         let addSingle kind start = addToken kind start (start + 1)
 
         while index < text.Length do
+            cancellation.ThrowIfCancellationRequested()
             let start = index
             let current = text[index]
 
             if Char.IsWhiteSpace current then
                 while index < text.Length && Char.IsWhiteSpace text[index] do
+                    cancellation.ThrowIfCancellationRequested()
                     index <- index + 1
 
                 items.Add(
@@ -481,6 +485,7 @@ module Lexer =
                 index <- index + 2
 
                 while index < text.Length && text[index] <> '\n' do
+                    cancellation.ThrowIfCancellationRequested()
                     index <- index + 1
 
                 items.Add(
@@ -490,6 +495,7 @@ module Lexer =
                 index <- index + 2
 
                 while index + 1 < text.Length && not (text[index] = '*' && text[index + 1] = '/') do
+                    cancellation.ThrowIfCancellationRequested()
                     index <- index + 1
 
                 if index + 1 < text.Length then
@@ -510,6 +516,7 @@ module Lexer =
                 index <- index + 1
 
                 while index < text.Length && (Char.IsLetterOrDigit text[index] || text[index] = '_') do
+                    cancellation.ThrowIfCancellationRequested()
                     index <- index + 1
 
                 addToken (keyword (text.Substring(start, index - start))) start index
@@ -517,9 +524,15 @@ module Lexer =
                 index <- index + 1
 
                 while index < text.Length && Char.IsLetterOrDigit text[index] do
+                    cancellation.ThrowIfCancellationRequested()
                     index <- index + 1
 
-                if text.Substring(start, index - start) |> Seq.forall Char.IsDigit then
+                if
+                    text.Substring(start, index - start)
+                    |> Seq.forall (fun value ->
+                        cancellation.ThrowIfCancellationRequested()
+                        Char.IsDigit value)
+                then
                     addToken Integer start index
                 else
                     addToken Invalid start index
@@ -534,6 +547,8 @@ module Lexer =
                 let mutable terminated = false
 
                 while index < text.Length && not terminated do
+                    cancellation.ThrowIfCancellationRequested()
+
                     match text[index] with
                     | '"' ->
                         index <- index + 1
@@ -605,6 +620,8 @@ module Lexer =
                           Message = $"invalid character '{current}'" }
                     )
 
+        cancellation.ThrowIfCancellationRequested()
+
         items.Add(
             Token
                 { Kind = EndOfFile
@@ -613,6 +630,9 @@ module Lexer =
         )
 
         items.ToArray(), diagnostics |> Seq.toList
+
+    let lex source =
+        lexWithCancellation CancellationToken.None source
 
     let reconstruct lexemes =
         lexemes
@@ -655,12 +675,15 @@ module Parser =
         | ClosureExpression(_, _, _, range)
         | InvalidExpression range -> range.Start
 
-    let parse source =
-        let lexemes, lexicalDiagnostics = Lexer.lex source
+    let parseWithCancellation (cancellation: CancellationToken) source =
+        let lexemes, lexicalDiagnostics = Lexer.lexWithCancellation cancellation source
 
         let tokens =
             lexemes
-            |> Array.choose (function
+            |> Array.choose (fun lexeme ->
+                cancellation.ThrowIfCancellationRequested()
+
+                match lexeme with
                 | Token token -> Some token
                 | Trivia _ -> None)
 
@@ -677,6 +700,7 @@ module Parser =
         let mutable nestingReported = false
 
         let current () =
+            cancellation.ThrowIfCancellationRequested()
             tokens[Math.Min(position, tokens.Length - 1)]
 
         let previous () = tokens[Math.Max(0, position - 1)]
@@ -1688,6 +1712,7 @@ module Parser =
                     let mutable probe = position
 
                     while probe < tokens.Length && tokens[probe].Kind <> RightBracket do
+                        cancellation.ThrowIfCancellationRequested()
                         probe <- probe + 1
 
                     probe + 1 < tokens.Length
@@ -2791,6 +2816,9 @@ module Parser =
           Lexemes = lexemes
           Missing = missing |> Seq.toList
           Diagnostics = diagnostics |> Seq.toList }
+
+    let parse source =
+        parseWithCancellation CancellationToken.None source
 
     let dump tree =
         let moduleName =

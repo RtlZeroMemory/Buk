@@ -10,12 +10,80 @@ open Buk.Project
 open Buk.Semantics
 open Buk.SourceSyntax
 
-type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor) =
-    let cancellation = CancellationToken.None
+/// A single open document. Saving its contents is the adapter's responsibility.
+type SemanticDocument internal (initial: WorkspaceSnapshot, limits: QueryLimits) =
+    let gate = obj ()
+    let identity = ContentHash.value initial.Identity
+    let fileId = Text.fileId initial.EntrySource
+    let mutable snapshot = initial
+    let mutable version = System.Guid.NewGuid().ToString("N")
+
+    let read () : SemanticDocumentSnapshotV1 =
+        { Version = version
+          SnapshotIdentity = ContentHash.value snapshot.Identity
+          FileIdentity = snapshot.EntryPath
+          SourceFingerprint = ContentHash.value (Text.hash snapshot.EntrySource)
+          Source = Text.bytes snapshot.EntrySource }
+
+    member internal _.Capture() = lock gate (fun () -> version, snapshot)
+    member internal _.Limits = limits
+    member _.Read() = lock gate read
+
+    member _.Update(expectedVersion, source: byte array) =
+        let capacity name maximum observed =
+            Error(
+                CompilationCapacity
+                    { Key = "Document.Edit"
+                      Limit = name
+                      Maximum = maximum
+                      Observed = int64 observed }
+            )
+
+        if isNull source then
+            Error(InfrastructureFailure "SVC015 document source is null")
+        elif source.Length > limits.MaxSourceBytes then
+            capacity "source-bytes" limits.MaxSourceBytes source.Length
+        else
+            Text.admit fileId (Array.copy source)
+            |> Result.mapError (fun problem -> InfrastructureFailure $"SVC002 {problem}")
+            |> Result.bind (fun admitted ->
+                if (Text.content admitted).Length > limits.MaxSyntaxCharacters then
+                    capacity "syntax-characters" limits.MaxSyntaxCharacters (Text.content admitted).Length
+                else
+                    lock gate (fun () ->
+                        if version <> expectedVersion then
+                            Error(InfrastructureFailure "SVC016 document version is stale")
+                        else
+                            snapshot <-
+                                { snapshot with
+                                    EntrySource = admitted
+                                    Identity =
+                                        ContentHash.ofString (
+                                            identity + ":document:" + ContentHash.value (Text.hash admitted)
+                                        ) }
+
+                            version <- System.Guid.NewGuid().ToString("N")
+                            Ok(read ())))
+
+type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecutor, ?cancellation: CancellationToken) =
+    let cancellation = defaultArg cancellation CancellationToken.None
     let semantics = SemanticContext.create ()
     let builtins = SemanticContext.builtins semantics
 
-    let borrowDiagnostics body =
+    let checkMirWork () =
+        queries.CheckWork(cancellation, "mir-work", queries.Limits.MaxMirWork)
+
+    let conflictName =
+        function
+        | ResetInvalidationLoan
+        | ResetRetentionLoan -> "reset"
+        | RewindInvalidationLoan
+        | RewindRetentionLoan -> "rewind"
+        | ReleaseInvalidationLoan
+        | ReleaseRetentionLoan -> "release"
+        | _ -> "Next/Change"
+
+    let borrowDiagnostics checkWork body =
         let source = Text.content snapshot.EntrySource
         let keywords = Set.ofList [ "change"; "let"; "take"; "using"; "var" ]
 
@@ -52,16 +120,6 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             | ReleaseRetentionLoan -> "release invalidator"
             | GenerationBoundLoan -> "generation bound"
 
-        let conflictName =
-            function
-            | ResetInvalidationLoan
-            | ResetRetentionLoan -> "reset"
-            | RewindInvalidationLoan
-            | RewindRetentionLoan -> "rewind"
-            | ReleaseInvalidationLoan
-            | ReleaseRetentionLoan -> "release"
-            | _ -> "Next/Change"
-
         let rank conflict =
             match conflict.LoanKind with
             | ExclusiveLoan -> 0
@@ -73,7 +131,7 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             | BackingLoan -> 3
             | _ -> 4
 
-        let conflicts = Pipeline.borrowConflicts body
+        let conflicts = Pipeline.borrowConflictsWithWork checkWork body
 
         conflicts
         |> List.groupBy (fun conflict -> conflict.FunctionId, conflict.Item, conflict.ConflictAt)
@@ -127,17 +185,17 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
         |> Diagnostics.order
 
     let query key compute fingerprint =
-        match queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint) with
-        | Ok value -> Ok value
-        | Error QueryError.Cancelled -> Error(InfrastructureFailure "QRY001 compilation cancelled")
-        | Error(QueryError.Cycle keys) ->
-            let cycle = String.concat " -> " keys
-            Error(InfrastructureFailure $"QRY002 query cycle: {cycle}")
-        | Error(QueryError.Failed failure) -> Error failure
+        queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint)
+        |> CompilerFailure.ofQueryResult
 
     member _.Snapshot = snapshot
     member _.Queries = queries
-    member _.BorrowDiagnostics(body) = borrowDiagnostics body
+
+    member _.BorrowDiagnostics(body) =
+        query
+            ("BorrowDiagnostics:" + ContentHash.value (Pipeline.fingerprint body))
+            (fun () -> Ok(borrowDiagnostics checkMirWork body))
+            (List.map Diagnostics.render >> String.concat "\n" >> ContentHash.ofString)
 
     member _.Workspace() =
         query "Manifest:package" (fun () -> Ok snapshot) _.Identity
@@ -147,7 +205,14 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             "ParseFile:entry"
             (fun () ->
                 query "SourceText:entry" (fun () -> this.Workspace() |> Result.map _.EntrySource) Text.hash
-                |> Result.map Parser.parse)
+                |> Result.bind (fun source ->
+                    queries.CheckCapacity(
+                        "syntax-characters",
+                        queries.Limits.MaxSyntaxCharacters,
+                        int64 (Text.content source).Length
+                    )
+                    |> CompilerFailure.ofQueryResult
+                    |> Result.map (fun () -> Parser.parseWithCancellation cancellation source)))
             (Parser.dump >> ContentHash.ofString)
 
     member this.ModuleHeader() =
@@ -247,10 +312,10 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             (fun () ->
                 this.MirGeneric()
                 |> Result.bind (fun body ->
-                    match Pipeline.instantiate body with
+                    match Pipeline.instantiateWithWork checkMirWork body with
                     | Ok instantiated -> Ok instantiated
                     | Error problem when problem = "MIR061 conflicting imported boundary relation" ->
-                        match borrowDiagnostics body with
+                        match borrowDiagnostics checkMirWork body with
                         | [] -> Error(InfrastructureFailure problem)
                         | diagnostics -> Error(UserDiagnostics diagnostics)
                     | Error problem -> Error(InfrastructureFailure problem)))
@@ -261,7 +326,10 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             "SpecializeMir:Main"
             (fun () ->
                 this.InstantiatedMir()
-                |> Result.bind (Pipeline.specialize >> Result.mapError InfrastructureFailure))
+                |> Result.bind (
+                    Pipeline.specializeWithWork checkMirWork
+                    >> Result.mapError InfrastructureFailure
+                ))
             Pipeline.fingerprint
 
     member this.PrimitiveMir() =
@@ -269,7 +337,7 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             "PrimitiveMir:Main"
             (fun () ->
                 this.SpecializedMir()
-                |> Result.bind (Pipeline.primitive >> Result.mapError InfrastructureFailure))
+                |> Result.bind (Pipeline.primitiveWithWork checkMirWork >> Result.mapError InfrastructureFailure))
             Pipeline.fingerprint
 
     member this.Mir() =
@@ -277,7 +345,10 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
             "CodegenReadyMir:Main"
             (fun () ->
                 this.PrimitiveMir()
-                |> Result.bind (Pipeline.codegenReady >> Result.mapError InfrastructureFailure))
+                |> Result.bind (
+                    Pipeline.codegenReadyWithWork checkMirWork
+                    >> Result.mapError InfrastructureFailure
+                ))
             Pipeline.verifiedFingerprint
 
     member this.CodegenUnit() =
@@ -300,3 +371,197 @@ type internal CompilerSession(snapshot: WorkspaceSnapshot, queries: QueryExecuto
                 this.CodegenUnit()
                 |> Result.bind (Backend.emitObject >> Result.mapError InfrastructureFailure))
             (fun artifact -> ContentHash.ofBytes artifact.ObjectBytes)
+
+    member this.PublicProjection() =
+        query
+            "PackageInterface:entry"
+            (fun () ->
+                this.BindModule()
+                |> Result.bind (fun bound ->
+                    Hir.lower { Module = bound; Main = None }
+                    |> Hir.verifyLibrary builtins
+                    |> Result.mapError InfrastructureFailure
+                    |> Result.bind (fun hir ->
+                        StableKey.create snapshot.Manifest.Name
+                        |> Result.mapError InfrastructureFailure
+                        |> Result.bind (fun package ->
+                            Projection.projectModule
+                                package
+                                ProjectionCohort.current
+                                builtins
+                                bound
+                                hir
+                                []
+                                None
+                                None
+                            |> Result.mapError (fun problem -> InfrastructureFailure $"{problem}")))))
+            Projection.inputPublicContract
+
+    member this.Explain(subject: string) =
+        query
+            ("SemanticExplanation:" + subject)
+            (fun () ->
+                this.BindModule()
+                |> Result.bind (fun bound ->
+                    if not bound.ErasedInterfaces.IsEmpty then
+                        Ok(
+                            SemanticExplanations.unsupported
+                                subject
+                                (ContentHash.value snapshot.Identity)
+                                snapshot.EntryPath
+                                "The public contract format does not yet represent erased-interface runtime dispatch. Explanation and repair are unavailable for this module; this report does not establish source validity."
+                        )
+                    else
+                        this.PublicProjection()
+                        |> Result.bind (fun projection ->
+                            let report =
+                                SemanticExplanations.contracts
+                                    subject
+                                    (ContentHash.value snapshot.Identity)
+                                    (Some snapshot.EntryPath)
+                                    (ContentHash.value (Projection.inputPublicContract projection))
+                                    projection.Declarations
+                                    projection.Relations
+                                    projection.FixedArrays
+                                    projection.Conformances
+
+                            if subject = "execution" && snapshot.Manifest.Kind = "executable" then
+                                this.MirGeneric()
+                                |> Result.bind (
+                                    Pipeline.suspensionConflictsWithWork checkMirWork
+                                    >> Result.mapError InfrastructureFailure
+                                )
+                                |> Result.map (fun suspensionConflicts ->
+                                    let conflicts =
+                                        suspensionConflicts
+                                        |> List.map (fun (conflict, local, suspension) ->
+                                            let witnesses =
+                                                [ "live-value", local; "suspension", suspension ]
+                                                |> List.choose (fun (role, range) ->
+                                                    range
+                                                    |> Option.map (fun range ->
+                                                        { Role = role
+                                                          Range =
+                                                            { Start = range.Start
+                                                              Length = range.Length } }))
+
+                                            let requirement, cause =
+                                                match conflict.Requirement with
+                                                | NoSuspendRequirement ->
+                                                    "NoSuspend",
+                                                    "A NoSuspend value remains live across this suspension."
+                                                | RetainedSharedBackingRequirement ->
+                                                    "retained-backing",
+                                                    "The live borrowed value has no proven retained backing across this suspension."
+                                                | ContextRequirement fact ->
+                                                    string fact,
+                                                    "The suspension resume policy does not preserve the live value's required context."
+
+                                            let identity =
+                                                report.SnapshotIdentity
+                                                + ":suspension:"
+                                                + requirement
+                                                + ":"
+                                                + (witnesses
+                                                   |> List.map (fun witness ->
+                                                       $"{witness.Role}:{witness.Range.Start}:{witness.Range.Length}")
+                                                   |> String.concat ",")
+
+                                            { SubjectIdentity = identity
+                                              Name = "invalid suspension crossing"
+                                              Truth =
+                                                [ { Kind = "suspension-conflict"
+                                                    Subject = identity
+                                                    Properties = [ "requirement", requirement ] } ]
+                                              Cause = cause
+                                              Witnesses = witnesses
+                                              Consequence =
+                                                "The function cannot be instantiated while this value crosses the suspension."
+                                              UnsupportedReason =
+                                                Some(
+                                                    "No semantics-preserving repair has been proven for this crossing."
+                                                    + (if local.IsNone then
+                                                           " The source origin of the live value is unavailable."
+                                                       else
+                                                           "")
+                                                    + (if suspension.IsNone then
+                                                           " The source origin of the suspension is unavailable."
+                                                       else
+                                                           "")
+                                                ) })
+                                        |> List.distinct
+
+                                    { report with
+                                        Explanations = report.Explanations @ conflicts })
+                            elif subject <> "borrow" || snapshot.Manifest.Kind <> "executable" then
+                                Ok report
+                            else
+                                this.MirGeneric()
+                                |> Result.map (fun body ->
+                                    let conflicts =
+                                        Pipeline.borrowConflictsWithWork checkMirWork body
+                                        |> List.groupBy (fun value ->
+                                            value.FunctionId, value.Item, value.ConflictAt)
+                                        |> List.map (fun (_, conflicts) ->
+                                            let origins = Pipeline.borrowConflictOrigins body conflicts.Head
+
+                                            let witnesses: SemanticWitnessV1 list =
+                                                [ "activation", origins.ConflictOrigin
+                                                  "borrow-issued", origins.IssuedOrigin
+                                                  "later-use", origins.WitnessUseOrigin
+                                                  "source-place", origins.SourceOrigin
+                                                  "borrowed-item", origins.ItemOrigin ]
+                                                @ (origins.BackingOrigins
+                                                   |> List.map (fun range -> "backing-place", range))
+                                                |> List.choose (fun (role, origin) ->
+                                                    origin
+                                                    |> Option.map (fun range ->
+                                                        { Role = role
+                                                          Range =
+                                                            { Start = range.Start
+                                                              Length = range.Length } }))
+
+                                            let identity =
+                                                report.SnapshotIdentity
+                                                + ":borrow:"
+                                                + (witnesses
+                                                   |> List.map (fun witness ->
+                                                       $"{witness.Role}:{witness.Range.Start}:{witness.Range.Length}")
+                                                   |> String.concat ",")
+
+                                            { SubjectIdentity = identity
+                                              Name = "conflicting borrow activation"
+                                              Truth =
+                                                [ { Kind = "borrow-conflict"
+                                                    Subject = identity
+                                                    Properties =
+                                                      [ "relations",
+                                                        conflicts
+                                                        |> List.map (fun value -> string value.LoanKind)
+                                                        |> List.distinct
+                                                        |> String.concat ", "
+                                                        "witness-use",
+                                                        if origins.WitnessUseOrigin.IsSome then
+                                                            "reachable after activation"
+                                                        else
+                                                            "not available" ] } ]
+                                              Cause =
+                                                "Conflicting "
+                                                + (conflicts
+                                                   |> List.map (fun value -> conflictName value.LoanKind)
+                                                   |> List.distinct
+                                                   |> String.concat "/")
+                                                + " while the borrowed item remains live."
+                                              Witnesses = witnesses
+                                              Consequence =
+                                                "The activation is rejected; its live borrow must retain the authenticated backing and invalidation contract."
+                                              UnsupportedReason =
+                                                Some
+                                                    "No semantics-preserving repair has been proven for this conflict." })
+
+                                    { report with
+                                        Explanations = report.Explanations @ conflicts
+                                        Diagnostics =
+                                            borrowDiagnostics checkMirWork body
+                                            |> List.map SemanticServices.semanticDiagnostic }))))
+            (SemanticExplanations.renderJson >> ContentHash.ofString)

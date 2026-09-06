@@ -8,8 +8,13 @@ module SemanticTypeGraph =
     let private maxEdges = 65536
     let private maxWork = 1048576L
 
-    let private reverseGraph roots children =
-        let roots = roots |> Set.ofSeq
+    let private reverseGraph checkWork roots children =
+        let roots =
+            roots
+            |> Seq.map (fun root ->
+                checkWork ()
+                root)
+            |> Set.ofSeq
 
         if roots.Count > maxNodes then
             invalidOp "BND001 semantic type graph exceeds the admitted node budget"
@@ -18,8 +23,15 @@ module SemanticTypeGraph =
         let mutable edges = 0
 
         for root in roots do
+            checkWork ()
+
             let dependencies =
-                children root |> Seq.filter roots.Contains |> Seq.distinct |> Seq.toArray
+                children root
+                |> Seq.filter (fun child ->
+                    checkWork ()
+                    roots.Contains child)
+                |> Seq.distinct
+                |> Seq.toArray
 
             edges <- edges + dependencies.Length
 
@@ -27,29 +39,50 @@ module SemanticTypeGraph =
                 invalidOp "BND001 semantic type graph exceeds the admitted edge budget"
 
             for dependency in dependencies do
+                checkWork ()
+
                 match parents.TryGetValue dependency with
                 | true, values -> values.Add root
                 | false, _ -> parents[dependency] <- ResizeArray([ root ])
 
         roots, parents, edges
 
-    let typesReaching roots children seeds =
-        let roots, parents, _ = reverseGraph roots children
-        let reached = HashSet<_>(seeds |> Seq.filter roots.Contains)
+    let typesReachingWithWork checkWork roots children seeds =
+        let roots, parents, _ = reverseGraph checkWork roots children
+
+        let reached =
+            HashSet<_>(
+                seeds
+                |> Seq.filter (fun seed ->
+                    checkWork ()
+                    roots.Contains seed)
+            )
+
         let pending = Queue<_>(reached)
 
         while pending.Count > 0 do
+            checkWork ()
+
             match parents.TryGetValue(pending.Dequeue()) with
             | true, values ->
                 for parent in values do
+                    checkWork ()
+
                     if reached.Add parent then
                         pending.Enqueue parent
             | false, _ -> ()
 
-        reached |> Set.ofSeq
+        reached
+        |> Seq.map (fun item ->
+            checkWork ()
+            item)
+        |> Set.ofSeq
+
+    let typesReaching roots children seeds =
+        typesReachingWithWork ignore roots children seeds
 
     let containment roots children =
-        let roots, parents, edges = reverseGraph roots children
+        let roots, parents, edges = reverseGraph ignore roots children
         let closures = Dictionary<_, HashSet<_>>()
         let mutable work = int64 edges
 

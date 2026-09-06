@@ -14,6 +14,12 @@ module Program =
         | InfrastructureFailure message ->
             Console.Error.WriteLine($"infrastructure: {message}")
             2
+        | CompilationCancelled ->
+            Console.Error.WriteLine("compilation cancelled")
+            3
+        | CompilationCapacity capacity ->
+            Console.Error.WriteLine($"capacity: {capacity.Limit} limit {capacity.Maximum} exceeded at {capacity.Key}")
+            4
 
     let private printResult (result: Result<string, CompilerFailure>) =
         match result with
@@ -81,8 +87,20 @@ module Program =
         | [| "unsafe-map"; manifest |] -> Service.unsafeMap manifest false |> printResult
         | [| "unsafe-map"; "--json"; manifest |]
         | [| "unsafe-map"; manifest; "--json" |] -> Service.unsafeMap manifest true |> printResult
-        | [| "explain"; "borrow"; manifest |] -> Service.explainBorrow manifest |> printResult
+        | [| "explain"; "api"; beforeManifest; afterManifest; "--json" |] ->
+            Service.semanticApiDifference beforeManifest afterManifest
+            |> Result.map (Service.renderSemanticExplanation true)
+            |> printResult
+        | [| "explain"; subject; "--json"; manifest |]
+        | [| "explain"; subject; manifest; "--json" |] ->
+            Service.semanticExplanation subject manifest
+            |> Result.map (Service.renderSemanticExplanation true)
+            |> printResult
         | [| "explain"; "ffi"; manifest |] -> Service.explainFfi manifest |> printResult
+        | [| "explain"; "api"; beforeManifest; afterManifest |] ->
+            Service.semanticApiDifference beforeManifest afterManifest
+            |> Result.map (Service.renderSemanticExplanation false)
+            |> printResult
         | [| "explain"; "concurrency"; manifest |]
         | [| "concurrency-map"; manifest |] ->
             Service.semanticReport "concurrency" manifest
@@ -92,9 +110,13 @@ module Program =
             Service.semanticReport operation manifest
             |> Result.map Service.renderSemanticReport
             |> printResult
+        | [| "explain"; subject; manifest |] ->
+            Service.semanticExplanation subject manifest
+            |> Result.map (Service.renderSemanticExplanation false)
+            |> printResult
         | _ ->
             Console.Error.WriteLine(
-                "usage: bukc build [--locked] <buk.toml> --out <directory> | bukc resolve <buk.toml> | bukc package <buk.toml> --out <archive.zip> | bukc emit <hir|mir|llvm|c-header> <buk.toml> | bukc ffi bindgen <header> --module <name> --link <dependency> --out <file> | bukc authority grant <buk.toml> <package>... | bukc ffi verify <buk.toml> | bukc unsafe-map [--json] <buk.toml> | bukc explain <borrow|ffi|concurrency> <buk.toml> | bukc concurrency-map <buk.toml> | bukc facts <check|allocation|borrow|iterator|ownership|failure|concurrency|test> <buk.toml>"
+                "usage: bukc build [--locked] <buk.toml> --out <directory> | bukc resolve <buk.toml> | bukc package <buk.toml> --out <archive.zip> | bukc emit <hir|mir|llvm|c-header> <buk.toml> | bukc ffi bindgen <header> --module <name> --link <dependency> --out <file> | bukc authority grant <buk.toml> <package>... | bukc ffi verify <buk.toml> | bukc unsafe-map [--json] <buk.toml> | bukc explain <ownership|failure|storage|borrow|execution|api> [--json] <buk.toml> | bukc explain api <before.toml> <after.toml> [--json] | bukc explain <ffi|concurrency> <buk.toml> | bukc concurrency-map <buk.toml> | bukc facts <check|allocation|borrow|iterator|ownership|failure|concurrency|test> <buk.toml>"
             )
 
             2

@@ -56,27 +56,42 @@ module internal MirCore =
             typeId
 
     let private viewReachableTypes
+        (checkWork: unit -> unit)
         (builtins: BuiltinTypes)
         (definitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
         =
-        let typeIds = Seq.append definitions.Keys fixedArrays.Keys |> Set.ofSeq
+        let typeIds = Seq.append definitions.Keys fixedArrays.Keys
 
         let children typeId =
-            match Map.tryFind typeId definitions with
-            | Some { Kind = MirOpaque representation } -> [ representation ]
-            | Some definition ->
-                definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                |> List.map _.Type
-            | None when fixedArrays.ContainsKey typeId && fixedArrays[typeId].Length <> 0UL ->
-                [ fixedArrays[typeId].ElementTypeId ]
-            | None -> []
+            seq {
+                checkWork ()
 
-        SemanticTypeGraph.typesReaching
+                match Map.tryFind typeId definitions with
+                | Some { Kind = MirOpaque representation } -> yield representation
+                | Some definition ->
+                    for field in definition.Fields do
+                        checkWork ()
+                        yield field.Type
+
+                    for case in definition.Cases do
+                        checkWork ()
+
+                        for field in case.Fields do
+                            checkWork ()
+                            yield field.Type
+                | None when fixedArrays.ContainsKey typeId && fixedArrays[typeId].Length <> 0UL ->
+                    yield fixedArrays[typeId].ElementTypeId
+                | None -> ()
+            }
+
+        SemanticTypeGraph.typesReachingWithWork
+            checkWork
             typeIds
             children
             (definitions
              |> Seq.choose (fun entry ->
+                 checkWork ()
                  let definition = entry.Value
 
                  if
@@ -87,7 +102,7 @@ module internal MirCore =
                          | MirSpan _
                          | MirMutableSpan _ -> true
                          | _ -> false)
-                     || (children entry.Key |> List.contains builtins.StringView)
+                     || (children entry.Key |> Seq.contains builtins.StringView)
                  then
                      Some entry.Key
                  else
@@ -287,8 +302,8 @@ module internal MirCore =
             | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
             | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
             | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-            | Some(MirBoxCreate(_, _, values, _, _))
-            | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> List.exists valueHasCheckedIndex values
+            | Some(MirBoxCreate(_, _, values, _, _, _))
+            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> List.exists valueHasCheckedIndex values
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))
             | Some(MirSmallListAdd(left, right, _, _)) -> valueHasCheckedIndex left || valueHasCheckedIndex right
@@ -554,8 +569,8 @@ module internal MirCore =
             | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
             | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
             | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-            | Some(MirBoxCreate(_, _, values, _, _))
-            | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> List.collect concurrencySignatures values
+            | Some(MirBoxCreate(_, _, values, _, _, _))
+            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> List.collect concurrencySignatures values
             | Some(MirCallableInvoke(callable, values, _, _, _)) ->
                 List.collect concurrencySignatures (callable :: values)
             | Some(MirListReserve(left, right, _, _))
@@ -864,8 +879,8 @@ module internal MirCore =
             | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
             | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
             | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-            | Some(MirBoxCreate(_, _, values, _, _))
-            | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values
+            | Some(MirBoxCreate(_, _, values, _, _, _))
+            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values
             | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))
@@ -1146,8 +1161,8 @@ module internal MirCore =
             | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
             | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
             | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-            | Some(MirBoxCreate(_, _, values, _, _))
-            | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> List.collect unsafeTargetsInValue values
+            | Some(MirBoxCreate(_, _, values, _, _, _))
+            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> List.collect unsafeTargetsInValue values
             | Some(MirCallableInvoke(callable, values, _, _, _)) ->
                 [ if authority.UnsafeCallableTypes.Contains callable.Type then
                       yield HirUnsafeCallable callable.Type
@@ -1211,20 +1226,38 @@ module internal MirCore =
         else
             Error "MIR063 boundary event effect authority mismatch"
 
-    let private snapshotSources (function': MirFunction) =
+    let internal mapWithWork checkWork project inputs =
+        inputs
+        |> Seq.map (fun input ->
+            checkWork ()
+            project input)
+        |> Map.ofSeq
+
+    let private instructionsWithWork checkWork (blocks: MirBlock list) =
+        seq {
+            for block in blocks do
+                checkWork ()
+
+                for instruction in block.Instructions do
+                    checkWork ()
+                    yield instruction
+        }
+
+    let private snapshotSources checkWork (function': MirFunction) =
         function'.Blocks
-        |> List.collect _.Instructions
-        |> List.choose (function
+        |> instructionsWithWork checkWork
+        |> Seq.choose (function
             | MirSnapshotLocal(local, value) -> Some(local, value)
             | _ -> None)
-        |> Map.ofList
+        |> Map.ofSeq
 
-    let rec private snapshotSource sources visiting (value: MirValue) =
-        let nested = snapshotSource sources visiting
+    let rec private snapshotSource checkWork sources visiting (value: MirValue) =
+        checkWork ()
+        let nested = snapshotSource checkWork sources visiting
 
         match value.Kind with
         | MirLoadLocal local when not (Set.contains local visiting) && Map.containsKey local sources ->
-            snapshotSource sources (Set.add local visiting) sources[local]
+            snapshotSource checkWork sources (Set.add local visiting) sources[local]
         | MirField(receiver, field) ->
             { value with
                 Kind = MirField(nested receiver, field) }
@@ -1239,7 +1272,8 @@ module internal MirCore =
                 Kind = MirUnary(MirViewRead, nested receiver) }
         | _ -> value
 
-    let infer
+    let inferWithWork
+        (checkWork: unit -> unit)
         (builtins: BuiltinTypes)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
@@ -1248,15 +1282,19 @@ module internal MirCore =
         allowPartial
         (function': MirFunction)
         =
-        let blocks =
-            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+        checkWork ()
 
-        let viewTypes = viewReachableTypes builtins typeDefinitions fixedArrays
+        let blocks =
+            function'.Blocks |> mapWithWork checkWork (fun block -> block.Id, block)
+
+        let viewTypes = viewReachableTypes checkWork builtins typeDefinitions fixedArrays
 
         let carriesView _ typeId =
             typeId = builtins.StringView || viewTypes.Contains typeId
 
         let rec place projections (value: MirValue) =
+            checkWork ()
+
             match value.Kind with
             | MirLoadLocal local ->
                 Some
@@ -1281,20 +1319,28 @@ module internal MirCore =
             | _ -> None
 
         let fieldNames =
-            typeDefinitions
-            |> Map.values
-            |> Seq.collect (fun definition -> definition.Fields @ (definition.Cases |> List.collect _.Fields))
-            |> Seq.map (fun field -> field.FieldId, field.Name)
-            |> Map.ofSeq
+            seq {
+                for definition in Map.values typeDefinitions do
+                    checkWork ()
+                    yield! definition.Fields
+
+                    for case in definition.Cases do
+                        checkWork ()
+                        yield! case.Fields
+            }
+            |> mapWithWork checkWork (fun field -> field.FieldId, field.Name)
 
         let cases =
             typeDefinitions
             |> Map.values
-            |> Seq.collect _.Cases
-            |> Seq.map (fun case -> case.CaseId, case)
-            |> Map.ofSeq
+            |> Seq.collect (fun definition ->
+                checkWork ()
+                definition.Cases)
+            |> mapWithWork checkWork (fun case -> case.CaseId, case)
 
         let rec boundaryType typeId path =
+            checkWork ()
+
             match path, Map.tryFind typeId typeDefinitions with
             | [], _ -> Some typeId
             | name :: rest, Some definition ->
@@ -1344,8 +1390,8 @@ module internal MirCore =
 
         let mutable origins =
             function'.Parameters
-            |> List.indexed
-            |> List.map (fun (index, parameter) ->
+            |> Seq.indexed
+            |> mapWithWork checkWork (fun (index, parameter) ->
                 let root =
                     if function'.HasReceiver && index = 0 then
                         ReceiverRoot
@@ -1353,12 +1399,12 @@ module internal MirCore =
                         ParameterRoot(index - if function'.HasReceiver then 1 else 0)
 
                 parameter.LocalId, ({ Root = root; Path = [] }, parameter.Mode))
-            |> Map.ofList
 
-        let snapshots = snapshotSources function'
+        let snapshots = snapshotSources checkWork function'
 
         let rec origin value =
-            let value = snapshotSource snapshots Set.empty value
+            checkWork ()
+            let value = snapshotSource checkWork snapshots Set.empty value
 
             match place [] value with
             | Some source ->
@@ -1392,6 +1438,8 @@ module internal MirCore =
                         | _ -> None
 
         and callOrigin (hasReceiver, _, relations, arguments) =
+            checkWork ()
+
             let source =
                 RelationDescriptor.relations relations
                 |> List.choose (function
@@ -1420,6 +1468,8 @@ module internal MirCore =
         let mutable ownedLocals = Set.empty
 
         let rec owned (value: MirValue) =
+            checkWork ()
+
             match value.Kind with
             | MirInt32Constant _
             | MirInt64Constant _
@@ -1444,8 +1494,7 @@ module internal MirCore =
             | MirSumCase(_, _, values) -> values |> List.forall owned
             | _ -> false
 
-        let instructions = function'.Blocks |> List.collect _.Instructions
-        let terminators = function'.Blocks |> List.choose _.Terminator
+        let instructions = function'.Blocks |> instructionsWithWork checkWork |> Seq.toList
 
         let storeCounts =
             instructions
@@ -1466,9 +1515,12 @@ module internal MirCore =
         let mutable changed = true
 
         while changed do
+            checkWork ()
             changed <- false
 
             for instruction in instructions do
+                checkWork ()
+
                 match instruction with
                 | MirSnapshotLocal(local, value)
                 | MirStoreLocal(local, value) when
@@ -1495,6 +1547,8 @@ module internal MirCore =
         let mutable inferenceDiverged = false
 
         let rec joinedOrigin value =
+            checkWork ()
+
             match place [] value with
             | Some source ->
                 Map.tryFind source.Root joinedOrigins
@@ -1522,6 +1576,8 @@ module internal MirCore =
                     | _ -> resolveCall value |> Option.bind joinedCallOrigins
 
         and joinedCallOrigins (hasReceiver, _, relations, arguments) =
+            checkWork ()
+
             let boundaryOrigins boundary =
                 let index =
                     match boundary.Root with
@@ -1568,10 +1624,13 @@ module internal MirCore =
         let mutable joinedPasses = 0
 
         while joinedChanged && joinedPasses <= instructions.Length do
+            checkWork ()
             joinedPasses <- joinedPasses + 1
             joinedChanged <- false
 
             for instruction in instructions do
+                checkWork ()
+
                 match instruction with
                 | MirSnapshotLocal(local, value)
                 | MirStoreLocal(local, value) when not (mutableLocals.Contains local) ->
@@ -1629,6 +1688,8 @@ module internal MirCore =
             |> List.sort
 
         let rec facts target (value: MirValue) =
+            checkWork ()
+
             match place [] value with
             | Some source when Set.contains source.Root unresolvedFactLocals -> None
             | Some source ->
@@ -1640,6 +1701,8 @@ module internal MirCore =
             | None -> factsCore target value
 
         and factsCore target (value: MirValue) =
+            checkWork ()
+
             match resolveCall value with
             | Some call -> callFacts target call
             | None ->
@@ -1651,6 +1714,8 @@ module internal MirCore =
                 | None -> factsComposite target value
 
         and factsComposite target (value: MirValue) =
+            checkWork ()
+
             match value.Kind with
             | MirTransfer(_, _, nested)
             | MirPass(_, _, _, _, nested)
@@ -1747,6 +1812,8 @@ module internal MirCore =
             | _ -> None
 
         and callFacts target (hasReceiver, _, relations, arguments) =
+            checkWork ()
+
             let boundaryOrigins boundary =
                 let index =
                     match boundary.Root with
@@ -1803,6 +1870,8 @@ module internal MirCore =
                     (Some [])
 
         and sourceFacts target (value: MirValue) =
+            checkWork ()
+
             match place [] value with
             | Some source when Set.contains source.Root unresolvedSourceLocals -> None
             | Some source ->
@@ -1814,6 +1883,8 @@ module internal MirCore =
             | None -> sourceFactsCore target value
 
         and sourceFactsCore target (value: MirValue) =
+            checkWork ()
+
             match resolveCall value with
             | Some call -> callFacts target call
             | None ->
@@ -1823,6 +1894,8 @@ module internal MirCore =
                 | None -> sourceFactsComposite target value
 
         and sourceFactsComposite target (value: MirValue) =
+            checkWork ()
+
             match value.Kind with
             | MirTransfer(_, _, nested)
             | MirPass(_, _, _, _, nested)
@@ -1923,10 +1996,13 @@ module internal MirCore =
         let mutable sourceFactPasses = 0
 
         while sourceFactsChanged && sourceFactPasses <= instructions.Length do
+            checkWork ()
             sourceFactPasses <- sourceFactPasses + 1
             sourceFactsChanged <- false
 
             for instruction in instructions do
+                checkWork ()
+
                 match instruction with
                 | MirSnapshotLocal(local, value)
                 | MirStoreLocal(local, value) when not (mutableLocals.Contains local) ->
@@ -1949,6 +2025,8 @@ module internal MirCore =
         let mutable sourcePoisonChanged = true
 
         while sourcePoisonChanged do
+            checkWork ()
+
             let unresolved =
                 instructions
                 |> List.choose (function
@@ -1969,10 +2047,13 @@ module internal MirCore =
         let mutable localFactPasses = 0
 
         while localFactsChanged && localFactPasses <= instructions.Length do
+            checkWork ()
             localFactPasses <- localFactPasses + 1
             localFactsChanged <- false
 
             for instruction in instructions do
+                checkWork ()
+
                 match instruction with
                 | MirSnapshotLocal(local, value)
                 | MirStoreLocal(local, value) when not (mutableLocals.Contains local) ->
@@ -1995,6 +2076,8 @@ module internal MirCore =
         let mutable factPoisonChanged = true
 
         while factPoisonChanged do
+            checkWork ()
+
             let unresolved =
                 instructions
                 |> List.choose (function
@@ -2012,17 +2095,9 @@ module internal MirCore =
             factPoisonChanged <- unresolved <> unresolvedFactLocals
             unresolvedFactLocals <- unresolved
 
-        let storeCounts =
-            function'.Blocks
-            |> List.collect _.Instructions
-            |> List.choose (function
-                | MirSnapshotLocal(local, _)
-                | MirStoreLocal(local, _) -> Some local
-                | _ -> None)
-            |> List.countBy id
-            |> Map.ofList
-
         let rec changesArgument (value: MirValue) =
+            checkWork ()
+
             match value.Kind with
             | MirPass(_, Change, _, _, _) -> true
             | MirTransfer(_, _, nested)
@@ -2030,6 +2105,7 @@ module internal MirCore =
             | _ -> changesValue value
 
         and changesValue (value: MirValue) =
+            checkWork ()
             let any values = values |> List.exists changesValue
             let anyArguments values = values |> List.exists changesArgument
 
@@ -2080,8 +2156,8 @@ module internal MirCore =
             | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
             | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
             | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-            | Some(MirBoxCreate(_, _, values, _, _))
-            | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values |> List.exists changesArgument
+            | Some(MirBoxCreate(_, _, values, _, _, _))
+            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values |> List.exists changesArgument
             | Some(MirCallableInvoke(callable, values, _, _, _)) ->
                 changesValue callable || (values |> List.exists changesArgument)
             | Some(MirListReserve(left, right, _, _))
@@ -2146,6 +2222,8 @@ module internal MirCore =
                 let inferredFacts = resolved |> List.choose id |> List.collect id |> List.distinct
 
                 let rec boundaryType typeId path =
+                    checkWork ()
+
                     match path, Map.tryFind typeId typeDefinitions with
                     | [], _ -> Some typeId
                     | name :: rest, Some definition ->
@@ -2162,6 +2240,8 @@ module internal MirCore =
                     | _ -> None
 
                 let rec addressBacked visiting typeId =
+                    checkWork ()
+
                     typeId = builtins.StringView
                     || (not (Set.contains typeId visiting)
                         && (Map.tryFind typeId typeDefinitions
@@ -2222,6 +2302,9 @@ module internal MirCore =
                             (Some [])
 
                 inferred
+
+    let infer builtins typeDefinitions fixedArrays mutableLocals resolveCall allowPartial function' =
+        inferWithWork ignore builtins typeDefinitions fixedArrays mutableLocals resolveCall allowPartial function'
 
     let internal verifyBoundaryLoans
         (builtins: BuiltinTypes)
@@ -2299,9 +2382,10 @@ module internal MirCore =
 
         let successors =
             function
-            | Some(MirInvoke(_, _, success, failure))
-            | Some(MirBoxCreate(_, _, _, success, failure))
-            | Some(MirSystemBoxAllocate(_, _, _, success, failure))
+            | Some(MirInvoke(_, _, success, failure)) -> [ success; failure ]
+            | Some(MirBoxCreate(_, _, _, success, failure, initialization))
+            | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) ->
+                MirInitializationPlan.successors success failure initialization
             | Some(MirListReserve(_, _, success, failure))
             | Some(MirSystemListReserve(_, _, success, failure))
             | Some(MirSmallListAdd(_, _, success, failure))
@@ -2727,7 +2811,7 @@ module internal MirCore =
                     hasReceiver, resultType, relations, accessSummary, arguments)
             | _ -> None
 
-        let snapshots = snapshotSources function'
+        let snapshots = snapshotSources ignore function'
 
         let rec valueBoundaryAt visiting (value: MirValue) path =
             let passed =
@@ -2736,7 +2820,7 @@ module internal MirCore =
                 | _ -> value
 
             let passed = checkedPredecessorValue blocks passed |> Option.defaultValue passed
-            let passed = snapshotSource snapshots visiting passed
+            let passed = snapshotSource ignore snapshots visiting passed
 
             let direct () =
                 match place [] passed |> Option.bind (appendPath passed.Type path) with
@@ -2969,8 +3053,8 @@ module internal MirCore =
             | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
             | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
             | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-            | Some(MirBoxCreate(_, _, values, _, _))
-            | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values
+            | Some(MirBoxCreate(_, _, values, _, _, _))
+            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values
             | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
             | Some(MirListReserve(receiver, additional, _, _))
             | Some(MirSystemListReserve(receiver, additional, _, _))
@@ -3594,7 +3678,8 @@ module internal MirCore =
                 | MirFixedArrayRepeat(value, _) -> valuePlaces value
                 | _ -> []
 
-        let boundaryViewTypes = viewReachableTypes builtins typeDefinitions fixedArrays
+        let boundaryViewTypes =
+            viewReachableTypes ignore builtins typeDefinitions fixedArrays
 
         let canCarryView _ typeId =
             typeId = builtins.StringView || boundaryViewTypes.Contains typeId
@@ -4663,35 +4748,55 @@ module internal MirCore =
                                   Fact = fact }))
                 | _ -> ())
 
+        let plannedSuspensions =
+            (if
+                 function'.Blocks
+                 |> List.exists (fun block ->
+                     block.Instructions
+                     |> List.exists (function
+                         | MirSuspendPoint _ -> true
+                         | _ -> false))
+             then
+                 None
+             else
+                 function'.Frame)
+            |> Option.map _.AwaitPoints
+            |> Option.defaultValue []
+            |> List.map (fun planned ->
+                point planned.BlockId planned.InstructionIndex, planned.LiveLocals @ planned.PendingLiveLocals)
+            |> Map.ofList
+
         for pointId, _, instruction, roots in entries do
-            match instruction with
-            | Some(MirSuspendPoint(_, _, liveLocals, pendingLiveLocals, _, _)) ->
-                (liveLocals @ pendingLiveLocals)
-                |> List.distinct
-                |> List.iter (fun local ->
-                    Map.tryFind local localTypes
-                    |> Option.iter (fun typeId ->
-                        let place = { Root = local; Projections = [] }
-                        let contextFacts = crossingFacts typeId
+            let suspensionLocals =
+                match instruction with
+                | Some(MirSuspendPoint(_, _, liveLocals, pendingLiveLocals, _, _)) -> liveLocals @ pendingLiveLocals
+                | _ -> Map.tryFind pointId plannedSuspensions |> Option.defaultValue []
 
-                        if contextFacts.Contains NoSuspendRequired then
-                            suspensionDemands.Add
-                                { Point = pointId
-                                  Place = place
-                                  Requirement = NoSuspendRequirement }
+            suspensionLocals
+            |> List.distinct
+            |> List.iter (fun local ->
+                Map.tryFind local localTypes
+                |> Option.iter (fun typeId ->
+                    let place = { Root = local; Projections = [] }
+                    let contextFacts = crossingFacts typeId
 
-                        if retainedBackingType typeId then
-                            suspensionDemands.Add
-                                { Point = pointId
-                                  Place = place
-                                  Requirement = RetainedSharedBackingRequirement }
+                    if contextFacts.Contains NoSuspendRequired then
+                        suspensionDemands.Add
+                            { Point = pointId
+                              Place = place
+                              Requirement = NoSuspendRequirement }
 
-                        if contextFacts.Contains NoSendRequired then
-                            suspensionDemands.Add
-                                { Point = pointId
-                                  Place = place
-                                  Requirement = ContextRequirement NoSendRequired }))
-            | _ -> ()
+                    if retainedBackingType typeId then
+                        suspensionDemands.Add
+                            { Point = pointId
+                              Place = place
+                              Requirement = RetainedSharedBackingRequirement }
+
+                    if contextFacts.Contains NoSendRequired then
+                        suspensionDemands.Add
+                            { Point = pointId
+                              Place = place
+                              Requirement = ContextRequirement NoSendRequired }))
 
             let readPlaces =
                 roots
@@ -4874,6 +4979,7 @@ module internal MirCore =
             | _ -> ()
 
         let conflicts = ResizeArray<BorrowConflict>()
+        let suspensionConflicts = ResizeArray<SuspensionConflict>()
 
         let rec typeAtPlace typeId projections =
             match projections with
@@ -4994,6 +5100,24 @@ module internal MirCore =
                 let location point =
                     pointIds |> Seq.find (fun pair -> pair.Value = point) |> (fun pair -> pair.Key)
 
+                for error in solution.Errors do
+                    let conflict =
+                        match error with
+                        | NoSuspendAcrossSuspension(point, place) -> Some(point, place, NoSuspendRequirement)
+                        | MissingRetainedSuspensionBacking(point, place) ->
+                            Some(point, place, RetainedSharedBackingRequirement)
+                        | UnsatisfiedSuspensionContext(point, place, fact) ->
+                            Some(point, place, ContextRequirement fact)
+                        | _ -> None
+
+                    conflict
+                    |> Option.iter (fun (point, place, requirement) ->
+                        suspensionConflicts.Add
+                            { FunctionId = function'.FunctionId
+                              Place = place
+                              Location = location point
+                              Requirement = requirement })
+
                 let addConflict error point loan lastUse =
                     issues
                     |> Seq.tryFind (fun (issue, _) -> issue.Loan = loan)
@@ -5047,7 +5171,7 @@ module internal MirCore =
                         addConflict error point loan lastUse
                     | _ -> ()
 
-        problem, (conflicts |> Seq.toList)
+        problem, (conflicts |> Seq.toList, suspensionConflicts |> Seq.toList)
 
     let private selectInterfaceMethod
         (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
@@ -6816,6 +6940,7 @@ module internal MirCore =
         verify value
 
     let private substituteStructuralType
+        (checkWork: unit -> unit)
         (applications: Map<TypeId, MirTypeApplication>)
         (applicationsByKey: Map<TypeId * TypeId list, MirTypeApplication>)
         (constructors: Map<TypeId, MirTypeConstructor>)
@@ -6834,11 +6959,14 @@ module internal MirCore =
         pending.Push(root, false)
 
         let value typeId =
+            checkWork ()
+
             match resolved.TryGetValue typeId with
             | true, replacement -> replacement
             | false, _ -> typeId
 
         while pending.Count > 0 do
+            checkWork ()
             let typeId, expanded = pending.Pop()
 
             match Map.tryFind typeId substitution with
@@ -6887,7 +7015,10 @@ module internal MirCore =
                         let template, arguments =
                             match Map.tryFind template constructors with
                             | Some constructor when
-                                constructor.Arguments |> List.filter Option.isNone |> List.length = arguments.Length
+                                (constructor.Arguments
+                                 |> Seq.sumBy (fun argument ->
+                                     checkWork ()
+                                     if Option.isNone argument then 1 else 0)) = arguments.Length
                                 ->
                                 let supplied = System.Collections.Generic.Queue<TypeId>(arguments)
 
@@ -6895,7 +7026,9 @@ module internal MirCore =
                                 (constructor.Arguments
                                  |> List.map (function
                                      | Some fixedType -> value fixedType
-                                     | None -> supplied.Dequeue()))
+                                     | None ->
+                                         checkWork ()
+                                         supplied.Dequeue()))
                             | _ -> template, arguments
 
                         resolved[typeId] <-
@@ -6912,13 +7045,21 @@ module internal MirCore =
                 match Map.tryFind typeId tuples, Map.tryFind typeId callables with
                 | Some elements, _ ->
                     elements
-                    |> List.rev
+                    |> List.fold
+                        (fun reversed dependency ->
+                            checkWork ()
+                            dependency :: reversed)
+                        []
                     |> List.iter (fun dependency -> pending.Push(dependency, false))
                 | _, Some contract ->
                     (contract.ParameterTypes
                      @ [ contract.ResultType ]
                      @ (contract.FailureType |> Option.toList))
-                    |> List.rev
+                    |> List.fold
+                        (fun reversed dependency ->
+                            checkWork ()
+                            dependency :: reversed)
+                        []
                     |> List.iter (fun dependency -> pending.Push(dependency, false))
                 | _ ->
                     match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
@@ -6926,7 +7067,11 @@ module internal MirCore =
                         pending.Push(application.TemplateTypeId, false)
 
                         application.Arguments
-                        |> List.rev
+                        |> List.fold
+                            (fun reversed dependency ->
+                                checkWork ()
+                                dependency :: reversed)
+                            []
                         |> List.iter (fun dependency -> pending.Push(dependency, false))
                     | None, Some array -> pending.Push(array.ElementTypeId, false)
                     | _ -> ()
@@ -6934,69 +7079,69 @@ module internal MirCore =
 
         value root
 
-    let internal materializeApplications
+    let internal materializeApplicationsWithWork
+        (checkWork: unit -> unit)
         (builtins: BuiltinTypes)
         concreteOnly
         (body: UncheckedMir)
         : MirTypeDefinition list =
         let templates: Map<TypeId, MirTypeTemplate> =
             body.TypeTemplates
-            |> List.map (fun template -> template.Definition.TypeId, template)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun template -> template.Definition.TypeId, template)
 
         let applications =
             body.TypeApplications
-            |> List.map (fun application -> application.TypeId, application)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun application -> application.TypeId, application)
 
         let applicationsByKey =
             body.TypeApplications
-            |> List.map (fun application -> (application.TemplateTypeId, application.Arguments), application)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun application ->
+                (application.TemplateTypeId, application.Arguments), application)
 
         let fixedArrays =
-            body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+            body.FixedArrays |> mapWithWork checkWork (fun array -> array.TypeId, array)
 
         let fixedArraysByKey =
             body.FixedArrays
-            |> List.map (fun array -> (array.ElementTypeId, array.Length), array.TypeId)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun array -> (array.ElementTypeId, array.Length), array.TypeId)
 
         let constructors =
             body.TypeConstructors
-            |> List.map (fun constructor -> constructor.TypeId, constructor)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun constructor -> constructor.TypeId, constructor)
 
         let callables =
             body.Types
-            |> List.choose (fun definition ->
+            |> Seq.choose (fun definition ->
+                checkWork ()
+
                 match definition.Kind with
                 | MirCallable contract -> Some(definition.TypeId, contract)
                 | _ -> None)
-            |> Map.ofList
+            |> Map.ofSeq
 
         let callablesByKey =
             callables
-            |> Map.toList
-            |> List.map (fun (typeId, contract) -> contract, typeId)
-            |> Map.ofList
+            |> Map.toSeq
+            |> mapWithWork checkWork (fun (typeId, contract) -> contract, typeId)
 
         let tuples =
             body.Types
-            |> List.choose (fun definition ->
+            |> Seq.choose (fun definition ->
+                checkWork ()
+
                 match definition.Kind with
                 | MirTuple elements -> Some(definition.TypeId, elements)
                 | _ -> None)
-            |> Map.ofList
+            |> Map.ofSeq
 
         let tuplesByKey =
             tuples
-            |> Map.toList
-            |> List.map (fun (typeId, elements) -> elements, typeId)
-            |> Map.ofList
+            |> Map.toSeq
+            |> mapWithWork checkWork (fun (typeId, elements) -> elements, typeId)
 
         let substitute =
             substituteStructuralType
+                checkWork
                 applications
                 applicationsByKey
                 constructors
@@ -7010,6 +7155,8 @@ module internal MirCore =
         body.TypeApplications
         |> List.filter (fun application -> not concreteOnly || application.Concrete)
         |> List.choose (fun application ->
+            checkWork ()
+
             let builtin =
                 if application.TemplateTypeId = builtins.Box && application.Arguments.Length = 1 then
                     Some("Box", MirBox application.Arguments.Head, true)
@@ -7099,14 +7246,26 @@ module internal MirCore =
                 |> Map.tryFind application.TemplateTypeId
                 |> Option.bind (fun template ->
                     let fields =
-                        template.Definition.Fields
-                        @ (template.Definition.Cases |> List.collect _.Fields)
-                        |> List.map _.FieldId
-                        |> Set.ofList
+                        Seq.append
+                            template.Definition.Fields
+                            (template.Definition.Cases
+                             |> Seq.collect (fun case ->
+                                 checkWork ()
+                                 case.Fields))
+                        |> Seq.map (fun field ->
+                            checkWork ()
+                            field.FieldId)
+                        |> Set.ofSeq
 
-                    let cases = template.Definition.Cases |> List.map _.CaseId |> Set.ofList
-                    let fieldIds = application.FieldIds |> Map.ofList
-                    let caseIds = application.CaseIds |> Map.ofList
+                    let cases =
+                        template.Definition.Cases
+                        |> Seq.map (fun case ->
+                            checkWork ()
+                            case.CaseId)
+                        |> Set.ofSeq
+
+                    let fieldIds = application.FieldIds |> mapWithWork checkWork id
+                    let caseIds = application.CaseIds |> mapWithWork checkWork id
 
                     if
                         application.Arguments.Length <> template.Parameters.Length
@@ -7118,11 +7277,12 @@ module internal MirCore =
                         None
                     else
                         let substitution =
-                            List.zip template.Parameters application.Arguments
-                            |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-                            |> Map.ofList
+                            Seq.zip template.Parameters application.Arguments
+                            |> mapWithWork checkWork (fun (parameter, argument) -> parameter.TypeId, argument)
 
                         let lowerField (field: MirFieldDefinition) =
+                            checkWork ()
+
                             { field with
                                 FieldId = fieldIds[field.FieldId]
                                 Type = substitute substitution field.Type }
@@ -7171,6 +7331,8 @@ module internal MirCore =
                                 Cases =
                                     template.Definition.Cases
                                     |> List.map (fun case ->
+                                        checkWork ()
+
                                         { case with
                                             CaseId = caseIds[case.CaseId]
                                             Fields = case.Fields |> List.map lowerField }) }
@@ -7182,91 +7344,103 @@ module internal MirCore =
                         | _ -> definition
                         |> Some))
 
-    let internal materializeFunctions builtins concreteOnly (body: UncheckedMir) =
+    let internal materializeApplications builtins concreteOnly body =
+        materializeApplicationsWithWork ignore builtins concreteOnly body
+
+    let internal materializeFunctionsWithWork (checkWork: unit -> unit) builtins concreteOnly (body: UncheckedMir) =
         let typeApplications =
             body.TypeApplications
-            |> List.map (fun application -> application.TypeId, application)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun application -> application.TypeId, application)
 
         let typeApplicationsByKey =
             body.TypeApplications
-            |> List.map (fun application -> (application.TemplateTypeId, application.Arguments), application)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun application ->
+                (application.TemplateTypeId, application.Arguments), application)
 
         let functionTemplates =
             body.FunctionTemplates
-            |> List.map (fun template -> template.Function.FunctionId, template)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun template -> template.Function.FunctionId, template)
 
         let functionApplications =
             body.FunctionApplications
-            |> List.map (fun application -> application.FunctionId, application)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun application -> application.FunctionId, application)
 
         let functionApplicationsByKey =
             body.FunctionApplications
-            |> List.map (fun application -> (application.TemplateFunctionId, application.Arguments), application)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun application ->
+                (application.TemplateFunctionId, application.Arguments), application)
 
         let fixedArrays =
-            body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+            body.FixedArrays |> mapWithWork checkWork (fun array -> array.TypeId, array)
 
         let fixedArraysByKey =
             body.FixedArrays
-            |> List.map (fun array -> (array.ElementTypeId, array.Length), array.TypeId)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun array -> (array.ElementTypeId, array.Length), array.TypeId)
 
         let constructors =
             body.TypeConstructors
-            |> List.map (fun constructor -> constructor.TypeId, constructor)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun constructor -> constructor.TypeId, constructor)
 
         let concreteTypes =
-            (body.Types @ materializeApplications builtins concreteOnly body)
-            |> List.map (fun definition -> definition.TypeId, definition)
-            |> Map.ofList
+            (body.Types
+             @ materializeApplicationsWithWork checkWork builtins concreteOnly body)
+            |> mapWithWork checkWork (fun definition -> definition.TypeId, definition)
 
         let fieldOwners =
-            [ yield!
-                  (body.Types @ (body.TypeTemplates |> List.map _.Definition))
-                  |> List.collect (fun definition ->
-                      (definition.Fields @ (definition.Cases |> List.collect _.Fields))
-                      |> List.map (fun field -> field.FieldId, definition.TypeId))
-              for application in body.TypeApplications do
-                  for _, field in application.FieldIds do
-                      yield field, application.TypeId ]
-            |> Map.ofList
+            seq {
+                for definition in Seq.append body.Types (body.TypeTemplates |> Seq.map _.Definition) do
+                    checkWork ()
+
+                    for field in definition.Fields do
+                        yield field.FieldId, definition.TypeId
+
+                    for case in definition.Cases do
+                        checkWork ()
+
+                        for field in case.Fields do
+                            yield field.FieldId, definition.TypeId
+
+                for application in body.TypeApplications do
+                    checkWork ()
+
+                    for _, field in application.FieldIds do
+                        yield field, application.TypeId
+            }
+            |> mapWithWork checkWork id
 
         let callables =
             body.Types
-            |> List.choose (fun definition ->
+            |> Seq.choose (fun definition ->
+                checkWork ()
+
                 match definition.Kind with
                 | MirCallable contract -> Some(definition.TypeId, contract)
                 | _ -> None)
-            |> Map.ofList
+            |> Map.ofSeq
 
         let callablesByKey =
             callables
-            |> Map.toList
-            |> List.map (fun (typeId, contract) -> contract, typeId)
-            |> Map.ofList
+            |> Map.toSeq
+            |> mapWithWork checkWork (fun (typeId, contract) -> contract, typeId)
 
         let tuples =
             body.Types
-            |> List.choose (fun definition ->
+            |> Seq.choose (fun definition ->
+                checkWork ()
+
                 match definition.Kind with
                 | MirTuple elements -> Some(definition.TypeId, elements)
                 | _ -> None)
-            |> Map.ofList
+            |> Map.ofSeq
 
         let tuplesByKey =
             tuples
-            |> Map.toList
-            |> List.map (fun (typeId, elements) -> elements, typeId)
-            |> Map.ofList
+            |> Map.toSeq
+            |> mapWithWork checkWork (fun (typeId, elements) -> elements, typeId)
 
         let substituteType =
             substituteStructuralType
+                checkWork
                 typeApplications
                 typeApplicationsByKey
                 constructors
@@ -7339,14 +7513,16 @@ module internal MirCore =
                     |> Option.defaultValue functionId
                 | None ->
                     functionApplicationsByKey
-                    |> Map.toList
-                    |> List.choose (fun ((template, _), application) ->
+                    |> Map.toSeq
+                    |> Seq.choose (fun ((template, _), application) ->
+                        checkWork ()
+
                         if template = functionId && application.Concrete then
                             Some application.FunctionId
                         else
                             None)
-                    |> List.distinct
-                    |> List.tryExactlyOne
+                    |> Seq.distinct
+                    |> Seq.tryExactlyOne
                     |> Option.defaultValue functionId
             | Some application ->
                 let arguments = application.Arguments |> List.map (substituteType substitution)
@@ -7406,6 +7582,8 @@ module internal MirCore =
         body.FunctionApplications
         |> List.filter (fun application -> not concreteOnly || application.Concrete)
         |> List.choose (fun application ->
+            checkWork ()
+
             functionTemplates
             |> Map.tryFind application.TemplateFunctionId
             |> Option.bind (fun template ->
@@ -7413,25 +7591,26 @@ module internal MirCore =
                     None
                 else
                     let substitution =
-                        List.zip template.Parameters application.Arguments
-                        |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
-                        |> Map.ofList
+                        Seq.zip template.Parameters application.Arguments
+                        |> mapWithWork checkWork (fun (parameter, argument) -> parameter.TypeId, argument)
 
-                    let locals = application.LocalIds |> Map.ofList
+                    let locals = application.LocalIds |> mapWithWork checkWork id
 
                     let snapshotAliases =
                         template.Function.Blocks
-                        |> List.collect _.Instructions
-                        |> List.choose (function
+                        |> instructionsWithWork checkWork
+                        |> Seq.choose (function
                             | MirSnapshotLocal(destination, ({ Kind = MirLoadLocal source } as operand)) when
                                 application.Concrete
                                 && not (dispositionCopy Set.empty (substituteType substitution operand.Type))
                                 ->
                                 Some(destination, source)
                             | _ -> None)
-                        |> Map.ofList
+                        |> Map.ofSeq
 
                     let rec alias visiting localId =
+                        checkWork ()
+
                         match Map.tryFind localId snapshotAliases with
                         | Some source when not (Set.contains localId visiting) ->
                             alias (Set.add localId visiting) source
@@ -7445,11 +7624,13 @@ module internal MirCore =
                           FieldPath =
                             place.FieldPath
                             |> List.map (fun (owner, fieldId) ->
+                                checkWork ()
                                 let replacement = substituteType substitution owner
                                 replacement, substituteField owner replacement fieldId)
                           Type = substituteType substitution place.Type }
 
                     let rec value (input: MirValue) =
+                        checkWork ()
                         let replacementType = substituteType substitution input.Type
 
                         let kind =
@@ -7475,6 +7656,8 @@ module internal MirCore =
                                     { Origins =
                                         cleanup.Origins
                                         |> List.map (fun (origin, action) ->
+                                            checkWork ()
+
                                             (match origin with
                                              | MirRegisteredCleanup cleanupId -> MirRegisteredCleanup cleanupId
                                              | MirCanonicalLocalCleanup(localId, typeId) ->
@@ -7495,6 +7678,7 @@ module internal MirCore =
                                                     substituteFunction substitution target,
                                                     captures
                                                     |> List.map (fun (capture, mode, typeId) ->
+                                                        checkWork ()
                                                         field capture, mode, substituteType substitution typeId)
                                                 )
                                             | MirClosureStaticCleanup(capture, typeId, target) ->
@@ -7522,6 +7706,7 @@ module internal MirCore =
                                                     substituteFunction substitution target,
                                                     captures
                                                     |> List.map (fun (capture, mode, typeId) ->
+                                                        checkWork ()
                                                         field capture, mode, substituteType substitution typeId)
                                                 )
                                             | MirClosureStaticCleanup(capture, typeId, target) ->
@@ -7544,12 +7729,15 @@ module internal MirCore =
                                       Reclaims =
                                         cleanup.Reclaims
                                         |> List.map (fun (capture, typeId) ->
+                                            checkWork ()
                                             field capture, substituteType substitution typeId) }
 
                                 MirClosedThunk(
                                     substituteFunction substitution functionId,
                                     captures
                                     |> List.map (fun (field, capture) ->
+                                        checkWork ()
+
                                         let replacement =
                                             Map.tryFind field fieldOwners
                                             |> Option.map (fun owner ->
@@ -7608,6 +7796,7 @@ module internal MirCore =
                                     owner,
                                     fields
                                     |> List.map (fun (fieldId, fieldValue) ->
+                                        checkWork ()
                                         substituteField typeId owner fieldId, value fieldValue)
                                 )
                             | MirFixedArrayValue values -> MirFixedArrayValue(values |> List.map value)
@@ -7646,6 +7835,7 @@ module internal MirCore =
                                     substituteFunction substitution target,
                                     captures
                                     |> List.map (fun (localId, mode, typeId, disarm) ->
+                                        checkWork ()
                                         local localId, mode, substituteType substitution typeId, disarm)
                                 )
                             | MirStaticCleanup(owner, ownerType, target) ->
@@ -7684,6 +7874,7 @@ module internal MirCore =
                                 local localId,
                                 path
                                 |> List.map (fun (owner, field) ->
+                                    checkWork ()
                                     let replacement = substituteType substitution owner
                                     replacement, substituteField owner replacement field),
                                 value stored
@@ -7696,6 +7887,7 @@ module internal MirCore =
                                     substituteFunction substitution target,
                                     captures
                                     |> List.map (fun (localId, mode, typeId, disarm) ->
+                                        checkWork ()
                                         local localId, mode, substituteType substitution typeId, disarm)
                                 )
                             )
@@ -7735,6 +7927,8 @@ module internal MirCore =
                                 kind,
                                 origins
                                 |> List.map (fun (origin, action) ->
+                                    checkWork ()
+
                                     (match origin with
                                      | MirRegisteredCleanup cleanupId -> MirRegisteredCleanup cleanupId
                                      | MirCanonicalLocalCleanup(localId, typeId) ->
@@ -7753,6 +7947,8 @@ module internal MirCore =
                                 { Origins =
                                     plan.Origins
                                     |> List.map (fun (origin, action) ->
+                                        checkWork ()
+
                                         (match origin with
                                          | MirRegisteredCleanup cleanupId -> MirRegisteredCleanup cleanupId
                                          | MirCanonicalLocalCleanup(localId, typeId) ->
@@ -7874,21 +8070,29 @@ module internal MirCore =
                                 panic,
                                 interfaceArguments |> List.map (substituteType substitution)
                             )
-                        | MirBoxCreate(payloadType, boxType, arguments, success, failure) ->
+                        | MirBoxCreate(payloadType, boxType, arguments, success, failure, initialization) ->
                             MirBoxCreate(
                                 substituteType substitution payloadType,
                                 substituteType substitution boxType,
                                 arguments |> List.map value,
                                 success,
-                                failure
+                                failure,
+                                initialization
+                                |> Option.map (fun plan ->
+                                    { plan with
+                                        Initializer = substituteFunction substitution plan.Initializer })
                             )
-                        | MirSystemBoxAllocate(payloadType, boxType, arguments, success, failure) ->
+                        | MirSystemBoxAllocate(payloadType, boxType, arguments, success, failure, initialization) ->
                             MirSystemBoxAllocate(
                                 substituteType substitution payloadType,
                                 substituteType substitution boxType,
                                 arguments |> List.map value,
                                 success,
-                                failure
+                                failure,
+                                initialization
+                                |> Option.map (fun plan ->
+                                    { plan with
+                                        Initializer = substituteFunction substitution plan.Initializer })
                             )
                         | MirListReserve(receiver, additional, success, failure) ->
                             MirListReserve(value receiver, value additional, success, failure)
@@ -8009,6 +8213,8 @@ module internal MirCore =
                           Parameters =
                             template.Function.Parameters
                             |> List.map (fun parameter ->
+                                checkWork ()
+
                                 { LocalId = local parameter.LocalId
                                   Role = parameter.Role
                                   Mode = parameter.Mode
@@ -8022,6 +8228,8 @@ module internal MirCore =
                                     parameter.Mode = Take
                                     && not (dispositionCopy Set.empty (substituteType substitution parameter.Type))))
                             |> List.map (fun (index, dispositions) ->
+                                checkWork ()
+
                                 index,
                                 dispositions
                                 |> List.map (function
@@ -8037,26 +8245,37 @@ module internal MirCore =
                           Blocks =
                             template.Function.Blocks
                             |> List.map (fun block ->
+                                checkWork ()
+
                                 { block with
-                                    Instructions = block.Instructions |> List.map instruction
-                                    Terminator = block.Terminator |> Option.map terminator }) }
+                                    Instructions =
+                                        block.Instructions
+                                        |> List.map (fun item ->
+                                            checkWork ()
+                                            instruction item)
+                                    Terminator =
+                                        block.Terminator
+                                        |> Option.map (fun item ->
+                                            checkWork ()
+                                            terminator item) }) }
 
                     let mutableLocals =
                         materialized.Blocks
-                        |> List.collect _.Instructions
-                        |> List.choose (function
+                        |> instructionsWithWork checkWork
+                        |> Seq.choose (function
                             | MirDeclareLocal(local, true, _) -> Some local
                             | _ -> None)
-                        |> Set.ofList
+                        |> Set.ofSeq
 
                     let inferred =
                         if not (RelationDescriptor.relations materialized.Relations).IsEmpty then
                             None
                         else
-                            infer
+                            inferWithWork
+                                checkWork
                                 builtins
                                 concreteTypes
-                                (body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList)
+                                (body.FixedArrays |> mapWithWork checkWork (fun array -> array.TypeId, array))
                                 mutableLocals
                                 (fun _ -> None)
                                 false
@@ -8070,7 +8289,11 @@ module internal MirCore =
                     |> Option.defaultValue materialized
                     |> Some))
 
-    let internal inferMaterializedRelations
+    let internal materializeFunctions builtins concreteOnly body =
+        materializeFunctionsWithWork ignore builtins concreteOnly body
+
+    let internal inferMaterializedRelationsWithWork
+        (checkWork: unit -> unit)
         builtins
         typeDefinitions
         (body: UncheckedMir)
@@ -8123,6 +8346,7 @@ module internal MirCore =
                 pending.Push root
 
                 while pending.Count > 0 && graphProblem.IsNone do
+                    checkWork ()
                     let value = pending.Pop()
                     valueVisits <- valueVisits + 1
 
@@ -8171,8 +8395,8 @@ module internal MirCore =
                 | Some(MirInterfaceInvokeNoPanic(_, _, _, arguments, _, _))
                 | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _, _))
                 | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _, _))
-                | Some(MirBoxCreate(_, _, arguments, _, _))
-                | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) -> arguments |> List.iter (collectValue targets)
+                | Some(MirBoxCreate(_, _, arguments, _, _, _))
+                | Some(MirSystemBoxAllocate(_, _, arguments, _, _, _)) -> arguments |> List.iter (collectValue targets)
                 | Some(MirCallableInvoke(callable, arguments, _, _, _)) ->
                     (callable :: arguments) |> List.iter (collectValue targets)
                 | Some(MirReturn value)
@@ -8230,15 +8454,14 @@ module internal MirCore =
             | None ->
                 let bodyFunctions =
                     body.Functions
-                    |> List.map (fun function' -> function'.FunctionId, function')
-                    |> Map.ofList
+                    |> mapWithWork checkWork (fun function' -> function'.FunctionId, function')
 
                 let fixedArrays =
-                    body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+                    body.FixedArrays |> mapWithWork checkWork (fun array -> array.TypeId, array)
 
                 let inferOne (function': MirFunction) =
                     let blocks =
-                        function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+                        function'.Blocks |> mapWithWork checkWork (fun block -> block.Id, block)
 
                     let call target arguments =
                         match current.TryGetValue target with
@@ -8283,13 +8506,21 @@ module internal MirCore =
 
                     let mutableLocals =
                         function'.Blocks
-                        |> List.collect _.Instructions
-                        |> List.choose (function
+                        |> instructionsWithWork checkWork
+                        |> Seq.choose (function
                             | MirDeclareLocal(local, true, _) -> Some local
                             | _ -> None)
-                        |> Set.ofList
+                        |> Set.ofSeq
 
-                    infer builtins typeDefinitions fixedArrays mutableLocals resolveCall true function'
+                    inferWithWork
+                        checkWork
+                        builtins
+                        typeDefinitions
+                        fixedArrays
+                        mutableLocals
+                        resolveCall
+                        true
+                        function'
                     |> Option.bind (RelationDescriptor.create >> Result.toOption)
                     |> Option.map (fun relations -> { function' with Relations = relations })
                     |> Option.defaultValue function'
@@ -8306,6 +8537,7 @@ module internal MirCore =
                 let mutable dequeues = 0
 
                 while queue.Count > 0 && dequeues < maxDequeues do
+                    checkWork ()
                     let functionId = queue.Dequeue()
                     queued.Remove functionId |> ignore
                     dequeues <- dequeues + 1
@@ -8324,7 +8556,11 @@ module internal MirCore =
                 else
                     materialized |> List.map (fun function' -> current[function'.FunctionId]) |> Ok
 
-    let internal verifyUnchecked
+    let internal inferMaterializedRelations builtins types body materialized =
+        inferMaterializedRelationsWithWork ignore builtins types body materialized
+
+    let internal verifyUncheckedWithWork
+        (checkWork: unit -> unit)
         (expectedPhase: MirPhase)
         (builtins: BuiltinTypes)
         (concurrencyPrimitives: Map<FunctionId, ConcurrencyPrimitive option>)
@@ -8607,8 +8843,8 @@ module internal MirCore =
                     evaluateArguments stack arguments
                 | Some(MirCallableInvoke(callable, arguments, _, _, _)) ->
                     evaluateArguments (evaluateArguments stack [ callable ]) arguments
-                | Some(MirBoxCreate(_, boxType, arguments, _, _))
-                | Some(MirSystemBoxAllocate(_, boxType, arguments, _, _)) ->
+                | Some(MirBoxCreate(_, boxType, arguments, _, _, _))
+                | Some(MirSystemBoxAllocate(_, boxType, arguments, _, _, _)) ->
                     match arguments with
                     | [ count; allocator; discharge; ({ Kind = MirCall _ } as initialize) ] ->
                         evaluateValue (evaluateArguments stack [ count; allocator; discharge ]) initialize
@@ -8649,8 +8885,8 @@ module internal MirCore =
                 | Some(MirInterfaceInvokeNoPanic(_, _, _, arguments, _, _))
                 | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _, _))
                 | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _, _))
-                | Some(MirBoxCreate(_, _, arguments, _, _))
-                | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) -> arguments |> List.collect retiredLocals
+                | Some(MirBoxCreate(_, _, arguments, _, _, _))
+                | Some(MirSystemBoxAllocate(_, _, arguments, _, _, _)) -> arguments |> List.collect retiredLocals
                 | Some(MirCallableInvoke(callable, arguments, _, _, _)) ->
                     callable :: arguments |> List.collect retiredLocals
                 | Some(MirListReserve(receiver, additional, _, _))
@@ -8794,8 +9030,8 @@ module internal MirCore =
                             | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
                             | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
                             | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-                            | Some(MirBoxCreate(_, _, values, _, _))
-                            | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values |> List.collect valueLocals
+                            | Some(MirBoxCreate(_, _, values, _, _, _))
+                            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values |> List.collect valueLocals
                             | Some(MirCallableInvoke(callable, values, _, _, _)) ->
                                 callable :: values |> List.collect valueLocals
                             | Some(MirListReserve(receiver, additional, _, _))
@@ -8845,9 +9081,10 @@ module internal MirCore =
                         let successors =
                             match block.Terminator with
                             | Some(MirInvoke(_, _, success, failure))
-                            | Some(MirInterfaceInvoke(_, _, _, _, success, failure, _))
-                            | Some(MirBoxCreate(_, _, _, success, failure))
-                            | Some(MirSystemBoxAllocate(_, _, _, success, failure))
+                            | Some(MirInterfaceInvoke(_, _, _, _, success, failure, _)) -> [ success; failure ]
+                            | Some(MirBoxCreate(_, _, _, success, failure, initialization))
+                            | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) ->
+                                MirInitializationPlan.successors success failure initialization
                             | Some(MirListReserve(_, _, success, failure))
                             | Some(MirSystemListReserve(_, _, success, failure))
                             | Some(MirSmallListAdd(_, _, success, failure))
@@ -8951,7 +9188,7 @@ module internal MirCore =
         else
             let effectiveTypes =
                 if expectedPhase = SemanticGeneric then
-                    body.Types @ materializeApplications builtins false body
+                    body.Types @ materializeApplicationsWithWork checkWork builtins false body
                 else
                     body.Types
 
@@ -8964,11 +9201,12 @@ module internal MirCore =
 
             let effectiveFunctions =
                 if expectedPhase = SemanticGeneric then
-                    let applications = materializeFunctions builtins false body
+                    let applications = materializeFunctionsWithWork checkWork builtins false body
 
                     let applications =
                         match
-                            inferMaterializedRelations
+                            inferMaterializedRelationsWithWork
+                                checkWork
                                 builtins
                                 (effectiveTypes |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
                                 body
@@ -9040,13 +9278,7 @@ module internal MirCore =
                     | _ -> false
 
                 let ordered (values: MirValue list) =
-                    values
-                    |> List.mapi (fun index value ->
-                        not (containsTransfer value)
-                        || (values
-                            |> List.mapi (fun otherIndex other -> otherIndex, other)
-                            |> List.forall (fun (otherIndex, other) -> otherIndex = index || not (mayExit other))))
-                    |> List.forall id
+                    not (OwnershipObligations.transferPrecedesExit containsTransfer mayExit values)
 
                 match value.Kind with
                 | MirTransfer(retires, cleanup, nested) ->
@@ -9502,8 +9734,8 @@ module internal MirCore =
                                 | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
                                 | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
                                 | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-                                | Some(MirBoxCreate(_, _, values, _, _))
-                                | Some(MirSystemBoxAllocate(_, _, values, _, _)) ->
+                                | Some(MirBoxCreate(_, _, values, _, _, _))
+                                | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) ->
                                     not (
                                         validTransferValue
                                             false
@@ -9638,8 +9870,8 @@ module internal MirCore =
                                       | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
                                       | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
                                       | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-                                      | Some(MirBoxCreate(_, _, values, _, _))
-                                      | Some(MirSystemBoxAllocate(_, _, values, _, _)) ->
+                                      | Some(MirBoxCreate(_, _, values, _, _, _))
+                                      | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) ->
                                           yield! values |> List.collect closedTargetsValue
                                       | Some(MirListReserve(left, right, _, _))
                                       | Some(MirSystemListReserve(left, right, _, _))
@@ -10001,8 +10233,8 @@ module internal MirCore =
                         | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
                         | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
                         | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-                        | Some(MirBoxCreate(_, _, values, _, _))
-                        | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> many values
+                        | Some(MirBoxCreate(_, _, values, _, _, _))
+                        | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> many values
                         | Some(MirCallableInvoke(callable, values, _, _, _)) -> many (callable :: values)
                         | Some(MirListReserve(left, right, _, _))
                         | Some(MirSystemListReserve(left, right, _, _))
@@ -10305,6 +10537,7 @@ module internal MirCore =
 
             let substituteType =
                 substituteStructuralType
+                    checkWork
                     typeApplications
                     typeApplicationsByKey
                     constructors
@@ -10789,8 +11022,8 @@ module internal MirCore =
                     | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
                     | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
                     | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-                    | Some(MirBoxCreate(_, _, values, _, _))
-                    | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values
+                    | Some(MirBoxCreate(_, _, values, _, _, _))
+                    | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values
                     | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
                     | Some(MirListReserve(left, right, _, _))
                     | Some(MirSystemListReserve(left, right, _, _))
@@ -11160,9 +11393,9 @@ module internal MirCore =
                     | Some(MirInvokeNoPanic(_, _, target))
                     | Some(MirInterfaceInvokeNoPanic(_, _, _, _, target, _)) -> Some [ target ]
                     | Some(MirInvoke(_, _, success, failure))
-                    | Some(MirInterfaceInvoke(_, _, _, _, success, failure, _))
-                    | Some(MirBoxCreate(_, _, _, success, failure))
-                    | Some(MirSystemBoxAllocate(_, _, _, success, failure))
+                    | Some(MirInterfaceInvoke(_, _, _, _, success, failure, _)) -> Some [ success; failure ]
+                    | Some(MirBoxCreate(_, _, _, success, failure, initialization))
+                    | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) -> Some [ success; failure ]
                     | Some(MirListReserve(_, _, success, failure))
                     | Some(MirSystemListReserve(_, _, success, failure))
                     | Some(MirSmallListAdd(_, _, success, failure))
@@ -11380,8 +11613,8 @@ module internal MirCore =
                         | Some(_, local) when local = parameterLocal ->
                             Set.add (Invoked parameter.Type) dispositions, dependencies
                         | _ -> dispositions, dependencies
-                    | Some(MirBoxCreate(_, _, values, _, _))
-                    | Some(MirSystemBoxAllocate(_, _, values, _, _)) ->
+                    | Some(MirBoxCreate(_, _, values, _, _, _))
+                    | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) ->
                         values
                         |> List.choose dispositionTakenLocal
                         |> List.filter (snd >> (=) parameterLocal)
@@ -11647,8 +11880,8 @@ module internal MirCore =
                     | Some(MirInterfaceInvokeNoPanic(_, _, _, arguments, _, _))
                     | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _, _))
                     | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _, _))
-                    | Some(MirBoxCreate(_, _, arguments, _, _))
-                    | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) -> pushValues arguments
+                    | Some(MirBoxCreate(_, _, arguments, _, _, _))
+                    | Some(MirSystemBoxAllocate(_, _, arguments, _, _, _)) -> pushValues arguments
                     | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> pushValues (callable :: arguments)
                     | Some(MirListReserve(left, right, _, _))
                     | Some(MirSystemListReserve(left, right, _, _))
@@ -11840,8 +12073,8 @@ module internal MirCore =
                                 List.forall valueSafe arguments && drainFunctionSafe visiting target
                             | Some(MirInterfaceInvoke(_, _, _, arguments, _, _, _))
                             | Some(MirInterfaceInvokeNoPanic(_, _, _, arguments, _, _))
-                            | Some(MirBoxCreate(_, _, arguments, _, _))
-                            | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) -> List.forall valueSafe arguments
+                            | Some(MirBoxCreate(_, _, arguments, _, _, _))
+                            | Some(MirSystemBoxAllocate(_, _, arguments, _, _, _)) -> List.forall valueSafe arguments
                             | Some(MirListReserve(receiver, additional, _, _))
                             | Some(MirSystemListReserve(receiver, additional, _, _))
                             | Some(MirSmallListAdd(receiver, additional, _, _)) ->
@@ -11976,8 +12209,8 @@ module internal MirCore =
                                 valueSafe receiver && valueSafe additional
                             | Some(MirSmallListSet(receiver, index, value, _, _)) ->
                                 valueSafe receiver && valueSafe index && valueSafe value
-                            | Some(MirBoxCreate(_, _, arguments, _, _))
-                            | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) -> List.forall valueSafe arguments
+                            | Some(MirBoxCreate(_, _, arguments, _, _, _))
+                            | Some(MirSystemBoxAllocate(_, _, arguments, _, _, _)) -> List.forall valueSafe arguments
                             | _ -> true
 
                         function'.Blocks
@@ -12199,8 +12432,8 @@ module internal MirCore =
                                         match definition.Kind with
                                         | MirCallable contract -> contract.NonBlocking
                                         | _ -> false))
-                            | Some(MirBoxCreate(_, _, arguments, _, _))
-                            | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) -> List.forall valueSafe arguments
+                            | Some(MirBoxCreate(_, _, arguments, _, _, _))
+                            | Some(MirSystemBoxAllocate(_, _, arguments, _, _, _)) -> List.forall valueSafe arguments
                             | Some(MirListReserve(receiver, additional, _, _))
                             | Some(MirSystemListReserve(receiver, additional, _, _))
                             | Some(MirSmallListAdd(receiver, additional, _, _)) ->
@@ -12410,8 +12643,9 @@ module internal MirCore =
                                 |> Option.defaultValue EffectFacts.unknown
 
                             EffectFacts.join (callable :: arguments |> List.map valueFacts |> many) contract
-                        | Some(MirBoxCreate(_, _, arguments, _, _))
-                        | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) -> arguments |> List.map valueFacts |> many
+                        | Some(MirBoxCreate(_, _, arguments, _, _, _))
+                        | Some(MirSystemBoxAllocate(_, _, arguments, _, _, _)) ->
+                            arguments |> List.map valueFacts |> many
                         | Some(MirListReserve(receiver, additional, _, _))
                         | Some(MirSystemListReserve(receiver, additional, _, _))
                         | Some(MirSmallListAdd(receiver, additional, _, _)) ->
@@ -12524,13 +12758,10 @@ module internal MirCore =
                                     | Some(MirInterfaceInvokePanic(_, _, slot, _, _, _, _))
                                     | Some(MirInterfaceInvokeFailurePanic(_, _, slot, _, _, _, _, _)) ->
                                         slots.Contains slot
-                                    | Some(MirBoxCreate(_, _, arguments, _, _))
-                                    | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) ->
-                                        arguments
-                                        |> List.exists (fun argument ->
-                                            match argument.Kind with
-                                            | MirCall(target, _) -> panicFunctions.Contains target
-                                            | _ -> false)
+                                    | Some(MirBoxCreate(_, _, _, _, _, initialization))
+                                    | Some(MirSystemBoxAllocate(_, _, _, _, _, initialization)) ->
+                                        initialization
+                                        |> Option.exists (fun plan -> panicFunctions.Contains plan.Initializer)
                                     | _ -> false)
                             then
                                 Set.add function'.FunctionId state
@@ -12723,8 +12954,8 @@ module internal MirCore =
                     | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
                     | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
                     | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-                    | Some(MirBoxCreate(_, _, values, _, _))
-                    | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values |> List.forall empty
+                    | Some(MirBoxCreate(_, _, values, _, _, _))
+                    | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values |> List.forall empty
                     | Some(MirListReserve(receiver, additional, _, _))
                     | Some(MirSystemListReserve(receiver, additional, _, _))
                     | Some(MirSmallListAdd(receiver, additional, _, _)) -> empty receiver && empty additional
@@ -13037,8 +13268,8 @@ module internal MirCore =
                             | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
                             | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
                             | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-                            | Some(MirBoxCreate(_, _, values, _, _))
-                            | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> not (arguments values)
+                            | Some(MirBoxCreate(_, _, values, _, _, _))
+                            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> not (arguments values)
                             | Some(MirListReserve(receiver, additional, _, _))
                             | Some(MirSystemListReserve(receiver, additional, _, _))
                             | Some(MirSmallListAdd(receiver, additional, _, _)) ->
@@ -13487,8 +13718,8 @@ module internal MirCore =
                       | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
                       | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
                       | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-                      | Some(MirBoxCreate(_, _, values, _, _))
-                      | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> yield! values
+                      | Some(MirBoxCreate(_, _, values, _, _, _))
+                      | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> yield! values
                       | Some(MirListReserve(receiver, additional, _, _))
                       | Some(MirSystemListReserve(receiver, additional, _, _))
                       | Some(MirSmallListAdd(receiver, additional, _, _)) -> yield! [ receiver; additional ]
@@ -13627,7 +13858,6 @@ module internal MirCore =
                 | MirSmallList(payload, storage, capacity) ->
                     not definition.Fields.IsEmpty
                     || not definition.Cases.IsEmpty
-                    || capacity = 0UL
                     || not (validTypes.Contains payload)
                     || not (fixedArrays.ContainsKey storage)
                     || fixedArrays[storage].ElementTypeId <> payload
@@ -13907,8 +14137,8 @@ module internal MirCore =
                               | Some(MirInterfaceInvokeNoPanic(_, _, _, arguments, _, _))
                               | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _, _))
                               | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _, _))
-                              | Some(MirBoxCreate(_, _, arguments, _, _))
-                              | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) -> yield! arguments
+                              | Some(MirBoxCreate(_, _, arguments, _, _, _))
+                              | Some(MirSystemBoxAllocate(_, _, arguments, _, _, _)) -> yield! arguments
                               | Some(MirListReserve(left, right, _, _))
                               | Some(MirSystemListReserve(left, right, _, _))
                               | Some(MirSmallListAdd(left, right, _, _))
@@ -14286,9 +14516,12 @@ module internal MirCore =
                                 |> List.collect (fun block ->
                                     match block.Terminator with
                                     | Some(MirInvoke(_, _, success, failure))
-                                    | Some(MirInterfaceInvoke(_, _, _, _, success, failure, _))
-                                    | Some(MirBoxCreate(_, _, _, success, failure))
-                                    | Some(MirSystemBoxAllocate(_, _, _, success, failure))
+                                    | Some(MirInterfaceInvoke(_, _, _, _, success, failure, _)) ->
+                                        [ success, block.Id; failure, block.Id ]
+                                    | Some(MirBoxCreate(_, _, _, success, failure, initialization))
+                                    | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) ->
+                                        MirInitializationPlan.successors success failure initialization
+                                        |> List.map (fun target -> target, block.Id)
                                     | Some(MirListReserve(_, _, success, failure))
                                     | Some(MirSystemListReserve(_, _, success, failure))
                                     | Some(MirSmallListAdd(_, _, success, failure))
@@ -14528,8 +14761,8 @@ module internal MirCore =
                                             | _ -> None
                                         | Some _ -> None
                                         | None -> None
-                                    | Some(MirBoxCreate(_, boxType, _, success, failure))
-                                    | Some(MirSystemBoxAllocate(_, boxType, _, success, failure)) ->
+                                    | Some(MirBoxCreate(_, boxType, _, success, failure, initialization))
+                                    | Some(MirSystemBoxAllocate(_, boxType, _, success, failure, initialization)) ->
                                         Some(block.Id, (boxType, builtins.AllocError, success, failure))
                                     | Some(MirListReserve(_, _, success, failure))
                                     | Some(MirSystemListReserve(_, _, success, failure)) ->
@@ -14999,6 +15232,42 @@ module internal MirCore =
                                 | MirSumCase(_, _, values) -> values |> fold (Ok available)
                                 | _ -> Ok available
 
+                            let validInitialization
+                                blockId
+                                boxType
+                                (arguments: MirValue list)
+                                success
+                                failure
+                                initialization
+                                =
+                                let validEdges =
+                                    match MirInitializationPlan.panic initialization with
+                                    | None -> dedicatedEdges blockId success failure
+                                    | Some panic ->
+                                        ids.Contains(BlockId.value panic)
+                                        && dedicatedPanicEdges blockId success failure panic
+                                        && panicContinuation panic
+
+                                validEdges
+                                && match
+                                    (Map.tryFind boxType typeDefinitions |> Option.map _.Kind),
+                                    arguments,
+                                    initialization
+                                   with
+                                   | Some(MirOwnedArray _), [ _; _; _; { Kind = MirCall(target, _) } ], Some plan ->
+                                       let execution =
+                                           Map.tryFind target functionsById
+                                           |> Option.map _.Execution
+                                           |> Option.orElseWith (fun () ->
+                                               Map.tryFind target importedFunctionsById |> Option.map _.Execution)
+
+                                       plan.Initializer = target
+                                       && execution = Some Direct
+                                       && plan.Panic.IsSome = panicFunctions.Contains target
+                                   | Some(MirOwnedArray _), _, _ -> false
+                                   | _, _, None -> true
+                                   | _ -> false
+
                             let verifyStorageCreate blockId assigned facts available payloadType boxType arguments =
                                 match typeDefinitions[boxType].Kind with
                                 | MirBox _
@@ -15084,33 +15353,78 @@ module internal MirCore =
                                         Error "MIR032 invalid OwnedArray.Create ownership"
                                 | _ -> invalidOp "unreachable storage owner"
 
+                            let requiresDisposition typeId =
+                                ownsStorage Set.empty typeId || isMustDrop Set.empty typeId
+
+                            let incomingInvokeOwners =
+                                invokeValues
+                                |> Map.toList
+                                |> List.collect (fun (predecessor, (successType, failureType, success, failure)) ->
+                                    [ if requiresDisposition successType then
+                                          yield success, (predecessor, true)
+                                      if requiresDisposition failureType then
+                                          yield failure, (predecessor, false) ])
+                                |> List.groupBy fst
+                                |> List.map (fun (target, owners) -> target, owners |> List.map snd)
+                                |> Map.ofList
+
                             let mutable validatingExits = false
 
                             let simulate propagate (block: MirBlock) initialAssigned initialAvailable initialFacts =
                                 let mutable assigned = initialAssigned
                                 let mutable available = initialAvailable
                                 let mutable facts = initialFacts
-                                let materializedBoxInvokes = HashSet<BlockId>()
+                                let materializedInvokes = HashSet<BlockId * bool>()
 
-                                let rec claimBoxInvokes (value: MirValue) =
-                                    let all values = values |> List.forall claimBoxInvokes
+
+                                let rec claimInvokeOwners consumes (value: MirValue) =
+                                    let claim predecessor success =
+                                        let immediate =
+                                            Map.tryFind predecessor invokeValues
+                                            |> Option.exists (fun (_, _, yes, no) ->
+                                                (if success then yes else no) = block.Id)
+
+                                        consumes && immediate && materializedInvokes.Add(predecessor, success)
 
                                     match value.Kind with
-                                    | MirInvokeSuccess predecessor when isBox value.Type ->
-                                        materializedBoxInvokes.Add predecessor
-                                    | MirPass(_, _, _, _, operand)
-                                    | MirUnary(_, operand)
-                                    | MirField(operand, _)
-                                    | MirCaseTest(operand, _)
-                                    | MirCasePayload(operand, _, _) -> claimBoxInvokes operand
-                                    | MirCall(_, arguments)
-                                    | MirInterfaceCall(_, _, _, arguments, _)
-                                    | MirSumCase(_, _, arguments) -> all arguments
-                                    | MirBinary(left, _, right) -> claimBoxInvokes left && claimBoxInvokes right
-                                    | MirProduct(_, values) -> values |> List.map snd |> all
-                                    | MirFixedArrayValue values -> all values
-                                    | MirFixedArrayRepeat(value, _) -> claimBoxInvokes value
-                                    | _ -> true
+                                    | MirInvokeSuccess predecessor when requiresDisposition value.Type ->
+                                        claim predecessor true
+                                    | MirInvokeFailure predecessor when requiresDisposition value.Type ->
+                                        claim predecessor false
+                                    | MirCall _
+                                    | MirCallableCall _
+                                    | MirInterfaceCall _
+                                    | MirProduct _
+                                    | MirSumCase _
+                                    | MirFixedArrayValue _
+                                    | MirFixedArrayRepeat _
+                                    | MirOpaquePack _
+                                    | MirErasedPack _
+                                    | MirClosedThunk _ when requiresDisposition value.Type && not consumes -> false
+                                    | MirPass(_, mode, _, _, nested) -> claimInvokeOwners (mode = Take) nested
+                                    | MirUnary((MirListIntoIter | MirSmallListIntoIter), nested) ->
+                                        (consumes || not (requiresDisposition value.Type))
+                                        && claimInvokeOwners true nested
+                                    | MirUnary((MirListDischargeRemaining | MirSmallListDischargeRemaining | MirSharedRelease | MirWeakRelease | MirCallableDischarge | MirRetainedCallbackFinish _),
+                                               nested) -> claimInvokeOwners true nested
+                                    | MirUnary(_, nested)
+                                    | MirField(nested, _)
+                                    | MirCaseTest(nested, _)
+                                    | MirCasePayload(nested, _, _) -> claimInvokeOwners false nested
+                                    | MirBinary(left, operation, right) ->
+                                        let consumesLeft, consumesRight =
+                                            match operation with
+                                            | MirFixedArrayIntoIter -> true, false
+                                            | MirListAddReserved
+                                            | MirRetainedCallbackStart _
+                                            | MirScopeSpawn _
+                                            | MirStructuredChildStart _ -> false, true
+                                            | _ -> false, false
+
+                                        (consumes || not (requiresDisposition value.Type))
+                                        && claimInvokeOwners consumesLeft left
+                                        && claimInvokeOwners consumesRight right
+                                    | _ -> MirValue.children value |> List.forall (claimInvokeOwners consumes)
 
                                 let rec rootLocal (value: MirValue) =
                                     match value.Kind with
@@ -15317,8 +15631,9 @@ module internal MirCore =
                                             value.Type <> builtins.Allocator
                                             && Map.tryFind local locals = Some value.Type
                                             ->
-                                            if not (claimBoxInvokes value) then
-                                                problem <- Some "MIR046 Box invoke result is already materialized"
+                                            if not (claimInvokeOwners true value) then
+                                                problem <-
+                                                    Some "MIR046 owned invoke result requires one immediate disposition"
                                             elif
                                                 isBox value.Type
                                                 && (assigned.Contains local
@@ -15424,8 +15739,9 @@ module internal MirCore =
                                             && not (validAggregateRetirement instructionIndex local value.Type)
                                             ->
                                             problem <- Some "MIR013 invalid retirement"
-                                        | MirEvaluate value when not (claimBoxInvokes value) ->
-                                            problem <- Some "MIR046 Box invoke result is already materialized"
+                                        | MirEvaluate value when not (claimInvokeOwners false value) ->
+                                            problem <-
+                                                Some "MIR046 owned invoke result requires one immediate disposition"
                                         | MirEvaluate value when
                                             Map.tryFind value.Type typeDefinitions
                                             |> Option.exists (fun definition ->
@@ -15579,8 +15895,8 @@ module internal MirCore =
                                     | Some(MirInterfaceInvokeNoPanic(_, _, _, arguments, _, _))
                                     | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _, _))
                                     | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _, _))
-                                    | Some(MirBoxCreate(_, _, arguments, _, _))
-                                    | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) -> arguments
+                                    | Some(MirBoxCreate(_, _, arguments, _, _, _))
+                                    | Some(MirSystemBoxAllocate(_, _, arguments, _, _, _)) -> arguments
                                     | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> callable :: arguments
                                     | Some(MirListReserve(receiver, additional, _, _))
                                     | Some(MirSystemListReserve(receiver, additional, _, _))
@@ -15589,8 +15905,14 @@ module internal MirCore =
                                     | _ -> []
 
                                 if problem.IsNone then
-                                    if not (terminatorValues |> List.forall claimBoxInvokes) then
-                                        problem <- Some "MIR046 Box invoke result is already materialized"
+                                    if not (terminatorValues |> List.forall (claimInvokeOwners true)) then
+                                        problem <- Some "MIR046 owned invoke result requires one immediate disposition"
+
+                                if problem.IsNone then
+                                    let expected = Map.tryFind block.Id incomingInvokeOwners |> Option.defaultValue []
+
+                                    if expected |> List.exists (materializedInvokes.Contains >> not) then
+                                        problem <- Some "MIR046 owned invoke result lacks an immediate disposition"
 
                                 let merge target (assigned, available, nextFacts) =
                                     let nextFacts =
@@ -15809,12 +16131,17 @@ module internal MirCore =
                                                 | _, Error value -> problem <- Some value
                                             | None -> problem <- Some "MIR037 invalid interface invoke signature"
                                         | _ -> problem <- Some "MIR037 interface invoke requires a failing method"
-                                    | Some(MirBoxCreate(payloadType, boxType, arguments, success, failure)) when
+                                    | Some(MirBoxCreate(payloadType,
+                                                        boxType,
+                                                        arguments,
+                                                        success,
+                                                        failure,
+                                                        initialization)) when
                                         expectedPhase <> Primitive
                                         && expectedPhase <> CodegenReady
                                         && ids.Contains(BlockId.value success)
                                         && ids.Contains(BlockId.value failure)
-                                        && dedicatedEdges block.Id success failure
+                                        && validInitialization block.Id boxType arguments success failure initialization
                                         && (Map.tryFind boxType typeDefinitions
                                             |> Option.exists (fun definition ->
                                                 definition.Kind = MirBox payloadType
@@ -15835,14 +16162,22 @@ module internal MirCore =
                                         | Ok(), Ok nextAvailable when propagate ->
                                             merge success (assigned, nextAvailable, facts)
                                             merge failure (assigned, nextAvailable, facts)
+
+                                            MirInitializationPlan.panic initialization
+                                            |> Option.iter (fun panic -> merge panic (assigned, nextAvailable, facts))
                                         | Ok(), Ok _ -> ()
                                         | Error value, _
                                         | _, Error value -> problem <- Some value
-                                    | Some(MirSystemBoxAllocate(payloadType, boxType, arguments, success, failure)) when
+                                    | Some(MirSystemBoxAllocate(payloadType,
+                                                                boxType,
+                                                                arguments,
+                                                                success,
+                                                                failure,
+                                                                initialization)) when
                                         (expectedPhase = Primitive || expectedPhase = CodegenReady)
                                         && ids.Contains(BlockId.value success)
                                         && ids.Contains(BlockId.value failure)
-                                        && dedicatedEdges block.Id success failure
+                                        && validInitialization block.Id boxType arguments success failure initialization
                                         && (Map.tryFind boxType typeDefinitions
                                             |> Option.exists (fun definition ->
                                                 definition.Kind = MirBox payloadType
@@ -15863,6 +16198,9 @@ module internal MirCore =
                                         | Ok(), Ok nextAvailable when propagate ->
                                             merge success (assigned, nextAvailable, facts)
                                             merge failure (assigned, nextAvailable, facts)
+
+                                            MirInitializationPlan.panic initialization
+                                            |> Option.iter (fun panic -> merge panic (assigned, nextAvailable, facts))
                                         | Ok(), Ok _ -> ()
                                         | Error value, _
                                         | _, Error value -> problem <- Some value
@@ -16515,6 +16853,9 @@ module internal MirCore =
                     |> List.tryFind Result.isError
                     |> Option.defaultValue (Ok()))
                 |> Result.map (fun () -> body)
+
+    let internal verifyUnchecked phase builtins primitives signatures body =
+        verifyUncheckedWithWork ignore phase builtins primitives signatures body
 
     let private lowerFunction
         (allocateLocal: unit -> LocalId)
@@ -17207,6 +17548,30 @@ module internal MirCore =
                         | _ -> invalidOp "verified OwnedArray.Create initializer is not a direct callback"
                 | _ -> lowerExpressions block arguments
 
+            let initializationPlan (arguments: MirValue list) =
+                let initializesElements =
+                    (Map.tryFind expression.Type typeDefinitions
+                     |> Option.exists (fun definition ->
+                         match definition.Kind with
+                         | HirOwnedArray _ -> true
+                         | _ -> false))
+                    || (Map.tryFind expression.Type typeApplications
+                        |> Option.exists (fun application -> application.TemplateTypeId = builtins.OwnedArray))
+
+                match initializesElements, arguments with
+                | true, [ _; _; _; { Kind = MirCall(target, _) } ] ->
+                    let panic =
+                        if panicFunctions.Contains target then
+                            let continuation = createBlock ()
+                            continuation.Terminator <- Some MirPanic
+                            Some continuation.Id
+                        else
+                            None
+
+                    Some { Initializer = target; Panic = panic }
+                | true, _ -> invalidOp "verified initialization lacks callback"
+                | _ -> None
+
             match expression.Kind with
             | HirInt32Constant value -> result (MirInt32Constant value)
             | HirInt64Constant value -> result (MirInt64Constant value)
@@ -17434,7 +17799,16 @@ module internal MirCore =
                     let predecessor = block.Id
 
                     block.Terminator <-
-                        Some(MirBoxCreate(payloadType, expression.Type, arguments, successBlock.Id, failureBlock.Id))
+                        Some(
+                            MirBoxCreate(
+                                payloadType,
+                                expression.Type,
+                                arguments,
+                                successBlock.Id,
+                                failureBlock.Id,
+                                initializationPlan arguments
+                            )
+                        )
 
                     let failed =
                         { Kind = MirInvokeFailure predecessor
@@ -17467,7 +17841,14 @@ module internal MirCore =
 
                         block.Terminator <-
                             Some(
-                                MirBoxCreate(payloadType, expression.Type, arguments, successBlock.Id, failureBlock.Id)
+                                MirBoxCreate(
+                                    payloadType,
+                                    expression.Type,
+                                    arguments,
+                                    successBlock.Id,
+                                    failureBlock.Id,
+                                    initializationPlan arguments
+                                )
                             )
 
                         failureBlock.Instructions.Add(
@@ -19467,8 +19848,8 @@ module internal MirCore =
             | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
             | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
             | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-            | Some(MirBoxCreate(_, _, values, _, _))
-            | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values
+            | Some(MirBoxCreate(_, _, values, _, _, _))
+            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values
             | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))

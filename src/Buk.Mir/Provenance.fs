@@ -98,9 +98,10 @@ module internal Provenance =
         let successors (terminator: MirTerminator option) =
             match terminator with
             | Some(MirInvoke(_, _, success, failure))
-            | Some(MirInterfaceInvoke(_, _, _, _, success, failure, _))
-            | Some(MirBoxCreate(_, _, _, success, failure))
-            | Some(MirSystemBoxAllocate(_, _, _, success, failure))
+            | Some(MirInterfaceInvoke(_, _, _, _, success, failure, _)) -> [ success; failure ]
+            | Some(MirBoxCreate(_, _, _, success, failure, initialization))
+            | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) ->
+                MirInitializationPlan.successors success failure initialization
             | Some(MirListReserve(_, _, success, failure))
             | Some(MirSystemListReserve(_, _, success, failure))
             | Some(MirSmallListAdd(_, _, success, failure))
@@ -507,8 +508,8 @@ module internal Provenance =
                     | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
                     | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
                     | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-                    | Some(MirBoxCreate(_, _, values, _, _))
-                    | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values
+                    | Some(MirBoxCreate(_, _, values, _, _, _))
+                    | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values
                     | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
                     | Some(MirListReserve(left, right, _, _))
                     | Some(MirSystemListReserve(left, right, _, _))

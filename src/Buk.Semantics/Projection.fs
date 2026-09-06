@@ -8370,7 +8370,8 @@ module Projection =
                                                                 && (publicKeys.Contains
                                                                         declaration.DeclarationKey
                                                                     || (match declaration.Shape with
-                                                                        | TypeDeclaration _ ->
+                                                                        | TypeDeclaration _
+                                                                        | FunctionDeclaration _ ->
                                                                             publicTypeReferences.Contains
                                                                                 declaration.DeclarationKey
                                                                         | _ -> false)))
@@ -8630,6 +8631,22 @@ module Projection =
     let projectModule package cohort builtins boundModule verified targets tooling native =
         projectModuleWithClosure [] [] [] [] package cohort builtins boundModule verified targets tooling native
 
+    let inputPublicContract (input: ProjectionInput) =
+        let relationHashes =
+            (input.Declarations |> List.collect _.Relations)
+            @ (input.Conformances
+               |> List.collect _.AssociatedItems
+               |> List.choose (function
+                   | _, AssociatedRelationContract hash -> Some hash
+                   | _ -> None))
+
+        publicContractHash
+            input.Declarations
+            input.TypeApplications
+            input.FixedArrays
+            (encodeConformances input.Conformances)
+            relationHashes
+
     let emit (signer: ProjectionSigner) (path: string) (input: ProjectionInput) =
         let targetTypes =
             tryPublicAbiTypeKeys input.Declarations input.TypeApplications input.FixedArrays
@@ -8775,24 +8792,7 @@ module Projection =
                 |> List.map (fun (name, bytes) -> name, ContentHash.ofBytes bytes)
                 |> List.sortBy fst
 
-            let publicRelationHashes =
-                (input.Declarations |> List.collect _.Relations)
-                @ (input.Conformances
-                   |> List.collect (fun conformance ->
-                       conformance.AssociatedItems
-                       |> List.choose (function
-                           | _, AssociatedRelationContract hash -> Some hash
-                           | _,
-                             (AssociatedTypeContract _ | AssociatedConstructorContract _ | AssociatedConstContract _) ->
-                               None)))
-
-            let publicContract =
-                publicContractHash
-                    input.Declarations
-                    input.TypeApplications
-                    input.FixedArrays
-                    conformances
-                    publicRelationHashes
+            let publicContract = inputPublicContract input
 
             let manifest =
                 encodeManifest signer input.Package input.Cohort publicContract references
@@ -9105,6 +9105,13 @@ module Projection =
 
     let findDeclaration (key: StableKey) (verified: VerifiedBundle) =
         verified.Declarations |> List.tryFind (fun value -> value.DeclarationKey = key)
+
+    let relationSectionBytes (hash: ContentHash) (verified: VerifiedBundle) =
+        let name = $"relations/{ContentHash.value hash}"
+
+        match Map.tryFind name verified.Parsed.Entries with
+        | Some entry -> Ok entry.Length
+        | None -> Error(MissingSection name)
 
     let loadRelation (hash: ContentHash) (verified: VerifiedBundle) =
         let name = $"relations/{ContentHash.value hash}"

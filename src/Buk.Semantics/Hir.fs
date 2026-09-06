@@ -7355,13 +7355,7 @@ module Hir =
                 | _ -> false
 
             let ordered (values: HirExpression list) =
-                values
-                |> List.mapi (fun index value ->
-                    not (containsTransfer value)
-                    || (values
-                        |> List.mapi (fun otherIndex other -> otherIndex, other)
-                        |> List.forall (fun (otherIndex, other) -> otherIndex = index || not (mayExit other))))
-                |> List.forall id
+                not (OwnershipObligations.transferPrecedesExit containsTransfer mayExit values)
 
             match expression.Kind with
             | HirTransfer(retires, cleanup, value) ->
@@ -11137,7 +11131,6 @@ module Hir =
                 | HirSmallList(payload, storage, capacity) ->
                     not definition.Fields.IsEmpty
                     || not definition.Cases.IsEmpty
-                    || capacity = 0UL
                     || not (validType payload)
                     || not (fixedArrays.ContainsKey storage)
                     || fixedArrays[storage].ElementTypeId <> payload

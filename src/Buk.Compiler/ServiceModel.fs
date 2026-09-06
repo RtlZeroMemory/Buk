@@ -8,6 +8,20 @@ open Buk.Semantics
 type CompilerFailure =
     | UserDiagnostics of Diagnostic list
     | InfrastructureFailure of string
+    | CompilationCancelled
+    | CompilationCapacity of QueryCapacity
+
+[<RequireQualifiedAccess>]
+module CompilerFailure =
+    let ofQueryResult =
+        function
+        | Ok value -> Ok value
+        | Error QueryError.Cancelled -> Error CompilationCancelled
+        | Error(QueryError.Capacity capacity) -> Error(CompilationCapacity capacity)
+        | Error(QueryError.Cycle keys) ->
+            let cycle = String.concat " -> " keys
+            Error(InfrastructureFailure $"QRY002 query cycle: {cycle}")
+        | Error(QueryError.Failed failure) -> Error failure
 
 type BuildArtifact =
     { ExecutablePath: string
@@ -57,6 +71,48 @@ type SemanticReportV1 =
       Fixes: SemanticFixV1 list
       Tests: SemanticTestResultV1 list }
 
+type SemanticRepairRequestV1 =
+    { SnapshotIdentity: string
+      FileIdentity: string
+      SourceFingerprint: string
+      ExpectedPublicContractHash: string
+      Fixes: SemanticFixV1 list }
+
+type SemanticRepairResultV1 =
+    { Source: byte array
+      SourceFingerprint: string
+      PublicContractHash: string }
+
+type SemanticDocumentSnapshotV1 =
+    { Version: string
+      SnapshotIdentity: string
+      FileIdentity: string
+      SourceFingerprint: string
+      Source: byte array }
+
+type SemanticWitnessV1 =
+    { Role: string; Range: SemanticRangeV1 }
+
+type SemanticExplanationV1 =
+    { SubjectIdentity: string
+      Name: string
+      Truth: SemanticFactV1 list
+      Cause: string
+      Witnesses: SemanticWitnessV1 list
+      Consequence: string
+      UnsupportedReason: string option }
+
+type SemanticExplanationReportV1 =
+    { SchemaVersion: int
+      Subject: string
+      SnapshotIdentity: string
+      FileIdentity: string option
+      PublicContractHash: string option
+      Explanations: SemanticExplanationV1 list
+      Diagnostics: SemanticDiagnosticV1 list
+      Repairs: SemanticRepairRequestV1 list
+      UnsupportedReason: string option }
+
 type SourceFreeCompilation =
     { Contracts: DeclarationContract list
       TypeApplications: TypeApplicationContract list
@@ -70,6 +126,8 @@ type SourceFreeConsumerFailure =
     | DependencyFailure of BkiError
     | ConsumerDiagnostics of Diagnostic list
     | ConsumerVerification of string
+    | ConsumerCancelled
+    | ConsumerCapacity of QueryCapacity
 
 type SourceFreeConsumerCompilation =
     { Bound: BoundModule

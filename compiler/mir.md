@@ -112,8 +112,34 @@ lowering for an admitted ordinary operator.
 controlled Panic, discharges an incoming resource payload once, and then follows
 caller cleanup. It never substitutes Trap. Raw checked operations inside values,
 missing snapshot initialization, and malformed success/Panic edges are rejected
-before backend emission. Partial resource construction before a later exiting
-operand remains fail-closed until its separate construction obligation is met.
+before backend emission. Operand admission scans left to right: an exit before
+an ownership transfer retains the original owner, while an owning prefix before
+a later exiting operand requires an explicit disposition and otherwise fails
+closed. This applies equally to call, product, sum and fixed-array operands.
+Fresh invoke success/failure values with MustDrop or StorageReclaim obligations
+must enter an owner or consuming operation exactly once in their result block.
+The verifier indexes these obligations by continuation and does not let an
+unmaterialized owner cross a later branch. Observation and discarded values are
+not dispositions. Ownership-bearing IntoIter results must themselves be consumed;
+terminal discharge remains a separate operation. Once materialized, the existing
+local/place ownership and cleanup flow owns subsequent exits.
+
+The existing storage-construction terminator carries an optional
+`MirInitializationPlan`. Its initializer identity and dedicated Panic successor
+are verified against the infallible Direct callback contract. It commits exactly
+one logical element after each successful callback and store, in ascending index
+order. On controlled Panic, the explicit Discharge/StorageReclaim policy disposes
+of precisely `[0, initializedCount)` in reverse and reclaims backing storage;
+control then enters the ordinary MIR Panic continuation for enclosing cleanup.
+Zero-sized elements remain distinct logical owners. Allocation rejection occurs
+before any element is initialized. Success transfers the complete prefix into
+the resulting owner. OwnedArray uses this plan; Box, Shared and empty List
+construction have no element-initialization plan. LLVM consumes verified plan
+truth rather than discovering an initializer from an owner or argument shape.
+Specialization maps the initializer identity and removes a Panic edge only when
+the same call-effect analysis proves the specialized target cannot panic.
+Raw aggregates have no implicit recursive Discharge policy; unsupported partial
+construction remains rejected before execution.
 
 Ordinary Branch plus Return, Fail, Break/Continue CFG edges, Panic, Trap, and
 other Never-producing terminators own divergence. MIR has no standalone Guard

@@ -446,14 +446,47 @@ module Abi =
         if ordered.Count <> items.Count then
             Error "ABI003 recursive value layout"
         else
+            // Bound logical expansion even for zero-sized or nested inline values.
+            let logicalPlaces = Dictionary<TypeId, uint64>()
+            let mutable totalPlaces = 0UL
+            let maxPlaces = 65536UL
+
+            let placeCount typeId =
+                match logicalPlaces.TryGetValue typeId with
+                | true, count -> max 1UL count
+                | _ -> 1UL
+
             ordered
             |> Seq.fold
                 (fun state item ->
                     state
                     |> Result.bind (fun values ->
-                        match item with
-                        | Choice1Of2 definition -> plan definition |> Result.map (fun value -> value :: values)
-                        | Choice2Of2 array -> planFixedArray array |> Result.map (fun value -> value :: values)))
+                        let typeId, places =
+                            match item with
+                            | Choice2Of2 array ->
+                                let elementPlaces = max 1UL (placeCount array.ElementTypeId)
+
+                                array.TypeId,
+                                (if array.Length > maxPlaces / elementPlaces then
+                                     maxPlaces + 1UL
+                                 else
+                                     array.Length * elementPlaces)
+                            | Choice1Of2 definition ->
+                                definition.TypeId,
+                                (dependencies item
+                                 |> List.fold
+                                     (fun total dependency -> min (maxPlaces + 1UL) (total + placeCount dependency))
+                                     0UL)
+
+                        if places > maxPlaces || totalPlaces + places > 1048576UL then
+                            Error "ABI011 inline layout exceeds the admitted logical-place work budget"
+                        else
+                            logicalPlaces[typeId] <- places
+                            totalPlaces <- totalPlaces + places
+
+                            match item with
+                            | Choice1Of2 definition -> plan definition |> Result.map (fun value -> value :: values)
+                            | Choice2Of2 array -> planFixedArray array |> Result.map (fun value -> value :: values)))
                 (Ok [])
             |> Result.map List.rev
 
@@ -518,8 +551,8 @@ module Abi =
                     | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
                     | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
                     | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-                    | Some(MirBoxCreate(_, _, values, _, _))
-                    | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> uses cleanupJoin values
+                    | Some(MirBoxCreate(_, _, values, _, _, _))
+                    | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> uses cleanupJoin values
                     | Some(MirCallableInvoke(callable, values, _, _, _)) -> uses cleanupJoin (callable :: values)
                     | Some(MirListReserve(left, right, _, _))
                     | Some(MirSystemListReserve(left, right, _, _))
@@ -572,7 +605,7 @@ module Abi =
                     match block.Terminator with
                     | Some(MirInvokePanic(target, _, _, _))
                     | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> addPanicDependent target function'.FunctionId
-                    | Some(MirSystemBoxAllocate(_, _, arguments, _, _)) ->
+                    | Some(MirSystemBoxAllocate(_, _, arguments, _, _, _)) ->
                         arguments
                         |> List.iter (fun argument ->
                             match argument.Kind with

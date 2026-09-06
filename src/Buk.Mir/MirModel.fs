@@ -254,6 +254,19 @@ type MirInstruction =
         MirCancellationPlan *
         MirCancellationPlan option
 
+/// Commits one logical element after each successful initializer return/store.
+/// Panic discharges exactly the committed prefix in reverse, reclaims backing,
+/// then enters the ordinary cleanup continuation. Zero-size elements still count.
+type MirInitializationPlan =
+    { Initializer: FunctionId
+      Panic: BlockId option }
+
+module MirInitializationPlan =
+    let panic plan = plan |> Option.bind _.Panic
+
+    let successors success failure plan =
+        [ success; failure ] @ (panic plan |> Option.toList)
+
 type MirTerminator =
     | MirReturn of MirValue
     | MirFail of MirValue
@@ -274,8 +287,8 @@ type MirTerminator =
         BlockId *
         BlockId *
         TypeId list
-    | MirBoxCreate of TypeId * TypeId * MirValue list * BlockId * BlockId
-    | MirSystemBoxAllocate of TypeId * TypeId * MirValue list * BlockId * BlockId
+    | MirBoxCreate of TypeId * TypeId * MirValue list * BlockId * BlockId * MirInitializationPlan option
+    | MirSystemBoxAllocate of TypeId * TypeId * MirValue list * BlockId * BlockId * MirInitializationPlan option
     | MirListReserve of MirValue * MirValue * BlockId * BlockId
     | MirSystemListReserve of MirValue * MirValue * BlockId * BlockId
     | MirSmallListAdd of MirValue * MirValue * BlockId * BlockId
@@ -570,6 +583,12 @@ type BorrowConflictOrigins =
       IssuedOrigin: TextRange option
       WitnessUseOrigin: TextRange option
       ConflictOrigin: TextRange option }
+
+type SuspensionConflict =
+    { FunctionId: FunctionId
+      Place: Place
+      Location: BlockId * int
+      Requirement: SuspensionRequirement }
 
 type SourceMapProof =
     private | SourceMapProof of

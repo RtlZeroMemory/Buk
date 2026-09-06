@@ -11,6 +11,42 @@ open Xunit
 
 type SourceSyntaxTests() =
     [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``syntax cancellation propagates without manufacturing diagnostics``() =
+        use cancellation = new System.Threading.CancellationTokenSource()
+        let source = Helpers.source Helpers.canonical
+        let parsed = Parser.parseWithCancellation cancellation.Token source
+        Assert.Equal(Parser.dump (Parser.parse source), Parser.dump parsed)
+        cancellation.Cancel()
+
+        Assert.Throws<OperationCanceledException>(fun () ->
+            Lexer.lexWithCancellation cancellation.Token source |> ignore)
+        |> ignore
+
+        Assert.Throws<OperationCanceledException>(fun () ->
+            Parser.parseWithCancellation cancellation.Token source |> ignore)
+        |> ignore
+
+        let queries = QueryExecutor()
+        let key = QueryKey.create<SyntaxTree> "syntax-cancellation"
+        use duringQuery = new System.Threading.CancellationTokenSource()
+
+        match
+            queries.Evaluate(
+                key,
+                duringQuery.Token,
+                (fun () ->
+                    duringQuery.Cancel()
+                    Ok(Parser.parseWithCancellation duringQuery.Token source)),
+                Parser.dump >> ContentHash.ofString
+            )
+        with
+        | Error QueryError.Cancelled -> ()
+        | other -> failwithf "expected cancelled syntax query, got %A" other
+
+        Assert.Equal(0, queries.Statistics().CacheEntries)
+        Assert.Equal(1L, queries.Statistics().ExecutedQueries)
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``UTF-8 identity lines and lossless trivia are deterministic``() =
         let text =
             "module Main; // hi π\n/* block */ export func Main(): i32 { return 42; }"
@@ -122,6 +158,52 @@ type SourceSyntaxTests() =
             Assert.Contains((Helpers.parse source).Diagnostics, fun diagnostic -> diagnostic.Id = "SYN188")
 
 type PackageTests() =
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``loader source byte policy rejects before UTF-8 admission and preserves cancellation``() =
+        let source = "module Main; // π\nexport func Main(): i32 { return 42; }"
+        let root = Helpers.tempSourcePackage source
+        let manifest = Path.Combine(root, "buk.toml")
+        let sourcePath = Path.Combine(root, "src", "main.buk")
+        let size = System.Text.Encoding.UTF8.GetByteCount source
+
+        let load maximum =
+            Loader.loadWithPolicy
+                System.Threading.CancellationToken.None
+                { QueryLimits.defaults with
+                    MaxSourceBytes = maximum }
+                manifest
+                Helpers.target
+                "release"
+                "test"
+
+        Assert.Equal(source, (load size |> Helpers.get).EntrySource |> Text.content)
+
+        match load (size - 1) with
+        | Error [ { Kind = ProjectErrorKind.Capacity capacity } ] ->
+            Assert.Equal("source-bytes", capacity.Limit)
+            Assert.Equal(int64 size, capacity.Observed)
+        | other -> failwithf "expected loader capacity, got %A" other
+
+        File.WriteAllBytes(sourcePath, [| 255uy; 255uy |])
+
+        match load 1 with
+        | Error [ { Kind = ProjectErrorKind.Capacity _ } ] -> ()
+        | other -> failwithf "expected capacity before UTF-8 validation, got %A" other
+
+        match load 2 with
+        | Error [ { Id = "PRJ013" } ] -> ()
+        | other -> failwithf "expected invalid UTF-8, got %A" other
+
+        use cancellation = new System.Threading.CancellationTokenSource()
+        cancellation.Cancel()
+
+        match
+            Loader.loadWithPolicy cancellation.Token QueryLimits.defaults "unused.toml" Helpers.target "release" "test"
+        with
+        | Error [ { Id = "PRJ031"
+                    Kind = ProjectErrorKind.Cancelled } ] -> ()
+        | other -> failwithf "expected loader cancellation, got %A" other
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``local dependency graph is canonical and rejects cycles``() =
         let root =
@@ -161,6 +243,58 @@ type PackageTests() =
         let alias, dependency = Assert.Single snapshot.Dependencies
         Assert.Equal("model", alias)
         Assert.Equal("model", dependency.Manifest.Name)
+
+        let totalBytes =
+            int ((FileInfo(snapshot.EntryPath)).Length + (FileInfo(dependency.EntryPath)).Length)
+
+        let manifestBytes = int (FileInfo(executableManifest)).Length
+
+        let load limits =
+            Loader.loadWithPolicy
+                System.Threading.CancellationToken.None
+                limits
+                executableManifest
+                Helpers.target
+                "release"
+                "test"
+
+        for limits, expected in
+            [ { QueryLimits.defaults with
+                  MaxPackages = 1 },
+              "packages"
+              { QueryLimits.defaults with
+                  MaxLoadDepth = 1 },
+              "load-depth"
+              { QueryLimits.defaults with
+                  MaxTotalSourceBytes = totalBytes - 1 },
+              "total-source-bytes"
+              { QueryLimits.defaults with
+                  MaxManifestBytes = manifestBytes - 1 },
+              "manifest-bytes" ] do
+            match load limits with
+            | Error [ { Kind = ProjectErrorKind.Capacity capacity } ] -> Assert.Equal(expected, capacity.Limit)
+            | other -> failwithf "expected %s capacity, got %A" expected other
+
+        load
+            { QueryLimits.defaults with
+                MaxPackages = 2
+                MaxLoadDepth = 2
+                MaxTotalSourceBytes = totalBytes
+                MaxManifestBytes = manifestBytes }
+        |> Helpers.get
+        |> ignore
+
+        File.AppendAllText(executableManifest, "modelagain = { path = \"../model\" }\n")
+
+        let shared =
+            load
+                { QueryLimits.defaults with
+                    MaxPackages = 2
+                    MaxTotalSourceBytes = totalBytes }
+            |> Helpers.get
+
+        Assert.Equal(2, shared.Dependencies.Length)
+        Assert.Same(snd shared.Dependencies[0], snd shared.Dependencies[1])
 
         File.AppendAllText(Path.Combine(library, "buk.toml"), "[dependencies]\ntool = { path = \"../tool\" }\n")
 

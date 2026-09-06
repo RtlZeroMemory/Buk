@@ -25,6 +25,14 @@ module OwnershipObligations =
     let private maxNodes = 16384
     let private maxEdges = 65536
 
+    let transferPrecedesExit owns mayExit values =
+        let rec scan owned =
+            function
+            | [] -> false
+            | value :: rest -> (owned && mayExit value) || scan (owned || owns value) rest
+
+        scan false values
+
     let requiresCleanup tryShape root =
         let seen = HashSet<_>()
         let pending = Stack<_>()

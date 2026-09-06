@@ -10,6 +10,443 @@ open Buk.Semantics
 open Buk.SourceSyntax
 open Xunit
 
+type ResourceConstructionTests() =
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``MIR rejects observing fresh storage through checked access``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.bindKernelFixture
+                context
+                "module Main; union Option[T] { None, Some(T) } func Initialize(usize index): i32 { return 42; } func Run(Span[i32] values, in: Allocator storage): i32 fails AllocError { let items = OwnedArray[i32].Create(1, Initialize); let index: usize = 0; let found: Option[View[i32]] = values.GetChecked(index); return 42; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable changed = false
+
+        let forgeFunction (function': MirFunction) =
+            let fresh =
+                function'.Blocks
+                |> List.collect _.Instructions
+                |> List.tryPick (function
+                    | MirStoreLocal(local, ({ Kind = MirInvokeSuccess _ } as value)) -> Some(local, value)
+                    | _ -> None)
+
+            match fresh with
+            | None -> function'
+            | Some(owner, freshValue) ->
+                let instruction =
+                    function
+                    | MirStoreLocal(local, _) when local = owner -> None
+                    | MirStorageReclaim(local, _) when local = owner -> None
+                    | MirRetireLocal(local, _) when local = owner -> None
+                    | MirStoreLocal(local, ({ Kind = MirBinary(_, MirSpanGetChecked, index) } as value)) ->
+                        changed <- true
+
+                        Some(
+                            MirStoreLocal(
+                                local,
+                                { value with
+                                    Kind = MirBinary(freshValue, MirListGetChecked, index) }
+                            )
+                        )
+                    | other -> Some other
+
+                { function' with
+                    Blocks =
+                        function'.Blocks
+                        |> List.map (fun block ->
+                            { block with
+                                Instructions = block.Instructions |> List.choose instruction }) }
+
+        let forge (body: UncheckedMir) =
+            { body with
+                Functions = body.Functions |> List.map forgeFunction }
+
+        let result = Pipeline.tryAdmitSemanticGenericUnchecked forge generic
+        Assert.True(changed)
+
+        match result with
+        | Error message ->
+            // View-source verification may reject before the ownership pass.
+            Assert.True(message.StartsWith("MIR046") || message.StartsWith("MIR061"), message)
+        | Ok _ -> failwith "checked access was accepted as disposition of a fresh owner"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("branch")>]
+    [<InlineData("discard")>]
+    [<InlineData("missing")>]
+    [<InlineData("duplicate")>]
+    [<InlineData("inline-discard")>]
+    member _.``MIR rejects fresh resource result abandoned across a branch``(mutation: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.parse
+                "module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Make(): R [noalloc, no_panic, no_trap] { return R { Value: 1 }; } func Consume(take R owner, i32 code): i32 { owner.Close(); return code; } func Run(bool stop): i32 { if stop { panic; } return Consume(Make(), 42); } export func Main(): i32 { return Run(false); }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable changed = false
+        let mutable observed = ""
+
+        let forgeFunction (function': MirFunction) =
+            let candidate =
+                function'.Blocks
+                |> List.tryPick (fun first ->
+                    match first.Terminator with
+                    | Some(MirBranch(condition, panic, skipped)) ->
+                        let producer =
+                            function'.Blocks
+                            |> List.find (fun block -> block.Id = skipped)
+                            |> fun block ->
+                                match block.Instructions, block.Terminator with
+                                | [], Some(MirGoto target) -> target
+                                | _ -> skipped
+
+                        function'.Blocks
+                        |> List.tryPick (fun second ->
+                            match second.Terminator with
+                            | Some(MirInvokeNoPanic(target, arguments, consumer)) when
+                                second.Id = producer && second.Instructions.IsEmpty
+                                ->
+                                Some(first.Id, condition, panic, skipped, producer, target, arguments, consumer)
+                            | _ -> None)
+                    | _ -> None)
+
+            match candidate with
+            | None -> function'
+            | Some(first, condition, panic, skipped, producer, target, arguments, consumer) ->
+                changed <- true
+
+                let rec value (item: MirValue) =
+                    let kind =
+                        match item.Kind with
+                        | MirInvokeSuccess id when id = producer -> MirInvokeSuccess first
+                        | MirPass(a, b, c, d, nested) -> MirPass(a, b, c, d, value nested)
+                        | MirCall(target, values) -> MirCall(target, List.map value values)
+                        | other -> other
+
+                    { item with Kind = kind }
+
+                let blocks =
+                    function'.Blocks
+                    |> List.filter (fun block -> skipped = producer || block.Id <> skipped)
+                    |> List.map (fun block ->
+                        let terminator =
+                            if block.Id = first then
+                                Some(MirInvokeNoPanic(target, arguments, producer))
+                            elif block.Id = producer then
+                                Some(MirBranch(condition, panic, consumer))
+                            else
+                                block.Terminator
+                                |> Option.map (function
+                                    | MirReturn result -> MirReturn(value result)
+                                    | other -> other)
+
+                        { block with
+                            Terminator = terminator
+                            Instructions =
+                                block.Instructions
+                                |> List.map (function
+                                    | MirStoreLocal(local, result) -> MirStoreLocal(local, value result)
+                                    | other -> other) })
+
+                if mutation = "branch" then
+                    { function' with Blocks = blocks }
+                else
+                    let rec fresh (item: MirValue) =
+                        match item.Kind with
+                        | MirInvokeSuccess _ -> Some item
+                        | _ -> MirValue.children item |> List.tryPick fresh
+
+                    { function' with
+                        Blocks =
+                            function'.Blocks
+                            |> List.map (fun block ->
+                                if block.Id <> consumer then
+                                    block
+                                else
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.collect (function
+                                                | MirStoreLocal(local, call) when (fresh call).IsSome ->
+                                                    let empty =
+                                                        MirStoreLocal(
+                                                            local,
+                                                            { Kind = MirInt32Constant 42
+                                                              Type = call.Type }
+                                                        )
+
+                                                    match mutation with
+                                                    | "discard" -> [ MirEvaluate((fresh call).Value); empty ]
+                                                    | "missing" -> [ empty ]
+                                                    | "inline-discard" ->
+                                                        [ MirEvaluate
+                                                              { Kind = MirCall(target, arguments)
+                                                                Type = (fresh call).Value.Type }
+                                                          MirStoreLocal(local, call) ]
+                                                    | _ -> [ MirEvaluate call; MirStoreLocal(local, call) ]
+                                                | other -> [ other ]) }) }
+
+        let forge (body: UncheckedMir) =
+            observed <- sprintf "%A" (body.Functions |> List.map _.Blocks)
+
+            { body with
+                Functions = List.map forgeFunction body.Functions }
+
+        let result = Pipeline.tryAdmitSemanticGenericUnchecked forge generic
+        Assert.True(changed, observed)
+
+        match result with
+        | Error message -> Assert.Contains("MIR046", message)
+        | Ok _ -> failwith "fresh resource escaped"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("missing")>]
+    [<InlineData("count")>]
+    [<InlineData("iterator")>]
+    member _.``MIR requires disposition of storage only construction results``(observation: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.parse
+                "module Main; func Initialize(usize index): i32 { return 42; } func Run(in: Allocator storage): i32 fails AllocError { var count: usize = 0; let items = OwnedArray[i32].Create(1, Initialize); return 42; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable changed = false
+
+        let forge (body: UncheckedMir) =
+            let countLocal =
+                body.Functions
+                |> List.collect _.Blocks
+                |> List.collect _.Instructions
+                |> List.pick (function
+                    | MirDeclareLocal(local, true, typeId) when typeId = builtins.USize -> Some local
+                    | _ -> None)
+
+            let owners =
+                body.Functions
+                |> List.collect _.Blocks
+                |> List.choose (fun block ->
+                    match block.Terminator with
+                    | Some(MirBoxCreate(_, owner, _, _, _, _)) -> Some owner
+                    | _ -> None)
+                |> Set.ofList
+
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.collect (function
+                                                | MirStoreLocal(_,
+                                                                ({ Kind = MirInvokeSuccess _
+                                                                   Type = owner } as value)) when
+                                                    owners.Contains owner
+                                                    ->
+                                                    changed <- true
+
+                                                    if observation = "count" then
+                                                        [ MirStoreLocal(
+                                                              countLocal,
+                                                              { Kind = MirUnary(MirListCount, value)
+                                                                Type = builtins.USize }
+                                                          ) ]
+                                                    elif observation = "iterator" then
+                                                        [ MirEvaluate
+                                                              { Kind = MirUnary(MirListIntoIter, value)
+                                                                Type = value.Type } ]
+                                                    else
+                                                        []
+                                                | other -> [ other ]) }) }) }
+
+        let result = Pipeline.tryAdmitSemanticGenericUnchecked forge generic
+        Assert.True(changed)
+
+        match result with
+        | Error message -> Assert.Contains("MIR046", message)
+        | Ok _ -> failwith "fresh storage result escaped"
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``materialized resource owner survives nonexiting match``() =
+        let source =
+            "module Main; @must_drop struct R { i32 Value; @cleanup func Close(take self) { return; } } func Make(): R [noalloc, no_panic, no_trap] { return R { Value: 1 }; } func Consume(take R owner, i32 code): i32 { owner.Close(); return code; } export func Main(): i32 { use owner = Make(); let code = match false { true => 0, false => 42, }; return Consume(take owner, code); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``ownership before later exiting operand remains rejected``() =
+        let source =
+            "module Main; enum E { Bad } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } func Later(): i32 fails E { fail E.Bad; } func Consume(take Resource owner, i32 code): i32 { owner.Close(); return code; } func Run(): i32 fails E { use owner = Resource { Value: 1 }; return Consume(take owner, Later()); } export func Main(): i32 { return 42; }"
+
+        Assert.True(Helpers.bind source |> Result.isError)
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``initialized prefix panic narrows with concrete interface specialization``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; interface Readable { func Read(): i32; } struct Answer { i32 Value; } conform Answer to Readable { func Read(): i32 { return 42; } } func Initialize[T](usize index): i32 requires T: Readable { return T.Read(); } func Run(in: Allocator storage): i32 fails AllocError { let items = OwnedArray[i32].Create(1, Initialize[Answer]); return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+
+        let dump = Pipeline.dump ready
+        Assert.Contains("initialize-prefix", dump)
+        Assert.DoesNotContain("panic bb", dump)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("missing")>]
+    [<InlineData("target")>]
+    [<InlineData("panic")>]
+    [<InlineData("alias")>]
+    member _.``MIR rejects forged initialized prefix plans``(mutation: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.parse
+                "module Main; func Initialize(usize index): i32 { panic; } func Run(in: Allocator storage): i32 fails AllocError { let items = OwnedArray[i32].Create(3, Initialize); return 42; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable changed = false
+
+        let forge (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Terminator =
+                                            block.Terminator
+                                            |> Option.map (function
+                                                | MirBoxCreate(payload, owner, arguments, success, failure, Some plan) ->
+                                                    changed <- true
+
+                                                    let plan =
+                                                        match mutation with
+                                                        | "missing" -> None
+                                                        | "target" ->
+                                                            Some
+                                                                { plan with
+                                                                    Initializer = function'.FunctionId }
+                                                        | "panic" -> Some { plan with Panic = None }
+                                                        | _ -> Some { plan with Panic = Some success }
+
+                                                    MirBoxCreate(payload, owner, arguments, success, failure, plan)
+                                                | other -> other) }) }) }
+
+        let result = Pipeline.tryAdmitSemanticGenericUnchecked forge generic
+        Assert.True(changed)
+        Assert.True(Result.isError result)
+
+    [<Theory; Trait("Category", "Native")>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``exiting work before ownership transfer preserves its original owner``(fails: bool) =
+        let source =
+            "module Main; enum E { Bad } @must_drop struct Resource { i32 Value; @cleanup func Close(take self) { return; } } "
+            + "func Earlier(): i32 fails E { "
+            + (if fails then "fail E.Bad;" else "return 42;")
+            + " } "
+            + "func Consume(i32 code, take Resource owner): i32 { owner.Close(); return code; } "
+            + "func Run(): i32 fails E { use owner = Resource { Value: 1 }; return Consume(Earlier(), take owner); } export func Main(): i32 { return Run() catch { .Bad => 42, }; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Theory; Trait("Category", "LLVM")>]
+    [<InlineData("[i32; 65537]")>]
+    [<InlineData("[Unit; 18446744073709551615]")>]
+    [<InlineData("[[Unit; 256]; 257]")>]
+    member _.``inline layout rejects hostile logical extents before emission``(arrayType: string) =
+        let ready =
+            Helpers.codegenReadySource (
+                "module Main; func Observe("
+                + arrayType
+                + " value): i32 { return 42; } export func Main(): i32 { return 42; }"
+            )
+
+        match Abi.plan Helpers.target ready with
+        | Error message -> Assert.Contains("ABI011", message)
+        | Ok _ -> failwith "hostile inline extent reached emission"
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``zero size aggregate fields retain logical layout cost``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; struct Zero { [i32; 0] Items; } struct Pair { Zero A; Zero B; } func Observe([Pair; 65536] value): i32 { return 42; } export func Main(): i32 { return 42; }"
+
+        match Abi.plan Helpers.target ready with
+        | Error message -> Assert.Contains("ABI011", message)
+        | Ok _ -> failwith "zero size aggregate erased logical places"
+
+    [<Theory; Trait("Category", "LLVM")>]
+    [<InlineData(0)>]
+    [<InlineData(65536)>]
+    member _.``inline layout accepts admitted logical extent boundary``(extent: int) =
+        let ready =
+            Helpers.codegenReadySource
+                $"module Main; func Observe([i32; {extent}] value): i32 {{ return 42; }} export func Main(): i32 {{ return 42; }}"
+
+        let planned = Abi.plan Helpers.target ready |> Helpers.get
+        Assert.True(Abi.verify planned)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``zero capacity SmallList preserves rejected ownership``() =
+        let source =
+            "module Main; func Run(): i32 fails Rejected[i32,CapacityError] { var items = SmallList[i32, 0].Create(); if items.Count() != 0 { return 1; } if items.Capacity() != 0 { return 2; } items.Add(42); return 3; } export func Main(): i32 { return Run() catch { failure => failure.Value, }; }"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
 type SemanticFoundationTests() =
     let program =
         "module Main;\n"

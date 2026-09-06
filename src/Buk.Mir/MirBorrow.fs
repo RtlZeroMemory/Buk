@@ -5,8 +5,9 @@ open MirCore
 
 [<RequireQualifiedAccess>]
 module internal MirBorrow =
-    let borrowConflicts (MirBody(builtins, _, body): MirBody<SemanticGenericState>) =
-        let effectiveTypes = body.Types @ materializeApplications builtins false body
+    let private boundaryConflicts checkWork select builtins (body: UncheckedMir) =
+        let effectiveTypes =
+            body.Types @ materializeApplicationsWithWork checkWork builtins false body
 
         let typeDefinitions =
             effectiveTypes
@@ -14,8 +15,8 @@ module internal MirBorrow =
             |> Map.ofList
 
         let applications =
-            materializeFunctions builtins false body
-            |> inferMaterializedRelations builtins typeDefinitions body
+            materializeFunctionsWithWork checkWork builtins false body
+            |> inferMaterializedRelationsWithWork checkWork builtins typeDefinitions body
             |> Result.defaultWith invalidOp
 
         let functions =
@@ -74,7 +75,13 @@ module internal MirBorrow =
                 body.Conformances
                 mutableLocals
                 function'
-            |> snd)
+            |> snd
+            |> select)
+
+    let borrowConflictsWithWork checkWork (MirBody(builtins, _, body): MirBody<SemanticGenericState>) =
+        boundaryConflicts checkWork fst builtins body
+
+    let borrowConflicts body = borrowConflictsWithWork ignore body
 
     let borrowRelationExplanations (MirBody(_, _, body): MirBody<SemanticGenericState>) =
         let associated =
@@ -172,12 +179,12 @@ module internal MirBorrow =
 
         (associated @ boundaries) |> List.distinct
 
-    let borrowConflictOrigins (MirBody(_, _, body): MirBody<SemanticGenericState>) (conflict: BorrowConflict) =
+    let private sourceOrigins (body: UncheckedMir) functionId =
         let sourceFunction, localMap =
             body.FunctionApplications
-            |> List.tryFind (fun application -> application.FunctionId = conflict.FunctionId)
+            |> List.tryFind (fun application -> application.FunctionId = functionId)
             |> Option.map (fun application -> application.TemplateFunctionId, application.LocalIds |> Map.ofList)
-            |> Option.defaultValue (conflict.FunctionId, Map.empty)
+            |> Option.defaultValue (functionId, Map.empty)
 
         let sourceLocal local =
             localMap
@@ -201,6 +208,25 @@ module internal MirBorrow =
             body.LocalOrigins
             |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction && entry.LocalId = sourceLocal local)
             |> Option.map _.Origin
+
+        sourceFunction, localOrigin, sourcePoint
+
+    let suspensionConflictsWithWork checkWork (MirBody(_, _, source) as body) =
+        MirTransforms.instantiateWithWork checkWork body
+        |> Result.bind (MirTransforms.prepareSpecializationWithWork checkWork)
+        |> Result.map (fun (builtins, _, prepared, crossingProblems) ->
+            ((crossingProblems |> List.map fst)
+             @ boundaryConflicts checkWork snd builtins prepared)
+            |> List.distinct
+            |> List.map (fun conflict ->
+                let _, localOrigin, sourcePoint = sourceOrigins source conflict.FunctionId
+                conflict, localOrigin conflict.Place.Root, sourcePoint true conflict.Location))
+
+    let suspensionConflicts body = suspensionConflictsWithWork ignore body
+
+    let borrowConflictOrigins (MirBody(_, _, body): MirBody<SemanticGenericState>) (conflict: BorrowConflict) =
+        let sourceFunction, localOrigin, sourcePoint =
+            sourceOrigins body conflict.FunctionId
 
         let sourceOrigin =
             conflict.SourceParameterIndex

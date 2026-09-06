@@ -1432,13 +1432,7 @@ module Binding =
             | _ -> false
 
         let transferPrecedesExit values =
-            values
-            |> List.mapi (fun index value ->
-                containsTransfer value
-                && (values
-                    |> List.mapi (fun otherIndex other -> otherIndex, other)
-                    |> List.exists (fun (otherIndex, other) -> otherIndex <> index && mayExitBeforeStorage other)))
-            |> List.exists id
+            OwnershipObligations.transferPrecedesExit containsTransfer mayExitBeforeStorage values
 
         let rec expressionDiverges (expression: BoundExpression) =
             match expression.Kind with
@@ -11002,27 +10996,16 @@ module Binding =
                         match arguments[1] with
                         | [ length ] when length.Kind = Integer ->
                             match UInt64.TryParse(length.Text, NumberStyles.None, CultureInfo.InvariantCulture) with
-                            | true, value when value > 0UL ->
+                            | true, value ->
                                 resolveTokens substitution arguments[0]
                                 |> Result.map (fun element ->
                                     let storage = requestFixedArray element value
                                     requestApplicationCore (BuiltinTemplate BuiltinSmallList) [ element; storage ])
                             | _ ->
                                 Error(
-                                    diagnostic
-                                        "SEM225"
-                                        tree
-                                        length.Range
-                                        "SmallList capacity must be a positive usize constant"
+                                    diagnostic "SEM225" tree length.Range "SmallList capacity must be a usize constant"
                                 )
-                        | _ ->
-                            Error(
-                                diagnostic
-                                    "SEM225"
-                                    tree
-                                    name.Range
-                                    "SmallList capacity must be a positive usize constant"
-                            )
+                        | _ -> Error(diagnostic "SEM225" tree name.Range "SmallList capacity must be a usize constant")
                     | None, None, Some BuiltinTypeIdentity.SmallList ->
                         Error(
                             diagnostic "SEM076" tree name.Range "type 'SmallList' expects an element type and capacity"

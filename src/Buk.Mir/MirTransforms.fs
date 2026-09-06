@@ -7,58 +7,63 @@ open MirCore
 
 [<RequireQualifiedAccess>]
 module internal MirTransforms =
-    let private resolveInterfaceCalls (body: UncheckedMir) =
+    let private resolveInterfaceCalls checkWork (body: UncheckedMir) =
         let selections = ResizeArray<MirSpecializationSelection>()
 
         let constructors =
             body.TypeConstructors
-            |> List.map (fun constructor -> constructor.TypeId, constructor)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun constructor -> constructor.TypeId, constructor)
 
         let typeApplications =
             body.TypeApplications
-            |> List.map (fun application -> application.TypeId, application)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun application -> application.TypeId, application)
 
         let typeDefinitions =
             body.Types
-            |> List.map (fun definition -> definition.TypeId, definition)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun definition -> definition.TypeId, definition)
 
         let fixedArrays =
-            body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+            body.FixedArrays |> mapWithWork checkWork (fun array -> array.TypeId, array)
 
         let opaqueTypes =
             body.OpaqueInterfaces
-            |> List.map (fun opaque -> opaque.TypeId, opaque.ImplementerTypeId)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun opaque -> opaque.TypeId, opaque.ImplementerTypeId)
 
-        let erasedTypes = body.ErasedInterfaces |> List.map _.TypeId |> Set.ofList
+        let erasedTypes =
+            body.ErasedInterfaces
+            |> Seq.map (fun item ->
+                checkWork ()
+                item.TypeId)
+            |> Set.ofSeq
 
         let interfaceApplications =
             body.FunctionApplications
-            |> List.map (fun application -> application.FunctionId, application)
-            |> Map.ofList
+            |> mapWithWork checkWork (fun application -> application.FunctionId, application)
 
         let functionApplications =
             body.FunctionApplications
-            |> List.map (fun application ->
+            |> mapWithWork checkWork (fun application ->
                 (application.TemplateFunctionId, application.Arguments), application.FunctionId)
-            |> Map.ofList
 
         let eraseType typeId =
             Map.tryFind typeId opaqueTypes |> Option.defaultValue typeId
 
-        let rec mapResults transform values =
-            match values with
-            | [] -> Ok []
-            | value :: rest ->
-                transform value
-                |> Result.bind (fun transformed ->
-                    mapResults transform rest
-                    |> Result.map (fun transformedRest -> transformed :: transformedRest))
+        let mapResults transform values =
+            let rec loop reversed remaining =
+                checkWork ()
+
+                match remaining with
+                | [] -> Ok(List.rev reversed)
+                | value :: rest ->
+                    match transform value with
+                    | Error problem -> Error problem
+                    | Ok transformed -> loop (transformed :: reversed) rest
+
+            loop [] values
 
         let rec value (input: MirValue) =
+            checkWork ()
+
             let result kind =
                 Ok
                     { input with
@@ -230,8 +235,10 @@ module internal MirTransforms =
                     { input with
                         Type = eraseType input.Type }
 
-        let instruction =
-            function
+        let instruction input =
+            checkWork ()
+
+            match input with
             | MirDeclareLocal(local, mutable', typeId) -> Ok(MirDeclareLocal(local, mutable', eraseType typeId))
             | MirSnapshotLocal(local, stored) ->
                 value stored |> Result.map (fun stored -> MirSnapshotLocal(local, stored))
@@ -317,8 +324,10 @@ module internal MirTransforms =
                     $"MIR028 ambiguous conformance for type #{TypeId.value implementer} and interface #{InterfaceId.value interfaceId}"
                 )
 
-        let terminator =
-            function
+        let terminator input =
+            checkWork ()
+
+            match input with
             | MirReturn returned -> value returned |> Result.map MirReturn
             | MirFail failed -> value failed |> Result.map MirFail
             | MirInvoke(target, arguments, success, failure) ->
@@ -386,8 +395,12 @@ module internal MirTransforms =
 
         body.Functions
         |> mapResults (fun function' ->
+            checkWork ()
+
             function'.Blocks
             |> mapResults (fun block ->
+                checkWork ()
+
                 mapResults instruction block.Instructions
                 |> Result.bind (fun instructions ->
                     match block.Terminator with
@@ -406,6 +419,8 @@ module internal MirTransforms =
                     Parameters =
                         function'.Parameters
                         |> List.map (fun parameter ->
+                            checkWork ()
+
                             { parameter with
                                 Type = eraseType parameter.Type })
                     ResultType = eraseType function'.ResultType
@@ -413,8 +428,10 @@ module internal MirTransforms =
                     Blocks = blocks }))
         |> Result.map (fun functions ->
             let reachesPanic (panicFunctions: Set<FunctionId>) (function': MirFunction) =
+                checkWork ()
+
                 let blocks =
-                    function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+                    function'.Blocks |> mapWithWork checkWork (fun block -> block.Id, block)
 
                 let pending = Queue<BlockId>()
                 let reached = HashSet<BlockId>()
@@ -426,6 +443,7 @@ module internal MirTransforms =
                         pending.Enqueue target
 
                 while pending.Count > 0 && not panics do
+                    checkWork ()
                     let block = blocks[pending.Dequeue()]
 
                     if blockHasCheckedIndex block then
@@ -436,19 +454,15 @@ module internal MirTransforms =
                         | Some(MirInvoke(_, _, success, failure)) ->
                             enqueue success
                             enqueue failure
-                        | Some(MirBoxCreate(_, _, arguments, success, failure))
-                        | Some(MirSystemBoxAllocate(_, _, arguments, success, failure)) ->
-                            if
-                                arguments
-                                |> List.exists (fun argument ->
-                                    match argument.Kind with
-                                    | MirCall(target, _) -> panicFunctions.Contains target
-                                    | _ -> false)
-                            then
-                                panics <- true
-                            else
-                                enqueue success
-                                enqueue failure
+                        | Some(MirBoxCreate(_, _, arguments, success, failure, initialization))
+                        | Some(MirSystemBoxAllocate(_, _, arguments, success, failure, initialization)) ->
+                            enqueue success
+                            enqueue failure
+
+                            initialization
+                            |> Option.filter (fun plan -> panicFunctions.Contains plan.Initializer)
+                            |> Option.bind _.Panic
+                            |> Option.iter enqueue
                         | Some(MirListReserve(_, _, success, failure))
                         | Some(MirSystemListReserve(_, _, success, failure))
                         | Some(MirSmallListAdd(_, _, success, failure)) ->
@@ -497,6 +511,8 @@ module internal MirTransforms =
             let mutable panicFunctions =
                 body.ImportedFunctions
                 |> List.choose (fun function' ->
+                    checkWork ()
+
                     if function'.MayPanic then
                         Some function'.FunctionId
                     else
@@ -506,6 +522,8 @@ module internal MirTransforms =
             let mutable changed = true
 
             while changed do
+                checkWork ()
+
                 let next =
                     functions
                     |> List.fold
@@ -521,9 +539,13 @@ module internal MirTransforms =
 
             functions
             |> List.map (fun function' ->
+                checkWork ()
+
                 let blocks =
                     function'.Blocks
                     |> List.map (fun block ->
+                        checkWork ()
+
                         let terminator =
                             match block.Terminator with
                             | Some(MirInvokePanic(target, arguments, success, _)) when
@@ -534,23 +556,52 @@ module internal MirTransforms =
                                 not (panicFunctions.Contains target)
                                 ->
                                 Some(MirInvoke(target, arguments, success, failure))
+                            | Some(MirBoxCreate(payload, owner, arguments, success, failure, Some plan)) when
+                                not (panicFunctions.Contains plan.Initializer)
+                                ->
+                                Some(
+                                    MirBoxCreate(
+                                        payload,
+                                        owner,
+                                        arguments,
+                                        success,
+                                        failure,
+                                        Some { plan with Panic = None }
+                                    )
+                                )
+                            | Some(MirSystemBoxAllocate(payload, owner, arguments, success, failure, Some plan)) when
+                                not (panicFunctions.Contains plan.Initializer)
+                                ->
+                                Some(
+                                    MirSystemBoxAllocate(
+                                        payload,
+                                        owner,
+                                        arguments,
+                                        success,
+                                        failure,
+                                        Some { plan with Panic = None }
+                                    )
+                                )
                             | current -> current
 
                         { block with Terminator = terminator })
 
-                let byId = blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+                let byId = blocks |> mapWithWork checkWork (fun block -> block.Id, block)
                 let pending = Queue<BlockId>()
                 let reached = HashSet<BlockId>()
                 pending.Enqueue blocks.Head.Id
 
                 while pending.Count > 0 do
+                    checkWork ()
                     let target = pending.Dequeue()
 
                     if reached.Add target then
                         match byId[target].Terminator with
-                        | Some(MirInvoke(_, _, success, failure))
-                        | Some(MirBoxCreate(_, _, _, success, failure))
-                        | Some(MirSystemBoxAllocate(_, _, _, success, failure))
+                        | Some(MirInvoke(_, _, success, failure)) -> [ success; failure ] |> List.iter pending.Enqueue
+                        | Some(MirBoxCreate(_, _, _, success, failure, initialization))
+                        | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) ->
+                            MirInitializationPlan.successors success failure initialization
+                            |> List.iter pending.Enqueue
                         | Some(MirListReserve(_, _, success, failure))
                         | Some(MirSystemListReserve(_, _, success, failure))
                         | Some(MirSmallListAdd(_, _, success, failure))
@@ -578,7 +629,11 @@ module internal MirTransforms =
                         | _ -> ()
 
                 { function' with
-                    Blocks = blocks |> List.filter (fun block -> reached.Contains block.Id) }))
+                    Blocks =
+                        blocks
+                        |> List.filter (fun block ->
+                            checkWork ()
+                            reached.Contains block.Id) }))
         |> Result.map (fun functions ->
             functions,
             (selections
@@ -591,19 +646,26 @@ module internal MirTransforms =
                  selection.BoundFunctionId)
              |> Seq.toList))
 
-    let instantiate body : Result<MirBody<InstantiatedState>, string> =
+    let instantiateWithWork (checkWork: unit -> unit) body : Result<MirBody<InstantiatedState>, string> =
         let (MirBody(builtins, authority, generic)) = body
 
         verifyEventEffectAuthority authority generic
         |> Result.bind (
-            verifyUnchecked SemanticGeneric builtins authority.ConcurrencyPrimitives authority.ConcurrencySignatures
+            verifyUncheckedWithWork
+                checkWork
+                SemanticGeneric
+                builtins
+                authority.ConcurrencyPrimitives
+                authority.ConcurrencySignatures
         )
         |> Result.bind (fun _ ->
-            let types = generic.Types @ materializeApplications builtins true generic
+            let types =
+                generic.Types @ materializeApplicationsWithWork checkWork builtins true generic
 
             let functions =
-                materializeFunctions builtins true generic
-                |> inferMaterializedRelations
+                materializeFunctionsWithWork checkWork builtins true generic
+                |> inferMaterializedRelationsWithWork
+                    checkWork
                     builtins
                     (types |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
                     generic
@@ -800,8 +862,8 @@ module internal MirTransforms =
                     | Some(MirInterfaceInvokePanic(subject, _, _, values, _, _, _))
                     | Some(MirInterfaceInvokeFailurePanic(subject, _, _, values, _, _, _, _)) ->
                         concreteId subject && many values
-                    | Some(MirBoxCreate(payload, box, values, _, _))
-                    | Some(MirSystemBoxAllocate(payload, box, values, _, _)) ->
+                    | Some(MirBoxCreate(payload, box, values, _, _, _))
+                    | Some(MirSystemBoxAllocate(payload, box, values, _, _, _)) ->
                         concreteId payload && concreteId box && many values
                     | Some(MirListReserve(left, right, _, _))
                     | Some(MirSystemListReserve(left, right, _, _))
@@ -943,8 +1005,8 @@ module internal MirTransforms =
                     | Some(MirFail value)
                     | Some(MirBranch(value, _, _))
                     | Some(MirTryResult(value, _, _, _, _)) -> valueTargets value
-                    | Some(MirBoxCreate(payload, owner, values, _, _))
-                    | Some(MirSystemBoxAllocate(payload, owner, values, _, _)) ->
+                    | Some(MirBoxCreate(payload, owner, values, _, _, _))
+                    | Some(MirSystemBoxAllocate(payload, owner, values, _, _, _)) ->
                         storageCleanupTargets payload owner @ (values |> List.collect valueTargets)
                     | Some(MirListReserve(left, right, _, _))
                     | Some(MirSystemListReserve(left, right, _, _))
@@ -980,8 +1042,8 @@ module internal MirTransforms =
                     | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
                     | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
                     | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-                    | Some(MirBoxCreate(_, _, values, _, _))
-                    | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> valuesUseNativeThread values
+                    | Some(MirBoxCreate(_, _, values, _, _, _))
+                    | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> valuesUseNativeThread values
                     | Some(MirCallableInvoke(callable, values, _, _, _)) -> valuesUseNativeThread (callable :: values)
                     | Some(MirListReserve(left, right, _, _))
                     | Some(MirSystemListReserve(left, right, _, _))
@@ -994,6 +1056,7 @@ module internal MirTransforms =
 
                 let selectedConformanceIds =
                     resolveInterfaceCalls
+                        checkWork
                         { generic with
                             Types = types
                             Functions = functions }
@@ -1226,28 +1289,41 @@ module internal MirTransforms =
 
             verifyEventEffectAuthority authority instantiated
             |> Result.bind (
-                verifyUnchecked Instantiated builtins authority.ConcurrencyPrimitives authority.ConcurrencySignatures
+                verifyUncheckedWithWork
+                    checkWork
+                    Instantiated
+                    builtins
+                    authority.ConcurrencyPrimitives
+                    authority.ConcurrencySignatures
             )
             |> Result.map (fun verified -> MirBody(builtins, authority, verified)))
 
-    let specialize body : Result<MirBody<SpecializedState>, string> =
+    let instantiate body = instantiateWithWork ignore body
+
+    let internal prepareSpecializationWithWork (checkWork: unit -> unit) body =
+        checkWork ()
         let (MirBody(builtins, authority, instantiated)) = body
 
         verifyEventEffectAuthority authority instantiated
         |> Result.bind (
-            verifyUnchecked Instantiated builtins authority.ConcurrencyPrimitives authority.ConcurrencySignatures
+            verifyUncheckedWithWork
+                checkWork
+                Instantiated
+                builtins
+                authority.ConcurrencyPrimitives
+                authority.ConcurrencySignatures
         )
         |> Result.bind (fun _ ->
-            resolveInterfaceCalls instantiated
+            resolveInterfaceCalls checkWork instantiated
             |> Result.bind (fun (functions, selections) ->
-                MirAsync.specialize
+                MirAsync.prepareSpecialization
                     instantiated.Types
                     instantiated.FixedArrays
                     instantiated.ImportedFunctions
                     instantiated.Interfaces
                     (instantiated.CExports |> List.map fst |> Set.ofList)
                     functions
-                |> Result.bind (fun (types, functions) ->
+                |> Result.bind (fun (types, functions, suspensionConflicts) ->
                     let erasedInterfaceIds =
                         instantiated.ErasedInterfaces |> List.map _.InterfaceId |> Set.ofList
 
@@ -1326,7 +1402,8 @@ module internal MirTransforms =
                              |> Set.ofSeq)
 
                     let interfaceDependentTypes =
-                        SemanticTypeGraph.typesReaching
+                        SemanticTypeGraph.typesReachingWithWork
+                            checkWork
                             (seq {
                                 yield! compileTimeInterfaceTypes
                                 yield! applicationsById.Keys
@@ -1364,20 +1441,43 @@ module internal MirTransforms =
                             FunctionApplications = []
                             Functions = functions }
 
-                    verifyEventEffectAuthority authority specialized
-                    |> Result.bind (
-                        verifyUnchecked
-                            Specialized
-                            builtins
-                            authority.ConcurrencyPrimitives
-                            authority.ConcurrencySignatures
-                    )
-                    |> Result.map (fun verified -> MirBody(builtins, authority, verified)))))
+                    Ok(builtins, authority, specialized, suspensionConflicts))))
 
-    let primitive (MirBody(builtins, authority, body)) : Result<MirBody<PrimitiveState>, string> =
+    let internal prepareSpecialization body =
+        prepareSpecializationWithWork ignore body
+
+    let specializeWithWork (checkWork: unit -> unit) body : Result<MirBody<SpecializedState>, string> =
+        prepareSpecializationWithWork checkWork body
+        |> Result.bind (fun (builtins, authority, specialized, suspensionConflicts) ->
+            (match suspensionConflicts with
+             | (_, problem) :: _ -> Error problem
+             | [] -> verifyEventEffectAuthority authority specialized)
+            |> Result.bind (
+                verifyUncheckedWithWork
+                    checkWork
+                    Specialized
+                    builtins
+                    authority.ConcurrencyPrimitives
+                    authority.ConcurrencySignatures
+            )
+            |> Result.map (fun verified -> MirBody(builtins, authority, verified)))
+
+    let specialize body = specializeWithWork ignore body
+
+    let primitiveWithWork
+        (checkWork: unit -> unit)
+        (MirBody(builtins, authority, body))
+        : Result<MirBody<PrimitiveState>, string> =
+        checkWork ()
+
         verifyEventEffectAuthority authority body
         |> Result.bind (
-            verifyUnchecked Specialized builtins authority.ConcurrencyPrimitives authority.ConcurrencySignatures
+            verifyUncheckedWithWork
+                checkWork
+                Specialized
+                builtins
+                authority.ConcurrencyPrimitives
+                authority.ConcurrencySignatures
         )
         |> Result.bind (fun _ ->
             let definitions =
@@ -1391,7 +1491,8 @@ module internal MirTransforms =
             let typeIds = Seq.append definitions.Keys fixedArrays.Keys
 
             let storageTypes =
-                SemanticTypeGraph.typesReaching
+                SemanticTypeGraph.typesReachingWithWork
+                    checkWork
                     typeIds
                     (fun typeId ->
                         match Map.tryFind typeId definitions with
@@ -1442,6 +1543,8 @@ module internal MirTransforms =
 
             let retirements available (value: MirValue) =
                 let rec visit available (value: MirValue) =
+                    checkWork ()
+
                     match value.Kind with
                     | MirTransfer(true, _, { Kind = MirLoadLocal local }) -> Set.remove local available
                     | MirTransfer(true, _, { Kind = MirField({ Kind = MirLoadLocal local }, _) }) ->
@@ -1473,6 +1576,7 @@ module internal MirTransforms =
                 arguments |> List.fold retirements available
 
             let rec containsAwait (value: MirValue) =
+                checkWork ()
                 let any values = values |> List.exists containsAwait
 
                 match value.Kind with
@@ -1498,6 +1602,8 @@ module internal MirTransforms =
                 | _ -> false
 
             let rec transferredPlace (value: MirValue) : MirRollbackPlace option =
+                checkWork ()
+
                 match value.Kind with
                 | MirLoadLocal local ->
                     Some
@@ -1642,6 +1748,8 @@ module internal MirTransforms =
 
                 let cancellationOrigins stack =
                     let rec collect pending origins =
+                        checkWork ()
+
                         match pending with
                         | [] -> List.rev origins
                         | (cleanupId, MirDeferredThunk(target, captures)) :: rest ->
@@ -1764,6 +1872,8 @@ module internal MirTransforms =
                     canonical @ registered
 
                 let rec rewriteValue preserveTransfers stack (value: MirValue) =
+                    checkWork ()
+
                     let rewriteMany stack (values: MirValue list) =
                         values
                         |> List.fold
@@ -1922,6 +2032,8 @@ module internal MirTransforms =
                         let capturedFields = capturedFieldEntries |> Map.ofList
 
                         let rec cleanupIds (value: MirValue) =
+                            checkWork ()
+
                             match value.Kind with
                             | MirTransfer(_, cleanup, nested)
                             | MirPass(_, _, _, cleanup, nested) -> (cleanup |> Option.toList) @ cleanupIds nested
@@ -1978,6 +2090,8 @@ module internal MirTransforms =
                                 None
 
                         let rec collectCleanupOrigins pending origins =
+                            checkWork ()
+
                             match pending with
                             | [] -> List.rev origins
                             | (cleanupId, (MirDeferredThunk(_, captured) as action)) :: rest when
@@ -2240,12 +2354,14 @@ module internal MirTransforms =
                                 interfaceArguments
                             )
                         )
-                    | Some(MirBoxCreate(payloadType, boxType, arguments, success, failure)) ->
+                    | Some(MirBoxCreate(payloadType, boxType, arguments, success, failure, initialization)) ->
                         let stack, arguments = rewriteStorageArguments stack boxType arguments
-                        stack, Some(MirBoxCreate(payloadType, boxType, arguments, success, failure))
-                    | Some(MirSystemBoxAllocate(payloadType, boxType, arguments, success, failure)) ->
+                        stack, Some(MirBoxCreate(payloadType, boxType, arguments, success, failure, initialization))
+                    | Some(MirSystemBoxAllocate(payloadType, boxType, arguments, success, failure, initialization)) ->
                         let stack, arguments = rewriteStorageArguments stack boxType arguments
-                        stack, Some(MirSystemBoxAllocate(payloadType, boxType, arguments, success, failure))
+
+                        stack,
+                        Some(MirSystemBoxAllocate(payloadType, boxType, arguments, success, failure, initialization))
                     | Some(MirListReserve(receiver, additional, success, failure)) ->
                         let stack, receiver = rewriteValue false stack receiver
                         let stack, additional = rewriteValue false stack additional
@@ -2275,6 +2391,7 @@ module internal MirTransforms =
                         queue.Enqueue seed
 
                     while queue.Count > 0 && problem.IsNone do
+                        checkWork ()
                         let block = blocks[queue.Dequeue()]
 
                         let mutable stack = incoming[block.Id]
@@ -2361,10 +2478,14 @@ module internal MirTransforms =
                                 problem <- Some "MIR052 registered cleanup has a field-qualified owner"
 
                         for instruction in block.Instructions do
+                            checkWork ()
+
                             match instruction with
                             | MirRegisterCleanup(cleanupId, action) -> stack <- (cleanupId, action) :: stack
                             | MirRunCleanups cleanupIds when cleanupIds.Length <= stack.Length ->
                                 for cleanupId in cleanupIds do
+                                    checkWork ()
+
                                     if cleanupDisarmed.Contains cleanupId then
                                         cleanupDisarmed <- Set.remove cleanupId cleanupDisarmed
                                     else
@@ -2511,6 +2632,7 @@ module internal MirTransforms =
                         | Some(MirFail _)
                         | Some MirPanic ->
                             while not stack.IsEmpty do
+                                checkWork ()
                                 let _, action = stack.Head
                                 stack <- stack.Tail
                                 emitCleanup action
@@ -2524,9 +2646,10 @@ module internal MirTransforms =
                         let successors =
                             match terminator with
                             | Some(MirInvoke(_, _, success, failure))
-                            | Some(MirInterfaceInvoke(_, _, _, _, success, failure, _))
-                            | Some(MirBoxCreate(_, _, _, success, failure))
-                            | Some(MirSystemBoxAllocate(_, _, _, success, failure))
+                            | Some(MirInterfaceInvoke(_, _, _, _, success, failure, _)) -> [ success; failure ]
+                            | Some(MirBoxCreate(_, _, _, success, failure, initialization))
+                            | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) ->
+                                MirInitializationPlan.successors success failure initialization
                             | Some(MirListReserve(_, _, success, failure))
                             | Some(MirSystemListReserve(_, _, success, failure))
                             | Some(MirSmallListAdd(_, _, success, failure))
@@ -2559,6 +2682,7 @@ module internal MirTransforms =
                 processSeed function'.Blocks.Head.Id
 
                 for block in function'.Blocks do
+                    checkWork ()
                     processSeed block.Id
 
                 match problem with
@@ -2656,10 +2780,12 @@ module internal MirTransforms =
                         queue.Enqueue target
 
                 while queue.Count > 0 do
+                    checkWork ()
                     let block = blocks[queue.Dequeue()]
                     let mutable available = incoming[block.Id]
 
                     for index, instruction in block.Instructions |> List.indexed do
+                        checkWork ()
                         beforeInstruction[(block.Id, index)] <- available
 
                         match instruction with
@@ -2686,11 +2812,15 @@ module internal MirTransforms =
                         targets |> List.iter (fun target -> merge target next)
 
                     match block.Terminator with
-                    | Some(MirInvoke(_, arguments, success, failure))
-                    | Some(MirBoxCreate(_, _, arguments, success, failure))
-                    | Some(MirSystemBoxAllocate(_, _, arguments, success, failure)) ->
+                    | Some(MirInvoke(_, arguments, success, failure)) ->
                         let next = retireArguments available arguments
                         [ success; failure ] |> List.iter (fun target -> merge target next)
+                    | Some(MirBoxCreate(_, _, arguments, success, failure, initialization))
+                    | Some(MirSystemBoxAllocate(_, _, arguments, success, failure, initialization)) ->
+                        let next = retireArguments available arguments
+
+                        MirInitializationPlan.successors success failure initialization
+                        |> List.iter (fun target -> merge target next)
                     | Some(MirListReserve(receiver, additional, success, failure))
                     | Some(MirSystemListReserve(receiver, additional, success, failure)) ->
                         let next = retirements (retirements available receiver) additional
@@ -2859,21 +2989,31 @@ module internal MirTransforms =
             let specializedFunctions =
                 body.Functions
                 |> List.map (fun function' ->
+                    checkWork ()
+
                     { function' with
                         Blocks =
                             function'.Blocks
                             |> List.map (fun block ->
+                                checkWork ()
+
                                 { block with
                                     Terminator =
                                         block.Terminator
                                         |> Option.map (function
-                                            | MirBoxCreate(payloadType, boxType, arguments, success, failure) ->
+                                            | MirBoxCreate(payloadType,
+                                                           boxType,
+                                                           arguments,
+                                                           success,
+                                                           failure,
+                                                           initialization) ->
                                                 MirSystemBoxAllocate(
                                                     payloadType,
                                                     boxType,
                                                     arguments,
                                                     success,
-                                                    failure
+                                                    failure,
+                                                    initialization
                                                 )
                                             | MirListReserve(receiver, additional, success, failure) ->
                                                 MirSystemListReserve(receiver, additional, success, failure)
@@ -2903,7 +3043,8 @@ module internal MirTransforms =
 
                     verifyEventEffectAuthority authority primitive
                     |> Result.bind (
-                        verifyUnchecked
+                        verifyUncheckedWithWork
+                            checkWork
                             Primitive
                             builtins
                             authority.ConcurrencyPrimitives
@@ -2911,10 +3052,19 @@ module internal MirTransforms =
                     )
                     |> Result.map (fun verified -> MirBody(builtins, authority, verified)))))
 
-    let codegenReady (MirBody(builtins, authority, body)) =
+    let primitive body = primitiveWithWork ignore body
+
+    let codegenReadyWithWork (checkWork: unit -> unit) (MirBody(builtins, authority, body)) =
+        checkWork ()
+
         verifyEventEffectAuthority authority body
         |> Result.bind (
-            verifyUnchecked Primitive builtins authority.ConcurrencyPrimitives authority.ConcurrencySignatures
+            verifyUncheckedWithWork
+                checkWork
+                Primitive
+                builtins
+                authority.ConcurrencyPrimitives
+                authority.ConcurrencySignatures
         )
         |> Result.bind (fun _ ->
             let ready =
@@ -2923,14 +3073,21 @@ module internal MirTransforms =
                     Functions =
                         body.Functions
                         |> List.map (fun function' ->
+                            checkWork ()
+
                             { function' with
                                 Blocks =
                                     function'.Blocks
                                     |> List.map (fun block ->
+                                        checkWork ()
+
                                         { block with
                                             Instructions =
                                                 block.Instructions
-                                                |> List.map (function
+                                                |> List.map (fun instruction ->
+                                                    checkWork ()
+
+                                                    match instruction with
                                                     | MirRetireLocal(local, typeId) ->
                                                         MirEvaluate
                                                             { Kind =
@@ -2945,9 +3102,16 @@ module internal MirTransforms =
 
             verifyEventEffectAuthority authority ready
             |> Result.bind (
-                verifyUnchecked CodegenReady builtins authority.ConcurrencyPrimitives authority.ConcurrencySignatures
+                verifyUncheckedWithWork
+                    checkWork
+                    CodegenReady
+                    builtins
+                    authority.ConcurrencyPrimitives
+                    authority.ConcurrencySignatures
             )
             |> Result.map (fun verified -> VerifiedCodegenReady(MirBody(builtins, authority, verified))))
+
+    let codegenReady body = codegenReadyWithWork ignore body
 
     let value (VerifiedCodegenReady(MirBody(_, _, body))) = body
     let builtins (VerifiedCodegenReady(MirBody(builtins, _, _))) = builtins
@@ -3002,8 +3166,8 @@ module internal MirTransforms =
             | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
             | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
             | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-            | Some(MirBoxCreate(_, _, values, _, _))
-            | Some(MirSystemBoxAllocate(_, _, values, _, _)) -> values
+            | Some(MirBoxCreate(_, _, values, _, _, _))
+            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values
             | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
             | Some(MirListReserve(left, right, _, _))
             | Some(MirSystemListReserve(left, right, _, _))
@@ -3061,6 +3225,15 @@ module internal MirTransforms =
     let dump (VerifiedCodegenReady(MirBody(_, _, body))) =
         let value (value: MirValue) = sprintf "%A" value.Kind
 
+        let initializationText plan =
+            plan
+            |> Option.map (fun plan ->
+                $" initialize-prefix func#{FunctionId.value plan.Initializer}"
+                + (plan.Panic
+                   |> Option.map (fun block -> $" panic bb{BlockId.value block}")
+                   |> Option.defaultValue ""))
+            |> Option.defaultValue ""
+
         let terminator =
             function
             | Some(MirReturn result) -> $"return {value result}"
@@ -3090,10 +3263,12 @@ module internal MirTransforms =
                 $"interface-invoke func#{FunctionId.value target} bb{BlockId.value success} panic bb{BlockId.value panic}"
             | Some(MirInterfaceInvokeFailurePanic(_, _, target, _, success, failure, panic, _)) ->
                 $"interface-invoke func#{FunctionId.value target} bb{BlockId.value success} fail bb{BlockId.value failure} panic bb{BlockId.value panic}"
-            | Some(MirBoxCreate(_, _, _, success, failure)) ->
+            | Some(MirBoxCreate(_, _, _, success, failure, initialization)) ->
                 $"box-create bb{BlockId.value success} fail bb{BlockId.value failure}"
-            | Some(MirSystemBoxAllocate(_, _, _, success, failure)) ->
+                + initializationText initialization
+            | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) ->
                 $"system-box-allocate bb{BlockId.value success} fail bb{BlockId.value failure}"
+                + initializationText initialization
             | Some(MirListReserve(_, _, success, failure)) ->
                 $"list-reserve bb{BlockId.value success} fail bb{BlockId.value failure}"
             | Some(MirSystemListReserve(_, _, success, failure)) ->

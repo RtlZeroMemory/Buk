@@ -11,6 +11,590 @@ open Buk.Semantics
 open Buk.SourceSyntax
 open Xunit
 
+type SemanticExplanationTests() =
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``erased interface explanation explicitly reports unavailable contract semantics``() =
+        let source =
+            "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Cross(erased Waiter waiter): i32 { return await waiter.Wait(); } export func Main(): i32 { return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+        let manifest = Path.Combine(root, "buk.toml")
+
+        for subject in [ "ownership"; "failure"; "storage"; "borrow"; "execution"; "api" ] do
+            let report = Service.semanticExplanation subject manifest |> Helpers.get
+            Assert.Equal(None, report.PublicContractHash)
+            Assert.Empty(report.Repairs)
+            Assert.Empty(report.Explanations)
+            Assert.Contains("erased-interface runtime dispatch", report.UnsupportedReason.Value)
+            Assert.Contains(report.UnsupportedReason.Value, Service.renderSemanticExplanation false report)
+            Assert.Contains(report.UnsupportedReason.Value, Service.renderSemanticExplanation true report)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``storage explanation preserves the contract across explicit and inferred forwarding``() =
+        let source =
+            "module Main; func Needs(in: Allocator storage): i32 { return 42; } export func Forward(in: Allocator storage): i32 { return Needs(); } export func Main(in: Allocator storage): i32 { return Forward(); }"
+
+        let root = Helpers.tempSourcePackage source
+        let manifest = Path.Combine(root, "buk.toml")
+        let inferred = Service.semanticExplanation "storage" manifest |> Helpers.get
+
+        let forward =
+            inferred.Explanations |> List.find (fun value -> value.Name = "Forward")
+
+        let storage = forward.Truth |> List.find (fun value -> value.Kind = "storage")
+        Assert.Contains(("parameter[0]", "StorageDestination"), storage.Properties)
+        Assert.Contains("StorageDestination", Service.renderSemanticExplanation false inferred)
+        Assert.Contains("StorageDestination", Service.renderSemanticExplanation true inferred)
+        File.WriteAllText(inferred.FileIdentity.Value, source.Replace("Needs()", "Needs(in: storage)"))
+        let explicit = Service.semanticExplanation "storage" manifest |> Helpers.get
+        Assert.Equal(inferred.PublicContractHash, explicit.PublicContractHash)
+
+        let explicitForward =
+            explicit.Explanations |> List.find (fun value -> value.Name = "Forward")
+
+        Assert.Equal<SemanticFactV1>(forward.Truth, explicitForward.Truth)
+        Assert.Empty(explicit.Diagnostics)
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("retained-backing",
+                 "func Cross([i32; 1] values, func waiter(): i32 suspends always): usize { let span = values.AsSpan(); let waited = await waiter(); return span.Count(); }")>]
+    [<InlineData("NoSuspend",
+                 "@no_suspend struct Guard { i32 Value; } func Cross(Guard guard, func waiter(): i32 suspends always): i32 { let waited = await waiter(); return guard.Value + waited; }")>]
+    member _.``execution explanation retains suspension cause and source witnesses``
+        (requirement: string, body: string)
+        =
+        let source = "module Main; " + body + " export func Main(): i32 { return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let report =
+            Service.semanticExplanation "execution" (Path.Combine(root, "buk.toml"))
+            |> Helpers.get
+
+        let conflict =
+            report.Explanations
+            |> List.find (fun value -> value.Name = "invalid suspension crossing")
+
+        Assert.Contains(("requirement", requirement), conflict.Truth.Head.Properties)
+        Assert.Contains(conflict.Witnesses, fun value -> value.Role = "live-value")
+
+        let suspension =
+            conflict.Witnesses |> List.find (fun value -> value.Role = "suspension")
+
+        Assert.Contains("await", source.Substring(suspension.Range.Start, suspension.Range.Length))
+        Assert.Contains(conflict.Cause, Service.renderSemanticExplanation false report)
+        Assert.Contains("suspension-conflict", Service.renderSemanticExplanation true report)
+        Assert.Empty(report.Repairs)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``generic suspension explanations retain distinct source locations and dead values do not conflict``() =
+        let source =
+            "module Main; @no_suspend struct Guard { i32 Value; } func Generic[T](T value, func waiter(): i32 suspends always): i32 { let first = await waiter(); let second = await waiter(); value; return first + second; } func Cross(Guard guard, func waiter(): i32 suspends always): i32 { return await Generic(guard, waiter); } export func Main(): i32 { return 42; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let report =
+            Service.semanticExplanation "execution" (Path.Combine(root, "buk.toml"))
+            |> Helpers.get
+
+        let conflicts =
+            report.Explanations
+            |> List.filter (fun value -> value.Name = "invalid suspension crossing")
+
+        Assert.NotEmpty(conflicts)
+
+        let locations =
+            conflicts
+            |> List.collect _.Witnesses
+            |> List.filter (fun value -> value.Role = "suspension")
+            |> List.map _.Range
+
+        let covers offset (range: SemanticRangeV1) =
+            range.Start <= offset && offset < range.Start + range.Length
+
+        let first = locations |> List.find (covers (source.IndexOf("await waiter()")))
+        let second = locations |> List.find (covers (source.LastIndexOf("await waiter()")))
+        Assert.NotEqual(first.Start, second.Start)
+        Assert.Equal(conflicts.Length, conflicts |> List.map _.SubjectIdentity |> Set.ofList |> Set.count)
+
+        for conflict in conflicts do
+            if
+                conflict.Witnesses
+                |> List.exists (fun value -> value.Role = "suspension" && (value.Range = first || value.Range = second))
+            then
+                Assert.Contains(conflict.Witnesses, fun value -> value.Role = "live-value")
+            elif not (conflict.Witnesses |> List.exists (fun value -> value.Role = "live-value")) then
+                Assert.Contains("source origin of the live value is unavailable", conflict.UnsupportedReason.Value)
+
+        let valid =
+            "module Main; @no_suspend struct Guard { i32 Value; } func Cross(Guard guard, func waiter(): i32 suspends always): i32 { let saved = guard.Value; return saved + await waiter(); } export func Main(): i32 { return 42; }"
+
+        let validRoot = Helpers.tempSourcePackage valid
+
+        let validReport =
+            Service.semanticExplanation "execution" (Path.Combine(validRoot, "buk.toml"))
+            |> Helpers.get
+
+        Assert.DoesNotContain(validReport.Explanations, fun value -> value.Name = "invalid suspension crossing")
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("failure",
+                 "module Main; union E { Bad } @must_drop struct R { @cleanup func Close(take self) { return; } } func Bad(take R value): i32 fails E { fail E.Bad; } export func Main(): i32 { return 42; }")>]
+    [<InlineData("ownership",
+                 "module Main; @move_only struct Token { i32 Value; } func Consume(take Token value) { return; } export func Main(): i32 { let token = Token { Value: 42 }; Consume(take token); return token.Value; }")>]
+    [<InlineData("storage",
+                 "module Main; func Needs(in: Allocator storage): i32 { return 42; } export func Main(): i32 { return Needs(); }")>]
+    member _.``rejection explanations retain compiler causes across semantic seams``(subject: string, source: string) =
+        let root = Helpers.tempSourcePackage source
+
+        let report =
+            Service.semanticExplanation subject (Path.Combine(root, "buk.toml"))
+            |> Helpers.get
+
+        Assert.NotEmpty(report.Diagnostics)
+        Assert.Empty(report.Repairs)
+        Assert.True(report.PublicContractHash.IsNone)
+
+        for diagnostic in report.Diagnostics do
+            let explanation =
+                report.Explanations
+                |> List.find (fun value -> value.Name = diagnostic.Id && value.Cause = diagnostic.Message)
+
+            Assert.NotEmpty(explanation.Witnesses)
+            Assert.Contains(diagnostic.Message, Service.renderSemanticExplanation false report)
+            Assert.Contains(diagnostic.Id, Service.renderSemanticExplanation true report)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``single file repair rechecks equivalence and rejects stale conflicting or changed intent``() =
+        let source =
+            "module Main; func Identity[T](T value): T { return value; } export func Main(): i32 { return Identity[i32](42); }"
+
+        let root = Helpers.tempSourcePackage source
+        let manifest = Path.Combine(root, "buk.toml")
+        let report = Service.semanticReport "check" manifest |> Helpers.get
+        let explanation = Service.semanticExplanation "api" manifest |> Helpers.get
+        let fix = report.Fixes |> List.find (_.Id >> (=) "CAN004")
+        Assert.Single(explanation.Repairs) |> ignore
+        Assert.Equal("CAN004", explanation.Repairs.Head.Fixes.Head.Id)
+        let renderedRepair = Service.renderSemanticExplanation false explanation
+        Assert.Contains("replacement:", renderedRepair)
+        Assert.Contains(System.Text.Json.JsonSerializer.Serialize(fix.Replacement), renderedRepair)
+
+        let request =
+            { SnapshotIdentity = explanation.SnapshotIdentity
+              FileIdentity = explanation.FileIdentity.Value
+              SourceFingerprint = report.SourceFingerprint
+              ExpectedPublicContractHash = explanation.PublicContractHash.Value
+              Fixes = [ fix ] }
+
+        let repaired = Service.applySemanticRepair manifest request |> Helpers.get
+        Assert.DoesNotContain("Identity[i32](42)", Encoding.UTF8.GetString repaired.Source)
+        Assert.Equal(request.ExpectedPublicContractHash, repaired.PublicContractHash)
+        Assert.Equal(source, File.ReadAllText request.FileIdentity)
+
+        for invalid in
+            [ { request with
+                  SnapshotIdentity = "stale" }
+              { request with
+                  FileIdentity = request.FileIdentity + ".other" }
+              { request with Fixes = [ fix; fix ] }
+              { request with
+                  Fixes =
+                      [ { fix with
+                            Replacement = "13"
+                            Range =
+                                { Start = source.IndexOf("42")
+                                  Length = 2 } } ] }
+              { request with
+                  Fixes =
+                      [ { fix with
+                            Range = { Start = Int32.MaxValue; Length = 1 } } ] } ] do
+            Assert.True(Service.applySemanticRepair manifest invalid |> Result.isError)
+            Assert.Equal(source, File.ReadAllText request.FileIdentity)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``document repair commits once and preserves intervening edits``() =
+        let source =
+            "module Main; func Identity[T](T value): T { return value; } export func Main(): i32 { return Identity[i32](42); }"
+
+        let root = Helpers.tempSourcePackage source
+        let manifest = Path.Combine(root, "buk.toml")
+        let document = Service.openSemanticDocument manifest |> Helpers.get
+
+        let version, explanation =
+            Service.semanticDocumentExplanation "api" document |> Helpers.get
+
+        let request = Assert.Single(explanation.Repairs)
+        let before = document.Read()
+        before.Source[0] <- 0uy
+        Assert.Equal(source, Encoding.UTF8.GetString(document.Read().Source))
+
+        let invalid =
+            { request with
+                Fixes = request.Fixes @ request.Fixes }
+
+        Assert.True(Service.applySemanticDocumentRepair document version invalid |> Result.isError)
+        Assert.Equal(version, document.Read().Version)
+
+        let repaired =
+            Service.applySemanticDocumentRepair document version request |> Helpers.get
+
+        Assert.NotEqual<string>(version, repaired.Version)
+        Assert.DoesNotContain("Identity[i32](42)", Encoding.UTF8.GetString repaired.Source)
+        let _, after = Service.semanticDocumentExplanation "api" document |> Helpers.get
+        Assert.Equal(explanation.PublicContractHash, after.PublicContractHash)
+        Assert.Empty(after.Repairs)
+        Assert.True(Service.applySemanticDocumentRepair document version request |> Result.isError)
+
+        // Returning to identical bytes must not make the original version current again.
+        let restored =
+            document.Update(repaired.Version, Encoding.UTF8.GetBytes source) |> Helpers.get
+
+        Assert.NotEqual<string>(version, restored.Version)
+        Assert.True(Service.applySemanticDocumentRepair document version request |> Result.isError)
+        Assert.True(document.Update(repaired.Version, repaired.Source) |> Result.isError)
+        Assert.Equal(source, Encoding.UTF8.GetString(document.Read().Source))
+
+        let currentVersion, current =
+            Service.semanticDocumentExplanation "api" document |> Helpers.get
+
+        Service.applySemanticDocumentRepair document currentVersion (Assert.Single current.Repairs)
+        |> Helpers.get
+        |> ignore
+
+        let contestedVersion = document.Read().Version
+
+        let edits =
+            [| Encoding.UTF8.GetBytes(source + " // first")
+               Encoding.UTF8.GetBytes(source + " // second") |]
+
+        let results =
+            edits
+            |> Array.Parallel.map (fun bytes -> document.Update(contestedVersion, bytes))
+
+        Assert.Equal(1, results |> Array.filter Result.isOk |> Array.length)
+        Assert.Equal(1, results |> Array.filter Result.isError |> Array.length)
+
+        let winner =
+            results
+            |> Array.pick (function
+                | Ok value -> Some value
+                | Error _ -> None)
+
+        Assert.Equal(winner.Version, document.Read().Version)
+        Assert.Equal<byte>(winner.Source, document.Read().Source)
+        Assert.Equal(source, File.ReadAllText request.FileIdentity)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``public explanations share source free facts and stable private edit hashes``() =
+        let source =
+            "module Main; export interface Readable { func Read(self): i32; } export struct Cell { i32 Value; func Read(self): i32 { return self.Value; } } conform Cell to Readable; export union E { Bad } export func Fallible(take i32 value): i32 fails E { fail E.Bad; } export func Store(in: Allocator storage): i32 { return 0; } export func Lend(Span[i32] values): Span[i32] { return values.Prefix(1); } export func Value(): i32 { return 9; } func Private(): i32 { return 1; } export func Main(): i32 { return 42; }"
+
+            + " @must_drop export struct Resource { i32 Value; @cleanup func Close(take self) { return; } } export struct Rejected[T,F] { T Value; F Error; } export func Reject(take Resource value): i32 fails Rejected[Resource,E] { fail Rejected[Resource,E] { Value: take value, Error: E.Bad }; } export func Dispose(take Resource value): i32 fails E { value.Close(); fail E.Bad; }"
+
+        let root = Helpers.tempSourcePackage source
+        let manifest = Path.Combine(root, "buk.toml")
+        let context = SemanticContext.create ()
+        let builtins = SemanticContext.builtins context
+
+        let bound =
+            Helpers.parse source
+            |> Binding.bindPackageModule "test" None None None context
+            |> Helpers.get
+
+        let hir =
+            Hir.lower { Module = bound; Main = None }
+            |> Hir.verifyLibrary builtins
+            |> Helpers.get
+
+        let package = StableKey.create "test" |> Helpers.get
+
+        let projected =
+            Projection.projectModule package ProjectionCohort.current builtins bound hir [] None None
+            |> Helpers.get
+
+        let signer, trust = ProjectionAuthority.createEphemeral ()
+        let bundle = Path.Combine(root, "public.bki")
+        let emittedHash = Projection.emit signer bundle projected |> Helpers.get
+        Assert.Equal(emittedHash, Projection.inputPublicContract projected)
+
+        let dependency =
+            Service.loadSourceFreeDependency trust package ProjectionCohort.current bundle
+            |> Helpers.get
+
+        for subject in [ "ownership"; "failure"; "storage"; "borrow"; "execution"; "api" ] do
+            let local = Service.semanticExplanation subject manifest |> Helpers.get
+            let imported = Service.explainSourceFree subject dependency |> Helpers.get
+            Assert.Empty(local.Diagnostics)
+            Assert.Equal<SemanticExplanationV1 list>(local.Explanations, imported.Explanations)
+            Assert.Equal(local.PublicContractHash, imported.PublicContractHash)
+            let human = Service.renderSemanticExplanation false local
+            let json = Service.renderSemanticExplanation true local
+
+            if subject = "failure" then
+                for name, disposition in
+                    [ "Reject", "Returned"
+                      "Dispose", "Discharged: test/Main/type/Resource/member/Close" ] do
+                    let explanation = local.Explanations |> List.find (fun value -> value.Name = name)
+                    let facts = explanation.Truth |> List.find (fun value -> value.Kind = "failure")
+                    Assert.Contains(("parameter[0]", disposition), facts.Properties)
+                    Assert.Contains(disposition, human)
+                    Assert.Contains(disposition, json)
+
+            for explanation in local.Explanations do
+                Assert.Contains(explanation.SubjectIdentity, human)
+                Assert.Contains(explanation.SubjectIdentity, json)
+
+            for privateId in [ "LoanId"; "OriginId"; "RegionId"; "PointId" ] do
+                Assert.DoesNotContain(privateId, human)
+                Assert.DoesNotContain(privateId, json)
+
+        let before = Service.semanticExplanation "api" manifest |> Helpers.get
+
+        Assert.Contains(
+            before.Explanations,
+            fun (value: SemanticExplanationV1) -> value.Name.StartsWith("conformance ")
+        )
+
+        let cell = before.Explanations |> List.find (_.Name >> (=) "Cell")
+
+        Assert.Contains(
+            cell.Truth |> List.collect _.Properties,
+            fun (name, value) -> name = "source-form" && value.Contains("Value")
+        )
+
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        let timer = System.Diagnostics.Stopwatch.StartNew()
+
+        let measuredDependency =
+            Service.loadSourceFreeDependency trust package ProjectionCohort.current bundle
+            |> Helpers.get
+
+        let loadMilliseconds = timer.Elapsed.TotalMilliseconds
+        let loadedBefore = Service.dependencyLoadedSections measuredDependency
+        let queries = QueryExecutor()
+
+        let request executor cancellation =
+            Service.explainSourceFreeRequest "api" measuredDependency executor cancellation
+
+        timer.Restart()
+
+        let firstImported =
+            request queries System.Threading.CancellationToken.None |> Helpers.get
+
+        let firstMilliseconds = timer.Elapsed.TotalMilliseconds
+        let firstStatistics = queries.Statistics()
+        let loadedAfter = Service.dependencyLoadedSections measuredDependency
+        queries.BeginRequest()
+        timer.Restart()
+
+        let repeatedImported =
+            request queries System.Threading.CancellationToken.None |> Helpers.get
+
+        let repeatMilliseconds = timer.Elapsed.TotalMilliseconds
+        let repeatStatistics = queries.Statistics()
+        Assert.Equal(3L, firstStatistics.ExecutedQueries)
+        Assert.Equal(firstStatistics.ExecutedQueries, repeatStatistics.ExecutedQueries)
+        Assert.Equal(1L, repeatStatistics.CacheHits)
+        Assert.Equal(1L, repeatStatistics.RequestEvaluations)
+        Assert.Equal(2, repeatStatistics.DependencyEdges)
+        let importedBytes = firstStatistics.RequestWork["imported-bytes"]
+        Assert.True(importedBytes > 0L)
+        Assert.Empty(repeatStatistics.RequestWork)
+
+        let exactBytes =
+            QueryExecutor(
+                { QueryLimits.defaults with
+                    MaxImportedBytes = int importedBytes }
+            )
+
+        request exactBytes System.Threading.CancellationToken.None
+        |> Helpers.get
+        |> ignore
+
+        Assert.Equal(importedBytes, exactBytes.Statistics().RequestWork["imported-bytes"])
+
+        let byteLimitedDependency =
+            Service.loadSourceFreeDependency trust package ProjectionCohort.current bundle
+            |> Helpers.get
+
+        let sectionsBeforeLimit = Service.dependencyLoadedSections byteLimitedDependency
+
+        let byteLimited =
+            QueryExecutor(
+                { QueryLimits.defaults with
+                    MaxImportedBytes = int importedBytes - 1 }
+            )
+
+        match
+            Service.explainSourceFreeRequest
+                "api"
+                byteLimitedDependency
+                byteLimited
+                System.Threading.CancellationToken.None
+        with
+        | Error(CompilationCapacity capacity) ->
+            Assert.Equal("imported-bytes", capacity.Limit)
+            Assert.Equal(importedBytes, capacity.Observed)
+        | other -> failwithf "expected imported byte capacity, got %A" other
+
+        Assert.Equal<string list>(sectionsBeforeLimit, Service.dependencyLoadedSections byteLimitedDependency)
+        Assert.Equal(1, byteLimited.Statistics().CacheEntries)
+        use cancellation = new System.Threading.CancellationTokenSource()
+        cancellation.Cancel()
+        let cancelledQueries = QueryExecutor()
+        Assert.Equal(Error CompilationCancelled, request cancelledQueries cancellation.Token)
+        Assert.Equal(0, cancelledQueries.Statistics().CacheEntries)
+
+        let limited =
+            QueryExecutor(
+                { QueryLimits.defaults with
+                    MaxEvaluations = 2 }
+            )
+
+        match request limited System.Threading.CancellationToken.None with
+        | Error(CompilationCapacity capacity) ->
+            Assert.Equal("evaluations", capacity.Limit)
+            Assert.Equal(3L, capacity.Observed)
+        | other -> failwithf "expected source-free capacity, got %A" other
+
+        Assert.Contains(limited.Records(), fun (record: QueryRecord) -> record.Disposition = CapacityRun)
+        Assert.Equal(1, limited.Statistics().CacheEntries)
+
+        Assert.Contains(
+            limited.Records(),
+            fun (record: QueryRecord) ->
+                record.Key.StartsWith("SemanticExplanation:api:")
+                && record.Disposition = CapacityRun
+        )
+
+        Assert.Equal<SemanticExplanationV1 list>(before.Explanations, firstImported.Explanations)
+        Assert.Equal<SemanticExplanationV1 list>(firstImported.Explanations, repeatedImported.Explanations)
+        Assert.Equal<string list>(loadedAfter, Service.dependencyLoadedSections measuredDependency)
+
+        let measurementDirectory =
+            Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, ".buk", "measurements", "core-query-001")
+
+        Directory.CreateDirectory measurementDirectory |> ignore
+
+        let measurements =
+            {| sourceDeleted = true
+               authenticateAndRehydrateMilliseconds = loadMilliseconds
+               firstExplanationMilliseconds = firstMilliseconds
+               retainedRepeatExplanationMilliseconds = repeatMilliseconds
+               loadedSectionsBeforeExplanation = loadedBefore
+               loadedSectionsAfterExplanation = loadedAfter
+               explanationCount = firstImported.Explanations.Length
+               firstCumulativeExecutions = firstStatistics.ExecutedQueries
+               repeatCumulativeExecutions = repeatStatistics.ExecutedQueries
+               repeatCumulativeHits = repeatStatistics.CacheHits
+               repeatRequestEvaluations = repeatStatistics.RequestEvaluations
+               dependencyEdges = repeatStatistics.DependencyEdges
+               retainedSuccessfulEntries = repeatStatistics.CacheEntries
+               retainedGenerations = "Unavailable: loaded-section names are not backing-generation accounting." |}
+
+        File.WriteAllText(
+            Path.Combine(measurementDirectory, "source-free-accounted.json"),
+            System.Text.Json.JsonSerializer.Serialize(
+                measurements,
+                System.Text.Json.JsonSerializerOptions(WriteIndented = true)
+            )
+        )
+
+        queries.Release()
+        Assert.Equal(0, queries.Statistics().CacheEntries)
+        Assert.Equal(0, queries.Statistics().DependencyEdges)
+
+        let sourceFree = Service.explainSourceFree "api" dependency |> Helpers.get
+        Assert.Equal<SemanticExplanationV1 list>(before.Explanations, sourceFree.Explanations)
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), source.Replace("return 1;", "return 2;"))
+        let after = Service.semanticExplanation "api" manifest |> Helpers.get
+        Assert.NotEqual<string>(before.SnapshotIdentity, after.SnapshotIdentity)
+        Assert.Equal(before.PublicContractHash, after.PublicContractHash)
+        Assert.Equal<SemanticExplanationV1 list>(before.Explanations, after.Explanations)
+
+        let changedRoot = Helpers.tempSourcePackage (source.Replace("return 42;", "panic;"))
+        let changedManifest = Path.Combine(changedRoot, "buk.toml")
+        let changed = Service.semanticExplanation "api" changedManifest |> Helpers.get
+        Assert.NotEqual<string option>(before.PublicContractHash, changed.PublicContractHash)
+
+        let differences =
+            Service.semanticApiDifference manifest changedManifest |> Helpers.get
+
+        let main = differences.Explanations |> List.find (_.Name >> (=) "Main")
+        Assert.Contains("Public contract changed", main.Consequence)
+
+        Assert.Contains(
+            main.Truth |> List.collect _.Properties,
+            fun (name, value) -> name = "controlled-panic" && value = "True"
+        )
+
+        let widerRoot =
+            Helpers.tempSourcePackage (source.Replace("Value(): i32", "Value(): i64"))
+
+        let wider =
+            Service.semanticApiDifference manifest (Path.Combine(widerRoot, "buk.toml"))
+            |> Helpers.get
+
+        let value = wider.Explanations |> List.find (_.Name >> (=) "Value")
+
+        let result kind =
+            value.Truth
+            |> List.find (_.Kind >> (=) kind)
+            |> _.Properties
+            |> List.find (fst >> (=) "result")
+            |> snd
+
+        Assert.Contains("i32", result "previous.signature")
+        Assert.Contains("i64", result "signature")
+
+        for json in [ false; true ] do
+            let rendered = Service.renderSemanticExplanation json wider
+            Assert.Contains(result "previous.signature", rendered)
+            Assert.Contains(result "signature", rendered)
+
+        let removedRoot =
+            Helpers.tempSourcePackage (source.Replace("export func Value(): i32 { return 9; }", ""))
+
+        let removed =
+            Service.semanticApiDifference manifest (Path.Combine(removedRoot, "buk.toml"))
+            |> Helpers.get
+
+        let removedValue = removed.Explanations |> List.find (_.Name >> (=) "Value")
+        Assert.Contains("removed", removedValue.Consequence)
+        Assert.NotEmpty(removedValue.Truth)
+        Assert.All(removedValue.Truth, fun fact -> Assert.StartsWith("previous.", fact.Kind))
+        Assert.Contains(removedValue.Truth, fun fact -> fact.Kind = "previous.signature")
+
+        for json in [ false; true ] do
+            let rendered = Service.renderSemanticExplanation json removed
+            Assert.Contains("previous.signature", rendered)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``rejected explanation retains diagnostics without claiming a public contract``() =
+        let root =
+            Helpers.tempSourcePackage "module Main; export func Main(): i32 { return missing; }"
+
+        let report =
+            Service.semanticExplanation "ownership" (Path.Combine(root, "buk.toml"))
+            |> Helpers.get
+
+        Assert.NotEmpty(report.Diagnostics)
+        Assert.Equal(report.Diagnostics.Length, report.Explanations.Length)
+
+        for diagnostic in report.Diagnostics do
+            Assert.Contains(
+                report.Explanations,
+                fun (value: SemanticExplanationV1) -> value.Cause = diagnostic.Message && value.Name = diagnostic.Id
+            )
+
+        Assert.True(report.PublicContractHash.IsNone)
+        Assert.True(report.UnsupportedReason.IsSome)
+        let human = Service.renderSemanticExplanation false report
+        Assert.Contains(report.FileIdentity.Value, human)
+        Assert.Contains("zero-based UTF-16", human)
+        Assert.Contains("primary:", human)
+
 type PrimitiveMemoryTests() =
     let source =
         "module Main; func Widen(u8 value): usize { return usize.From(value); } func Add(usize left, usize right): usize { return left + right; } export func Main(): i32 { let wide = Widen(40); let total = Add(wide, 2); if total == 42 { return 42; } return 0; }"
@@ -2272,6 +2856,31 @@ type BorrowRelationTests() =
             $"module Main; view struct TestView {{ i32 Value; }} struct Cell {{ i32 Value; }} func Borrow(Cell source): TestView [invalidated_by(result, {event}(source))] {{ return TestView {{ Value: source.Value }}; }} func {operation}(change Cell source) [invalidated_by(source, {event}(source))] {{ source.Value = 42; }} export func Main(): i32 {{ var cell = Cell {{ Value: 0 }}; let borrowed = Borrow(cell); {operation}(change cell); return borrowed.Value; }}"
 
         let root = Helpers.tempSourcePackage source
+
+        let explanation =
+            Service.semanticExplanation "borrow" (Path.Combine(root, "buk.toml"))
+            |> Helpers.get
+
+        let conflict =
+            explanation.Explanations
+            |> List.find (_.Name >> (=) "conflicting borrow activation")
+
+        Assert.NotEmpty(conflict.Witnesses)
+        Assert.True(conflict.UnsupportedReason.IsSome)
+        Assert.Contains("borrow-conflict", Service.renderSemanticExplanation false explanation)
+        Assert.Contains(conflict.SubjectIdentity, Service.renderSemanticExplanation true explanation)
+        let human = Service.renderSemanticExplanation false explanation
+
+        for field in
+            [ "activation:"
+              "borrow-issued:"
+              "later-use:"
+              "source-place:"
+              "borrowed-item:"
+              "cell"
+              "borrowed"
+              event ] do
+            Assert.Contains(field, human)
 
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
         | Error(UserDiagnostics diagnostics) ->

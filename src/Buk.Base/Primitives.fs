@@ -1,5 +1,49 @@
 namespace Buk.Base
 
+type QueryCapacity =
+    { Key: string
+      Limit: string
+      Maximum: int
+      Observed: int64 }
+
+type QueryLimits =
+    { MaxEvaluations: int
+      MaxDepth: int
+      MaxRetainedQueries: int
+      MaxSyntaxCharacters: int
+      MaxSourceBytes: int
+      MaxManifestBytes: int
+      MaxTotalSourceBytes: int
+      MaxImportedBytes: int
+      MaxNativeBytes: int
+      MaxTotalNativeBytes: int
+      MaxNativeEntries: int
+      MaxNativeDepth: int
+      MaxMirWork: int
+      MaxPackages: int
+      MaxLoadDepth: int
+      MaxRequestGenerations: int }
+
+[<RequireQualifiedAccess>]
+module QueryLimits =
+    let defaults =
+        { MaxEvaluations = 1000000
+          MaxDepth = 256
+          MaxRetainedQueries = 4096
+          MaxSyntaxCharacters = 4 * 1024 * 1024
+          MaxSourceBytes = 16 * 1024 * 1024
+          MaxManifestBytes = 1024 * 1024
+          MaxTotalSourceBytes = 128 * 1024 * 1024
+          MaxImportedBytes = 128 * 1024 * 1024
+          MaxNativeBytes = 256 * 1024 * 1024
+          MaxTotalNativeBytes = 1024 * 1024 * 1024
+          MaxNativeEntries = 65536
+          MaxNativeDepth = 128
+          MaxMirWork = 1000000
+          MaxPackages = 256
+          MaxLoadDepth = 128
+          MaxRequestGenerations = 2 }
+
 type PassingMode =
     | Look
     | Change

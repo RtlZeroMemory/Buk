@@ -43,7 +43,13 @@ normalized compile-time `usize`. The array has no header, pointer, length field,
 allocator, or hidden Discharge payload: it is N inline logical T places. For an
 ordinary non-zero-sized T the target layout uses T's element stride/alignment
 and checked total-size arithmetic; overflow/unrepresentable extent rejects
-before backend codegen. N = 0 and admitted zero-sized T are valid. Even when
+before backend codegen. Layout also bounds expanded logical work before emission:
+at most 65,536 logical places per inline type and 1,048,576 across the layout
+request (`ABI011` on excess). Products add field costs and arrays multiply the
+element cost by N with checked/saturating budget arithmetic. Each nested field
+contributes at least one place even when its physical representation is empty.
+These are current implementation admission limits, not const-evaluation semantics.
+N = 0 and admitted zero-sized T are valid. Even when
 zero-sized element addresses alias, HIR/MIR/borrow identity remains the typed
 `(array place, index)` projection rather than raw pointer equality.
 

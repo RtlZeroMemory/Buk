@@ -6086,14 +6086,16 @@ export func Snapshot[T](T ignored): i32
                     zeroPath
                 |> ProjectionFixture.get
 
-            Service.compileSourceFreeConsumer
-                host
-                (SourceFileId.create 902)
-                (Encoding.UTF8.GetBytes "module Main; export func Main(): i32 { return 42; }")
-                [ zeroKey ]
-                zeroDependency
-            |> ProjectionFixture.get
-            |> ignore
+            match
+                Service.compileSourceFreeConsumer
+                    host
+                    (SourceFileId.create 902)
+                    (Encoding.UTF8.GetBytes "module Main; export func Main(): i32 { return 42; }")
+                    [ zeroKey ]
+                    zeroDependency
+            with
+            | Error(ConsumerVerification message) -> Assert.Contains("ABI011", message)
+            | other -> failwithf "expected bounded logical-layout rejection, got %A" other
 
             let recursiveKey = ProjectionFixture.key "model.core/recursive"
             let recursiveArrayKey = Projection.fixedArrayKey recursiveKey 0UL

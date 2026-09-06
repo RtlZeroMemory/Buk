@@ -25,6 +25,8 @@ module Service =
     let private sourceFreeFailure =
         function
         | ConsumerDiagnostics diagnostics -> UserDiagnostics diagnostics
+        | ConsumerCancelled -> CompilationCancelled
+        | ConsumerCapacity capacity -> CompilationCapacity capacity
         | problem -> InfrastructureFailure $"{problem}"
 
     let private nestedIdentityKey owner category name =
@@ -462,6 +464,44 @@ module Service =
           Related = []
           Notes = [] }
 
+    let private projectFailure (problems: ProjectError list) =
+        let capacity =
+            problems
+            |> List.tryPick (fun problem ->
+                match problem.Kind with
+                | ProjectErrorKind.Capacity value -> Some value
+                | _ -> None)
+
+        if
+            problems
+            |> List.exists (fun problem -> problem.Kind = ProjectErrorKind.Cancelled)
+        then
+            CompilationCancelled
+        elif capacity.IsSome then
+            CompilationCapacity capacity.Value
+        elif
+            problems
+            |> List.exists (fun problem -> problem.Kind = ProjectErrorKind.Infrastructure)
+        then
+            problems
+            |> List.map (fun problem -> $"{problem.Id} {problem.Message}")
+            |> String.concat Environment.NewLine
+            |> InfrastructureFailure
+        else
+            problems
+            |> List.map (fun problem ->
+                let category =
+                    match problem.Kind with
+                    | ProjectErrorKind.Unsupported -> Unsupported
+                    | ProjectErrorKind.Manifest
+                    | ProjectErrorKind.Input -> Project
+                    | ProjectErrorKind.Infrastructure
+                    | ProjectErrorKind.Cancelled
+                    | ProjectErrorKind.Capacity _ -> Infrastructure
+
+                projectDiagnostic category problem)
+            |> UserDiagnostics
+
     let private findLinker () =
         let windows = OperatingSystem.IsWindows()
 
@@ -495,11 +535,7 @@ module Service =
             | None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
             | Some linker ->
                 Loader.load manifestPath target "release" (toolchainIdentity linker)
-                |> Result.mapError (fun problems ->
-                    problems
-                    |> List.map _.Message
-                    |> String.concat Environment.NewLine
-                    |> InfrastructureFailure)
+                |> Result.mapError projectFailure
                 |> Result.bind (
                     FfiBindgen.grantResolvedAuthority (Set.ofList packages)
                     >> Result.mapError InfrastructureFailure
@@ -4457,7 +4493,11 @@ module Service =
                     (match Pipeline.instantiate generic with
                      | Error problem when problem = "MIR061 conflicting imported boundary relation" ->
                          match borrowDiagnostics |> Option.map (fun diagnostics -> diagnostics generic) with
-                         | Some(_ :: _ as diagnostics) -> Error(ConsumerDiagnostics diagnostics)
+                         | Some(Ok(_ :: _ as diagnostics)) -> Error(ConsumerDiagnostics diagnostics)
+                         | Some(Error(UserDiagnostics diagnostics)) -> Error(ConsumerDiagnostics diagnostics)
+                         | Some(Error(CompilationCapacity capacity)) -> Error(ConsumerCapacity capacity)
+                         | Some(Error CompilationCancelled) -> Error ConsumerCancelled
+                         | Some(Error(InfrastructureFailure failure)) -> Error(ConsumerVerification failure)
                          | _ -> Error(ConsumerVerification problem)
                      | Error problem -> Error(ConsumerVerification problem)
                      | Ok instantiated -> Ok instantiated)
@@ -4610,43 +4650,238 @@ module Service =
                 else
                     Ok overlay)
 
-    let private createSession manifestPath =
+    let private createSessionWithPolicy cancellation limits manifestPath =
         match Target.admittedHost (), findLinker () with
         | Error problem, _ -> Error(UserDiagnostics [ projectDiagnostic Unsupported problem ])
         | _, None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
         | Ok target, Some linker ->
             let toolchain = toolchainIdentity linker
 
-            match Loader.load manifestPath target "release" toolchain with
-            | Ok snapshot -> Ok(CompilerSession(snapshot, QueryExecutor()), Path.GetFullPath linker)
-            | Error problems ->
-                if
-                    problems
-                    |> List.exists (fun problem -> problem.Kind = ProjectErrorKind.Infrastructure)
-                then
-                    Error(
-                        InfrastructureFailure(
-                            problems
-                            |> List.map (fun problem -> $"{problem.Id} {problem.Message}")
-                            |> String.concat Environment.NewLine
-                        )
-                    )
-                else
-                    let diagnostics =
-                        problems
-                        |> List.map (fun problem ->
-                            let category =
-                                match problem.Kind with
-                                | ProjectErrorKind.Unsupported -> Unsupported
-                                | ProjectErrorKind.Manifest
-                                | ProjectErrorKind.Input -> Project
-                                | ProjectErrorKind.Infrastructure -> Infrastructure
+            match Loader.loadWithPolicy cancellation limits manifestPath target "release" toolchain with
+            | Ok snapshot -> Ok(CompilerSession(snapshot, QueryExecutor(limits), cancellation), Path.GetFullPath linker)
+            | Error problems -> Error(projectFailure problems)
 
-                            projectDiagnostic category problem)
+    let private createSession manifestPath =
+        createSessionWithPolicy System.Threading.CancellationToken.None QueryLimits.defaults manifestPath
 
-                    Error(UserDiagnostics diagnostics)
+    let entryTypecheckRequest manifestPath (cancellation: System.Threading.CancellationToken) limits =
+        if cancellation.IsCancellationRequested then
+            Error CompilationCancelled
+        else
+            createSessionWithPolicy cancellation limits manifestPath
+            |> Result.bind (fun (session, _) -> session.Diagnostics())
+
+    let entryTypecheckLatest
+        (requests: QueryRequests<Result<Diagnostic list, CompilerFailure>>)
+        manifestPath
+        cancellation
+        =
+        requests.Run(cancellation, fun token -> entryTypecheckRequest manifestPath token requests.Limits)
+        |> CompilerFailure.ofQueryResult
+        |> Result.bind id
+
+    let codegenUnitRequest manifestPath (cancellation: System.Threading.CancellationToken) limits =
+        if cancellation.IsCancellationRequested then
+            Error CompilationCancelled
+        else
+            createSessionWithPolicy cancellation limits manifestPath
+            |> Result.bind (fun (session, _) -> session.CodegenUnit())
 
     open SemanticServices
+
+    let private semanticExplanationInSession subject (session: CompilerSession) =
+        if not (SemanticExplanations.subjects.Contains subject) then
+            Error(InfrastructureFailure $"SVC006 unknown explanation subject '{subject}'")
+        else if not session.Snapshot.Dependencies.IsEmpty then
+            Error(
+                InfrastructureFailure
+                    "SVC007 source dependency explanation is not yet connected; use the authenticated source-free contract service"
+            )
+        else
+            match session.Explain subject with
+            | Error(UserDiagnostics diagnostics) ->
+                Ok(
+                    SemanticExplanations.rejected
+                        subject
+                        (ContentHash.value session.Snapshot.Identity)
+                        session.Snapshot.EntryPath
+                        diagnostics
+                )
+            | result -> result
+
+    let explainSourceFreeRequest subject (dependency: SourceFreeDependency) (queries: QueryExecutor) cancellation =
+        let publicHash = Projection.publicContract dependency.Bundle
+        let identity = ContentHash.value publicHash
+
+        let query name compute fingerprint =
+            queries.Evaluate(
+                QueryKey.create $"{name}:{dependency.Cohort}:{identity}",
+                cancellation,
+                compute,
+                fingerprint
+            )
+            |> CompilerFailure.ofQueryResult
+
+        query
+            $"SemanticExplanation:{subject}"
+            (fun () ->
+                if not (SemanticExplanations.subjects.Contains subject) then
+                    Error(InfrastructureFailure $"SVC006 unknown explanation subject '{subject}'")
+                else
+                    query
+                        "PublicContract"
+                        (fun () ->
+                            Ok(
+                                Projection.declarations dependency.Bundle,
+                                Projection.conformances dependency.Bundle,
+                                Projection.fixedArrays dependency.Bundle
+                            ))
+                        (fun _ -> publicHash)
+                    |> Result.bind (fun (declarations, conformances, arrays) ->
+                        let hashes =
+                            (declarations |> List.collect _.Relations)
+                            @ (conformances
+                               |> List.collect _.AssociatedItems
+                               |> List.choose (function
+                                   | _, AssociatedRelationContract hash -> Some hash
+                                   | _ -> None))
+                            |> List.distinct
+
+                        let loaded =
+                            hashes
+                            |> List.fold
+                                (fun result hash ->
+                                    result
+                                    |> Result.bind (fun relations ->
+                                        query
+                                            $"RelationSummary:{ContentHash.value hash}"
+                                            (fun () ->
+                                                Projection.relationSectionBytes hash dependency.Bundle
+                                                |> Result.mapError (fun problem ->
+                                                    InfrastructureFailure $"{problem}")
+                                                |> Result.bind (fun bytes ->
+                                                    queries.ChargeWork(
+                                                        "imported-bytes",
+                                                        queries.Limits.MaxImportedBytes,
+                                                        int64 bytes
+                                                    )
+                                                    |> CompilerFailure.ofQueryResult)
+                                                |> Result.bind (fun () ->
+                                                    cancellation.ThrowIfCancellationRequested()
+
+                                                    Projection.loadRelation hash dependency.Bundle
+                                                    |> Result.mapError (fun problem ->
+                                                        InfrastructureFailure $"{problem}")))
+                                            _.Hash
+                                        |> Result.map (fun relation -> relation :: relations)))
+                                (Ok [])
+
+                        loaded
+                        |> Result.map (fun relations ->
+                            SemanticExplanations.contracts
+                                subject
+                                identity
+                                None
+                                identity
+                                declarations
+                                (List.rev relations)
+                                arrays
+                                conformances)))
+            (SemanticExplanations.renderJson >> ContentHash.ofString)
+
+    let explainSourceFree subject dependency =
+        explainSourceFreeRequest subject dependency (QueryExecutor()) System.Threading.CancellationToken.None
+
+    let renderSemanticExplanation json report =
+        if json then
+            SemanticExplanations.renderJson report
+        else
+            SemanticExplanations.renderHuman report
+
+    let semanticApiDifference beforeManifest afterManifest =
+        createSession beforeManifest
+        |> Result.bind (fun (before, _) ->
+            createSession afterManifest
+            |> Result.bind (fun (after, _) ->
+                if
+                    not before.Snapshot.Dependencies.IsEmpty
+                    || not after.Snapshot.Dependencies.IsEmpty
+                then
+                    Error(InfrastructureFailure "SVC007 source dependency API comparison is not yet connected")
+                else
+                    before.PublicProjection()
+                    |> Result.bind (fun left ->
+                        after.PublicProjection()
+                        |> Result.bind (fun right ->
+                            if left.Package <> right.Package then
+                                Error(
+                                    InfrastructureFailure "SVC013 API comparison requires the same package identity"
+                                )
+                            else
+                                after.Explain "api"
+                                |> Result.bind (fun current ->
+                                    before.Explain "api"
+                                    |> Result.map (fun previous ->
+                                        let explanations =
+                                            current.Explanations @ previous.Explanations
+                                            |> List.distinctBy _.SubjectIdentity
+                                            |> List.map (fun value -> value.SubjectIdentity, value)
+                                            |> Map.ofList
+
+                                        let changes =
+                                            Projection.semanticPackageDiff
+                                                left.Declarations
+                                                left.FixedArrays
+                                                left.Conformances
+                                                right.Declarations
+                                                right.FixedArrays
+                                                right.Conformances
+
+                                        { current with
+                                            Explanations =
+                                                changes
+                                                |> List.map (fun change ->
+                                                    let key, consequence =
+                                                        match change with
+                                                        | Added key ->
+                                                            key, "Public declaration or contract added."
+                                                        | Removed key ->
+                                                            key, "Public declaration or contract removed."
+                                                        | Changed(key, categories) ->
+                                                            key,
+                                                            "Public contract changed: "
+                                                            + String.concat ", " categories
+
+                                                    let identity = StableKey.value key
+
+                                                    let explanation =
+                                                        Map.tryFind identity explanations
+                                                        |> Option.defaultValue
+                                                            { SubjectIdentity = identity
+                                                              Name = identity
+                                                              Truth = []
+                                                              Cause = "canonical package contract comparison"
+                                                              Witnesses = []
+                                                              Consequence = consequence
+                                                              UnsupportedReason =
+                                                                Some
+                                                                    "This view does not expand conformance or structural array contracts." }
+
+                                                    { explanation with
+                                                        Consequence = consequence
+                                                        Truth =
+                                                            (match change with
+                                                             | Removed _ -> []
+                                                             | _ -> explanation.Truth)
+                                                            @ (previous.Explanations
+                                                               |> List.tryFind (fun value ->
+                                                                   value.SubjectIdentity = identity)
+                                                               |> Option.map (fun value ->
+                                                                   value.Truth
+                                                                   |> List.map (fun fact ->
+                                                                       { fact with
+                                                                           Kind = "previous." + fact.Kind }))
+                                                               |> Option.defaultValue []) }) }))))))
 
     let private semanticFacts operation (bound: BoundModule) borrowFacts =
         let builtins = SemanticContext.builtins bound.Context
@@ -4964,20 +5199,6 @@ module Service =
             )
         )
 
-    let applySemanticFix (source: byte array) (fix: SemanticFixV1) =
-        match Text.admit (SourceFileId.create 1) source with
-        | Error problem -> Error $"SVC002 source is not valid UTF-8: {problem}"
-        | Ok admitted when ContentHash.value (Text.hash admitted) <> fix.SourceFingerprint ->
-            Error "SVC003 source fingerprint does not match the fix snapshot"
-        | Ok admitted ->
-            let text = Text.content admitted
-            let range = fix.Range
-
-            if range.Start < 0 || range.Length < 0 || range.Start + range.Length > text.Length then
-                Error "SVC004 fix range is outside the authenticated source"
-            else
-                Ok(Encoding.UTF8.GetBytes(text.Remove(range.Start, range.Length).Insert(range.Start, fix.Replacement)))
-
     let applySemanticFixes (source: byte array) (fixes: SemanticFixV1 list) =
         match Text.admit (SourceFileId.create 1) source with
         | Error problem -> Error $"SVC002 source is not valid UTF-8: {problem}"
@@ -4987,36 +5208,174 @@ module Service =
             if fixes |> List.exists (fun fix -> fix.SourceFingerprint <> fingerprint) then
                 Error "SVC003 source fingerprint does not match the fix snapshot"
             else
+                let text = Text.content admitted
+
+                let valid (fix: SemanticFixV1) =
+                    fix.Range.Start >= 0
+                    && fix.Range.Start <= text.Length
+                    && fix.Range.Length >= 0
+                    && fix.Range.Length <= text.Length - fix.Range.Start
+                    && not (isNull fix.Replacement)
+
                 let ordered = fixes |> List.sortByDescending _.Range.Start
 
                 let invalid =
                     ordered
                     |> List.pairwise
-                    |> List.exists (fun (right, left) -> left.Range.Start + left.Range.Length > right.Range.Start)
+                    |> List.exists (fun (right, left) ->
+                        int64 left.Range.Start + int64 left.Range.Length > int64 right.Range.Start
+                        || left.Range.Start = right.Range.Start)
 
-                if invalid then
+                if not (fixes |> List.forall valid) then
+                    Error "SVC004 fix range or replacement is invalid for the authenticated source"
+                elif invalid then
                     Error "SVC005 semantic fixes overlap"
                 else
-                    let text = Text.content admitted
+                    ordered
+                    |> List.fold
+                        (fun (value: string) (fix: SemanticFixV1) ->
+                            value.Remove(fix.Range.Start, fix.Range.Length).Insert(fix.Range.Start, fix.Replacement))
+                        text
+                    |> Encoding.UTF8.GetBytes
+                    |> Ok
 
-                    if
-                        ordered
-                        |> List.exists (fun fix ->
-                            fix.Range.Start < 0
-                            || fix.Range.Length < 0
-                            || fix.Range.Start + fix.Range.Length > text.Length)
-                    then
-                        Error "SVC004 fix range is outside the authenticated source"
-                    else
-                        ordered
-                        |> List.fold
-                            (fun (value: string) (fix: SemanticFixV1) ->
-                                value
-                                    .Remove(fix.Range.Start, fix.Range.Length)
-                                    .Insert(fix.Range.Start, fix.Replacement))
-                            text
-                        |> Encoding.UTF8.GetBytes
-                        |> Ok
+    let applySemanticFix source fix = applySemanticFixes source [ fix ]
+
+    let private applySemanticRepairInSession (session: CompilerSession) (request: SemanticRepairRequestV1) =
+        let snapshot = session.Snapshot
+
+        if
+            request.SnapshotIdentity <> ContentHash.value snapshot.Identity
+            || request.FileIdentity <> snapshot.EntryPath
+            || request.SourceFingerprint <> ContentHash.value (Text.hash snapshot.EntrySource)
+        then
+            Error(InfrastructureFailure "SVC008 repair snapshot or file identity is stale")
+        elif not snapshot.Dependencies.IsEmpty then
+            Error(InfrastructureFailure "SVC009 repair recheck currently requires a single source package")
+        else
+            session.Bind()
+            |> Result.bind (fun program ->
+                let candidates =
+                    program.Module.CanonicalFixCandidates
+                    |> List.map (semanticFix request.SourceFingerprint)
+                    |> Set.ofList
+
+                if request.Fixes.IsEmpty || not (request.Fixes |> List.forall candidates.Contains) then
+                    Error(
+                        InfrastructureFailure
+                            "SVC014 repair must contain exact compiler-proven canonical candidates from this snapshot"
+                    )
+                else
+                    session.PublicProjection())
+            |> Result.bind (fun originalProjection ->
+                let originalHash =
+                    Projection.inputPublicContract originalProjection |> ContentHash.value
+
+                if originalHash <> request.ExpectedPublicContractHash then
+                    Error(InfrastructureFailure "SVC010 repair expected public contract does not match")
+                else
+                    Encoding.UTF8.GetBytes(Text.content snapshot.EntrySource)
+                    |> fun source -> applySemanticFixes source request.Fixes
+                    |> Result.mapError InfrastructureFailure
+                    |> Result.bind (fun replacement ->
+                        Text.admit (Text.fileId snapshot.EntrySource) replacement
+                        |> Result.mapError (fun problem -> InfrastructureFailure $"SVC002 {problem}")
+                        |> Result.bind (fun source ->
+                            let candidateSnapshot =
+                                { snapshot with
+                                    EntrySource = source
+                                    Identity =
+                                        ContentHash.ofString (
+                                            ContentHash.value snapshot.Identity
+                                            + ":repair:"
+                                            + ContentHash.value (Text.hash source)
+                                        ) }
+
+                            let candidate =
+                                CompilerSession(candidateSnapshot, QueryExecutor(session.Queries.Limits))
+
+                            session.Hir()
+                            |> Result.bind (fun originalHir ->
+                                candidate.Hir()
+                                |> Result.bind (fun candidateHir ->
+                                    if Hir.dump originalHir <> Hir.dump candidateHir then
+                                        Error(
+                                            InfrastructureFailure
+                                                "SVC011 repair equivalence is not proven by normalized verified HIR"
+                                        )
+                                    else
+                                        candidate.PublicProjection()
+                                        |> Result.bind (fun projection ->
+                                            let hash =
+                                                Projection.inputPublicContract projection |> ContentHash.value
+
+                                            if hash <> originalHash then
+                                                Error(
+                                                    InfrastructureFailure
+                                                        "SVC012 repair changes the public contract"
+                                                )
+                                            else
+                                                candidate.Mir()
+                                                |> Result.map (fun _ ->
+                                                    { Source = replacement
+                                                      SourceFingerprint = ContentHash.value (Text.hash source)
+                                                      PublicContractHash = hash })))))))
+
+    let applySemanticRepair manifestPath request =
+        createSession manifestPath
+        |> Result.bind (fun (session, _) -> applySemanticRepairInSession session request)
+
+    let private explainWithRepairs subject (session: CompilerSession) =
+        semanticExplanationInSession subject session
+        |> Result.bind (fun report ->
+            match report.PublicContractHash, report.FileIdentity with
+            | Some hash, Some file ->
+                session.BindModule()
+                |> Result.map (fun bound ->
+                    let fingerprint = Text.hash session.Snapshot.EntrySource |> ContentHash.value
+
+                    let candidate =
+                        bound.CanonicalFixCandidates
+                        |> List.sortBy (fun fix -> fix.Range.Length, fix.Range.Start)
+                        |> List.tryHead
+
+                    match candidate with
+                    | None -> report
+                    | Some candidate ->
+                        let request =
+                            { SnapshotIdentity = report.SnapshotIdentity
+                              FileIdentity = file
+                              SourceFingerprint = fingerprint
+                              ExpectedPublicContractHash = hash
+                              Fixes = [ semanticFix fingerprint candidate ] }
+
+                        match applySemanticRepairInSession session request with
+                        | Error _ -> report
+                        | Ok _ -> { report with Repairs = [ request ] })
+            | _ -> Ok report)
+
+    let semanticExplanation subject manifestPath =
+        createSession manifestPath
+        |> Result.bind (fun (session, _) -> explainWithRepairs subject session)
+
+    let openSemanticDocument manifestPath =
+        createSession manifestPath
+        |> Result.map (fun (session, _) -> SemanticDocument(session.Snapshot, session.Queries.Limits))
+
+    let semanticDocumentExplanation subject (document: SemanticDocument) =
+        let version, snapshot = document.Capture()
+
+        explainWithRepairs subject (CompilerSession(snapshot, QueryExecutor(document.Limits)))
+        |> Result.map (fun report -> version, report)
+
+    let applySemanticDocumentRepair (document: SemanticDocument) expectedVersion request =
+        let version, snapshot = document.Capture()
+
+        if version <> expectedVersion then
+            Error(InfrastructureFailure "SVC016 document version is stale")
+        else
+            applySemanticRepairInSession (CompilerSession(snapshot, QueryExecutor(document.Limits))) request
+            |> Result.bind (fun repaired -> document.Update(expectedVersion, repaired.Source))
 
     let private emitHirSingle manifestPath =
         createSession manifestPath
@@ -5053,7 +5412,7 @@ module Service =
             let snapshot = session.Snapshot
 
             Loader.verifyNativeResources snapshot
-            |> Result.mapError (List.map (projectDiagnostic Project) >> UserDiagnostics)
+            |> Result.mapError projectFailure
             |> Result.bind (fun () ->
                 match
                     snapshot.Manifest.NativeDependencies
@@ -5091,7 +5450,7 @@ module Service =
         createSession manifestPath
         |> Result.bind (fun (session, _) ->
             Loader.verifyNativeResources session.Snapshot
-            |> Result.mapError (List.map (projectDiagnostic Project) >> UserDiagnostics)
+            |> Result.mapError projectFailure
             |> Result.bind (fun () -> session.BindModule())
             |> Result.bind (fun boundModule ->
                 TreatyVerifier.authenticateModule session.Snapshot boundModule
@@ -5143,19 +5502,23 @@ module Service =
             |> String.concat Environment.NewLine
             |> fun value -> if value = "" then value else value + Environment.NewLine)
 
-    let explainBorrow manifestPath =
-        createSession manifestPath
+    let explainBorrowRequest manifestPath cancellation limits =
+        createSessionWithPolicy cancellation limits manifestPath
         |> Result.bind (fun (session, _) ->
             session.MirGeneric()
-            |> Result.map (fun body ->
-                match session.BorrowDiagnostics body with
-                | [] ->
-                    match Pipeline.borrowRelationExplanations body with
-                    | [] -> "borrow: no conflicting live loans\n"
-                    | relations ->
-                        "borrow: normalized associated relations\n"
-                        + (relations |> List.map (fun relation -> $"  {relation}\n") |> String.concat "")
-                | diagnostics -> diagnostics |> List.map Diagnostics.render |> String.concat Environment.NewLine))
+            |> Result.bind (fun body ->
+                session.BorrowDiagnostics body
+                |> Result.map (function
+                    | [] ->
+                        match Pipeline.borrowRelationExplanations body with
+                        | [] -> "borrow: no conflicting live loans\n"
+                        | relations ->
+                            "borrow: normalized associated relations\n"
+                            + (relations |> List.map (fun relation -> $"  {relation}\n") |> String.concat "")
+                    | diagnostics -> diagnostics |> List.map Diagnostics.render |> String.concat Environment.NewLine)))
+
+    let explainBorrow manifestPath =
+        explainBorrowRequest manifestPath System.Threading.CancellationToken.None QueryLimits.defaults
 
     let queryTrace manifestPath =
         createSession manifestPath
@@ -5163,6 +5526,38 @@ module Service =
             session.Diagnostics()
             |> Result.bind (fun _ -> session.CodegenUnit())
             |> Result.map (fun _ -> session.Queries.Records()))
+
+    let queryBaseline manifestPath =
+        createSession manifestPath
+        |> Result.bind (fun (session, _) ->
+            let samples = ResizeArray<string * float * QueryRecord list * QueryStatistics>()
+
+            let measure label action =
+                session.Queries.BeginRequest()
+                let timer = Stopwatch.StartNew()
+
+                action ()
+                |> Result.map (fun _ ->
+                    timer.Stop()
+
+                    samples.Add(
+                        label,
+                        timer.Elapsed.TotalMilliseconds,
+                        session.Queries.Records(),
+                        session.Queries.Statistics()
+                    ))
+
+            measure "cold-check" session.Diagnostics
+            |> Result.bind (fun () -> measure "retained-repeat-check" session.Diagnostics)
+            |> Result.bind (fun () -> measure "explain-after-check" (fun () -> session.Explain "api"))
+            |> Result.bind (fun () -> measure "retained-repeat-explain" (fun () -> session.Explain "api"))
+            |> Result.bind (fun () -> measure "codegen-after-explain" session.CodegenUnit)
+            |> Result.bind (fun () -> measure "retained-repeat-codegen" session.CodegenUnit)
+            |> Result.bind (fun () ->
+                measure "released" (fun () ->
+                    session.Queries.Release()
+                    Ok()))
+            |> Result.map (fun () -> samples |> Seq.toList))
 
     let private projectionTarget
         (snapshot: WorkspaceSnapshot)
