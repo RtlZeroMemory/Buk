@@ -85,10 +85,11 @@ human evidence gate.
   writer and at least three independent read-only reviewer reports, then exactly
   one S3 per settled slice. Required review lenses are collective properties of
   the review set; do not create a single point of failure by permanently tying
-  one reviewer identity to one lens. A reviewer may cover compatible lenses such
-  as correctness + architecture when that is the clearest bounded review.
-  Use the harness identity/review/receipt and publish routes; do not hand-author
-  successful receipts or skip failed tests.
+  one reviewer identity to one lens. A semantic-consistency reviewer may also
+  cover architecture when that is the clearest bounded review; its attestation
+  may populate the machine `correctness` lens only if the report actually checks
+  the corresponding semantic behavior. Use the harness identity/review/receipt
+  and publish routes; do not hand-author successful receipts or skip failed tests.
 - Reconcile machine truth only from real implementation and evidence. Deferred
   design remains accepted, and implementation inconvenience never reopens the
   freeze.
