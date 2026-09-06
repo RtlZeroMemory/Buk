@@ -96,19 +96,34 @@ This is a schema example; replace placeholders with real evidence:
   "paths": ["<every path emitted by identity>"],
   "unresolvedConfirmedFindings": [],
   "reviews": [
-    {"reviewer": "<actual agent A>", "lenses": ["correctness"], "verdict": "clear", "report": ".buk/reviews/<slice>/correctness.md"},
-    {"reviewer": "<actual agent B>", "lenses": ["architecture"], "verdict": "clear", "report": ".buk/reviews/<slice>/architecture.md"},
-    {"reviewer": "<actual agent C>", "lenses": ["buk-source-ergonomics", "harness"], "verdict": "clear", "report": ".buk/reviews/<slice>/product.md"}
+    {"reviewer": "<actual reviewer A>", "lenses": ["correctness", "architecture"], "verdict": "clear", "report": ".buk/reviews/<slice>/semantic-architecture.md"},
+    {"reviewer": "<actual reviewer B>", "lenses": ["buk-source-ergonomics"], "verdict": "clear", "report": ".buk/reviews/<slice>/product.md"},
+    {"reviewer": "<actual reviewer C>", "lenses": ["evidence", "harness"], "verdict": "clear", "report": ".buk/reviews/<slice>/evidence.md"}
   ]
 }
 ```
 
 Use only lenses actually reviewed. Correctness/architecture are required;
-source/API and harness paths trigger their additional lenses. At least three
-distinct subagents and nonempty reports are required. All confirmed findings
-must be fixed or explicitly rejected with evidence through targeted rereview.
-Any content/base/tree or review-file change invalidates settlement; refresh the
-affected review before a new terminal run.
+source/API and harness paths trigger their additional lenses. Required lenses are
+collective properties of the complete review set; they are not tied one-to-one to
+reviewer identities.
+
+The default terminal gate requires at least three distinct independent reviewer
+reports. The reviewers may be local subagents, or a real independently supplied
+human/external-model review whose report is faithfully stored under
+`.buk/reviews/<slice>/`. The root may not author a report and label it
+independent, invent a reviewer identity, or clear a finding on another reviewer's
+behalf.
+
+A platform/service event that prevents one local reviewer from running does not
+convert that missing review into clearance. Use another real independent review
+source if one is available and if it actually covers the missing required lens.
+If no independent source is available, publication remains blocked. This avoids
+both endless retries and silent weakening of the review gate.
+
+All confirmed findings must be fixed or explicitly rejected with evidence
+through targeted rereview. Any content/base/tree or review-file change
+invalidates settlement; refresh the affected review before a new terminal run.
 
 Exactly one S3 means one terminal run per settled candidate, not one attempt
 regardless of failure. A failed S3 emits no passing receipt. Fix the cause,
