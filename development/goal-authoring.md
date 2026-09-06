@@ -79,3 +79,10 @@ obligation while independent eligible work continues. Stop the outer goal only
 when its objective is met, the user stops it, or no authorized unblocked work
 remains. Preserve checkpoints across compaction; never manufacture evidence to
 turn a budget or platform stop into completion.
+
+Use the [scoped compiler-review request and block classification](agent-workflow.md)
+when authoring execution and reviewer prompts. State the local subject, allowed
+actions, expected behavior, bounded evidence and stop condition. Preserve technical
+names and required negative/verifier tests. Precise task description is not a
+safety bypass and cannot guarantee classification. An explicit later
+"finish the current slice, then stop" replaces the outer continuation rule.

@@ -83,6 +83,10 @@ type private ConformanceDraft =
       InterfaceArguments: TypeId list
       Parameters: SemanticGenericParameter list }
 
+type private DischargeCandidate =
+    | LocalDischargeMethod of ConformanceId * string
+    | ImportedDischargeMethod of FunctionHeader
+
 type private OpaqueInterfaceDraft =
     { TypeId: TypeId
       Interface: InterfaceReference
@@ -478,7 +482,7 @@ module Binding =
             TypeId -> Token -> BracketItemSyntax list -> Result<FunctionHeader * TypeId option list, Diagnostic>)
         (specializeFunction: FunctionHeader -> TypeId list -> Result<FunctionHeader, Diagnostic>)
         (specializePartialFunction: FunctionHeader -> (TypeId * TypeId) list -> FunctionHeader)
-        (nominalDischargeMethods: unit -> (ConformanceId * string) list)
+        (dischargeCandidates: TypeId -> TypeId -> DischargeCandidate list)
         (directlyConforms: TypeId -> InterfaceId -> TypeId list -> bool)
         (hasDefaultNoop: InterfaceId -> bool)
         (setDefaultNoopEvidence: BoundExpression list option -> unit)
@@ -868,7 +872,8 @@ module Binding =
             |> Option.exists (fun definition ->
                 match definition.Kind with
                 | BoxType _
-                | ListType _ -> true
+                | ListType _
+                | OwnedArrayType _ -> true
                 | _ -> false)
 
         let addLocal name type' mutable' range =
@@ -3821,28 +3826,27 @@ module Binding =
                 | NameExpression name when locals.ContainsKey name.Text ->
                     bindWithoutExpected bindExpression providerSyntax
                     |> Result.bind (fun provider ->
-                        let methods = nominalDischargeMethods ()
-
                         let targets =
-                            methods
-                            |> List.choose (fun (conformanceId, methodName) ->
-                                let token =
-                                    { Kind = Identifier
-                                      Text = methodName
-                                      Range = expressionRange providerSyntax }
+                            dischargeCandidates provider.Type payloadType
+                            |> List.choose (function
+                                | ImportedDischargeMethod target -> Some target
+                                | LocalDischargeMethod(conformanceId, methodName) ->
+                                    let token =
+                                        { Kind = Identifier
+                                          Text = methodName
+                                          Range = expressionRange providerSyntax }
 
-                                match resolveOwned staticMethods false provider.Type token with
-                                | Ok(Some target) when
-                                    target.ConformanceId = Some conformanceId
-                                    && target.GenericParameters.IsEmpty
-                                    && target.ParameterRoles = [ Ordinary ]
-                                    && target.ParameterModes = [ Take ]
-                                    && target.ParameterTypes = [ payloadType ]
-                                    && target.ResultType = builtins.Unit
-                                    && target.FailureType.IsNone
-                                    ->
-                                    Some target
-                                | _ -> None)
+                                    match resolveOwned staticMethods false provider.Type token with
+                                    | Ok(Some target) when target.ConformanceId = Some conformanceId -> Some target
+                                    | _ -> None)
+                            |> List.filter (fun target ->
+                                target.GenericParameters.IsEmpty
+                                && not target.HasReceiver
+                                && target.ParameterRoles = [ Ordinary ]
+                                && target.ParameterModes = [ Take ]
+                                && target.ParameterTypes = [ payloadType ]
+                                && target.ResultType = builtins.Unit
+                                && target.FailureType.IsNone)
                             |> List.distinctBy _.FunctionId
 
                         match targets with
@@ -8228,6 +8232,7 @@ module Binding =
                 | BoundAwait(_, value) -> retainsOwnerLocal value
                 | BoundCall _
                 | BoundBoxCreate _
+                | BoundSmallListSet _
                 | BoundInterfaceCall _ -> false
                 | BoundSumCase(_, _, values)
                 | BoundFixedArray values -> many values
@@ -8236,7 +8241,6 @@ module Binding =
                 | BoundBinary(left, _, right)
                 | BoundCatch(left, _, right, _) -> many [ left; right ]
                 | BoundListAdd(_, receiver, value, _, _, _, _) -> many [ receiver; value ]
-                | BoundSmallListSet(receiver, index, value, _, _, _, _) -> many [ receiver; index; value ]
                 | BoundProduct(_, fields) -> fields |> List.map snd |> many
                 | BoundFixedArrayRepeat(value, _) -> retainsOwnerLocal value
                 | BoundMatch(subject, _, arms, _) ->
@@ -16946,22 +16950,38 @@ module Binding =
                                         ResultType = substituteType substitution Set.empty template.ResultType
                                         FailureType =
                                             template.FailureType |> Option.map (substituteType substitution Set.empty) })
-                                (fun () ->
-                                    Seq.append
-                                        (conformanceDrafts
-                                         |> Seq.map (fun conformance ->
-                                             conformance.ConformanceId, conformance.Interface.InterfaceId))
-                                        (importedConformances
-                                         |> Seq.map (fun conformance ->
-                                             conformance.ConformanceId, conformance.InterfaceId))
-                                    |> Seq.choose (fun (id, interfaceId) ->
+                                (fun provider payload ->
+                                    let methodFor interfaceId =
                                         Seq.append semanticInterfaces importedInterfaces
                                         |> Seq.tryFind (fun interface' -> interface'.InterfaceId = interfaceId)
-                                        |> Option.bind (fun interface' ->
-                                            nominalDischargeMethod interface'
-                                            |> Option.map (fun method' -> id, method'.Name)))
-                                    |> Seq.distinct
-                                    |> Seq.toList)
+                                        |> Option.bind nominalDischargeMethod
+
+                                    let local =
+                                        conformanceDrafts
+                                        |> Seq.choose (fun conformance ->
+                                            methodFor conformance.Interface.InterfaceId
+                                            |> Option.map (fun method' ->
+                                                LocalDischargeMethod(conformance.ConformanceId, method'.Name)))
+
+                                    let imported =
+                                        importedConformances
+                                        |> Seq.filter (fun conformance ->
+                                            conformance.TargetTypeId = provider
+                                            && conformance.InterfaceArguments = [ payload ])
+                                        |> Seq.collect (fun conformance ->
+                                            match methodFor conformance.InterfaceId with
+                                            | Some method' ->
+                                                conformance.MethodBindings
+                                                |> Seq.choose (fun (slot, target) ->
+                                                    if slot = method'.FunctionId then
+                                                        importedHeaders
+                                                        |> List.tryFind (fun header -> header.FunctionId = target)
+                                                        |> Option.map ImportedDischargeMethod
+                                                    else
+                                                        None)
+                                            | None -> Seq.empty)
+
+                                    Seq.append local imported |> Seq.toList)
                                 hasNominalConformance
                                 (fun interfaceId ->
                                     semanticInterfacesById |> Map.tryFind interfaceId |> Option.exists _.DefaultNoop)

@@ -25,6 +25,116 @@ type SemanticFoundationTests() =
         + "}\n"
         + "export func Main(): i32 { let answer = Compute(6); return answer; }\n"
 
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("return Make() catch { _ => Empty(), };", "SEM152")>]
+    [<InlineData("return match true { true => Make(), false => Empty(), };", "SEM152")>]
+    [<InlineData("if true { let items = Make(); } return Empty();", "SEM151")>]
+    member _.``OwnedArray control requires source owner provenance``(body: string, code: string) =
+        let source =
+            "module Main; func Make(in: Allocator storage): OwnedArray[i32] fails AllocError { let values = List[i32].Create(0); return OwnedArray[i32].FromList(take values); } func Empty(): OwnedArray[i32] { panic; } func Run(in: Allocator storage): OwnedArray[i32] fails AllocError { "
+            + body
+            + " } export func Main(): i32 { return 42; }"
+
+        match Helpers.parse source |> Binding.bindModule (Helpers.semanticContext ()) with
+        | Ok _ -> failwith "owner-valued control unexpectedly admitted"
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = code)
+
+    [<Theory; Trait("Category", "HIR")>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``HIR collection rejection fields reject malformed layouts``(set: bool) =
+        let source =
+            "module Main; enum CapacityError { Full } enum BoundsError { OutOfBounds } struct Rejected[T,E] { T Value; E Error; } struct Invalid { i32 Value; i32 Other; i32 Extra; } "
+            + (if set then
+                   "func Recover(Rejected[i32,BoundsError] failure): i32 { return failure.Value; } "
+               else
+                   "func Recover(Rejected[i32,CapacityError] failure) { return; } ")
+            + "export func Main(): i32 { var items = SmallList[i32, 1].Create(); "
+            + (if set then
+                   "return items.Set(0, 42) catch { failure => Recover(failure), };"
+               else
+                   "items.Add(42) catch { failure => Recover(failure), }; return 42;")
+            + " }"
+
+        let root = Helpers.tempKernelSourcePackage source
+        let output = Path.Combine(root, "out")
+        Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get |> ignore
+
+        let packages =
+            [ "Buk.Std.Kernel", [ "CapacityError"; "Never"; "Option"; "Rejected"; "Result" ]
+              "Buk.Std.Memory", [ "BoundsError" ] ]
+            |> List.map (fun (package, names) ->
+                StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), names)
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Buk.Project.Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (File.ReadAllBytes(Path.Combine(root, "src", "main.buk")))
+                packages
+            |> Helpers.get
+
+        let builtins = SemanticContext.builtins compiled.Bound.Context
+        let hir = Hir.value compiled.Hir
+
+        Hir.verify builtins hir |> Helpers.get |> ignore
+
+        let rejected =
+            hir.Types |> List.find (fun definition -> definition.Name = "Invalid")
+
+        let fields = rejected.Fields
+
+        let forge (value: HirExpression) =
+            match value.Kind with
+            | HirCatch(operand, _, _, _) ->
+                match operand.Kind with
+                | HirSmallListSet(receiver, index, payload, _, valueField, errorField, failure) ->
+                    { operand with
+                        Kind =
+                            HirSmallListSet(receiver, index, payload, rejected.TypeId, valueField, errorField, failure) }
+                | HirListAdd(small, receiver, payload, _, valueField, errorField, failure) ->
+                    { operand with
+                        Kind = HirListAdd(small, receiver, payload, rejected.TypeId, valueField, errorField, failure) }
+                | _ -> value
+            | _ -> value
+
+        let forgeStatement =
+            function
+            | HirReturn(local, value, origin) -> HirReturn(local, forge value, origin)
+            | HirExpressionStatement(value, origin) -> HirExpressionStatement(forge value, origin)
+            | statement -> statement
+
+        for malformed in
+            [ []
+              [ fields[0] ]
+              fields
+              List.rev fields
+              [ { fields[0] with Type = builtins.Bool }; fields[1] ] ] do
+            let forged =
+                { hir with
+                    Bodies =
+                        hir.Bodies
+                        |> List.map (fun body ->
+                            { body with
+                                Statements = body.Statements |> List.map forgeStatement })
+                    Types =
+                        hir.Types
+                        |> List.map (fun definition ->
+                            if definition.TypeId = rejected.TypeId then
+                                { definition with Fields = malformed }
+                            else
+                                definition) }
+
+            Assert.Equal(
+                Error(
+                    if set then
+                        "HIR059 invalid collection Set"
+                    else
+                        "HIR041 invalid List.Add"
+                ),
+                Hir.verify builtins forged
+            )
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``authenticated atomic case roles survive declaration reordering``() =
         let relaxed, acquire, sequential =

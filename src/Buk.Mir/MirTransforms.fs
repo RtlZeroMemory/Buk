@@ -2254,15 +2254,6 @@ module internal MirTransforms =
                         let stack, receiver = rewriteValue false stack receiver
                         let stack, additional = rewriteValue false stack additional
                         stack, Some(MirSystemListReserve(receiver, additional, success, failure))
-                    | Some(MirSmallListAdd(receiver, added, success, failure)) ->
-                        let stack, receiver = rewriteValue false stack receiver
-                        let stack, added = rewriteValue true stack added
-                        stack, Some(MirSmallListAdd(receiver, added, success, failure))
-                    | Some(MirSmallListSet(receiver, index, value, success, failure)) ->
-                        let stack, receiver = rewriteValue false stack receiver
-                        let stack, index = rewriteValue false stack index
-                        let stack, value = rewriteValue true stack value
-                        stack, Some(MirSmallListSet(receiver, index, value, success, failure))
                     | Some(MirCheckedBinary(left, operation, right, resultType, success, panic)) ->
                         let stack, left = rewriteValue false stack left
                         let stack, right = rewriteValue (operation = MirListAddReserved) stack right
@@ -2467,7 +2458,24 @@ module internal MirTransforms =
                                 MirCancellationSnapshot(AwaitCancellation, origins, List.map snd origins, [], [])
                             )
 
-                        let nextStack, terminator = rewriteTerminator stack block.Terminator
+                        let nextStack, terminator, rejectionStack =
+                            match block.Terminator with
+                            | Some(MirSmallListAdd(receiver, value, success, failure)) ->
+                                let prefix, receiver = rewriteValue false stack receiver
+                                let next, value = rewriteValue true prefix value
+                                next, Some(MirSmallListAdd(receiver, value, success, failure)), Some(failure, prefix)
+                            | Some(MirSmallListSet(receiver, index, value, success, failure)) ->
+                                let prefix, receiver = rewriteValue false stack receiver
+                                let prefix, index = rewriteValue false prefix index
+                                let next, value = rewriteValue true prefix value
+
+                                next,
+                                Some(MirSmallListSet(receiver, index, value, success, failure)),
+                                Some(failure, prefix)
+                            | _ ->
+                                let next, terminator = rewriteTerminator stack block.Terminator
+                                next, terminator, None
+
                         stack <- nextStack
 
                         if
@@ -2539,7 +2547,14 @@ module internal MirTransforms =
                             | Some(MirGoto target) -> [ target ]
                             | _ -> []
 
-                        successors |> List.iter (fun target -> merge target stack)
+                        successors
+                        |> List.iter (fun target ->
+                            let edgeStack =
+                                match rejectionStack with
+                                | Some(failure, prefix) when target = failure -> prefix
+                                | _ -> stack
+
+                            merge target edgeStack)
 
                 processSeed function'.Blocks.Head.Id
 

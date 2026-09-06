@@ -44,6 +44,9 @@ HIR preserves meaning needed downstream:
   initializer or argument may supply its exact sum type; match subjects and
   receivers cannot inherit an unrelated enclosing result type;
 - UseBinding and consuming finalization;
+- collection Set replacement/rejection with an independently owned returned value.
+  Rejected metadata must have exactly the authenticated value/error field pair;
+  malformed field counts fail verification before either field is inspected;
 - products, sums, native fixed-array construction/repeat/index/element places,
   patterns, typed Take product update with source retirement, unchanged-field
   transfer, replacement obligations and origins, If/Match, match-arm conditions,

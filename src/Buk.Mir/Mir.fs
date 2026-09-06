@@ -8614,11 +8614,8 @@ module internal MirCore =
                         evaluateValue (evaluateArguments stack [ count; allocator; discharge ]) initialize
                     | _ -> evaluateArguments stack arguments
                 | Some(MirListReserve(receiver, additional, _, _))
-                | Some(MirSystemListReserve(receiver, additional, _, _))
-                | Some(MirSmallListAdd(receiver, additional, _, _)) ->
+                | Some(MirSystemListReserve(receiver, additional, _, _)) ->
                     evaluateValue (evaluateValue stack receiver) additional
-                | Some(MirSmallListSet(receiver, index, value, _, _)) ->
-                    evaluateValue (evaluateValue (evaluateValue stack receiver) index) value
                 | Some(MirCheckedBinary(left, MirListAddReserved, right, _, _, _)) ->
                     evaluateArguments (evaluateValue stack left) [ right ]
                 | Some(MirCheckedBinary(left, _, right, _, _, _)) -> evaluateValue (evaluateValue stack left) right
@@ -8816,7 +8813,20 @@ module internal MirCore =
                             problem <- Some "MIR052 cleaned owner is used"
 
                         let before = stack
-                        stack <- evaluateTerminator stack block.Terminator
+
+                        let rejectionStack =
+                            match block.Terminator with
+                            | Some(MirSmallListAdd(receiver, value, _, failure)) ->
+                                let prefix = evaluateValue stack receiver
+                                stack <- evaluateArguments prefix [ value ]
+                                Some(failure, prefix)
+                            | Some(MirSmallListSet(receiver, index, value, _, failure)) ->
+                                let prefix = evaluateValue (evaluateValue stack receiver) index
+                                stack <- evaluateArguments prefix [ value ]
+                                Some(failure, prefix)
+                            | _ ->
+                                stack <- evaluateTerminator stack block.Terminator
+                                None
 
                         if
                             terminatorRetirements block.Terminator
@@ -8867,7 +8877,14 @@ module internal MirCore =
                                 []
                             | _ -> []
 
-                        successors |> List.iter (fun target -> merge target stack cleaned)
+                        successors
+                        |> List.iter (fun target ->
+                            let edgeStack =
+                                match rejectionStack with
+                                | Some(failure, prefix) when target = failure -> prefix
+                                | _ -> stack
+
+                            merge target edgeStack cleaned)
 
             if problem.IsNone then
                 incoming[function'.Blocks.Head.Id] <- [], Set.empty

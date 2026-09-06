@@ -8173,8 +8173,8 @@ module Hir =
                         | Some { Kind = HirList payloadType }
                         | Some { Kind = HirSmallList(payloadType, _, _) } ->
                             match value.Kind, Map.tryFind rejectedType typeDefinitions with
-                            | HirPass(0, Take, retires, _, passed), Some rejected ->
-                                let errorType = rejected.Fields[1].Type
+                            | HirPass(0, Take, retires, _, passed), Some { Fields = [ returned; error ] } ->
+                                let errorType = error.Type
 
                                 let validError =
                                     match Map.tryFind receiver.Type typeDefinitions with
@@ -8194,10 +8194,9 @@ module Hir =
                                     || (match passed.Kind with
                                         | HirLocal _ -> true
                                         | _ -> false))
-                                && rejected.Fields.Length = 2
-                                && rejected.Fields[0].FieldId = valueField
-                                && rejected.Fields[0].Type = payloadType
-                                && rejected.Fields[1].FieldId = errorField
+                                && returned.FieldId = valueField
+                                && returned.Type = payloadType
+                                && error.FieldId = errorField
                                 && validError
                             | _ -> false
                         | _ -> false)
@@ -8218,8 +8217,8 @@ module Hir =
                         | Some { Kind = HirSmallList(payloadType, _, _) }
                         | Some { Kind = HirOwnedArray payloadType } when expression.Type = payloadType ->
                             match value.Kind, Map.tryFind rejectedType typeDefinitions with
-                            | HirPass(0, Take, retires, _, passed), Some rejected ->
-                                let errorType = rejected.Fields[1].Type
+                            | HirPass(0, Take, retires, _, passed), Some { Fields = [ returned; error ] } ->
+                                let errorType = error.Type
 
                                 value.Type = payloadType
                                 && passed.Type = payloadType
@@ -8227,10 +8226,9 @@ module Hir =
                                     || (match passed.Kind with
                                         | HirLocal _ -> true
                                         | _ -> false))
-                                && rejected.Fields.Length = 2
-                                && rejected.Fields[0].FieldId = valueField
-                                && rejected.Fields[0].Type = payloadType
-                                && rejected.Fields[1].FieldId = errorField
+                                && returned.FieldId = valueField
+                                && returned.Type = payloadType
+                                && error.FieldId = errorField
                                 && Map.tryFind BoundsErrorType program.AuthenticatedTypes = Some errorType
                                 && (Map.tryFind errorType typeDefinitions
                                     |> Option.exists (fun definition ->

@@ -6523,7 +6523,7 @@ module Projection =
                                                                     copies.Head)
 
                                                         let typeApplications =
-                                                            typeApplications
+                                                            externalTypeApplications @ typeApplications
                                                             |> canonicalBy _.TypeKey "type applications"
 
                                                         let fixedArrays =
@@ -7332,8 +7332,15 @@ module Projection =
                                                                              conformance.TargetTypeKey
                                                                      )
                                                                      |> Option.isSome))
-                                                                && exportedKeys.Contains
-                                                                    conformance.InterfaceKey
+                                                                && (exportedKeys.Contains
+                                                                        conformance.InterfaceKey
+                                                                    || externalDeclarations
+                                                                       |> List.exists (fun declaration ->
+                                                                           declaration.DeclarationKey = conformance.InterfaceKey
+                                                                           && match declaration.Shape with
+                                                                              | InterfaceDeclaration _ ->
+                                                                                  true
+                                                                              | _ -> false))
                                                                 && not (
                                                                     generativeTypeDependents.Contains
                                                                         conformance.TargetTypeKey
@@ -7351,8 +7358,10 @@ module Projection =
 
                                                         let publicKeys =
                                                             publicConformances
-                                                            |> List.collect _.MemberBindings
-                                                            |> List.map snd
+                                                            |> List.collect (fun conformance ->
+                                                                conformance.InterfaceKey
+                                                                :: (conformance.MemberBindings
+                                                                    |> List.map snd))
                                                             |> Set.ofList
                                                             |> Set.union exportedKeys
 

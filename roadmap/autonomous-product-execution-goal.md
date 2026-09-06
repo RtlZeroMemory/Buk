@@ -1,25 +1,60 @@
 # Autonomous Buk product execution goal
 
-Saved for the owner to start. This document does not launch a task or schedule
-background work. Paste the goal block below into a separate Astra executor in
-this checkout. No fixed token/time budget is requested; continue while the
-platform permits and useful authorized work remains.
+Saved for the owner; this document does not launch a task or schedule background
+work. Use the bounded prompt below to resume the existing coder when the service
+permits continuation. The full-program prompt requires later explicit authorization.
+No fixed token/time budget is requested. A user instruction to finish one slice
+and stop overrides the multi-slice loop below.
 
-## Goal to start
+## Current bounded continuation — reviewed 2026-09-06
+
+The coder published CORE-EXPR/NEG/BOOL/CMP and entered CORE-RESOURCE-001. Its user
+then instructed it to finish, commit and push only the current slice and stop.
+That remains the continuation scope. This prompt is saved, not dispatched:
+
+```text
+/goal Finish only the existing CORE-RESOURCE-001 work in the owner's F:\Buk
+compiler repository, then stop after its reviewed commit and verified push.
+Preserve all current edits. Read live status, the roadmap's resource acceptance,
+and roadmap/coder-progress-review-2026-09-06.md. This is local compiler/standard
+library correctness work: SmallList and OwnedArray Set replacement/rejection,
+resource ownership, controlled cleanup, and consistency between binding and HIR.
+Run the named finite local test fixtures through tools/buk.ps1, compare their
+actual values and cleanup traces with the contracts, obtain three independent
+read-only reviews of the changed compiler paths, fix confirmed findings, run
+the selected semantic-panic-trap S3, and publish through the reviewed harness.
+Follow development/agent-workflow.md for reviewer requests and failure recovery.
+A failing or unexecuted test is not a pass; unavailable reviewers cannot clear
+the change. Keep platform safeguards and repository checks intact. Preserve and
+report any actual platform block through its supported recovery path. Do not
+start another feature, broaden into the remaining roadmap or relaunch tasks.
+```
+
+At continuation entry, the fixture failed HIR verification before the new Set
+traces executed. The bounded resource implementation now rejects the unsupported
+OwnedArray-valued control at source admission and propagates fixture allocation
+failure to a scalar boundary. The focused native fixture and five semantic cases
+have passing evidence; the selected S3 and reviewed publication remain the terminal
+gate. See the roadmap for exact scope and retained obligations. Source ergonomics
+review still applies; the comparison receipt does not certify this resource work.
+
+## Full-program goal for an explicitly authorized later run
 
 ```text
 /goal Implement the ratified Buk product improvement program in F:\Buk, in the
-current priority/dependency order in roadmap/roadmap.md. Start with CORE-EXPR-001
-unless its reviewed publication already exists. Work autonomously through
+current priority/dependency order in roadmap/roadmap.md. Start from the live
+active/next goal; preserve published work and current edits. Work through
 substantial coherent slices: implement, obtain at least three independent
-read-only adversarial subagent reviews, fix confirmed findings, targeted-rereview,
+read-only compiler correctness reviews, fix confirmed findings, targeted-rereview,
 reconcile truth, run the selected terminal S3, commit and push through the
 repository harness, verify publication, then immediately pick the next eligible
 slice. Follow roadmap/autonomous-product-execution-goal.md in full. The owner
 authorizes this repeated implementation/review/commit/push loop and routine
 in-scope engineering decisions; do not pause for routine continuation permission.
 Preserve the frozen design, existing user work and unfinished runtime obligations.
-Do not claim completion until the ratified objective and its evidence are met.
+Use concrete local paths, bounded tests and expected semantics in review requests;
+follow development/agent-workflow.md for platform/tool block classification.
+Honor later user stop limits. Do not claim completion without the required evidence.
 ```
 
 ## Mission and success
@@ -69,7 +104,10 @@ new agent orchestration framework. Start coding after bounded context selection.
    confirms remote publication; neither a local commit nor a printed intent to
    push counts as that confirmation.
 
-## First substantial slice: CORE-EXPR-001
+## Completed first-slice acceptance reference: CORE-EXPR-001
+
+The roadmap records this slice as published. Retain these acceptance examples
+for regressions; do not replay its implementation when resuming current work.
 
 Mission: preserve source-order values and controlled-exit/resource disposition
 in existing expression lowering; repair reservation overflow's Trap substitution.
@@ -137,7 +175,7 @@ entire subsystem because its file is large. The expected sequence is:
    Boolean short-circuit/dominance, nominal equality/order. Keep named/computed
    array extents for the one ordinary const evaluator.
 2. Close partial/resource construction and bounded layout/emission. Independently
-   bound hostile repeat/generic inputs before running them; a compiler hang or
+   bound oversized repeat/generic test inputs before running them; a compiler hang or
    allocation spike is not an acceptable “stress test.”
 3. Stabilize public contract/source identities, root-cause diagnostics and safe
    single-file repair transactions; expose real compiler/test facts through the
@@ -150,7 +188,7 @@ entire subsystem because its file is large. The expected sequence is:
 6. Implement source-free library artifact/trust/import as soon as its identity
    and budget dependencies hold. It may interleave with everyday Std or runtime
    work; do not wait for unrelated concurrency. Use the one resolver/writer,
-   persisted explicit trust, bounded hostile decoding and fresh-process native,
+   persisted explicit trust, bounded invalid-input decoding and fresh-process native,
    generic and borrowing consumers with producer source unavailable.
 7. Resume remaining Thread/synchronization and runtime obligations from the
    [concurrency inventory](advanced-concurrency-production-completion-plan.md).
@@ -184,14 +222,14 @@ participants, credentials, platform or authority must remain explicit nonclaims.
    relations/clones/erasure/allocator plumbing and resource ceremony.
 2. **Check while editing.** Use verified actual test filters through the harness.
    Reproduce the bug before its fix when possible; assert independent semantics,
-   hostile/negative neighbors and resource/failure behavior. Run affected checks;
+   invalid-input/verifier cases and resource/failure behavior. Run affected checks;
    do not repeatedly run cold broad towers. After two similar/migrating failures,
    stop guessing, trace typed stage facts, change hypothesis and resume focused.
-3. **Deep adversarial review.** Freeze production edits and give at least three
+3. **Deep independent correctness review.** Freeze production edits and give at least three
    distinct read-only subagents the exact changed paths, canonical owners,
-   acceptance and focused evidence. One attacks semantics/correctness/ownership;
-   one attacks architecture, projections, invalidation and backend contracts;
-   one attacks Buk-source ergonomics, public API and product assumptions. Add
+   acceptance and focused evidence. One checks semantics/correctness/ownership;
+   one checks architecture, projections, invalidation and backend contracts;
+   one checks Buk-source ergonomics, public API and product assumptions. Add
    harness/security/runtime lenses when triggered, within the same bounded team
    where practical. Reviewers construct counterexamples and inspect sibling
    callers; they do not merely summarize the diff, edit or run broad towers.
@@ -221,16 +259,17 @@ participants, credentials, platform or authority must remain explicit nonclaims.
    bounded harness reconciliation route before using it, preserving all work
    without destructive reset/force. Review/revalidate the reconciled candidate.
    If push fails after commit, preserve/retry the same commit and receipt.
-8. **Continue.** Verify publication, report the concrete outcome briefly and
-   immediately enter the next eligible slice. Do not mutate tracked handoff
+8. **Apply the current stop rule.** Verify publication and report the outcome.
+   If the user limited work to this slice, stop. Otherwise, when the multi-slice
+   loop remains authorized, enter the next eligible slice. Do not mutate tracked handoff
    notes after S3 and pretend the old receipt covers them; those notes belong
    before settlement or to the next candidate.
 
 ## Continuity and stopping
 
 Keep concise progress updates at meaningful findings and at least once a minute
-while actively working. Answer user steering briefly and continue the original
-objective unless the user cancels it. Avoid routine permission questions; when
+while actively working. Apply user steering, including a narrower scope or a
+stop-after-this-slice limit. Avoid routine permission questions; when
 one is required, explain the exact restriction and finish independent work first.
 
 Use the existing status, roadmap, commits and receipts as durable checkpoints.
@@ -242,8 +281,10 @@ Stop only when the objective is achieved, the user stops it, a platform limit
 ends execution, or no authorized eligible work remains without external change.
 If blocked, name the exact missing input/authority, attempted safe alternatives,
 last verified commit/receipt and next action. Platform exhaustion is not product
-completion. An unconfirmed push is not publication. Never mark the goal complete
-because one feature finished, a score was desired or a budget is ending.
+completion. An unconfirmed push is not publication. The explicitly bounded
+resource goal completes when that slice's acceptance and verified publication
+are met; then stop. For the full-program goal, one finished feature does not
+complete the program. A desired score or ending budget is never completion proof.
 
 The final handoff states published slices/commit IDs, actual tests/targets,
 review dispositions, unresolved blockers/nonclaims and the next eligible task.

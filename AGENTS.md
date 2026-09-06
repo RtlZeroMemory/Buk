@@ -63,9 +63,14 @@ remain incomplete. The restricted-if candidate retains its human evidence gate.
   add a free Collect alternate. Storage-only builders remain ordinary owners and
   use `Build` for ownership transfer rather than `use`/`Finish` ceremony.
 - Every settled change containing production Buk/Std/Runtime/dogfood source or
-  public Buk API work gets a read-only **Buk-source ergonomics** adversarial
+  public Buk API work gets an independent read-only **Buk-source ergonomics**
   review using the checklist in the code standard. Avoidable ceremony is a
   confirmed finding, not a stylistic preference.
+- Review requests identify local Buk paths, compiler behavior, finite test cases
+  and expected results. Reviewers still challenge assumptions and construct
+  counterexamples. Follow the workflow's block classification: a platform safety
+  flag is distinct from a compiler finding or shell permission denial, and
+  wording changes never authorize bypassing a safeguard.
 - `origin/main` is the bootstrap publication boundary. Broad work uses one
   writer and at least three independent read-only subagent reviewers, then
   exactly one S3 per settled slice. Use the harness identity/review/receipt and

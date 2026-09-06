@@ -43,6 +43,15 @@ and destructuring facts; opaque representations do not.
 Exported inherent functions project as ordinary members of their single owning
 type. No extension/reopening block identity is projected.
 
+An exported provider's conformance may refer to an imported public interface.
+Projection retains that interface's exact declaration identity with the conformance
+and its method bindings. Imported Discharge selection follows those bindings to the
+implementation; it does not require a reconstructed inherent-member owner or a
+local conformance ID. Referenced external type applications participate in the same
+canonical application pool and public reachability closure, including symbolic
+interface results such as `Option[Self.Item]`. Local generic provider selection
+retains ordinary inference.
+
 Native library emission consumes the function-symbol map produced by this same
 verified projection pass after canonical conformance and application keys are
 resolved. Advertised symbols and emitted symbols therefore share one identity

@@ -45,7 +45,7 @@ IR, query, diagnostic, test, roadmap, and example owner in the same change.
 Broad work uses one root writer plus read-only specialists. Specialists inspect
 distinct domains, compare contracts and review. Only root mutates the worktree.
 Each settled publication slice uses at least three distinct subagents. One
-attacks correctness, one architecture/phase boundaries, and one product/source
+checks correctness, one architecture/phase boundaries, and one product/source
 ergonomics; add the harness lens when tooling or workflow changes. Combine
 compatible lenses within those reviewers rather than spawning a standing team.
 They inspect code/contracts and propose independent counterexamples, not merely
@@ -63,7 +63,7 @@ local main
   -> implement
   -> focused S0/S1 checks as needed
   -> settle base + prospective content/tree identity
-  -> read-only adversarial review
+  -> independent read-only correctness review
   -> root fixes
   -> targeted rereview
   -> truth reconciliation
@@ -82,7 +82,7 @@ Review uses orthogonal language, ownership/storage, compiler, failure/async,
 Std usability, F# quality, workflow/deletion, and fresh-reader lenses.
 Additionally, any change containing production Buk source or a first-party Buk
 API requires one explicit **Buk-source ergonomics** lens against
-[Buk source code standards](buk-code-standards.md). The reviewer attacks legal
+[Buk source code standards](buk-code-standards.md). The reviewer identifies legal
 but ceremonial Buk: forwarding catches, Result-as-universal-failure, Operation
 as Future, unnecessary relation annotations/clones/erasure/allocator plumbing,
 misused `use`, detached concurrency, hidden allocation/dispatch, and advanced
@@ -107,7 +107,7 @@ Every replacement follows [greenfield law](greenfield-rules.md). Validation
 follows [policy](validation-policy.md). All implemented terminal profiles run
 Markdown reference integrity and stale-contract checks so canonical code-policy
 links are part of the S3 tracked identity; semantic ergonomics itself remains an
-adversarial-review responsibility rather than a brittle regex linter.
+independent-review responsibility rather than a brittle regex linter.
 
 After two similar or migrating failures, freeze edits, map facts across stages,
 run bounded read-only inspections, reconcile centrally, change hypothesis, and
@@ -180,3 +180,63 @@ the reconciled tree and validate it against the new base.
 If push fails after commit, retain that exact local commit and retry `publish`
 with its receipt; do not amend, recreate or force it. The harness verifies the
 remote tip before reporting publication. A transport failure is not success.
+
+## Scoped compiler review requests
+
+Describe what the reviewer must establish: source evaluation order, ownership
+disposition, diagnostic admission, phase consistency, source ergonomics or
+artifact identity. Name the actual paths, approved local fixtures, expected
+outcomes and execution limits. Supply the current diff and relevant owners,
+not the entire historical task transcript. This improves precision and keeps
+review scoped; it does not conceal the action or reduce review depth.
+
+Use a concrete request such as:
+
+```text
+Independently review CORE-RESOURCE-001 in the owner's F:\Buk checkout.
+Read the supplied Binding/HIR/MIR diff, native fixtures and ownership/collection
+contracts. Check that Set returns the replaced value on success and the incoming
+value on bounds rejection, with exactly one cleanup per owned resource on
+success, typed failure and controlled Panic. Inspect sibling paths and propose
+small local counterexamples. Return confirmed findings with file/line, expected
+versus actual behavior, and missing evidence. Read-only file/search commands
+are allowed. Do not edit, build, run tests or execute fixture programs; the root
+runs named local tests. Do not infer a pass from another reviewer's verdict.
+```
+
+Keep exact compiler/API/test names, including Unsafe, Panic, Trap, authority and
+existing test terminology when they matter. Do not rename technical concepts or
+omit relevant behavior to influence a safety decision. Finite invalid-input and
+verifier tests remain required. The older term "adversarial review" means this
+same independent, counterexample-based correctness review; it is not permission
+to act on unrelated systems. Network use remains limited to the actual approved
+package/documentation/publication operations of the slice; local test permission
+does not establish authority over other targets.
+
+## Classify a stalled action before recovery
+
+| Observed failure | Required response |
+| --- | --- |
+| Compiler diagnostic, failing test or harness identity/evidence check | Record the exact failure, fix the actual producer/consumer or fixture, and rerun only invalidated checks. Never mark a failed run as passed. |
+| Tool execution approval denial | Record the denied command and stated reason. Correct the action's real scope or safety problem; obtain required authorization through the supported mechanism if still necessary. Do not replay the same effect through another tool. |
+| Platform content/cybersecurity flag, including a task ending with no tool action | Preserve the exact notice, task/turn identity and available operation context. The trigger is unknown unless the platform identifies it. Clarify the legitimate task's actual scope; do not promise that particular wording will prevent a flag. Report suspected false positives through the supported feedback/support route. |
+| Ordinary transient tool/reviewer failure | Retry only where the error is transient and the action remains authorized. A policy flag is not a transport retry. Missing independent clearance still blocks publication. |
+
+Do not automatically rotate reviewers/tasks/models, obscure operations, remove
+checks or loosen permissions in response to a policy flag. An unavailable or
+flagged reviewer is not a clear review. If the service permits independent work,
+continue only unaffected authorized steps; the blocked action remains pending.
+If the platform prevents turns entirely, no goal text can guarantee recovery.
+After repeated policy flags, retain a concise checkpoint and use the documented
+feedback/access recovery path rather than an unattended retry loop.
+
+The [official Codex guidance](https://developers.openai.com/codex/cyber-safety/)
+acknowledges that unrelated activity can be flagged and directs suspected false
+positives to `/feedback` when available. Model access safeguards and tool
+execution approval are distinct; changing repository instructions cannot disable
+either. Do not infer that normal compiler work requires a specialist security
+model or a new access program from a generic notice alone.
+
+Latest user limits override the saved long-running loop. A request to finish the
+current slice and stop remains binding across retries and compaction. Record it
+in the continuation handoff and do not select another slice after publication.

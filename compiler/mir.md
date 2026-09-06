@@ -13,6 +13,12 @@ These are states of one schema. MIR has functions, locals, single-assignment
 temporaries, places, basic blocks, and one terminator per block. LLVM owns
 general SSA optimization.
 
+Collection Add/Set cleanup flow follows its two dispositions. After receiver/index
+evaluation, success consumes and disarms the incoming payload; rejection keeps
+the pre-payload cleanup stack until construction of the rejected value transfers
+the owner. Verification and cleanup elaboration use the same edge-specific rule,
+including residual nested payload expressions and zero-sized logical owners.
+
 Expression lowering preserves source-order evaluation and value snapshots
 across later operands that create checked/failure/Panic control flow. A delayed
 effectful value cannot be emitted after a subsequent operand merely because

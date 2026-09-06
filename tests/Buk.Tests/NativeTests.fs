@@ -6,6 +6,7 @@ open System.IO
 open System.IO.Compression
 open System.Text
 open Buk.Base
+open Buk.Codegen
 open Buk.Compiler
 open Buk.Project
 open Buk.Semantics
@@ -1905,6 +1906,181 @@ func Add(change SmallList[Resource, 3] items, i32 marker)
 }
 """
 
+        let resourceReplacementSources =
+            seq {
+                for owned, argumentKind in
+                    [ false, "fresh"
+                      false, "armed"
+                      false, "nested"
+                      true, "fresh"
+                      true, "armed"
+                      true, "nested" ] do
+                    for rejected in [ false; true ] do
+                        for terminal in [ "return 42;"; "fail Exit.Done;"; "panic;" ] do
+                            let family = if owned then "owned" else "small"
+                            let outcome = if rejected then "rejected" else "replaced"
+
+                            let exitName =
+                                if terminal = "panic;" then "panic"
+                                elif terminal.StartsWith("fail") then "failure"
+                                else "normal"
+
+                            let storage = if owned then ", in: Allocator storage" else ""
+                            let mainStorage = if owned then "in: Allocator storage" else ""
+
+                            let acquire =
+                                if owned then
+                                    "use items = OwnedArray[Resource].Create(1, Initialize);"
+                                else
+                                    "use items = SmallList[Resource, 1].Create(); use initial = Resource { Marker: 65 }; items.Add(take initial) catch { failure => Recover(take failure), };"
+
+                            let index = if rejected then 1 else 0
+                            let expectedStored = if rejected then 65 else 66
+
+                            let incoming =
+                                if argumentKind <> "fresh" then
+                                    "use incoming = Resource { Marker: 66 };"
+                                else
+                                    ""
+
+                            let argument =
+                                match argumentKind with
+                                | "armed" -> "take incoming"
+                                | "nested" -> "Mark(take incoming)"
+                                | _ -> "Resource { Marker: 66 }"
+
+                            let source =
+                                common
+                                    .Replace(
+                                        "{CapacityError, Option, Rejected}",
+                                        "{CapacityError, From, Option, Rejected}"
+                                    )
+                                    .Replace(
+                                        "import Std.Memory.{Discharge};",
+                                        "import Std.Memory.{BoundsError, Discharge};"
+                                    )
+                                + $"""
+union Exit {{ Done, Allocation(AllocError) }}
+conform Exit to From[AllocError]
+{{
+    func From(AllocError error): Exit {{ return Exit.Allocation(error); }}
+}}
+func Initialize(usize index): Resource {{ return Resource {{ Marker: 65 }}; }}
+func Mark(take Resource value): Resource {{ WriteMarker(77); return take value; }}
+func RecoverSet(take Rejected[Resource,BoundsError] failure): Resource {{ return take failure.Value; }}
+func FinishFailure(): i32 {{ WriteMarker(70); return 42; }}
+func Run(using ResourceDischarge policy{storage}): i32 fails Exit
+{{
+    use guard = Resource {{ Marker: 85 }};
+    defer {{ WriteMarker(68); }}
+    {acquire}
+    if items.Count() != 1 {{ panic; }}
+    {incoming}
+    use {outcome} = items.Set({index}, {argument}) catch {{ failure => RecoverSet(take failure), }};
+    let stored = match items.GetChecked(0) {{ .None => 0, .Some(value) => value.Marker, }};
+    if stored != {expectedStored} {{ panic; }}
+    {terminal}
+}}
+export func Main({mainStorage}): i32
+{{
+    let policy = ResourceDischarge.Policy;
+    return Run(policy: policy) catch {{ .Done => FinishFailure(), .Allocation(_) => 1, }};
+}}
+"""
+
+                            let name = $"set-{family}-{outcome}-{exitName}-{argumentKind}"
+
+                            let trace =
+                                (if argumentKind = "nested" then "M" else "")
+                                + (if rejected then "BADU" else "ABDU")
+                                + (if exitName = "failure" then "F" else "")
+
+                            yield name, source, ((if exitName = "panic" then 101 else 42), trace)
+
+                for full in [ false; true ] do
+                    let fill =
+                        if full then
+                            "items.Add(Resource { Marker: 65 }) catch { failure => Recover(take failure), };"
+                        else
+                            ""
+
+                    let source =
+                        common
+                        + $"""
+func Run(using ResourceDischarge policy): i32
+{{
+    use guard = Resource {{ Marker: 85 }};
+    defer {{ WriteMarker(68); }}
+    use items = SmallList[Resource, 1].Create();
+    {fill}
+    use incoming = Resource {{ Marker: 66 }};
+    items.Add(take incoming) catch {{ failure => Recover(take failure), }};
+    if items.Count() != 1 {{ panic; }}
+    return 42;
+}}
+export func Main(): i32 {{ let policy = ResourceDischarge.Policy; return Run(policy: policy); }}
+"""
+
+                    yield $"add-armed-full-{full}", source, (42, if full then "BADU" else "BDU")
+
+                let genericPolicy =
+                    common
+                        .Replace("enum ResourceDischarge { Policy }", "enum ResourceDischarge[T] { Policy }")
+                        .Replace("conform ResourceDischarge to", "conform[T] ResourceDischarge[T] to")
+                    + """
+func Run(using ResourceDischarge[i32] policy): i32
+{
+    use items = SmallList[Resource, 1].Create();
+    items.Add(Resource { Marker: 65 }) catch { failure => Recover(take failure), };
+    return 42;
+}
+export func Main(): i32 { let policy = ResourceDischarge[i32].Policy; return Run(policy: policy); }
+"""
+
+                yield "generic-policy", genericPolicy, (42, "A")
+
+                for owned in [ false; true ] do
+                    for count, index in [ 0, 0; 1, 0; 1, 1 ] do
+                        let acquire =
+                            if owned then
+                                $"use items = OwnedArray[Resource].Create({count}, Initialize);"
+                            else
+                                "use items = SmallList[Resource, 1].Create();"
+                                + (if count = 1 then
+                                       "items.Add(Resource { Marker: [] }) catch { failure => Recover(take failure), };"
+                                   else
+                                       "")
+
+                        let source =
+                            common
+                                .Replace(
+                                    "import Std.Memory.{Discharge};",
+                                    "import Std.Memory.{BoundsError, Discharge};"
+                                )
+                                .Replace("i32 Marker;", "[i32; 0] Marker;")
+                                .Replace("WriteMarker(self.Marker);", "WriteMarker(82);")
+                                .Replace("Resource { Marker: marker }", "Resource { Marker: [] }")
+                            + $"""
+func Initialize(usize index): Resource {{ return Resource {{ Marker: [] }}; }}
+func RecoverSet(take Rejected[Resource,BoundsError] failure): Resource {{ return take failure.Value; }}
+func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails AllocError
+{{
+    {acquire}
+    use incoming = Resource {{ Marker: [] }};
+    use returned = items.Set({index}, take incoming) catch {{ failure => RecoverSet(take failure), }};
+    if items.Count() != {count} {{ panic; }}
+    return 42;
+}}
+export func Main(in: Allocator storage): i32
+{{
+    let policy = ResourceDischarge.Policy;
+    return Run(policy: policy) catch {{ _ => 1, }};
+}}
+"""
+
+                        yield $"set-zero-sized-{owned}-{count}-{index}", source, (42, if count = 0 then "R" else "RR")
+            }
+
         let normalSource =
             """
 func Consume(change i32 count, take Resource value)
@@ -2417,6 +2593,11 @@ export func Main(): i32
             childProcess.ExitCode, output
 
         Assert.Equal((42, "BACFED"), run normal.ExecutablePath)
+
+        for name, source, expected in resourceReplacementSources do
+            let artifact = buildTool name source
+            Assert.Equal(expected, run artifact.ExecutablePath)
+
         Assert.Equal((42, "IKJ"), run forCleanup.ExecutablePath)
         Assert.Equal((42, "HG"), run failure.ExecutablePath)
         Assert.Equal((42, "BA"), run listReturn.ExecutablePath)
@@ -2457,6 +2638,142 @@ export func Main(): i32
         let ownedPanicCode, ownedPanicOutput = run ownedPanic.ExecutablePath
         Assert.NotEqual(0, ownedPanicCode)
         Assert.Equal("BA", ownedPanicOutput)
+
+        let model = Path.Combine(root, "Resource.Model")
+        Directory.CreateDirectory(Path.Combine(model, "src")) |> ignore
+        let modelSource = Path.Combine(model, "src", "model.buk")
+
+        File.WriteAllText(
+            modelSource,
+            common
+                .Replace("module Main;", "module Resource.Model;")
+                .Replace("@must_drop struct Resource", "@must_drop export struct Resource")
+                .Replace("@cleanup func Close", "@cleanup export func Close")
+                .Replace("enum ResourceDischarge", "export enum ResourceDischarge")
+                .Replace("func WriteMarker", "export func WriteMarker")
+                .Replace("func Recover(", "export func Recover(")
+        )
+
+        File.WriteAllText(
+            Path.Combine(model, "buk.toml"),
+            $"[package]\nname = \"resourcemodel\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = {{ path = \"../Std.Kernel\" }}\nmemory = {{ path = \"../Std.Memory\" }}\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Resource.Model\"]\n{nativeManifest}"
+        )
+
+        let sourceFreeSources =
+            resourceReplacementSources
+            |> Seq.filter (fun (name, _, _) -> name.EndsWith("-armed", StringComparison.Ordinal))
+            |> Seq.map (fun (name, source, expected) ->
+                name,
+                "module Main; import Std.Kernel.{CapacityError, From, Option, Rejected}; import Std.Memory.{BoundsError, Discharge}; import Resource.Model.{Resource, ResourceDischarge, WriteMarker, Recover};\n"
+                + source.Substring(source.IndexOf("union Exit", StringComparison.Ordinal)),
+                expected)
+            |> Seq.toList
+
+        let app = Path.Combine(root, "source-free-app")
+        Directory.CreateDirectory(Path.Combine(app, "src")) |> ignore
+        let appSource = Path.Combine(app, "src", "main.buk")
+        let _, firstSource, firstExpected = sourceFreeSources.Head
+        File.WriteAllText(appSource, firstSource)
+        let manifest = Path.Combine(app, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"resourceconsumer\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nkernel = { path = \"../Std.Kernel\" }\nmemory = { path = \"../Std.Memory\" }\nmodel = { path = \"../Resource.Model\" }\n"
+        )
+
+        Service.grantResolvedAuthority manifest [ "resourcemodel"; "Buk.Std.Kernel"; "Buk.Std.Memory" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "source-free-out")
+        let published = Service.build manifest output |> Helpers.get
+        Assert.Equal(firstExpected, run published.ExecutablePath)
+
+        for path in
+            [ modelSource
+              appSource
+              Path.Combine(root, "Std.Kernel", "src", "kernel.buk")
+              Path.Combine(root, "Std.Memory", "src", "memory.buk") ] do
+            Assert.StartsWith(Path.GetFullPath(root) + string Path.DirectorySeparatorChar, Path.GetFullPath path)
+            File.Delete path
+            Assert.False(File.Exists path)
+
+        let packages =
+            [ "Buk.Std.Kernel", [ "CapacityError"; "From"; "Option"; "Rejected" ]
+              "Buk.Std.Memory", [ "BoundsError"; "Discharge" ]
+              "resourcemodel", [ "Resource"; "ResourceDischarge"; "WriteMarker"; "Recover" ] ]
+            |> List.map (fun (package, names) ->
+                StableKey.create package |> Helpers.get, Path.Combine(output, package + ".bki"), names)
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        for source, code in
+            [ firstSource
+                  .Replace("using ResourceDischarge policy", "using bool policy")
+                  .Replace("let policy = ResourceDischarge.Policy", "let policy = true"),
+              "SEM227"
+              firstSource
+                  .Replace(
+                      "using ResourceDischarge policy",
+                      "using ResourceDischarge policy, using ResourceDischarge second"
+                  )
+                  .Replace("Run(policy: policy)", "Run(policy: policy, second: policy)"),
+              "SEM145" ] do
+            match
+                Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes source) packages
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = code)
+            | result -> failwithf "expected source-free discharge rejection %s, got %A" code result
+
+        let native: NativeLinkInput =
+            { Dependency = "system"
+              Id = "c"
+              Kind = SystemLibrary
+              Path = None
+              SdkName = Some(if OperatingSystem.IsWindows() then "ucrt.lib" else "c")
+              Identity = ContentHash.ofBytes (Encoding.UTF8.GetBytes nativeManifest) }
+
+        for name, source, expected in sourceFreeSources do
+            let compiled =
+                Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes source) packages
+                |> Helpers.get
+
+            let objectPath = Path.Combine(output, name + ".obj")
+            File.WriteAllBytes(objectPath, compiled.Artifact.ObjectBytes)
+            let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+            let executable = Path.Combine(output, name + ".exe")
+
+            let plan =
+                LinkPlan.createManyWithNative
+                    host
+                    (Helpers.nativeLinker ())
+                    (objectPath
+                     :: ([ "Buk.Std.Kernel"; "Buk.Std.Memory"; "resourcemodel" ]
+                         |> List.map (fun package -> Path.Combine(output, package + extension))))
+                    executable
+                    true
+                    [ native ]
+                    [ NativeInput native.Id ]
+                    { Payloads = [] }
+                |> Helpers.get
+                |> LinkPlan.verify
+                |> Helpers.get
+                |> LinkPlan.value
+
+            let start =
+                ProcessStartInfo(
+                    plan.LinkerPath,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                )
+
+            plan.Arguments |> List.iter start.ArgumentList.Add
+            use link = Process.Start start
+            link.WaitForExit()
+            Assert.True(link.ExitCode = 0, link.StandardOutput.ReadToEnd() + link.StandardError.ReadToEnd())
+            Assert.Equal(expected, run executable)
 
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     member _.``bounded and fixed owned collection identities are admitted``() =

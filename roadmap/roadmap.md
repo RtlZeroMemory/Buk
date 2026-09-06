@@ -46,8 +46,9 @@ parser budgets and conditional-await plan verification pass. This is not actual
 suspension evidence. Unary `!` was removed and first-party sources migrated;
 Linux source migration does not establish Linux execution.
 
-`CORE-CMP-001` is the settled candidate under `semantic-panic-trap`, pending
-independent final review and terminal publication. Authenticated nominal Eq/Ord
+`CORE-CMP-001` was published as `301d52054b9d79a13a299776bbfceb52e9dba7f5`
+under `semantic-panic-trap`, with three clear independent reviews, 883 passing
+Windows tests and the required HIR/MIR/LLVM/native smoke lanes. Authenticated nominal Eq/Ord
 use existing interface calls, with Look ownership, one evaluation per operand,
 typed-failure/Panic continuation and canonical Ordering tests. Std.Kernel supplies
 ordinary Eq/Ord conformances for the admitted i32/i64/u8/u16/u32/usize/bool subset.
@@ -67,16 +68,28 @@ process qualification. Derivation, new numeric widths, payload-case inference,
 resource-prefix closure, runtime obligations and the restricted-if human gate
 remain separate.
 
-After publication, `CORE-RESOURCE-001` is next under `semantic-panic-trap`:
-close one bounded partial/resource operation through the existing
-OwnershipObligations, MIR and backend owners. Its prerequisites are the published
-expression/control/operator slices. Start from current fail-closed construction
-prefix evidence and zero-capacity/rejected insertion neighbors; require exact
-success, typed-failure and Panic disposition traces, hostile IR checks and native
-source-free parity before admitting a new path. Preserve explicit Discharge policy,
-no hidden recursive resource destruction, and zero-sized logical places. Do not
-include the separate evaluator, broad layout-budget or runtime work merely because
-those obligations share collections.
+`CORE-RESOURCE-001` implements the bounded SmallList/OwnedArray resource Set
+replacement/rejection boundary; its publication profile is `semantic-panic-trap`.
+Set returns an independent owner. Collection success disarms the incoming cleanup;
+rejection retains it until the returned rejected value transfers that owner.
+Binding rejects OwnedArray-valued control without the required provenance, matching
+HIR. HIR checks exact two-field rejection metadata before inspecting either field.
+Projection retains an exported provider's conformance to an imported interface and
+its exact interface declaration; consumer selection uses the projected method binding.
+
+The Windows native fixture `owned collections discharge residual resource payloads`
+checks 36 Set combinations (two families, replacement/rejection, fresh/armed/nested
+incoming values, normal/typed-failure/Panic exits), two armed Add neighbors, a local
+generic policy, and six zero-sized resource cases. Twelve armed Set combinations
+also compile, link and execute from real bundles after producer and Std source
+deletion; invalid and ambiguous imported policies remain source diagnostics.
+Five semantic cases check OwnedArray admission and malformed rejection layouts.
+These are bounded same-process source-free results, not fresh-process artifact/trust
+qualification or Linux evidence. Explicit Discharge policy remains required.
+Raw partial-construction closure, zero-capacity SmallList admission, broad layout
+budgets, the separate evaluator, and runtime obligations remain unfinished. The
+owner's continuation stops after this slice's reviewed commit and verified push;
+it does not select or start the next slice.
 
 | Priority | Deliverable and meaningful boundary | Depends on / reason for this order | Existing plan work |
 | --- | --- | --- | --- |
