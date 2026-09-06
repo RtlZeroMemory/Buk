@@ -100,29 +100,18 @@ do not create a second minimality or AI-specific repair process.
 
 ## Review-language rule
 
-Execution and reviewer prompts use neutral technical language. Prefer:
-
-```text
-independent review
-deep review
-correctness review
-architecture review
-negative-path review
-robustness review
-failure-mode analysis
-malformed-input test
-mutation test
-```
-
-Avoid generic red-team phrasing such as `adversarial review`, `attack`, `exploit`
-or `hostile review`. It adds no engineering precision and may cause unrelated
-platform classification noise. Existing technical identifiers and concepts such
-as `Unsafe`, `Panic`, `Trap`, malformed projection input, forged MIR, or exact
-test names remain unchanged when they are the actual subject.
+Execution and reviewer prompts follow
+[Neutral Subagent Review Language Policy](review-language-policy.md). They name
+the concrete compiler invariant, changed paths, expected behavior, negative or
+malformed-input cases, ownership/resource transitions, architecture boundary,
+performance bound, and stop condition. This keeps reviewer tasks precise while
+avoiding generic security metaphors that add no value to ordinary compiler QA.
 
 The wording rule never weakens negative evidence. Reviewer requests still ask
 for failing neighbors, malformed inputs, ownership edge cases, sibling paths and
-phase-verifier mutations where relevant.
+phase-verifier mutations where relevant. Existing technical identifiers such as
+`Unsafe`, `Panic`, `Trap`, malformed projection input, forged MIR, or an exact
+test name remain unchanged when they are the actual subject.
 
 ## Sustained execution
 
