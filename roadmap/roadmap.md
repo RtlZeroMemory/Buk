@@ -135,14 +135,16 @@ implemented behavior, focused evidence and remaining acceptance; they are not
 three still-unpublished candidates. **CORE-BASELINE-001** was published as
 `b7a07098bcbceae9f5f24a96c64c455b7a9b3e0f` under `semantic-panic-trap`,
 with three clear independent reviews, 962 passing tests, zero skips,
-57 HIR / 89 MIR / 30 LLVM checks and native exit 42. **HARN-SYNC-001** is
-now entered under `foundation`; CORE-RESOURCE-002 acceptance follows it.
+57 HIR / 89 MIR / 30 LLVM checks and native exit 42. **HARN-SYNC-001** was
+published as `38fba5eece37882fc458754f4375e0582b1b0904`, with three clear
+independent reviews and foundation S3. **CORE-RESOURCE-002** acceptance is
+now entered under `semantic-panic-trap`; CORE-EXPLAIN-001 acceptance follows it.
 The const evaluator and runtime remain unfinished.
 
 | Priority | Lane and publishable boundaries | Prerequisites and acceptance owner |
 | --- | --- | --- |
 | 0 | **CORE-BASELINE-001:** completed baseline repair | Published `b7a07098` with independent review and `semantic-panic-trap` S3. Details below. |
-| 1 | **HARN-SYNC-001:** safe clean-checkout fast-forward | Current nonempty-candidate sync gap; one narrow change to existing harness and workflow, tested with local repository fixtures. May precede 0 only if synchronization actually prevents its start. |
+| 1 | **HARN-SYNC-001:** completed clean-checkout fast-forward | Published `38fba5ee` with local repository fixtures, independent review and foundation S3. |
 | 2 | Remaining **CORE-RESOURCE-002** and **CORE-EXPLAIN-001** acceptance, separately | Reuse delivered code; finish reachable resource/disposition and explanation/repair obligations in their inventories. Review inherited paths as well as fixes. Baseline success alone does not close either inventory. |
 | 3 | **CORE-CLOSURE-001** lane: contextual parameters/explicit-list semantics, principal capture authority, explicit Copy and normalization/explanations | Ratified closure freeze; ordinary native callbacks supply acceptance. Complete relevant resource and projected-callable contracts. Each bounded behavior crosses source, semantics, IR, native and source-free boundaries. |
 | 4 | Sequential product lane: path owner/view and short IO/direct output; Copy adapters/materialization; resource/lending materialization; Rift/Weave simplification | Product tasks 2.1–2.5. Path/IO slices may interleave with 2–3 when independently eligible. New higher-order composition requires closure acceptance; resource/lending requires its ownership matrix. |
@@ -210,6 +212,14 @@ filesystem save adapters and every future projection form are separate work.
 If recovery already meets an inventory's full criteria, record that evidence
 instead of manufacturing another implementation slice.
 
+The reentered CORE-RESOURCE-002 candidate repairs independently confirmed
+initializer-capture authentication and tuple storage reclamation omissions.
+Its focused 51-test construction/ownership/native run passes with zero skips
+(`.buk/test-results/ce45954a4c834e9cb039a43fc73309bd/`); three independent
+inherited-code reviews and targeted rereviews are clear. The inventory records
+exact source-free and zero-size limits. Terminal S3/publication remain pending;
+CORE-EXPLAIN-001 acceptance is the next scheduled slice.
+
 HARN-SYNC-001 uses `tools/harness-state.ps1`, `tools/buk.ps1` and the existing
 harness self-test/validation owners. Admit clean fast-forward synchronization
 without inventing a nonempty local candidate; retain exact local main,
@@ -225,8 +235,8 @@ clean transport or the existing foundation-reviewed candidate route. Identity
 and clean status are rechecked after fetch. Focused harness fixtures pass clean
 no-op/advancement, ignored-output preservation, dirty/staged/untracked admission,
 unfinished operations, branch/destination/ancestry rejection and existing
-reviewed collision/publication/retry behavior. The foundation S3 and publication
-remain pending; this harness slice supplies no compiler capability evidence.
+reviewed collision/publication/retry behavior. The subsequent foundation S3 and
+verified publication are recorded above; this supplies no compiler capability evidence.
 
 ### Principal closure lane
 

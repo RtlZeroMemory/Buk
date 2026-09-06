@@ -126,7 +126,10 @@ local/place ownership and cleanup flow owns subsequent exits.
 
 The existing storage-construction terminator carries an optional
 `MirInitializationPlan`. Its initializer identity and dedicated Panic successor
-are verified against the infallible Direct callback contract. It commits exactly
+are verified against the infallible Direct callback contract. Captures have
+contiguous positional indices, matching nested types and valid Change places;
+ordinary argument verification authenticates the signature prefix. Repeatable
+captures use Look/Change without retirement or cleanup transfer. It commits exactly
 one logical element after each successful callback and store, in ascending index
 order. On controlled Panic, the explicit Discharge/StorageReclaim policy disposes
 of precisely `[0, initializedCount)` in reverse and reclaims backing storage;

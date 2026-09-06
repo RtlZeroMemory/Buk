@@ -1,6 +1,45 @@
 # CORE-RESOURCE-002 acceptance inventory
 
-Current publication and reconciliation status: [delivery status](roadmap.md#delivery-status--2026-09-06). This inventory does not certify full acceptance.
+Current publication and reconciliation status: [delivery status](roadmap.md#delivery-status--2026-09-06).
+
+## Current acceptance candidate — 2026-09-06
+
+Reentered after baseline and clean-sync publication at `38fba5ee`. Three fresh
+independent read-only reviews inspected the inherited construction implementation
+and reachable axes below. They found initializer-capture authentication omissions
+and missing tuple-field storage reclamation. HIR/MIR now authenticate repeatable
+Look/Change captures, positional indices, nested types and mutable Change places;
+MIR uses ordinary argument verification and checks the initializer result type.
+The existing LLVM aggregate traversal now includes tuples. No second construction
+or destruction owner was added.
+
+The old MIR admitted four malformed capture/result mutations. The ordinary tuple
+scope-exit reproduction trapped instead of returning 42. Both defects are repaired.
+Focused acceptance passed 51 tests, zero failures/skips, with a clean Release build
+in `.buk/test-results/ce45954a4c834e9cb039a43fc73309bd/`. This includes independent
+HIR type/place/index/immutable/Take mutations, MIR capture/result and prior plan
+mutations, ordinary tuple reclamation, nominal/tuple storage payload success and
+partial Panic, and existing resource/disposition neighbors.
+
+The native construction matrix now includes observable byte-count rejection:
+initializer marker I never appears, no element is committed, outer cleanup Z runs
+once and handled failure returns 42. Nominal/tuple storage-only callbacks exercise
+reclamation with no semantic Discharge policy; exact 42/101 exits also require the
+startup allocation-balance check to pass. These five new cases join the existing
+six construction/rejection consumers after producer and Std source deletion.
+
+All confirmed findings received targeted rereview and are clear. Terminal
+`semantic-panic-trap` S3 and publication remain pending. This is same-process
+Windows evidence, not fresh-process artifact/trust or Linux qualification.
+The tuple construction fixture uses a transparent alias; inline tuple generic
+argument spelling remains outside its evidence. Its zero-size replay changes the
+outer Resource, not the storage-bearing payload. Original zero-sized element
+prefix cases remain unchanged; byte-count overflow requires nonzero element size.
+Raw aggregates still acquire no hidden recursive semantic destruction. Closure
+inference, runtime, source-free distribution and explanation acceptance remain
+separate obligations.
+
+## Historical delivery and evidence
 
 Maintainer publication exception (2026-09-06): correctness review was explicitly waived and commit/push authorized after reconciliation onto origin/main 30e60a8. This supersedes earlier publication holds below; it supplies no correctness clearance or S3 receipt. Implementation limits remain unchanged.
 

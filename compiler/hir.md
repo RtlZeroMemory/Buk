@@ -134,6 +134,11 @@ array literal count/type mismatch, unproved Copy repeat, direct element-hole
 Take, and incomplete resource-prefix disposition. Adversarial tests build illegal
 HIR.
 
+Repeatable OwnedArray initializer captures authenticate positional indices,
+matching wrapper/value types and mutable places for Change. Only Look/Change
+captures without retirement or cleanup transfer are admitted; the initializer
+has the exact payload result and infallible callback signature.
+
 Projection consumes only public semantic/HIR facts. MIR consumes only verified
 HIR. HIR has no optimization framework.
 

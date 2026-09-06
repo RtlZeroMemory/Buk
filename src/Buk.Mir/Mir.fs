@@ -15316,17 +15316,33 @@ module internal MirCore =
                                                 (modes = captureModes @ [ Take ] || modes = captureModes @ [ Look ])
                                                 && types = (captures |> List.map _.Type) @ [ builtins.USize ]
                                                 && result = payloadType
+                                                && initialize.Type = payloadType
                                                 && failure.IsNone)
 
-                                        let captures =
+                                        let verifiedCaptures =
                                             captures
-                                            |> List.map (fun capture ->
+                                            |> List.mapi (fun position capture ->
                                                 match capture.Kind with
-                                                | MirPass(_, _, false, None, nested) ->
-                                                    verify blockId assigned facts nested
+                                                | MirPass(index, (Look | Change), false, None, _) when index = position ->
+                                                    Ok()
                                                 | _ -> Error "MIR037 invalid OwnedArray.Create capture")
                                             |> List.tryFind Result.isError
                                             |> Option.defaultValue (Ok())
+                                            |> Result.bind (fun () ->
+                                                match Map.tryFind target signatures with
+                                                | Some(modes, types, _, _) when
+                                                    modes.Length = captures.Length + 1
+                                                    && types.Length = captures.Length + 1
+                                                    ->
+                                                    verifyInvokeArguments
+                                                        blockId
+                                                        assigned
+                                                        facts
+                                                        (List.replicate captures.Length Ordinary)
+                                                        (List.take captures.Length modes)
+                                                        (List.take captures.Length types)
+                                                        captures
+                                                | _ -> Error "MIR037 invalid OwnedArray.Create callback")
 
                                         let verified =
                                             verifyInvokeArguments
@@ -15339,7 +15355,7 @@ module internal MirCore =
                                                 [ count; allocator; discharge ]
                                             |> Result.bind (fun () ->
                                                 if callback then
-                                                    captures
+                                                    verifiedCaptures
                                                 else
                                                     Error "MIR037 invalid OwnedArray.Create callback")
 

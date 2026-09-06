@@ -482,13 +482,17 @@ type ResourceConstructionTests() =
     [<InlineData("target")>]
     [<InlineData("panic")>]
     [<InlineData("alias")>]
+    [<InlineData("capture-type")>]
+    [<InlineData("capture-index")>]
+    [<InlineData("capture-place")>]
+    [<InlineData("result-type")>]
     member _.``MIR rejects forged initialized prefix plans``(mutation: string) =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
 
         let generic =
             Helpers.parse
-                "module Main; func Initialize(usize index): i32 { panic; } func Run(in: Allocator storage): i32 fails AllocError { let items = OwnedArray[i32].Create(3, Initialize); return 42; } export func Main(): i32 { return 42; }"
+                "module Main; func Initialize(change i32 counter, usize index): i32 { counter = 1; panic; } func Run(in: Allocator storage): i32 fails AllocError { var counter = 0; let items = OwnedArray[i32].Create(3, [change counter] |index| Initialize(change counter, index)); return 42; } export func Main(): i32 { return 42; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -497,6 +501,7 @@ type ResourceConstructionTests() =
             |> Helpers.get
             |> Pipeline.lower builtins
 
+        Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get |> ignore
         let mutable changed = false
 
         let forge (body: UncheckedMir) =
@@ -515,6 +520,63 @@ type ResourceConstructionTests() =
                                                 | MirBoxCreate(payload, owner, arguments, success, failure, Some plan) ->
                                                     changed <- true
 
+                                                    let arguments =
+                                                        arguments
+                                                        |> List.map (fun argument ->
+                                                            match argument.Kind with
+                                                            | MirCall(target, captures) ->
+                                                                { argument with
+                                                                    Type =
+                                                                        if mutation = "result-type" then
+                                                                            builtins.Bool
+                                                                        else
+                                                                            argument.Type
+                                                                    Kind =
+                                                                        MirCall(
+                                                                            target,
+                                                                            captures
+                                                                            |> List.map (fun capture ->
+                                                                                match capture.Kind with
+                                                                                | MirPass(index,
+                                                                                          mode,
+                                                                                          retires,
+                                                                                          cleanup,
+                                                                                          nested) ->
+                                                                                    let nested =
+                                                                                        if
+                                                                                            mutation = "capture-type"
+                                                                                        then
+                                                                                            { Kind =
+                                                                                                MirBooleanConstant
+                                                                                                    true
+                                                                                              Type = builtins.Bool }
+                                                                                        elif
+                                                                                            mutation = "capture-place"
+                                                                                        then
+                                                                                            { Kind =
+                                                                                                MirInt32Constant 0
+                                                                                              Type = builtins.I32 }
+                                                                                        else
+                                                                                            nested
+
+                                                                                    { capture with
+                                                                                        Kind =
+                                                                                            MirPass(
+                                                                                                (if
+                                                                                                     mutation = "capture-index"
+                                                                                                 then
+                                                                                                     index + 1
+                                                                                                 else
+                                                                                                     index),
+                                                                                                mode,
+                                                                                                retires,
+                                                                                                cleanup,
+                                                                                                nested
+                                                                                            ) }
+                                                                                | _ -> capture)
+                                                                        ) }
+                                                            | _ -> argument)
+
                                                     let plan =
                                                         match mutation with
                                                         | "missing" -> None
@@ -523,7 +585,8 @@ type ResourceConstructionTests() =
                                                                 { plan with
                                                                     Initializer = function'.FunctionId }
                                                         | "panic" -> Some { plan with Panic = None }
-                                                        | _ -> Some { plan with Panic = Some success }
+                                                        | "alias" -> Some { plan with Panic = Some success }
+                                                        | _ -> Some plan
 
                                                     MirBoxCreate(payload, owner, arguments, success, failure, plan)
                                                 | other -> other) }) }) }
@@ -531,6 +594,104 @@ type ResourceConstructionTests() =
         let result = Pipeline.tryAdmitSemanticGenericUnchecked forge generic
         Assert.True(changed)
         Assert.True(Result.isError result)
+
+    [<Theory; Trait("Category", "HIR")>]
+    [<InlineData("type")>]
+    [<InlineData("place")>]
+    [<InlineData("index")>]
+    [<InlineData("immutable")>]
+    [<InlineData("take")>]
+    member _.``HIR authenticates repeatable initializer captures``(mutation: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; func RepeatTaken(take i32 captured, usize index): i32 { return captured; } func Initialize(change i32 counter, usize index): i32 { counter = 1; return 42; } func Run(in: Allocator storage): i32 fails AllocError { var counter = 0; let items = OwnedArray[i32].Create(3, [change counter] |index| Initialize(change counter, index)); return 42; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let mutable changed = false
+
+        let takenTarget =
+            hir.Bodies |> List.find (fun body -> body.Name = "RepeatTaken") |> _.FunctionId
+
+        let capture (expression: HirExpression) =
+            match expression.Kind with
+            | HirPass(index, mode, retires, cleanup, nested) ->
+                changed <- true
+
+                let value =
+                    match mutation with
+                    | "type" ->
+                        { nested with
+                            Kind = HirBooleanConstant true
+                            Type = builtins.Bool }
+                    | "place" ->
+                        { nested with
+                            Kind = HirInt32Constant 0 }
+                    | _ -> nested
+
+                { expression with
+                    Kind =
+                        HirPass(
+                            (if mutation = "index" then index + 1 else index),
+                            (if mutation = "take" then Take else mode),
+                            retires,
+                            cleanup,
+                            value
+                        ) }
+            | _ -> expression
+
+        let rec rewrite statement =
+            match statement with
+            | HirBlock(statements, origin) -> HirBlock(List.map rewrite statements, origin)
+            | HirLocalDeclaration(local,
+                                  mutable',
+                                  ({ Kind = HirBoxCreate(payload, failure, arguments) } as expression),
+                                  origin) ->
+                let arguments =
+                    arguments
+                    |> List.map (fun argument ->
+                        match argument.Kind with
+                        | HirCall(target, effect, conversion, captures) ->
+                            { argument with
+                                Kind =
+                                    HirCall(
+                                        (if mutation = "take" then takenTarget else target),
+                                        effect,
+                                        conversion,
+                                        List.map capture captures
+                                    ) }
+                        | _ -> argument)
+
+                HirLocalDeclaration(
+                    local,
+                    mutable',
+                    { expression with
+                        Kind = HirBoxCreate(payload, failure, arguments) },
+                    origin
+                )
+            | HirLocalDeclaration(local, true, value, origin) when mutation = "immutable" ->
+                HirLocalDeclaration(local, false, value, origin)
+            | _ -> statement
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements = List.map rewrite body.Statements }) }
+
+        Assert.True(changed)
+
+        match Hir.verify builtins forged with
+        | Error message -> Assert.Contains("HIR041", message)
+        | Ok _ -> failwith "invalid initializer capture passed HIR"
 
     [<Theory; Trait("Category", "Native")>]
     [<InlineData(false)>]

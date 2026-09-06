@@ -2604,7 +2604,27 @@ export func Main(in: Allocator storage): i32
 
                   yield $"owned-prefix-{count}-{prefix}", source, expected ]
 
-            @ [ "small-zero-capacity",
+            @ [ "owned-allocation-rejection",
+                """
+func Initialize(usize index): Resource
+{
+    WriteMarker(73);
+    return Resource { Marker: 65 };
+}
+func Run(using ResourceDischarge policy, in: Allocator storage): i32 fails AllocError
+{
+    use outer = Resource { Marker: 90 };
+    use items = OwnedArray[Resource].Create(18446744073709551615, Initialize);
+    return 0;
+}
+export func Main(in: Allocator storage): i32
+{
+    let policy = ResourceDischarge.Policy;
+    return Run(policy: policy) catch { _ => 42, };
+}
+""",
+                (42, "Z")
+                "small-zero-capacity",
                 """
 func Run(using ResourceDischarge policy): i32
 {
@@ -2620,6 +2640,54 @@ export func Main(): i32
 }
 """,
                 (42, "AZ") ]
+
+        let constructionSources =
+            constructionSources
+            @ [ for tuple in [ false; true ] do
+                    for panics in [ false; true ] do
+                        let payload = "Stored"
+
+                        let declaration =
+                            if tuple then
+                                "type Stored = (List[i32], i32);"
+                            else
+                                "struct Stored { List[i32] Items; }"
+
+                        let value =
+                            if tuple then
+                                "(take inner, 0)"
+                            else
+                                "Stored { Items: take inner }"
+
+                        let terminal = if panics then "if index == 1 { panic; }" else ""
+
+                        let source =
+                            $"""
+{declaration}
+func AbortPayload(): {payload} {{ panic; }}
+func Make(in: Allocator storage): {payload} fails AllocError
+{{
+    let inner = List[i32].Create(1);
+    return {value};
+}}
+func Initialize(usize index, in: Allocator storage): {payload}
+{{
+    {terminal}
+    return Make() catch {{ _ => AbortPayload(), }};
+}}
+func Run(in: Allocator storage): i32 fails AllocError
+{{
+    use outer = Resource {{ Marker: 90 }};
+    let items = OwnedArray[{payload}].Create(2, [storage] |index| Initialize(index, in: storage));
+    return 42;
+}}
+export func Main(in: Allocator storage): i32
+{{
+    return Run() catch {{ _ => 0, }};
+}}
+"""
+
+                        yield $"owned-storage-{tuple}-{panics}", source, ((if panics then 101 else 42), "Z") ]
 
         for name, body in [ "empty", ""; "break", "break;"; "continue", "continue;" ] do
             let leakingSource =
@@ -2674,6 +2742,10 @@ export func Main(): i32
             let artifact = buildTool name (common + source)
             Assert.Equal(expected, run artifact.ExecutablePath)
 
+        // Byte-count overflow requires a nonzero-sized payload.
+        for name, source, expected in
+            constructionSources
+            |> List.filter (fun (name, _, _) -> name <> "owned-allocation-rejection") do
             let zeroSized =
                 (common + source)
                     .Replace("i32 Marker;", "[i32; 0] Marker;")
@@ -3063,6 +3135,18 @@ export func Main(in: Allocator storage): i32
 
             Assert.Contains(marker, artifact.LlvmText)
             Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``tuple storage fields reclaim on ordinary scope exit``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; func Run(in: Allocator storage): i32 fails AllocError { let inner = List[i32].Create(1); let pair: (List[i32], i32) = (take inner, 0); return 42; } export func Main(in: Allocator storage): i32 { return Run() catch { _ => 0, }; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     member _.``bounded and fixed owned collections expose checked mutable views``() =

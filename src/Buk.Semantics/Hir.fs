@@ -8160,10 +8160,16 @@ module Hir =
 
                                 let captured =
                                     captures
-                                    |> List.choose (fun capture ->
+                                    |> List.mapi (fun position capture ->
                                         match capture.Kind with
-                                        | HirPass(_, _, false, None, value) -> Some value
+                                        | HirPass(index, (Look | Change as mode), false, None, value) when
+                                            index = position
+                                            && capture.Type = value.Type
+                                            && (mode <> Change || mutablePlace value)
+                                            ->
+                                            Some value
                                         | _ -> None)
+                                    |> List.choose id
 
                                 if
                                     count.Type = builtins.USize
