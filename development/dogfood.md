@@ -38,7 +38,7 @@ product APIs. It must not begin through compiler-source adoption or private
 compiler hooks.
 
 The first bounded Rift slice should naturally pressure filesystem traversal,
-CLI/config parsing, bytes/text and hostile paths, collections, deterministic
+CLI/config parsing, bytes/text and difficult paths, collections, deterministic
 ordering and diff algorithms, formatting, serialization/JSON, explicit storage,
 resource handling, and black-box executable behavior. Do not force unrelated
 features into Rift merely to exercise them. Its stable process contract is `0`
@@ -56,7 +56,8 @@ Rift's settled source is also reviewed for negative usability signals:
 forwarding-catch noise, per-function error wrappers, explicit relation syntax in
 ordinary code, cloning/materialization only to satisfy borrowing, Operation used
 as a default async wrapper, allocator plumbing after storage capture,
-unnecessary erasure/boxing, or `use` ceremony for storage-only values. Such
+unnecessary erasure/boxing, `use` ceremony for storage-only values, or repeated
+closure capture/parameter authority that the compiler can infer uniquely. Such
 patterns repair canonical language/Std owners before they become examples users
 copy.
 
@@ -65,11 +66,54 @@ parallelism, or native integration only where they improve the real tool. Such
 additions pressure the same public owners and are not prerequisites for the
 Phase 5 Rift gate.
 
+### Beacon concurrency ergonomics gate
+
+Beacon is the primary application-level proof for structured-concurrency source
+quality. Its normal partitioned-concurrency code must use principal closure
+authority inference from
+[`principal-closure-authority-inference-freeze.md`](../roadmap/principal-closure-authority-inference-freeze.md).
+
+Canonical Beacon/Thread/Runtime source should look like:
+
+```buk
+let (left, right) = entries.SplitMut(mid);
+
+Thread.Scope(
+    capacity: 2,
+    |scope|
+    {
+        scope.Spawn(|| Process(change left));
+        scope.Spawn(|| Process(change right));
+    },
+    in: arena,
+);
+```
+
+not a transcription-heavy form that repeats `change` in outer capture lists,
+closure parameters and child capture lists.
+
+Dogfood must still prove the exact normalized semantics: both halves are Change
+captures, the scope parameter is Change from its expected callback contract, and
+Disjoint/backing/crossing proof remains mandatory. Less source ceremony is not
+permission to weaken the relation solver.
+
+An explicit capture list is acceptable only when Beacon intentionally selects a
+real semantic choice such as early Take ownership, a Copy snapshot, or a pinned
+capture set. If Beacon needs repeated capture modifiers solely to satisfy the
+current compiler, record that as a language/compiler ergonomics defect and fix
+the canonical owner before treating the source as settled dogfood.
+
+As a readability pressure test, compare representative scoped-concurrency
+snippets with idiomatic Rust `std::thread::scope`/equivalent structured code.
+Buk intentionally keeps visible `change`/`take` at real authority-use sites; it
+should not be noisier because the same authority is redundantly restated in
+closure scaffolding.
+
 **Bombaster is the later systems stress dogfood, not the first dogfood and not
 an alpha blocker.** It begins only after the relevant async, C/FFI, concurrency,
 allocation/storage, SIMD/performance, and platform capabilities are mature
 enough to exercise honestly. Rift asks whether ordinary native Buk is pleasant
-and reliable; Bombaster later attacks Buk as a high-performance systems
+and reliable; Bombaster later pressures Buk as a high-performance systems
 platform.
 
 Evidence includes clean declared-input build, black-box tests, invalid-input
