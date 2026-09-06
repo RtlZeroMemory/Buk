@@ -85,6 +85,51 @@ cosmetic differentiation. Language breadth reuses the one parser, semantic
 context, typed evaluator, relation solver, HIR, MIR, query engine, projection
 model, and LLVM backend.
 
+## Semantic complexity budget
+
+Every proposal also pays a semantic-complexity budget. The budget is not a
+numeric score; it is an admission test against the total reasoning burden of the
+language. A proposal is accepted only when at least one of these is true:
+
+1. it exposes a capability that existing Buk cannot express with equal safety,
+   clarity and composition; or
+2. measured real-source evidence shows that it removes enough recurring
+   ceremony or ambiguity to reduce total human/agent reasoning burden.
+
+The proposal must then prove all of the following:
+
+- **No parallel universe.** Reuse the existing ownership, failure, Iterator,
+  execution, relation, evaluator, query, projection and backend owners rather
+  than creating a second protocol or analysis for a nearby problem.
+- **Normal-source containment.** Power-road machinery does not become required
+  ceremony for ordinary code. If a capability is rare, its syntax and explicit
+  contracts remain at the boundary where that capability is selected.
+- **Canonicality.** The new road replaces an inferior road or has a distinct
+  semantic job. Two interchangeable spellings do not remain as permanent style
+  choices.
+- **Explainability.** The compiler service can report the selected semantics,
+  introducing cause and minimum repair without requiring users or coding agents
+  to reconstruct compiler-internal proof state.
+- **Projection continuity.** Source-free consumers receive the same normalized
+  public truth; shorthand spelling never becomes a weaker `.bki` contract.
+- **Composition evidence.** An advanced feature is not complete after an
+  isolated happy path. Its acceptance pressure-tests every already-admitted
+  ownership, failure, storage, borrowing, execution, resource, projection and
+  source-free interaction that the feature can materially trigger.
+- **Deletion accounting.** State what parser/semantic/tooling surface disappears
+  if the proposal replaces an older road. A proposal that only adds permanent
+  surface carries a higher burden of proof.
+
+This budget is deliberately hostile to feature accumulation. Buk already has
+sufficient general semantic power; future evolution should normally simplify,
+compose, or expose existing power before inventing another mechanism.
+
+The restricted Boolean `if` expression remains governed by its existing human
+readability experiment. Agent preference, implementation convenience, or
+subagent votes do not satisfy that evidence gate. If admitted, it is the one
+Boolean value-selection form and does not introduce general block-tail values,
+ternary syntax, `if let`, or another control family.
+
 Metaprogramming follows the same law: public reflection exposes stable language
 semantics, not compiler AST/HIR/MIR/solver/backend structure. `const`, `@derive`,
 `meta func`, `quote`, provider `expr`, and explicit `expand` are the frozen
