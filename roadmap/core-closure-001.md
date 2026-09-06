@@ -278,7 +278,7 @@ replacement S3 passed 1086 tests, zero skips, 71 HIR / 93 MIR / 30 LLVM checks
 and native exit 42. The matching receipt published
 `5507937f0c8e6ed2e7a4e7d4d5034408a2c37b65`.
 
-## Retained Thread Copy snapshots — current candidate
+## Retained Thread Copy snapshots — published 1174497
 
 Explicit `[copy seed]` can cross Thread.Spawn when the captured value independently
 proves Copy and Send. It normalizes to Take without retirement or cleanup transfer;
@@ -331,7 +331,38 @@ The assertion now distinguishes them. Temporary debug output is removed.
 Broader affected validation passed 223 tests, zero skips, clean Release in
 `.buk/test-results/d043923fb3e74f4d8938e2ba8be5b24a`, including both corrected
 cleanup-removal assertions and the callable/concurrency/parser neighbors. Final
-independent review and terminal S3 remain required. This is bounded Thread.Spawn
+independent reviews and targeted rereviews cleared the settled identity. Terminal S3 passed 1109 tests, zero skips, 71 HIR / 95 MIR / 30 LLVM checks and native exit 42. The matching receipt published `1174497060108f81034402d0af09ee9331920cbc`. This is bounded Thread.Spawn
 Windows acceptance; general retained/foreign
 callbacks, source-free retained generic capsules, the remaining closure explanation
 matrix, runtime/Once, fresh-process distribution and Linux remain unfinished.
+
+## Inferred disjoint scoped-child writes — current candidate
+
+The existing scoped-child route now has a complete Windows source/native fixture
+for two disjoint writes through inferred captures and contextual scope authority.
+The pinned comparison uses the same operations. Both children must start; checked
+writes must leave 20 and 22 in their respective original fixed-array elements,
+observed only after Thread.Scope returns. Returned Work on start rejection cannot
+satisfy the started-count check. The source imports canonical Option through the
+test package's explicit Std.Kernel dependency.
+
+The same fixture rejects two children capturing the same half and parent mutation
+after a child starts, in both inferred and pinned forms, specifically with MIR061.
+Older parent-mutation and overlapping-child assertions also require MIR061 rather
+than accepting any MIR failure. This reuses the existing binding, relation, MIR
+and native owners; no compiler contract or phase check changed.
+
+Initial fixture failures remain recorded: missing Option in
+`.buk/test-results/a80e68ca87f249538ab85070cc5fa089`, then undeclared direct Kernel
+import in `.buk/test-results/e403715f3484486faccef20f4d13b626`.
+The corrected pair passed 2/2 in `101c2fd14dd843a692598d7c13d2c195`; the same-half
+extension passed 4/4 in `4db81ee4440242b1982d820cd3c1200c`; six variants plus two
+older neighbors passed 8/8 in `faef478edc224156a316d84b1a6e3689`. Independent review
+then strengthened each element's expected value and removed the older parent
+fixture's alternative crossing diagnostic; final affected validation and S3 follow.
+
+This is bounded acceptance through the named WriteHalves orchestration helper.
+It does not establish the freeze's multistatement closure spelling, general
+owner move/drop/reset/rewind rejection, source-free scoped generic parity, or
+full closure acceptance. Those, the remaining explanation cases, runtime/Once,
+fresh-process distribution and Linux obligations remain open.

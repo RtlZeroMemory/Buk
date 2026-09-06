@@ -164,8 +164,11 @@ recursion and request accounting remain incomplete. Generic scoped callback
 composition and principal contextual generic typing were published as
 `5507937f0c8e6ed2e7a4e7d4d5034408a2c37b65` with three independent reviews,
 1086 tests, zero skips, 71 HIR / 93 MIR / 30 LLVM checks and native exit 42.
-CORE-CLOSURE-001 now addresses explicit Copy snapshots at retained Thread.Spawn,
-including the reached parser-progress and lowered-cleanup disposition defects.
+Retained Thread.Spawn Copy snapshots and the reached parser-progress and lowered-cleanup
+disposition repairs were published as `1174497060108f81034402d0af09ee9331920cbc` with
+three independent reviews, 1109 tests, zero skips, 71 HIR / 95 MIR / 30 LLVM checks
+and native exit 42. CORE-CLOSURE-001 now strengthens inferred disjoint scoped-child
+write acceptance and specific conflict rejection through the existing native route.
 The remaining explanation cases and full closure freeze matrix stay open.
 The const evaluator and runtime remain unfinished.
 
