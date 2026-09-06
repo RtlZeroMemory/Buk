@@ -5,23 +5,28 @@ algebraic control, explicit ownership/storage/cost, colorless execution,
 projection-first contracts, and LLVM code generation.
 
 This repository contains the normative design, F# compiler, Std/runtime, native
-tests, dogfood and tooling. The implementation is in Phase 8;
-[project state](status/project-state.json) and capability ledgers distinguish
-implemented/validated surfaces from accepted future work. Design completeness
-does not claim implementation or validation. The admitted design is frozen;
-bounded lexical scratch is frozen as `scratch CAP { ... }` and native fixed
-arrays are frozen as `[T; N]`. Deferred advanced capabilities remain accepted
-and architecture-reserved.
+tests, dogfood and tooling. Historical implementation is in Phase 8, but phase
+numbers are not completion percentages: the
+[strategic finishing map](roadmap/strategic-finishing-map.md) reconciles actual
+compiler/Std/runtime code maturity with the final frozen product vision.
+[Project state](status/project-state.json) and capability ledgers remain the
+canonical evidence truth and distinguish implemented/validated bounded surfaces
+from accepted future work. Design completeness does not claim implementation or
+validation. The admitted design is frozen; bounded lexical scratch is frozen as
+`scratch CAP { ... }` and native fixed arrays are frozen as `[T; N]`. Deferred
+advanced capabilities remain accepted and architecture-reserved.
 
 The Phase 5R [normal-source target](language/source-ergonomics.md) is validated;
 [AI.md](AI.md) gives coding-agent guidance. The ratified
 [product improvement plan](roadmap/buk-long-term-design-improvements-plan.md)
 targets native tools and data processing with minimum total reasoning burden.
-The [roadmap](roadmap/roadmap.md) owns implementation order, beginning with
-expression evaluation/controlled-exit correctness before further runtime breadth.
-The [autonomous executor goal](roadmap/autonomous-product-execution-goal.md) is
-saved for the owner to start; it implements, reviews, validates and publishes
-one coherent slice at a time.
+The [roadmap](roadmap/roadmap.md) owns precise vertical implementation order; the
+[strategic finishing map](roadmap/strategic-finishing-map.md) groups that order
+into compiler-product, ordinary-Buk, runtime/concurrency and advanced-power eras
+and prevents deep semantic milestones from being mistaken for broad product
+completion. The [autonomous executor goal](roadmap/autonomous-product-execution-goal.md)
+implements, reviews, validates and publishes one coherent slice at a time; the
+strategic map does not authorize work beyond an explicit owner-issued goal.
 
 ## Core promises
 
@@ -106,6 +111,7 @@ one coherent slice at a time.
 [Dogfood](development/dogfood.md)
 
 [Roadmap](roadmap/roadmap.md) ·
+[Strategic finishing map](roadmap/strategic-finishing-map.md) ·
 [Ergonomics reconciliation](roadmap/ergonomics-reconciliation.md) ·
 [Project state](status/project-state.json) ·
 [Design freeze](roadmap/design-freeze.md) ·
@@ -116,5 +122,6 @@ one coherent slice at a time.
 
 Start with the constitution, syntax/types/arrays, Normal-Source Ergonomics,
 failure/ownership/borrowing/memory/async, then compiler architecture/query/HIR/
-MIR, Std charter, development law, and the roadmap. Normative detail belongs to
-its linked owner.
+MIR, Std charter, development law, the strategic finishing map and the roadmap.
+Normative detail belongs to its linked owner; the finishing map is planning, not
+normative semantic truth.
