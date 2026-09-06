@@ -15,18 +15,23 @@ Scope captures `Discharge[Thread.ScopeBody[E]]` before reserving outcome
 storage. Pre-callback allocation failure uses it; invocation commits the
 callable owner. Obligation-free environments receive the synthesized no-op.
 
+Normal Buk infers closure capture/parameter authority from the body and expected
+callback contract. `change`/`take` remain visible at the real mutation/transfer
+use site; Thread examples do not repeat them in closure scaffolding when there is
+one principal result:
+
 ```buk
 let (left, right) = values.SplitMut(mid);
 
 let outcome = Thread.Scope(
     capacity: 2,
-    [change left, change right] |change scope|
+    |scope|
     {
         HandleScopedSpawn(
-            scope.Spawn([change left] || Sort(change left)),
+            scope.Spawn(|| Sort(change left)),
         );
         HandleScopedSpawn(
-            scope.Spawn([change right] || Sort(change right)),
+            scope.Spawn(|| Sort(change right)),
         );
     },
     in: arena,
@@ -37,6 +42,12 @@ for event in take outcome.IntoEvents()
     HandleThreadScopeEvent(event);
 }
 ```
+
+Binding normalizes the example to a Change `scope` parameter plus Change captures
+of `left` and `right`; the same Disjoint/backing proof remains mandatory. An
+explicit `[change ...]`, `[take ...]`, `[copy ...]`, or empty capture list is the
+power road for a deliberate capture choice, never required merely to transcribe
+what the body already proves.
 
 Scope reserves caller-named outcome capacity before starting the callback;
 reservation may fail AllocError before any child exists. It uses one shared
@@ -57,6 +68,12 @@ suspension only under a same-native-thread resume guarantee. Returned values and
 typed failures must cross back to the joiner. ThreadSpawn is Started(handle) or
 NotStarted { Work, Error }; OS creation failure returns the moved closure and
 all captures to the caller.
+
+Capture inference never escalates a borrowed closure merely to satisfy unscoped
+Spawn. A body such as `|| Inspect(state)` remains a Look capture and rejects if
+that borrow cannot cross/escape. A one-shot body such as `|| Run(take state)` may
+infer a Take capture because the consuming intent is visible in the body and
+normal Send/crossing rules still admit it.
 
 `ThreadStartError` is the one start-failure domain:
 
@@ -98,14 +115,14 @@ Thread.Scope/Spawn/Join use explicit Thread authority; scope/join project
 Blocking. Suspending runtime code uses a chosen BlockingExecutor boundary;
 work is never silently relocated.
 
-HIR/MIR preserve native scope, captures/backing, unscoped handoff, join, root
-Panic containment, fatal Trap policy, outcome, and platform ABI plan. Spawn transfers one owned
-start record to either child or caller on failure. Query identity includes
-threading platform/trampoline/trap policy and public crossing contract; `.bki`
-never exposes OS handle layout.
+HIR/MIR preserve native scope, normalized captures/backing, unscoped handoff,
+join, root Panic containment, fatal Trap policy, outcome, and platform ABI plan.
+Spawn transfers one owned start record to either child or caller on failure.
+Query identity includes threading platform/trampoline/trap policy and public
+crossing contract; `.bki` never exposes OS handle layout.
 
 ```buk
-match Thread.Spawn([take state] || Run(take state), in: threads)
+match Thread.Spawn(|| Run(take state), in: threads)
 {
     .Started(thread) => match thread.Join()
     {
@@ -116,3 +133,6 @@ match Thread.Spawn([take state] || Run(take state), in: threads)
     .NotStarted { Work, Error } => Recover(take Work, Error),
 }
 ```
+
+The principal closure inference rules are normative in
+[`roadmap/principal-closure-authority-inference-freeze.md`](../roadmap/principal-closure-authority-inference-freeze.md).
