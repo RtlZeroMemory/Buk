@@ -40,6 +40,41 @@ borrowing must not grow unnecessary explicit relation/cloning ceremony, and
 storage/resource/erasure mechanisms must remain limited to the ownership or
 runtime semantics that actually require them.
 
+## Cross-system pressure-test law
+
+A feature is not vertically complete merely because its isolated syntax/API and
+happy path work. Before publication, the goal inventories every already-admitted
+semantic axis the feature can materially trigger and either tests that
+interaction or records why it is structurally impossible/not applicable.
+Relevant axes include:
+
+```text
+Look / Change / Take and Copy/move retirement
+typed failure, Panic/Trap and fallible-Take disposition
+MustDrop / cleanup / Discharge / StorageReclaim
+allocation and StorageDestination forwarding
+borrow/backing/invalidation/generation/access summaries
+Direct / Selectable / Suspending execution and crossing
+Iterator ownership/lending/residual semantics
+capabilities/effects and unsafe/FFI boundaries
+projection, source-free reconstruction and API diff
+query identity/invalidation and structured explanation/repair
+```
+
+This is a bounded interaction matrix, not a demand for a Cartesian test
+explosion. Test only interactions reachable through the feature's contract, but
+prefer adversarial compositions that cross subsystem seams over many redundant
+same-layer examples. A public or generic feature normally needs source-free
+parity; an ownership/resource feature normally needs success, typed-failure and
+Panic/controlled-exit traces; a suspending feature normally needs retained-loan,
+cancellation/drain and crossing negatives; generated code must pass ordinary
+admission rather than generator-only assertions.
+
+The goal's reviewers challenge the interaction inventory. A missing relevant
+axis is a correctness finding, not optional polish. This law operationalizes the
+language evolution semantic-complexity budget: new power must compose through
+existing owners instead of creating a parallel semantic universe.
+
 Budget only stage runs, specialists/recovery, performance/size, or context when
 it prevents waste. A budget never silently narrows acceptance.
 
@@ -55,11 +90,12 @@ record executable evidence separately; they do not invent proposal/evidence
 state machines.
 
 Every proposed syntax or semantic concept must answer the evolution owner's
-unique-capability, existing-composition, compiler-cost, deletion, and owner
-questions. If deletion changes only spelling length, reject/delete it unless
-measured ergonomics justify sugar. Goals reuse existing parser, semantic, IR,
-query, projection, evaluator, relation, and backend owners and include the stale
-owner/search deletion proof; they do not create a second minimality process.
+unique-capability, existing-composition, compiler-cost, deletion, semantic-
+complexity-budget, and owner questions. If deletion changes only spelling
+length, reject/delete it unless measured ergonomics justify sugar. Goals reuse
+existing parser, semantic, IR, query, projection, evaluator, relation, backend
+and explanation owners and include the stale owner/search deletion proof; they
+do not create a second minimality or AI-specific repair process.
 
 ## Sustained execution
 
